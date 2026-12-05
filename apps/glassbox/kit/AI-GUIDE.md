@@ -59,6 +59,8 @@ python -c "import urllib.request as u,os;b='https://kimsehyeon20.github.io/vibe-
 
 ## 5. 지원 범위
 
+- AI가 아닌 일반 Python 프로그램(업무 자동화, 데이터 처리, 주문·재고 같은 DB 로직 등)도 된다: 모델 층이 없으면 `## 모델 층`만 빠진다.
+- 끝나지 않는 프로그램(서버·게임 루프)은 Ctrl+C로 멈추면 그 순간까지 기록이 저장된다(종료 코드 130, `참고: Ctrl+C 로 멈춤`). 단 이벤트 5,000개가 차면 그 뒤는 기록되지 않으므로 짧게 돌리고 멈춘다.
 - 된다: Python 3.8+, 메인 스레드, `sqlite3`, 직접 만든 NumPy 층(`W`·`W1`·`Wq`·`weight`·`kernel`·`U`·`gamma` 같은 배열 속성을 가진 객체의 메서드), PyTorch `nn.Module`(MLP·CNN·BatchNorm·LSTM·Transformer를 CPU에서 확인. 손실 함수는 모델로 보지 않음)
 - 안 된다: SQLite가 아닌 DB(MySQL·PostgreSQL 등), 멀티스레드·멀티프로세스 내부, Python이 아닌 프로그램, 노트북(.ipynb) 셀 직접 실행
 - 같은 호출(부른 함수·불린 함수·몇 번째)이 25번을 넘거나, 한 함수 실행 안에서 같은 함수를 40번 넘게 부르면 그 뒤는 횟수만 센다(`많이 불린 함수` 줄). 모델 forward 안의 층은 forward 단위로 통째로 기록되거나 통째로 세기만 한다.

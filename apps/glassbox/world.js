@@ -745,7 +745,7 @@ function buildSteps(W, ctx) {
       }
       if (!call?.by && top >= 0) {
         const err = W.error;
-        const st = push({ kind: 'end', ev: e.i, moves: [], label: err ? `오류로 끝남 · ${err.message.split('\n').pop().slice(0, 64)}${err.message.length > 64 ? '…' : ''}` : '실행 끝', error: !!err });
+        const st = push({ kind: 'end', ev: e.i, moves: [], label: err ? `오류로 끝남 · ${err.message.split('\n').pop().slice(0, 64)}${err.message.length > 64 ? '…' : ''}` : W.meta.exit_code === 130 ? 'Ctrl+C로 멈춤 · 여기까지 기록' : '실행 끝', error: !!err });
         if (err) st.active = err.frames.map((f) => f.node).filter(Boolean);
       }
     } else if (e.k === 'sql') {
