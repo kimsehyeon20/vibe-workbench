@@ -32,8 +32,9 @@ import sys
 import threading
 import time
 import traceback
+import weakref
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 FORMAT = "glassbox-trace"
 SKIP_DIRS = {
     "venv", ".venv", "env", ".env", "site-packages", "dist-packages", "__pycache__",
@@ -42,10 +43,16 @@ SKIP_DIRS = {
 }
 DB_EXT = (".db", ".sqlite", ".sqlite3")
 PARAM_NAMES = ("W", "w", "weight", "weights", "kernel", "b", "bias", "biases", "coef_", "intercept_")
+# 층 파라미터로 볼 속성 이름: W·weight·kernel(뒤에 _q, 1, q 같은 꼬리 허용), b·bias(_q, 1 꼬리), RNN의 U·V, 정규화의 gamma·beta
+PARAM_RE = re.compile(r"^(?:W(?:_?[A-Za-z0-9]{1,8})?|w(?:\d{1,2}|_[A-Za-z0-9]{1,8})?|(?:weight|weights|kernel)(?:_[A-Za-z0-9]{1,8}|\d{1,2})?"
+                      r"|(?:b|bias|biases)(?:_[A-Za-z0-9]{1,8}|\d{1,2})?|U|V|gamma|beta|coef_|intercept_)$")
+PARAM_MAX = 8
 ACTIVATIONS = {"relu", "sigmoid", "tanh", "softmax", "gelu", "leaky_relu", "elu", "selu", "softplus", "swish", "silu"}
 SQL_RE = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH|CREATE|DROP|ALTER)\b", re.I)
 SQL_IN_TEXT_RE = re.compile(r"\b(SELECT\b[\s\S]*\bFROM|INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE\s+[\w\"`\[\]]+\s+SET|DELETE\s+FROM|CREATE\s+TABLE)\b", re.I)
-IDENT = r"[\"`\[]?([A-Za-z_][\w]*)[\"`\]]?"
+# SQL 이름: "띄어 쓴 이름", `이름`, [이름], 이름 · 앞에 스키마가 붙을 수 있음(archive.history → history)
+_NAME = r"(?:\"[^\"]+\"|`[^`]+`|\[[^\]]+\]|[A-Za-z_][\w$]*)"
+IDENT = r"(?:" + _NAME + r"\s*\.\s*)?(" + _NAME + r")"
 # 코드·문자열 속 비밀값(키·토큰·비밀번호) 가리기
 SECRET_ASSIGN_RE = re.compile(r"""(?i)((?:api[_-]?key|secret|token|passw(?:or)?d|pwd|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret)\w*["']?\s*[=:]\s*[rbuf]?)(["'])([^"'\n]{4,})\2""")
 TOKEN_RE = re.compile(r"\b(sk-[A-Za-z0-9_\-]{16,}|sk-ant-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9\-]{10,}|AIza[0-9A-Za-z_\-]{30,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})")
@@ -58,7 +65,8 @@ CO_VARKEYWORDS = 0x0008
 HEAD = 6            # 앞부분 값 개수
 FULL_MAX = 4096     # --full 일 때 값 하나에 저장할 최대 숫자 개수
 FULL_BUDGET = 3_000_000  # --full 전체 숫자 개수 한도
-PER_PAIR = 25       # 같은 (부른 함수, 불린 함수) 조합을 자세히 기록할 최대 횟수
+PER_PAIR = 25       # 같은 (부른 함수, 불린 함수, 몇 번째) 조합을 자세히 기록할 최대 횟수
+SIBLING_MAX = 40    # 함수 1번 실행 안에서 같은 함수를 자세히 기록할 최대 횟수 (긴 반복문 대비)
 PER_LAYER = 25
 
 
@@ -102,10 +110,40 @@ def to_nested(lst):
 
 
 # ---------------------------------------------------------------- 값 요약
+class ObjTags:
+    """객체 → 기록용 번호(1, 2, 3...).
+
+    id()는 메모리 주소라서 객체가 사라지면 다른 객체가 같은 값을 다시 받는다.
+    그대로 쓰면 '지운 손실함수의 이름이 새 층에 붙는' 식의 오류가 생기므로,
+    약한 참조(weakref)로 같은 객체가 아직 살아 있는지 확인한다. 객체 수명은 바꾸지 않는다.
+    약한 참조가 안 되는 값(list·dict 등)은 주소만 본다(모양·길이로 한 번 더 걸러짐).
+    """
+
+    def __init__(self):
+        self.by_addr = {}
+        self.seq = 0
+
+    def get(self, obj):
+        addr = id(obj)
+        hit = self.by_addr.get(addr)
+        if hit is not None:
+            ref, tag = hit
+            if ref is None or ref() is obj:
+                return tag
+        try:
+            ref = weakref.ref(obj)
+        except TypeError:
+            ref = None
+        self.seq += 1
+        self.by_addr[addr] = (ref, self.seq)
+        return self.seq
+
+
 class Summarizer:
-    def __init__(self, full, root=None):
+    def __init__(self, full, root=None, tags=None):
         self.full = full
         self.full_used = 0
+        self.tags = tags or ObjTags()
         # 문자열 속 내 PC 경로는 가린다 (기록 파일을 남에게 보여 줄 때 대비)
         self.masks = []
         if root:
@@ -149,7 +187,7 @@ class Summarizer:
             return {"type": "str", "len": len(v), "text": self.mask(v[:400])[:160]}
         if t is bytes or t is bytearray:
             return {"type": tname, "len": len(v)}
-        out = {"type": tname, "oid": id(v)}
+        out = {"type": tname, "oid": self.tags.get(v)}
         # NumPy 배열 / 스칼라
         if mod == "numpy" and hasattr(v, "shape") and hasattr(v, "dtype"):
             return self._array(v, out, want_full)
@@ -295,33 +333,35 @@ def module_name(root, path):
 def sql_info(text):
     """SQL 문에서 종류(read/write/schema)와 표 이름을 뽑는다."""
     s = re.sub(r"--[^\n]*", " ", text)
+    s = re.sub(r"/\*[\s\S]*?\*/", " ", s)
     s = re.sub(r"'(?:[^']|'')*'", "''", s)
     m = SQL_RE.match(s)
     word = m.group(1).upper() if m else (s.strip().split(None, 1)[0].upper() if s.strip() else "")
-    reads = re.findall(r"\b(?:FROM|JOIN)\s+" + IDENT, s, re.I)
+    unq = lambda n: n[1:-1] if n and n[0] in "\"`[" else n  # noqa: E731
+    # WITH 이름 AS (...) 의 이름은 임시 결과라 표가 아님
+    ctes = {unq(c).lower() for c in re.findall(r"(?:\bWITH(?:\s+RECURSIVE)?|,)\s*(" + _NAME + r")\s*(?:\([^)]*\)\s*)?AS\s*(?:NOT\s+)?(?:MATERIALIZED\s*)?\(", s, re.I)}
+    reads = [unq(r) for r in re.findall(r"\b(?:FROM|JOIN)\s+" + IDENT, s, re.I)]
     target = None
-    if word in ("INSERT", "REPLACE"):
-        t = re.search(r"\bINTO\s+" + IDENT, s, re.I)
-        target = t.group(1) if t else None
+    one = lambda pat: (lambda t: unq(t.group(1)) if t else None)(re.search(pat, s, re.I))  # noqa: E731
+    if word in ("INSERT", "REPLACE") or (word == "WITH" and re.search(r"\)\s*(INSERT|REPLACE)\b", s, re.I)):
+        target = one(r"\bINTO\s+" + IDENT)
         op = "write"
-    elif word == "UPDATE":
-        t = re.match(r"\s*UPDATE\s+(?:OR\s+\w+\s+)?" + IDENT, s, re.I)
-        target = t.group(1) if t else None
+    elif word == "UPDATE" or (word == "WITH" and re.search(r"\)\s*UPDATE\b", s, re.I)):
+        target = one(r"\bUPDATE\s+(?:OR\s+\w+\s+)?" + IDENT)
         op = "write"
-    elif word == "DELETE":
-        t = re.search(r"\bFROM\s+" + IDENT, s, re.I)
-        target = t.group(1) if t else None
-        reads = reads[1:]
+    elif word == "DELETE" or (word == "WITH" and re.search(r"\)\s*DELETE\b", s, re.I)):
+        target = one(r"\bDELETE\s+FROM\s+" + IDENT)
+        if target in reads:
+            reads.remove(target)
         op = "write"
     elif word in ("CREATE", "DROP", "ALTER"):
-        t = re.search(r"\b(?:TABLE|INDEX|VIEW)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?" + IDENT, s, re.I)
-        target = t.group(1) if t else None
+        target = one(r"\b(?:TABLE|INDEX|VIEW|TRIGGER)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?" + IDENT)
         op = "schema"
     elif word in ("SELECT", "WITH"):
         op = "read"
     else:
         op = "other"
-    reads = [r for r in dict.fromkeys(reads) if r.lower() not in ("select", "(")]
+    reads = [r for r in dict.fromkeys(reads) if r.lower() not in ("select", "(") and r.lower() not in ctes]
     return {"op": op, "verb": word, "table": target, "reads": reads}
 
 
@@ -425,7 +465,8 @@ class Skeleton:
                     for sub in ast.walk(node):
                         if isinstance(sub, ast.Assign):
                             for tg in sub.targets:
-                                if isinstance(tg, ast.Attribute) and isinstance(tg.value, ast.Name) and tg.value.id == "self" and tg.attr in PARAM_NAMES:
+                                if isinstance(tg, ast.Attribute) and isinstance(tg.value, ast.Name) and tg.value.id == "self" and PARAM_RE.match(tg.attr) \
+                                        and re.match(r"^(W|w|weight|weights|kernel|coef_)", tg.attr):
                                     params[tg.attr] = True
                 kind = "function"
                 if node.name.lower() in ACTIVATIONS:
@@ -555,7 +596,7 @@ def read_db_schema(path, connect):
 
 # ---------------------------------------------------------------- 실행 기록
 class Entry:
-    __slots__ = ("frame", "fid", "index", "mode", "lib")
+    __slots__ = ("frame", "fid", "index", "mode", "lib", "kids")
 
     def __init__(self, frame, fid, index, mode, lib=False):
         self.frame = frame
@@ -563,13 +604,22 @@ class Entry:
         self.index = index
         self.mode = mode  # rec | quiet(세기만) | pass(투명)
         self.lib = lib
+        self.kids = None  # 이 호출 안에서 함수별로 몇 번째 호출인지
+
+    def nth(self, fid):
+        if self.kids is None:
+            self.kids = {}
+        k = self.kids.get(fid, 0)
+        self.kids[fid] = k + 1
+        return k
 
 
 class Recorder:
     def __init__(self, root, skeleton, full=False, max_events=5000, main_file=None):
         self.root = os.path.normcase(os.path.abspath(root))
         self.sk = skeleton
-        self.summ = Summarizer(full, root)
+        self.tags = ObjTags()
+        self.summ = Summarizer(full, root, self.tags)
         self.full = full
         self.max_events = max_events
         self.main_file = os.path.normcase(os.path.abspath(main_file)) if main_file else None
@@ -592,7 +642,10 @@ class Recorder:
         self.failed = None
         self.t0 = time.perf_counter()
         self.torch_handles = []
-        self.torch_names = {}
+        self.torch_names = {}   # 객체 번호 → 이름
+        self.torch_stack = []   # 실행 중인 모듈 [번호, 안에서 기록된 층이 있나]
+        self.torch_run = 0      # 바깥 모듈 호출 번호
+        self.skipped_deep = 0   # 재귀가 너무 깊어 건너뛴 이벤트 수
         self.orig_connect = sqlite3.connect
         self.active = False
         self.thread = threading.get_ident()
@@ -613,6 +666,8 @@ class Recorder:
                 pass
         self.torch_handles = []
         self._unpatch_sqlite()
+        if self.skipped_deep:
+            self.notes.append("재귀가 아주 깊은 곳(파이썬 한도 근처)의 호출 %d개는 기록하지 못하고 건너뜀" % self.skipped_deep)
 
     def fail(self, err):
         """기록기 안의 오류: 기록만 멈추고 프로그램은 계속."""
@@ -707,6 +762,10 @@ class Recorder:
             elif event == "return":
                 if self.stack and self.stack[-1].frame is frame:
                     self._on_return(frame, arg)
+        except RecursionError:
+            # 프로그램 재귀가 한도 가까이 깊어 기록기 쪽 함수가 들어갈 자리가 없음: 이 이벤트만 건너뜀
+            # (call 이면 스택에 안 넣었으므로 return 도 짝이 맞게 무시된다)
+            self.skipped_deep += 1
         except Exception as e:
             self.fail(e)
 
@@ -730,12 +789,9 @@ class Recorder:
             self.stack.append(Entry(frame, fid, None, "quiet"))
             return
         by = parent.fid if parent else None
-        key = (by, fid)
-        n = self.pair_counts.get(key, 0)
-        if n >= PER_PAIR:
+        if not self._take(parent, by, fid):
             self.stack.append(Entry(frame, fid, None, "quiet"))
             return
-        self.pair_counts[key] = n + 1
         args, self_obj = self._args(frame, code)
         ev = {"k": "call", "fn": fid, "by": by, "args": args}
         caller = frame.f_back
@@ -743,7 +799,7 @@ class Recorder:
             ev["at"] = [self._rel(caller.f_code.co_filename), caller.f_lineno]
         if self_obj is not None:
             ev["self"] = type(self_obj).__name__
-            ev["self_oid"] = id(self_obj)
+            ev["self_oid"] = self.tags.get(self_obj)
             params = self._params(self_obj)
             if params:
                 ev["params"] = params
@@ -751,6 +807,24 @@ class Recorder:
                 ev["ltype"] = type(self_obj).__name__
         idx = self.emit(ev)
         self.stack.append(Entry(frame, fid, idx, "rec" if idx is not None else "quiet"))
+
+    def _take(self, parent, by, fid):
+        """이 호출을 자세히 기록할지.
+
+        (부른 함수, 불린 함수, 부른 함수 1번 실행 안에서 몇 번째 호출인지) 마다 PER_PAIR 번까지만 기록한다.
+        예: 모델 forward 안에서 층 7개를 부르는 경우, forward 가 25번 불릴 때까지 7개 모두 기록되고
+        그 뒤로는 7개 모두 세기만 한다(모델 실행이 중간에 잘리지 않음).
+        한 번의 실행 안에서 같은 함수를 SIBLING_MAX 번 넘게 부르면(긴 반복문) 그 뒤는 세기만 한다.
+        """
+        k = parent.nth(fid) if parent is not None else 0
+        if k >= SIBLING_MAX:
+            return False
+        key = (by, fid, k)
+        n = self.pair_counts.get(key, 0)
+        if n >= PER_PAIR:
+            return False
+        self.pair_counts[key] = n + 1
+        return True
 
     def _on_lib_call(self, frame, code):
         if code.co_name.startswith("_") or "<locals>" in (getattr(code, "co_qualname", "") or ""):
@@ -769,13 +843,10 @@ class Recorder:
         if parent is None or parent.mode == "quiet":
             self.stack.append(Entry(frame, fid, None, "quiet", lib=True))
             return
-        key = (parent.fid, fid)
-        n = self.pair_counts.get(key, 0)
-        if n >= PER_PAIR:
+        self.counts[fid] = self.counts.get(fid, 0) + 1
+        if not self._take(parent, parent.fid, fid):
             self.stack.append(Entry(frame, fid, None, "quiet", lib=True))
             return
-        self.pair_counts[key] = n + 1
-        self.counts[fid] = self.counts.get(fid, 0) + 1
         args, _ = self._args(frame, code)
         ev = {"k": "call", "lib": pkg, "fn": fid, "by": parent.fid, "args": args,
               "at": [self._rel(frame.f_back.f_code.co_filename), frame.f_back.f_lineno]}
@@ -826,17 +897,27 @@ class Recorder:
         except Exception:
             return None
         params = {}
-        for nm in PARAM_NAMES:
-            v = d.get(nm)
-            if v is None:
+        try:
+            items = list(d.items())
+        except Exception:
+            return None
+        for nm, v in items:
+            if v is None or type(nm) is not str or not PARAM_RE.match(nm):
                 continue
             tm = type(v).__module__ or ""
-            if (tm == "numpy" and hasattr(v, "shape")) or (tm.startswith("torch") and hasattr(v, "detach")):
+            if (tm == "numpy" and getattr(v, "ndim", 0) >= 1 and getattr(getattr(v, "dtype", None), "kind", "") in "fciu") \
+                    or (tm.startswith("torch") and hasattr(v, "detach")):
                 params[nm] = self.summ(v)
+                if len(params) >= PARAM_MAX:
+                    break
+        if params and not any(not re.match(r"^(b|bias|biases|gamma|beta|intercept_)", k) for k in params):
+            # 편향·정규화 값만 있고 가중치가 없으면: 정규화 층(gamma·beta)만 층으로 본다
+            if not ("gamma" in params or "beta" in params):
+                return None
         return params or None
 
     def _inst_name(self, obj, caller):
-        key = id(obj)
+        key = self.tags.get(obj)
         name = self.inst_names.get(key)
         if name:
             return name
@@ -968,16 +1049,20 @@ class Recorder:
 
         def pre(module, inputs):
             try:
-                if rec.active and id(module) not in rec.torch_names:
-                    rec._name_torch_root(module)
+                if rec.active and threading.get_ident() == rec.thread:
+                    rec._on_torch_pre(module)
+            except RecursionError:
+                rec.skipped_deep += 1
             except Exception as e:
                 rec.fail(e)
             return None
 
         def post(module, inputs, output):
             try:
-                if rec.active:
+                if rec.active and threading.get_ident() == rec.thread:
                     rec._on_torch_layer(module, inputs, output)
+            except RecursionError:
+                rec.skipped_deep += 1
             except Exception as e:
                 rec.fail(e)
             return None
@@ -986,16 +1071,39 @@ class Recorder:
         h2 = tm.register_module_forward_hook(post)
         self.torch_handles = [h1, h2]
 
+    @staticmethod
+    def _is_loss(module):
+        t = type(module)
+        return (t.__module__ or "").startswith("torch.nn.modules.loss") or t.__name__.endswith("Loss")
+
+    def _on_torch_pre(self, module):
+        tag = self.tags.get(module)
+        if tag not in self.torch_names:
+            if self._is_loss(module):
+                self.torch_names[tag] = None  # 손실 함수는 모델이 아님: 기록 안 함
+            else:
+                self._name_torch_root(module)
+        anchor = self.stack[-1].frame if self.stack else None
+        if self.torch_stack:
+            # 오류로 post hook 없이 끝난 모듈 칸이 남아 있으면 비운다 (그 칸을 연 파이썬 호출이 이미 끝남)
+            a0 = self.torch_stack[0][2]
+            if a0 is not None and not any(en.frame is a0 for en in reversed(self.stack)):
+                del self.torch_stack[:]
+        if not self.torch_stack:
+            self.torch_run += 1  # 바깥 모듈 호출 1번 = 모델 실행 1번
+        self.torch_stack.append([tag, False, anchor])
+
     def _name_torch_root(self, root):
         base = type(root).__name__
         n = sum(1 for m in self.models.values() if m["class"] == base)
         rname = base if n == 0 else "%s#%d" % (base, n + 1)
         layers = []
         for name, m in root.named_modules():
-            if id(m) in self.torch_names:
+            tag = self.tags.get(m)
+            if self.torch_names.get(tag):
                 continue
             full = rname + ("." + name if name else "")
-            self.torch_names[id(m)] = full
+            self.torch_names[tag] = full
             leaf = not any(True for _ in m.children())
             if leaf and name:
                 pc = sum(int(p.numel()) for p in m.parameters(recurse=False))
@@ -1004,37 +1112,67 @@ class Recorder:
         self.models[rname] = {"name": rname, "class": base, "kind": "torch", "layers": layers, "params": total}
 
     def _on_torch_layer(self, module, inputs, output):
-        if any(True for _ in module.children()):
-            return
-        name = self.torch_names.get(id(module))
+        tag = self.tags.get(module)
+        # 이 모듈의 실행 칸을 스택에서 꺼낸다 (중간에 오류로 끝난 칸이 남아 있으면 함께 정리)
+        fired = False
+        for j in range(len(self.torch_stack) - 1, -1, -1):
+            if self.torch_stack[j][0] == tag:
+                fired = self.torch_stack[j][1]
+                del self.torch_stack[j:]
+                break
+        name = self.torch_names.get(tag)
         if not name:
             return
+        leaf = not any(True for _ in module.children())
+        # 묶음 모듈은 안쪽 층이 하나도 기록되지 않았을 때만 기록한다
+        # (예: Transformer 빠른 경로, MultiheadAttention 처럼 자식 모듈을 부르지 않고 직접 계산하는 경우)
+        if not leaf and fired:
+            self._mark_torch_fired()
+            return
+        self._mark_torch_fired()
         n = self.layer_counts.get(name, 0)
         if n >= PER_LAYER:
             return
         self.layer_counts[name] = n + 1
         e = self._proj_frame()
         x = inputs[0] if isinstance(inputs, tuple) and inputs else inputs
+        y = output
+        if isinstance(output, (tuple, list)) and output and hasattr(output[0], "shape"):
+            y = output[0]  # LSTM (출력, (h, c)) · 어텐션 (출력, 가중치): 주 출력만
         ev = {"k": "layer", "inst": name, "ltype": type(module).__name__, "fn": e.fid if e else None,
-              "in": self.summ(x), "out": self.summ(output)}
+              "run": self.torch_run, "in": self.summ(x), "out": self.summ(y)}
+        if not leaf:
+            ev["composite"] = True
         params = {}
-        for pn, p in module.named_parameters(recurse=False):
+        for pn, p in module.named_parameters(recurse=not leaf):
             params[pn] = self.summ(p)
+            if len(params) >= PARAM_MAX:
+                break
         if params:
             ev["params"] = params
         self.emit(ev)
 
+    def _mark_torch_fired(self):
+        if self.torch_stack:
+            self.torch_stack[-1][1] = True
+
 
 # ---------------------------------------------------------------- 명령
-def parse_args(argv):
+def parse_args(argv, anywhere=False):
+    """anywhere=True (summary·scan): 옵션이 파일 이름 뒤에 와도 읽는다.
+    run 은 첫 위치 인자부터 실행할 프로그램 몫이라 그 뒤는 건드리지 않는다."""
     opts = {"full": False, "root": None, "out": None, "max_events": 5000, "open": False}
     rest = []
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--":
-            rest = argv[i + 1:]
+            rest = rest + argv[i + 1:] if anywhere else argv[i + 1:]
             break
+        if anywhere and not a.startswith("-"):
+            rest.append(a)
+            i += 1
+            continue
         if a == "--full":
             opts["full"] = True
         elif a == "--root":
@@ -1117,6 +1255,18 @@ def project_frames(tb, root, sk, mask):
                 break
         where = where or os.path.basename(last_outside)
     return frames[-15:], where
+
+
+def module_file(target, base):
+    """'pkg.sub' → base/pkg/sub.py 또는 base/pkg/sub/__main__.py (없으면 None)."""
+    parts = target.split(".")
+    if not all(re.match(r"^[A-Za-z_]\w*$", p) for p in parts):
+        return None
+    p = os.path.join(base, *parts)
+    for cand in (p + ".py", os.path.join(p, "__main__.py")):
+        if os.path.isfile(cand):
+            return os.path.abspath(cand)
+    return None
 
 
 def project_info(root):
@@ -1222,16 +1372,9 @@ def cmd_run(opts, rest):
         if len(rest) < 2:
             raise SystemExit("-m 뒤에 모듈 이름이 필요해요")
         target, args = rest[1], rest[2:]
-        main_file = None
-        try:
-            import importlib.util
-            sys.path.insert(0, os.getcwd())
-            spec = importlib.util.find_spec(target)
-            sys.path.pop(0)
-            if spec is not None and spec.origin and spec.origin.endswith(".py"):
-                main_file = spec.origin
-        except Exception:
-            main_file = None
+        # 모듈 파일 위치를 import 없이 찾는다 (find_spec 은 상위 패키지를 실제로 import 해서
+        # 기록 전에 프로젝트 코드가 실행되고 __pycache__ 가 생길 수 있음)
+        main_file = module_file(target, os.getcwd())
     else:
         target, args = rest[0], rest[1:]
         if not os.path.isfile(target):
@@ -1358,6 +1501,87 @@ def _fn_label(fid):
     return fid.replace(":", ".")
 
 
+SQL_OP_LABEL = {"read": "읽기", "write": "쓰기", "schema": "구조 변경", "other": "기타"}
+
+
+def _shape(v):
+    if isinstance(v, dict) and "shape" in v:
+        return "(%s)" % ",".join(str(x) for x in v["shape"])
+    return fmt_val(v, 20)
+
+
+def layer_groups(events, meta):
+    """층 이벤트를 '모델 실행 1번' 단위로 묶는다: [(부른 함수, [층 글...]), ...]"""
+    calls = {e.get("i"): e for e in events if e.get("k") == "call"}
+    rets = {e.get("call"): e for e in events if e.get("k") == "return"}
+    err_fns = {fr.get("fn") for fr in meta.get("error_trace") or [] if fr.get("fn")}
+    parent = {}
+    st = []
+    for e in events:
+        k = e.get("k")
+        if k == "return":
+            for j in range(len(st) - 1, -1, -1):
+                if st[j] == e.get("call"):
+                    del st[j:]
+                    break
+            continue
+        parent[e.get("i")] = st[-1] if st else None
+        if k == "call":
+            st.append(e.get("i"))
+
+    def act_name(e):
+        last = e.get("fn", "").rsplit(".", 1)[-1].rsplit(":", 1)[-1]
+        if last.lower() in ACTIVATIONS:
+            return last
+        if e.get("self") and e["self"].lower() in ACTIVATIONS and not e.get("params"):
+            return e["self"]
+        return None
+
+    stage = set()
+    groups = []
+    for e in events:
+        k = e.get("k")
+        if k not in ("call", "layer"):
+            continue
+        if k == "call" and not e.get("inst") and not act_name(e):
+            continue
+        # 이미 층으로 센 호출 안쪽(예: __call__ → forward, ReLU.forward → relu)은 건너뜀
+        p, inner = parent.get(e.get("i")), False
+        while p is not None:
+            if p in stage:
+                inner = True
+                break
+            p = parent.get(p)
+        if inner:
+            continue
+        if k == "layer":
+            item = "%s(%s) %s→%s" % (e.get("inst"), e.get("ltype"), _shape(e.get("in")), _shape(e.get("out")))
+        elif e.get("inst"):
+            stage.add(e["i"])
+            args = e.get("args") or {}
+            r = rets.get(e["i"])
+            rv = (r or {}).get("value") or {}
+            failed = e.get("fn") in err_fns and rv.get("type") in (None, "None")
+            item = "%s(%s) %s→%s" % (e["inst"], e.get("ltype", ""), _shape(next(iter(args.values()), None)),
+                                      "✗오류" if failed else _shape(rv) if r else "?")
+        else:
+            stage.add(e["i"])
+            item = act_name(e)
+        p = parent.get(e.get("i"))
+        title = _fn_label(calls[p]["fn"]) if p in calls else "(맨 바깥)"
+        # PyTorch 층은 바깥 모듈 호출 번호(run)로 묶는다 (모델 안 내 코드 Block.forward 등을 거쳐도 한 줄)
+        key = ("run", e["run"]) if k == "layer" and e.get("run") is not None else ("p", p)
+        if k == "call" and groups and groups[-1][0][0] == "run" and groups[-1][3] == p:
+            key = groups[-1][0]  # torch 층 사이의 F.relu 같은 활성화 함수
+        if groups and groups[-1][0] == key:
+            groups[-1][2].append(item)
+            if k == "layer":
+                groups[-1][3] = p
+        else:
+            groups.append([key, title, [item], p])
+    return [(title, items) for _key, title, items, _p in groups]
+
+
 def summarize(data, max_lines=250):
     """기록 파일(dict)을 AI가 읽기 좋은 짧은 글로 바꾼다."""
     meta = data.get("meta", {})
@@ -1441,7 +1665,7 @@ def summarize(data, max_lines=250):
                 at = e.get("at") or ["", ""]
                 lines.append("%s%s(%s)%s%s  @%s:%s" % (pad, _fn_label(fn), args, ret, extra, at[0], at[1]))
             elif k == "sql":
-                verb = "쓰기" if e.get("op") == "write" else "읽기"
+                verb = SQL_OP_LABEL.get(e.get("op"), "기타")
                 lines.append("%sSQL %s %s: %s" % (pad, verb, e.get("db", ""), " ".join(str(e.get("sql", "")).split())[:200]))
             else:
                 lines.append("%s[층 %s · %s] %s → %s" % (pad, e.get("inst"), e.get("ltype"), fmt_val(e.get("in")), fmt_val(e.get("out"))))
@@ -1479,26 +1703,29 @@ def summarize(data, max_lines=250):
         if many:
             out.append("많이 불린 함수(뒷부분은 횟수만 셈): " + ", ".join("%s ×%d" % (_fn_label(f), c) for f, c in many))
 
-    # 2) 모델 층 사슬
-    chain = []
-    for e in events:
-        if e.get("k") == "call" and e.get("inst"):
-            sh_in = fmt_val(next(iter((e.get("args") or {}).values()), None))
-            r = None
-            for x in events:
-                if x.get("k") == "return" and x.get("call") == e.get("i"):
-                    r = x
-                    break
-            failed = e.get("fn") in {fr.get("fn") for fr in meta.get("error_trace") or []} and ((r or {}).get("value") or {}).get("type") in (None, "None")
-            chain.append("%s(%s) %s→%s" % (e["inst"], e.get("ltype", ""), sh_in.split("[")[0], "✗오류" if failed else fmt_val(r.get("value")).split("[")[0] if r else "?"))
-        elif e.get("k") == "layer":
-            chain.append("%s(%s) %s→%s" % (e.get("inst"), e.get("ltype"), fmt_val(e.get("in")).split("[")[0], fmt_val(e.get("out")).split("[")[0]))
-        elif e.get("k") == "call" and e.get("fn", "").rsplit(".", 1)[-1].lower() in ACTIVATIONS and chain:
-            chain.append(e["fn"].rsplit(".", 1)[-1])
-    if chain:
+    # 2) 모델 층: 모델 실행 1번(같은 함수 안에서 이어진 층들)마다 한 줄
+    groups = layer_groups(events, meta)
+    if groups:
         out.append("")
-        out.append("## 모델 층 (실행 순서)")
-        out.append(" → ".join(chain))
+        out.append("## 모델 층 (실행 순서 · 한 줄 = 모델 실행 1번, 같은 줄 반복은 ×N)")
+        merged = []
+        for title, items in groups:
+            # 같은 층이 연달아 반복(RNN 시간 단계 등)되면 'xN'으로 접는다
+            packed = []
+            for it in items:
+                if packed and packed[-1][0] == it:
+                    packed[-1][1] += 1
+                else:
+                    packed.append([it, 1])
+            ln = "%s: %s" % (title, " → ".join(it + (" ×%d" % n if n > 1 else "") for it, n in packed))
+            if merged and merged[-1][0] == ln:
+                merged[-1][1] += 1
+            else:
+                merged.append([ln, 1])
+        for ln, n in merged[:30]:
+            out.append(ln[:400] + ("  (×%d)" % n if n > 1 else ""))
+        if len(merged) > 30:
+            out.append("… 모델 실행 %d줄 더" % (len(merged) - 30))
 
     # 3) DB
     dbs = data.get("dbs") or []
@@ -1595,6 +1822,7 @@ def cmd_summary(opts, rest):
 
 
 def main(argv=None):
+    sys.dont_write_bytecode = True  # 어떤 명령이든 프로젝트·키트 폴더에 __pycache__ 를 만들지 않음
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
         say(__doc__)
@@ -1603,7 +1831,7 @@ def main(argv=None):
         say("glassbox " + VERSION)
         return 0
     cmd, rest = argv[0], argv[1:]
-    opts, prog = parse_args(rest)
+    opts, prog = parse_args(rest, anywhere=cmd in ("summary", "scan"))
     if cmd == "run":
         return cmd_run(opts, prog)
     if cmd == "scan":
