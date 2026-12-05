@@ -218,6 +218,112 @@ $('btn-demo').addEventListener('click', async () => {
   play();
 });
 
+// ---------------------------------------------------------------- 전체 받기(zip) · AI에게 보낼 문장
+const KIT_FILES = [
+  'AI-GUIDE.md', 'glassbox.py', 'glassbox_mcp.py',
+  'example/make_db.py', 'example/train.py', 'example/predict.py', 'example/db.py',
+  'example/prep.py', 'example/model.py', 'example/weights.json',
+];
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** 압축하지 않고(store) 파일을 묶는 작은 zip 만들기. 서버 없이 브라우저에서 만든다. */
+function makeZip(files) {
+  const enc = new TextEncoder();
+  const d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const size = f.data.length;
+    const lo = new DataView(new ArrayBuffer(30));
+    lo.setUint32(0, 0x04034b50, true); lo.setUint16(4, 20, true); lo.setUint16(6, 0x0800, true);
+    lo.setUint16(10, time, true); lo.setUint16(12, date, true);
+    lo.setUint32(14, crc, true); lo.setUint32(18, size, true); lo.setUint32(22, size, true);
+    lo.setUint16(26, name.length, true);
+    parts.push(lo, name, f.data);
+    const ce = new DataView(new ArrayBuffer(46));
+    ce.setUint32(0, 0x02014b50, true); ce.setUint16(4, 20, true); ce.setUint16(6, 20, true); ce.setUint16(8, 0x0800, true);
+    ce.setUint16(12, time, true); ce.setUint16(14, date, true);
+    ce.setUint32(16, crc, true); ce.setUint32(20, size, true); ce.setUint32(24, size, true);
+    ce.setUint16(28, name.length, true); ce.setUint32(42, offset, true);
+    central.push(ce, name);
+    offset += 30 + name.length + size;
+  }
+  const cenSize = central.reduce((s, p) => s + p.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cenSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+/** 도움말 창 위에서는 토스트가 가려지므로 버튼 글자로 결과를 잠깐 보여 준다 */
+function flash(btn, text, ms = 2200) {
+  btn.dataset.label ??= btn.textContent;
+  btn.textContent = text;
+  clearTimeout(btn._t);
+  btn._t = setTimeout(() => { btn.textContent = btn.dataset.label; }, ms);
+}
+
+$('btn-kit').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.dataset.label ??= btn.textContent;
+  btn.textContent = '묶는 중…';
+  try {
+    const files = await Promise.all(KIT_FILES.map(async (p) => {
+      const r = await fetch('kit/' + p, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(`${p} (${r.status})`);
+      return { name: 'glassbox-kit/' + p, data: new Uint8Array(await r.arrayBuffer()) };
+    }));
+    const url = URL.createObjectURL(makeZip(files));
+    const a = el('a', { href: url, download: 'glassbox-kit.zip' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    flash(btn, `받기 시작 ✓ (파일 ${files.length}개)`);
+  } catch (err) {
+    flash(btn, '받지 못했어요: ' + err.message, 5000);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+const AI_PROMPT = `이 안내서를 읽고, 글래스박스로 내 Python 프로그램을 한 번 실행해 기록한 뒤 실행 흐름(함수 호출·DB·모델 층)을 요약해서 설명해 줘: ${new URL('kit/AI-GUIDE.md', location.href).href}`;
+$('ai-prompt').textContent = AI_PROMPT;
+$('btn-copy-prompt').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText(AI_PROMPT);
+  } catch {
+    const ta = el('textarea', { style: 'position:fixed;opacity:0' });
+    ta.value = AI_PROMPT;
+    $('help').append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  flash(btn, '복사했어요 ✓ AI 채팅에 붙여 넣으세요');
+});
+
 async function loadDemo() {
   try {
     const r = await fetch('demo/trace.json', { cache: 'no-cache' });

@@ -104,16 +104,27 @@
     </ul>
 
     <h3>내 프로그램 보기 (PC)</h3>
+    <p><button class="btn-line" id="btn-kit" type="button">전체 받기 · glassbox-kit.zip</button></p>
+    <p class="muted">기록기, MCP 서버, AI용 안내서, 예제가 한 번에 들어 있어요. 설치는 필요 없어요.</p>
     <ol>
-      <li><a href="kit/glassbox.py" download>glassbox.py</a> 받기 (파이썬 파일 1개, 설치 없음)</li>
+      <li>압축을 <b>프로젝트 밖</b>에 풉니다 (예: 내 폴더 아래 <code>glassbox-kit</code>)</li>
       <li>내 프로젝트 폴더에서 실행
-        <pre><code>python glassbox.py run -- python predict.py</code></pre>
-        입력 1건만 넣는 실행이면 <code>--full</code>을 붙이면 층별 실제 숫자·가중치까지 기록해 뉴런 값이 보입니다.
-        <pre><code>python glassbox.py run --full -- python predict.py</code></pre>
+        <pre><code>python ~/glassbox-kit/glassbox.py run -- python predict.py</code></pre>
+        입력 1건만 넣는 실행이라면 <code>--full</code>을 붙이세요. 층별 실제 숫자와 가중치까지 기록해서 뉴런 값이 보여요.
+        <pre><code>python ~/glassbox-kit/glassbox.py run --full -- python predict.py</code></pre>
+        <span class="muted">Windows는 <code>~</code> 대신 <code>%USERPROFILE%</code>를 쓰세요.</span>
       </li>
-      <li>끝나면 나오는 <code>~/.glassbox/프로젝트이름/trace-….json</code> 파일을 위 <b>열기</b> 버튼으로 엽니다</li>
+      <li>끝나면 <code>~/.glassbox/프로젝트이름/trace-….json</code> 파일이 생겨요. 위 <b>열기</b> 버튼으로 엽니다</li>
     </ol>
-    <p class="muted">실행 없이 구조만: <code>python glassbox.py scan</code></p>
+    <p class="muted">실행 없이 구조만 보기: <code>scan</code> · 마지막 기록을 글로 요약: <code>summary</code></p>
+
+    <h3>다른 AI 도구로 바이브코딩할 때</h3>
+    <p>Claude Code·Cursor·Codex 같은 AI에게 아래 문장을 보내세요. AI가 안내서를 읽고 기록기를 받아 직접 실행하고, 결과를 글로 요약해서 설명해요.</p>
+    <div class="prompt-box">
+      <p id="ai-prompt"></p>
+      <button class="btn-line" id="btn-copy-prompt" type="button">문장 복사</button>
+    </div>
+    <p class="muted"><a href="kit/AI-GUIDE.md" target="_blank" rel="noopener">AI용 안내서(AI-GUIDE.md) 보기</a> · MCP를 지원하는 도구라면 안내서 6번의 설정 한 줄로 <code>glassbox_run</code>·<code>glassbox_scan</code>·<code>glassbox_summary</code> 도구가 생겨요.</p>
 
     <h3>기록기가 지키는 규칙</h3>
     <ul>

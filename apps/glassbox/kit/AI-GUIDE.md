@@ -1,0 +1,77 @@
+# 글래스박스 — AI 코딩 도구용 안내서
+
+> 사람에게: 이 파일을 쓰고 있는 AI(Claude Code, Cursor, Codex, Copilot 등)에게 읽히세요.
+> "AI-GUIDE.md를 읽고 글래스박스로 내 프로그램 실행 흐름을 보여 줘"라고 하면 됩니다.
+
+AI에게: 글래스박스는 사용자의 **Python 프로그램을 한 번 실행하면서** 함수 호출, SQLite 쿼리, 신경망 층의 값 흐름을 기록하는 도구다. 대상 코드는 고치지 않는다. 기록은 3D 뷰어로 보거나, `summary` 명령으로 글로 읽는다.
+
+## 1. 파일
+
+| 파일 | 역할 |
+|---|---|
+| `glassbox.py` | 기록기. Python 3.8+ 표준 라이브러리만 쓰고 설치할 것이 없다 |
+| `glassbox_mcp.py` | 같은 기능을 MCP 도구로 제공한다(선택). `glassbox.py`와 같은 폴더에 둔다 |
+| 뷰어 | https://kimsehyeon20.github.io/vibe-workbench/apps/glassbox/ ([열기]로 기록 파일을 고른다. 파일은 기기 밖으로 나가지 않는다) |
+
+파일이 없으면 **프로젝트 밖**인 `~/glassbox-kit`에 받는다(프로젝트 안에 넣지 않는다):
+
+```
+python -c "import urllib.request as u,os;b='https://kimsehyeon20.github.io/vibe-workbench/apps/glassbox/kit/';d=os.path.expanduser('~/glassbox-kit');os.makedirs(d,exist_ok=True);[u.urlretrieve(b+f,os.path.join(d,f)) for f in ('glassbox.py','glassbox_mcp.py','AI-GUIDE.md')]"
+```
+
+## 2. 명령 (사용자 프로젝트 폴더에서 실행)
+
+`G=~/glassbox-kit/glassbox.py` (Windows: `%USERPROFILE%\glassbox-kit\glassbox.py`)
+
+| 할 일 | 명령 |
+|---|---|
+| 실행 기록 | `python $G run -- python main.py 인자…` |
+| 모듈 실행 기록 | `python $G run -- python -m pkg.main` |
+| 층별 실제 숫자·가중치까지 (입력 1건 실행만) | `python $G run --full -- python predict.py` |
+| 실행 없이 뼈대만 (함수·호출·SQL·DB 표) | `python $G scan` |
+| **마지막 기록을 글로 요약** | `python $G summary` (또는 `summary 경로.json --lines 400`) |
+
+- 프로젝트에 가상환경이 있으면 그 python으로 실행한다(`.venv/bin/python $G run -- python main.py`).
+- 기록 파일은 `~/.glassbox/<프로젝트폴더이름>/trace-<시각>.json`에 저장되고, 경로는 출력 마지막 부분에 나온다.
+- 프로그램 출력과 종료 코드는 그대로 유지된다. 프로그램이 오류로 끝나도 기록은 남는다.
+
+## 3. summary 읽는 법
+
+- `## 실행 흐름`: 들여쓰기가 호출 관계다. `함수(인자=값) → 반환값 @부른파일:줄` 형식이다.
+- 값 표기: `ndarray(1,6,4)[0.42~0.61]`는 모양과 최솟값~최댓값, `=0.54`는 원소가 1개일 때 그 값, `list[24]`·`dict{4}`는 길이다.
+- `SQL 읽기/쓰기 db파일: 문장`: 그 함수 안에서 실제로 실행된 쿼리다(값이 채워진 상태).
+- `[층 이름 · 종류 W(24,12) b(12)]`: 신경망 층과 파라미터 모양이다. `## 모델 층`에서 층 순서를 한 줄로 볼 수 있다.
+- `## DB`: 표마다 열, 실행 전→후 행 수, 읽기·쓰기 횟수, 외래키(FK)를 보여 준다.
+- `## 이번 실행에서 안 지나간 코드`: 실행되지 않은 파일과 함수다. 분기 누락이나 죽은 코드를 찾을 때 쓴다.
+
+## 4. AI가 지킬 것
+
+1. 기록 파일(`~/.glassbox/…`)을 프로젝트에 복사하거나 커밋하지 않는다. 실제 데이터 값이 들어 있을 수 있다.
+2. 기록기를 프로젝트 폴더 안에 두거나 프로젝트 코드에 import하지 않는다.
+3. 오래 걸리는 학습 스크립트는 짧은 설정으로 돌리거나 `scan`만 쓴다. 이벤트 5,000개가 넘으면 기록이 멈춘다.
+4. 설명이나 디버깅은 summary 내용을 근거로 하고, 어느 줄을 보고 판단했는지 사용자에게 알려 준다.
+5. 사용자가 그림으로 보고 싶어 하면 뷰어 주소와 기록 파일 경로를 알려 준다.
+
+## 5. 지원 범위
+
+- 된다: Python 3.8+, 메인 스레드, `sqlite3`, 직접 만든 NumPy 층(`W`/`b`/`weight`/`bias` 속성을 가진 객체의 메서드), PyTorch `nn.Module`(시험 단계: 아직 실제로 검증하지 않음)
+- 안 된다: SQLite가 아닌 DB(MySQL·PostgreSQL 등), 멀티스레드·멀티프로세스 내부, Python이 아닌 프로그램, 노트북(.ipynb) 셀 직접 실행
+- 같은 위치에서 같은 함수를 25번 넘게 부르면, 그 뒤는 횟수만 센다(`많이 불린 함수` 줄).
+
+## 6. MCP로 쓰기 (선택)
+
+도구: `glassbox_run(cwd, command, full?, python?)` · `glassbox_scan(cwd)` · `glassbox_summary(cwd?, trace?)`
+`cwd`에는 프로젝트 폴더의 절대 경로를 넣는다. 결과는 summary와 같은 글이다.
+
+- Claude Code: `claude mcp add glassbox -- python ~/glassbox-kit/glassbox_mcp.py`
+- Claude Desktop · Cursor(`~/.cursor/mcp.json`) 등 JSON 설정:
+  ```json
+  {"mcpServers": {"glassbox": {"command": "python", "args": ["/절대경로/glassbox-kit/glassbox_mcp.py"]}}}
+  ```
+- Codex(`~/.codex/config.toml`):
+  ```toml
+  [mcp_servers.glassbox]
+  command = "python"
+  args = ["/절대경로/glassbox-kit/glassbox_mcp.py"]
+  ```
+- Windows에서 `python`이 안 되면 `py`를 쓴다. JSON 설정에서는 `~`가 풀리지 않으므로 절대 경로를 쓴다.

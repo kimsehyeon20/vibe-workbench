@@ -32,4 +32,6 @@
 
 - `main`에 합쳐지면 1~2분 뒤 자동으로 올라갑니다.
 - 주소: `https://<아이디>.github.io/<저장소이름>/apps/<id>/` (`git remote get-url origin`에서 읽기)
-- 작업을 마치면 PR을 만들고, "PR을 합치면(Merge) 1~2분 뒤 이 주소에서 볼 수 있어요"라고 안내합니다.
+- 작업을 마치면 PR을 만들고 **바로 합칩니다**(사용자가 허락함: squash merge, `gh api -X PUT repos/<저장소>/pulls/<번호>/merge -f merge_method=squash`).
+  - 합치기 전에 `build-site`가 성공하고 PR이 충돌 없이 합칠 수 있는 상태(`mergeable`)인지 확인합니다. 아니면 합치지 말고 이유를 알립니다.
+  - 합친 뒤 배포(Actions) 결과를 확인하고 "1~2분 뒤 이 주소에서 볼 수 있어요"라고 안내합니다.
