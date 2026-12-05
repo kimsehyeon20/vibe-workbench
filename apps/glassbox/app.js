@@ -1,4 +1,4 @@
-import { buildWorld, shortName, firstItem, ACTIVATE } from './world.js';
+import { buildWorld, shortName, firstItem, ACTIVATE, denseParams } from './world.js';
 import { Space, fmtNum } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -617,9 +617,8 @@ function renderPlane(body, n) {
   const add = (k, v) => kv.append(el('dt', {}, k), el('dd', {}, v));
   add('뉴런 수', `${pl.size.toLocaleString()}개${pl.shown < pl.size ? ` (그림에는 ${pl.shown}개)` : ''}`);
   if (pl.conn) {
-    const ev = state.W.evById.get(pl.stage.ev);
-    const w = ev.params?.W || ev.params?.weight || ev.params?.kernel;
-    const b = ev.params?.b || ev.params?.bias;
+    const ev = state.W.evById.get(vals?.ev ?? pl.stage.ev);
+    const { w, b } = denseParams(ev?.params);
     add('가중치', `(${(w.shape || []).join('×')}) · ${fmtNum(w.min)} ~ ${fmtNum(w.max)}`);
     if (b) add('편향', `(${(b.shape || []).join('×')}) · ${fmtNum(b.min)} ~ ${fmtNum(b.max)}`);
     add('계산', pl.conn.orient === 'in_out' ? '출력 = 입력 @ W + b' : '출력 = 입력 @ Wᵀ + b');
@@ -630,7 +629,7 @@ function renderPlane(body, n) {
       body.append(el('h3', {}, `활성화 전 (${pl.stage?.inst || ''} 출력)`), valueBlock(vals.preV));
       body.append(el('h3', {}, `활성화 후 (${pl.act})`), valueBlock(vals.postV));
     } else body.append(el('h3', {}, '이번 값'), valueBlock(vals.postV || vals.preV));
-    const evI = pl.stage ? pl.stage.ev : null;
+    const evI = vals?.ev ?? (pl.stage ? pl.stage.ev : null);
     if (evI != null) body.append(el('p', {}, jumpBtn(evI, '이 층이 계산되는 순간으로')));
   } else body.append(el('p', { class: 'muted' }, '이 층의 값이 기록되지 않았어요. 입력 1건으로 --full 기록을 하면 보여요.'));
 }
@@ -655,9 +654,8 @@ function renderNeuron(body, sel) {
     return;
   }
   if (!pl.conn) { body.append(el('p', { class: 'muted' }, '이 층은 가중치 연결이 없는 층이라 계산 펼치기를 지원하지 않아요.')); return; }
-  const ev = W.evById.get(pl.stage.ev);
-  const w = ev.params?.W || ev.params?.weight || ev.params?.kernel;
-  const b = ev.params?.b || ev.params?.bias;
+  const ev = W.evById.get(vals?.[sel.plane]?.ev ?? pl.stage.ev);
+  const { w, b } = denseParams(ev?.params);
   const x = vals?.[sel.plane - 1]?.post;
   if (!w?.full || !x) { body.append(el('p', { class: 'muted' }, '가중치나 입력 숫자가 기록되지 않아 계산을 펼칠 수 없어요(--full 기록 필요).')); return; }
   const terms = x.map((xi, i) => {

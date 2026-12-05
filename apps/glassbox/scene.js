@@ -1,6 +1,6 @@
 // 3D 우주 장면: 왼쪽 DB, 가운데 코드 로직 트리, 오른쪽 모델(입력·은닉·출력층).
 import * as THREE from './vendor/three.min.js';
-import { modelStateAt } from './world.js';
+import { modelStateAt, denseParams } from './world.js';
 
 const C = {
   fn: 0x8b9cff, fnDb: 0x3dd6d0, fnModel: 0xffb14a, lib: 0x9aa3b5, module: 0xeef1ff, group: 0x6b7280,
@@ -506,7 +506,7 @@ export class Space {
       m.planes.forEach((pl, k) => {
         if (k === 0 || !pl.conn) return;
         const ev = W.evById.get(pl.stage.ev);
-        const wv = ev?.params && (ev.params.W || ev.params.weight || ev.params.kernel);
+        const wv = denseParams(ev?.params).w;
         const a = planesObj[k - 1];
         const b = planesObj[k];
         const nA = a.local.length;
@@ -538,22 +538,32 @@ export class Space {
         }
         const g = new THREE.BufferGeometry().setFromPoints(pts);
         g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-        const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+        // 선이 많으면 더해지는 빛이 하얗게 뭉치므로 개수에 맞춰 흐리게
+        // (더하기 섞기는 겹칠수록 하얗게 타므로 보통 섞기: 겹쳐도 선 색 이상으로 밝아지지 않음)
+        const op = Math.max(0.08, Math.min(0.4, 0.4 * Math.sqrt(500 / Math.max(1, weights.length))));
+        const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: op, depthWrite: false });
         const lines = new THREE.LineSegments(g, mat);
         group.add(lines);
-        b.conn = { lines, weights, maxW, wv, orient: pl.conn.orient, sampled: stride > 1 };
+        b.conn = { lines, weights, maxW, wv, orient: pl.conn.orient, sampled: stride > 1, op };
       });
       const center = new THREE.Vector3(0, 0, 0).applyMatrix4(group.matrixWorld);
       this.anchor.set(m.id, center);
       const shellTop = new THREE.Vector3(0, maxExtent / 2 + 9, 0).applyMatrix4(group.matrixWorld);
       this.addLabel(`모델 · ${m.name}`, 'region', () => shellTop, { id: m.id, prio: 9, maxDist: 2000, sub: `파라미터 ${m.params.toLocaleString()}개 · 층 ${m.planes.length}개` });
-      this.planeObjs.set(m.id, { group, planes: planesObj, model: m, span, maxExtent });
+      const radius = span / 2 + maxExtent / 2 + 8;
+      this.planeObjs.set(m.id, { group, planes: planesObj, model: m, span, maxExtent, center, radius });
       if (!this.modelQuat) this.modelQuat = group.quaternion.clone();
-      regionCenter.copy(center);
-      maxRadius = Math.max(maxRadius, span / 2 + maxExtent / 2 + 8);
+      maxRadius = Math.max(maxRadius, radius);
       yOff += maxExtent + 30;
     }
-    this.regions.model = { center: regionCenter, radius: maxRadius, quat: this.modelQuat, inside: { center: regionCenter, radius: maxRadius * 0.6 } };
+    // 모델 구역 = 모든 모델을 감싸는 범위 · '모델 안' = 지금 단계의 모델 하나 (focus 에서 고름)
+    const box = new THREE.Box3();
+    for (const o of this.planeObjs.values()) box.expandByPoint(o.center);
+    box.getCenter(regionCenter);
+    let all = maxRadius;
+    for (const o of this.planeObjs.values()) all = Math.max(all, o.center.distanceTo(regionCenter) + o.radius);
+    const firstObj = this.planeObjs.values().next().value;
+    this.regions.model = { center: regionCenter, radius: all, unit: maxRadius, quat: this.modelQuat, inside: { center: firstObj.center.clone(), radius: firstObj.radius * 0.75 } };
   }
 
   curveFor(from, to) {
@@ -658,7 +668,7 @@ export class Space {
         }
         p.inst.instanceColor.needsUpdate = true;
         p.inst.instanceMatrix.needsUpdate = true;
-        if (p.conn) p.conn.lines.material.opacity = st?.model?.id === mid && st.model.plane === k && st.kind === 'layer' ? 0.95 : 0.3;
+        if (p.conn) p.conn.lines.material.opacity = st?.model?.id === mid && st.model.plane === k && st.kind === 'layer' ? Math.min(0.95, p.conn.op * 3) : p.conn.op;
         const single = vals && vals.length === 1 ? ` = ${fmtNum(vals[0])}` : '';
         if (p.label.sub !== undefined) p.label.el.querySelector('small')?.replaceChildren(document.createTextNode(((po.model.planes[k].act ? `+ ${po.model.planes[k].act}` : po.model.planes[k].name || '') + single).trim()));
         if (st?.model?.id === mid && st.model.plane === k) p.flash = 1;
@@ -787,7 +797,7 @@ export class Space {
       const box = new THREE.Box3();
       for (const p of this.anchor.values()) box.expandByPoint(p);
       for (const lb of this.labels) if (lb.prio >= 9) box.expandByPoint(lb.getPos()); // 구역 이름표도 화면 안에
-      if (rg.model) box.expandByPoint(rg.model.center.clone().addScalar(rg.model.radius * 0.55)).expandByPoint(rg.model.center.clone().subScalar(rg.model.radius * 0.55));
+      if (rg.model) { const u = (rg.model.unit || rg.model.radius) * 0.55; box.expandByPoint(rg.model.center.clone().addScalar(u)).expandByPoint(rg.model.center.clone().subScalar(u)); }
       center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       halfW = size.x / 2 + 8;
@@ -796,8 +806,16 @@ export class Space {
       return;
     }
     if (target === 'model' || target === 'inside') {
-      const r = target === 'inside' ? rg.model.inside.radius : rg.model.radius;
-      center = (target === 'inside' ? rg.model.inside.center : rg.model.center).clone();
+      let inside = rg.model.inside;
+      if (target === 'inside' && this.planeObjs.size > 1) {
+        // 지금 단계(없으면 그 전 마지막) 모델
+        let id = null;
+        for (let i = Math.min(this.stepIndex ?? 0, this.W.steps.length - 1); i >= 0 && !id; i--) id = this.W.steps[i]?.model?.id || null;
+        const o = this.planeObjs.get(id || this.W.steps.find((st) => st.model)?.model?.id);
+        if (o) inside = { center: o.center, radius: o.radius * 0.75 };
+      }
+      const r = target === 'inside' ? inside.radius : rg.model.radius;
+      center = (target === 'inside' ? inside.center : rg.model.center).clone();
       // 비스듬히 보므로 가까운 층(입력층)이 더 크게 보인다: 그만큼 물러선다
       this.fit(center, r, r, r * 0.45, modelDir(), instant);
       return;

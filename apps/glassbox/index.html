@@ -144,8 +144,9 @@
 
     <h3>지원 범위</h3>
     <ul>
-      <li>Python 3.8 이상 · SQLite · 직접 만든 NumPy 층(W·b 속성) · PyTorch 층(nn.Module, 시험 단계)</li>
-      <li>함수를 같은 곳에서 25번 넘게 부르면 그 뒤는 횟수만 셈 · 이벤트 5,000개에서 기록 멈춤</li>
+      <li>Python 3.8 이상 · SQLite · 직접 만든 NumPy 층(W·W1·Wq·weight·b·gamma 같은 속성) · PyTorch 층(nn.Module: MLP·CNN·LSTM·Transformer를 CPU에서 확인)</li>
+      <li>같은 호출이 25번을 넘거나 한 함수 안에서 같은 함수를 40번 넘게 부르면 그 뒤는 횟수만 셈 · 이벤트 5,000개에서 기록 멈춤</li>
+      <li>RNN처럼 같은 층을 6번 넘게 이어 부르면 한 판(×N 반복)으로, 층이 24개를 넘으면 가운데를 '생략' 판으로 줄여 그림</li>
       <li>메인 스레드만 기록</li>
     </ul>
 
