@@ -5,7 +5,7 @@ import { modelStateAt } from './world.js';
 const C = {
   fn: 0x8b9cff, fnDb: 0x3dd6d0, fnModel: 0xffb14a, lib: 0x9aa3b5, module: 0xeef1ff, group: 0x6b7280,
   table: 0x3dd6d0, tree: 0x5664a8, dashed: 0x6b7385, pos: 0xff9f43, neg: 0x4dabf7, neuronOff: 0x2a3350,
-  road: 0x8fa2ff, roadDb: 0x3dd6d0, roadModel: 0xffb14a, select: 0xffffff,
+  road: 0x8fa2ff, roadDb: 0x3dd6d0, roadModel: 0xffb14a, select: 0xffffff, error: 0xff5a6a,
 };
 const LEAF_W = 7.5;
 const MIN_R = 6;
@@ -56,6 +56,7 @@ export function valueColor(v) {
 }
 
 function roleColor(n, W) {
+  if (n.errorOrigin) return C.error;
   if (n.kind === 'module') return C.module;
   if (n.kind === 'lib') return C.lib;
   if (n.kind === 'group') return C.group;
@@ -155,6 +156,7 @@ export class Space {
     this.regions = {};
     this.planeObjs = new Map();
     this.modelQuat = null;
+    this.errHalos = [];
     this.layout = this.size && this.size.w / this.size.h < 0.85 ? 'tall' : 'wide';
     this.markRoles(W);
     this.buildCode(W);
@@ -285,9 +287,17 @@ export class Space {
       group.add(mesh);
       this.meshes.set(id, { mesh, base: n.executed ? 0.35 : 0.05, color, halo: null });
       if (n.kind !== 'group') this.pickables.push(mesh);
-      const sub = n.kind === 'lib' ? '라이브러리' : n.kind === 'module' ? '실행한 파일' : n.executed ? (n.totalCalls > 1 ? `${n.totalCalls}회` : '') : '실행 안 됨';
-      const prio = n.kind === 'module' ? 6 : n.kind === 'group' ? 4 : n.executed ? 3.2 - Math.min(3, n.depth || 0) * 0.25 : 1;
-      this.addLabel(n.label, `code ${n.executed ? '' : 'dim'} ${n.kind}`, () => v, { id, prio, sub, maxDist: 520 });
+      const sub = n.errorOrigin ? '✗ 오류 난 곳' : n.kind === 'lib' ? '라이브러리' : n.kind === 'module' ? '실행한 파일' : n.executed ? (n.totalCalls > 1 ? `${n.totalCalls}회` : '') : '실행 안 됨';
+      const prio = n.errorOrigin ? 8 : n.kind === 'module' ? 6 : n.kind === 'group' ? 4 : n.executed ? 3.2 - Math.min(3, n.depth || 0) * 0.25 : 1;
+      this.addLabel(n.label, `code ${n.executed ? '' : 'dim'} ${n.kind}${n.errorPath ? ' err' : ''}`, () => v, { id, prio, sub, maxDist: n.errorOrigin ? 2000 : 520 });
+      if (n.errorOrigin) {
+        // 오류 난 곳: 늘 빨갛게 숨 쉬는 빛
+        const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: C.error, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 }));
+        h.scale.setScalar(11);
+        h.position.copy(v);
+        group.add(h);
+        this.errHalos.push(h);
+      }
     }
     // 트리 선: 실행됨(실선) / 코드에만 있음(점선)
     const solid = [];
@@ -481,7 +491,7 @@ export class Space {
         panel.userData = { pick: { type: 'node', id: pl.id } };
         group.add(panel);
         this.pickables.push(panel);
-        const frame = new THREE.LineSegments(new THREE.EdgesGeometry(panel.geometry), new THREE.LineBasicMaterial({ color: k === 0 ? 0x6ee7a8 : k === m.planes.length - 1 ? 0xffd166 : C.fnModel, transparent: true, opacity: 0.5 }));
+        const frame = new THREE.LineSegments(new THREE.EdgesGeometry(panel.geometry), new THREE.LineBasicMaterial({ color: pl.failed ? C.error : k === 0 ? 0x6ee7a8 : k === m.planes.length - 1 ? 0xffd166 : C.fnModel, transparent: true, opacity: pl.failed ? 0.95 : 0.5 }));
         frame.rotation.y = Math.PI / 2;
         frame.position.copy(panel.position);
         group.add(frame);
@@ -489,7 +499,7 @@ export class Space {
         const center = new THREE.Vector3(x, 0, 0).applyMatrix4(group.matrixWorld);
         this.anchor.set(pl.id, center);
         const labelPos = new THREE.Vector3(x, (rows * NEURON_GAP) / 2 + 3, 0).applyMatrix4(group.matrixWorld);
-        const lb = this.addLabel(pl.label, 'plane', () => labelPos, { id: pl.id, prio: 7, maxDist: 700, sub: pl.act ? `+ ${pl.act}` : pl.stage?.inst ? pl.name : '' });
+        const lb = this.addLabel(pl.label, `plane${pl.failed ? ' err' : ''}`, () => labelPos, { id: pl.id, prio: 7, maxDist: 700, sub: pl.act ? `+ ${pl.act}` : pl.stage?.inst ? pl.name : '' });
         planesObj.push({ inst, worldPts, local, x, panel, frame, label: lb, conn: null, flash: 0 });
       });
       // 연결선 (가중치: 주황 +, 파랑 −, 밝기 = 크기)
@@ -810,12 +820,14 @@ export class Space {
   /** 위 머리글·아래 재생 막대를 뺀 부분에 halfW×halfH 크기가 들어오게 카메라를 놓는다. */
   fit(center, halfW, halfH, depth, dir, instant) {
     const { w, h } = this.size;
-    const ins = this.insets || { top: 0, bottom: 0 };
+    const ins = { top: 0, bottom: 0, left: 0, right: 0, ...(this.getInsets ? this.getInsets() : this.insets) };
     const visH = Math.max(120, h - ins.top - ins.bottom);
+    const visW = Math.max(160, w - ins.left - ins.right);
     const fov = (this.camera.fov * Math.PI) / 180;
     const t = Math.tan(fov / 2);
     const fracH = visH / h;
-    const dist = Math.max(halfH / (t * fracH), halfW / (t * this.camera.aspect)) * 1.04 + depth;
+    const fracW = visW / w;
+    const dist = Math.max(halfH / (t * fracH), halfW / (t * this.camera.aspect * fracW)) * 1.04 + depth;
     dir = dir.clone().normalize();
     const pos = center.clone().add(dir.clone().multiplyScalar(dist));
     // 보이는 영역의 가운데가 화면 가운데보다 위에 있으면 내용도 그만큼 위로
@@ -824,7 +836,8 @@ export class Space {
     const up = new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3().crossVectors(dir, up).normalize();
     const camUp = new THREE.Vector3().crossVectors(right, dir).normalize();
-    const shift = camUp.multiplyScalar(-dy * worldPerPx);
+    const dx = (ins.right - ins.left) / 2; // 오른쪽 패널이 있으면 내용을 왼쪽으로
+    const shift = camUp.multiplyScalar(-dy * worldPerPx).add(right.clone().multiplyScalar(dx * worldPerPx));
     this.flyTo(pos.add(shift), center.clone().add(shift), instant);
   }
 
@@ -943,6 +956,7 @@ export class Space {
       }
     }
     if (this.selRing?.visible) this.selRing.material.opacity = 0.65 + Math.sin(now / 200) * 0.3;
+    for (const h of this.errHalos || []) { h.material.opacity = 0.55 + Math.sin(now / 320) * 0.35; h.scale.setScalar(10 + Math.sin(now / 320) * 2); }
     this.stars.rotation.y += dt * 0.004;
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();

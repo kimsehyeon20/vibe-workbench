@@ -30,6 +30,7 @@ python -c "import urllib.request as u,os;b='https://kimsehyeon20.github.io/vibe-
 | 층별 실제 숫자·가중치까지 (입력 1건 실행만) | `python $G run --full -- python predict.py` |
 | 실행 없이 뼈대만 (함수·호출·SQL·DB 표) | `python $G scan` |
 | **마지막 기록을 글로 요약** | `python $G summary` (또는 `summary 경로.json --lines 400`) |
+| 기록에 코드 글을 넣지 않기 | `run --no-source -- …` (기본은 넣고, 키·토큰·비밀번호 모양은 `***`로 가림) |
 
 - 프로젝트에 가상환경이 있으면 그 python으로 실행한다(`.venv/bin/python $G run -- python main.py`).
 - 기록 파일은 `~/.glassbox/<프로젝트폴더이름>/trace-<시각>.json`에 저장되고, 경로는 출력 마지막 부분에 나온다.
@@ -42,11 +43,14 @@ python -c "import urllib.request as u,os;b='https://kimsehyeon20.github.io/vibe-
 - `SQL 읽기/쓰기 db파일: 문장`: 그 함수 안에서 실제로 실행된 쿼리다(값이 채워진 상태).
 - `[층 이름 · 종류 W(24,12) b(12)]`: 신경망 층과 파라미터 모양이다. `## 모델 층`에서 층 순서를 한 줄로 볼 수 있다.
 - `## DB`: 표마다 열, 실행 전→후 행 수, 읽기·쓰기 횟수, 외래키(FK)를 보여 준다.
+- `## 오류 위치`: 프로그램이 오류로 끝났을 때 내 코드의 줄을 바깥에서 안쪽 순서로 보여 준다. 마지막 줄이 오류가 난 곳이고, `→ ✗ 오류로 멈춤`이 붙은 호출이 그 경로다.
+- `## 오래 걸린 함수`: 안에서 부른 함수까지 포함한 시간이다. 기록 중에 잰 값이라 실제보다 느리므로 서로 비교하는 용도로만 쓴다.
+- `## 실행 중 바뀐 프로젝트 파일`: 기록기는 파일을 바꾸지 않으므로, 여기 나온 것은 프로그램이 바꾼 파일이다.
 - `## 이번 실행에서 안 지나간 코드`: 실행되지 않은 파일과 함수다. 분기 누락이나 죽은 코드를 찾을 때 쓴다.
 
 ## 4. AI가 지킬 것
 
-1. 기록 파일(`~/.glassbox/…`)을 프로젝트에 복사하거나 커밋하지 않는다. 실제 데이터 값이 들어 있을 수 있다.
+1. 기록 파일(`~/.glassbox/…`)을 프로젝트에 복사하거나 커밋하지 않는다. 실제 데이터 값과 코드 글이 들어 있다.
 2. 기록기를 프로젝트 폴더 안에 두거나 프로젝트 코드에 import하지 않는다.
 3. 오래 걸리는 학습 스크립트는 짧은 설정으로 돌리거나 `scan`만 쓴다. 이벤트 5,000개가 넘으면 기록이 멈춘다.
 4. 설명이나 디버깅은 summary 내용을 근거로 하고, 어느 줄을 보고 판단했는지 사용자에게 알려 준다.
@@ -60,7 +64,7 @@ python -c "import urllib.request as u,os;b='https://kimsehyeon20.github.io/vibe-
 
 ## 6. MCP로 쓰기 (선택)
 
-도구: `glassbox_run(cwd, command, full?, python?)` · `glassbox_scan(cwd)` · `glassbox_summary(cwd?, trace?)`
+도구: `glassbox_run(cwd, command, full?, no_source?, python?)` · `glassbox_scan(cwd)` · `glassbox_summary(cwd?, trace?)`
 `cwd`에는 프로젝트 폴더의 절대 경로를 넣는다. 결과는 summary와 같은 글이다.
 
 - Claude Code: `claude mcp add glassbox -- python ~/glassbox-kit/glassbox_mcp.py`

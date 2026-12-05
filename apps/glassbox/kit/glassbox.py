@@ -6,6 +6,7 @@
   python glassbox.py run --full -- python predict.py       입력 1건일 때: 층별 실제 숫자·가중치까지 저장
   python glassbox.py scan                                   실행 없이 뼈대(파일·함수·DB 표)만 읽기
   python glassbox.py summary [기록.json] [--lines 250]      마지막 기록을 글로 요약 (AI에게 보여 주기용)
+  --no-source                                               기록에 내 코드 글을 넣지 않음 (기본: 넣음, 비밀값은 *** 로 가림)
 
 결과: ~/.glassbox/<프로젝트 이름>/trace-<시각>.json  (scan 은 scan-<시각>.json)
       글래스박스 웹 화면에서 [파일 열기]로 연다. 파일은 내 PC 밖으로 보내지지 않는다.
@@ -32,7 +33,7 @@ import threading
 import time
 import traceback
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 FORMAT = "glassbox-trace"
 SKIP_DIRS = {
     "venv", ".venv", "env", ".env", "site-packages", "dist-packages", "__pycache__",
@@ -45,6 +46,11 @@ ACTIVATIONS = {"relu", "sigmoid", "tanh", "softmax", "gelu", "leaky_relu", "elu"
 SQL_RE = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH|CREATE|DROP|ALTER)\b", re.I)
 SQL_IN_TEXT_RE = re.compile(r"\b(SELECT\b[\s\S]*\bFROM|INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE\s+[\w\"`\[\]]+\s+SET|DELETE\s+FROM|CREATE\s+TABLE)\b", re.I)
 IDENT = r"[\"`\[]?([A-Za-z_][\w]*)[\"`\]]?"
+# 코드·문자열 속 비밀값(키·토큰·비밀번호) 가리기
+SECRET_ASSIGN_RE = re.compile(r"""(?i)((?:api[_-]?key|secret|token|passw(?:or)?d|pwd|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret)\w*["']?\s*[=:]\s*[rbuf]?)(["'])([^"'\n]{4,})\2""")
+TOKEN_RE = re.compile(r"\b(sk-[A-Za-z0-9_\-]{16,}|sk-ant-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9\-]{10,}|AIza[0-9A-Za-z_\-]{30,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})")
+SOURCE_MAX_CHARS = 600_000  # 기록에 넣을 코드 전체 글자 수 한도
+SOURCE_FILE_MAX = 4000      # 이보다 긴 파일은 코드를 넣지 않음(줄 수)
 CO_OPTIMIZED = 0x0001
 CO_VARARGS = 0x0004
 CO_VARKEYWORDS = 0x0008
@@ -54,6 +60,13 @@ FULL_MAX = 4096     # --full 일 때 값 하나에 저장할 최대 숫자 개�
 FULL_BUDGET = 3_000_000  # --full 전체 숫자 개수 한도
 PER_PAIR = 25       # 같은 (부른 함수, 불린 함수) 조합을 자세히 기록할 최대 횟수
 PER_LAYER = 25
+
+
+def hide_secrets(s):
+    if not s:
+        return s
+    s = SECRET_ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + "***" + m.group(2), s)
+    return TOKEN_RE.sub("***", s)
 
 
 def say(msg):
@@ -108,7 +121,7 @@ class Summarizer:
             alt = src.replace("\\", "/")
             if alt != src and alt in s:
                 s = s.replace(alt, dst)
-        return s
+        return TOKEN_RE.sub("***", s)
 
     def _full_ok(self, n):
         if not self.full or n > FULL_MAX or self.full_used + n > FULL_BUDGET:
@@ -322,6 +335,7 @@ class Skeleton:
         self.modules = {}
         self.first_line = {}  # (파일, 첫 줄) → 함수 id
         self.errors = []
+        self.sources = {}  # 상대 경로 → 코드 글
 
     def build(self):
         files = [p for p in iter_project_files(self.root, (".py",)) if os.path.normcase(os.path.abspath(p)) not in self.exclude]
@@ -349,6 +363,7 @@ class Skeleton:
         rel = os.path.relpath(path, self.root).replace("\\", "/")
         lines = src.count("\n") + 1
         self.modules[mod] = {"id": mod, "file": rel, "lines": lines}
+        self.sources[rel] = src
         imports = {}  # 이름 → 대상 id (모듈 또는 모듈.함수)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -469,6 +484,38 @@ class Skeleton:
                 info["line"] = getattr(sub, "lineno", None)
                 info["sql"] = " ".join(sub.value.split())[:300]
                 sqls.append(info)
+
+    def function_at(self, rel, line):
+        """파일의 그 줄을 품은 가장 안쪽 함수 id (없으면 모듈)."""
+        best = None
+        for f in self.functions.values():
+            if f["file"] != rel or f.get("kind") == "module":
+                continue
+            if f["line"] <= line <= (f.get("end") or f["line"]) and (best is None or f["line"] >= best["line"]):
+                best = f
+        if best:
+            return best["id"]
+        for f in self.functions.values():
+            if f["file"] == rel and f.get("kind") == "module":
+                return f["id"]
+        return None
+
+    def pack_sources(self, mask, first=()):
+        """기록에 넣을 코드: 비밀값과 내 PC 경로를 가리고, 한도 안에서. first 의 파일부터."""
+        out = {}
+        total = 0
+        order = [f for f in first if f in self.sources] + sorted(f for f in self.sources if f not in first)
+        for rel in order:
+            lines = self.sources[rel].splitlines()
+            if len(lines) > SOURCE_FILE_MAX:
+                continue
+            lines = [mask(hide_secrets(ln)) for ln in lines]
+            size = sum(len(ln) + 1 for ln in lines)
+            if total + size > SOURCE_MAX_CHARS:
+                continue
+            out[rel] = lines
+            total += size
+        return out
 
     def finish(self):
         """정적 호출 대상 중 실제로 있는 함수만 남긴다 (클래스 생성 → __init__ 없으면 제거)."""
@@ -999,6 +1046,8 @@ def parse_args(argv):
         elif a == "--max-events":
             i += 1
             opts["max_events"] = int(argv[i])
+        elif a == "--no-source":
+            opts["no_source"] = True
         elif a == "--lines":
             i += 1
             opts["lines"] = int(argv[i])
@@ -1011,6 +1060,63 @@ def parse_args(argv):
     if rest and re.match(r"^(python[\d.]*|py)(\.exe)?$", os.path.basename(rest[0]).lower()):
         rest = rest[1:]
     return opts, rest
+
+
+def snapshot_files(root, limit=5000):
+    """프로젝트 파일 목록과 (크기, 수정 시각). 실행 전후를 비교해 바뀐 파일을 찾는다."""
+    snap = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d == "__pycache__" or not is_skipped_dir(d)]
+        for f in filenames:
+            p = os.path.join(dirpath, f)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            snap[os.path.relpath(p, root).replace("\\", "/")] = (st.st_size, st.st_mtime_ns)
+            if len(snap) >= limit:
+                return snap, True
+    return snap, False
+
+
+def diff_snapshots(a, b):
+    out = []
+    for k in sorted(set(a) | set(b)):
+        if k not in a:
+            out.append({"file": k, "change": "added", "size": b[k][0]})
+        elif k not in b:
+            out.append({"file": k, "change": "deleted", "size_before": a[k][0]})
+        elif a[k] != b[k]:
+            out.append({"file": k, "change": "modified", "size_before": a[k][0], "size": b[k][0]})
+    return out
+
+
+def project_frames(tb, root, sk, mask):
+    """오류 traceback 중 내 프로젝트 파일에 있는 줄들 (바깥 → 안쪽)."""
+    frames = []
+    me = os.path.normcase(os.path.abspath(__file__))
+    rootn = os.path.normcase(root) + os.sep
+    last_outside = None
+    for fs in traceback.extract_tb(tb):
+        if not fs.filename or fs.filename.startswith("<"):  # <frozen runpy> 같은 파이썬 내부
+            continue
+        path = os.path.normcase(os.path.abspath(fs.filename))
+        if path == me or not path.startswith(rootn):
+            last_outside = fs.filename
+            continue
+        last_outside = None
+        rel = os.path.relpath(os.path.abspath(fs.filename), root).replace("\\", "/")
+        frames.append({"file": rel, "line": fs.lineno, "name": fs.name, "fn": sk.function_at(rel, fs.lineno),
+                       "code": mask(hide_secrets((fs.line or "").strip()))[:200]})
+    where = None
+    if last_outside and frames:  # 마지막으로 내 코드를 떠나 라이브러리 안에서 오류가 났다
+        parts = re.split(r"[\\/]", last_outside)
+        for key in ("site-packages", "dist-packages"):
+            if key in parts and parts.index(key) + 1 < len(parts):
+                where = parts[parts.index(key) + 1]
+                break
+        where = where or os.path.basename(last_outside)
+    return frames[-15:], where
 
 
 def project_info(root):
@@ -1098,6 +1204,8 @@ def cmd_scan(opts, _rest):
             "skeleton": {"modules": list(sk.modules.values()), "functions": list(sk.functions.values()), "errors": sk.errors},
             "dbs": dbs, "events": [], "models": []}
     data["meta"]["kind"] = "scan"
+    if not opts.get("no_source"):
+        data["sources"] = sk.pack_sources(Summarizer(False, root).mask)
     path = out_path(opts, root, stamp, prefix="scan")
     write_trace(path, data)
     say("[glassbox] 뼈대 읽기 완료: 함수 %d개, DB %d개" % (len(sk.functions), len(dbs)))
@@ -1134,11 +1242,13 @@ def cmd_run(opts, rest):
     db_files = find_dbs(root)
     dbs_before = schema_for(db_files, root, sqlite3.connect)
 
+    snap_before, snap_partial = snapshot_files(root)
     rec = Recorder(root, sk, full=opts["full"], max_events=opts["max_events"], main_file=main_file)
     old_argv, old_path0, old_dwb = sys.argv[:], sys.path[0] if sys.path else None, sys.dont_write_bytecode
     sys.dont_write_bytecode = True  # 프로젝트 폴더에 __pycache__ 를 만들지 않음
     exit_code = 0
     error = None
+    error_trace, error_in = [], None
     say("[glassbox] 기록 시작: %s %s" % (target, " ".join(args)))
     say("-" * 60)
     t_start = time.perf_counter()
@@ -1157,7 +1267,11 @@ def cmd_run(opts, rest):
         exit_code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
     except BaseException as e:  # 프로그램 오류도 기록에 남긴다
         exit_code = 1
-        error = "".join(traceback.format_exception_only(type(e), e)).strip()
+        error = rec.summ.mask(hide_secrets("".join(traceback.format_exception_only(type(e), e)).strip()))
+        try:
+            error_trace, error_in = project_frames(e.__traceback__, root, sk, rec.summ.mask)
+        except Exception:
+            error_trace, error_in = [], None
         traceback.print_exc()
     finally:
         rec.stop()
@@ -1167,6 +1281,8 @@ def cmd_run(opts, rest):
         sys.dont_write_bytecode = old_dwb
     duration = round((time.perf_counter() - t_start) * 1000, 1)
     say("-" * 60)
+    snap_after, _ = snapshot_files(root)
+    file_changes = diff_snapshots(snap_before, snap_after)
 
     extra = [p for p in rec.db_paths if os.path.isfile(p)]
     all_dbs = list(dict.fromkeys(db_files + [os.path.abspath(p) for p in extra]))
@@ -1180,7 +1296,9 @@ def cmd_run(opts, rest):
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     meta = base_meta(root, " ".join(["python", os.path.relpath(target, root) if not module_mode else "-m " + target] + args), opts["full"])
     meta.update({
-        "kind": "run", "exit_code": exit_code, "error": error, "duration_ms": duration,
+        "kind": "run", "exit_code": exit_code, "error": error, "error_trace": error_trace, "error_in": error_in,
+        "duration_ms": duration,
+        "file_changes": file_changes[:100], "files_watched": len(snap_before), "files_watch_partial": snap_partial,
         "events": len(rec.events), "truncated": rec.truncated, "notes": rec.notes,
         "call_counts": rec.counts, "main_module": module_name(root, main_file) if main_file else target,
         "threads": "메인 스레드만 기록",
@@ -1190,12 +1308,18 @@ def cmd_run(opts, rest):
         "skeleton": {"modules": list(sk.modules.values()), "functions": list(sk.functions.values()), "errors": sk.errors},
         "dbs": dbs_after, "events": rec.events, "models": list(rec.models.values()),
     }
+    if not opts.get("no_source"):
+        ran_files = [sk.functions[f]["file"] for f in rec.counts if f in sk.functions]
+        data["sources"] = sk.pack_sources(rec.summ.mask, first=list(dict.fromkeys(ran_files)))
     path = out_path(opts, root, stamp)
     write_trace(path, data)
     size_kb = os.path.getsize(path) / 1024
     say("[glassbox] 기록 완료: 이벤트 %d개, %.0f ms%s" % (len(rec.events), duration, " (일부만 기록)" if rec.truncated else ""))
     for n in rec.notes:
         say("[glassbox] 참고: " + n)
+    if file_changes:
+        say("[glassbox] 실행 중 바뀐 프로젝트 파일 %d개 (프로그램이 바꾼 것): %s" % (
+            len(file_changes), ", ".join(c["file"] for c in file_changes[:5]) + (" …" if len(file_changes) > 5 else "")))
     say("[glassbox] 저장: %s (%.0f KB)" % (path, size_kb))
     say("[glassbox] 글래스박스 화면에서 [파일 열기]로 이 파일을 여세요.")
     say("[glassbox] 글로 요약: python %s summary" % (sys.argv[0] if sys.argv and sys.argv[0].endswith(".py") else "glassbox.py"))
@@ -1252,12 +1376,21 @@ def summarize(data, max_lines=250):
             out.append("주의: 이벤트 한도에 걸려 뒷부분은 기록되지 않음")
         for n in meta.get("notes") or []:
             out.append("참고: " + str(n))
+        frames = meta.get("error_trace") or []
+        if frames:
+            out.append("")
+            out.append("## 오류 위치 (바깥 → 안쪽, 마지막 줄이 오류가 난 내 코드)")
+            for fr in frames:
+                out.append("%s:%s %s  | %s" % (fr.get("file"), fr.get("line"), fr.get("fn") or fr.get("name"), fr.get("code", "")))
+            if meta.get("error_in"):
+                out.append("(마지막 줄에서 부른 라이브러리 %s 안에서 오류가 났음)" % meta["error_in"])
 
     # 1) 실행 흐름: 호출 트리
     if events:
         out.append("")
         out.append("## 실행 흐름 (들여쓰기 = 누가 불렀나, → 반환값, SQL·층은 그 함수 안에서 일어난 일)")
         returns = {e.get("call"): e for e in events if e.get("k") == "return"}
+        err_fns = {fr.get("fn") for fr in meta.get("error_trace") or [] if fr.get("fn")}
         depth_of = {}
         closed = set()
         tree = []
@@ -1295,7 +1428,11 @@ def summarize(data, max_lines=250):
                     continue
                 args = ", ".join("%s=%s" % (a, fmt_val(v, 30)) for a, v in (e.get("args") or {}).items())
                 r = returns.get(e.get("i"))
-                ret = (" → " + fmt_val(r.get("value"))) if r is not None and (r.get("value") or {}).get("type") != "None" else ""
+                rv = (r or {}).get("value") or {}
+                if e["fn"] in err_fns and rv.get("type") in (None, "None"):
+                    ret = " → ✗ 오류로 멈춤"
+                else:
+                    ret = (" → " + fmt_val(rv)) if r is not None and rv.get("type") != "None" else ""
                 extra = ""
                 if e.get("inst"):
                     ps = " ".join("%s(%s)" % (p, ",".join(str(x) for x in (v.get("shape") or []))) if isinstance(v, dict) else p
@@ -1318,6 +1455,25 @@ def summarize(data, max_lines=250):
         for ln, n in merged:
             out.append(ln[:240] + ("  (×%d)" % n if n > 1 else ""))
 
+        # 걸린 시간 (기록 중 측정: 실제보다 느리므로 서로 비교용)
+        t_of = {}
+        call_t ={e.get("i"): e for e in events if e.get("k") == "call"}
+        for e in events:
+            if e.get("k") != "return" or e.get("call") not in call_t:
+                continue
+            c = call_t[e["call"]]
+            if c.get("fn", "").endswith(".<module>") or c.get("t") is None or e.get("t") is None:
+                continue
+            tot = t_of.setdefault(c["fn"], [0.0, 0])
+            tot[0] += e["t"] - c["t"]
+            tot[1] += 1
+        slow = sorted(t_of.items(), key=lambda kv: -kv[1][0])[:5]
+        if slow and slow[0][1][0] >= 1:
+            out.append("")
+            out.append("## 오래 걸린 함수 (안에서 부른 함수 포함, 기록 중 측정이라 실제보다 느림 · 비교용)")
+            for f, (ms, n) in slow:
+                out.append("%s  %.1f ms (%d회)" % (_fn_label(f), ms, n))
+
         counts = meta.get("call_counts") or {}
         many = [(f, c) for f, c in counts.items() if c > PER_PAIR]
         if many:
@@ -1333,7 +1489,8 @@ def summarize(data, max_lines=250):
                 if x.get("k") == "return" and x.get("call") == e.get("i"):
                     r = x
                     break
-            chain.append("%s(%s) %s→%s" % (e["inst"], e.get("ltype", ""), sh_in.split("[")[0], fmt_val(r.get("value")).split("[")[0] if r else "?"))
+            failed = e.get("fn") in {fr.get("fn") for fr in meta.get("error_trace") or []} and ((r or {}).get("value") or {}).get("type") in (None, "None")
+            chain.append("%s(%s) %s→%s" % (e["inst"], e.get("ltype", ""), sh_in.split("[")[0], "✗오류" if failed else fmt_val(r.get("value")).split("[")[0] if r else "?"))
         elif e.get("k") == "layer":
             chain.append("%s(%s) %s→%s" % (e.get("inst"), e.get("ltype"), fmt_val(e.get("in")).split("[")[0], fmt_val(e.get("out")).split("[")[0]))
         elif e.get("k") == "call" and e.get("fn", "").rsplit(".", 1)[-1].lower() in ACTIVATIONS and chain:
@@ -1369,6 +1526,16 @@ def summarize(data, max_lines=250):
                 cols = ", ".join(c["name"] for c in t.get("columns") or [])
                 fks = "; ".join("%s→%s.%s" % (f["from"], f["table"], f["to"]) for f in t.get("fks") or [])
                 out.append("  %s(%s) %s%s%s" % (t["name"], cols, rows, " · " + ", ".join(use) if use else "", " · FK " + fks if fks else ""))
+
+    changes = meta.get("file_changes") or []
+    if kind == "run" and "file_changes" in meta:
+        out.append("")
+        out.append("## 실행 중 바뀐 프로젝트 파일 (기록기는 파일을 바꾸지 않으므로 프로그램이 바꾼 것)")
+        label = {"added": "새로 생김", "deleted": "지워짐", "modified": "바뀜"}
+        for c in changes[:30]:
+            out.append("%s · %s" % (c["file"], label.get(c["change"], c["change"])))
+        if not changes:
+            out.append("없음 (%d개 파일 확인)" % meta.get("files_watched", 0))
 
     # 4) 실행 안 된 코드 / 뼈대
     funcs = [f for f in sk.get("functions") or [] if f.get("kind") != "module"]

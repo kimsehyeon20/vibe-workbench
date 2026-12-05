@@ -103,6 +103,19 @@ export function buildWorld(trace) {
     const n = node('fn:' + fid) || node('lib:' + fid);
     if (n) { n.executed = true; n.totalCalls = c; }
   }
+  // 내 코드 글 (기록에 들어 있으면)
+  W.sources = trace.sources && typeof trace.sources === 'object' ? trace.sources : {};
+  // 오류 위치: 바깥 → 안쪽, 마지막이 오류가 난 내 코드
+  const frames = Array.isArray(meta.error_trace) ? meta.error_trace.map((fr) => ({ ...fr })) : [];
+  W.error = meta.error ? { message: String(meta.error), frames, lib: meta.error_in || null, origin: null } : null;
+  frames.forEach((fr, k) => {
+    const n = fr.fn ? node('fn:' + fr.fn) : null;
+    if (!n) return;
+    fr.node = n.id;
+    n.errorPath = true;
+    (n.errorLines ||= []).push(fr.line);
+    if (k === frames.length - 1) { n.errorOrigin = true; W.error.origin = n.id; }
+  });
 
   // 실행 중 호출 구조 다시 세우기 (부모 호출 찾기)
   const evById = new Map(events.map((e) => [e.i, e]));
@@ -128,6 +141,18 @@ export function buildWorld(trace) {
     }
   }
   W.parentOf = parentOf; W.childrenOf = childrenOf; W.retOf = retOf; W.evById = evById;
+
+  // 걸린 시간 (기록 중 측정이라 실제보다 느림: 서로 비교용)
+  for (const e of events) {
+    if (e.k !== 'call' || e.t == null) continue;
+    const r = retOf.get(e.i);
+    if (!r || r.t == null) continue;
+    const n = node(fnNodeId(e.fn, e.lib));
+    if (!n || n.kind === 'module') continue;
+    n.timeMs = (n.timeMs || 0) + Math.max(0, r.t - e.t);
+    n.timeN = (n.timeN || 0) + 1;
+  }
+  W.slow = [...W.nodes.values()].filter((n) => n.timeMs > 0).sort((a, b) => b.timeMs - a.timeMs).slice(0, 8);
 
   // 호출 간선: 실행됨(실선) / 코드에만 있음(점선)
   const edgeMap = new Map();
@@ -339,8 +364,11 @@ function buildModel(run, W, evById, retOf, stageOf) {
       const w = s.params.weight || s.params.W || s.params.kernel;
       const b = s.params.bias || s.params.b;
       const ws = w.shape || [];
-      const nOut = prod(perItem(out)) || (ws[0] === cur.size ? ws[1] : ws[0]);
+      const failed = !out || out.type === 'None' || !out.shape;
+      // 오류로 출력이 없으면 가중치 모양으로 크기를 짐작 (NumPy x@W: (입력, 출력) · PyTorch: (출력, 입력))
+      const nOut = (!failed && prod(perItem(out))) || (ws[0] === cur.size ? ws[1] : ws[1] === cur.size ? ws[0] : s.k === 'layer' ? ws[0] : ws[1]) || 1;
       const pl = mkPlane(planes.length, nOut, [nOut], '');
+      pl.failed = failed;
       pl.stage = { inst: s.inst, ltype: s.ltype, kind: 'dense', ev: s.i };
       pl.conn = { orient: ws[0] === cur.size && ws[1] === nOut ? 'in_out' : 'out_in', wShape: ws, hasFull: w.full != null };
       params += (w.size || prod(ws)) + (b ? (b.size || prod(b.shape || [])) : 0);
@@ -350,6 +378,7 @@ function buildModel(run, W, evById, retOf, stageOf) {
     } else if (kind === 'other') {
       const sh = perItem(out);
       const pl = mkPlane(planes.length, prod(sh), sh, '');
+      pl.failed = !out || out.type === 'None';
       pl.stage = { inst: s.inst, ltype: s.ltype, kind: 'other', ev: s.i };
       if (s.params) for (const p of Object.values(s.params)) params += p.size || 0;
       planes.push(pl);
@@ -361,7 +390,8 @@ function buildModel(run, W, evById, retOf, stageOf) {
   planes.forEach((pl, k) => {
     if (k === 0) return;
     const name = pl.stage?.inst ? pl.stage.inst.split('.').slice(1).join('.') || pl.stage.inst : '';
-    if (k === last) pl.label = `출력층 · ${pl.size}`;
+    if (pl.failed) pl.label = `${name || '다음 층'} · ${pl.size} · ✗ 오류`;
+    else if (k === last) pl.label = `출력층 · ${pl.size}`;
     else { hidden += 1; pl.label = `은닉층 ${hidden} · ${pl.size}`; }
     pl.name = name;
   });
@@ -552,7 +582,11 @@ function buildSteps(W, ctx) {
       if (caller && e.value && e.value.type !== 'None' && !isUsedAfter(e.value, e.i)) {
         push({ kind: 'return', ev: e.i, moves: [{ from: id, to: caller, value: e.value }], label: `${W.nodes.get(id)?.label} → ${W.nodes.get(caller)?.label} 돌려줌`, node: id });
       }
-      if (!call?.by && top >= 0) push({ kind: 'end', ev: e.i, moves: [], label: '실행 끝' });
+      if (!call?.by && top >= 0) {
+        const err = W.error;
+        const st = push({ kind: 'end', ev: e.i, moves: [], label: err ? `오류로 끝남 · ${err.message.split('\n').pop().slice(0, 64)}${err.message.length > 64 ? '…' : ''}` : '실행 끝', error: !!err });
+        if (err) st.active = err.frames.map((f) => f.node).filter(Boolean);
+      }
     } else if (e.k === 'sql') {
       const fnId = e.fn ? nodeOfFn(e.fn) : null;
       const moves = [];
@@ -624,7 +658,7 @@ function buildSteps(W, ctx) {
         k += 1;
         if (!planes[k]) break;
         const v = vals[k]?.preV;
-        push({ kind: 'layer', ev: s.i, moves: [{ from: planes[k - 1].id, to: planes[k].id, value: v }], label: `${planes[k - 1].label.split(' · ')[0]} → ${planes[k].label.split(' · ')[0]} (${s.inst || s.ltype})`, model: { id: m.id, run: runIdx, plane: k, phase: 'pre' } });
+        push({ kind: 'layer', ev: s.i, moves: [{ from: planes[k - 1].id, to: planes[k].id, value: v }], label: `${planes[k - 1].label.split(' · ')[0]} → ${planes[k].label.split(' · ')[0]} (${s.inst || s.ltype})${planes[k].failed ? ' ✗ 오류로 멈춤' : ''}`, error: !!planes[k].failed, model: { id: m.id, run: runIdx, plane: k, phase: 'pre' } });
       } else if (kind === 'act') {
         const v = vals[k]?.postV;
         push({ kind: 'act', ev: s.i, moves: [{ from: planes[k].id, to: planes[k].id, value: v }], label: `${planes[k].label.split(' · ')[0]} 활성화 · ${s.k === 'layer' ? s.ltype : lastSeg(s.fn)}`, model: { id: m.id, run: runIdx, plane: k, phase: 'post' } });
