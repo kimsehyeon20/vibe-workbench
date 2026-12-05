@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>글래스박스 · AI 프로그램 3D 투시</title>
+<meta name="description" content="AI 프로그램 실행을 기록해 DB·코드·모델 사이로 값이 흐르는 모습을 3D 우주 공간에서 재생해요">
+<meta name="theme-color" content="#060914">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage"><div id="labels" aria-hidden="true"></div></div>
+
+<header class="top">
+  <a class="icon-btn" href="../../" aria-label="갤러리로">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  <div class="title">
+    <h1>글래스박스</h1>
+    <p id="proj">불러오는 중…</p>
+  </div>
+  <button class="icon-btn" id="btn-open" aria-label="기록 파일 열기" title="기록 파일 열기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v6M9 14l3-3 3 3"/></svg>
+  </button>
+  <button class="icon-btn" id="btn-help" aria-label="사용법" title="사용법">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/></svg>
+  </button>
+</header>
+
+<nav class="chips" id="chips" aria-label="보는 곳">
+  <button data-focus="all" class="on">전체</button>
+  <button data-focus="db">DB</button>
+  <button data-focus="code">코드</button>
+  <button data-focus="model">모델</button>
+  <button data-focus="inside">모델 안</button>
+</nav>
+
+<aside id="legend" class="legend">
+  <button id="legend-toggle" class="legend-head" aria-expanded="false">범례</button>
+  <div class="legend-body" id="legend-body" hidden>
+    <p><i class="sw" style="--c:#8b9cff"></i>함수 <i class="sw" style="--c:#3dd6d0"></i>DB 다루는 함수·표 <i class="sw" style="--c:#ffb14a"></i>모델 <i class="sw" style="--c:#9aa3b5"></i>라이브러리</p>
+    <p><i class="ln"></i>이번 실행에서 지나감 <i class="ln dash"></i>코드에만 있음</p>
+    <p><i class="dot" style="--c:#ffb14a"></i>뉴런 값 + <i class="dot" style="--c:#4dabf7"></i>뉴런 값 − · 밝고 클수록 큼</p>
+    <p><i class="dot" style="--c:#ff9f43"></i>가중치 + <i class="dot" style="--c:#4dabf7"></i>가중치 − · 선 밝기 = 크기</p>
+  </div>
+</aside>
+
+<section id="panel" class="panel" hidden aria-live="polite">
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow" id="panel-kind"></p>
+      <h2 id="panel-title"></h2>
+      <p class="sub" id="panel-sub"></p>
+    </div>
+    <button class="icon-btn" id="panel-close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="panel-body" id="panel-body"></div>
+</section>
+
+<footer class="timeline">
+  <button class="caption" id="caption" aria-label="이번 단계 자세히"></button>
+  <div class="controls">
+    <button class="ctl" id="prev" aria-label="이전 단계">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 6v12l-10-6z"/></svg>
+    </button>
+    <button class="ctl play" id="play" aria-label="재생">
+      <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+    </button>
+    <button class="ctl" id="next" aria-label="다음 단계">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 6v12l10-6z"/></svg>
+    </button>
+    <input type="range" id="scrub" min="0" max="0" value="0" aria-label="단계 이동">
+    <button class="ctl speed" id="speed" aria-label="재생 속도">1×</button>
+  </div>
+</footer>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<div id="drop" class="drop" hidden>여기에 기록 파일(.json)을 놓으세요</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<dialog id="help" class="help">
+  <form method="dialog" class="help-head">
+    <h2>글래스박스 사용법</h2>
+    <button class="icon-btn" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <div class="help-body">
+    <h3>무엇을 보여 주나</h3>
+    <p>프로그램을 <b>실제로 한 번 실행한 기록</b>을 3D로 재생합니다. 왼쪽은 <b>DB 표</b>, 가운데는 함수가 함수를 부르는 <b>로직 트리</b>, 오른쪽은 <b>모델</b>(입력층 → 은닉층 → 출력층)입니다. ▶를 누르면 값이 실행 순서대로 이동하고, 모델 안에서는 층마다 뉴런이 켜집니다.</p>
+    <ul>
+      <li>한 손가락: 돌리기 · 두 손가락: 확대·이동</li>
+      <li>함수·표·층·뉴런을 누르면 그 순간의 실제 값과 계산이 나옵니다</li>
+      <li>아래 문장(이번 단계)을 누르면 이동한 값의 모양·숫자가 나옵니다</li>
+      <li>그림은 AI가 아니라 기록을 코드가 그립니다. 기록 파일은 이 기기 밖으로 보내지 않습니다</li>
+    </ul>
+
+    <h3>내 프로그램 보기 (PC)</h3>
+    <ol>
+      <li><a href="kit/glassbox.py" download>glassbox.py</a> 받기 (파이썬 파일 1개, 설치 없음)</li>
+      <li>내 프로젝트 폴더에서 실행
+        <pre><code>python glassbox.py run -- python predict.py</code></pre>
+        입력 1건만 넣는 실행이면 <code>--full</code>을 붙이면 층별 실제 숫자·가중치까지 기록해 뉴런 값이 보입니다.
+        <pre><code>python glassbox.py run --full -- python predict.py</code></pre>
+      </li>
+      <li>끝나면 나오는 <code>~/.glassbox/프로젝트이름/trace-….json</code> 파일을 위 <b>열기</b> 버튼으로 엽니다</li>
+    </ol>
+    <p class="muted">실행 없이 구조만: <code>python glassbox.py scan</code></p>
+
+    <h3>기록기가 지키는 규칙</h3>
+    <ul>
+      <li>프로젝트 폴더에 파일을 만들거나 고치지 않음 (.pyc 캐시도 안 만듦)</li>
+      <li>값을 바꾸지 않고 관찰만 함 · 실행 중 DB에 쿼리를 보내지 않음 · 난수를 쓰지 않음</li>
+      <li>기록기 안에서 오류가 나면 기록만 멈추고 프로그램은 계속 실행</li>
+      <li>인터넷 통신·AI 호출 없음 · 기록 속 내 PC 경로는 <code>~</code>, <code>&lt;프로젝트&gt;</code>로 가림</li>
+    </ul>
+
+    <h3>지원 범위</h3>
+    <ul>
+      <li>Python 3.8 이상 · SQLite · 직접 만든 NumPy 층(W·b 속성) · PyTorch 층(nn.Module, 시험 단계)</li>
+      <li>함수를 같은 곳에서 25번 넘게 부르면 그 뒤는 횟수만 셈 · 이벤트 5,000개에서 기록 멈춤</li>
+      <li>메인 스레드만 기록</li>
+    </ul>
+
+    <h3>예제 프로그램</h3>
+    <p>센서 4개(온도·압력·유량·레벨)의 최근 12초를 보고 다음 온도를 예측해 DB에 저장하는 프로그램입니다.
+      <a href="kit/example/make_db.py" download>make_db.py</a> ·
+      <a href="kit/example/train.py" download>train.py</a> ·
+      <a href="kit/example/predict.py" download>predict.py</a> ·
+      <a href="kit/example/db.py" download>db.py</a> ·
+      <a href="kit/example/prep.py" download>prep.py</a> ·
+      <a href="kit/example/model.py" download>model.py</a> ·
+      <a href="kit/example/weights.json" download>weights.json</a>
+    </p>
+    <p><button class="btn-line" id="btn-demo" type="button">예제 기록 다시 보기</button></p>
+  </div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
