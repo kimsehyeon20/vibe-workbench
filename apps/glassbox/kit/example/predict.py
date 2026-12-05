@@ -2,8 +2,10 @@
 
 실행 전: python make_db.py  (plant.db 생성)
 실행    : python predict.py
+오류 예제: python predict.py 7  (시점 7개 → 모델 입력 크기 24와 안 맞아 오류)
 """
 import os
+import sys
 
 import db
 import prep
@@ -12,7 +14,7 @@ from model import load_model
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "plant.db")
 TARGET_TAG = 1  # TI-101 온도
-WINDOW = 6  # 시점 6개 = 12초
+WINDOW = int(sys.argv[1]) if len(sys.argv) > 1 else 6  # 시점 6개 = 12초
 ALARM_LIMIT = 95.0  # °C
 
 

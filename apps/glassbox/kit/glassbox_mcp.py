@@ -39,7 +39,8 @@ TOOLS = [
         "name": "glassbox_run",
         "description": (
             "사용자의 Python 프로그램을 한 번 실행하면서 무엇이 어떻게 흘렀는지 기록한다: 함수 호출 트리와 인자·반환값 모양, "
-            "SQLite 쿼리(읽기/쓰기), 신경망 층(NumPy W·b 층, PyTorch nn.Module)의 입출력 모양, 실행되지 않은 함수. "
+            "SQLite 쿼리(읽기/쓰기), 신경망 층(NumPy W·b 층, PyTorch nn.Module)의 입출력 모양, 실행되지 않은 함수, "
+            "오류가 났다면 오류 위치(내 코드 줄), 오래 걸린 함수, 실행 중 바뀐 프로젝트 파일. "
             "프로그램 코드는 고치지 않는다. 결과로 실행 흐름 요약 글과 기록 파일 경로(3D 뷰어에서 열 수 있음)를 돌려준다. "
             "버그 원인 찾기, 데이터가 DB→전처리→모델→DB 로 어떻게 지나가는지 확인할 때 쓴다."
         ),
@@ -48,6 +49,7 @@ TOOLS = [
             "properties": dict(COMMON, **{
                 "command": {"type": "string", "description": "실행할 명령. 예: 'python predict.py --n 3' 또는 'python -m app.main'"},
                 "full": {"type": "boolean", "description": "true 면 층별 실제 숫자·가중치까지 저장 (입력 1건 실행일 때만 권장). 기본 false"},
+                "no_source": {"type": "boolean", "description": "true 면 기록 파일에 코드 글을 넣지 않음. 기본 false (비밀값 모양은 *** 로 가려 넣음)"},
                 "timeout_sec": {"type": "integer", "description": "최대 실행 시간(초). 기본 600"},
                 "lines": {"type": "integer", "description": "요약 최대 줄 수. 기본 250"},
             }),
@@ -140,7 +142,7 @@ def tool_run(args):
     if not command:
         raise ValueError("command 가 필요해요. 예: 'python predict.py'")
     parts = command if isinstance(command, list) else shlex.split(command, posix=(os.name != "nt"))
-    argv = ["run"] + (["--full"] if args.get("full") else []) + ["--"] + parts
+    argv = ["run"] + (["--full"] if args.get("full") else []) + (["--no-source"] if args.get("no_source") else []) + ["--"] + parts
     out, code, trace = run_glassbox(argv, cwd, args.get("python"), int(args.get("timeout_sec") or 600))
     if not trace or not os.path.isfile(trace):
         return text_result("기록 파일이 만들어지지 않았어요 (종료 코드 %s).\n\n%s" % (code, "\n".join(tail(out, OUT_TAIL))), True)

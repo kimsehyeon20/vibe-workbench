@@ -53,13 +53,20 @@ const state = { W: null, step: 0, playing: false, speed: 1, timer: 0, sel: null,
 const SPEEDS = [0.5, 1, 2, 4];
 const space = new Space($('stage'), $('labels'), { onPick: (p) => select(p) });
 // 화면 위 머리글·아래 재생 막대에 가리지 않게 카메라 맞춤 영역을 알려 준다
+// 열린 정보 패널도 가리는 영역으로 친다 (휴대폰: 아래 시트, 넓은 화면: 오른쪽)
 function measureInsets() {
   const top = $('chips').getBoundingClientRect().bottom + 6;
-  const bottom = window.innerHeight - $('caption').getBoundingClientRect().top + 6;
-  space.insets = { top, bottom };
+  let bottomEdge = $('caption').getBoundingClientRect().top;
+  let right = 0;
+  const pn = $('panel');
+  if (!pn.hidden) {
+    const r = pn.getBoundingClientRect();
+    if (window.innerWidth >= 900) right = window.innerWidth - r.left + 6;
+    else bottomEdge = Math.min(bottomEdge, r.top);
+  }
+  return { top, bottom: window.innerHeight - bottomEdge + 6, left: 0, right };
 }
-measureInsets();
-window.addEventListener('resize', measureInsets);
+space.getInsets = measureInsets;
 
 function toast(msg, ms = 3200) {
   const t = $('toast');
@@ -81,6 +88,7 @@ async function loadTrace(trace, source, name) {
   state.W = W;
   state.source = source;
   state.sel = null;
+  state.flowQ = '';
   closePanel();
   space.setWorld(W);
   const m = W.meta;
@@ -92,7 +100,7 @@ async function loadTrace(trace, source, name) {
   const notes = [];
   if (m.kind === 'scan') notes.push('실행 없이 읽은 뼈대예요. 값 흐름은 run으로 기록해야 보여요');
   if (m.truncated) notes.push('기록이 길어 일부만 담겼어요');
-  if (m.error) notes.push('프로그램이 오류로 끝났어요: ' + m.error);
+  if (m.error) notes.push('프로그램이 오류로 끝났어요. 빨간 곳이 오류 위치예요 (위 ≡ 버튼에서 자세히)');
   if (m.notes?.length) notes.push(...m.notes);
   if (!m.full && W.models.length && m.kind !== 'scan') notes.push('--full 없이 기록해서 뉴런 값은 비어 있어요');
   if (notes.length) toast(notes.join(' · '), 6000);
@@ -110,7 +118,8 @@ function setStep(i, animate = true) {
   const dur = n ? space.showStep(state.step, animate) : 0;
   $('scrub').value = String(state.step);
   renderCaption();
-  if (state.sel?.type === 'step') renderPanel();
+  if (state.sel?.type === 'flow') updateFlowCur();
+  else if (state.sel?.type === 'step') renderPanel();
   else if (state.sel && !$('panel').hidden) renderPanel();
   return dur;
 }
@@ -125,7 +134,8 @@ function renderCaption() {
   }
   const st = W.steps[state.step];
   const mv = st.moves[0];
-  cap.append(el('span', { class: 'n' }, `${state.step + 1}/${W.steps.length}`), st.label);
+  cap.classList.toggle('err', !!st.error);
+  cap.append(el('span', { class: 'top' }, el('span', { class: 'n' }, `${state.step + 1}/${W.steps.length}`), el('span', { class: 'l' }, st.label)));
   if (mv) cap.append(el('span', { class: 'v' }, `${nodeLabel(mv.from)} → ${nodeLabel(mv.to)} · ${valueLine(mv.value)}${st.moves.length > 1 ? ` 외 ${st.moves.length - 1}개` : ''}`));
 }
 
@@ -217,6 +227,13 @@ $('btn-demo').addEventListener('click', async () => {
   await loadDemo();
   play();
 });
+$('btn-demo-err').addEventListener('click', async () => {
+  $('help').close();
+  await idb.del('last');
+  await loadDemo('demo/trace-error.json');
+  play();
+});
+$('btn-flow').addEventListener('click', () => select(state.sel?.type === 'flow' ? null : { type: 'flow' }));
 
 // ---------------------------------------------------------------- 전체 받기(zip) · AI에게 보낼 문장
 const KIT_FILES = [
@@ -324,9 +341,9 @@ $('btn-copy-prompt').addEventListener('click', async (e) => {
   flash(btn, '복사했어요 ✓ AI 채팅에 붙여 넣으세요');
 });
 
-async function loadDemo() {
+async function loadDemo(file = 'demo/trace.json') {
   try {
-    const r = await fetch('demo/trace.json', { cache: 'no-cache' });
+    const r = await fetch(file, { cache: 'no-cache' });
     await loadTrace(await r.json(), 'demo');
   } catch (e) {
     toast('예제를 불러오지 못했어요: ' + e.message, 5000);
@@ -336,7 +353,7 @@ async function loadDemo() {
 // ---------------------------------------------------------------- 선택·정보 패널
 function select(sel) {
   state.sel = sel;
-  space.select(sel && sel.type !== 'step' ? sel : null);
+  space.select(sel && sel.type !== 'step' && sel.type !== 'flow' ? sel : null);
   if (!sel) { closePanel(); return; }
   renderPanel();
 }
@@ -449,6 +466,7 @@ function renderPanel() {
   body.textContent = '';
   $('panel').hidden = false;
   if (sel.type === 'step') renderStep(body);
+  else if (sel.type === 'flow') renderFlow(body);
   else if (sel.type === 'neuron') renderNeuron(body, sel);
   else {
     const n = W.nodes.get(sel.id);
@@ -474,7 +492,12 @@ function renderStep(body) {
       mv.guess ? el('p', { class: 'guess' }, '같은 숫자가 앞 단계 결과에 있어서 이어진 것으로 추정했어요 (객체가 새로 만들어져 직접 추적은 끊김)') : null);
     body.append(box);
   }
-  if (st.active.length) body.append(el('h3', {}, '실행 중인 함수 (호출 스택)'), el('p', {}, st.active.map((id) => el('span', { class: 'chip' }, nodeLabel(id)))));
+  if (st.kind === 'end' && W.error) body.append(errorBox());
+  if (ev?.at && W.sources[ev.at[0]]) {
+    const [f, ln] = ev.at;
+    body.append(el('h3', {}, `코드 위치 · ${f} ${ln}줄`), codeView(f, ln - 2, ln + 2, { here: ln, err: errLines(f) }));
+  }
+  if (st.active.length) body.append(el('h3', {}, st.kind === 'end' && W.error ? '오류가 지나온 함수' : '실행 중인 함수 (호출 스택)'), el('p', {}, st.active.map((id) => el('button', { class: 'chip', onclick: () => select({ type: 'node', id }) }, nodeLabel(id)))));
 }
 
 function argsLine(args) {
@@ -485,7 +508,16 @@ function argsLine(args) {
 function renderFn(body, n) {
   const W = state.W;
   const kind = n.kind === 'lib' ? '라이브러리 함수' : n.kind === 'module' ? '실행한 파일' : n.kind === 'group' ? '묶음' : '함수';
-  setHead(kind, n.label, [n.file ? `${n.file}${n.line ? ':' + n.line : ''}` : n.pkg, n.executed ? `호출 ${n.totalCalls ?? n.calls}회` : '이번 실행에서 안 불림'].filter(Boolean).join(' · '));
+  setHead(kind, n.label, [n.file ? `${n.file}${n.line ? ':' + n.line : ''}` : n.pkg, n.executed ? `호출 ${n.totalCalls ?? n.calls}회` : '이번 실행에서 안 불림', n.timeMs != null ? `${fmtMs(n.timeMs)}` : null].filter(Boolean).join(' · '));
+  if (n.errorPath && W.error) {
+    const box = el('div', { class: 'errbox' }, el('b', {}, n.errorOrigin ? '✗ 여기서 오류가 났어요' : '✗ 오류가 이 함수를 거쳐 올라갔어요'));
+    for (const f of W.error.frames.filter((x) => x.node === n.id)) box.append(el('p', {}, `${f.line}줄 `, el('code', {}, f.code || '')));
+    if (n.errorOrigin) {
+      box.append(el('p', {}, W.error.message));
+      if (W.error.lib) box.append(el('p', { class: 'muted' }, `이 줄에서 부른 라이브러리 ${W.error.lib} 안에서 오류가 났어요.`));
+    }
+    body.append(box);
+  }
   if (n.kind === 'group') {
     body.append(el('p', { class: 'muted' }, '코드에는 있지만 이번 실행에서 불리지 않았고, 불린 함수가 부르지도 않는 함수들이에요.'));
     return;
@@ -495,6 +527,16 @@ function renderFn(body, n) {
   const linkList = (edges, key) => el('p', {}, edges.map((e) => el('button', { class: 'chip', onclick: () => select({ type: 'node', id: e[key] }), title: e.executed ? '실행됨' : '코드에만 있음' }, nodeLabel(e[key]) + (e.executed ? '' : ' (코드에만)'))));
   if (callers.length) body.append(el('h3', {}, '부르는 곳'), linkList(callers, 'from'));
   if (callees.length) body.append(el('h3', {}, '이 함수가 부르는 것'), linkList(callees, 'to'));
+  if (n.timeMs != null && n.timeN) {
+    body.append(el('h3', {}, '걸린 시간'), el('p', {}, `총 ${fmtMs(n.timeMs)} · 기록 ${n.timeN}회 · 1회 평균 ${fmtMs(n.timeMs / n.timeN)}`, el('br'), el('span', { class: 'muted' }, '안에서 부른 함수 시간 포함 · 기록하는 동안 잰 값이라 실제보다 느려요')));
+  }
+  if (n.file && n.line && W.sources[n.file]) {
+    body.append(el('h3', {}, `코드 · ${n.file} ${n.line}–${n.end || n.line}줄`));
+    body.append(codeView(n.file, n.line, n.end || n.line, { marks: fnMarks(n), err: new Set(n.errorLines || []) }));
+    body.append(el('p', { class: 'muted' }, '파란 줄: 이번 실행에서 다른 함수나 DB를 부른 줄 (버튼을 누르면 그 순간으로)' + (n.errorLines ? ' · 빨간 줄: 오류 난 줄' : '')));
+  } else if (n.file && n.kind !== 'lib' && !Object.keys(W.sources).length) {
+    body.append(el('p', { class: 'muted' }, '코드 글이 없는 기록이에요. 새 glassbox.py로 다시 기록하면 함수 코드가 여기 보여요.'));
+  }
   const sqls = W.events.filter((e) => e.k === 'sql' && ('fn:' + e.fn) === n.id);
   const staticSql = n.static?.sql || [];
   if (sqls.length || staticSql.length) {
@@ -657,6 +699,155 @@ function renderNeuron(body, sel) {
   }
   body.append(el('h3', {}, '검산'), kv);
   body.append(el('p', { class: 'muted' }, '기록된 입력·가중치로 이 화면에서 다시 계산해 기록된 출력과 비교합니다. 일치하면 그림이 실제 계산을 그대로 보여 준다는 뜻입니다.'));
+}
+
+// ---------------------------------------------------------------- 시간·코드·오류·흐름 목록
+function fmtMs(ms) {
+  if (ms == null || !Number.isFinite(ms)) return '–';
+  if (ms < 1) return '1 ms 미만';
+  if (ms < 1000) return `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(2)} 초`;
+}
+
+function errLines(file) {
+  return new Set((state.W.error?.frames || []).filter((f) => f.file === file).map((f) => f.line));
+}
+
+/** 함수 안에서 이번 실행에 다른 함수·DB를 부른 줄: 줄 → [{ev, text, n}] */
+function fnMarks(n) {
+  const marks = new Map();
+  for (const e of state.W.events) {
+    if (!e.at || e.at[0] !== n.file) continue;
+    let text = null;
+    if (e.k === 'call' && e.by === n.fid) text = '→ ' + nodeLabel((e.lib ? 'lib:' : 'fn:') + e.fn);
+    else if (e.k === 'sql' && e.fn === n.fid) text = `DB ${e.verb} ${[e.table, ...(e.reads || [])].filter(Boolean).join(', ')}`;
+    if (!text) continue;
+    const arr = marks.get(e.at[1]) || marks.set(e.at[1], []).get(e.at[1]);
+    const same = arr.find((m) => m.text === text);
+    if (same) same.n += 1; else arr.push({ ev: e.i, text, n: 1 });
+  }
+  return marks;
+}
+
+/** 기록에 담긴 코드 글을 줄 번호와 함께 보여 준다. */
+function codeView(file, from, to, { marks = new Map(), here = null, err = new Set(), max = 140 } = {}) {
+  const src = state.W?.sources?.[file];
+  if (!src) return el('p', { class: 'muted' }, '이 파일의 코드는 기록에 없어요.');
+  const a = Math.max(1, from);
+  const b = Math.min(src.length, to);
+  const last = Math.min(b, a + max - 1);
+  const box = el('div', { class: 'srcview' });
+  for (let ln = a; ln <= last; ln++) {
+    const ms = marks.get(ln);
+    const cls = ['row', ms ? 'mark' : '', ln === here ? 'here' : '', err.has(ln) ? 'err' : ''].filter(Boolean).join(' ');
+    box.append(el('div', { class: cls }, el('span', { class: 'no' }, ln), el('span', { class: 'tx' }, src[ln - 1] || ' ')));
+    if (ms?.length) {
+      const notes = el('div', { class: 'notes' });
+      for (const m of ms.slice(0, 6)) notes.append(el('button', { title: '이 순간으로', onclick: () => { stop(); setStep(eventStep(m.ev), true); } }, m.text + (m.n > 1 ? ` ×${m.n}` : '')));
+      box.append(notes);
+    }
+  }
+  const wrap = el('div', {}, box);
+  if (last < b) wrap.append(el('p', { class: 'muted' }, `… ${b - last}줄 더 있어요 (${file})`));
+  return wrap;
+}
+
+function errorBox() {
+  const err = state.W.error;
+  const box = el('div', { class: 'errbox' }, el('b', {}, '✗ 프로그램이 오류로 끝났어요'), el('p', {}, err.message));
+  const origin = err.frames.at(-1);
+  if (origin) box.append(el('p', {}, `오류 난 줄: ${origin.file} ${origin.line}줄 `, el('code', {}, origin.code || '')));
+  if (err.lib) box.append(el('p', { class: 'muted' }, `이 줄에서 부른 라이브러리 ${err.lib} 안에서 오류가 났어요.`));
+  if (err.frames.length > 1) box.append(el('p', { class: 'muted' }, '거쳐 온 길: ' + err.frames.map((f) => `${(f.fn || f.name || '').split('.').pop()} (${f.file}:${f.line})`).join(' → ')));
+  if (err.origin) box.append(el('button', { class: 'jump', onclick: () => { select({ type: 'node', id: err.origin }); space.focus(err.origin); } }, '오류 난 곳 보기'));
+  return box;
+}
+
+const CHANGE_LABEL = { added: '새로 생김', deleted: '지워짐', modified: '바뀜' };
+
+function renderFlow(body) {
+  const W = state.W;
+  const m = W.meta;
+  setHead('실행 개요', m.command || m.project || '기록', m.kind === 'scan' ? '실행 없이 읽은 뼈대' : (m.error ? '오류로 끝남' : '정상 종료'));
+  const stat = el('div', { class: 'stat' });
+  const add = (v, k) => stat.append(el('div', {}, el('b', {}, v), el('span', {}, k)));
+  if (m.kind !== 'scan') {
+    add(m.exit_code === 0 ? '정상' : `코드 ${m.exit_code}`, '끝난 상태');
+    add(fmtMs(m.duration_ms), '걸린 시간');
+  }
+  add(W.steps.length.toLocaleString(), '단계');
+  add(`${[...W.nodes.values()].filter((n) => n.region === 'code' && n.executed && n.kind === 'fn').length}개`, '지나간 함수');
+  add(`${W.tables.filter((t) => t.executed).length}/${W.tables.length}`, '쓴 DB 표');
+  body.append(stat);
+  if (W.error) body.append(errorBox());
+
+  if (Array.isArray(m.file_changes)) {
+    body.append(el('h3', {}, '실행 중 바뀐 프로젝트 파일'));
+    if (!m.file_changes.length) body.append(el('p', { class: 'muted' }, `없음 · 파일 ${m.files_watched ?? '?'}개를 실행 전후로 비교했어요`));
+    else {
+      const ul = el('ul', { class: 'list' });
+      for (const c of m.file_changes.slice(0, 20)) ul.append(el('li', {}, el('span', { class: 'grow' }, c.file, el('small', {}, `${CHANGE_LABEL[c.change] || c.change}${c.size != null ? ` · ${c.size.toLocaleString()} B` : ''}`))));
+      body.append(ul, el('p', { class: 'muted' }, '기록기는 프로젝트 파일을 바꾸지 않아요. 여기 나온 것은 프로그램이 바꾼 파일입니다.'));
+    }
+  }
+
+  if (W.slow.length) {
+    body.append(el('h3', {}, '오래 걸린 함수 (안에서 부른 것 포함)'));
+    const max = W.slow[0].timeMs || 1;
+    const tb = el('div', { class: 'timebar' });
+    for (const n of W.slow.slice(0, 6)) {
+      tb.append(el('button', { onclick: () => { select({ type: 'node', id: n.id }); space.focus(n.id); } }, n.label), el('span', {}, fmtMs(n.timeMs)), el('i', { style: `width:${Math.max(3, (n.timeMs / max) * 100).toFixed(1)}%` }));
+    }
+    body.append(tb, el('p', { class: 'muted' }, '기록하는 동안 잰 시간이라 실제보다 느려요. 서로 비교하는 데 쓰세요.'));
+  }
+
+  body.append(el('h3', {}, '단계 목록 · 누르면 그 순간으로'));
+  const input = el('input', { class: 'search', type: 'search', placeholder: '함수·표·단계 이름으로 찾기', enterkeyhint: 'search' });
+  input.value = state.flowQ || '';
+  const found = el('div');
+  const ul = el('ul', { class: 'steps', id: 'flow-steps' });
+  ul.addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-i]');
+    if (!li) return;
+    stop();
+    setStep(Number(li.dataset.i), true);
+  });
+  const draw = () => {
+    const q = (state.flowQ || '').trim().toLowerCase();
+    ul.textContent = '';
+    found.textContent = '';
+    if (q) {
+      const hits = [...W.nodes.values()].filter((n) => (n.label || '').toLowerCase().includes(q) || (n.fid || '').toLowerCase().includes(q)).slice(0, 12);
+      if (hits.length) found.append(el('p', {}, hits.map((n) => el('button', { class: 'chip', onclick: () => { select({ type: 'node', id: n.id }); space.focus(n.id); } }, nodeLabel(n.id)))));
+    }
+    const match = (st) => !q || st.label.toLowerCase().includes(q) || st.moves.some((mv) => nodeLabel(mv.from).toLowerCase().includes(q) || nodeLabel(mv.to).toLowerCase().includes(q));
+    let shown = 0;
+    let total = 0;
+    for (const st of W.steps) {
+      if (!match(st)) continue;
+      total += 1;
+      if (shown >= 500) continue;
+      shown += 1;
+      const mv = st.moves[0];
+      const depth = Math.min(6, Math.max(0, st.active.length - 1));
+      ul.append(el('li', { 'data-i': st.i, class: [st.i === state.step ? 'cur' : '', st.error ? 'err' : ''].filter(Boolean).join(' '), style: `padding-left:${4 + depth * 10}px` },
+        el('span', { class: 'n' }, st.i + 1),
+        el('span', { class: 't' }, st.label, mv ? el('small', {}, `${nodeLabel(mv.from)} → ${nodeLabel(mv.to)} · ${valueLine(mv.value)}`) : null)));
+    }
+    if (total > shown) ul.append(el('li', { class: 'muted' }, `${total - shown}개 더 있어요 · 검색으로 좁히세요`));
+    if (!total) ul.append(el('li', { class: 'muted' }, W.steps.length ? '찾는 단계가 없어요' : '실행 단계가 없어요 (뼈대만 읽은 기록)'));
+  };
+  input.addEventListener('input', () => { state.flowQ = input.value; draw(); });
+  body.append(input, found, ul);
+  draw();
+}
+
+function updateFlowCur() {
+  const ul = $('flow-steps');
+  if (!ul) return;
+  ul.querySelector('li.cur')?.classList.remove('cur');
+  const li = ul.querySelector(`li[data-i="${state.step}"]`);
+  if (li) { li.classList.add('cur'); if (state.playing) li.scrollIntoView({ block: 'nearest' }); }
 }
 
 // ---------------------------------------------------------------- 시작
