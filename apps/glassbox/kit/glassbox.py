@@ -1408,6 +1408,11 @@ def cmd_run(opts, rest):
             runpy.run_path(main_file, run_name="__main__")
     except SystemExit as e:
         exit_code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    except KeyboardInterrupt:
+        # 서버·게임 루프처럼 끝나지 않는 프로그램을 Ctrl+C 로 멈춘 것: 오류가 아니라 '여기까지 기록'
+        exit_code = 130
+        rec.notes.append("Ctrl+C 로 멈춤: 멈춘 순간까지 기록함")
+        traceback.print_exc()
     except BaseException as e:  # 프로그램 오류도 기록에 남긴다
         exit_code = 1
         error = rec.summ.mask(hide_secrets("".join(traceback.format_exception_only(type(e), e)).strip()))

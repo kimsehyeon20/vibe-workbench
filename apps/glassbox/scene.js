@@ -368,7 +368,8 @@ export class Space {
     const geo = new THREE.CylinderGeometry(2.6, 2.6, 1, 32, 1, true);
     const capGeo = new THREE.CircleGeometry(2.6, 32);
     tables.forEach((t, k) => {
-      const a = (k / Math.max(1, tables.length)) * Math.PI * 2 + Math.PI / 2;
+      // 고리 위에 놓되, 정면에서 볼 때 앞 표가 뒤 표를 가리지 않게 시작 각도를 비튼다 (표 2개면 좌우로)
+      const a = (k / Math.max(1, tables.length)) * Math.PI * 2 + Math.PI / 2 + Math.PI / Math.max(1, tables.length) + 0.3;
       const h = 3 + Math.log10((t.rows || 0) + 1) * 2.4;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
