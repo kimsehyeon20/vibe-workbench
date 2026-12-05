@@ -170,6 +170,9 @@ table.cols th { color: var(--text-3); font-weight: 600; }
 .help-body ul, .help-body ol { padding-left: 20px; margin: 6px 0; }
 .help-body li { margin: 4px 0; }
 .help-body pre { background: rgba(0, 0, 0, .35); padding: 8px 10px; border-radius: 10px; overflow-x: auto; margin: 6px 0; color: #e6e9ff; }
+.prompt-box { background: rgba(0, 0, 0, .35); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
+.prompt-box p { margin: 0 0 8px; color: var(--text); font-size: 13px; word-break: break-all; user-select: all; -webkit-user-select: all; }
+.btn-line:disabled { opacity: .5; }
 .btn-line { height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line-2); font-weight: 700; color: var(--accent); }
 
 @media (min-width: 900px) {
