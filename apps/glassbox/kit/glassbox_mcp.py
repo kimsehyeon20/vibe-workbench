@@ -63,13 +63,30 @@ TOOLS = [
     },
     {
         "name": "glassbox_summary",
-        "description": "이미 만든 글래스박스 기록 파일을 글로 요약한다. trace 를 비우면 cwd 프로젝트의 마지막 기록을 쓴다.",
+        "description": "이미 만든 글래스박스 기록 파일을 글로 요약한다(구조 점검 칸 포함). trace 를 비우면 cwd 프로젝트의 마지막 기록을 쓴다.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "cwd": COMMON["cwd"],
                 "trace": {"type": "string", "description": "기록 파일(.json) 경로 (선택)"},
                 "lines": {"type": "integer", "description": "요약 최대 줄 수. 기본 250"},
+            },
+        },
+    },
+    {
+        "name": "glassbox_diff",
+        "description": (
+            "두 실행 기록을 비교해 동작이 같은지 판정한다: 종료 코드·오류, 프로그램 출력, DB 쓰기 쿼리·행 수 변화, "
+            "같은 인자를 받은 함수의 반환값, 실행 중 바뀐 파일, 모델 층. 구조 변화(함수 추가·삭제·이동, 모듈 의존, 구조 점검 지표)도 보여 준다. "
+            "리팩터링(구조 정리) 전에 glassbox_run 으로 한 번, 고친 뒤 같은 명령으로 한 번 기록하고 이 도구로 비교한다. "
+            "before·after 를 비우면 cwd 프로젝트의 마지막 두 기록(오래된 쪽이 전)을 쓴다."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cwd": COMMON["cwd"],
+                "before": {"type": "string", "description": "고치기 전 기록 파일(.json) 경로 (선택)"},
+                "after": {"type": "string", "description": "고친 뒤 기록 파일(.json) 경로 (선택)"},
             },
         },
     },
@@ -178,7 +195,26 @@ def tool_summary(args):
     return text_result("기록 파일: %s\n\n%s" % (path, summary_of(path, args.get("lines"))))
 
 
-HANDLERS = {"glassbox_run": tool_run, "glassbox_scan": tool_scan, "glassbox_summary": tool_summary}
+def tool_diff(args):
+    fix = lambda p: os.path.abspath(os.path.expanduser(p)) if p else None  # noqa: E731
+    before, after = fix(args.get("before")), fix(args.get("after"))
+    known = glassbox.list_traces(project_dir(args)) if not (before and after) else []
+    if not after:  # 비우면 가장 최근 기록 (before 와 다른 것)
+        rest = [p for p in known if p != before]
+        after = rest[-1] if rest else None
+    if not before:  # 비우면 after 바로 앞 기록
+        older = [p for p in known if p != after and (not os.path.isfile(after or "") or os.path.getmtime(p) <= os.path.getmtime(after))]
+        before = older[-1] if older else None
+    if not before or not after:
+        return text_result("비교할 기록이 모자라요. 고치기 전과 후에 glassbox_run 으로 한 번씩 기록하세요.", True)
+    for p in (before, after):
+        if not os.path.isfile(p):
+            return text_result("기록 파일이 없어요: " + p, True)
+    text, _code = glassbox.diff_traces(glassbox.load_trace(before), glassbox.load_trace(after), before, after)
+    return text_result(text)
+
+
+HANDLERS = {"glassbox_run": tool_run, "glassbox_scan": tool_scan, "glassbox_summary": tool_summary, "glassbox_diff": tool_diff}
 
 
 def handle(msg):
@@ -194,7 +230,8 @@ def handle(msg):
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": SERVER_INFO,
             "instructions": "Python 프로그램의 실제 실행 흐름(함수 호출·SQLite·신경망 층)을 기록·요약하는 도구. "
-                            "코드를 고치지 않는다. 먼저 glassbox_run(cwd, command)을 쓰고, 결과 요약을 근거로 설명·디버깅한다.",
+                            "코드를 고치지 않는다. 먼저 glassbox_run(cwd, command)을 쓰고, 결과 요약을 근거로 설명·디버깅한다. "
+                            "구조를 고칠 때는 고치기 전·후에 같은 명령으로 glassbox_run 을 하고 glassbox_diff 로 동작이 같은지 확인한다.",
         }}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}

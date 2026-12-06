@@ -6,7 +6,9 @@
   python glassbox.py run --full -- python predict.py       입력 1건일 때: 층별 실제 숫자·가중치까지 저장
   python glassbox.py scan                                   실행 없이 뼈대(파일·함수·DB 표)만 읽기
   python glassbox.py summary [기록.json] [--lines 250]      마지막 기록을 글로 요약 (AI에게 보여 주기용)
+  python glassbox.py diff [전.json] [후.json]                두 기록의 동작·구조 비교 (비우면 마지막 두 기록)
   --no-source                                               기록에 내 코드 글을 넣지 않음 (기본: 넣음, 비밀값은 *** 로 가림)
+  --no-stdout                                               프로그램 출력(print) 사본을 기록에 남기지 않음 (기본: 앞뒤 200줄 남김, diff 비교용)
 
 결과: ~/.glassbox/<프로젝트 이름>/trace-<시각>.json  (scan 은 scan-<시각>.json)
       글래스박스 웹 화면에서 [파일 열기]로 연다. 파일은 내 PC 밖으로 보내지지 않는다.
@@ -20,8 +22,11 @@
 필요한 것: Python 3.8 이상 (표준 라이브러리만 사용, NumPy·PyTorch는 있으면 활용)
 """
 import ast
+import collections
 import datetime as _dt
+import difflib
 import functools
+import hashlib
 import itertools
 import json
 import math
@@ -35,7 +40,7 @@ import time
 import traceback
 import weakref
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 FORMAT = "glassbox-trace"
 SKIP_DIRS = {
     "venv", ".venv", "env", ".env", "site-packages", "dist-packages", "__pycache__",
@@ -1381,6 +1386,65 @@ class Recorder:
 
 
 # ---------------------------------------------------------------- 명령
+OUT_KEEP = 200  # 프로그램 출력 사본: 앞 200줄 + 끝 200줄 (전후 비교용)
+
+
+class OutTee:
+    """프로그램의 print 출력을 그대로 내보내면서 사본을 조금 남긴다.
+    쓰기(write)만 가로채고 나머지(flush·isatty·encoding·fileno …)는 모두 원래 출력에 넘긴다."""
+
+    def __init__(self, real):
+        self._gb_real = real
+        self._gb_hash = hashlib.sha1()
+        self._gb_head = []
+        self._gb_tail = collections.deque(maxlen=OUT_KEEP)
+        self._gb_buf = ""
+        self._gb_n = 0
+
+    def write(self, s):
+        n = self._gb_real.write(s)
+        try:
+            self._gb_take(s)
+        except Exception:
+            pass
+        return n
+
+    def writelines(self, lines):
+        for s in lines:
+            self.write(s)
+
+    def __getattr__(self, name):
+        return getattr(self._gb_real, name)
+
+    def _gb_take(self, s):
+        if not isinstance(s, str):
+            return
+        self._gb_hash.update(s.encode("utf-8", "replace"))
+        buf = self._gb_buf + s.replace("\r\n", "\n")
+        *done, self._gb_buf = buf.split("\n")
+        for ln in done:
+            self._gb_line(ln)
+        if len(self._gb_buf) > 4000:  # 줄바꿈 없이 계속 쓰는 출력
+            self._gb_line(self._gb_buf)
+            self._gb_buf = ""
+
+    def _gb_line(self, ln):
+        ln = ln.rsplit("\r", 1)[-1][:300]  # 진행 막대(\r 로 덮어쓰기)는 마지막 모습만
+        if self._gb_n < OUT_KEEP:
+            self._gb_head.append(ln)
+        else:
+            self._gb_tail.append(ln)
+        self._gb_n += 1
+
+    def result(self, mask):
+        if self._gb_buf:
+            self._gb_line(self._gb_buf)
+            self._gb_buf = ""
+        clean = lambda xs: [mask(hide_secrets(x)) for x in xs]  # noqa: E731
+        return {"lines": self._gb_n, "hash": self._gb_hash.hexdigest()[:16], "head": clean(self._gb_head),
+                "tail": clean(self._gb_tail), "skipped": max(0, self._gb_n - OUT_KEEP - len(self._gb_tail))}
+
+
 def parse_args(argv, anywhere=False):
     """anywhere=True (summary·scan): 옵션이 파일 이름 뒤에 와도 읽는다.
     run 은 첫 위치 인자부터 실행할 프로그램 몫이라 그 뒤는 건드리지 않는다."""
@@ -1409,6 +1473,8 @@ def parse_args(argv, anywhere=False):
             opts["max_events"] = int(argv[i])
         elif a == "--no-source":
             opts["no_source"] = True
+        elif a == "--no-stdout":
+            opts["no_stdout"] = True
         elif a == "--lines":
             i += 1
             opts["lines"] = int(argv[i])
@@ -1617,6 +1683,10 @@ def cmd_run(opts, rest):
     error_trace, error_in = [], None
     say("[glassbox] 기록 시작: %s %s" % (target, " ".join(args)))
     say("-" * 60)
+    tee = None
+    if not opts.get("no_stdout"):
+        tee = OutTee(sys.stdout)
+        sys.stdout = tee
     t_start = time.perf_counter()
     try:
         if module_mode:
@@ -1646,6 +1716,8 @@ def cmd_run(opts, rest):
         traceback.print_exc()
     finally:
         rec.stop()
+        if tee is not None and sys.stdout is tee:
+            sys.stdout = tee._gb_real
         sys.argv = old_argv
         if old_path0 is not None and sys.path and sys.path[0] != old_path0:
             sys.path.pop(0)
@@ -1674,6 +1746,11 @@ def cmd_run(opts, rest):
         "call_counts": rec.counts, "main_module": module_name(root, main_file) if main_file else target,
         "threads": "메인 스레드만 기록",
     })
+    if tee is not None:
+        try:
+            meta["stdout"] = tee.result(rec.summ.mask)
+        except Exception:
+            pass
     data = {
         "format": FORMAT, "version": 1, "meta": meta,
         "skeleton": {"modules": list(sk.modules.values()), "functions": list(sk.functions.values()), "errors": sk.errors},
@@ -2044,7 +2121,17 @@ def summarize(data, max_lines=250):
         if not changes:
             out.append("없음 (%d개 파일 확인)" % meta.get("files_watched", 0))
 
-    # 4) 실행 안 된 코드 / 뼈대
+    # 4) 구조 점검
+    try:
+        st = structure_check(data)
+        if st["funcs"] or st["deps"]:
+            out.append("")
+            out.extend(structure_lines(st, sk))
+    except Exception as e:  # 요약의 다른 칸은 그대로 보여 준다
+        out.append("")
+        out.append("(구조 점검 실패: %s)" % type(e).__name__)
+
+    # 5) 실행 안 된 코드 / 뼈대
     funcs = [f for f in sk.get("functions") or [] if f.get("kind") != "module"]
     if funcs:
         out.append("")
@@ -2189,6 +2276,501 @@ def _fold_blocks(items):
     return " → ".join(out)
 
 
+# ---------------------------------------------------------------- 구조 점검 (누가 누구를 부르고, 누가 DB·모델을 직접 다루나)
+# 학습·예측을 하는 라이브러리 (NumPy·pandas 같은 계산·표 라이브러리는 모델로 보지 않음)
+MODEL_LIBS = ("sklearn", "xgboost", "lightgbm", "catboost", "keras", "tensorflow")
+BUSY_CALLEES = 8  # 서로 다른 내 함수를 이만큼 넘게 부르면 '여러 일을 조율하는 함수'로 본다
+
+
+def _module_index(sk):
+    mods = sorted((m.get("id") for m in sk.get("modules") or [] if m.get("id")), key=len, reverse=True)
+    fmod = {f["id"]: f.get("module") for f in sk.get("functions") or [] if f.get("id")}
+
+    def mod_of(fid):
+        if not fid or ":" in fid:  # 'torch:manual_seed' 같은 라이브러리 함수
+            return None
+        if fid in fmod:
+            return fmod[fid]
+        for m in mods:
+            if fid == m or fid.startswith(m + "."):
+                return m
+        return None
+    return mod_of
+
+
+def _cycles(dep):
+    """모듈 의존 그래프에서 서로 부르는 묶음(강한 연결 요소, 2개 이상)을 찾는다."""
+    graph = {}
+    for a, b in dep:
+        graph.setdefault(a, []).append(b)
+        graph.setdefault(b, [])
+    index, low, stack, on, out = {}, {}, [], set(), []
+    counter = [0]
+
+    def visit(v):
+        index[v] = low[v] = counter[0]
+        counter[0] += 1
+        stack.append(v)
+        on.add(v)
+        for w in graph[v]:
+            if w not in index:
+                visit(w)
+                low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = []
+            while True:
+                w = stack.pop()
+                on.discard(w)
+                comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                out.append(sorted(comp))
+
+    for v in sorted(graph):
+        if v not in index:
+            visit(v)
+    return sorted(out)
+
+
+def structure_check(data):
+    """구조 문제 '후보'를 찾는다. 실행 기록이면 실제로 일어난 호출, 뼈대(scan)면 코드에 적힌 호출을 쓴다."""
+    meta = data.get("meta", {})
+    sk = data.get("skeleton", {})
+    events = data.get("events") or []
+    mod_of = _module_index(sk)
+    funcs = {f["id"]: f for f in sk.get("functions") or [] if f.get("id")}
+    edges = {}  # (부른 함수, 불린 함수) → 횟수
+    sql = []  # (함수, op, [표])
+    numeric = set()  # 모델(층·학습·예측)을 직접 돌리는 함수
+    run = bool(meta.get("kind", "run") == "run" and events)
+    if run:
+        # 안에서 층을 부르는 함수(모델의 forward) → 이 함수를 부르는 쪽이 '모델을 돌리는' 함수
+        forwards = {e.get("fn") for e in events if e.get("k") == "layer" and e.get("fn")}
+        forwards |= {e.get("by") for e in events if e.get("k") == "call" and e.get("params") and e.get("by")}
+        for e in events:
+            k = e.get("k")
+            if k == "call":
+                by = e.get("by")
+                if not by:
+                    continue
+                if e.get("lib"):
+                    if str(e["lib"]).split(".")[0] in MODEL_LIBS:
+                        numeric.add(by)
+                    continue
+                if e.get("params") or e.get("fn") in forwards:  # 직접 만든 NumPy 층이나 모델 forward 를 부름
+                    numeric.add(by)
+                if mod_of(e.get("fn")):
+                    key = (by, e["fn"])
+                    edges[key] = edges.get(key, 0) + 1
+            elif k == "layer" and e.get("fn"):
+                numeric.add(e["fn"])
+            elif k == "sql" and e.get("fn"):
+                sql.append((e["fn"], e.get("op"), [e["table"]] if e.get("table") else list(e.get("reads") or [])))
+    else:
+        for fid, f in funcs.items():
+            for c in f.get("calls") or []:
+                if mod_of(c):
+                    edges[(fid, c)] = edges.get((fid, c), 0) + 1
+            for s in f.get("sql") or []:
+                if isinstance(s, dict):
+                    sql.append((fid, s.get("op"), [s["table"]] if s.get("table") else list(s.get("reads") or [])))
+    # 모듈 의존과 순환
+    dep = {}
+    for (a, b), n in edges.items():
+        ma, mb = mod_of(a), mod_of(b)
+        if ma and mb and ma != mb:
+            dep[(ma, mb)] = dep.get((ma, mb), 0) + n
+    # DB: 어느 모듈이 SQL 을 직접 실행하나
+    per_mod, tables = {}, {}
+    for fid, op, tbs in sql:
+        m = mod_of(fid) or fid
+        per_mod[m] = per_mod.get(m, 0) + 1
+        for t in tbs or ["?"]:
+            tables.setdefault(t, {}).setdefault(op, set()).add(m)
+    owner = max(sorted(per_mod), key=lambda m: per_mod[m]) if per_mod else None
+    bypass = {}
+    if len(per_mod) > 1:
+        for fid, op, tbs in sql:
+            if (mod_of(fid) or fid) != owner:
+                bypass.setdefault(fid, set()).update((op, t) for t in tbs or ["?"])
+    spread = {t: {op: sorted(ms) for op, ms in ops.items()} for t, ops in tables.items() if len(set().union(*ops.values())) > 1}
+    # 일이 몰린 함수 / 여러 모듈이 쓰는 함수
+    callees, callers = {}, {}
+    for a, b in edges:
+        if a != b:
+            callees.setdefault(a, set()).add(b)
+            callers.setdefault(b, set()).add(a)
+    sql_fns = {fid for fid, _, _ in sql}
+    busy = []
+    for fid in sorted(set(callees) | sql_fns | numeric):
+        if not mod_of(fid):
+            continue
+        roles = []
+        if fid in sql_fns:
+            roles.append("DB")
+        if fid in numeric:
+            roles.append("모델")
+        n = len(callees.get(fid, ()))
+        if n >= BUSY_CALLEES:
+            roles.append("함수 %d개 조율" % n)
+        if len(roles) >= 2:
+            busy.append((fid, roles, n))
+    busy.sort(key=lambda x: (-len(x[1]), -x[2], x[0]))
+    shared = []
+    for fid, cs in callers.items():
+        ms = sorted({mod_of(c) for c in cs} - {None, mod_of(fid)})  # 자기 모듈 밖에서 부르는 곳
+        if len(ms) >= 2:
+            shared.append((fid, ms, len(cs)))
+    shared.sort(key=lambda x: (-len(x[1]), -x[2], x[0]))
+    # 크기
+    body = [f for f in funcs.values() if f.get("kind") != "module"]
+    longest = max(((f["id"], (f.get("end") or f.get("line") or 0) - (f.get("line") or 0) + 1) for f in body), key=lambda x: (x[1], x[0]), default=None)
+    unused = None
+    if run:
+        ran = set(meta.get("call_counts") or {}) | {e.get("fn") for e in events if e.get("k") == "call"}
+        unused = sum(1 for f in body if f["id"] not in ran)
+    return {
+        "source": "run" if run else "static", "deps": sorted(dep.items(), key=lambda x: (-x[1], x[0])), "cycles": _cycles(dep),
+        "db_mods": per_mod, "db_owner": owner, "db_bypass": {f: sorted(v, key=str) for f, v in sorted(bypass.items())},
+        "db_spread": spread, "busy": busy, "shared": shared, "unused": unused, "funcs": len(body),
+        "lines": sum(m.get("lines") or 0 for m in sk.get("modules") or []), "longest": longest,
+    }
+
+
+def _fn_name(fid):
+    if fid.endswith(".<module>"):
+        return fid[:-len(".<module>")] + " 파일 최상위 코드"
+    return _fn_label(fid)
+
+
+def _where(funcs, fid):
+    f = funcs.get(fid)
+    return "  @%s:%s" % (f["file"], f["line"]) if f and f.get("file") else ""
+
+
+def structure_lines(st, sk):
+    funcs = {f["id"]: f for f in sk.get("functions") or [] if f.get("id")}
+    op = lambda o: SQL_OP_LABEL.get(o, o or "?")  # noqa: E731
+    out = ["## 구조 점검 (%s 기준 · '주의'는 고칠 후보일 뿐, 판단은 직접)" % ("실제로 실행된 호출" if st["source"] == "run" else "코드에 적힌 호출")]
+    deps = st["deps"]
+    if deps:
+        out.append("모듈 의존 (부르는 쪽 → 불리는 쪽): " + " · ".join("%s → %s %d번" % (a, b, n) for (a, b), n in deps[:8])
+                   + (" …외 %d개" % (len(deps) - 8) if len(deps) > 8 else ""))
+    else:
+        out.append("모듈 의존: 없음 (모듈 하나 안에서만 부름)")
+    if st["cycles"]:
+        out.append("주의 · 순환 의존 (서로 부르는 모듈): " + " / ".join(" ↔ ".join(c) for c in st["cycles"]) + "  ← 한쪽을 고치면 다른 쪽도 깨지기 쉬움")
+    else:
+        out.append("순환 의존: 없음")
+    mods = st["db_mods"]
+    if len(mods) == 1:
+        out.append("DB: %s 한 곳에서만 SQL 을 실행함" % next(iter(mods)))
+    elif mods:
+        owner = st["db_owner"]
+        out.append("주의 · DB 를 여러 모듈이 직접 다룸: 주로 %s (SQL %d/%d), 그 밖에 직접 실행하는 곳: %s" % (
+            owner, mods[owner], sum(mods.values()),
+            "; ".join("%s(%s)%s" % (_fn_name(f), ", ".join("%s %s" % (op(o), t) for o, t in v[:4]), _where(funcs, f))
+                      for f, v in list(st["db_bypass"].items())[:5])))
+        if st["db_spread"]:
+            out.append("  여러 모듈이 같이 쓰는 표: " + "; ".join(
+                "%s(%s)" % (t, ", ".join("%s %s" % ("·".join(ms), op(o)) for o, ms in sorted(v.items())))
+                for t, v in sorted(st["db_spread"].items())[:5]))
+    if st["busy"]:
+        out.append("주의 · 일이 몰린 함수 (나눌 후보): " + "; ".join(
+            "%s — %s%s" % (_fn_name(f), " + ".join(r), _where(funcs, f)) for f, r, _n in st["busy"][:5]))
+    if st["shared"]:
+        out.append("다른 모듈 여러 곳이 쓰는 함수 (고치면 영향이 큼): " + "; ".join(
+            "%s ← %s" % (_fn_label(f), ", ".join(ms)) for f, ms, _n in st["shared"][:5]))
+    if st["longest"]:
+        out.append("크기: 파일 %d줄 · 함수 %d개 · 가장 긴 함수 %s %d줄" % (st["lines"], st["funcs"], _fn_label(st["longest"][0]), st["longest"][1]))
+    if st["unused"]:
+        out.append("안 지나간 함수 %d개 (아래 '이번 실행에서 안 지나간 코드')" % st["unused"])
+    return out
+
+
+# ---------------------------------------------------------------- 전후 비교 (구조를 바꾼 뒤 동작이 같은지)
+_NUM_RE = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?")
+
+
+def _num_free(s):
+    return _NUM_RE.sub("#", s)
+
+
+def _returns(data):
+    """(함수, 인자 글) → [반환값 글...]  (내 코드 함수만, 기록된 호출만)"""
+    calls, out = {}, {}
+    for e in data.get("events") or []:
+        k = e.get("k")
+        if k == "call":
+            fn = e.get("fn") or ""
+            if not e.get("lib") and not fn.endswith("<module>"):
+                calls[e.get("i")] = e
+        elif k == "return":
+            c = calls.pop(e.get("call"), None)
+            if c is None:
+                continue
+            args = ", ".join("%s=%s" % (n, fmt_val(v, 80)) for n, v in sorted((c.get("args") or {}).items()))
+            val = "✗ 예외로 빠져나감" if e.get("raised") else fmt_val(e.get("value"), 160)
+            out.setdefault((c["fn"], args), []).append((val, e.get("i", 0)))
+    return out
+
+
+def _out_lines(meta):
+    o = meta.get("stdout")
+    if not isinstance(o, dict):
+        return None
+    lines = list(o.get("head") or [])
+    if o.get("skipped"):
+        lines.append("… (가운데 %d줄은 저장 안 됨)" % o["skipped"])
+    return lines + list(o.get("tail") or []), o
+
+
+def _db_writes(data):
+    c = collections.Counter()
+    for e in data.get("events") or []:
+        if e.get("k") == "sql" and e.get("op") in ("write", "schema"):
+            c[(e.get("db"), " ".join(str(e.get("sql")).split()))] += 1
+    return c
+
+
+def _rows(data):
+    r = {}
+    for d in data.get("dbs") or []:
+        for t in d.get("tables") or []:
+            r[(d.get("file"), t.get("name"))] = (t.get("rows_before"), t.get("rows_after", t.get("rows")))
+    return r
+
+
+def diff_traces(a, b, name_a="전", name_b="후"):
+    """두 기록(dict)을 비교한 글과 결과 코드(0 같음, 3 숫자만 다름, 1 다름)를 돌려준다."""
+    ma, mb = a.get("meta", {}), b.get("meta", {})
+    out = ["# 글래스박스 전후 비교 · 프로젝트 %s" % (mb.get("project") or ma.get("project") or "?")]
+    for label, d, path in (("전", a, name_a), ("후", b, name_b)):
+        m = d.get("meta", {})
+        out.append("%s: %s · %s · 종료 코드 %s · 이벤트 %s개 · %s" % (
+            label, path, m.get("command"), m.get("exit_code"), m.get("events", len(d.get("events") or [])), m.get("recorded_at", "")))
+    notes, diffs, numeric, compared = [], [], [], []
+
+    def add(title, lines, only_numbers=False):
+        (numeric if only_numbers else diffs).append((title, lines))
+
+    if ma.get("kind") != "run" or mb.get("kind") != "run":
+        out.append("판정: 비교할 수 없어요 — 둘 다 실행 기록(run)이어야 해요 (scan 기록은 실행이 없음)")
+        return "\n".join(out), 2
+    if ma.get("command") != mb.get("command"):
+        notes.append("두 기록의 명령이 달라요 — 같은 입력으로 실행해야 정확히 비교돼요")
+    if ma.get("truncated") or mb.get("truncated"):
+        notes.append("이벤트 한도에서 잘린 기록이 있어요 — 기록된 부분만 비교했어요")
+    if bool(ma.get("full")) != bool(mb.get("full")):
+        notes.append("한쪽만 --full 기록이라 값 표기가 달라 반환값이 달라 보일 수 있어요")
+    # 1) 종료 코드·오류
+    compared.append("종료 코드·오류")
+    if ma.get("exit_code") != mb.get("exit_code"):
+        add("종료 코드", ["%s → %s" % (ma.get("exit_code"), mb.get("exit_code"))])
+    ea, eb = (str(m.get("error") or "").strip().splitlines() for m in (ma, mb))
+    ea, eb = (ea[-1] if ea else "없음"), (eb[-1] if eb else "없음")
+    if ea != eb:
+        add("오류", ["%s → %s" % (ea, eb)], _num_free(ea) == _num_free(eb))
+    # 2) 프로그램 출력
+    oa, ob = _out_lines(ma), _out_lines(mb)
+    if oa and ob:
+        la, lb = oa[0], ob[0]
+        compared.append("출력 %d줄" % ob[1].get("lines", len(lb)))
+        if oa[1].get("hash") != ob[1].get("hash") or la != lb:
+            rows, only_num = [], True
+            sm = difflib.SequenceMatcher(None, la, lb, autojunk=False)
+            for tag, i1, i2, j1, j2 in sm.get_opcodes():
+                if tag == "equal":
+                    continue
+                xs, ys = la[i1:i2], lb[j1:j2]
+                if len(xs) != len(ys) or any(_num_free(x) != _num_free(y) for x, y in zip(xs, ys)):
+                    only_num = False
+                for k in range(max(len(xs), len(ys))):
+                    x = xs[k] if k < len(xs) else None
+                    y = ys[k] if k < len(ys) else None
+                    rows.append("%d줄: %s → %s" % ((i1 if x is None else i1 + k) + 1, repr(x) if x is not None else "(없음)", repr(y) if y is not None else "(없음)"))
+            if not rows:  # 저장 안 된 가운데 부분만 다름
+                rows = ["저장된 앞뒤 줄은 같고, 저장 안 된 가운데 부분이 달라요 (전체 %s줄 → %s줄)" % (oa[1].get("lines"), ob[1].get("lines"))]
+                only_num = False
+            add("출력", rows[:8] + (["…외 %d줄" % (len(rows) - 8)] if len(rows) > 8 else []), only_num)
+    else:
+        notes.append("출력 사본이 없는 기록이 있어요 (0.5.0 이전 버전이거나 --no-stdout) — 출력은 비교하지 않았어요")
+    # 3) DB 쓰기와 행 수
+    wa, wb = _db_writes(a), _db_writes(b)
+    compared.append("DB 쓰기 %d개" % sum(wb.values()))
+    if wa != wb:
+        gone, new = list((wa - wb).elements()), list((wb - wa).elements())
+        rows = ["전에만: %s: %s" % (db, s[:160]) for db, s in gone[:5]] + ["후에만: %s: %s" % (db, s[:160]) for db, s in new[:5]]
+        more = len(gone) + len(new) - len(rows)
+        only_num = len(gone) == len(new) and sorted(_num_free(s) for _, s in gone) == sorted(_num_free(s) for _, s in new)
+        add("DB 쓰기 쿼리", rows + (["…외 %d개" % more] if more > 0 else []), only_num)
+    ra, rb = _rows(a), _rows(b)
+    start_diff, rows = [], []
+    for key in sorted(set(ra) | set(rb), key=str):
+        (b0, a0), (b1, a1) = ra.get(key, (None, None)), rb.get(key, (None, None))
+        if key in ra and key in rb and b0 != b1:
+            start_diff.append("%s %s행 vs %s행" % (key[1], b0, b1))
+        d0 = None if a0 is None else a0 - (b0 or 0)
+        d1 = None if a1 is None else a1 - (b1 or 0)
+        if d0 != d1:
+            rows.append("%s 표: 실행 중 행 수 변화 %s → %s" % (key[1], "없음" if d0 is None else "%+d" % d0, "없음" if d1 is None else "%+d" % d1))
+    if start_diff:
+        notes.append("실행 전 DB 상태가 달라요 (%s) — 행 수는 '늘어난 양'으로 비교했어요" % ", ".join(start_diff[:4]))
+    if rows:
+        add("DB 행 수", rows[:6])
+    # 4) 함수 반환값: 같은 함수가 같은 인자를 받았을 때
+    ta, tb = _returns(a), _returns(b)
+    common = [k for k in ta if k in tb]
+    compared.append("함수 반환값 %d가지" % len(common))
+    found, only_num = [], True
+    for key in common:
+        for (va, _ia), (vb, ib) in zip(ta[key], tb[key]):
+            if va != vb:
+                if _num_free(va) != _num_free(vb):
+                    only_num = False
+                found.append((ib, "%s(%s): %s → %s" % (_fn_label(key[0]), key[1][:80], va, vb), key[0]))
+                break
+    if found:
+        found.sort()  # 실행 순서대로: 가장 먼저 달라진 함수가 원인일 가능성이 높다
+        rows = [r for _i, r, _f in found]
+        rows = rows[:8] + (["…외 %d개" % (len(rows) - 8)] if len(rows) > 8 else [])
+        rows.append("→ 실행 순서상 처음 달라진 곳: %s (같은 입력에 다른 값을 돌려준 첫 함수라, 이 함수 안을 먼저 보세요)" % _fn_label(found[0][2]))
+        add("함수 반환값 (같은 인자일 때)", rows, only_num)
+    # 5) 바뀐 파일
+    fa = {(c.get("file"), c.get("change")) for c in ma.get("file_changes") or []}
+    fb = {(c.get("file"), c.get("change")) for c in mb.get("file_changes") or []}
+    compared.append("바뀐 파일")
+    if fa != fb:
+        add("실행 중 바뀐 파일", ["전에만: %s (%s)" % x for x in sorted(fa - fb)][:5] + ["후에만: %s (%s)" % x for x in sorted(fb - fa)][:5])
+    # 6) 모델 층
+    ga = [" → ".join(items) for _t, items in layer_groups(a.get("events") or [], ma)]
+    gb = [" → ".join(items) for _t, items in layer_groups(b.get("events") or [], mb)]
+    if ga or gb:
+        compared.append("모델 실행 %d번" % len(gb))
+        if ga != gb:
+            first = next((k for k in range(min(len(ga), len(gb))) if ga[k] != gb[k]), None)
+            rows = ["모델 실행 %d번 → %d번" % (len(ga), len(gb))] if len(ga) != len(gb) else []
+            if first is not None:
+                rows.append("%d번째 실행부터 다름: %s → %s" % (first + 1, ga[first][:200], gb[first][:200]))
+            add("모델 층", rows)
+
+    # 판정
+    if diffs:
+        out.append("판정: ✗ 동작이 달라요 — %d곳 (아래 '동작 차이')" % len(diffs))
+        code = 1
+    elif numeric:
+        out.append("판정: △ 숫자만 달라요 — 시간·난수처럼 실행마다 바뀌는 값이 아니라면 계산 결과가 바뀐 거예요 (아래 확인)")
+        notes.append("실행마다 바뀌는 값인지 모르겠으면, 같은 코드로 두 번 기록해 diff 해 보세요. 그때도 다르면 매번 바뀌는 값이에요")
+        code = 3
+    else:
+        out.append("판정: ✓ 동작이 같아요")
+        code = 0
+    out.append("비교한 것: " + " · ".join(compared))
+    for n in notes:
+        out.append("주의: " + n)
+    for title, items in (("## 동작 차이", diffs), ("## 숫자만 다른 곳 (실행마다 바뀌는 값인지 확인)", numeric)):
+        if items:
+            out.append("")
+            out.append(title)
+            for t, lines in items:
+                out.append("- %s" % t)
+                out.extend("    " + ln for ln in lines)
+    # 구조 변화
+    out.append("")
+    out.append("## 구조 변화")
+    ska, skb = a.get("skeleton", {}), b.get("skeleton", {})
+    fa_ = {f["id"]: f for f in ska.get("functions") or [] if f.get("kind") != "module"}
+    fb_ = {f["id"]: f for f in skb.get("functions") or [] if f.get("kind") != "module"}
+    gone, new = sorted(set(fa_) - set(fb_)), sorted(set(fb_) - set(fa_))
+    moved = []
+    for g in list(gone):
+        q = fa_[g].get("qualname")
+        cand = [n for n in new if fb_[n].get("qualname") == q]
+        if len(cand) == 1:
+            moved.append("%s (%s → %s)" % (q, fa_[g].get("module"), fb_[cand[0]].get("module")))
+            gone.remove(g)
+            new.remove(cand[0])
+    line = "함수: %d개 → %d개" % (len(fa_), len(fb_))
+    if new:
+        line += " · 새로: " + ", ".join(_fn_label(x) for x in new[:8]) + (" …" if len(new) > 8 else "")
+    if gone:
+        line += " · 없어짐: " + ", ".join(_fn_label(x) for x in gone[:8]) + (" …" if len(gone) > 8 else "")
+    if moved:
+        line += " · 옮김: " + ", ".join(moved[:6])
+    out.append(line)
+    sa, sb = structure_check(a), structure_check(b)
+    lg = lambda s: ("%s %d줄" % (_fn_label(s["longest"][0]), s["longest"][1])) if s["longest"] else "-"  # noqa: E731
+    out.append("코드: %d줄 → %d줄 · 가장 긴 함수: %s → %s" % (sa["lines"], sb["lines"], lg(sa), lg(sb)))
+    da, db_ = {k for k, _ in sa["deps"]}, {k for k, _ in sb["deps"]}
+    if da != db_:
+        out.append("모듈 의존: " + " · ".join(
+            ["새로 %s → %s" % k for k in sorted(db_ - da)][:6] + ["없어짐 %s → %s" % k for k in sorted(da - db_)][:6]))
+    else:
+        out.append("모듈 의존: 그대로 (%d개)" % len(db_))
+
+    def trend(x, y):
+        return "%s → %s%s" % (x, y, "" if x == y else " (줄어듦)" if y < x else " (늘어남)")
+    out.append("구조 점검: 순환 의존 %s · DB 를 직접 다루는 모듈 %s · 일이 몰린 함수 %s · 안 지나간 함수 %s" % (
+        trend(len(sa["cycles"]), len(sb["cycles"])), trend(len(sa["db_mods"]), len(sb["db_mods"])),
+        trend(len(sa["busy"]), len(sb["busy"])), trend(sa["unused"] or 0, sb["unused"] or 0)))
+    ca, cb = ma.get("call_counts") or {}, mb.get("call_counts") or {}
+    both = [f for f in fa_ if f in fb_]
+    stopped = [f for f in both if ca.get(f) and not cb.get(f)]
+    started = [f for f in both if cb.get(f) and not ca.get(f)]
+    if stopped or started:
+        out.append("호출 여부가 바뀐 함수: " + " · ".join(
+            ["%s (전에만 불림)" % _fn_label(f) for f in stopped[:6]] + ["%s (후에만 불림)" % _fn_label(f) for f in started[:6]]))
+    ch = sorted(((abs(cb.get(f, 0) - ca.get(f, 0)), f) for f in set(ca) | set(cb) if f in fa_ and f in fb_ and ca.get(f, 0) != cb.get(f, 0)), reverse=True)
+    if ch:
+        out.append("호출 횟수 변화 (참고): " + " · ".join("%s %d → %d" % (_fn_label(f), ca.get(f, 0), cb.get(f, 0)) for _d, f in ch[:5]))
+    out.append("실행 시간 (기록 중 측정 · 참고): %s ms → %s ms" % (ma.get("duration_ms"), mb.get("duration_ms")))
+    return "\n".join(out), code
+
+
+def list_traces(root):
+    base = os.path.join(os.path.expanduser("~"), ".glassbox", project_info(root))
+    try:
+        files = [os.path.join(base, f) for f in os.listdir(base) if f.startswith("trace-") and f.endswith(".json")]
+    except OSError:
+        return []
+    return sorted(files, key=os.path.getmtime)
+
+
+def load_trace(path):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if data.get("format") != FORMAT:
+        raise ValueError("글래스박스 기록 파일이 아니에요: " + path)
+    return data
+
+
+def cmd_diff(opts, rest):
+    root = os.path.abspath(opts["root"] or os.getcwd())
+    paths = list(rest[:2])
+    if len(paths) < 2:
+        known = [p for p in list_traces(root) if not paths or os.path.abspath(p) != os.path.abspath(paths[0])]
+        need = 2 - len(paths)
+        if len(known) < need:
+            say("비교할 기록이 모자라요. 구조를 바꾸기 전과 후에 한 번씩 run 으로 기록한 뒤 다시 하세요.")
+            return 2
+        paths += known[-need:]
+    for p in paths:
+        if not os.path.isfile(p):
+            say("기록 파일이 없어요: " + p)
+            return 2
+    try:
+        a, b = load_trace(paths[0]), load_trace(paths[1])
+    except ValueError as e:
+        say(str(e))
+        return 2
+    text, code = diff_traces(a, b, paths[0], paths[1])
+    say(text)
+    return code
+
+
 def latest_trace(root):
     base = os.path.join(os.path.expanduser("~"), ".glassbox", project_info(root))
     try:
@@ -2224,14 +2806,16 @@ def main(argv=None):
         say("glassbox " + VERSION)
         return 0
     cmd, rest = argv[0], argv[1:]
-    opts, prog = parse_args(rest, anywhere=cmd in ("summary", "scan"))
+    opts, prog = parse_args(rest, anywhere=cmd in ("summary", "scan", "diff"))
     if cmd == "run":
         return cmd_run(opts, prog)
     if cmd == "scan":
         return cmd_scan(opts, prog)
     if cmd == "summary":
         return cmd_summary(opts, prog)
-    say("알 수 없는 명령: %s (run / scan / summary)" % cmd)
+    if cmd == "diff":
+        return cmd_diff(opts, prog)
+    say("알 수 없는 명령: %s (run / scan / summary / diff)" % cmd)
     return 2
 
 
