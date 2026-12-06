@@ -642,6 +642,7 @@ function renderModel(body, n) {
   const ul = el('ul', { class: 'list' });
   m.planes.forEach((pl) => ul.append(el('li', {}, el('span', { class: 'grow' }, pl.label, el('small', {}, [pl.stage?.inst, pl.stage?.ltype, pl.act ? `활성화 ${pl.act}` : null, pl.conn ? `가중치 (${pl.conn.wShape.join('×')})` : null].filter(Boolean).join(' · ') || '모델에 들어오는 값')), el('button', { class: 'jump', onclick: () => select({ type: 'node', id: pl.id }) }, '보기'))));
   body.append(el('h3', {}, '층'), ul);
+  if (m.shapes) body.append(el('p', { class: 'muted' }, `입력 모양이 다른 실행 ${m.shapes.n}가지를 한 모델로 묶었어요. 층 그림은 가장 많이 나온 입력 모양(${m.shapes.rep}) 기준이고, 다른 실행은 지나간 층만 채워집니다.`));
   body.append(el('p', { class: 'muted' }, '층 사이 선은 가중치입니다. 주황은 +, 파랑은 −, 밝을수록 큽니다. 뉴런을 누르면 그 값이 어떻게 계산됐는지 펼쳐 보여 줍니다.'));
   if (m.torch?.layers?.length) {
     const tl = el('ul', { class: 'list' });
@@ -674,7 +675,8 @@ function renderPlane(body, n) {
     } else body.append(el('h3', {}, '이번 값'), valueBlock(vals.postV || vals.preV));
     const evI = vals?.ev ?? (pl.stage ? pl.stage.ev : null);
     if (evI != null) body.append(el('p', {}, jumpBtn(evI, '이 층이 계산되는 순간으로')));
-  } else body.append(el('p', { class: 'muted' }, '이 층의 값이 기록되지 않았어요. 입력 1건으로 --full 기록을 하면 보여요.'));
+  } else if (vals?.skipped) body.append(el('p', { class: 'muted' }, '지금 실행은 입력이 짧아 이 층을 지나지 않았어요.'));
+  else body.append(el('p', { class: 'muted' }, '이 층의 값이 기록되지 않았어요. 입력 1건으로 --full 기록을 하면 보여요.'));
 }
 
 function renderNeuron(body, sel) {
@@ -699,7 +701,9 @@ function renderNeuron(body, sel) {
   if (!pl.conn) { body.append(el('p', { class: 'muted' }, '이 층은 가중치 연결이 없는 층이라 계산 펼치기를 지원하지 않아요.')); return; }
   const ev = W.evById.get(vals?.[sel.plane]?.ev ?? pl.stage.ev);
   const { w, b } = denseParams(ev?.params);
-  const x = vals?.[sel.plane - 1]?.post;
+  const x = vals?.[vals?.[sel.plane]?.from ?? sel.plane - 1]?.post;
+  const nIn = w?.shape ? (pl.conn.orient === 'in_out' ? w.shape[0] : w.shape[1]) : null;
+  if (x && nIn != null && x.length !== nIn) { body.append(el('p', { class: 'muted' }, `지금 실행은 입력 모양이 그림 기준과 달라(입력 ${x.length}개, 가중치는 ${nIn}개용) 계산을 펼칠 수 없어요.`)); return; }
   if (!w?.full || !x) { body.append(el('p', { class: 'muted' }, '가중치나 입력 숫자가 기록되지 않아 계산을 펼칠 수 없어요(--full 기록 필요).')); return; }
   const terms = x.map((xi, i) => {
     const wij = pl.conn.orient === 'in_out' ? w.full[i]?.[j] : w.full[j]?.[i];

@@ -393,8 +393,11 @@ export function buildWorld(trace) {
     }
     runs.sort((a, b) => a.entryEv - b.entryEv);
   }
-  const modelsByKey = new Map();
-  const usedNames = new Set();
+  // 같은 모델 = 같은 객체(또는 함수) + 같은 층 순서.
+  // 입력 길이만 다른 실행(글자 생성처럼 한 글자씩 늘어나는 입력)은 한 모델로 묶고,
+  // 가장 흔한 모양의 실행으로 층 그림을 만든 뒤 나머지 실행은 같은 층에 맞춰 넣는다.
+  const groups = [];
+  const groupByKey = new Map();
   for (const run of runs) {
     run.layout = layoutRun(run, evById, retOf, stageOf);
     if (!run.layout) continue;
@@ -404,27 +407,49 @@ export function buildWorld(trace) {
       const entryArg = run.entry != null ? pickMain(evById.get(run.entry)?.args)?.v : null;
       run.inV = entryArg && entryArg.shape ? entryArg : firstIn;
     }
-    // 같은 모델 = 같은 객체(또는 함수) + 같은 층 구조
-    const sig = [perItem(run.inV).join('x'), ...run.layout.planes.map((p) => `${p.kind}|${p.inst}|${p.size}|${p.rep > 1 ? 'n' : 1}|${p.gap ? 'gap' : ''}`)].join('/');
-    const key = run.ident + '|' + sig;
-    let m = modelsByKey.get(key);
-    // 기록 한도·오류로 중간에 끊긴 실행: 같은 모델의 앞부분과 같으면 그 모델의 실행으로
-    if (!m) m = W.models.find((x) => x.ident === run.ident && x.sig.startsWith(sig + '/'));
-    if (!m) {
-      let name = run.modelName;
-      for (let n = 2; usedNames.has(name); n++) name = `${run.modelName.replace(/#\d+$/, '')}#${n}`;
-      m = buildModel(run, name);
-      if (!m) continue;
-      m.ident = run.ident;
-      m.sig = sig;
-      usedNames.add(name);
-      modelsByKey.set(key, m);
-      W.models.push(m);
-    }
-    run.model = m;
-    run.values = runValues(run, m);
-    m.runs.push(run);
+    run.sig = [perItem(run.inV).join('x'), ...run.layout.planes.map((p) => `${p.kind}|${p.inst}|${p.size}|${p.rep > 1 ? 'n' : 1}|${p.gap ? 'gap' : ''}`)].join('/');
+    const struct = foldRepeats(run.layout.blocks).join('/');
+    const key = run.ident + '|' + struct;
+    let g = groupByKey.get(key);
+    if (!g) { g = { ident: run.ident, struct, runs: [] }; groupByKey.set(key, g); groups.push(g); }
+    g.runs.push(run);
   }
+  // 기록 한도·오류로 중간에 끊긴 실행: 같은 객체의 더 긴 층 순서의 앞부분이면 그 모델로
+  for (const g of [...groups].sort((a, b) => a.struct.length - b.struct.length)) {
+    const host = groups.find((h) => h !== g && !h.merged && h.ident === g.ident && h.struct.startsWith(g.struct + '/'));
+    if (host) { host.runs.push(...g.runs); g.merged = true; }
+  }
+  const usedNames = new Set();
+  for (const g of groups) {
+    if (g.merged) continue;
+    g.runs.sort((a, b) => a.entryEv - b.entryEv);
+    // 대표 실행: 같은 모양이 가장 많이 나온 실행 → 단계가 많은 실행 → 먼저 나온 실행
+    const count = new Map();
+    for (const r of g.runs) count.set(r.sig, (count.get(r.sig) || 0) + 1);
+    let rep = g.runs[0];
+    for (const r of g.runs) {
+      const d = count.get(r.sig) - count.get(rep.sig) || r.stages.length - rep.stages.length;
+      if (d > 0) rep = r;
+    }
+    let name = rep.modelName;
+    for (let n = 2; usedNames.has(name); n++) name = `${rep.modelName.replace(/#\d+$/, '')}#${n}`;
+    const m = buildModel(rep, name);
+    if (!m) continue;
+    m.ident = g.ident;
+    m.sig = rep.sig;
+    usedNames.add(name);
+    W.models.push(m);
+    const shapes = new Set();
+    for (const run of g.runs) {
+      if (run.sig !== rep.sig) remapRun(run, rep);
+      shapes.add(perItem(run.inV).join('×'));
+      run.model = m;
+      run.values = runValues(run, m);
+      m.runs.push(run);
+    }
+    if (shapes.size > 1) m.shapes = { n: shapes.size, rep: perItem(rep.inV).join('×') };
+  }
+  W.models.sort((a, b) => a.runs[0].entryEv - b.runs[0].entryEv);
   for (const m of W.models) {
     addNode({ id: m.id, kind: 'model', region: 'model', label: m.name, model: m, executed: true });
     m.planes.forEach((pl, k) => addNode({ id: pl.id, kind: 'plane', region: 'model', label: pl.label, model: m, plane: k, executed: true }));
@@ -493,7 +518,77 @@ function layoutRun(run, evById, retOf, stageOf) {
     });
     pl.act = pl.members.flatMap((mb) => mb.acts).map((a) => (a.k === 'layer' ? a.ltype : lastSeg(a.fn))).pop() || null;
   });
-  return { planes, seq };
+  return { planes, seq, blocks: blocks.map((b) => b.inst), blockList: blocks };
+}
+
+/** 층 순서에서 연달아 되풀이되는 묶음(1~4개짜리)은 한 번만 남긴다: RNN·GRU 의 시간 단계. */
+function foldRepeats(list) {
+  let a = list;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let p = 1; p <= 4; p++) {
+      const out = [];
+      for (let i = 0; i < a.length;) {
+        const same = (j) => j + p <= a.length && a.slice(i, i + p).every((x, d) => x === a[j + d]);
+        if (same(i + p)) {
+          out.push(...a.slice(i, i + p));
+          let j = i + p;
+          while (same(j)) j += p;
+          i = j;
+          changed = true;
+        } else { out.push(a[i]); i += 1; }
+      }
+      a = out;
+    }
+  }
+  return a;
+}
+
+/**
+ * 대표 실행(rep)과 입력 길이만 다른 실행의 단계를 대표 실행의 판 번호에 맞춘다.
+ * 같은 층 객체의 n번째 묶음·r번째 반복 → 대표 실행의 같은 자리(없으면 가장 가까운 앞자리).
+ */
+function remapRun(run, rep) {
+  const planeOf = new Map(); // 대표 실행의 단계 번호 → 판 번호
+  for (const q of rep.layout.seq) if (q.role !== 'act') planeOf.set(q.sid, q.plane);
+  const occ = new Map(); // inst → 대표 실행의 묶음 목록
+  for (const b of rep.layout.blockList) { if (!occ.has(b.inst)) occ.set(b.inst, []); occ.get(b.inst).push(b); }
+  const target = new Map(); // 이 실행의 단계 번호 → 대표 판 번호
+  const seen = new Map();
+  for (const b of run.layout.blockList) {
+    const o = seen.get(b.inst) || 0;
+    seen.set(b.inst, o + 1);
+    const list = occ.get(b.inst);
+    if (!list) continue;
+    const rb = list[Math.min(o, list.length - 1)];
+    b.members.forEach((mb, r) => {
+      const k = planeOf.get(rb.members[Math.min(r, rb.members.length - 1)].s.i);
+      if (k) target.set(mb.s.i, k);
+    });
+  }
+  const seq = [];
+  let prev = 0;
+  let cur = null; // 같은 판에 연달아 들어간 단계 묶음 (반복 번호 매기기)
+  for (const q of run.layout.seq) {
+    if (q.role === 'act') {
+      if (cur) seq.push({ ...q, plane: cur.k });
+      continue;
+    }
+    const k = target.get(q.sid);
+    if (!k) { cur = null; continue; }
+    if (cur && cur.k === k) {
+      const item = { ...q, plane: k, role: 'repeat', from: k };
+      cur.items.push(item);
+      seq.push(item);
+    } else {
+      const item = { ...q, plane: k, role: 'layer', from: prev };
+      cur = { k, items: [item] };
+      seq.push(item);
+    }
+    cur.items.forEach((it, r) => { it.r = r + 1; it.n = cur.items.length; });
+    prev = k;
+  }
+  run.layout = { ...run.layout, seq, remapped: true };
 }
 
 const perItem = (v) => {
@@ -579,15 +674,20 @@ function runValues(run, m) {
   const vals = m.planes.map(() => ({ pre: null, post: null, preV: null, postV: null }));
   vals[0].pre = vals[0].post = firstItem(run.inV);
   vals[0].preV = vals[0].postV = run.inV;
+  const touched = new Set([0]);
   for (const q of run.layout.seq) {
     const v = vals[q.plane];
     if (!v) continue;
+    touched.add(q.plane);
     if (q.role === 'act') { v.post = firstItem(q.out); v.postV = q.out; v.actEv = q.sid; } else {
       v.pre = v.post = firstItem(q.out);
       v.preV = v.postV = q.out;
       v.ev = q.sid;
+      if (q.role === 'layer' && q.from != null) v.from = q.from; // 입력 길이가 달라 앞 판을 건너뛴 실행
     }
   }
+  // 이 실행이 지나지 않은 판 (입력이 짧아 일부 시간 단계가 없던 실행)
+  if (run.layout.remapped) vals.forEach((v, k) => { if (!touched.has(k)) v.skipped = true; });
   return vals;
 }
 
@@ -823,11 +923,12 @@ function buildSteps(W, ctx) {
         push({ kind: 'act', ev: s.i, moves: [{ from: planes[k].id, to: planes[k].id, value: q.out }], label: `${short(k)} 활성화 · ${s.k === 'layer' ? s.ltype : lastSeg(s.fn)}`, model: { id: m.id, run: runIdx, plane: k, phase: 'post', val } });
       } else {
         const again = q.role === 'repeat';
-        const from = again ? planes[k].id : planes[k - 1].id;
+        const kf = again ? k : q.from ?? k - 1;
+        const from = planes[kf].id;
         const what = s.inst || s.ltype || '';
         const label = again
           ? `${short(k)} · ${q.r}/${q.n}번째 (${what})`
-          : `${short(k - 1)} → ${short(k)} (${what})${planes[k].failed ? ' ✗ 오류로 멈춤' : ''}`;
+          : `${short(kf)} → ${short(k)} (${what})${planes[k].failed ? ' ✗ 오류로 멈춤' : ''}`;
         push({ kind: 'layer', ev: s.i, moves: [{ from, to: planes[k].id, value: q.out }], label, error: !again && !!planes[k].failed, model: { id: m.id, run: runIdx, plane: k, phase: 'pre', val } });
       }
       if (fnId) stack.pop();
@@ -862,7 +963,7 @@ export function neuronMath(model, run, k, j) {
   const pl = model.planes[k];
   if (!pl || !pl.stage || pl.stage.kind !== 'dense') return null;
   const vals = run.values;
-  const x = vals[k - 1]?.post;
+  const x = vals[vals[k]?.from ?? k - 1]?.post;
   const ev = vals[k]?.ev ?? pl.stage.ev; // 이번 실행의 층 (같은 구조의 다른 객체일 수 있음)
   return { x, ev, j, pre: vals[k]?.pre?.[j], post: vals[k]?.post?.[j], act: pl.act };
 }
