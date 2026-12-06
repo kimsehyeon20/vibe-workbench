@@ -49,7 +49,7 @@ export function valueColor(v) {
   const t = v.type || '';
   if (t === 'SQL') return C.table;
   if (t === 'ndarray' || t === 'Tensor' || /float|int\d/.test(t)) return C.fnModel;
-  if (t === 'list' || t === 'tuple' || t === 'dict' || t === 'DataFrame' || t === 'Series') return 0x6ee7a8;
+  if (t === 'list' || t === 'tuple' || t === 'dict' || v.keys || t === 'DataFrame' || t === 'Series') return 0x6ee7a8;
   if (t === 'str') return 0xf9a8d4;
   if (t === 'int' || t === 'float' || t === 'bool') return 0xffffff;
   return 0xc4b5fd;

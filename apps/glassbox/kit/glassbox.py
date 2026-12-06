@@ -22,6 +22,7 @@
 import ast
 import datetime as _dt
 import functools
+import itertools
 import json
 import math
 import os
@@ -34,7 +35,7 @@ import time
 import traceback
 import weakref
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 FORMAT = "glassbox-trace"
 SKIP_DIRS = {
     "venv", ".venv", "env", ".env", "site-packages", "dist-packages", "__pycache__",
@@ -55,6 +56,7 @@ _NAME = r"(?:\"[^\"]+\"|`[^`]+`|\[[^\]]+\]|[A-Za-z_][\w$]*)"
 IDENT = r"(?:" + _NAME + r"\s*\.\s*)?(" + _NAME + r")"
 # 코드·문자열 속 비밀값(키·토큰·비밀번호) 가리기
 SECRET_ASSIGN_RE = re.compile(r"""(?i)((?:api[_-]?key|secret|token|passw(?:or)?d|pwd|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret)\w*["']?\s*[=:]\s*[rbuf]?)(["'])([^"'\n]{4,})\2""")
+SECRET_KEY_RE = re.compile(r"(?i)api[_-]?key|secret|token(?!izer)|passw(?:or)?d|pwd|passphrase|private[_-]?key|access[_-]?key|auth(?!or)|credential|cookie|session[_-]?id|bearer")
 TOKEN_RE = re.compile(r"\b(sk-[A-Za-z0-9_\-]{16,}|sk-ant-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9\-]{10,}|AIza[0-9A-Za-z_\-]{30,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})")
 SOURCE_MAX_CHARS = 600_000  # 기록에 넣을 코드 전체 글자 수 한도
 SOURCE_FILE_MAX = 4000      # 이보다 긴 파일은 코드를 넣지 않음(줄 수)
@@ -63,6 +65,9 @@ CO_VARARGS = 0x0004
 CO_VARKEYWORDS = 0x0008
 
 HEAD = 6            # 앞부분 값 개수
+DICT_KEYS = 16      # dict 키를 몇 개까지 적을지 (안쪽 dict 는 DICT_KEYS_INNER)
+DICT_KEYS_INNER = 8
+DICT_PARTS = 8      # dict 값을 몇 개까지 요약할지
 FULL_MAX = 4096     # --full 일 때 값 하나에 저장할 최대 숫자 개수
 FULL_BUDGET = 3_000_000  # --full 전체 숫자 개수 한도
 PER_PAIR = 25       # 같은 (부른 함수, 불린 함수, 몇 번째) 조합을 자세히 기록할 최대 횟수
@@ -197,13 +202,8 @@ class Summarizer:
             return self._pandas(v, out)
         if t in (list, tuple):
             return self._seq(v, out, depth, want_full)
-        if t is dict:
-            out["len"] = len(v)
-            keys = list(v.keys())[:12]
-            out["keys"] = [str(k)[:30] for k in keys]
-            if depth == 0:
-                out["parts"] = [self._summ(v[k], 1, want_full) for k in keys[:6]]
-            return out
+        if isinstance(v, dict):  # dict, OrderedDict, defaultdict, Counter, 모델 출력 같은 하위 클래스
+            return self._dict(v, out, depth, want_full)
         if t in (set, frozenset):
             out["len"] = len(v)
             return out
@@ -293,6 +293,26 @@ class Summarizer:
                 return out
         if depth == 0:
             out["parts"] = [self._summ(x, 1, want_full) for x in v[:6]]
+        return out
+
+    def _dict(self, v, out, depth, want_full):
+        t = type(v)
+        mod = getattr(t, "__module__", "") or ""
+        if t is not dict:
+            name = getattr(t, "__qualname__", t.__name__)
+            out["type"] = name if mod in ("builtins", "collections") else mod + "." + name
+        out["len"] = len(v)
+        # dict 메서드를 직접 써서 사용자 하위 클래스의 __getitem__ 등은 부르지 않는다 (동작 방해 금지)
+        items = list(itertools.islice(dict.items(v), DICT_KEYS if depth == 0 else DICT_KEYS_INNER))
+        out["keys"] = [str(k)[:30] for k, _ in items]
+        if depth == 0:
+            parts = []
+            for k, x in items[:DICT_PARTS]:
+                if isinstance(x, str) and SECRET_KEY_RE.search(str(k)):
+                    parts.append({"type": "str", "len": len(x), "text": "***"})  # 비밀번호·토큰처럼 보이는 키의 값은 가림
+                else:
+                    parts.append(self._summ(x, 1, want_full))
+            out["parts"] = parts
         return out
 
     @staticmethod
@@ -1476,7 +1496,7 @@ def cmd_run(opts, rest):
 
 # ---------------------------------------------------------------- 글 요약 (AI가 읽기용)
 def fmt_val(v, width=60):
-    """값 요약 하나를 짧은 글로: ndarray(1,6,4)[0.43~0.61], 'text', 3, dict{4}."""
+    """값 요약 하나를 짧은 글로: ndarray(1,6,4)[0.43~0.61], 'text', 3, {price=1000, stock=5}."""
     if not isinstance(v, dict):
         return str(v)[:width]
     t = v.get("type", "?")
@@ -1497,9 +1517,35 @@ def fmt_val(v, width=60):
             else:
                 out += "[%s~%s]" % (v["min"], v["max"])
         return out
+    if "keys" in v:
+        return _fmt_dict(v, short, width)
     if "len" in v:
-        return "%s{%d}" % (short, v["len"]) if t == "dict" else "%s[%d]" % (short, v["len"])
+        out = "%s[%d]" % (short, v["len"])
+        first = (v.get("parts") or [None])[0]
+        if isinstance(first, dict) and first.get("keys"):
+            out += " " + _fmt_dict(first, "", max(16, width - len(out) - 1))
+        return out
     return short
+
+
+def _fmt_dict(v, short, width):
+    """dict 요약을 {price=1000, stock=5} 처럼. 값이 없으면 키만 {price, stock}."""
+    keys = v.get("keys") or []
+    parts = v.get("parts") or []
+    n = v.get("len", len(keys))
+    head = "" if short == "dict" else short
+    items = []
+    for i, k in enumerate(keys):
+        items.append("%s=%s" % (k, fmt_val(parts[i], 16)) if i < len(parts) else k)
+    body, shown = "", 0
+    for it in items:
+        cand = body + (", " if body else "") + it
+        if shown and len(head) + len(cand) + 2 > width:
+            break
+        body, shown = cand, shown + 1
+    if shown < n:
+        body += (" " if body else "") + "…외 %d개" % (n - shown)
+    return "%s{%s}" % (head, body)
 
 
 def _fn_label(fid):

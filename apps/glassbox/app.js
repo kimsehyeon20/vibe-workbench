@@ -135,7 +135,7 @@ function renderCaption() {
   const st = W.steps[state.step];
   const mv = st.moves[0];
   cap.classList.toggle('err', !!st.error);
-  cap.append(el('span', { class: 'top' }, el('span', { class: 'n' }, `${state.step + 1}/${W.steps.length}`), el('span', { class: 'l' }, st.label)));
+  cap.append(el('span', { class: 'cap-top' }, el('span', { class: 'n' }, `${state.step + 1}/${W.steps.length}`), el('span', { class: 'l' }, st.label)));
   if (mv) cap.append(el('span', { class: 'v' }, `${nodeLabel(mv.from)} → ${nodeLabel(mv.to)} · ${valueLine(mv.value)}${st.moves.length > 1 ? ` 외 ${st.moves.length - 1}개` : ''}`));
 }
 
@@ -376,11 +376,45 @@ function shapeText(v) {
   return '';
 }
 
+const shortType = (t) => String(t || '?').split('.').pop();
+
+// dict 안의 값 하나를 아주 짧게: 1000, "kim", {id, name}, list[3]
+function miniVal(p) {
+  if (!p) return '?';
+  if (p.value !== undefined) return typeof p.value === 'number' ? fmtNum(p.value).replace(/,/g, '') : String(p.value); // 쉼표는 키 구분과 헷갈려서 뺌
+  if (p.text != null && p.type === 'str') return `"${p.text.length > 12 ? `${p.text.slice(0, 12)}…` : p.text}"`;
+  if (p.keys) return `{${p.keys.slice(0, 3).join(', ')}${(p.len ?? 0) > 3 ? ', …' : ''}}`;
+  if (p.shape) return `${shortType(p.type)}(${p.shape.join(',')})`;
+  if (p.len != null) return `${shortType(p.type)}[${p.len}]`;
+  return shortType(p.type);
+}
+
+// dict 를 {price=1000, stock=5 …외 3개} 처럼. 값이 기록 안 된 키는 이름만.
+function dictLine(v, max = 48) {
+  const keys = v.keys || [];
+  const parts = v.parts || [];
+  let body = '';
+  let shown = 0;
+  for (let i = 0; i < keys.length; i++) {
+    const it = i < parts.length ? `${keys[i]}=${miniVal(parts[i])}` : keys[i];
+    const cand = body ? `${body}, ${it}` : it;
+    if (shown && cand.length > max) break;
+    body = cand;
+    shown++;
+  }
+  const n = v.len ?? keys.length;
+  if (shown < n) body += `${body ? ' ' : ''}…외 ${n - shown}개`;
+  return `${shortType(v.type)}{${body}}`;
+}
+
 function valueLine(v) {
   if (!v) return '';
   if (v.type === 'SQL') return (v.text || '').slice(0, 60);
   if (v.value !== undefined) return `${v.type} ${typeof v.value === 'number' ? fmtNum(v.value) : String(v.value)}`;
   if (v.text != null && v.type === 'str') return `"${v.text.slice(0, 40)}"`;
+  if (v.keys) return dictLine(v);
+  const first = v.parts?.[0];
+  if (first?.keys && !v.shape) return `${v.type} ${shapeText(v)} [${dictLine(first, 28)}${v.len > 1 ? ', …' : ''}]`;
   return [v.type, shapeText(v)].filter(Boolean).join(' ');
 }
 
@@ -406,7 +440,7 @@ function valueBlock(v) {
   if (v.value !== undefined) add('값', typeof v.value === 'number' ? fmtNum(v.value) : String(v.value));
   if (v.text != null && v.type === 'str') add('내용', `"${v.text}"${v.len > v.text.length ? '…' : ''}`);
   if (v.min != null) add('최소 · 최대 · 평균', `${fmtNum(v.min)} · ${fmtNum(v.max)} · ${fmtNum(v.mean)}`);
-  if (v.keys) add('키', v.keys.join(', '));
+  if (v.keys) add('키', v.keys.join(', ') + (v.len > v.keys.length ? ` …외 ${v.len - v.keys.length}개` : ''));
   if (v.cols) add('열', v.cols.join(', '));
   if (v.head && !v.full) add('앞부분', Array.isArray(v.head[0]) ? v.head.map((r) => `(${r.map(fmtNum).join(', ')})`).join(' ') : v.head.map(fmtNum).join(', '));
   if (v.error) add('요약 실패', v.error);
@@ -414,8 +448,11 @@ function valueBlock(v) {
   if (v.full != null) box.append(numbersGrid(v));
   if (v.parts?.length) {
     const ul = el('ul', { class: 'list' });
-    v.parts.forEach((p, k) => ul.append(el('li', {}, el('span', { class: 'grow' }, `${k + 1}번째 · ${valueLine(p)}`, p.min != null ? el('small', {}, `${fmtNum(p.min)} ~ ${fmtNum(p.max)}, 평균 ${fmtNum(p.mean)}`) : null))));
-    box.append(el('h3', {}, '안에 든 값'), ul);
+    const label = (k) => (v.keys ? v.keys[k] ?? `${k + 1}번째` : `${k + 1}번째`);
+    v.parts.forEach((p, k) => ul.append(el('li', {}, el('span', { class: 'grow' }, `${label(k)} · ${valueLine(p)}`, p.min != null ? el('small', {}, `${fmtNum(p.min)} ~ ${fmtNum(p.max)}, 평균 ${fmtNum(p.mean)}`) : null))));
+    const rest = (v.len ?? 0) - v.parts.length;
+    if (rest > 0) ul.append(el('li', {}, el('span', { class: 'grow muted' }, `…외 ${rest}개는 ${v.keys ? '키 이름만' : '개수만'} 기록`)));
+    box.append(el('h3', {}, v.keys ? '키별 값' : '안에 든 값'), ul);
   }
   return box;
 }
