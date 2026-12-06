@@ -126,17 +126,19 @@ export function buildWorld(trace) {
     const st = [];
     for (const e of events) {
       const top = st.length ? st[st.length - 1] : null;
+      // up: 제너레이터·코루틴처럼 호출이 겹칠 때 기록기가 적어 둔 진짜 부모 호출 번호 (null = 맨 바깥)
+      const par = e.up !== undefined ? e.up : top ? top.i : null;
       if (e.k === 'call') {
-        parentOf.set(e.i, top ? top.i : null);
-        if (top) (childrenOf.get(top.i) || childrenOf.set(top.i, []).get(top.i)).push(e.i);
+        parentOf.set(e.i, par);
+        if (par != null) (childrenOf.get(par) || childrenOf.set(par, []).get(par)).push(e.i);
         st.push(e);
       } else if (e.k === 'return') {
         retOf.set(e.call, e);
         const at = st.findIndex((x) => x.i === e.call);
         if (at >= 0) st.length = at;
       } else {
-        parentOf.set(e.i, top ? top.i : null);
-        if (top) (childrenOf.get(top.i) || childrenOf.set(top.i, []).get(top.i)).push(e.i);
+        parentOf.set(e.i, par);
+        if (par != null) (childrenOf.get(par) || childrenOf.set(par, []).get(par)).push(e.i);
       }
     }
   }
@@ -740,8 +742,11 @@ function buildSteps(W, ctx) {
       const caller = call?.by ? nodeOfFn(call.by) : null;
       const top = stack.lastIndexOf(id);
       if (top >= 0) stack.length = top;
-      if (caller && e.value && e.value.type !== 'None' && !isUsedAfter(e.value, e.i)) {
-        push({ kind: 'return', ev: e.i, moves: [{ from: id, to: caller, value: e.value }], label: `${W.nodes.get(id)?.label} → ${W.nodes.get(caller)?.label} 돌려줌`, node: id });
+      if (caller && e.raised) {
+        // return 대신 예외로 끝남: 예외가 부른 쪽으로 넘어가는 모습 (잡혔든 오류로 멈췄든)
+        push({ kind: 'return', ev: e.i, moves: [{ from: id, to: caller, value: { type: '예외', raised: true } }], label: `${W.nodes.get(id)?.label} → ${W.nodes.get(caller)?.label} 예외로 빠져나감`, node: id, raised: true });
+      } else if (caller && e.value && e.value.type !== 'None' && !isUsedAfter(e.value, e.i)) {
+        push({ kind: 'return', ev: e.i, moves: [{ from: id, to: caller, value: e.value }], label: `${W.nodes.get(id)?.label} → ${W.nodes.get(caller)?.label} ${e.value.type === 'generator' ? '값을 내보냄(yield)' : '돌려줌'}`, node: id });
       }
       if (!call?.by && top >= 0) {
         const err = W.error;

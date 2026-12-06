@@ -413,6 +413,7 @@ function valueLine(v) {
   if (v.value !== undefined) return `${v.type} ${typeof v.value === 'number' ? fmtNum(v.value) : String(v.value)}`;
   if (v.text != null && v.type === 'str') return `"${v.text.slice(0, 40)}"`;
   if (v.keys) return dictLine(v);
+  if (v.type === 'generator') return `yield ${v.yields ?? 0}번${v.parts?.length ? ` · ${v.parts.map(miniVal).join(', ')}${(v.yields ?? 0) > v.parts.length ? ' …' : ''}` : ''}`;
   const first = v.parts?.[0];
   if (first?.keys && !v.shape) return `${v.type} ${shapeText(v)} [${dictLine(first, 28)}${v.len > 1 ? ', …' : ''}]`;
   return [v.type, shapeText(v)].filter(Boolean).join(' ');
@@ -444,15 +445,20 @@ function valueBlock(v) {
   if (v.cols) add('열', v.cols.join(', '));
   if (v.head && !v.full) add('앞부분', Array.isArray(v.head[0]) ? v.head.map((r) => `(${r.map(fmtNum).join(', ')})`).join(' ') : v.head.map(fmtNum).join(', '));
   if (v.error) add('요약 실패', v.error);
+  if (v.type === 'generator') {
+    add('내보낸 횟수', `${v.yields ?? 0}번 (yield)`);
+    if (v.result) add('마지막 return', valueLine(v.result));
+  }
+  if (v.raised) add('뜻', 'return 대신 예외로 끝났어요. 부른 쪽이 try/except로 잡았거나, 그대로 퍼져 프로그램이 멈췄어요.');
   box.append(kv);
   if (v.full != null) box.append(numbersGrid(v));
   if (v.parts?.length) {
     const ul = el('ul', { class: 'list' });
-    const label = (k) => (v.keys ? v.keys[k] ?? `${k + 1}번째` : `${k + 1}번째`);
+    const label = (k) => (v.keys ? v.keys[k] ?? `${k + 1}번째` : v.type === 'generator' ? `${k + 1}번째 yield` : `${k + 1}번째`);
     v.parts.forEach((p, k) => ul.append(el('li', {}, el('span', { class: 'grow' }, `${label(k)} · ${valueLine(p)}`, p.min != null ? el('small', {}, `${fmtNum(p.min)} ~ ${fmtNum(p.max)}, 평균 ${fmtNum(p.mean)}`) : null))));
-    const rest = (v.len ?? 0) - v.parts.length;
+    const rest = (v.len ?? v.yields ?? 0) - v.parts.length;
     if (rest > 0) ul.append(el('li', {}, el('span', { class: 'grow muted' }, `…외 ${rest}개는 ${v.keys ? '키 이름만' : '개수만'} 기록`)));
-    box.append(el('h3', {}, v.keys ? '키별 값' : '안에 든 값'), ul);
+    box.append(el('h3', {}, v.keys ? '키별 값' : v.type === 'generator' ? '내보낸 값 (앞부분)' : '안에 든 값'), ul);
   }
   return box;
 }
