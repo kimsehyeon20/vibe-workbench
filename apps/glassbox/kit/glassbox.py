@@ -35,7 +35,7 @@ import time
 import traceback
 import weakref
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 FORMAT = "glassbox-trace"
 SKIP_DIRS = {
     "venv", ".venv", "env", ".env", "site-packages", "dist-packages", "__pycache__",
@@ -63,6 +63,12 @@ SOURCE_FILE_MAX = 4000      # 이보다 긴 파일은 코드를 넣지 않음(�
 CO_OPTIMIZED = 0x0001
 CO_VARARGS = 0x0004
 CO_VARKEYWORDS = 0x0008
+CO_GENERATOR = 0x0020
+CO_COROUTINE = 0x0080
+CO_ASYNC_GENERATOR = 0x0200
+GEN_FLAGS = CO_GENERATOR | CO_COROUTINE | CO_ASYNC_GENERATOR
+GEN_PARTS = 3       # 제너레이터가 내보낸(yield) 값을 앞에서 몇 개까지 요약할지
+GEN_TRACK_MAX = 20000  # 멈춰 있는 제너레이터를 몇 개까지 기억할지 (넘으면 비움)
 
 HEAD = 6            # 앞부분 값 개수
 DICT_KEYS = 16      # dict 키를 몇 개까지 적을지 (안쪽 dict 는 DICT_KEYS_INNER)
@@ -616,10 +622,13 @@ def read_db_schema(path, connect):
 
 # ---------------------------------------------------------------- 실행 기록
 class Entry:
-    __slots__ = ("frame", "fid", "index", "mode", "lib", "kids")
+    __slots__ = ("frame", "code", "fid", "index", "mode", "lib", "kids", "gen", "ret", "pend")
 
     def __init__(self, frame, fid, index, mode, lib=False):
         self.frame = frame
+        self.gen = 0      # 제너레이터·코루틴이면 co_flags 의 해당 비트 (아래 셋은 그때만 채움)
+        # code: 멈춘 제너레이터의 코드 / ret: 이미 내보낸 return 이벤트
+        # pend: None 을 내보내고 멈춤 (다시 이어지면 진짜 yield, 아니면 close·예외로 끝난 것)
         self.fid = fid
         self.index = index
         self.mode = mode  # rec | quiet(세기만) | pass(투명)
@@ -646,7 +655,13 @@ class Recorder:
         self.self_file = os.path.normcase(os.path.abspath(__file__))
         self.events = []
         self.stack = []
+        self.open = []       # 기록 파일을 읽는 쪽이 보게 될 '아직 안 끝난 호출' 번호 (짝 맞춤 흉내)
+        self.gens = {}       # 멈춘(yield/await) 제너레이터·코루틴: id(frame) → Entry (frame 자체는 붙잡지 않음)
+        self.gen_code = {}   # code → (처음 시작 위치, {위치: 명령 이름})
         self.code_kind = {}
+        self.call_kind = {}
+        self.thread_seen = {}
+        self.thread_fns = set()
         self.fid_cache = {}
         self.counts = {}
         self.pair_counts = {}
@@ -675,10 +690,32 @@ class Recorder:
         self._patch_sqlite()
         self.active = True
         sys.setprofile(self._profile)
+        threading.setprofile(self._thread_probe)
+
+    def _thread_probe(self, frame, event, arg):
+        """다른 스레드는 기록하지 않지만, 거기서 내 함수가 돌았는지만 알아 두고 바로 빠진다 (안내용)."""
+        if event != "call":
+            return
+        try:
+            tid = threading.get_ident()
+            n = self.thread_seen.get(tid, 0) + 1
+            self.thread_seen[tid] = n
+            code = frame.f_code
+            if (self.code_kind.get(code) or self._kind(code)) == "proj" and code.co_name != "<module>":
+                if len(self.thread_fns) < 5:
+                    self.thread_fns.add(code.co_name)
+                sys.setprofile(None)
+            elif n > 5000:
+                sys.setprofile(None)  # 내 코드를 안 부르는 라이브러리 스레드: 오래 붙어 있지 않는다
+        except Exception:
+            sys.setprofile(None)
 
     def stop(self):
         self.active = False
         sys.setprofile(None)
+        threading.setprofile(None)
+        if self.thread_fns:
+            self.notes.append("다른 스레드에서 돈 내 함수는 기록하지 않음(메인 스레드만 기록): " + ", ".join(sorted(self.thread_fns)))
         for h in self.torch_handles:
             try:
                 h.remove()
@@ -714,7 +751,22 @@ class Recorder:
         ev["i"] = len(self.events)
         ev["t"] = self.ms()
         self.events.append(ev)
+        k = ev.get("k")
+        if k == "call":
+            self.open.append(ev["i"])
+        elif k == "return":
+            c = ev.get("call")
+            for j in range(len(self.open) - 1, -1, -1):
+                if self.open[j] == c:
+                    del self.open[j:]
+                    break
         return ev["i"]
+
+    def _link(self, ev, owner):
+        """제너레이터·코루틴처럼 호출이 겹쳐 짝 순서로는 부모를 알 수 없을 때만 부모 호출 번호(up)를 적는다."""
+        p = owner.index if owner is not None and owner.mode == "rec" else None
+        if p != (self.open[-1] if self.open else None):
+            ev["up"] = p
 
     # -- 코드 분류 --------------------------------------------------
     def _kind(self, code):
@@ -765,19 +817,27 @@ class Recorder:
 
     # -- 프로파일러 ---------------------------------------------------
     def _profile(self, frame, event, arg):
-        if not self.active:
+        # C 함수(c_call/c_return)는 기록하지 않으므로 가장 먼저 걸러 낸다 (반복문이 많은 프로그램의 속도)
+        if (event != "call" and event != "return") or not self.active:
             return
         try:
             if threading.get_ident() != self.thread:
                 return
             if event == "call":
                 code = frame.f_code
-                k = self._kind(code)
+                k = self.code_kind.get(code) or self._kind(code)
+                gen = code.co_flags & GEN_FLAGS
+                if gen and k != "skip" and not self._gen_fresh(frame, code):
+                    self._on_resume(frame, k)  # yield/await 뒤 다시 이어서 도는 것: 새 호출이 아님
+                    return
                 if k == "proj":
                     self._on_call(frame, code)
                 elif k == "lib" and self.stack and self.stack[-1].frame is frame.f_back and not self.stack[-1].lib:
                     self._on_lib_call(frame, code)
-                if "torch" in sys.modules and not self.torch_handles and k == "proj":
+                if gen and self.stack and self.stack[-1].frame is frame:
+                    top = self.stack[-1]
+                    top.gen, top.code, top.ret, top.pend = gen, code, None, False
+                if k == "proj" and not self.torch_handles and "torch" in sys.modules:
                     self._attach_torch()
             elif event == "return":
                 if self.stack and self.stack[-1].frame is frame:
@@ -789,21 +849,29 @@ class Recorder:
         except Exception as e:
             self.fail(e)
 
-    def _on_call(self, frame, code):
+    def _call_kind(self, code):
+        """코드마다 한 번만 판단: (0, fid) 보통 함수 / ("quiet", None) 세기만 / ("pass", None) 투명."""
         name = code.co_name
-        parent = self._parent()
         if name == "<module>":
             p = os.path.normcase(os.path.abspath(code.co_filename))
             if p != self.main_file:  # import 중 모듈 코드는 세기만
-                self.stack.append(Entry(frame, None, None, "quiet"))
-                return
+                return ("quiet", None)
         elif not (code.co_flags & CO_OPTIMIZED):  # class 본문
-            self.stack.append(Entry(frame, None, None, "quiet"))
-            return
+            return ("quiet", None)
         elif name in ("<genexpr>", "<listcomp>", "<dictcomp>", "<setcomp>", "<lambda>"):
-            self.stack.append(Entry(frame, None, None, "pass"))
+            return ("pass", None)
+        return (0, self._fid(code))
+
+    def _on_call(self, frame, code):
+        info = self.call_kind.get(code)
+        if info is None:
+            info = self.call_kind[code] = self._call_kind(code)
+        mode, fid = info
+        if mode:
+            self.stack.append(Entry(frame, None, None, mode))
             return
-        fid = self._fid(code)
+        st = self.stack
+        parent = st[-1] if st and st[-1].mode != "pass" else self._parent()
         self.counts[fid] = self.counts.get(fid, 0) + 1
         if parent is not None and parent.mode == "quiet":
             self.stack.append(Entry(frame, fid, None, "quiet"))
@@ -814,6 +882,7 @@ class Recorder:
             return
         args, self_obj = self._args(frame, code)
         ev = {"k": "call", "fn": fid, "by": by, "args": args}
+        self._link(ev, parent)
         caller = frame.f_back
         if caller is not None:
             ev["at"] = [self._rel(caller.f_code.co_filename), caller.f_lineno]
@@ -870,6 +939,7 @@ class Recorder:
         args, _ = self._args(frame, code)
         ev = {"k": "call", "lib": pkg, "fn": fid, "by": parent.fid, "args": args,
               "at": [self._rel(frame.f_back.f_code.co_filename), frame.f_back.f_lineno]}
+        self._link(ev, parent)
         if self_obj is not None and tmod.split(".")[0] in ("sklearn", "xgboost", "lightgbm", "catboost"):
             ev["est"] = self._estimator(self_obj)
         idx = self.emit(ev)
@@ -877,8 +947,96 @@ class Recorder:
 
     def _on_return(self, frame, value):
         e = self.stack.pop()
-        if e.mode == "rec" and e.index is not None:
-            self.emit({"k": "return", "fn": e.fid, "call": e.index, "value": self.summ(value)})
+        if e.gen:
+            self._gen_return(e, frame, value)
+        elif e.mode == "rec" and e.index is not None:
+            ev = {"k": "return", "fn": e.fid, "call": e.index, "value": self.summ(value)}
+            if value is None and not self._gen_done(frame):
+                ev["raised"] = True  # return 문이 아닌 곳에서 끝남 = 예외가 이 함수 밖으로 나감 (잡혔든 안 잡혔든)
+            self.emit(ev)
+
+    # -- 제너레이터·코루틴 ---------------------------------------------
+    # 파이썬은 yield/await 로 멈췄다 다시 이어질 때마다 call/return 을 또 알린다.
+    # 그대로 적으면 for 문 한 번이 호출 수십 번으로 보이므로, 처음 시작만 호출로 적고
+    # 이어서 도는 것은 같은 호출로 다룬다. 버전마다 다른 내부 표시 대신 '시작 위치'와 '끝 명령'만 본다.
+    def _gen_info(self, code):
+        info = self.gen_code.get(code)
+        if info is None:
+            import dis
+            ops = {i.offset: i.opname for i in dis.get_instructions(code)}
+            start = min((o for o, n in ops.items() if n == "RESUME"), default=-2)  # 3.11+: 첫 RESUME
+            info = self.gen_code[code] = (start, ops)
+        return info
+
+    def _gen_fresh(self, frame, code):
+        lasti = frame.f_lasti
+        return lasti < 0 or lasti == self._gen_info(code)[0]  # 3.10 이하: 처음이면 -1
+
+    def _gen_done(self, frame):
+        return self._gen_info(frame.f_code)[1].get(frame.f_lasti) in ("RETURN_VALUE", "RETURN_CONST")
+
+    def _on_resume(self, frame, k):
+        e = self.gens.get(id(frame))
+        if e is not None and e.code is frame.f_code:
+            e.frame = frame
+            if e.pend:
+                e.pend = False
+                self._gen_yield(e, None)
+            self.stack.append(e)
+        elif k == "proj":
+            self.stack.append(Entry(frame, None, None, "pass"))  # 기억에 없는(기록 전에 시작한) 것은 투명하게
+
+    def _gen_return(self, e, frame, value):
+        done = self._gen_done(frame)  # False 면 yield/await 로 잠시 멈춤 (또는 close·예외로 끝남)
+        key = id(frame)
+        e.frame = None
+        e.code = frame.f_code
+        if done:
+            if self.gens.get(key) is e:
+                del self.gens[key]
+        else:
+            if len(self.gens) >= GEN_TRACK_MAX:
+                self.gens.clear()
+            self.gens[key] = e
+        if e.mode != "rec" or e.index is None:
+            return
+        if e.gen & (CO_COROUTINE | CO_ASYNC_GENERATOR):
+            # async: 멈출 때 나오는 값은 asyncio 내부 값이라 의미 없음 → 진짜로 끝날 때 한 번만
+            if done and e.ret is None:
+                v = self.summ(value) if e.gen & CO_COROUTINE else {"type": "async_generator"}
+                e.ret = {"k": "return", "fn": e.fid, "call": e.index, "value": v}
+                self.emit(e.ret)
+            return
+        if not done and value is None:
+            # None 으로 멈춤: 맨 yield 일 수도, break 뒤 close·예외로 끝난 것일 수도 → 다시 이어질 때 센다
+            e.pend = True
+            return
+        if done:
+            if e.ret is None:
+                v = {"type": "generator", "yields": 0}
+                if value is not None:
+                    v["result"] = self.summ(value)
+                e.ret = {"k": "return", "fn": e.fid, "call": e.index, "value": v}
+                self.emit(e.ret)
+            elif value is not None:
+                e.ret["value"]["result"] = self.summ(value)
+            return
+        self._gen_yield(e, value)
+
+    def _gen_yield(self, e, value):
+        """제너레이터가 값 하나를 내보냄: 첫 값일 때 return 으로 적고, 뒤로는 개수와 앞 몇 개만 더한다."""
+        if e.mode != "rec" or e.index is None:
+            return
+        if e.ret is None:
+            e.ret = {"k": "return", "fn": e.fid, "call": e.index,
+                     "value": {"type": "generator", "yields": 1, "parts": [self.summ(value)]}}
+            self.emit(e.ret)
+            return
+        v = e.ret["value"]
+        v["yields"] = v.get("yields", 0) + 1
+        parts = v.setdefault("parts", [])
+        if len(parts) < GEN_PARTS:
+            parts.append(self.summ(value))
 
     def _rel(self, filename):
         try:
@@ -1052,6 +1210,7 @@ class Recorder:
                 return
             ev = {"k": "sql", "fn": fid, "db": dbname, "sql": self.summ.mask(text)[:600]}
             ev.update(info)
+            self._link(ev, next((x for x in reversed(self.stack) if x.mode == "rec"), None))
             if e is not None:
                 ev["at"] = [self._rel(e.frame.f_code.co_filename), e.frame.f_lineno]
             self.emit(ev)
@@ -1517,6 +1676,15 @@ def fmt_val(v, width=60):
             else:
                 out += "[%s~%s]" % (v["min"], v["max"])
         return out
+    if t == "generator":
+        parts = v.get("parts") or []
+        n = v.get("yields", 0)
+        out = "yield %d번" % n
+        if parts:
+            out += ": " + ", ".join(fmt_val(p, 16) for p in parts) + (" …" if n > len(parts) else "")
+        if v.get("result"):
+            out += " / return " + fmt_val(v["result"], 20)
+        return out[:width + 20]
     if "keys" in v:
         return _fmt_dict(v, short, width)
     if "len" in v:
@@ -1576,7 +1744,7 @@ def layer_groups(events, meta):
                     del st[j:]
                     break
             continue
-        parent[e.get("i")] = st[-1] if st else None
+        parent[e.get("i")] = e.get("up") if "up" in e else (st[-1] if st else None)
         if k == "call":
             st.append(e.get("i"))
 
@@ -1666,6 +1834,7 @@ def summarize(data, max_lines=250):
         out.append("## 실행 흐름 (들여쓰기 = 누가 불렀나, → 반환값, SQL·층은 그 함수 안에서 일어난 일)")
         returns = {e.get("call"): e for e in events if e.get("k") == "return"}
         err_fns = {fr.get("fn") for fr in meta.get("error_trace") or [] if fr.get("fn")}
+        raised_known = any(e.get("raised") for e in events)  # 0.3.1 이전 기록에는 예외 표시가 없음
         depth_of = {}
         closed = set()
         tree = []
@@ -1680,16 +1849,21 @@ def summarize(data, max_lines=250):
                     return depth_of[c[1].get("i")] + 1
             return 0
 
+        def up_depth(e):
+            # 제너레이터·코루틴처럼 겹친 호출: 기록기가 적어 둔 부모 호출 번호(up)를 따른다
+            up = e.get("up")
+            return depth_of[up] + 1 if up in depth_of else 0
+
         for e in events:
             k = e.get("k")
             if k == "call":
-                d = open_depth(e.get("by"))
+                d = up_depth(e) if "up" in e else open_depth(e.get("by"))
                 depth_of[e.get("i")] = d
                 tree.append(("call", e, d))
             elif k == "return":
                 closed.add(e.get("call"))
             elif k in ("sql", "layer"):
-                tree.append((k, e, open_depth(e.get("fn"))))
+                tree.append((k, e, up_depth(e) if "up" in e else open_depth(e.get("fn"))))
         lines = []
         for k, e, d in tree:
             pad = "  " * d
@@ -1704,8 +1878,10 @@ def summarize(data, max_lines=250):
                 args = ", ".join("%s=%s" % (a, fmt_val(v, 30)) for a, v in (e.get("args") or {}).items())
                 r = returns.get(e.get("i"))
                 rv = (r or {}).get("value") or {}
-                if e["fn"] in err_fns and rv.get("type") in (None, "None"):
+                if e["fn"] in err_fns and rv.get("type") in (None, "None") and (r is None or r.get("raised") or not raised_known):
                     ret = " → ✗ 오류로 멈춤"
+                elif r is not None and r.get("raised"):
+                    ret = " → ✗ 예외로 빠져나감"
                 else:
                     ret = (" → " + fmt_val(rv)) if r is not None and rv.get("type") != "None" else ""
                 extra = ""

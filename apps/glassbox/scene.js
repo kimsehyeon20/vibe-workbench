@@ -46,6 +46,7 @@ function ringTexture() {
 
 export function valueColor(v) {
   if (!v) return 0xffffff;
+  if (v.raised) return C.error;
   const t = v.type || '';
   if (t === 'SQL') return C.table;
   if (t === 'ndarray' || t === 'Tensor' || /float|int\d/.test(t)) return C.fnModel;
