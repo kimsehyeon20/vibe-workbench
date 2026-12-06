@@ -104,10 +104,10 @@ print(b.compile().invoke({"email": "내일 회의 있어요"}))</code></pre>
   <table>
     <thead><tr><th>하네스</th><th>눈에 띄는 설계</th></tr></thead>
     <tbody>
-      <tr><td>mini-SWE-agent</td><td>도구는 bash 하나뿐. 기록은 한 줄로 이어 붙이기만 함. 명령마다 subprocess.run으로 따로 실행(셸 상태를 이어 가지 않음)</td></tr>
-      <tr><td>OpenHands</td><td>단계마다 사건(event)을 JSON 파일로 저장하고 매번 메시지를 다시 조립. tmux로 터미널을 유지해 cd·환경 변수가 이어짐. 같은 행동·결과가 4번 반복되면 스스로 멈춤</td></tr>
-      <tr><td>Pi</td><td>도구 4개(read, write, edit, bash), 시스템 프롬프트 1,000토큰 미만. 권한 시스템 없음. 기록을 나무 구조로 저장해 예전 지점에서 갈라질 수 있음. 계획 모드·하위 에이전트 없이 일부러 단순하게</td></tr>
-      <tr><td>OpenClaw</td><td>30분마다 스스로 깨어남(할 말 없으면 NO_REPLY). 하나의 오래 사는 Gateway 프로세스가 모든 채팅 채널을 담당. AGENTS.md, SOUL.md, MEMORY.md 같은 마크다운 파일로 정체성을 구성. 매일 새벽 3시에 하루 메모를 정리해 MEMORY.md로 옮김</td></tr>
+      <tr><td>mini-SWE-agent</td><td>도구는 bash 하나뿐이에요. 기록은 한 줄로 이어 붙이기만 해요. 명령마다 subprocess.run으로 따로 실행해서 셸 상태가 이어지지 않아요.</td></tr>
+      <tr><td>OpenHands</td><td>단계마다 사건(event)을 JSON 파일로 저장하고, 매번 그걸로 메시지를 다시 조립해요. tmux로 터미널을 유지해 cd·환경 변수가 이어져요. 같은 행동·결과가 4번 반복되면 스스로 멈춰요.</td></tr>
+      <tr><td>Pi</td><td>도구는 read, write, edit, bash 4개, 시스템 프롬프트는 1,000토큰 미만이에요. 권한 시스템이 없어요. 기록을 나무 구조로 저장해 예전 지점에서 갈라질 수 있어요. 계획 모드·하위 에이전트 없이 일부러 단순하게 만들었어요.</td></tr>
+      <tr><td>OpenClaw</td><td>30분마다 스스로 깨어나고, 할 말이 없으면 NO_REPLY로 조용히 있어요. 오래 살아 있는 Gateway 프로세스 하나가 모든 채팅 채널을 맡아요. AGENTS.md, SOUL.md, MEMORY.md 같은 마크다운 파일로 정체성을 만들고, 매일 새벽 3시에 하루 메모를 정리해 MEMORY.md로 옮겨요.</td></tr>
     </tbody>
   </table>
   <p>하네스는 생각보다 큰 차이를 만들어요. Arena.ai의 HarnessTax 분석에서는 <b>같은 모델</b>도 하네스(Pi, Codex, Claude Code)에 따라 Terminal-Bench 2 성공률과 비용이 달랐어요. 예컨대 Claude Haiku 4.5는 하네스에 따라 성공률이 31.1%에서 47.8%까지 벌어졌어요.</p>

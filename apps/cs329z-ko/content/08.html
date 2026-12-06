@@ -103,8 +103,9 @@
 git worktree add ../agent-a -b feature-a
 git worktree add ../agent-b -b feature-b
 # 각 에이전트는 자기 폴더에서만 작업
-# 끝나면 main에 합치고 테스트
-git merge feature-a feature-b
+# 끝나면 main에 하나씩 합치고 테스트
+git merge feature-a
+git merge feature-b   # 충돌 나면 여기서 해결
 pytest</code></pre>
   <div class="analogy"><b>비유로 보면</b> 작업 장부는 사무실 화이트보드의 할 일 칸반, 워크트리는 각자 자기 복사본에 초안을 쓰고 나중에 하나로 합치는 공동 보고서 작업이에요.</div>
 </section>
