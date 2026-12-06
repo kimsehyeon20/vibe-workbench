@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>관련 자료 · CS329Z 한국어 강의자료</title>
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="resources">
+<header class="top">
+  <a class="icon-btn" href="./" aria-label="강의 목록으로">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  <h1>관련 자료</h1>
+</header>
+
+<main class="wrap doc">
+
+  <section>
+    <h2>공식 자료</h2>
+    <ul class="readings">
+      <li><a href="https://cs329z.stanford.edu/" target="_blank" rel="noopener">CS329Z 강의 사이트</a><span>강의 일정, 슬라이드, 읽기 자료가 모두 모여 있어요. 영어예요.</span><em>공식</em></li>
+      <li><a href="https://www.youtube.com/playlist?list=PLPRcF5HR02_U" target="_blank" rel="noopener">YouTube 재생목록 (18편)</a><span>Stanford Online이 올린 강의 영상이에요. 재생목록은 최신 강의가 맨 위에 있으니 1강부터 보려면 맨 아래부터 보세요.</span><em>영상</em></li>
+      <li><a href="https://cs329z.stanford.edu/project.html" target="_blank" rel="noopener">기말 프로젝트 안내</a><span>수강생들이 한 학기 동안 만든 프로젝트의 규칙과 채점 기준이에요.</span><em>공식</em></li>
+    </ul>
+    <p class="muted small">각 강의의 슬라이드 PDF는 강의 화면의 <b>슬라이드 PDF</b> 버튼으로 열 수 있어요.</p>
+  </section>
+
+  <section>
+    <h2>보너스 영상: SWE-bench 특강</h2>
+    <p>재생목록 18편에는 빠져 있지만, 11월 16일에 열린 게스트 강연도 영상이 공개돼 있어요. 코딩 에이전트 평가의 표준이 된 <b>SWE-bench</b>를 만든 Carlos Jimenez와 Alexander Wettig(Anthropic)가 코딩 능력 평가가 어떻게 발전해 왔고 앞으로 어디로 갈지 이야기해요.</p>
+    <ul class="readings">
+      <li><a href="https://youtu.be/heiGKFgvJvk" target="_blank" rel="noopener">Guest Lecture: SWE-bench (영상)</a><span>슬라이드가 공개되지 않아 이 자료에서는 따로 정리하지 않았어요. 12강(벤치마크 설계)과 15강(코딩 에이전트)을 먼저 보고 들으면 이해가 쉬워요.</span><em>영상</em></li>
+      <li><a href="https://arxiv.org/abs/2310.06770" target="_blank" rel="noopener">SWE-bench: Can Language Models Resolve Real-World GitHub Issues?</a><span>실제 GitHub 이슈를 AI가 고칠 수 있는지 재는 벤치마크를 처음 소개한 논문이에요(ICLR 2024).</span><em>심화</em></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>수강생들이 실제로 한 과제</h2>
+    <p>혼자 공부할 때도 같은 과제를 목표로 삼으면 실력이 빨리 늘어요. 과제 코드 저장소는 공개돼 있어요.</p>
+    <h3>과제 1 · 에이전트 하네스 직접 만들기 (3~6주)</h3>
+    <p>에이전트 프레임워크 없이, <b>채팅 API 호출 하나와 직접 짠 코드만으로</b> 회사 내부용 AI 비서를 만들어요. 실제 회사 이메일 보관함을 검색하고 추론하는 LLM 파이프라인에서 시작해서, 도구·터미널·메모리·사람 확인 단계를 갖춘 완전한 하네스(에이전트를 돌리는 뼈대 프로그램)로 키워 가요.</p>
+    <ul class="readings">
+      <li><a href="https://github.com/cs329z/assignment1-harness" target="_blank" rel="noopener">assignment1-harness (GitHub)</a><span>과제 1 시작 코드와 안내예요. 3~7강 내용을 직접 손으로 구현해 보는 과제예요.</span><em>실습</em></li>
+    </ul>
+    <h3>과제 2 · 에이전트 평가하기 (6~9주)</h3>
+    <p>이미 만들어진 에이전트를 받아서 <b>평가 묶음</b>을 설계해요. 코드로 채점하는 평가, LLM 채점관 평가 1개 이상, 4요소 틀(요청·환경·종료 조건·채점기)로 만든 벤치마크 과제, 그리고 어디서 왜 실패하는지 보는 오류 분석까지 포함해요.</p>
+    <ul class="readings">
+      <li><a href="https://github.com/cs329z/assignment2-harness" target="_blank" rel="noopener">assignment2-harness (GitHub)</a><span>과제 2 시작 코드예요. 12강·13강을 들은 뒤 해 보세요.</span><em>실습</em></li>
+      <li><a href="https://github.com/cs329z/lecture5-frameworks" target="_blank" rel="noopener">lecture5-frameworks (GitHub)</a><span>5강에서 시연한 DSPy·LangGraph 예제 코드예요.</span><em>실습</em></li>
+    </ul>
+    <h3>논문 소개 영상</h3>
+    <p>수강생마다 최근 에이전트 논문 하나를 골라 10~15분짜리 소개 영상을 만들고, 서로의 영상을 평가했어요. 혼자 공부할 때도 각 강의의 <b>더 읽을거리</b>에서 논문 하나를 골라 5분 동안 남에게 설명해 보면 효과가 좋아요.</p>
+    <ul class="readings">
+      <li><a href="https://web.stanford.edu/class/cs329z/assignments/paper_video.pdf" target="_blank" rel="noopener">Paper Video 과제 안내 (PDF)</a><span>좋은 논문 소개 영상의 조건과 채점 기준이에요.</span><em>공식</em></li>
+    </ul>
+    <h3>기말 프로젝트</h3>
+    <p>1~3명이 팀을 짜서 직접 고른 에이전트 시스템을 한 학기 동안 설계·구현·평가해요. 공식 안내에 나온 예시 아이디어는 이래요.</p>
+    <ul>
+      <li>강의계획서를 읽고 마감일을 캘린더에 넣어 주는 에이전트</li>
+      <li>다음 학기 수강 시간표 최적화 도우미</li>
+      <li>연구 논문을 찾아 요약해 주는 에이전트</li>
+      <li>캠퍼스 행사를 모아 추천해 주는 에이전트</li>
+      <li>특정 코드베이스·프레임워크·언어에 특화된 코딩 에이전트</li>
+      <li>이미 있는 에이전트를 엄밀하게 평가해서 약점을 찾아내는 연구</li>
+    </ul>
+    <div class="tip"><b>강의가 강조한 점</b> "한 번 돌아가는 걸 보여 주기"로는 좋은 점수를 받을 수 없어요. 어떤 과제를 풀지, 데이터는 어디서 왔는지, 무엇을 성공으로 볼지, 어떻게 잴지(코드 채점·LLM 채점관·사람 평가)를 <b>일찍 정하고</b>, 비교 대상과 함께 결과를 내고, 실패 원인까지 분석해야 해요.</div>
+  </section>
+
+  <section>
+    <h2>이 수업의 AI 사용 원칙</h2>
+    <p>AI를 만드는 수업이라 AI 도구 사용을 오히려 권장해요. 다만 선이 분명해요. 혼자 공부할 때도 그대로 쓸 만한 기준이에요.</p>
+    <ul>
+      <li>개념 설명, 디버깅, 설계 비평을 AI에게 맡기는 건 괜찮아요.</li>
+      <li>AI가 짠 코드도 쓸 수 있지만, <b>모든 코드를 검증하고 설명할 수 있어야</b> 해요. 과제마다 10분 구술 퀴즈로 확인했어요.</li>
+      <li>이해 없이 AI로 과제를 거의 다 해 버리는 건 부정행위로 봐요.</li>
+      <li>프로젝트 보고서 글은 AI로 쓰면 안 되고, 아이디어 회의나 피드백에만 쓸 수 있어요. 단계마다 AI를 어디에 썼는지 밝히는 문구를 내야 해요.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>먼저 읽으면 좋은 글</h2>
+    <p>강의 읽기 자료 가운데 입문자가 먼저 읽기 좋은 글만 골랐어요. 전부 영어지만, 브라우저 번역 기능으로 충분히 읽을 수 있어요.</p>
+    <ul class="readings">
+      <li><a href="https://www.anthropic.com/engineering/building-effective-agents" target="_blank" rel="noopener">Building Effective AI Agents</a><span>Anthropic(2024). 워크플로와 에이전트의 차이, 자주 쓰는 설계 패턴을 그림과 함께 설명해요. 6강 읽기 자료예요.</span><em>입문</em></li>
+      <li><a href="https://lilianweng.github.io/posts/2023-06-23-agent/" target="_blank" rel="noopener">LLM Powered Autonomous Agents</a><span>Lilian Weng(2023). 계획·기억·도구 사용이라는 에이전트의 세 기둥을 한눈에 정리한 유명한 글이에요. 1강 읽기 자료예요.</span><em>입문</em></li>
+      <li><a href="https://bair.berkeley.edu/blog/2024/02/18/compound-ai-systems/" target="_blank" rel="noopener">The Shift from Models to Compound AI Systems</a><span>BAIR 블로그(2024). 왜 모델 하나보다 여러 부품을 엮은 시스템이 중요해졌는지 설명해요. 1강 읽기 자료예요.</span><em>입문</em></li>
+      <li><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective Context Engineering for AI Agents</a><span>Anthropic(2025). 에이전트에게 어떤 정보를 얼마나 보여 줄지 정하는 "컨텍스트 엔지니어링"을 다뤄요. 2강 읽기 자료예요.</span><em>중급</em></li>
+      <li><a href="https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Demystifying Evals for AI Agents</a><span>Anthropic(2026). 에이전트 평가를 어떻게 시작하고 키워 가는지 단계별로 설명해요. 13강 읽기 자료예요.</span><em>중급</em></li>
+      <li><a href="https://arxiv.org/abs/2407.01502" target="_blank" rel="noopener">AI Agents That Matter</a><span>Kapoor 외(2025). 에이전트 성능 비교가 왜 자주 부풀려지는지, 비용까지 같이 봐야 하는 이유를 짚는 논문이에요. 1강 읽기 자료예요.</span><em>중급</em></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>함께 보면 좋은 다른 강의</h2>
+    <ul class="readings">
+      <li><a href="https://huggingface.co/learn/agents-course" target="_blank" rel="noopener">Hugging Face AI Agents Course</a><span>무료 온라인 과정이에요. 직접 코드를 돌려 보며 에이전트 기초를 익히기 좋아서, 이 강의와 함께 실습용으로 쓰기 좋아요.</span><em>입문</em></li>
+      <li><a href="https://cs329a.stanford.edu/" target="_blank" rel="noopener">Stanford CS329A: Self-Improving AI Agents</a><span>스스로 나아지는 에이전트를 다루는 스탠포드 대학원 세미나예요(2025년 가을). 9강(최적화)을 듣고 더 깊이 가고 싶을 때 좋아요.</span><em>심화</em></li>
+      <li><a href="https://llmagents-learning.org/f24" target="_blank" rel="noopener">UC Berkeley: Large Language Model Agents (MOOC)</a><span>2024년 가을 버클리의 공개 강의예요. 업계·학계 연사들의 강연으로 에이전트 연구의 흐름을 넓게 볼 수 있어요.</span><em>중급</em></li>
+    </ul>
+    <p class="muted small">외부 강의 정보는 2026년 12월 기준이에요. 공개 여부나 주소가 바뀔 수 있어요.</p>
+  </section>
+
+  <section>
+    <h2>이 자료에 대해</h2>
+    <ul>
+      <li>스탠포드 대학교와 관계없는 <b>개인 학습용 비공식 자료</b>예요.</li>
+      <li>공식 슬라이드 PDF와 강의 일정표를 바탕으로 AI(Claude)의 도움을 받아 입문자용 한국어로 새로 정리했어요. 영상의 음성은 반영하지 못했어요.</li>
+      <li>앤드루 응 대담은 슬라이드가 없어서 외부 요약 글을 참고했어요.</li>
+      <li>원 강의의 저작권은 강의자와 스탠포드에 있어요. 정확한 내용은 공식 자료로 확인하세요.</li>
+    </ul>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

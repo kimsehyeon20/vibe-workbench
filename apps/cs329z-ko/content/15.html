@@ -1,0 +1,181 @@
+<section class="intro">
+  <p class="lead">요즘은 어디를 봐도 "AI가 코딩해 준다"는 광고예요. Claude Code, Codex, Cursor, OpenHands, Devin, GitHub Copilot 같은 이름이 줄줄이 나오죠. 이 강의는 그 '코딩 에이전트'가 정확히 무엇인지 정의하고, <b>시험(평가)</b>과 <b>에이전트 설계</b>가 서로를 밀어주며 지금 모습이 된 과정을 따라가요. 이 흐름을 알면 지금 쓰는 코딩 도구가 왜 이렇게 생겼는지 보이기 시작해요.</p>
+  <h3>이 강의를 듣고 나면</h3>
+  <ul class="goals">
+    <li>코딩 에이전트를 "터미널에서 도는 생각-행동-관찰 반복"으로 설명할 수 있어요.</li>
+    <li>HumanEval → InterCode → SWE-bench로 코딩 시험이 바뀐 세 가지 이유를 말할 수 있어요.</li>
+    <li>SWE-agent의 작업 도구(ACI) 설계가 성능을 어떻게 바꾸는지 예를 들 수 있어요.</li>
+    <li>Agentless, mini-SWE-agent 같은 여러 스캐폴드와 최신 벤치마크의 흐름을 비교할 수 있어요.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>1. 코딩 에이전트란 무엇일까요?</h2>
+  <p>앞선 강의에서 배운 <b>ReAct</b>(생각하고 행동하기, Reasoning + Acting)를 떠올려 보세요. 언어 모델이 생각하고, 행동하고, 그 결과(관찰)를 보고 다시 생각하는 반복 구조였어요.</p>
+  <p>강의에서는 코딩 에이전트를 이 ReAct 구조의 특별한 경우로 정의해요. <b>환경은 터미널</b>이고, <b>행동은 bash 명령(코드)</b>이에요. 에이전트가 코드를 쓰고, 명령줄(CLI)에서 실행하고, 화면에 찍힌 결과(표준 출력)를 받아요. 실행된 코드가 파일을 바꾸는 등 환경 자체를 바꿀 수도 있어요. 그리고 이걸 되풀이해요.</p>
+  <div class="flow"><span>코드·명령 쓰기</span><span>터미널에서 실행</span><span>출력 읽기</span><span>다시 고치기</span></div>
+  <pre><code>history = [task]                     # 예: GitHub 이슈 내용
+while True:
+    thought, cmd = model(history)    # 다음에 칠 명령을 고름
+    if cmd == "submit":
+        break                        # 패치를 내고 끝
+    output = run_in_terminal(cmd)    # 실행 결과(표준 출력)
+    history += [thought, cmd, output]</code></pre>
+  <p>이런 에이전트를 시험하는 과제는 터미널에서 할 수 있는 일이에요. 예를 들어 <b>GitHub 이슈 고치기</b>, 또는 <b>코드베이스를 처음부터 만들기</b>(이른바 바이브코딩) 같은 일이에요. 슬라이드는 처음부터 만들기 시험의 예로 ProgramBench(Yang, 2026)를 보여 줘요.</p>
+  <div class="analogy"><b>비유로 보면</b> 요리사가 한 숟갈 맛보고 간을 더하고, 또 맛보는 것과 같아요. 한 번에 완벽한 요리를 내는 게 아니라 '맛보기(실행 결과)'를 보며 고쳐 가는 거예요.</div>
+</section>
+
+<section>
+  <h2>2. AI 이전의 '코딩하는 기계' 짧은 역사</h2>
+  <p>"AI 코딩"이라는 말이 생기기 훨씬 전부터 사람들은 기계가 프로그램을 짜게 만들려고 했어요. 흐름은 <b>기호(규칙) 기반 합성</b>에서 <b>신경망 기반 코드 생성</b>으로 옮겨 왔어요.</p>
+  <table>
+    <thead><tr><th>시기</th><th>방식</th><th>핵심 생각</th></tr></thead>
+    <tbody>
+      <tr><td>1950년대</td><td>컴파일러("자동 프로그래밍")</td><td>사람이 Fortran 같은 고급 언어로 쓰면 기계가 어셈블리를 대신 써 줘요.</td></tr>
+      <tr><td>1960년대~</td><td>프로그램 합성(Program Synthesis)</td><td>명세(무엇을 원하는지)를 주면 프로그램을 자동으로 만들어요.</td></tr>
+      <tr><td>-</td><td>귀납적 합성(예시로 프로그래밍)</td><td>입력·출력 예시 여러 쌍을 주면, 가능한 프로그램들 사이를 탐색해 맞는 것을 찾아요.</td></tr>
+      <tr><td>1980년대</td><td>연역적 합성</td><td>엄밀한 조건(명세)에서 증명·변환을 한 단계씩 밟아, 처음부터 맞게 만들어져요.</td></tr>
+      <tr><td>2010년대</td><td>자연어를 명세로</td><td>사람 말로 원하는 걸 설명하게 돼요. 신경망이 프로그램처럼 동작하거나(program induction) 프로그램을 써요(program synthesis).</td></tr>
+      <tr><td>~2020년</td><td>초기 언어 모델 응용</td><td>code2vec, NL2Bash(2018), CodeBERT, CodeBLEU(2020)처럼 BERT·ELMo 시대 기법을 코드에 적용해요.</td></tr>
+    </tbody>
+  </table>
+  <div class="analogy"><b>비유로 보면</b> 귀납적 합성은 "1, 2, 3을 넣으면 2, 4, 6이 나와요"라는 예시만 보고 "아, 두 배 하는 규칙이구나" 하고 맞히는 퀴즈와 같아요.</div>
+</section>
+
+<section>
+  <h2>3. 코딩 시험이 바뀌다: 관찰 ①과 ②</h2>
+  <p>2020년 무렵에는 모델이 만든 코드를 <b>모범 답안과 글자가 얼마나 비슷한지</b>로 채점했어요(예: CodeBLEU). 그 뒤 몇 가지 깨달음이 이어지며 채점 방식이 크게 바뀌어요.</p>
+  <h3>관찰 ① 코드가 닮았는지는 별로 중요하지 않아요</h3>
+  <p>겉모습이 전혀 다른 코드도 같은 일을 할 수 있어요. 그래서 <b>HumanEval</b>은 <b>실행 기반 평가</b>를 들고나왔어요. 설명문(docstring)을 보고 파이썬 함수를 쓰게 한 뒤, <b>단위 테스트</b>를 통과하는지로 채점해요. 문제는 164개이고, 쉬운~중간 난이도의 면접 문제 수준이에요. 실제로 같은 과제를 줘도 에이전트는 매번 다른 풀이를 써요.</p>
+  <h3>관찰 ② 코딩은 주고받는 작업이에요</h3>
+  <p>사람은 "쓰기 → 실행 → 고치기"를 반복하며 코딩해요. 그런데 HumanEval, APPS, MBPP는 모두 함수 하나를 한 번에 완성하는 시험이었어요. <b>InterCode</b>는 여기에 ReAct를 적용해 모델에게 터미널을 줬어요. 코드가 '행동', 실행 결과가 '관찰'인 강화학습(RL) 환경 형태예요.</p>
+  <p>결과는 분명했어요. 터미널에서 고쳐 볼 기회를 주자 <b>모든 모델이 더 잘했어요</b>. 예를 들어 InterCode-Bash에서 gpt-4는 한 번에 답할 때 34.0%였지만, 최대 10번 다시 시도하게 하자 48.5%가 됐어요.</p>
+  <div class="tip"><b>실무 팁</b> 챗봇에게 코드를 받을 때도 같은 원리가 통해요. 한 번 받고 끝내지 말고, 실행해서 나온 오류 메시지를 그대로 다시 붙여 주면 훨씬 잘 고쳐요.</div>
+</section>
+
+<section>
+  <h2>4. 관찰 ③ 진짜 소프트웨어 일은 훨씬 어려워요: SWE-bench</h2>
+  <p>HumanEval은 기껏해야 개발자 채용 '면접 단계'를 닮았어요. 실제 소프트웨어는 기능이 많고, 파일끼리 얽혀 있고, 문서가 방대하고, 관리하는 사람도 쓰는 사람도 많아요. 그래서 문맥이 아주 길고, 고칠 곳을 찾기 어렵고, 함수 사이 관계와 기존 코드 스타일까지 맞춰야 해요.</p>
+  <p><b>SWE-bench</b>(Jimenez 외, 2023)는 오픈소스에서 실제로 있었던 <b>이슈와 그걸 해결한 PR</b>을 짝지어 시험 문제로 바꿨어요. 모델은 이슈 글과 그 시점의 코드베이스를 받아 <b>패치</b>를 만들고, 그 패치가 실제 테스트를 통과하는지로 채점돼요.</p>
+  <ul>
+    <li>인기 파이썬 패키지 저장소 12곳에서 문제를 모았어요(django가 850개로 가장 많아요).</li>
+    <li>평균적으로 코드베이스는 테스트 아닌 파일 3,010개·약 43.8만 줄이고, 정답 패치는 1.7개 파일에서 32.8줄을 고쳐요.</li>
+  </ul>
+  <p>처음 결과는 처참했어요. 가장 좋은 Claude 3 Opus도 해결률 <b>3.79%</b>, Claude 2는 1.97%, GPT-4-turbo는 1.31%였어요. 입력이 길어질수록 성능이 더 떨어졌고요.</p>
+  <table>
+    <thead><tr><th></th><th>출발점 (2020)</th><th>도착점 (2024)</th></tr></thead>
+    <tbody>
+      <tr><td>푸는 방식</td><td>자연어 요청을 보고 프로그램을 한 번에 생성</td><td>터미널 안에서 직접 실행하며 풀이를 다듬음</td></tr>
+      <tr><td>채점 방식</td><td>모범 답안과 글자가 비슷한지</td><td>숨겨진 단위 테스트를 통과하는지</td></tr>
+    </tbody>
+  </table>
+  <div class="tip"><b>실무 팁</b> 앞선 평가 강의의 '4요소 틀'로 SWE-bench를 읽어 보면(강의 간 연결을 위해 덧붙인 설명이에요): <b>요청</b>=이슈 글, <b>환경</b>=그 시점의 코드베이스, <b>멈춤 조건</b>=에이전트가 패치를 제출할 때, <b>채점기</b>=정답 PR에 딸린 테스트예요. 내 벤치마크를 만들 때도 이 네 칸을 먼저 채워 보면 좋아요.</div>
+</section>
+
+<section>
+  <h2>5. SWE-agent: 모델에게 맞춘 작업 도구(ACI)</h2>
+  <p>SWE-bench의 첫 기준선은 <b>검색 증강 생성(RAG)</b> 방식이었어요. 검색기로 관련 파일을 골라 주고 모델이 그 파일을 고치게 했죠. 연구진은 SWE-bench 학습용 데이터(37개 저장소, 이슈-PR 1만 9천 쌍)로 CodeLlama를 미세조정한 SWE-Llama도 만들었어요.</p>
+  <p>"그냥 GPT-4를 터미널에 꽂으면 되지 않나?" 해 보면 잘 안 돼요. 언어 모델은 사람과 달라서 한 걸음씩 끊어서 움직이고, 지저분한 출력에 쉽게 흔들리고, 화면(GUI)을 못 봐요. 그래도 사람이 쓰는 편의 기능에서 도움을 받을 수는 있어요.</p>
+  <p>그래서 나온 게 <b>SWE-agent</b>(Yang 외, 2024)예요. InterCode의 반복 구조를 SWE-bench에 적용하되, 모델과 컴퓨터 사이에 <b>에이전트-컴퓨터 인터페이스(ACI)</b>를 뒀어요. 저장소 둘러보기, 파일 검색, 파일 보기, 줄 단위 편집 같은 <b>모델 친화적 명령</b>과, 알아보기 쉽게 정리된 <b>결과 피드백</b>을 제공해요. 강의에서는 ACI, 하네스, 스캐폴드, 에이전트가 모두 같은 것을 가리킨다고 정리해요.</p>
+  <div class="analogy"><b>비유로 보면</b> 초보 운전자에게 차만 주는 것과, 후방 카메라·차선 알림이 달린 차를 주는 것의 차이예요. 운전 실력(모델)은 같아도 계기판(ACI)이 좋으면 사고가 줄어요.</div>
+  <p>bash만 쓰게 하면 이런 문제가 생겼어요.</p>
+  <ul>
+    <li><b>편집</b>: sed로 고치다 문법 오류를 내도 아무 출력이 없어 모델이 헷갈려요. 줄 번호 같은 상태도 스스로 기억해야 해요. → 편집 후 <b>린트(문법 검사)</b>를 돌려 오류가 있으면 편집을 거절하고 앞뒤 코드를 보여 줘요.</li>
+    <li><b>검색</b>: ls·cd를 반복하거나, grep 결과가 너무 많이 쏟아져요. → 검색 결과를 <b>한 번에 요약</b>해 보여 주고, 너무 많으면 다시 좁히라고 알려 줘요.</li>
+    <li><b>문맥</b>: 한 번 실수하면 연쇄적으로 무너져요. → 오래된 관찰은 접고, 형식이 틀린 예전 시도는 지우고, 출력이 없으면 "출력 없음"이라고 분명히 알려 줘요.</li>
+  </ul>
+  <p>효과는 컸어요. 해결률이 RAG 방식(GPT-4 Turbo 1.31%)에서 SWE-agent(GPT-4 Turbo <b>12.47%</b>)로 뛰었어요. 작은 버전인 SWE-bench Lite에서는 bash만 쓰는 에이전트 11.00% → SWE-agent 18.00%였어요. 설계 하나씩 바꿔 본 실험(Lite 기준)도 흥미로워요.</p>
+  <table>
+    <thead><tr><th>설계 선택</th><th>SWE-agent 방식</th><th>다른 방식</th></tr></thead>
+    <tbody>
+      <tr><td>편집</td><td>린트 검사 붙은 편집 18.0</td><td>검사 없는 편집 15.0, 편집 명령 없음 10.3</td></tr>
+      <tr><td>검색</td><td>요약해서 한 번에 18.0</td><td>하나씩 넘겨보기 12.0, 검색 명령 없음 15.7</td></tr>
+      <tr><td>파일 보기</td><td>한 번에 100줄 18.0</td><td>30줄 14.3, 파일 전체 12.7</td></tr>
+      <tr><td>기록 관리</td><td>최근 관찰 5개만 18.0</td><td>전체 기록 15.0, 예시 시연 없음 16.3</td></tr>
+    </tbody>
+  </table>
+  <p>실패한 사례를 분석해 보니 '구현이 틀림'이 약 40%로 가장 많았고, '편집 실수에서 회복 못 함'이 약 23%였어요.</p>
+  <div class="warn"><b>흔한 함정</b> "정보는 많이 보여 줄수록 좋다"는 착각이에요. 파일 전체를 보여 주거나 기록을 전부 남기면 오히려 성능이 떨어졌어요. 너무 적어도, 너무 많아도 안 돼요.</div>
+</section>
+
+<section>
+  <h2>6. 스캐폴드는 설계 선택이다: 쏟아진 변형들</h2>
+  <p>2024년부터 스캐폴드 아이디어가 폭발했어요. 더 잘 풀고, 더 싸고, 더 좋은 도구를 쓰는 방향으로요. 각각은 "모델에게 얼마나 맡길까?"에 대한 서로 다른 답이에요.</p>
+  <table>
+    <thead><tr><th>이름</th><th>핵심 아이디어</th></tr></thead>
+    <tbody>
+      <tr><td>AutoCodeRover (2024)</td><td>RAG 쪽에 가깝지만 검색 범위를 강하게 제한해요.</td></tr>
+      <tr><td>OpenHands (2024)</td><td>SWE-agent와 비슷하되 도구를 더 넓히고 더 다양한 과제로 평가해요. "코딩 에이전트가 곧 범용 에이전트?"라는 질문을 던져요.</td></tr>
+      <tr><td>Agentless (2024)</td><td>모델에게 결정권을 안 줘요. 위치 찾기 → 고치기 → 검증하기 순서를 고정하고도, 훨씬 적은 비용으로 겨룰 만했어요.</td></tr>
+      <tr><td>SWE-Search (2024)</td><td>한 갈래로만 가지 않고 나무처럼 여러 경로를 탐색하다 막히면 되돌아가요. 계산을 더 써서 결과를 높여요.</td></tr>
+      <tr><td>mini-SWE-agent (2025)</td><td>모델이 충분히 강하면 bash만 쓰는 약 100줄짜리 스캐폴드로도 충분하다고 보여 줘요. InterCode로 돌아간 셈이에요.</td></tr>
+      <tr><td>live-SWE-agent (2025)</td><td>mini-SWE-agent 위에서, 모델이 필요한 도구를 즉석에서 직접 만들어 써요.</td></tr>
+    </tbody>
+  </table>
+  <p>2024년~2025년 초에는 에이전트 방식과 워크플로 방식이 함께 연구됐지만, 2025년 중반에는 사실상 모든 AI 코딩 시스템이 에이전트 방식이 됐어요. 정리하면 <b>모델이 운전석에 앉았고</b>, 모델이 강해질수록 프롬프트·도구로 일일이 '돌봐 줄' 필요가 줄었어요. 새 스캐폴드가 나오면 모델이 그 위에서 학습되고, 그렇게 강해진 모델은 다양한 스캐폴드에서 잘 동작하게 되는 <b>함께 진화</b>가 일어났어요.</p>
+  <div class="analogy"><b>비유로 보면</b> 신입에게는 체크리스트(워크플로)를 쥐여 주지만, 베테랑에게는 "알아서 해 주세요"(에이전트)라고 맡기는 것과 같아요.</div>
+  <div class="tip"><b>실무 팁</b> 더 읽을거리의 Anthropic 글(슬라이드 밖 내용)도 같은 방향을 말해요. Claude Code 모범 사례 문서는 코드만 봐서는 알 수 없는 정보(CLAUDE.md 같은 메모)를 알려 주고, <b>스스로 돌려 볼 검사</b>를 주라고 권해요. 오래 일하는 에이전트용 하네스 글은 기능 목록·진행 기록 파일·git 커밋을 남겨 다음 세션이 이어받게 하는 방법을 소개해요.</div>
+</section>
+
+<section>
+  <h2>7. 시험과 에이전트의 공진화, 그리고 앞으로</h2>
+  <p>이제 평가와 모델 능력은 서로 먹고 자라는 관계예요. 강의는 이 순환을 이렇게 정리해요.</p>
+  <div class="flow"><span>모델이 못 푸는 현실적 과제 발견</span><span>비슷한 과제 환경을 대량으로 만들기</span><span>그걸로 모델 사후학습</span><span>더 어려운 시험 필요</span></div>
+  <p>그래서 벤치마크는 "아직 재지 못한 소프트웨어 일"을 계속 넓혀 가요.</p>
+  <table>
+    <thead><tr><th>방향</th><th>예</th></tr></thead>
+    <tbody>
+      <tr><td>SWE-bench 넓히기(언어·저장소·기능)</td><td>SWE-bench Verified(사람이 검증한 부분집합), Pro, Multilingual, Multimodal 등</td></tr>
+      <tr><td>GitHub 밖 터미널 일</td><td>Terminal-Bench: 사람이 고르고 검토한 70~100개짜리 '종합 선물 세트' 과제</td></tr>
+      <tr><td>모델을 훈련시키는 일</td><td>MLE-bench, PaperBench, PostTrainBench</td></tr>
+      <tr><td>처음부터 코드베이스 만들기</td><td>Commit0, NL2Repo, ProgramBench</td></tr>
+      <tr><td>보안(해킹 대회형)</td><td>CyBench, CyberGym</td></tr>
+      <tr><td>고칠 버그를 스스로 찾기</td><td>SWE-sweep, SWEeper-bench</td></tr>
+    </tbody>
+  </table>
+  <p>슬라이드에는 Claude 모델이 나올 때마다 어떤 시험으로 성능을 알렸는지 보여 주는 연표가 있어요. HumanEval은 2024년 말까지 쓰였고, 그 뒤로는 SWE-bench Verified와 Terminal-Bench 시리즈가 주된 기준이 됐어요. 앞으로의 소프트웨어 개발은 "이슈 하나 고치기"를 넘어 <b>버그 찾기, 프로젝트 통째로 만들기, 모델 훈련</b>까지 에이전트에게 맡기는 쪽으로 시험이 먼저 길을 내고 있어요.</p>
+  <div class="warn"><b>흔한 함정</b> 벤치마크 점수가 높다고 모든 코딩 일을 잘한다고 믿으면 안 돼요. 각 시험은 특정 종류의 일만 재요. 그래서 새 시험이 계속 나오는 거예요.</div>
+</section>
+
+<section>
+  <h2>핵심 정리</h2>
+  <ol class="recap">
+    <li>코딩 에이전트는 터미널을 환경, bash 명령을 행동으로 삼는 ReAct 반복 구조예요.</li>
+    <li>코딩 시험은 '글자 유사도'에서 '실행해서 테스트 통과'로 바뀌었어요(HumanEval).</li>
+    <li>실행 결과를 보고 고칠 기회를 주면 모든 모델이 더 잘해요(InterCode).</li>
+    <li>SWE-bench는 실제 GitHub 이슈-PR 쌍으로 진짜 소프트웨어 일의 어려움을 보여 줬어요.</li>
+    <li>같은 모델이라도 스캐폴드(ACI) 설계에 따라 성능이 크게 달라져요(SWE-agent).</li>
+    <li>모델이 강해지며 스캐폴드는 단순해지고 모델이 운전석에 앉게 됐어요(mini-SWE-agent).</li>
+    <li>평가와 에이전트는 서로를 밀어주며 함께 진화하고, 시험은 계속 더 넓은 일을 다뤄요.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>직접 해보기</h2>
+  <ol class="practice">
+    <li><b>한 번 vs 여러 번</b>: 챗봇에게 "문자열에서 모음 개수를 세는 파이썬 함수"를 받아 일부러 까다로운 입력(대문자, 빈 문자열)으로 테스트해 보세요. 틀리면 오류나 기대값을 그대로 붙여 다시 부탁하고, 몇 번 만에 맞는지 세어 보세요. InterCode의 효과를 몸으로 느낄 수 있어요.</li>
+    <li><b>나만의 미니 SWE-bench 문제</b>: 버그가 하나 있는 10줄짜리 함수와 그걸 잡아내는 assert 테스트 3개를 만들어 보세요. 그다음 4요소(요청·환경·멈춤 조건·채점기)를 한 줄씩 적어 보세요.</li>
+    <li><b>ACI 설계해 보기</b>: "파일에서 단어 찾기" 명령의 결과를 언어 모델에게 어떻게 보여 주면 좋을지 종이에 설계해 보세요. 결과가 500개면? 0개면? SWE-agent의 '요약 검색'과 비교해 보세요.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>더 읽을거리</h2>
+  <ul class="readings">
+    <li><a href="https://arxiv.org/abs/2405.15793" target="_blank" rel="noopener">SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering</a><span>이 강의의 중심 논문이에요. ACI라는 개념과 편집·검색·문맥 설계 실험을 자세히 볼 수 있어요.</span><em>중급</em></li>
+    <li><a href="https://arxiv.org/abs/2407.16741" target="_blank" rel="noopener">OpenHands: An Open Platform for AI Software Developers</a><span>오픈소스 코딩 에이전트 플랫폼의 구조와 폭넓은 평가를 다뤄요. 코딩 에이전트를 범용 에이전트로 보는 시각을 볼 수 있어요.</span><em>중급</em></li>
+    <li><a href="https://www.anthropic.com/engineering/claude-code-best-practices" target="_blank" rel="noopener">Claude Code: Best Practices for Agentic Coding</a><span>실제 코딩 에이전트를 잘 쓰는 법이에요. 검사를 주고, 모르는 정보를 알려 주라는 조언이 이 강의 내용과 이어져요.</span><em>입문</em></li>
+    <li><a href="https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Effective Harnesses for Long-Running Agents</a><span>여러 세션에 걸쳐 큰 프로젝트를 만드는 에이전트를 위한 하네스 설계(기능 목록, 진행 기록, git)를 소개해요.</span><em>중급</em></li>
+    <li><a href="https://arxiv.org/abs/2310.06770" target="_blank" rel="noopener">SWE-bench: Can Language Models Resolve Real-World GitHub Issues?</a><span>이슈-PR 쌍으로 시험을 만든 원래 논문이에요. 벤치마크를 어떻게 만드는지 배우기 좋아요.</span><em>중급</em></li>
+    <li><a href="https://github.com/SWE-agent/mini-swe-agent" target="_blank" rel="noopener">mini-SWE-agent (GitHub)</a><span>약 100줄짜리 bash 전용 에이전트예요. 코드가 짧아서 코딩 에이전트의 뼈대를 직접 읽어 보기 좋아요.</span><em>입문</em></li>
+  </ul>
+</section>
+
+<section>
+  <h2>확인 퀴즈</h2>
+  <details class="quiz"><summary>Q1. HumanEval이 '모범 답안과 비슷한지' 대신 단위 테스트로 채점한 이유는 뭘까요?</summary><p><b>정답</b> 겉모습이 전혀 다른 코드도 똑같이 올바르게 동작할 수 있기 때문이에요. 중요한 건 생김새가 아니라 실제로 돌렸을 때 맞는지예요.</p></details>
+  <details class="quiz"><summary>Q2. SWE-agent 실험에서 파일을 '전체'로 보여 줄 때가 '100줄씩' 보여 줄 때보다 성능이 낮았어요. 왜 그럴까요?</summary><p><b>정답</b> 한꺼번에 너무 많은 내용이 들어오면 모델의 문맥이 넘치고 중요한 부분을 놓치기 쉬워서예요. 반대로 30줄은 너무 좁아서 역시 성능이 떨어졌어요. 적당한 양이 중요해요.</p></details>
+  <details class="quiz"><summary>Q3. Agentless와 SWE-agent의 가장 큰 차이는 무엇인가요?</summary><p><b>정답</b> SWE-agent는 매 걸음 다음 행동을 모델이 고르고, Agentless는 '위치 찾기 → 고치기 → 검증' 순서를 미리 고정해 모델의 결정을 없앴어요. 워크플로와 에이전트의 차이예요.</p></details>
+  <details class="quiz"><summary>Q4. mini-SWE-agent를 두고 "InterCode로 돌아갔다"고 하는 이유는 뭘까요?</summary><p><b>정답</b> InterCode처럼 맞춤 도구 없이 bash 명령과 출력만 주고받는 단순한 구조로 돌아갔기 때문이에요. 모델이 강해져서 예전처럼 특별한 인터페이스로 돌봐 줄 필요가 줄었어요.</p></details>
+  <details class="quiz"><summary>Q5. 강의에서 말하는 '평가와 모델의 공진화'는 어떤 순환인가요?</summary><p><b>정답</b> 평가가 모델이 못 푸는 현실적 과제를 찾고 → 비슷한 과제 환경을 대량으로 만들어 → 모델을 사후학습시키면 → 모델이 강해져 더 어려운 평가가 필요해지는 순환이에요.</p></details>
+</section>
