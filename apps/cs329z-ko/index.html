@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CS329Z AI 에이전트 엔지니어링 · 한국어 강의자료</title>
+<meta name="description" content="스탠포드 CS329Z Engineering AI Agents 공개 강의 18편을 입문자용 한국어로 정리한 학습 자료">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="home">
+<header class="top">
+  <a class="icon-btn" href="../../" aria-label="갤러리로">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  <h1>CS329Z 한국어 강의자료</h1>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">Stanford CS329Z · 2026년 가을</p>
+    <h2>AI 에이전트 엔지니어링,<br>입문자용 한국어 강의자료</h2>
+    <p>스탠포드 공개 강의 18편(정규 16강 + 특강 2편)을 처음 배우는 사람도 따라올 수 있게 쉬운 한국어로 정리했어요.</p>
+    <div class="stats">
+      <div class="stat"><b id="stat-count">-</b><span>강의</span></div>
+      <div class="stat"><b id="stat-time">-</b><span>영상 길이</span></div>
+      <div class="stat"><b id="stat-done">-</b><span>내 진도</span></div>
+    </div>
+    <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+  </section>
+
+  <nav class="quick">
+    <a href="glossary.html"><span>📖</span>용어 사전</a>
+    <a href="resources.html"><span>🔗</span>관련 자료</a>
+  </nav>
+
+  <h2 class="sec-title">이렇게 공부하세요</h2>
+  <div class="box">
+    <ol class="steps">
+      <li><span>자료를 먼저 10분 훑어보세요. <b>먼저 알아둘 말</b>과 <b>핵심 정리</b>만 봐도 큰 그림이 잡혀요.</span></li>
+      <li><span>영상을 보세요. 영어가 부담되면 YouTube 자막을 켜고 <b>자동 번역 → 한국어</b>를 고르세요. 앱과 웹에 따라 메뉴 위치가 조금 달라요.</span></li>
+      <li><span>퀴즈로 이해했는지 확인하고 <b>다 읽었어요</b>를 눌러 진도를 기록하세요. 기록은 이 기기에만 저장돼요.</span></li>
+    </ol>
+  </div>
+
+  <h2 class="sec-title">이 강의는요</h2>
+  <div class="box">
+    <p>AI를 만드는 방식이 <b>언어모델 하나</b>에서 검색기·도구·최적화기 같은 <b>여러 부품이 함께 일하는 시스템</b>으로 바뀌고 있어요. 이 강의는 그런 시스템, 즉 <b>AI 에이전트</b>를 설계하고 만드는 법을 다뤄요.</p>
+    <p>단순한 LLM 파이프라인부터 스스로 판단하고 움직이는 에이전트까지, 문제를 고르고 쪼개는 법, 부품을 고르는 법, 데이터를 모으는 법, 평가를 설계하는 법을 차례로 배워요.</p>
+    <p class="muted small">강사: Diyi Yang · Michael Ryan · John Yang. 원래 수강 조건은 자연어처리(NLP) 수업을 들은 수준이에요. 이 자료는 그 배경이 없어도 따라올 수 있게 용어를 풀어 썼어요.</p>
+  </div>
+
+  <h2 class="sec-title">강의 목록</h2>
+  <div id="parts"></div>
+
+  <p class="source-note">스탠포드 대학교와 관계없는 개인 학습용 비공식 자료예요. 공식 슬라이드·강의 일정표를 바탕으로 AI(Claude)의 도움을 받아 정리했어요. 원 강의의 저작권은 강의자와 스탠포드에 있어요.</p>
+</main>
+
+<div class="bottom">
+  <div class="row"><a class="btn" id="continue" href="#">시작하기</a></div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
