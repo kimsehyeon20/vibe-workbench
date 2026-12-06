@@ -11,6 +11,7 @@ const LEAF_W = 7.5;
 const MIN_R = 6;
 const LEVEL_GAP = 13;
 const NEURON_GAP = 2.2;
+const INSIDE_PLANES = 8; // '모델 안'에서 한 번에 보여 줄 층 수 (깊은 모델은 지금 층 근처만 보고 따라간다)
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -624,6 +625,9 @@ export class Space {
     if (!W) return 0;
     this.stepIndex = i;
     const st = W.steps[i];
+    // '모델 안'으로 깊은 모델을 보는 중: 지금 층이 화면 밖으로 나가면 따라간다
+    const fw = this.follow;
+    if (fw && st?.model?.id === fw.id && (st.model.plane < fw.lo || st.model.plane > fw.hi)) this.focus('inside');
     // 노드 밝기: 실행 중인 함수(호출 스택)는 밝게
     const active = new Set(st ? st.active : []);
     const touched = new Set();
@@ -691,7 +695,7 @@ export class Space {
       const fromN = this.W.nodes.get(mv.from);
       const toN = this.W.nodes.get(mv.to);
       if (fromN?.kind === 'plane' && toN?.kind === 'plane' && fromN.model === toN.model) {
-        this.layerSignals(fromN.model.id, toN.plane, base);
+        this.layerSignals(fromN.model.id, toN.plane, base, fromN.plane);
         continue;
       }
       const curve = this.roads.get(mv.from + '>' + mv.to)?.curve || this.curveFor(mv.from, mv.to);
@@ -705,18 +709,18 @@ export class Space {
     return base;
   }
 
-  layerSignals(modelId, k, dur) {
+  layerSignals(modelId, k, dur, kf = k - 1) {
     const po = this.planeObjs.get(modelId);
     if (!po) return;
     const b = po.planes[k];
-    const a = po.planes[k - 1];
+    const a = po.planes[kf];
     if (!a || !b) return;
     const run = this.W.models.find((m) => m.id === modelId)?.runs;
     const st = this.W.steps[this.stepIndex];
     const vals = run?.[st?.model?.run ?? 0]?.values;
-    const x = vals?.[k - 1]?.post;
+    const x = vals?.[kf]?.post;
     let cand = [];
-    if (b.conn) {
+    if (b.conn && kf === k - 1) {
       cand = b.conn.weights.map((c) => ({ ...c, s: Math.abs((c.w ?? 0.3) * (x ? x[c.i] ?? 0 : 1)) }));
       cand.sort((p, q) => q.s - p.s);
       cand = cand.slice(0, 44).filter((c) => c.s > 0);
@@ -807,14 +811,32 @@ export class Space {
       this.fit(center, halfW, halfH, size.z / 2, dir, instant);
       return;
     }
+    this.follow = null;
     if (target === 'model' || target === 'inside') {
       let inside = rg.model.inside;
-      if (target === 'inside' && this.planeObjs.size > 1) {
-        // 지금 단계(없으면 그 전 마지막) 모델
+      if (target === 'inside') {
+        // 지금 단계(없으면 그 전 마지막) 모델과 층
         let id = null;
-        for (let i = Math.min(this.stepIndex ?? 0, this.W.steps.length - 1); i >= 0 && !id; i--) id = this.W.steps[i]?.model?.id || null;
-        const o = this.planeObjs.get(id || this.W.steps.find((st) => st.model)?.model?.id);
+        let k = 0;
+        for (let i = Math.min(this.stepIndex ?? 0, this.W.steps.length - 1); i >= 0 && !id; i--) {
+          const sm = this.W.steps[i]?.model;
+          if (sm) { id = sm.id; k = sm.plane || 0; }
+        }
+        const o = this.planeObjs.get(id) || this.planeObjs.get(this.W.steps.find((st) => st.model)?.model?.id) || this.planeObjs.values().next().value;
+        if (o && o.model.id !== id) k = 0;
         if (o) inside = { center: o.center, radius: o.radius * 0.75 };
+        const n = o ? o.planes.length : 0;
+        if (n > INSIDE_PLANES) {
+          // 층이 많으면 전체를 담느라 너무 작아진다: 지금 층부터 몇 층만 담고, 재생하면 따라간다
+          const lo = Math.max(0, Math.min(n - INSIDE_PLANES, k - 2));
+          const hi = lo + INSIDE_PLANES - 1;
+          const a = this.anchor.get(o.model.planes[lo].id);
+          const b = this.anchor.get(o.model.planes[hi].id);
+          if (a && b) {
+            inside = { center: a.clone().add(b).multiplyScalar(0.5), radius: (a.distanceTo(b) / 2 + o.maxExtent / 2 + 8) * 0.75 };
+            this.follow = { id: o.model.id, lo, hi };
+          }
+        }
       }
       const r = target === 'inside' ? inside.radius : rg.model.radius;
       center = (target === 'inside' ? inside.center : rg.model.center).clone();
@@ -877,12 +899,13 @@ export class Space {
     const el = this.renderer.domElement;
     let down = null;
     el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; this.flight = null; });
+    el.addEventListener('wheel', () => { this.follow = null; }, { passive: true });
     el.addEventListener('pointerup', (e) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       const quick = performance.now() - down.t < 500;
       down = null;
-      if (moved > 8 || !quick) return;
+      if (moved > 8 || !quick) { this.follow = null; return; } // 직접 돌려 보는 중이면 따라가기 멈춤
       this.pick(e.clientX, e.clientY);
     });
   }

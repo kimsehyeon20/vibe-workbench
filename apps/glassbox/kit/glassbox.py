@@ -35,7 +35,7 @@ import time
 import traceback
 import weakref
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 FORMAT = "glassbox-trace"
 SKIP_DIRS = {
     "venv", ".venv", "env", ".env", "site-packages", "dist-packages", "__pycache__",
@@ -78,7 +78,10 @@ FULL_MAX = 4096     # --full 일 때 값 하나에 저장할 최대 숫자 개�
 FULL_BUDGET = 3_000_000  # --full 전체 숫자 개수 한도
 PER_PAIR = 25       # 같은 (부른 함수, 불린 함수, 몇 번째) 조합을 자세히 기록할 최대 횟수
 SIBLING_MAX = 40    # 함수 1번 실행 안에서 같은 함수를 자세히 기록할 최대 횟수 (긴 반복문 대비)
-PER_LAYER = 25
+PAIR_TOTAL = 100    # 같은 (부른 함수, 불린 함수) 조합을 통틀어 기록할 대략의 최대 횟수 (부른 함수 실행 단위로 끊음)
+PER_LAYER = 25      # 모델(바깥 모듈)마다 층까지 자세히 기록할 실행 횟수
+RUN_EVENT_BUDGET = 1200  # 모델·부른 함수 조합마다 모델 실행 기록에 쓸 이벤트 수 (넘으면 그 뒤 실행은 세기만)
+LAYER_REPEAT_MAX = 64  # 실행 1번 안에서 같은 층을 몇 번까지 기록할지 (긴 RNN 시퀀스 대비)
 
 
 def hide_secrets(s):
@@ -665,9 +668,15 @@ class Recorder:
         self.fid_cache = {}
         self.counts = {}
         self.pair_counts = {}
+        self.pair_total = {}
         self.inst_names = {}
         self.inst_seq = {}
-        self.layer_counts = {}
+        self.layer_counts = {}  # 이번 실행 안에서 층 이름별 기록 횟수
+        self.root_runs = {}     # (바깥 모듈 번호, 부른 내 함수) → 실행 횟수
+        self.run_rec = True     # 이번 모델 실행을 층까지 기록하나
+        self.root_ev = {}       # (바깥 모듈 번호, 부른 내 함수) → 모델 실행 기록에 쓴 이벤트 수
+        self.run_key = None     # 지금 실행 중인 모델의 키와 시작 시점 이벤트 수
+        self.run_ev0 = 0
         self.sql_counts = {}
         self.models = {}
         self.db_paths = []
@@ -908,11 +917,22 @@ class Recorder:
         k = parent.nth(fid) if parent is not None else 0
         if k >= SIBLING_MAX:
             return False
+        if self.torch_stack:
+            # PyTorch 모델 실행 안: 층 기록과 같은 기준(모델 실행 단위)으로 통째로 기록하거나 통째로 건너뛴다
+            return self.run_rec
+        if parent is not None:
+            # 데이터 32개 읽기처럼 한 번에 여러 번 부르는 호출이 기록을 다 차지하지 않게:
+            # 이미 PAIR_TOTAL 번 넘게 기록한 조합이면 이번 부른 함수 실행 안의 그 호출은 통째로 세기만 한다
+            if k == 0 and self.pair_total.get((by, fid), 0) >= PAIR_TOTAL:
+                parent.kids[(fid,)] = True
+            if (fid,) in parent.kids:
+                return False
         key = (by, fid, k)
         n = self.pair_counts.get(key, 0)
         if n >= PER_PAIR:
             return False
         self.pair_counts[key] = n + 1
+        self.pair_total[(by, fid)] = self.pair_total.get((by, fid), 0) + 1
         return True
 
     def _on_lib_call(self, frame, code):
@@ -947,6 +967,9 @@ class Recorder:
 
     def _on_return(self, frame, value):
         e = self.stack.pop()
+        if self.torch_stack and self.torch_stack[0][2] is frame:
+            del self.torch_stack[:]  # 모델을 부른 파이썬 호출이 끝남 = 모델 실행도 끝 (예외로 post hook 이 안 온 경우 정리)
+            self._end_run()
         if e.gen:
             self._gen_return(e, frame, value)
         elif e.mode == "rec" and e.index is not None:
@@ -1268,8 +1291,19 @@ class Recorder:
             a0 = self.torch_stack[0][2]
             if a0 is not None and not any(en.frame is a0 for en in reversed(self.stack)):
                 del self.torch_stack[:]
+                self._end_run()
         if not self.torch_stack:
             self.torch_run += 1  # 바깥 모듈 호출 1번 = 모델 실행 1번
+            # 층 기록 여부는 실행 단위로 정한다: 같은 층을 여러 번 부르는 모델(RNN 셀·임베딩 반복)도
+            # 실행이 중간에 잘리지 않게, 모델마다 앞 PER_LAYER 번의 실행을 통째로 기록한다
+            # 부른 내 함수별로 따로 센다: 학습 반복이 예산을 다 써도 평가·예측(generate 등) 실행은 기록된다
+            e = self._proj_frame()
+            key = (tag, e.fid if e else None)
+            n = self.root_runs.get(key, 0) + 1
+            self.root_runs[key] = n
+            self.run_rec = n <= PER_LAYER and self.root_ev.get(key, 0) < RUN_EVENT_BUDGET
+            self.layer_counts = {}
+            self.run_key, self.run_ev0 = key, len(self.events)
         self.torch_stack.append([tag, False, anchor])
 
     def _name_torch_root(self, root):
@@ -1299,6 +1333,8 @@ class Recorder:
                 fired = self.torch_stack[j][1]
                 del self.torch_stack[j:]
                 break
+        if not self.torch_stack:
+            self._end_run()
         name = self.torch_names.get(tag)
         if not name:
             return
@@ -1309,8 +1345,10 @@ class Recorder:
             self._mark_torch_fired()
             return
         self._mark_torch_fired()
+        if not self.run_rec:
+            return
         n = self.layer_counts.get(name, 0)
-        if n >= PER_LAYER:
+        if n >= LAYER_REPEAT_MAX:
             return
         self.layer_counts[name] = n + 1
         e = self._proj_frame()
@@ -1330,6 +1368,12 @@ class Recorder:
         if params:
             ev["params"] = params
         self.emit(ev)
+
+    def _end_run(self):
+        """모델 실행 1번이 끝남: 쓴 이벤트 수를 그 모델·부른 함수 몫에 더한다."""
+        if self.run_key is not None:
+            self.root_ev[self.run_key] = self.root_ev.get(self.run_key, 0) + len(self.events) - self.run_ev0
+            self.run_key = None
 
     def _mark_torch_fired(self):
         if self.torch_stack:
@@ -1865,8 +1909,11 @@ def summarize(data, max_lines=250):
             elif k in ("sql", "layer"):
                 tree.append((k, e, up_depth(e) if "up" in e else open_depth(e.get("fn"))))
         lines = []
-        for k, e, d in tree:
+        for k, e, d in _collapse_siblings(tree):
             pad = "  " * d
+            if k == "more":
+                lines.append("%s… %s 같은 호출 %d번 더 (생략)" % (pad, _fn_label(e["fn"]), e["n"]))
+                continue
             if k == "call":
                 fn = e["fn"]
                 if fn.endswith(".<module>"):
@@ -1903,8 +1950,8 @@ def summarize(data, max_lines=250):
                 merged[-1][1] += 1
             else:
                 merged.append([ln, 1])
-        for ln, n in merged:
-            out.append(ln[:240] + ("  (×%d)" % n if n > 1 else ""))
+        flow_at = len(out)
+        flow = [ln[:240] + ("  (×%d)" % n if n > 1 else "") for ln, n in merged]
 
         # 걸린 시간 (기록 중 측정: 실제보다 느리므로 서로 비교용)
         t_of = {}
@@ -1931,12 +1978,17 @@ def summarize(data, max_lines=250):
             out.append("많이 불린 함수(뒷부분은 횟수만 셈): " + ", ".join("%s ×%d" % (_fn_label(f), c) for f, c in many))
 
     # 2) 모델 층: 모델 실행 1번(같은 함수 안에서 이어진 층들)마다 한 줄
+    flow_at = locals().get("flow_at")
+    flow = locals().get("flow") or []
     groups = layer_groups(events, meta)
     if groups:
         out.append("")
         out.append("## 모델 층 (실행 순서 · 한 줄 = 모델 실행 1번, 같은 줄 반복은 ×N)")
         merged = []
         for title, items in groups:
+            items, pre = _strip_layer_prefix(items)
+            if pre:
+                title += " [층 이름 앞 %s 생략]" % pre
             # 같은 층이 연달아 반복(RNN 시간 단계 등)되면 'xN'으로 접는다
             packed = []
             for it in items:
@@ -1944,15 +1996,16 @@ def summarize(data, max_lines=250):
                     packed[-1][1] += 1
                 else:
                     packed.append([it, 1])
-            ln = "%s: %s" % (title, " → ".join(it + (" ×%d" % n if n > 1 else "") for it, n in packed))
+            ln = "%s: %s" % (title, _fold_blocks([it + (" ×%d" % n if n > 1 else "") for it, n in packed]))
             if merged and merged[-1][0] == ln:
                 merged[-1][1] += 1
             else:
                 merged.append([ln, 1])
-        for ln, n in merged[:30]:
-            out.append(ln[:400] + ("  (×%d)" % n if n > 1 else ""))
-        if len(merged) > 30:
-            out.append("… 모델 실행 %d줄 더" % (len(merged) - 30))
+        folded = _fold_runs(merged)
+        for ln, n in folded[:30]:
+            out.append((ln if len(ln) <= 900 else ln[:900] + "…") + ("  (×%d)" % n if n > 1 else ""))
+        if len(folded) > 30:
+            out.append("… 모델 실행 %d줄 더" % (len(folded) - 30))
 
     # 3) DB
     dbs = data.get("dbs") or []
@@ -2017,10 +2070,123 @@ def summarize(data, max_lines=250):
     if sk.get("errors"):
         out.append("구문 오류로 못 읽은 파일: " + ", ".join(str(x.get("file", x) if isinstance(x, dict) else x) for x in sk["errors"]))
 
-    if len(out) > max_lines:
+    if flow_at is not None:
+        room = max(60, max_lines - len(out))
+        if len(flow) > room:
+            # 앞(시작)과 끝(마무리·오류 직전)을 남기고 가운데를 줄인다
+            head = room * 2 // 3
+            tail = room - head - 1
+            flow = flow[:head] + ["… 실행 흐름 %d줄 생략 (summary --lines N 으로 늘리기)" % (len(flow) - head - tail)] + flow[len(flow) - tail:]
+        out[flow_at:flow_at] = flow
+    if len(out) > max_lines + 60:
         cut = len(out) - max_lines
         out = out[:max_lines] + ["… %d줄 생략 (summary --lines N 으로 늘리기)" % cut]
     return "\n".join(out)
+
+
+def _fold_runs(merged):
+    """모델 실행 줄이 입력 모양만 다르게 반복되면(예측 때 글자를 하나씩 늘려 가며 실행) 첫 묶음만 남기고 접는다."""
+    # 모양 숫자·반복 횟수(×N)·묶음 괄호를 지우고 비교: 시간 단계 수만 다른 RNN 실행도 같은 구조로 본다
+    norm = [re.sub(r"\[|\]| ×\d+", "", re.sub(r"\(\d[\d,]*\)", "()", ln)) for ln, _ in merged]
+    out, i, n = [], 0, len(merged)
+    while i < n:
+        best = (1, 1)
+        for p in range(1, 6):
+            r = 1
+            while i + (r + 1) * p <= n and norm[i + r * p:i + (r + 1) * p] == norm[i:i + p]:
+                r += 1
+            if r >= 3 and p * r > best[0] * best[1]:
+                best = (p, r)
+        p, r = best
+        if r >= 3:
+            out.extend(merged[i:i + p])
+            same = all(merged[i + k] == merged[i + k % p] for k in range(p, p * r))
+            out.append(["  ↑ 위 %d줄과 %s 실행이 %d번 더" % (p, "똑같은" if same else "구조가 같고 입력 모양만 다른", r - 1), 1])
+            i += p * r
+        else:
+            out.append(merged[i])
+            i += 1
+    return out
+
+
+def _strip_layer_prefix(items):
+    """층 이름에 공통으로 붙은 앞부분(예: 'Transformer.transformer.')을 떼어 줄을 짧게."""
+    names = [it.split("(", 1)[0] for it in items if "." in it.split("(", 1)[0]]
+    if len(names) < 2:
+        return items, ""
+    parts = [n.split(".") for n in names]
+    common = []
+    for segs in zip(*[p[:-1] for p in parts]):
+        if all(x == segs[0] for x in segs):
+            common.append(segs[0])
+        else:
+            break
+    if not common:
+        return items, ""
+    pre = ".".join(common) + "."
+    return [it[len(pre):] if it.startswith(pre) else it for it in items], pre
+
+
+def _collapse_siblings(tree, keep=2, min_run=4):
+    """한 함수 실행 안에서 같은 함수를 연달아 여러 번 부르면(데이터 32개 읽기 등) 앞 keep 번만 펼치고 나머지는 한 줄로."""
+    n = len(tree)
+    end = [n] * n  # 호출마다 그 안쪽(더 깊은 줄)이 끝나는 위치
+    st = []
+    for i, (k, e, d) in enumerate(tree):
+        while st and st[-1][0] >= d:
+            end[st.pop()[1]] = i
+        if k == "call":
+            st.append((d, i))
+    out = []
+
+    def walk(lo, hi):
+        i = lo
+        while i < hi:
+            k, e, d = tree[i]
+            if k != "call":
+                out.append(tree[i])
+                i += 1
+                continue
+            fn = e.get("fn")
+            sibs, j = [i], min(end[i], hi)
+            while j < hi and tree[j][0] == "call" and tree[j][2] == d and tree[j][1].get("fn") == fn:
+                sibs.append(j)
+                j = min(end[j], hi)
+            if len(sibs) < min_run:
+                out.append(tree[i])
+                walk(i + 1, min(end[i], hi))
+                i = min(end[i], hi)
+                continue
+            for s in sibs[:keep]:
+                out.append(tree[s])
+                walk(s + 1, min(end[s], hi))
+            out.append(("more", {"fn": fn, "n": len(sibs) - keep}, d))
+            i = j
+
+    walk(0, n)
+    return out
+
+
+def _fold_blocks(items):
+    """Transformer 블록처럼 같은 모양의 층 묶음이 반복되면 [묶음] ×N 으로 접는다 (이름 속 번호만 다른 것)."""
+    norm = [re.sub(r"\.\d+\.", ".#.", it) for it in items]
+    out, i, n = [], 0, len(items)
+    while i < n:
+        best = (1, 1)  # (주기, 반복 수)
+        for p in range(2, (n - i) // 2 + 1):
+            r = 1
+            while i + (r + 1) * p <= n and norm[i + r * p:i + (r + 1) * p] == norm[i:i + p]:
+                r += 1
+            if r >= 2 and p * r > best[0] * best[1]:
+                best = (p, r)
+        p, r = best
+        if r >= 2:
+            out.append("[%s] ×%d" % (" → ".join(items[i:i + p]), r))
+            i += p * r
+        else:
+            out.append(items[i])
+            i += 1
+    return " → ".join(out)
 
 
 def latest_trace(root):
