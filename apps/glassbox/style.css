@@ -93,7 +93,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   padding: 7px 12px; border-radius: 12px; background: var(--glass); border: 1px solid var(--line);
   font-size: 13px; color: var(--text); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
-.caption .top { display: flex; min-width: 0; }
+.caption .cap-top { display: flex; min-width: 0; }
 .caption .l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caption.err { border-color: rgba(255, 90, 106, .6); background: rgba(70, 14, 24, .7); }
 .caption.err .l { color: #ffc2c8; }
