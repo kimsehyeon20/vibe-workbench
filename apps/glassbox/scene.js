@@ -88,7 +88,7 @@ export class Space {
     this.renderer.setClearColor(0x000000, 0);
     host.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x070b1a, 0.0014);
+    this.scene.fog = new THREE.FogExp2(0x060914, 0.0014); // 배경과 같은 색: 먼 것은 배경 속으로 흐려짐
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 6000);
     this.camera.position.set(0, 40, 260);
     this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
@@ -104,7 +104,6 @@ export class Space {
     const sun = new THREE.DirectionalLight(0xffffff, 1.4);
     sun.position.set(60, 140, 120);
     this.scene.add(sun);
-    this.addStars();
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.particles = [];
@@ -120,31 +119,6 @@ export class Space {
     this.last = performance.now();
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
-  }
-
-  addStars() {
-    const n = 2400;
-    const pos = new Float32Array(n * 3);
-    const col = new Float32Array(n * 3);
-    let seed = 1234567;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < n; i++) {
-      const r = 900 + rnd() * 1800;
-      const th = rnd() * Math.PI * 2;
-      const ph = Math.acos(2 * rnd() - 1);
-      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-      pos[i * 3 + 1] = r * Math.cos(ph) * 0.7;
-      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
-      const tint = rnd();
-      const c = new THREE.Color(tint < 0.15 ? 0xffd9a8 : tint < 0.3 ? 0xa8c8ff : 0xffffff).multiplyScalar(0.45 + rnd() * 0.55);
-      col.set([c.r, c.g, c.b], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const m = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, transparent: true, opacity: 0.9 });
-    this.stars = new THREE.Points(g, m);
-    this.scene.add(this.stars);
   }
 
   // ------------------------------------------------------------------ 구성
@@ -1000,7 +974,6 @@ export class Space {
     }
     if (this.selRing?.visible) this.selRing.material.opacity = 0.65 + Math.sin(now / 200) * 0.3;
     for (const h of this.errHalos || []) { h.material.opacity = 0.55 + Math.sin(now / 320) * 0.35; h.scale.setScalar(10 + Math.sin(now / 320) * 2); }
-    this.stars.rotation.y += dt * 0.004;
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
   }
