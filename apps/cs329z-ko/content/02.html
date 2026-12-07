@@ -1,188 +1,268 @@
 <section class="intro">
-  <p class="lead">에이전트를 만드는 사람에게 LLM은 자동차의 엔진과 같아요. 엔진을 직접 만들 일은 없어도, 어떻게 글을 만들어 내고 무엇에 강하고 약한지 알면 모델 고르기, 비용 계산, 컨텍스트 설계가 훨씬 쉬워져요. 이 강의는 언어 모델의 원리부터 구조·학습·추론을 거쳐, 에이전트의 컨텍스트를 똑똑하게 채우는 법까지 한 번에 훑어요.</p>
-  <h3>이 강의를 듣고 나면</h3>
-  <ul class="goals">
-    <li>언어 모델이 "다음 토큰 확률"로 글을 만든다는 것과, 온도·top-p 같은 설정이 답에 주는 영향을 설명할 수 있어요.</li>
-    <li>보통 어텐션과 선형 어텐션의 차이가 긴 컨텍스트의 비용·성능과 어떻게 이어지는지 말할 수 있어요.</li>
-    <li>사전학습→중간학습→사후학습의 흐름과, 답할 때 성능을 끌어올리는 방법(오래 생각하기, 여러 번 풀기)을 구분할 수 있어요.</li>
-    <li>구조화된 출력과 컨텍스트 엔지니어링의 실무 요령을 내 에이전트에 적용할 수 있어요.</li>
-  </ul>
+  <p class="lead">에이전트의 두뇌는 LLM이에요. 엔진 원리를 아는 운전자가 차를 더 잘 다루듯, LLM의 원리를 알면 모델을 고르고 비용을 아끼고 에이전트를 똑똑하게 설계할 수 있어요.</p>
+  <div class="tldr"><b>3줄 요약</b><ol>
+    <li>LLM은 "다음에 올 말"을 확률로 맞히며 한 조각씩 글을 써요.</li>
+    <li>엄청난 글을 읽고 다듬어진 뒤, 답할 때 오래 생각하면 더 잘 풀어요.</li>
+    <li>에이전트에는 정해진 양식으로 답하게 하고, AI가 보는 글을 잘 골라 넣어야 해요.</li>
+  </ol></div>
+  <figure class="viz steps">
+    <figcaption>이 강의의 흐름: LLM을 다섯 단계로 들여다봐요</figcaption>
+    <ol>
+      <li><i>🎲</i><b>다음 말 맞히기</b><span>LLM이 글을 쓰는 기본 원리예요.</span></li>
+      <li><i>🏗️</i><b>속 구조</b><span>앞의 말을 돌아보는 '어텐션' 장치예요.</span></li>
+      <li><i>📚</i><b>배우기</b><span>많이 읽고, 집중해서 읽고, 실습해요.</span></li>
+      <li><i>⚡</i><b>답하기</b><span>더 빠르게, 더 똑똑하게 답하는 요령이에요.</span></li>
+      <li><i>🤖</i><b>에이전트에 쓰기</b><span>정해진 양식과 컨텍스트 고르기예요.</span></li>
+    </ol>
+  </figure>
 </section>
 
 <section>
-  <h2>1. 언어 모델이란? 다음 토큰 맞히기와 고르는 법</h2>
-  <p>언어 모델(LM, Language Model)은 어떤 글이 나올 확률을 계산하는 모델이에요. 문장 전체의 확률은 "앞의 말이 주어졌을 때 다음 토큰이 나올 확률"을 차례로 곱해서 구해요. 슬라이드 예시인 "The class was about…" 문장은 이렇게 곱하면 1.2e-17처럼 아주 작은 수가 나와서, 실제로는 확률에 로그를 씌워 더하는 방식을 써요.</p>
-  <p>모델은 크게 두 종류로 나눠요. <b>판별 모델</b>(discriminative)은 "이건 A, 저건 B"처럼 경계를 배우고, <b>생성 모델</b>(generative)은 데이터가 어떻게 생겼는지 그 분포 자체를 배워요. LLM은 생성 모델이라서, 분포에서 새로운 글을 뽑아낼(sampling) 수 있어요.</p>
-  <p>예를 들어 "The class was about" 다음에는 to(약 31.7%), as(약 4.9%), the(3.6%) 순으로 확률이 매겨져요. "about to" 다음이라면 be(약 15%), begin(약 8.6%)이 앞서요. 이 확률표에서 실제로 토큰 하나를 고르는 방법을 <b>디코딩</b>(decoding)이라고 해요.</p>
-  <table>
-    <thead><tr><th>방법</th><th>고르는 방식</th></tr></thead>
-    <tbody>
-      <tr><td>탐욕 디코딩(greedy)</td><td>매번 확률 1등만 골라요. 늘 같은 답이 나와요.</td></tr>
-      <tr><td>top-k</td><td>상위 k개 후보 안에서만 확률대로 뽑아요.</td></tr>
-      <tr><td>top-p(nucleus)</td><td>확률을 큰 순서로 더해 p가 될 때까지의 후보 안에서 뽑아요.</td></tr>
-      <tr><td>온도(temperature)</td><td>확률 분포를 뾰족하게(낮은 온도) 또는 평평하게(높은 온도) 바꾼 뒤 뽑아요.</td></tr>
-      <tr><td>빔 서치(beam search)</td><td>여러 후보 문장을 동시에 키워 가며 전체 확률이 높은 문장을 골라요.</td></tr>
-    </tbody>
-  </table>
-  <div class="analogy"><b>비유로 보면</b> 디코딩은 제비뽑기 통이에요. 탐욕 디코딩은 가장 큰 제비만 집고, 온도를 올리면 통을 세게 흔들어 작은 제비도 뽑힐 기회가 생겨요.</div>
-  <div class="tip"><b>실무 팁</b> 정답이 정해진 수학·코드는 낮은 온도로 예측 가능하게, 창작은 다양성을 살려 높게 두는 편이 좋아요. 빔 서치는 시간과 메모리를 더 쓰니 예산도 함께 따져요.</div>
-</section>
-
-<section>
-  <h2>2. 트랜스포머와 어텐션, 직관으로 이해하기</h2>
-  <p>언어 모델은 n-gram(단어 몇 개씩 묶어 세기) 방식에서 출발해 신경망 LM(2003), 순환 신경망(RNN) LM(2010), LSTM을 거쳐 2017년 "Attention Is All You Need" 논문의 <b>트랜스포머</b>(Transformer)에 이르렀어요. 지금 LLM 대부분은 이 중 "디코더 전용" 트랜스포머예요.</p>
-  <div class="flow"><span>토큰을 숫자 벡터로(임베딩 + 위치 정보)</span><span>어텐션</span><span>피드포워드</span><span>이 블록을 N번 반복</span><span>다음 토큰 확률</span></div>
-  <p>핵심은 <b>어텐션</b>(attention)이에요. 각 토큰은 "내가 찾는 것"인 질의(Query), "나는 이런 정보야"라는 이름표(Key), 실제 내용(Value)을 만들어요. 질의와 이름표가 잘 맞는 토큰일수록 그 내용을 많이 섞어 와요.</p>
+  <h2>1. AI는 글을 어떻게 쓸까</h2>
+  <p class="key">LLM은 "다음에 올 말 맞히기"를 아주 잘하는 프로그램이에요.</p>
+  <p>휴대폰 자판의 '다음 단어 추천'처럼, LLM도 지금까지 쓴 글을 보고 다음 말을 하나씩 골라 이어 붙여요. 이때 글을 잘게 자른 조각을 <dfn>토큰</dfn>이라고 해요.</p>
+  <div class="word"><b>토큰 (Token)</b><span>AI가 글을 읽고 쓰는 가장 작은 조각이에요. 단어 하나일 수도, 단어의 한 토막일 수도 있어요.</span></div>
+  <p>모델은 다음 토큰 후보마다 "나올 확률"을 매겨요. 강의는 영어 문장 "The class was about" 다음 후보를 보여 줬어요.</p>
+  <figure class="viz bars" data-max="40" data-unit="%">
+    <figcaption>"The class was about" 다음에 올 말의 확률 (강의 예시)</figcaption>
+    <ul>
+      <li data-v="31.7" class="ok"><b>to</b></li>
+      <li data-v="4.9"><b>as</b></li>
+      <li data-v="3.6"><b>the</b></li>
+      <li data-v="3.3"><b>a</b></li>
+    </ul>
+    <p class="note">'to'를 고르면 그다음엔 be(약 15%), begin(약 9%) 순으로 후보가 매겨져요.</p>
+  </figure>
+  <p>이 확률표에서 하나를 실제로 고르는 규칙을 <dfn>디코딩</dfn>이라고 해요.</p>
+  <div class="word"><b>디코딩 (Decoding)</b><span>확률표에서 다음 토큰을 하나 고르는 규칙이에요. 늘 1등만 고를 수도, 확률대로 제비뽑기를 할 수도 있어요.</span></div>
   <ul>
-    <li><b>인과 마스크</b>(causal mask): 아직 나오지 않은 뒤쪽 토큰은 못 보게 가려요. 다음 말을 맞히는 시험에서 답을 훔쳐보지 못하게 하는 거예요.</li>
-    <li><b>멀티헤드</b>(multi-head): 어텐션을 여러 벌 두어 문법, 의미 같은 서로 다른 관점을 동시에 봐요.</li>
-    <li><b>잔차 연결</b>(residual): 새로 계산한 정보를 원래 정보에 더해서 넘겨요.</li>
+    <li><b>탐욕 디코딩</b>: 매번 1등만 골라요. 늘 같은 답이 나와요.</li>
+    <li><b>top-k · top-p</b>: 상위 후보 몇 개 안에서만 확률대로 뽑아요.</li>
+    <li><b>빔 서치</b>: 여러 문장을 함께 써 보고 전체가 가장 그럴듯한 것을 골라요.</li>
   </ul>
-  <div class="analogy"><b>비유로 보면</b> 도서관에서 질문지(Query)를 들고 책등의 라벨(Key)을 훑다가, 잘 맞는 책일수록 내용(Value)을 더 많이 베껴 와 요약하는 것과 같아요.</div>
-  <table>
-    <thead><tr><th></th><th>어텐션</th><th>RNN(순환)</th></tr></thead>
-    <tbody>
-      <tr><td>층마다 계산량</td><td>O(n²·d)</td><td>O(n·d²)</td></tr>
-      <tr><td>순서대로 해야 하는 단계</td><td>O(1)</td><td>O(n)</td></tr>
-    </tbody>
-  </table>
-  <p>여기서 n은 글 길이예요. 어텐션은 순서를 기다릴 필요가 없어 GPU로 한꺼번에 계산할 수 있고, 그래서 학습이 빨라요. 실제로 원 논문의 트랜스포머는 번역 점수(BLEU 영→독 28.4, 영→불 41.8)가 더 좋으면서 학습 비용도 더 적었어요. 대신 비용이 길이의 제곱으로 늘어서 긴 컨텍스트가 비싸져요.</p>
+  <p>여기에 <dfn>온도</dfn>라는 손잡이를 더해요.</p>
+  <div class="word"><b>온도 (Temperature)</b><span>답이 얼마나 다양할지 정하는 손잡이예요. 낮추면 늘 비슷한 답, 올리면 새롭고 엉뚱한 답이 늘어요.</span></div>
+  <figure class="viz compare">
+    <figcaption>온도를 낮출 때와 올릴 때</figcaption>
+    <div class="col"><h4><i>🧊</i>낮은 온도</h4><ul><li>1등 후보가 훨씬 잘 뽑혀요</li><li>다시 물어도 비슷한 답이에요</li><li>수학·코드에 알맞아요</li></ul></div>
+    <div class="col"><h4><i>🔥</i>높은 온도</h4><ul><li>낮은 후보도 뽑힐 기회가 생겨요</li><li>물을 때마다 답이 달라져요</li><li>시·이야기 짓기에 알맞아요</li></ul></div>
+    <p class="verdict">💡 일의 종류에 맞춰 온도를 골라요</p>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 제비뽑기 통이에요. 확률이 큰 후보는 큰 제비예요. 온도를 낮추면 큰 제비만 손에 잡히고, 올리면 통을 세게 흔들어 작은 제비도 뽑혀요.</div>
+  <details class="more"><summary>더 자세히: 확률 계산과 디코딩 비용</summary>
+    <p>문장 전체의 확률은 토큰마다의 확률을 곱해 구해요. 곱하면 1.2e-17처럼 아주 작아져서 실제로는 로그를 씌워 더해요. LLM은 데이터의 모양 자체를 배우는 '생성 모델'이라 이렇게 새 글을 뽑을 수 있어요.</p>
+    <p>온도는 확률(정확히는 로그 값)을 T로 나눈 뒤 합이 1이 되게 다시 맞춰요. 빔 서치는 후보를 여럿 들고 다녀서 시간과 메모리를 더 써요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>3. 선형 어텐션, 하이브리드, 그리고 컨텍스트 길이</h2>
-  <p><b>선형 어텐션</b>(linear attention)은 어텐션에서 softmax를 빼고 곱하는 순서를 바꿔요. 그러면 지금까지의 K와 V를 고정 크기의 <b>요약 상태</b>(state) 하나로 계속 누적할 수 있어요. 새 토큰이 올 때마다 상태만 갱신하니 RNN처럼 동작하고, 그래서 논문 제목이 "Transformers are RNNs"예요. 갱신 규칙을 잘 짜면 덜 중요한 기억을 지울 수도 있어요.</p>
-  <table>
-    <thead><tr><th></th><th>보통(softmax) 어텐션</th><th>선형 어텐션</th></tr></thead>
-    <tbody>
-      <tr><td>비용</td><td>길이의 제곱 O(n²)</td><td>길이에 비례 O(n)</td></tr>
-      <tr><td>과거 참조</td><td>앞의 모든 토큰을 직접 봐요</td><td>압축된 상태만 봐요</td></tr>
-      <tr><td>메모리</td><td>KV 캐시가 길이만큼 커져요</td><td>상태 크기가 일정해요</td></tr>
-      <tr><td>긴 컨텍스트</td><td>유리해요</td><td>어려워요</td></tr>
-    </tbody>
-  </table>
-  <p>속도는 빠르지만 대가가 있어요. 긴 글 속 특정 정보를 찾는 RULER 시험에서, 4K 길이 기준 Llama2-7b는 약 85%를 유지했지만 RWKV-v5-7b는 약 51%, Mamba-2.8b는 약 17%로 떨어졌어요(1K에서는 각각 약 96%, 87%, 62%).</p>
-  <p><b>컨텍스트 길이</b>에 대해 하나 더 알아 둘 점이 있어요. 구조 자체에는 길이 제한이 없지만, 모델은 학습 때 본 길이까지만 위치 정보를 제대로 써요. Llama2-7b도 학습 길이를 넘는 8K에서는 점수가 거의 0이 됐어요.</p>
-  <p>그래서 실제로는 둘을 섞는 <b>하이브리드</b>를 많이 써요. 선형 계열인 DeltaNet에 일부 구간만 보는 슬라이딩 어텐션이나 가끔 전체 어텐션을 섞으면, 정보 찾기 점수가 22.7에서 각각 30.2, 32.7로 올랐어요. Kimi K3도 선형 어텐션(KDA)과 MLA라는 전체 어텐션 블록을 섞어 쓰는데, 그림상 대략 3:1 비율이에요.</p>
-  <div class="analogy"><b>비유로 보면</b> 보통 어텐션은 회의록 전체를 매번 다시 펼쳐 보는 것, 선형 어텐션은 메모장 한 장에 요약만 적어 들고 다니는 것이에요. 가볍지만 세부는 놓치기 쉬워요.</div>
-  <div class="tip"><b>실무 팁</b> 에이전트는 아주 긴 컨텍스트를 다루고 추론 비용도 중요해요. 모델 구조를 알면 모델을 고르고, 그 강점과 약점에 맞춰 하네스(모델을 감싸는 실행 틀)를 설계할 수 있어요.</div>
+  <h2>2. AI는 앞의 말을 어떻게 기억할까</h2>
+  <p class="key">지금 LLM 대부분은 '트랜스포머' 구조예요. 핵심은 앞의 말을 돌아보며 필요한 것을 골라 듣는 장치예요.</p>
+  <p>2017년 "Attention Is All You Need" 논문이 트랜스포머(Transformer)를 내놓은 뒤로, 대부분의 LLM이 이 구조를 써요.</p>
+  <figure class="viz steps">
+    <figcaption>트랜스포머 안에서 일어나는 일</figcaption>
+    <ol>
+      <li><i>🔢</i><b>숫자로 바꾸기</b><span>토큰을 숫자 목록으로 바꾸고 자리 정보를 더해요.</span></li>
+      <li><i>👀</i><b>앞을 돌아보기</b><span>앞의 토큰들에서 필요한 정보를 모아요(어텐션).</span></li>
+      <li><i>🧮</i><b>다듬기</b><span>모은 정보를 한 번 더 계산해 정리해요.</span></li>
+      <li><i>🔁</i><b>여러 층 반복</b><span>2~3단계 묶음을 여러 층 쌓아요.</span></li>
+      <li><i>🎲</i><b>다음 말 확률</b><span>마지막에 다음 토큰 확률표를 내놓아요.</span></li>
+    </ol>
+  </figure>
+  <p>핵심인 <dfn>어텐션</dfn>에서 각 토큰은 "이런 걸 찾아"(질문), "나는 이런 정보야"(이름표), 실제 내용을 만들어요. 질문과 이름표가 잘 맞는 토큰일수록 그 내용을 많이 가져와요.</p>
+  <div class="word"><b>어텐션 (Attention)</b><span>토큰마다 앞의 어떤 토큰을 얼마나 참고할지 스스로 정하는 장치예요. 우리말로 '주의 집중'이에요.</span></div>
+  <div class="analogy"><b>비유로 보면</b> 질문지를 들고 도서관 책등의 라벨을 훑다가, 질문과 잘 맞는 책일수록 내용을 더 많이 베껴 오는 것과 같아요.</div>
+
+  <h3>빠르게 배우지만, 긴 글은 비싸요</h3>
+  <p>어텐션은 모든 토큰을 한꺼번에 계산할 수 있어서, 차례로 읽던 옛 방식(RNN)보다 학습이 빨라요. 대신 모든 토큰이 앞의 모든 토큰을 보니, 글이 2배 길어지면 계산은 4배가 돼요.</p>
+  <p>이 부담을 줄이려고 나온 것이 <dfn>선형 어텐션</dfn>이에요.</p>
+  <div class="word"><b>선형 어텐션 (Linear attention)</b><span>지난 내용을 크기가 정해진 요약 메모 하나에 계속 덧써 가는 방식이에요. 글이 길어져도 계산이 길이만큼만 늘어요.</span></div>
+  <figure class="viz compare">
+    <figcaption>보통 어텐션과 선형 어텐션</figcaption>
+    <div class="col"><h4><i>📚</i>보통 어텐션</h4><ul><li>앞의 모든 말을 직접 다시 봐요</li><li>글이 길수록 기억 공간이 커져요</li><li>비용이 길이의 제곱으로 늘어요</li><li>긴 글 속 정보 찾기에 강해요</li></ul></div>
+    <div class="col"><h4><i>📝</i>선형 어텐션</h4><ul><li>요약 메모 한 장만 봐요</li><li>기억 공간 크기가 늘 같아요</li><li>비용이 길이만큼만 늘어요</li><li>긴 글의 세부를 놓치기 쉬워요</li></ul></div>
+    <p class="verdict">💡 그래서 실제로는 둘을 섞어 써요(하이브리드)</p>
+  </figure>
+  <figure class="viz bars" data-max="100" data-unit="%">
+    <figcaption>긴 글 속 숨은 정보 찾기 점수 (RULER 시험, 약 4천 토큰 길이)</figcaption>
+    <ul>
+      <li data-v="85" class="ok"><b>Llama2-7b (보통 어텐션)</b></li>
+      <li data-v="51"><b>RWKV-v5-7b (선형 계열)</b></li>
+      <li data-v="17" class="hl"><b>Mamba-2.8b (선형 계열)</b></li>
+    </ul>
+    <p class="note">약 1천 토큰 길이에서는 각각 약 96%, 87%, 62%였어요. 길어질수록 선형 계열이 더 크게 떨어져요.</p>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 보통 어텐션은 회의록 전체를 매번 다시 펼쳐 보는 사람, 선형 어텐션은 요약 메모 한 장만 들고 다니는 사람이에요. 메모는 가볍지만 세부를 놓치기 쉬워요.</div>
+  <p>하나 더 있어요. 모델은 학습 때 본 길이까지만 자리 정보를 제대로 써요. 그래서 Llama2-7b도 학습 길이를 넘는 8K(약 8천 토큰)에서는 점수가 거의 0이 됐어요.</p>
+  <details class="more"><summary>더 자세히: 어텐션의 규칙과 하이브리드</summary>
+    <p>질문·이름표·내용을 Query·Key·Value라고 불러요. 아직 안 나온 뒤쪽 토큰은 가려서 못 보게 하고(인과 마스크), 어텐션을 여러 벌 두어 여러 관점을 함께 봐요(멀티헤드).</p>
+    <p>선형 어텐션은 K와 V를 누적한 요약 상태만 갱신해서 RNN처럼 움직여요. 논문 제목도 "Transformers are RNNs"예요. 선형 계열 DeltaNet에 일부 구간만 보는 어텐션이나 가끔 전체 어텐션을 섞자 정보 찾기 점수가 22.7에서 각각 30.2, 32.7로 올랐어요. Kimi K3도 선형 어텐션과 전체 어텐션(MLA) 블록을 대략 3:1로 섞어요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>4. 학습: 사전학습 → 중간학습 → 사후학습</h2>
-  <p>학습의 기본은 "다음 토큰 맞히기"예요. 정답 토큰에 준 확률이 낮을수록 벌점인 <b>손실</b>(loss, 교차 엔트로피)이 커지고, 모델은 이 손실을 줄이는 쪽으로 조금씩 고쳐져요.</p>
-  <p><b>사전학습</b>(pretraining) 데이터는 웹에서 모으지만 그대로 쓰지 않아요.</p>
-  <div class="flow"><span>웹 HTML</span><span>글 추출</span><span>언어 판별</span><span>규칙 필터</span><span>품질 필터</span><span>중복 제거</span></div>
-  <p>DCLM 데이터셋은 이렇게 거르고 나니 Common Crawl 원본 문서의 1.4%만 남았어요. 어떤 분야를 얼마나 섞을지도 중요해서, Olmix처럼 작은 대리 모델로 여러 비율을 실험해 최적 조합을 찾기도 해요.</p>
-  <p><b>중간학습</b>(midtraining)은 학습 후반에 수학·코드처럼 목표 분야 비중을 늘리는 단계예요. 목표 분야 데이터를 미리 섞어 두면 나중에 미세조정했을 때 성능이 더 좋고 원래 능력도 덜 잊는다는 연구("The Finetuner's Fallacy")가 소개됐어요.</p>
-  <table>
-    <thead><tr><th>사후학습 방법</th><th>핵심</th></tr></thead>
-    <tbody>
-      <tr><td>지시 미세조정(instruction finetuning)</td><td>지시와 모범 답을 학습해요. FLAN은 1.8K개 과제로 학습해 처음 보는 과제에도 일반화했어요.</td></tr>
-      <tr><td>RLHF(사람 피드백 강화학습)</td><td>모범 답 학습 → 사람이 매긴 순위로 보상 모델 학습 → 보상 모델 점수를 높이게 PPO로 학습(InstructGPT).</td></tr>
-      <tr><td>RLVR(검증 가능한 보상)</td><td>단위 테스트, Lean 증명, 정답 일치, 시스템 상태처럼 자동 채점이 되는 보상을 써요. GRPO(DeepSeekMath)가 대표적이에요.</td></tr>
-    </tbody>
-  </table>
-  <div class="warn"><b>흔한 함정</b> 사람 피드백은 평가자마다 기준이 다르고, 듣기 좋은 말(아첨)이나 권위 있어 보이는 말투에 점수를 주는 나쁜 유인을 만들 수 있어요. RLVR은 수학·코드에 강하지만 검증기를 신중하게 설계해야 해요.</div>
-  <p>에이전트 전용 학습 데이터도 만들어요. <b>SWE-smith</b>는 실제 저장소를 설치하고 테스트를 돌린 뒤, 일부러 버그를 심어(코드 변형, LM 생성, 버그 합치기, 실제 PR 되돌리기) 이슈 설명과 검증 테스트가 딸린 과제를 대량으로 만들어요. 이렇게 만든 5천 개 예제로 학습한 SWE-agent-LM-32B는 SWE-bench Verified에서 40.2%를 기록했어요.</p>
-  <div class="analogy"><b>비유로 보면</b> 사전학습은 도서관 책을 몽땅 읽는 것, 중간학습은 전공 서적에 집중하는 것, 사후학습은 현장 실습에서 피드백을 받으며 일하는 법을 익히는 것이에요.</div>
+  <h2>3. AI는 어떻게 배울까</h2>
+  <p class="key">많이 읽고, 집중해서 읽고, 실습하며 다듬어요.</p>
+  <p>배움의 기본은 "다음 토큰 맞히기"예요. 정답 토큰에 낮은 확률을 줬다면 벌점(손실)이 커지고, 모델은 벌점이 줄어드는 쪽으로 조금씩 고쳐져요.</p>
+  <figure class="viz steps">
+    <figcaption>LLM이 배우는 세 단계</figcaption>
+    <ol>
+      <li><i>📚</i><b>사전학습</b><span>웹에서 모은 엄청난 글로 다음 말 맞히기를 익혀요.</span></li>
+      <li><i>🎯</i><b>중간학습</b><span>후반에 수학·코드처럼 목표 분야를 더 많이 읽혀요.</span></li>
+      <li><i>🧑‍🏫</i><b>사후학습</b><span>지시를 따르고 쓸모 있게 답하도록 다듬어요.</span></li>
+    </ol>
+  </figure>
+  <p><dfn>사전학습</dfn>이 기초 체력을 만들고, <dfn>사후학습</dfn>이 쓸모 있는 조수로 다듬어요.</p>
+  <div class="word"><b>사전학습 · 사후학습 (Pretraining · Post-training)</b><span>사전학습은 방대한 글로 다음 말 맞히기를 배우는 단계, 사후학습은 지시를 알아듣고 도움 되게 답하도록 다듬는 단계예요.</span></div>
+  <figure class="viz funnel">
+    <figcaption>사전학습용 웹 글 걸러 내기 (DCLM 데이터셋)</figcaption>
+    <ol>
+      <li><b>웹 페이지 원본</b><span>메뉴, 광고, 깨진 글이 뒤섞여 있어요.</span></li>
+      <li><b>본문 뽑기 · 언어 고르기</b><span>글만 남기고 원하는 언어를 골라요.</span></li>
+      <li><b>규칙 · 품질 필터</b><span>엉망이거나 쓸모없는 글을 버려요.</span></li>
+      <li><b>중복 제거</b><span>같은 글이 여러 번 들어가지 않게 해요.</span></li>
+      <li><b>1.4%만 남아요</b><span>원본 문서 100개 중 1~2개꼴이에요.</span></li>
+    </ol>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 사전학습은 도서관 책 몽땅 읽기, 중간학습은 전공 서적 집중 공부, 사후학습은 현장 실습에서 피드백을 받으며 일 배우기예요.</div>
+  <p>사후학습의 대표 방법은 셋이고, 그중 둘은 <dfn>강화학습</dfn>을 써요.</p>
+  <div class="word"><b>강화학습 (Reinforcement learning)</b><span>해 보고 점수(보상)를 받으며, 점수가 높아지는 쪽으로 배우는 방법이에요. 강아지가 간식을 받으며 재주를 익히는 것과 비슷해요.</span></div>
+  <figure class="viz cards">
+    <figcaption>사후학습의 세 가지 방법</figcaption>
+    <div class="card"><i>📝</i><b>모범 답안 따라 하기</b><span>지시와 모범 답을 보여 주며 배워요(지시 미세조정).</span></div>
+    <div class="card"><i>👍</i><b>사람 피드백 (RLHF)</b><span>사람이 매긴 순위로 '채점 AI'를 만들고, 그 점수를 높이게 배워요.</span></div>
+    <div class="card wide"><i>✅</i><b>자동 채점 (RLVR)</b><span>테스트 통과, 정답 일치처럼 기계가 확인할 수 있는 점수로 배워요. 수학·코드에 강해요.</span></div>
+  </figure>
+  <div class="warn"><b>흔한 함정</b> 사람 피드백은 사람마다 기준이 다르고, 듣기 좋은 말(아첨)이나 자신만만한 말투에 점수를 주는 나쁜 버릇을 만들 수 있어요. 자동 채점도 채점기를 신중하게 만들어야 해요.</div>
+  <details class="more"><summary>더 자세히: 데이터 섞기와 에이전트 연습 문제</summary>
+    <p>분야별 글을 얼마나 섞을지도 중요해서, Olmix처럼 작은 모델로 여러 비율을 실험하기도 해요. "The Finetuner's Fallacy" 연구는 목표 분야 데이터를 미리 섞어 두면 미세조정 성능이 더 좋고 원래 능력도 덜 잊는다고 보고했어요.</p>
+    <p>대표 사례: FLAN(1.8K개 과제로 지시 학습), InstructGPT(RLHF), DeepSeekMath의 GRPO(자동 채점). SWE-smith는 실제 코드 저장소에 일부러 버그를 심어 과제를 대량으로 만들어요. 그 5천 개 예제로 학습한 SWE-agent-LM-32B는 SWE-bench Verified에서 40.2%를 기록했어요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>5. 추론: 빠르게, 그리고 더 똑똑하게</h2>
-  <p>모델이 답을 만드는 과정은 두 단계예요. <b>프리필</b>(prefill)은 프롬프트 전체를 한꺼번에 읽으며 K·V를 만들어요. <b>디코드</b>(decode)는 토큰을 하나씩 만들면서 저장해 둔 K·V(<b>KV 캐시</b>)를 다시 써요.</p>
-  <table>
-    <thead><tr><th></th><th>프리필</th><th>디코드</th></tr></thead>
-    <tbody>
-      <tr><td>병목</td><td>계산량</td><td>메모리에서 데이터를 옮기는 속도</td></tr>
-      <tr><td>관련 지표</td><td>첫 토큰까지 시간(TTFT)</td><td>출력 토큰당 시간(TPOT)</td></tr>
-    </tbody>
-  </table>
-  <p><b>추측 디코딩</b>(speculative decoding)은 작은 초안 모델이 토큰 몇 개를 먼저 써 보고, 큰 모델이 한 번에 검사해 틀린 지점부터 다시 쓰는 방법이에요. 코드(HumanEval)처럼 예측하기 쉬운 분야에서 초안이 더 많이 통과돼요.</p>
-  <p>모델을 다시 학습시키지 않고 답할 때 계산을 더 써서 성능을 올리는 것을 <b>테스트 시간 스케일링</b>(test-time scaling)이라고 해요.</p>
+  <h2>4. 답할 때 더 빠르게, 더 똑똑하게</h2>
+  <p class="key">다시 가르치지 않아도, 답할 때 시간을 더 쓰면 더 잘 풀어요.</p>
+  <p>모델은 질문 전체를 한꺼번에 읽고(프리필), 답을 한 토큰씩 써 내려가요(디코드). 매번 앞 글을 처음부터 다시 계산하면 느리니까 <dfn>KV 캐시</dfn>를 써요.</p>
+  <div class="word"><b>KV 캐시 (KV cache)</b><span>이미 읽은 토큰의 계산 결과를 저장해 두는 메모리예요. 수학 문제를 풀 때 중간 계산을 적어 두고 다시 쓰는 것과 같아요.</span></div>
+  <p>실력도 올릴 수 있어요. 다시 학습시키지 않고 답할 때 계산을 더 쓰는 것을 <dfn>테스트 시간 스케일링</dfn>이라고 해요.</p>
+  <div class="word"><b>테스트 시간 스케일링 (Test-time scaling)</b><span>'시험 보는 시간'에 더 오래 생각하거나 여러 번 풀게 해서 점수를 올리는 방법이에요. 공부 대신 시험 시간을 늘려 주는 셈이에요.</span></div>
+  <figure class="viz chat">
+    <figcaption>오래 생각하는 모델이 스스로 실수를 잡는 모습 (강의 예시)</figcaption>
+    <div class="msg user"><b>사용자</b>80달러 재킷을 25% 올렸다가, 새 가격에서 25% 깎으면 얼마예요?</div>
+    <div class="msg bad"><b>🤖 바로 답하는 모델</b>25% 올리고 25% 내리면 그대로니까 80달러예요.</div>
+    <div class="msg think"><b>🤔 생각하는 모델</b>올리면 80 × 1.25 = 100달러. 깎는 25%는 100달러 기준이야.</div>
+    <div class="msg think"><b>🤔 잠깐…</b>올린 건 20달러, 깎은 건 25달러. 기준이 달라서 0이 되지 않아.</div>
+    <div class="msg good"><b>🤖 최종 답</b>75달러예요. 처음보다 5달러 싸요.</div>
+  </figure>
+  <figure class="viz cards">
+    <figcaption>답할 때 더 잘 푸는 네 가지 방법</figcaption>
+    <div class="card"><i>📝</i><b>풀이 먼저 쓰기</b><span>"단계별로 풀어 봐"처럼 과정을 쓰게 해요(생각의 사슬).</span></div>
+    <div class="card"><i>🧠</i><b>길게 생각하기</b><span>스스로 검토하고 고쳐요. 생각 양을 low·medium·high로 정해요.</span></div>
+    <div class="card"><i>🎰</i><b>여러 번 뽑아 검사</b><span>답을 많이 만들고 테스트를 통과한 것을 골라요.</span></div>
+    <div class="card"><i>🗳️</i><b>다수결</b><span>검사할 방법이 없으면 가장 많이 나온 답을 골라요.</span></div>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 풀이를 적어 가며 풀고, 헷갈리면 여러 번 다시 풀어 가장 자주 나온 답을 쓰는 학생과 같아요.</div>
+  <div class="tip"><b>실무 팁</b> 오래 생각할수록 토큰과 돈이 더 들어요. 쉬운 일은 낮은 강도, 어려운 일만 높은 강도로 쓰세요.</div>
+  <details class="more"><summary>더 자세히: 속도 요령과 세부 연구</summary>
+    <p>프리필은 계산량이, 디코드는 메모리에서 데이터를 옮기는 속도가 병목이에요. 추측 디코딩은 작은 초안 모델이 몇 토큰을 먼저 쓰고 큰 모델이 한 번에 검사하는 방법이에요. 코드처럼 예측하기 쉬운 글에서 초안이 더 많이 통과돼요.</p>
+    <p>생각 양은 학습 때 가르쳐요. Inkling은 답 길이 벌점을 강도마다 다르게 주고, Kimi K3는 예산을 넘긴 오답에 −1점을 줘요. "Large Language Monkeys" 연구에서는 작은 모델도 충분히 많이 뽑으면 큰 모델의 한 번 시도를 앞섰어요. 다수결 연구의 오리 알 문제에서는 한 번 푼 답(14달러)이 틀리고 다수결 답(18달러)이 맞았어요.</p>
+  </details>
+</section>
+
+<section>
+  <h2>5. 정해진 양식으로 답하게 하기</h2>
+  <p class="key">에이전트의 부품들은 약속된 양식으로 대화해야 해요. 괄호 하나만 빠져도 다음 부품이 멈춰요.</p>
+  <p>1강의 복합 AI 시스템에서는 LLM이 쓴 답을 다른 프로그램이 받아 써요. 그래서 답이 늘 약속된 모양이어야 해요.</p>
+  <figure class="viz chat">
+    <figcaption>받은 메시지에서 정보를 뽑아 달라고 했을 때</figcaption>
+    <div class="msg user"><b>받은 메시지</b>민지예요(minji@example.com). 목요일에 볼까요?</div>
+    <div class="msg bad"><b>🤖 자유롭게 쓴 답</b>민지 님이 목요일에 만나자고 하시네요! 메일 주소도 적어 두셨어요.</div>
+    <div class="msg good"><b>🤖 양식대로 쓴 답</b>이름: 민지 / 메일: minji@example.com / 목적: meeting</div>
+    <p class="note">강의 예시를 우리말로 바꿔 만든 예시예요. 다음 프로그램은 아래쪽 답만 바로 읽을 수 있어요.</p>
+  </figure>
+  <p>양식을 지키게 하는 가장 확실한 방법은 <dfn>제약 디코딩</dfn>이에요.</p>
+  <div class="word"><b>제약 디코딩 (Constrained decoding)</b><span>양식에 어긋나는 토큰은 아예 고를 수 없게 막는 방법이에요. 칸이 정해진 신청서처럼, 날짜 칸에는 날짜만 쓸 수 있어요.</span></div>
   <ul>
-    <li><b>생각의 사슬</b>(CoT, Chain-of-Thought): 풀이 과정을 먼저 쓰게 하면 정답률이 올라가요.</li>
-    <li><b>추론 모델</b>: 길게 생각하며 스스로 고쳐요. 80달러 재킷을 25% 올렸다 25% 내리면 처음엔 80달러라 했다가 "잠깐…" 하고 75달러로 바로잡는 식이에요.</li>
-    <li><b>추론 강도</b>(reasoning effort): low·medium·high로 생각의 양을 조절해요. 학습 때 답이 길수록 벌점을 다르게 주거나(Inkling), 예산을 넘긴 오답에 −1을 주는(Kimi K3) 식으로 가르쳐요.</li>
-    <li><b>여러 번 뽑기</b>(repeated sampling): 후보를 많이 만들고 단위 테스트 같은 검증기로 골라요. 작은 모델도 충분히 많이 뽑으면 큰 모델의 한 번 시도를 앞설 수 있어요("Large Language Monkeys").</li>
-    <li><b>자기 일관성</b>(self-consistency): 검증기가 없으면 여러 풀이의 다수결로 정해요. 오리 알 계산 문제에서 탐욕 디코딩은 14달러로 틀렸지만 다수결은 18달러로 맞혔어요.</li>
+    <li><b>DSPy 시그니처</b>: 입력 칸과 출력 칸만 적으면 프롬프트는 라이브러리가 만들어 줘요.</li>
+    <li><b>분류기</b>: 선택지가 정해진 결정이면 글을 쓰지 말고 고르기만 시켜요.</li>
+    <li><b>도구 호출</b>: 도구 이름과 값을 정해진 모양으로 쓰는 것도 같은 원리예요.</li>
   </ul>
-  <div class="analogy"><b>비유로 보면</b> 시험에서 풀이를 적어 가며 풀고, 헷갈리면 여러 번 다시 풀어 가장 많이 나온 답을 쓰는 학생과 같아요.</div>
-  <div class="tip"><b>실무 팁</b> 생각을 많이 시킬수록 토큰과 비용이 늘어요. 쉬운 일은 낮은 강도로, 어려운 일만 높은 강도로 나눠 쓰세요.</div>
+  <details class="more"><summary>더 자세히: SGLang과 Toolformer</summary>
+    <p>SGLang은 양식을 '유한 상태 기계'(다음에 올 수 있는 것을 정해 둔 지도)로 표현하고, <code>{"summary": "</code>처럼 정해진 부분은 모델에 묻지 않고 한 번에 채워 시간도 아껴요. Toolformer는 글 중간에 <code>Calculator(400/1400)</code> 같은 호출을 끼워 결과(0.29)를 받아 이어 써요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>6. 구조화된 입출력과 제약 디코딩</h2>
-  <p>여러 부품으로 된 에이전트에서는 부품끼리 주고받는 <b>약속된 형식</b>(계약)이 필요해요. LLM이 JSON의 괄호 하나만 빠뜨려도 다음 부품이 멈춰요.</p>
-  <p><b>제약 디코딩</b>(constrained decoding)은 형식에 어긋나는 토큰을 아예 고를 수 없게 막아요. SGLang은 형식을 유한 상태 기계(FSM, 다음에 올 수 있는 것을 정해 둔 지도)로 표현하고, <code>{"summary": "</code>처럼 정해진 부분은 모델에 묻지 않고 한 번에 채워 시간도 아껴요.</p>
-  <p>DSPy의 <b>시그니처</b>(signature)를 쓰면 입력과 출력 칸만 선언하고 프롬프트는 라이브러리가 만들어 줘요. 아래는 강의 예시를 본뜬 코드예요.</p>
-  <pre><code>class Extract(dspy.Signature):
-    message: str = dspy.InputField()
-    name: str = dspy.OutputField()
-    email: Optional[str] = dspy.OutputField()
-    intent: Literal["meeting", "intro", "follow-up"] = dspy.OutputField()
-
-extract = dspy.Predict(Extract)
-extract(message="민지예요(minji@example.com). 목요일에 볼까요?")
-# 결과 예: name="민지", email="minji@example.com", intent="meeting"</code></pre>
-  <p>선택지가 정해진 결정이라면 아예 글을 생성하지 않고 <b>분류기</b>(classifier)로 풀 수도 있어요. 도구 호출도 결국 정해진 형식의 출력이에요. Toolformer는 글 중간에 <code>Calculator(400/1400)</code> 같은 호출을 끼워 결과(0.29)를 받아 이어 써요.</p>
-  <div class="analogy"><b>비유로 보면</b> 제약 디코딩은 칸이 정해진 신청서예요. 이름 칸에는 이름만, 날짜 칸에는 날짜만 쓸 수 있어서 엉뚱한 답이 끼어들 틈이 없어요.</div>
-</section>
-
-<section>
-  <h2>7. 컨텍스트 엔지니어링: 창에 무엇을 넣을까</h2>
-  <p>프롬프트 엔지니어링이 질문 한 번의 문장을 다듬는 일이라면, <b>컨텍스트 엔지니어링</b>은 에이전트가 여러 턴을 도는 동안 한정된 창에 무엇을 넣을지 계속 고르는 일이에요(Anthropic의 구분). 창에는 시스템 프롬프트, 대화 기록, 메모리, 도구 실행 결과, 첨부 파일이 들어가요.</p>
-  <p>창이 크다고 다 넣으면 안 돼요. OOLONG 벤치마크에서는 컨텍스트가 8K에서 512K로 길어질수록 모든 모델의 점수가 떨어졌어요. 이를 <b>컨텍스트 부패</b>(context rot)라고 불러요.</p>
-  <p>정답 레시피는 없고 과제 1에서 직접 실험하게 되지만, 강의는 이런 요령을 소개해요.</p>
-  <ul>
-    <li><b>군더더기 줄이기</b>: 도구가 적어도 충분할 때가 있어요. Pi라는 하네스는 read·write·edit·bash 네 개뿐이에요. Terminal-Bench 2에서 같은 Claude Haiku 4.5도 하네스에 따라 Pi 47.8%, Claude Code 41.1%, Codex 31.1%로 달랐어요.</li>
-    <li><b>검색으로 골라 넣기</b>: 관련 있는 기억·파일만 찾아 넣어요(다음 강의 주제).</li>
-    <li><b>뒤에 차례로 덧붙이기</b>: 맨 앞에 "Actually" 한 단어만 끼워도 뒤 토큰의 위치가 모두 바뀌어 KV 캐시를 버리고 다시 계산해야 해요.</li>
-    <li><b>실험으로 확인하기</b>: 벤치마크나 평가 세트를 만들어 바꾼 효과를 숫자로 재요.</li>
-    <li><b>압축</b>(compaction): 창이 차면 요약해 줄여요. 너무 많이 남기면 금방 또 압축해야 하고, 너무 버리면 꼭 필요한 맥락을 잃어요.</li>
-  </ul>
-  <div class="warn"><b>흔한 함정</b> 슬라이드가 소개한 소셜미디어 사례에서, 한 OpenClaw 에이전트는 압축 뒤 "행동 전에 확인받기" 지시를 잃어버리고 이메일을 대량으로 지웠어요. 압축할 때 안전 지시는 꼭 살려 두세요.</div>
-  <p>아예 다른 발상도 있어요. <b>재귀 LM</b>(RLM, Recursive Language Model)은 긴 프롬프트를 파이썬 환경의 변수로 넣어 두고, 모델이 코드를 짜서 필요한 부분만 보거나 작은 LM을 불러 나눠 처리해요. 263K 길이의 OOLONG 과제에서 GPT-5가 34.2%였는데, RLM(GPT-5-mini)은 51.1%를 기록했어요.</p>
-  <div class="analogy"><b>비유로 보면</b> 컨텍스트 엔지니어링은 크기가 정해진 여행 가방 싸기예요. 다 넣으면 정작 필요한 걸 못 찾고, 너무 빼면 현지에서 곤란해져요.</div>
+  <h2>6. 컨텍스트 창에 무엇을 넣을까</h2>
+  <p class="key">많이 넣을수록 좋은 게 아니에요. 필요한 것만 골라 넣어야 해요.</p>
+  <p>1강에서 배운 컨텍스트 창은 AI가 한 번에 펼쳐 보는 책상이에요. 에이전트가 오래 일할수록 책상에 올릴 것이 계속 쌓여요.</p>
+  <figure class="viz hub">
+    <figcaption>에이전트의 컨텍스트 창에 들어가는 것들</figcaption>
+    <p class="center"><i>🗂️</i>컨텍스트 창</p>
+    <ul>
+      <li><i>🧭</i><b>시스템 지시</b><span>AI의 역할과 기본 규칙</span></li>
+      <li><i>💬</i><b>대화 기록</b><span>지금까지 주고받은 말</span></li>
+      <li><i>📒</i><b>기억</b><span>따로 저장해 둔 정보</span></li>
+      <li><i>🔧</i><b>도구 결과</b><span>검색·실행 결과</span></li>
+      <li><i>📎</i><b>첨부 파일</b><span>사용자가 준 문서</span></li>
+    </ul>
+  </figure>
+  <p>이 책상을 매 순간 어떻게 채울지 설계하는 일이 <dfn>컨텍스트 엔지니어링</dfn>이에요.</p>
+  <div class="word"><b>컨텍스트 엔지니어링 (Context engineering)</b><span>에이전트가 일하는 동안 컨텍스트 창에 무엇을 넣고 뺄지 계속 정하는 일이에요. 질문 한 줄을 다듬는 '프롬프트 엔지니어링'보다 넓어요.</span></div>
+  <p>창이 넓으면 다 넣으면 될까요? 아니에요. 글이 길수록 모델이 흐려지는 '컨텍스트 부패'가 생겨요. OOLONG 시험에서는 글이 8K에서 512K로 길어지자 모든 모델의 점수가 떨어졌어요.</p>
+  <figure class="viz cards">
+    <figcaption>강의가 알려 준 컨텍스트 채우기 요령</figcaption>
+    <div class="card"><i>✂️</i><b>군더더기 빼기</b><span>도구가 적어도 충분할 때가 많아요.</span></div>
+    <div class="card"><i>🔎</i><b>골라 넣기</b><span>관련 있는 기억·파일만 검색해 넣어요.</span></div>
+    <div class="card"><i>➕</i><b>뒤에 덧붙이기</b><span>앞을 고치면 저장해 둔 KV 캐시를 버려야 해요.</span></div>
+    <div class="card"><i>🧪</i><b>실험으로 확인</b><span>평가 세트로 바꾼 효과를 숫자로 재요.</span></div>
+    <div class="card wide"><i>🗜️</i><b>압축하기</b><span>창이 차면 요약해요. 너무 남기면 곧 또 압축해야 하고, 너무 버리면 필요한 맥락을 잃어요.</span></div>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 크기가 정해진 여행 가방 싸기예요. 다 넣으면 필요한 걸 못 찾고, 너무 빼면 여행지에서 곤란해져요.</div>
+  <div class="warn"><b>흔한 함정</b> 강의가 소개한 사례에서, 한 에이전트는 압축하다가 "행동 전에 확인받기" 지시를 잃고 이메일을 대량으로 지웠어요. 압축할 때 안전 지시는 꼭 살려 두세요.</div>
+  <details class="more"><summary>더 자세히: 도구 수, 캐시, 재귀 LM</summary>
+    <p>Pi라는 하네스(모델을 감싸는 실행 틀)는 read·write·edit·bash 도구 네 개뿐이에요. Terminal-Bench 2에서 같은 Claude Haiku 4.5도 Pi 47.8%, Claude Code 41.1%, Codex 31.1%로 하네스에 따라 달랐어요.</p>
+    <p>맨 앞에 "Actually" 한 단어만 끼워도 뒤 토큰의 자리가 모두 바뀌어 KV 캐시를 다시 계산해야 해요. 재귀 LM(RLM)은 긴 글을 파이썬 변수에 넣어 두고, 모델이 코드로 필요한 부분만 보거나 작은 LM에 나눠 맡겨요. 263K 길이 OOLONG 과제에서 GPT-5는 34.2%, RLM(GPT-5-mini)은 51.1%였어요.</p>
+  </details>
 </section>
 
 <section>
   <h2>핵심 정리</h2>
   <ol class="recap">
-    <li>언어 모델은 다음 토큰 확률을 계산하고, 디코딩 방법(탐욕·top-k·top-p·온도·빔 서치)에 따라 답의 다양성과 비용이 달라져요.</li>
-    <li>트랜스포머의 어텐션은 병렬 학습에 유리하지만 비용이 길이의 제곱으로 늘어나요.</li>
-    <li>선형 어텐션은 빠르고 가볍지만 긴 컨텍스트에 약해서, 실제로는 보통 어텐션과 섞은 하이브리드를 많이 써요.</li>
-    <li>LLM은 걸러 낸 웹 데이터로 사전학습하고, 중간학습과 사후학습(지시 미세조정·RLHF·RLVR)으로 쓸모 있게 다듬어져요.</li>
-    <li>추론은 프리필과 디코드로 나뉘고, 오래 생각하기·여러 번 뽑기·다수결로 답할 때 성능을 더 끌어올릴 수 있어요.</li>
-    <li>부품끼리는 약속된 형식으로 대화해야 하며, 제약 디코딩과 DSPy 시그니처가 그 형식을 지키게 도와줘요.</li>
-    <li>컨텍스트는 많이 넣을수록 좋은 게 아니라 골라 넣고, 뒤에 덧붙이고, 신중하게 압축해야 해요.</li>
+    <li>LLM은 다음 토큰 확률을 계산하고, 디코딩 방법과 온도에 따라 답의 다양성이 달라져요.</li>
+    <li>어텐션은 빠르게 배우지만 긴 글이 비싸고, 선형 어텐션은 가볍지만 세부를 놓쳐서 둘을 섞어 써요.</li>
+    <li>LLM은 걸러 낸 웹 글로 사전학습하고, 중간학습과 사후학습으로 다듬어져요.</li>
+    <li>답할 때 풀이 쓰기, 길게 생각하기, 여러 번 뽑기, 다수결로 실력을 더 올릴 수 있어요.</li>
+    <li>부품끼리는 약속된 양식으로 대화하고, 제약 디코딩이 그 양식을 지켜 줘요.</li>
+    <li>컨텍스트는 골라 넣고, 뒤에 덧붙이고, 신중하게 압축해야 해요.</li>
   </ol>
 </section>
 
 <section>
   <h2>직접 해보기</h2>
   <ol class="practice">
-    <li>챗봇에 같은 창작 요청("고양이에 대한 두 줄 시")과 같은 계산 문제를 각각 세 번씩 다시 생성해 보세요. 어느 쪽 답이 더 많이 달라지는지 보고, 그 이유를 온도와 연결해 설명해 보세요.</li>
-    <li>"80달러 재킷을 25% 올렸다가 25% 내리면 얼마?"를 "답만 말해"와 "단계별로 풀어 줘"로 각각 물어보세요. 새 대화에서 다섯 번 풀게 해 다수결도 내 보세요.</li>
-    <li>짧은 파이썬으로 온도를 체험해 보세요. 슬라이드의 확률(to 0.3171, as 0.0491, the 0.036, a 0.033)에 로그를 씌우고 T(0.5, 1, 2)로 나눈 뒤 다시 확률로 바꾸면, T가 클수록 분포가 평평해지는 걸 볼 수 있어요.</li>
+    <li><b>온도 느껴 보기</b>: 챗봇에 "고양이에 대한 두 줄 시"와 "17 곱하기 23은?"을 각각 세 번씩 다시 생성해 보세요. 어느 쪽 답이 더 많이 달라지나요?</li>
+    <li><b>생각하게 하면 달라질까</b>: 재킷 문제를 "답만 말해"와 "단계별로 풀어 줘"로 각각 물어보세요. 새 대화에서 다섯 번 풀게 해 다수결도 내 보세요.</li>
+    <li><b>긴 글이 비싼 이유</b>: 계산기로 1,000 × 1,000과 4,000 × 4,000을 해 보세요. 글이 4배 길어지면 보통 어텐션의 계산은 16배가 돼요.</li>
   </ol>
 </section>
 
 <section>
   <h2>더 읽을거리</h2>
   <ul class="readings">
-    <li><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Attention Is All You Need</a><span>트랜스포머를 처음 제안한 논문이에요. 어텐션이 왜 RNN보다 빠르게 학습되는지 원문으로 확인할 수 있어요.</span><em>중급</em></li>
-    <li><a href="https://arxiv.org/abs/2006.16236" target="_blank" rel="noopener">Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention</a><span>선형 어텐션이 RNN처럼 상태를 갱신하며 빨라지는 원리를 보여 줘요. 수식이 많아 2절 이후는 천천히 읽어요.</span><em>심화</em></li>
-    <li><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective Context Engineering for AI Agents</a><span>Anthropic이 에이전트의 컨텍스트를 고르고 압축하는 실무 요령을 정리한 글이에요. 7절과 함께 읽기 좋아요.</span><em>입문</em></li>
-    <li><a href="https://huggingface.co/blog/mlabonne/decoding-strategies" target="_blank" rel="noopener">Decoding Strategies in Large Language Models</a><span>슬라이드가 추천한 선택 읽기예요. 탐욕·빔 서치·top-k·top-p를 그림과 코드로 비교해 줘요.</span><em>입문</em></li>
+    <li><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Attention Is All You Need</a><span>트랜스포머를 처음 제안한 논문이에요. 어텐션이 왜 빠르게 학습되는지 원문으로 볼 수 있어요.</span><em>영어 · 중급</em></li>
+    <li><a href="https://arxiv.org/abs/2006.16236" target="_blank" rel="noopener">Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention</a><span>선형 어텐션이 요약 상태를 갱신하며 빨라지는 원리를 보여 줘요. 수식이 많아요.</span><em>영어 · 심화</em></li>
+    <li><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective Context Engineering for AI Agents</a><span>컨텍스트를 고르고 압축하는 실무 요령을 정리한 Anthropic의 글이에요. 6절과 함께 읽어요.</span><em>영어 · 입문</em></li>
+    <li><a href="https://huggingface.co/blog/mlabonne/decoding-strategies" target="_blank" rel="noopener">Decoding Strategies in Large Language Models</a><span>슬라이드가 추천한 선택 읽기예요. 여러 디코딩 방법을 그림과 코드로 비교해 줘요.</span><em>영어 · 입문</em></li>
   </ul>
 </section>
 
 <section>
   <h2>확인 퀴즈</h2>
-  <details class="quiz"><summary>Q1. 코드 생성 에이전트의 온도를 높게 두면 어떤 문제가 생길 수 있을까요?</summary><p><b>정답</b> 답이 매번 달라지고 엉뚱한 토큰이 뽑힐 가능성이 커져요. 코드는 정답이 비교적 정해져 있어 낮은 온도로 예측 가능하게 두는 편이 좋아요.</p></details>
-  <details class="quiz"><summary>Q2. 선형 어텐션이 빠른데도 긴 문서 속 정보 찾기에 약한 이유는 무엇일까요?</summary><p><b>정답</b> 지난 내용을 고정 크기 상태로 압축해서, 앞의 토큰을 하나하나 직접 다시 볼 수 없기 때문이에요. 그래서 보통 어텐션을 일부 섞는 하이브리드를 써요.</p></details>
-  <details class="quiz"><summary>Q3. 4K 길이로 학습한 모델에 8K짜리 문서를 넣으면 왜 성능이 크게 떨어질 수 있나요?</summary><p><b>정답</b> 구조 자체에는 길이 제한이 없지만, 모델은 학습 때 본 길이까지만 위치 정보를 쓰는 법을 배웠기 때문이에요. 강의 예에서 Llama2-7b는 8K에서 점수가 거의 0이 됐어요.</p></details>
-  <details class="quiz"><summary>Q4. 시스템 프롬프트 맨 앞에 문장 하나를 새로 끼워 넣는 것이 왜 비용을 키울까요?</summary><p><b>정답</b> 뒤따르는 모든 토큰의 위치가 바뀌어 저장해 둔 KV 캐시를 쓸 수 없게 되기 때문이에요. 새 정보는 되도록 뒤에 덧붙여요.</p></details>
-  <details class="quiz"><summary>Q5. 정답을 자동으로 확인할 검증기가 없을 때, 테스트 시간에 성능을 올리는 방법은?</summary><p><b>정답</b> 자기 일관성이에요. 여러 풀이 경로를 뽑고 가장 많이 나온 답을 고르면, 한 번만 탐욕적으로 푼 답보다 맞을 가능성이 높아져요.</p></details>
+  <details class="quiz"><summary>Q1. 코드를 짜는 에이전트의 온도를 높게 두면 어떤 문제가 생길까요?</summary><p><b>정답</b> 답이 매번 달라지고 엉뚱한 토큰이 뽑히기 쉬워요. 정답이 비교적 정해진 코드에는 낮은 온도가 알맞아요.</p></details>
+  <details class="quiz"><summary>Q2. 선형 어텐션이 빠른데도 긴 글 속 정보 찾기에 약한 이유는?</summary><p><b>정답</b> 지난 내용을 요약 메모 한 장으로 압축해서, 앞의 토큰을 하나하나 다시 볼 수 없기 때문이에요.</p></details>
+  <details class="quiz"><summary>Q3. 4K 길이로 학습한 모델에 8K짜리 글을 넣으면 왜 성능이 떨어질 수 있나요?</summary><p><b>정답</b> 모델은 학습 때 본 길이까지만 자리 정보를 쓰는 법을 배웠기 때문이에요.</p></details>
+  <details class="quiz"><summary>Q4. 프롬프트 맨 앞에 문장을 새로 끼워 넣으면 왜 비용이 커질까요?</summary><p><b>정답</b> 뒤 토큰들의 자리가 모두 바뀌어 저장해 둔 KV 캐시를 쓸 수 없기 때문이에요. 새 정보는 뒤에 덧붙여요.</p></details>
+  <details class="quiz"><summary>Q5. 답을 자동으로 확인할 방법이 없을 때, 답할 때 실력을 올리는 방법은?</summary><p><b>정답</b> 다수결(자기 일관성)이에요. 여러 번 풀게 해서 가장 많이 나온 답을 고르면 맞을 가능성이 높아져요.</p></details>
 </section>

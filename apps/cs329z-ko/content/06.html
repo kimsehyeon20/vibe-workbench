@@ -1,164 +1,213 @@
 <section class="intro">
-  <p class="lead">에이전트를 만들 때는 "흐름을 누가 정할까, 모델이 어떻게 생각하고 행동할까, 긴 기록을 어떻게 관리할까" 같은 결정을 수없이 내려야 해요. 이번 강의는 이런 결정에 쓰이는 검증된 설계 틀, 곧 <b>디자인 패턴</b>을 모아 보여 줘요. 마지막에는 실제 하네스 Pi가 이 패턴들을 어떻게 조합했는지 살펴봐요.</p>
-  <h3>이 강의를 듣고 나면</h3>
-  <ul class="goals">
-    <li>워크플로의 다섯 가지 기본 패턴을 구분하고 언제 쓸지 고를 수 있어요.</li>
-    <li>ReAct, Reflexion, CodeAct, ReWOO가 각각 어떤 통찰에서 나왔는지 설명할 수 있어요.</li>
-    <li>이벤트 로그, 컴팩션, 관측 마스킹, 맥락 격리 같은 맥락 관리 패턴을 비교할 수 있어요.</li>
-    <li>실제 하네스(Pi)의 설계 선택을 패턴의 언어로 분석할 수 있어요.</li>
-  </ul>
+  <p class="lead">에이전트를 만들 때마다 처음부터 고민할 필요는 없어요. 이 강의는 많은 사람이 써 보고 효과를 확인한 "설계 공식"들을 모아 보여 줘요.</p>
+  <div class="tldr"><b>3줄 요약</b><ol>
+    <li>순서가 정해진 일은 다섯 가지 기본 블록(워크플로 패턴)을 조합해 만들어요.</li>
+    <li>에이전트는 "생각 후 행동", "오답 노트", "코드로 행동", "계획 먼저" 같은 생각법으로 더 똑똑해져요.</li>
+    <li>일이 길어지면 AI의 책상이 넘치니까, 요약하고 가리고 나눠 맡겨서 관리해요.</li>
+  </ol></div>
+  <figure class="viz hub">
+    <figcaption>이 강의에서 배우는 세 묶음의 설계 공식</figcaption>
+    <p class="center"><i>🧩</i>설계 공식</p>
+    <ul>
+      <li><i>🛤️</i><b>워크플로 패턴</b><span>일의 순서를 미리 짜는 다섯 가지 블록</span></li>
+      <li><i>🤔</i><b>생각 패턴</b><span>AI가 어떻게 생각하고 행동할지 정하는 방법</span></li>
+      <li><i>🗂️</i><b>맥락 패턴</b><span>AI에게 매번 무엇을 보여 줄지 고르는 방법</span></li>
+    </ul>
+  </figure>
 </section>
 
 <section>
-  <h2>1. 다시 보기: 워크플로와 에이전트</h2>
-  <p>소프트웨어 설계 분야에는 "패턴은 반쯤 익힌 요리라서, 마무리는 늘 내 환경에 맞춰 직접 해야 한다"는 말이 있어요(Martin Fowler). 에이전트 패턴도 마찬가지로 출발점일 뿐, 실제로는 각자 손봐서 써요.</p>
-  <p>가장 먼저 정할 것은 <b>흐름(control flow)을 누가 쥐느냐</b>예요. 프로그램이 쥐면 워크플로(예: 이메일 분류기, 뉴스 요약기), 모델이 쥐면 에이전트(예: 고객 상담 에이전트, 코딩 에이전트)예요.</p>
-  <table>
-    <thead><tr><th></th><th>워크플로</th><th>에이전트</th></tr></thead>
-    <tbody>
-      <tr><td>흐름 결정</td><td>코드</td><td>LLM</td></tr>
-      <tr><td>적응 방식</td><td>미리 짠 분기·경로·반복</td><td>관찰 결과를 보고 다음 단계를 고름</td></tr>
-      <tr><td>잘 맞는 일</td><td>구조가 뚜렷하고 반복되는 일</td><td>탐색과 유연한 판단이 필요한 일</td></tr>
-      <tr><td>예</td><td>문의 분류 → 규정 검색 → 자동 답장 초안</td><td>도구로 직접 조사하며 문의 해결</td></tr>
-    </tbody>
-  </table>
-  <p>워크플로는 예측 가능하고 디버깅이 쉬우며, 에이전트는 유연해요. 실제 시스템은 둘을 섞어 쓰는 경우가 많아요.</p>
-  <div class="analogy"><b>비유로 보면</b> 워크플로는 정해진 노선을 도는 버스, 에이전트는 손님 말을 듣고 길을 고르는 택시예요. 버스는 예측 가능하고, 택시는 융통성이 있어요.</div>
+  <h2>1. 버스로 갈까, 택시로 갈까</h2>
+  <p class="key">순서가 뻔한 일은 워크플로, 길을 찾아가야 하는 일은 에이전트가 맞아요.</p>
+  <p>오늘 배울 것은 <dfn>디자인 패턴</dfn>이에요. 자주 만나는 문제에 대한 "검증된 풀이 틀"이라는 뜻이에요.</p>
+  <div class="word"><b>디자인 패턴 (Design Pattern)</b><span>자주 부딪히는 설계 문제의 검증된 해법 틀이에요. 반쯤 익힌 요리와 같아서, 마무리는 늘 내 상황에 맞게 직접 해야 해요.</span></div>
+  <p>가장 먼저 정할 것은 1강에서 본 질문, "다음 할 일을 누가 정하나"예요.</p>
+  <figure class="viz compare">
+    <figcaption>워크플로와 에이전트 다시 보기</figcaption>
+    <div class="col"><h4><i>🚌</i>워크플로</h4><ul><li>코드가 순서를 정해요</li><li>갈림길과 반복을 미리 짜 둬요</li><li>예: 문의 분류 → 규정 찾기 → 답장 초안</li></ul></div>
+    <div class="col"><h4><i>🚕</i>에이전트</h4><ul><li>AI가 다음 단계를 골라요</li><li>결과를 보고 길을 바꿔요</li><li>예: 도구로 직접 조사해 문의 해결</li></ul></div>
+    <p class="verdict">💡 실제 서비스는 둘을 섞어 쓰는 경우가 많아요</p>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 워크플로는 정해진 노선을 도는 버스, 에이전트는 손님 말을 듣고 길을 고르는 택시예요. 버스는 예측하기 쉽고, 택시는 융통성이 있어요.</div>
 </section>
 
 <section>
-  <h2>2. 워크플로의 다섯 가지 기본 패턴</h2>
-  <p>Anthropic의 글 "Building Effective AI Agents"가 정리한 분류를 따라가요.</p>
-  <table>
-    <thead><tr><th>패턴</th><th>하는 일</th><th>언제 좋을까</th></tr></thead>
-    <tbody>
-      <tr><td>프롬프트 체이닝<br>(Prompt Chaining)</td><td>큰 일을 작은 단계로 쪼개 차례로 처리</td><td>복잡해서 나누면 정확해지는 일. 속도를 조금 내주고 정확도를 얻어요</td></tr>
-      <tr><td>라우팅<br>(Routing)</td><td>입력을 분류해 알맞은 모델·프롬프트로 보냄</td><td>유형별로 처리법이 다를 때. 쉬운 건 싼 모델로 보내 돈·시간도 아껴요</td></tr>
-      <tr><td>병렬화<br>(Parallelization)</td><td>나눠서 동시에(섹셔닝), 또는 같은 일을 여러 번 돌려 투표(보팅)</td><td>각 호출이 한 측면에만 집중하게 하고 싶을 때</td></tr>
-      <tr><td>오케스트레이터-워커<br>(Orchestrator-Workers)</td><td>지휘자 LLM이 즉석에서 일을 쪼개 일꾼 LLM들에게 맡김</td><td>하위 작업의 수와 종류를 미리 알 수 없을 때</td></tr>
-      <tr><td>평가자-최적화자<br>(Evaluator-Optimizer)</td><td>한 LLM이 만들고 다른 LLM이 평가·피드백하며 반복</td><td>피드백 기준이 분명하고, LLM이 그 피드백을 줄 수 있으며, 생성자가 그걸 반영할 수 있을 때</td></tr>
-    </tbody>
-  </table>
-  <p>병렬화의 섹셔닝 예로는 "질문이 안전한지 검사하면서 동시에 답을 처리하기"가 있어요. 오케스트레이터-워커는 병렬화와 비슷하지만, 하위 작업을 <b>실행 중에 동적으로</b> 만든다는 점이 달라요.</p>
-  <p>실제 시스템은 이 패턴들의 <b>조합</b>이에요. 위키백과식 글을 쓰는 STORM은 주제 조사 → 개요 초안 → 다듬기를 잇는 프롬프트 체이닝에, 여러 관점의 작가를 정해(오케스트레이터-워커에 가까움) 각자 전문가와 질문·답변을 주고받게 하고(대략 평가자-최적화자), 그 대화들을 병렬로 모으는 구조예요. Archon은 한발 더 나아가 생성기·융합기·비평가·순위기·검증기 같은 부품을 어떻게 조합할지 <b>자동으로 탐색</b>해요. 쓸 수 있는 토큰 예산을 늘릴수록 성능이 계속 올라 비교 대상들을 앞질렀어요.</p>
-  <div class="analogy"><b>비유로 보면</b> 다섯 패턴은 레고 기본 블록이에요. 블록 종류는 몇 개 안 되지만, 쌓는 방식에 따라 집도 되고 배도 돼요.</div>
-  <div class="tip"><b>실무 팁</b> 평가자-최적화자를 쓰기 전에 "무엇이 좋은 답인지 말로 분명히 적을 수 있나?"를 먼저 따져 보세요. 기준이 흐릿하면 반복해도 나아지지 않아요.</div>
+  <h2>2. 레고 블록 다섯 개: 워크플로 패턴</h2>
+  <p class="key">워크플로는 다섯 가지 기본 블록을 쌓고 섞어서 만들어요.</p>
+  <p>Anthropic이 정리한 분류예요. 블록 종류는 몇 개 안 되지만, 쌓는 방식에 따라 무엇이든 만들 수 있어요.</p>
+  <figure class="viz cards">
+    <figcaption>워크플로의 다섯 가지 기본 블록</figcaption>
+    <div class="card"><i>🔗</i><b>차례로 잇기</b><span>큰 일을 작은 단계로 쪼개 차례로 해요. 조금 느려도 더 정확해요.</span></div>
+    <div class="card"><i>🚏</i><b>갈래 나누기</b><span>질문 종류를 보고 알맞은 담당에게 보내요. 쉬운 건 싼 모델로!</span></div>
+    <div class="card"><i>👯</i><b>동시에 하기</b><span>일을 나눠 한꺼번에 하거나, 같은 일을 여러 번 해서 투표해요.</span></div>
+    <div class="card"><i>🎼</i><b>지휘자와 일꾼</b><span>지휘자 AI가 그때그때 일을 쪼개 일꾼 AI들에게 맡겨요.</span></div>
+    <div class="card wide"><i>🔁</i><b>만들고 검사하기</b><span>한 AI가 만들고 다른 AI가 고칠 점을 알려 주는 일을 되풀이해요.</span></div>
+  </figure>
+  <p>넷째 블록의 정식 이름은 <dfn>오케스트레이터-워커</dfn>예요. "동시에 하기"와 비슷해 보이지만, 일을 어떻게 나눌지 미리 정해져 있지 않다는 점이 달라요.</p>
+  <div class="word"><b>오케스트레이터-워커 (Orchestrator-Workers)</b><span>지휘자 AI가 일을 보고 그 자리에서 쪼개 여러 일꾼 AI에게 나눠 주는 방식이에요. 몇 조각으로 나눌지 미리 알 수 없는 일에 좋아요.</span></div>
+  <p>다섯째 블록은 <dfn>평가자-최적화자</dfn>라고 불러요. 글쓴이와 선생님이 원고를 주고받는 모습과 비슷해요.</p>
+  <div class="word"><b>평가자-최적화자 (Evaluator-Optimizer)</b><span>한 AI가 답을 만들면 다른 AI가 평가하고 고칠 점을 알려 줘요. 이걸 반영해 다시 고치기를 되풀이해요.</span></div>
+  <div class="tip"><b>실무 팁</b> "만들고 검사하기"를 쓰기 전에 "좋은 답이 뭔지 말로 분명히 적을 수 있나?"부터 따져 보세요. 기준이 흐릿하면 아무리 반복해도 나아지지 않아요.</div>
+  <details class="more"><summary>더 자세히: 블록을 조합한 실제 시스템</summary>
+    <p><b>STORM</b>은 위키백과 같은 글을 써요. 주제 조사 → 개요 초안 → 다듬기를 차례로 잇고, 여러 관점의 작가를 정해 각자 전문가 역할 AI와 질문·답변을 주고받게 해요. 그 대화들을 동시에 모아 글을 완성해요.</p>
+    <p><b>Archon</b>은 한발 더 나아가, 만들기·합치기·비평·순위 매기기·검증 같은 부품을 어떻게 조합할지 자동으로 찾아요. 쓸 수 있는 토큰 예산을 늘릴수록 성능이 계속 올라 비교 대상들을 앞질렀어요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>3. 생각하고 행동하는 패턴 ①: ReAct와 Reflexion</h2>
-  <p>에이전트는 도구만 준다고 끝이 아니에요. 모델이 <b>어떻게 생각하고 환경과 주고받을지</b>도 설계해야 해요.</p>
-  <h3>ReAct (2023): 행동하기 전에 생각하기</h3>
-  <div class="flow"><span>생각(Thought)</span><span>행동(Action): 검색 등</span><span>관찰(Observation)</span><span>다시 생각 … 답 제출</span></div>
-  <p>PaLM-540B에 프롬프트로만 시켰을 때, 행동만 하는 방식(Act)보다 생각을 곁들인 ReAct가 HotpotQA(25.7 → 27.4)와 Fever(58.9 → 60.9)에서 모두 조금 나았어요. 흥미롭게도 원 논문에선 최고 성능을 내려면 미세조정이 필요했는데, 지금은 모델을 에이전트로 쓰기 위한 미세조정이 사후 학습(post-training)에서 흔한 일이 됐어요. 행동 전에 생각을 쓰게 하는 방식도 여전히 널리 쓰여요.</p>
-  <h3>Reflexion (2023): 실패를 돌아보고 메모하기</h3>
-  <p>행동하는 LLM(Actor), 결과를 채점하는 평가자(Evaluator), 왜 틀렸는지 글로 돌아보는 자기 성찰(Self-Reflection) LLM으로 이뤄져요. 핵심은 <b>평가와 성찰을 "기억", 곧 다음 시도의 맥락으로 넣어 주는 것</b>이에요. HotpotQA에서 시도를 거듭할수록 정답률이 올랐고, 과거 기록만 보여 줄 때보다 성찰 글을 함께 줄 때 더 좋아졌어요.</p>
-  <p>다만 한계도 있어요. 외부 피드백 없이 LLM에게 자기 답을 스스로 평가하게 하면 오히려 성능이 떨어진다는 연구가 있어요. Reflexion은 환경에서 오는 외부 피드백으로 이를 피했어요. 이 발견은 추론 모델 이전의 일이라, 요즘은 자기 점검이 모델의 추론 과정 안에 녹아 있는 경우가 많아요. 또 CRITIC 연구는 검증하는 쪽에 검색·코드 실행 같은 <b>외부 도구</b>를 주면 고치는 효과가 커진다는 걸 보였어요.</p>
-  <div class="analogy"><b>비유로 보면</b> ReAct는 문제를 풀며 여백에 생각을 적는 학생, Reflexion은 채점된 시험지를 보고 오답 노트를 써서 다음 시험 전에 읽는 학생이에요.</div>
+  <h2>3. 생각하는 법 ①: 생각 후 행동, 그리고 오답 노트</h2>
+  <p class="key">행동 전에 생각을 적고, 실패하면 그 이유를 적어 두면 다음엔 더 잘해요.</p>
+  <p>1강에서 배운 ReAct는 "생각 → 행동 → 관찰"을 되풀이하는 방식이에요. 행동 전에 생각을 쓰게 하는 이 방식은 지금도 아주 널리 쓰여요.</p>
+  <p>여기에 "오답 노트"를 더한 것이 <dfn>Reflexion</dfn>이에요. 실패한 뒤 왜 틀렸는지 글로 돌아보고, 그 글을 다음 시도 때 함께 읽게 해요.</p>
+  <div class="word"><b>Reflexion (리플렉션, 성찰)</b><span>실패를 글로 돌아보고 그 반성문을 다음 시도의 기억으로 넣어 주는 방법이에요. 채점된 시험지를 보고 오답 노트를 써서 다음 시험 전에 읽는 것과 같아요.</span></div>
+  <figure class="viz cycle">
+    <figcaption>Reflexion이 실력을 쌓는 고리</figcaption>
+    <ol>
+      <li><i>🏃</i><b>시도</b><span>행동하는 AI가 문제를 풀어요.</span></li>
+      <li><i>✅</i><b>채점</b><span>평가자가 성공인지 실패인지 알려 줘요.</span></li>
+      <li><i>🪞</i><b>돌아보기</b><span>성찰 AI가 왜 틀렸는지 글로 적어요.</span></li>
+      <li><i>📒</i><b>메모</b><span>그 글을 다음 시도 때 함께 읽어요.</span></li>
+    </ol>
+    <p class="center">다음엔<br>더 잘</p>
+  </figure>
+  <p>시도를 거듭할수록 정답률이 올랐어요. 지난 기록만 보여 줄 때보다 반성문을 함께 줄 때 더 좋았어요. 단, 고칠 때는 바깥 근거가 있어야 해요.</p>
+  <figure class="viz compare">
+    <figcaption>AI에게 자기 답을 고치게 할 때</figcaption>
+    <div class="col bad"><h4><i>🙄</i>"다시 검토해 봐"만</h4><ul><li>바깥 근거 없이 혼자 판단해요</li><li>맞는 답도 틀렸다고 고치곤 해요</li><li>오히려 성적이 떨어졌어요</li></ul></div>
+    <div class="col good"><h4><i>🔎</i>바깥 근거와 함께</h4><ul><li>환경이 준 성공·실패 신호를 봐요</li><li>검색·코드 실행으로 직접 확인해요</li><li>고치는 효과가 커져요</li></ul></div>
+    <p class="verdict">💡 Reflexion은 바깥 피드백을 써서 함정을 피했어요</p>
+  </figure>
+  <details class="more"><summary>더 자세히: 숫자와 관련 연구</summary>
+    <p>ReAct 원래 논문에서 PaLM-540B에 예시만 보여 주고 시켰을 때, 행동만 하는 방식보다 생각을 곁들인 ReAct가 HotpotQA(25.7 → 27.4)와 Fever(58.9 → 60.9)에서 조금 나았어요. 당시엔 최고 성능에 추가 학습(미세조정)이 필요했는데, 지금은 에이전트용 추가 학습이 흔한 일이 됐어요.</p>
+    <p>스스로 평가하면 성능이 떨어진다는 발견은 추론 모델 이전의 일이에요. 요즘은 스스로 점검하는 능력이 모델의 생각 과정 안에 녹아 있는 경우가 많아요. CRITIC 연구는 검증하는 쪽에 검색·코드 실행 같은 도구를 주면 고치는 효과가 커진다는 걸 보였어요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>4. 생각하고 행동하는 패턴 ②: CodeAct, ReWOO, LLMCompiler</h2>
-  <h3>CodeAct (2024): 행동을 코드로</h3>
-  <p>"스마트폰 'CodeAct 1'을 미국·일본·독일·인도 중 어디서 사는 게 가장 싼가?"라는 과제에서, JSON 행동은 나라마다 환율 조회·가격 조회·세금 계산을 한 번씩 따로 불러야 해서 턴이 길어져요. 코드로 행동하면 반복문 하나로 끝나요.</p>
-  <pre><code># 행동 한 번에 네 나라를 모두 계산 (lookup_ 같은 도구 함수는 환경이 제공)
-total = {}
-for country in ["USA", "Japan", "Germany", "India"]:
-    rate, tax = lookup_rates(country)                 # 환율·세율
-    price = lookup_phone_price("CodeAct 1", country)  # 현지 가격
-    usd = convert_and_tax(price, rate, tax)           # 달러+세금
-    ship = estimate_shipping_cost(country)            # 배송비
-    total[country] = estimate_final_price(usd, ship)
-cheapest = min(total, key=total.get)  # 파이썬 기본 함수 그대로 활용
-print(cheapest, total[cheapest])      # 강의 예시 결과: Japan 904.0</code></pre>
-  <p>여러 모델에서 코드 행동이 성공률은 더 높고 필요한 턴 수는 더 적었어요.</p>
-  <h3>ReWOO (2023): 먼저 계획, 그다음 실행</h3>
-  <p>계획자(Planner)가 처음에 "#E1 = 검색[…], #E2 = LLM[#E1을 보고…]"처럼 전체 계획을 변수로 짜 두면, 일꾼(Worker)이 차례로 실행하고, 해결자(Solver)가 증거를 모아 답해요. 관찰할 때마다 LLM을 다시 부르지 않아서 ReAct보다 <b>토큰은 적게, 정확도는 높게</b> 나왔어요.</p>
-  <h3>LLMCompiler (2024): 계획 + 병렬 실행</h3>
-  <p>ReWOO와 달리 작업들의 의존 관계를 그래프(DAG)로 만들어 <b>독립적인 건 동시에</b> 실행하고, 필요하면 계획을 다시 세워요. "Scott Derrickson과 Ed Wood는 국적이 같나?"에서 두 사람 검색을 한꺼번에 돌려 ReAct보다 1.8배 빨랐어요.</p>
-  <p>핵심 통찰은 <b>계획을 세우면 에이전트의 실행을 다시 워크플로로 바꿀 수 있다</b>는 거예요. 오늘날 이 아이디어는 주로 "병렬 도구 호출" 기능으로 남았고, 계획 자체는 여전히 중요하며, 하위 에이전트를 지휘할 때 워크플로가 쓰이기도 해요.</p>
-  <div class="analogy"><b>비유로 보면</b> ReAct가 장 보면서 그때그때 다음 가게를 정하는 거라면, ReWOO는 장보기 목록을 먼저 쓰고 움직이는 것, LLMCompiler는 목록을 가족에게 나눠 동시에 사 오게 하는 거예요.</div>
+  <h2>4. 생각하는 법 ②: 코드로 행동하고, 계획 먼저 세우기</h2>
+  <p class="key">행동을 코드로 쓰면 한 번에 많은 일을 하고, 계획을 먼저 세우면 더 빠르고 싸져요.</p>
+  <p>보통 에이전트는 도구를 한 번에 하나씩 불러요. <dfn>CodeAct</dfn>는 행동 자체를 짧은 프로그램으로 써요.</p>
+  <div class="word"><b>CodeAct (코드액트)</b><span>에이전트의 행동을 "도구 하나 부르기"가 아니라 실행할 수 있는 코드로 쓰는 방법이에요. 반복문 같은 걸 쓸 수 있어서 적은 횟수로 일을 끝내요.</span></div>
+  <figure class="viz compare">
+    <figcaption>"휴대폰을 미국·일본·독일·인도 중 어디서 사야 제일 쌀까?"</figcaption>
+    <div class="col"><h4><i>🧾</i>도구 하나씩</h4><ul><li>나라마다 환율 조회</li><li>나라마다 가격 조회</li><li>나라마다 세금 계산</li><li>주고받는 횟수가 길어져요</li></ul></div>
+    <div class="col"><h4><i>💻</i>코드로 한 번에</h4><ul><li>"네 나라 모두 계산해" 반복문</li><li>가장 싼 곳 고르기 한 줄</li><li>행동 한 번에 끝나요</li><li>답: 일본, 904달러</li></ul></div>
+    <p class="verdict">💡 여러 모델에서 코드 쪽이 성공률은 높고 횟수는 적었어요</p>
+  </figure>
+  <p>또 다른 방법은 계획부터 세우는 거예요. 매번 결과를 보고 다음 행동을 정하는 대신, 처음에 전체 계획을 짜 둬요. 대표가 <dfn>ReWOO</dfn>예요.</p>
+  <div class="word"><b>ReWOO (리우)</b><span>"관찰 없이 생각하기"라는 뜻의 영어 줄임말이에요. 계획을 미리 다 짜 두고, 실행 중에는 AI를 다시 부르지 않아서 글자(토큰)를 아껴요.</span></div>
+  <figure class="viz steps">
+    <figcaption>ReWOO의 세 역할</figcaption>
+    <ol>
+      <li><i>🗺️</i><b>계획자</b><span>"1번: 검색, 2번: 1번 결과로 답 찾기"처럼 미리 짜요.</span></li>
+      <li><i>👷</i><b>일꾼</b><span>계획표대로 도구를 차례로 실행해요.</span></li>
+      <li><i>🧑‍⚖️</i><b>해결자</b><span>모은 증거를 보고 최종 답을 써요.</span></li>
+    </ol>
+    <p class="note">ReAct보다 토큰은 적게 쓰고 정확도는 높았어요.</p>
+  </figure>
+  <p>LLMCompiler는 여기에 "동시에 하기"를 더했어요. 서로 기다릴 필요 없는 일은 한꺼번에 해요. 두 사람의 국적을 비교하는 질문에서 두 사람을 동시에 검색해, ReAct보다 1.8배 빨랐어요.</p>
+  <div class="analogy"><b>비유로 보면</b> ReAct는 장 보면서 그때그때 다음 가게를 정하는 것, ReWOO는 장보기 목록을 먼저 쓰고 움직이는 것, LLMCompiler는 목록을 가족에게 나눠 동시에 사 오게 하는 거예요.</div>
+  <details class="more"><summary>더 자세히: 계획이 주는 진짜 교훈</summary>
+    <p>핵심은 "계획을 세우면 에이전트의 일을 다시 워크플로로 바꿀 수 있다"는 거예요. 오늘날 이 아이디어는 주로 "도구 여러 개를 동시에 부르기" 기능으로 남았어요. 계획 자체는 여전히 중요하고, 하위 에이전트를 지휘할 때는 워크플로가 쓰이기도 해요.</p>
+    <p>LLMCompiler는 작업들의 순서 관계를 그래프로 만들고, 필요하면 계획을 다시 세워요. 강의 예시 질문은 "Scott Derrickson과 Ed Wood는 국적이 같나?"였어요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>5. 맥락 관리 패턴</h2>
-  <p>에이전트가 오래 일할수록 대화 기록과 도구 결과가 쌓여 컨텍스트 창이 넘쳐요. 그래서 매 단계 무엇을 모델에게 보여 줄지 고르는 <b>맥락 엔지니어링</b>(context engineering)이 중요해요. 긴 문서 속 사실 찾기 시험(needle in a haystack)에서도 입력이 길수록 찾는 정확도가 떨어졌어요.</p>
-  <p>두 가지 원칙이 있어요.</p>
-  <ul>
-    <li><b>집중시키기</b>: 지금 일에 필요한 것만 넣어요. 전체 기록이 다 들어갈 필요는 없고, 넘치는 정보는 "맥락 비대(context bloat)"예요.</li>
-    <li><b>연속성 지키기</b>: 요구사항, 목표, 제약, 진행 상황은 잃지 않게 다뤄요. 실무에선 KV 캐시(앞부분 계산을 저장해 재사용하는 장치)를 깨지 않도록 앞쪽 내용을 함부로 바꾸지 않는 것도 포함돼요.</li>
-  </ul>
-  <table>
-    <thead><tr><th>패턴</th><th>방법</th><th>예</th></tr></thead>
-    <tbody>
-      <tr><td>지속 이벤트 로그</td><td>모든 사건을 고치지 않고 덧붙이기만 하는 기록으로 남기고, LLM 호출 때마다 입력을 다시 조립</td><td>OpenHands. 외부 감시 도구가 끼어들 지점도 생겨요</td></tr>
-      <tr><td>기억 내보내기</td><td>중요한 걸 메모리·파일에 적어 두고 맥락에서 덜어 냄</td><td>MemGPT. 필요할 때 검색해 다시 불러와요</td></tr>
-      <tr><td>컴팩션(압축)</td><td>LLM이 이전 생각·행동·관찰을 요약해 토큰을 줄임</td><td>압축 자체를 에이전트처럼 하면 더 좋을 수 있어요</td></tr>
-      <tr><td>관측 마스킹</td><td>오래된 도구 출력을 자르거나 가림</td><td>출력이 긴 코딩 에이전트에 특히 유용</td></tr>
-      <tr><td>맥락 격리</td><td>하위 에이전트에게 일을 맡기고 각자 필요한 것만 보게 함</td><td>점진적 공개: 스킬 파일은 이름·설명만 먼저, 본문은 필요할 때</td></tr>
-    </tbody>
-  </table>
-  <p>관측 마스킹이 왜 효과적일까요? 한 코딩 에이전트 분석에서 토큰의 83.9%가 관찰(도구 출력)이었고, 추론은 9.6%, 행동은 6.5%뿐이었어요. 오래된 관찰을 가리기만 해도 원래 방식과 비슷한 수준의 해결률을 유지하면서 비용을 크게 줄였고, LLM 요약 방식과 비교해도 뒤지지 않았어요.</p>
-  <p>이 전략들은 함께 쓸 수 있어요. 기억으로 내보낸 뒤 압축하고, 이벤트 로그로 입력을 만들면서 관찰을 자르는 식이에요. LangChain은 이를 쓰기(write)·고르기(select)·압축(compress)·격리(isolate) 네 갈래로 정리해요. 기억은 다음 강의, 멀티 에이전트는 그다음 강의에서 더 다뤄요.</p>
-  <div class="analogy"><b>비유로 보면</b> 책상(컨텍스트 창)이 좁으니 일기장(이벤트 로그)은 서랍에 두고, 중요한 건 포스트잇(기억)에 옮겨 적고, 다 읽은 자료는 요약본(컴팩션)만 남기거나 덮어 두고(마스킹), 큰 일은 동료(하위 에이전트)에게 맡기는 거예요.</div>
-  <div class="warn"><b>흔한 함정</b> "컨텍스트 창이 크니까 다 넣자"는 생각이에요. 창이 커도 내용이 길수록 중요한 정보를 놓치기 쉽고, 비용과 속도도 나빠져요.</div>
+  <h2>5. AI의 책상이 넘칠 때: 맥락 관리</h2>
+  <p class="key">오래 일할수록 기록이 쌓여 AI의 책상이 넘쳐요. 지금 필요한 것만 올려 둬야 해요.</p>
+  <p>1강에서 본 컨텍스트 창(AI가 한 번에 읽는 분량)은 책상과 같아요. 매번 책상에 무엇을 올릴지 고르는 일을 맥락 엔지니어링이라고 해요. 실험해 보니 입력이 길수록 그 속에서 사실을 찾는 정확도가 떨어졌어요.</p>
+  <figure class="viz cards">
+    <figcaption>맥락 관리의 두 원칙</figcaption>
+    <div class="card"><i>🎯</i><b>집중시키기</b><span>지금 일에 필요한 것만 넣어요. 넘치는 정보는 방해만 돼요.</span></div>
+    <div class="card"><i>🧵</i><b>이어 가기</b><span>목표, 요구사항, 지켜야 할 조건, 진행 상황은 잃지 않게 지켜요.</span></div>
+  </figure>
+  <p>무엇이 책상을 가장 많이 차지할까요? 코딩 에이전트를 분석해 보니, 대부분이 도구가 돌려준 결과(관찰)였어요.</p>
+  <figure class="viz bars" data-max="100" data-unit="%">
+    <figcaption>코딩 에이전트가 쓴 토큰(AI가 읽는 글자 조각)의 구성</figcaption>
+    <ul>
+      <li data-v="83.9" class="hl"><b>관찰: 도구가 돌려준 결과</b></li>
+      <li data-v="9.6"><b>생각</b></li>
+      <li data-v="6.5"><b>행동</b></li>
+    </ul>
+    <p class="note">출처: 관측 마스킹 연구(arXiv 2508.21433). 파일 내용, 실행 기록처럼 도구 결과가 길기 때문이에요.</p>
+  </figure>
+  <p>강의는 책상을 정리하는 다섯 가지 방법을 소개해요.</p>
+  <figure class="viz cards">
+    <figcaption>맥락을 관리하는 다섯 가지 패턴</figcaption>
+    <div class="card"><i>📜</i><b>사건 일지</b><span>모든 일을 고치지 않고 적어 두고, 매번 필요한 만큼 골라 다시 꾸려요.</span></div>
+    <div class="card"><i>📤</i><b>기억 내보내기</b><span>중요한 건 파일에 적어 두고 책상에서 치워요. 필요하면 다시 찾아요.</span></div>
+    <div class="card"><i>🗜️</i><b>요약해 줄이기</b><span>지난 기록을 AI가 짧게 요약해요.</span></div>
+    <div class="card"><i>🙈</i><b>오래된 결과 가리기</b><span>예전 도구 결과를 지우거나 잘라 내요.</span></div>
+    <div class="card wide"><i>🚪</i><b>나눠 맡기기</b><span>하위 에이전트에게 일을 맡겨 각자 필요한 것만 보게 해요.</span></div>
+  </figure>
+  <p>셋째 방법을 <dfn>컴팩션</dfn>, 넷째 방법을 <dfn>관측 마스킹</dfn>이라고 불러요.</p>
+  <div class="word"><b>컴팩션 (Compaction, 압축)</b><span>지금까지의 긴 기록을 AI가 요약해 짧게 줄이는 방법이에요. 두꺼운 회의록 대신 요점 정리 한 장만 남기는 것과 같아요.</span></div>
+  <div class="word"><b>관측 마스킹 (Observation Masking)</b><span>오래된 도구 결과를 지우거나 "생략됨"으로 바꾸는 방법이에요. 요약용 AI를 따로 부르지 않아도 돼서 싸고 빨라요.</span></div>
+  <p>마스킹은 단순하지만 효과가 컸어요. 오래된 결과를 가리기만 해도 해결률은 비슷하게 지키면서 비용을 크게 줄였어요. "나눠 맡기기"의 한 방법으로는 <dfn>점진적 공개</dfn>가 있어요.</p>
+  <div class="word"><b>점진적 공개 (Progressive Disclosure)</b><span>처음엔 도구나 지식의 이름과 짧은 설명만 보여 주고, 필요할 때 자세한 내용을 꺼내는 방식이에요. 책의 목차만 먼저 보고 필요한 장을 펼치는 것과 같아요.</span></div>
+  <div class="warn"><b>흔한 함정</b> "창이 크니까 다 넣자"는 생각이에요. 창이 커도 내용이 길수록 중요한 걸 놓치기 쉽고, 비용과 속도도 나빠져요.</div>
+  <details class="more"><summary>더 자세히: 각 패턴의 실제 예</summary>
+    <p>사건 일지는 OpenHands가 써요. 기록은 덧붙이기만 하고, AI를 부를 때마다 일지로 입력을 다시 조립해요. 바깥 감시 도구가 끼어들 자리도 생겨요. 기억 내보내기의 예는 MemGPT, 점진적 공개의 예는 이름·설명만 먼저 보여 주는 스킬 파일이에요.</p>
+    <p>"이어 가기"에는 2강의 KV 캐시(앞부분 계산을 저장해 다시 쓰는 장치)를 깨지 않도록 앞쪽 내용을 함부로 바꾸지 않는 것도 포함돼요. 다섯 방법은 함께 쓸 수 있어요. LangChain은 이를 쓰기·고르기·압축·격리 네 갈래로 정리해요. 기억은 7강, 여러 에이전트 협업은 8강에서 더 다뤄요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>6. 사례 연구: Pi 하네스</h2>
-  <p>Pi는 "Pi를 내 작업 방식에 맞춰라, 그 반대가 아니라"는 철학의 <b>최소주의 하네스</b>예요. 기본 기능을 일부러 비워 두고, 사용자 커뮤니티가 확장 기능을 많이 만들어 붙여요.</p>
-  <ul>
-    <li><b>없는 것</b>: 하위 에이전트, 권한 확인, 계획 모드, 할 일 목록, 백그라운드 bash</li>
-    <li><b>도구</b>: 기본으로 read, bash, edit, write 네 개뿐이에요. 다른 도구는 사실상 bash로 할 수 있는 일의 일부라 도구가 불어나는 걸 막아요.</li>
-    <li><b>에이전트 루프</b>: JSON 도구 호출 전에 생각하는 ReAct 방식이에요. 대화 맥락은 나무 구조라, 예전 갈림길로 돌아가 다른 방향으로 이어 갈 수 있어요.</li>
-    <li><b>맥락 관리</b>: ① 이벤트 로그를 LLM 입력으로 변환, ② 스킬 파일을 통한 점진적 공개, ③ 컴팩션. 압축 후 모델은 "시스템 프롬프트 + 요약 + 최근 메시지"만 보게 돼요.</li>
-    <li><b>안전</b>: 실행한 프로세스와 같은 권한으로 돌고 허락을 묻는 창이 없어요. 안전장치 없이 늘 자동 모드라고 생각해야 해요.</li>
-  </ul>
-  <div class="analogy"><b>비유로 보면</b> Pi는 기본 공구 네 개만 든 공구함이에요. 가볍고 이해하기 쉽지만, 안전 장갑은 따로 챙겨야 해요.</div>
-  <div class="tip"><b>실무 팁</b> 권한 확인이 없는 하네스는 컨테이너나 가상 머신 같은 격리된 환경에서 돌리는 게 안전해요. 중요한 파일이 있는 내 컴퓨터에서 바로 돌리지 마세요.</div>
+  <h2>6. 실제 사례: 공구 네 개짜리 Pi</h2>
+  <p class="key">Pi는 일부러 최소한만 넣은 하네스예요. 오늘 배운 패턴 몇 개를 골라 조합했어요.</p>
+  <p>5강에서 본 하네스(모델을 감싸는 틀) 가운데 Pi를 패턴의 눈으로 뜯어봐요. 철학은 "Pi를 내 방식에 맞춰라, 그 반대가 아니라"예요. 필요한 기능은 사용자들이 확장으로 붙여요.</p>
+  <figure class="viz compare">
+    <figcaption>Pi에 있는 것과 없는 것</figcaption>
+    <div class="col"><h4><i>🧰</i>있는 것</h4><ul><li>도구 4개: 읽기·쓰기·고치기·명령 실행</li><li>생각 후 행동하는 ReAct 고리</li><li>사건 일지, 스킬 파일, 요약</li><li>나무처럼 갈라지는 대화 기록</li></ul></div>
+    <div class="col bad"><h4><i>🚫</i>없는 것</h4><ul><li>하위 에이전트</li><li>허락을 묻는 권한 확인</li><li>계획 모드, 할 일 목록</li><li>뒤에서 따로 도는 명령 실행</li></ul></div>
+    <p class="verdict">💡 가볍고 이해하기 쉽지만, 안전장치는 직접 챙겨야 해요</p>
+  </figure>
+  <p>도구가 네 개뿐인 이유가 있어요. 다른 도구 대부분은 명령 실행(bash)으로도 할 수 있어서, 도구가 불어나는 걸 막은 거예요. 요약 뒤에는 AI가 "기본 지시문 + 요약 + 최근 메시지"만 보게 돼요.</p>
+  <div class="analogy"><b>비유로 보면</b> Pi는 기본 공구 네 개만 든 공구함이에요. 가볍고 쓰기 쉽지만, 안전 장갑은 따로 챙겨야 해요.</div>
+  <div class="tip"><b>실무 팁</b> 권한 확인이 없는 하네스는 격리된 상자(컨테이너나 가상 컴퓨터) 안에서 돌리세요. 중요한 파일이 있는 내 컴퓨터에서 바로 돌리면 위험해요.</div>
 </section>
 
 <section>
   <h2>핵심 정리</h2>
   <ol class="recap">
-    <li>워크플로는 예측 가능하고 디버깅이 쉬우며, 에이전트는 유연해서 실제 시스템은 둘을 섞어 써요.</li>
-    <li>워크플로의 기본 패턴은 프롬프트 체이닝, 라우팅, 병렬화, 오케스트레이터-워커, 평가자-최적화자 다섯 가지이고, 실제 시스템은 이들의 조합이에요.</li>
-    <li>ReAct는 행동 전 생각이, Reflexion은 외부 피드백을 바탕으로 한 성찰을 기억으로 쓰는 것이 도움이 된다는 걸 보였어요.</li>
-    <li>CodeAct는 코드가 행동을 표현하기 좋은 형태임을, ReWOO·LLMCompiler는 먼저 계획하면 실행을 워크플로처럼 효율화할 수 있음을 보였어요.</li>
-    <li>맥락 관리는 "집중시키기"와 "연속성 지키기" 두 원칙을 따라요.</li>
-    <li>이벤트 로그, 기억 내보내기, 컴팩션, 관측 마스킹, 맥락 격리는 함께 조합해 쓰는 패턴이에요.</li>
-    <li>Pi는 도구 4개, ReAct 루프, 세 가지 맥락 관리로 이뤄진 최소주의 하네스이고, 안전장치는 없어요.</li>
+    <li>워크플로는 예측하기 쉽고, 에이전트는 유연해요. 실제 서비스는 둘을 섞어 써요.</li>
+    <li>워크플로는 잇기, 나누기, 동시에 하기, 지휘자와 일꾼, 만들고 검사하기의 다섯 블록을 조합해요.</li>
+    <li>행동 전 생각(ReAct)과 바깥 피드백을 바탕으로 한 오답 노트(Reflexion)가 에이전트를 도와요.</li>
+    <li>코드로 행동하면(CodeAct) 횟수가 줄고, 계획을 먼저 세우면(ReWOO, LLMCompiler) 빠르고 싸져요.</li>
+    <li>맥락 관리는 "집중시키기"와 "이어 가기"가 원칙이고, 일지·내보내기·요약·가리기·나눠 맡기기를 섞어 써요.</li>
+    <li>Pi는 도구 4개, ReAct 고리, 세 가지 맥락 관리만 담은 최소주의 하네스예요. 안전장치는 직접 챙겨야 해요.</li>
   </ol>
 </section>
 
 <section>
   <h2>직접 해보기</h2>
   <ol class="practice">
-    <li><b>패턴 찾기</b>: "고객 리뷰 100개를 받아 긍정/부정으로 나누고, 부정 리뷰만 원인별로 묶어 보고서를 쓰는 시스템"을 떠올려 보세요. 다섯 워크플로 패턴 중 어떤 걸 어디에 쓸지 종이에 그려 보고, 챗봇에게 설계를 설명해 의견을 물어보세요.</li>
-    <li><b>ReAct 흉내 내기</b>: 챗봇에게 "질문에 답할 때 Thought, Action(검색할 키워드), Observation 형식으로 단계를 나눠 보여 줘. Observation은 내가 줄게"라고 한 뒤, 여러분이 직접 검색 결과 역할을 해 보세요. 모델이 관찰을 보고 다음 행동을 바꾸는지 관찰해 보세요.</li>
-    <li><b>코드로 행동하기</b>: 위 4절 예제를 참고해, 가짜 가격표 딕셔너리(예: <code>{"USA": 999, "Japan": 904}</code>)를 만들고 반복문과 <code>min()</code>으로 가장 싼 나라를 찾는 파이썬 코드를 짜 보세요. 같은 일을 "한 나라씩 물어보는" 대화로 하면 몇 턴이 걸릴지 세어 비교해 보세요.</li>
+    <li><b>블록으로 설계하기</b>: "고객 리뷰 100개를 받아 긍정·부정으로 나누고, 부정 리뷰만 원인별로 묶어 보고서 쓰기"를 종이에 그려 보세요. 다섯 블록 중 무엇을 어디에 쓸지 표시하고, 챗봇에게 설명해 의견을 들어 봐요.</li>
+    <li><b>바깥 근거의 힘</b>: 챗봇에게 어려운 퀴즈를 하나 내 보세요. 틀리면 한 번은 "다시 검토해 봐"라고만, 다른 대화에서는 "틀렸어. 이 부분을 확인해 봐"처럼 근거를 줘 보세요. 어느 쪽이 더 잘 고치는지 비교해 봐요.</li>
+    <li><b>내 손으로 컴팩션</b>: 챗봇과 길게 대화한 뒤 "지금까지 대화를 다섯 줄로 요약해 줘"라고 하세요. 그 요약만 새 대화에 붙여 넣고 이어서 물어보면, 무엇이 남고 무엇이 사라졌는지 보여요.</li>
   </ol>
 </section>
 
 <section>
   <h2>더 읽을거리</h2>
   <ul class="readings">
-    <li><a href="https://www.anthropic.com/engineering/building-effective-agents" target="_blank" rel="noopener">Building Effective AI Agents (Anthropic)</a><span>이번 강의 2절의 다섯 워크플로 패턴과 "단순하게 시작하라"는 조언의 출처예요. 그림이 많아 입문자도 읽기 좋아요.</span><em>입문</em></li>
-    <li><a href="https://www.langchain.com/blog/context-engineering-for-agents" target="_blank" rel="noopener">Context Engineering (LangChain Blog)</a><span>맥락 관리를 쓰기·고르기·압축·격리 네 갈래로 정리한 글이에요. 5절 내용을 넓혀 줘요.</span><em>입문</em></li>
-    <li><a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">ReAct: Synergizing Reasoning and Acting in Language Models</a><span>생각과 행동을 번갈아 하는 에이전트 방식을 처음 제안한 논문이에요. 지금 대부분의 에이전트 루프의 뿌리예요.</span><em>중급</em></li>
-    <li><a href="https://arxiv.org/abs/2303.11366" target="_blank" rel="noopener">Reflexion: Language Agents with Verbal Reinforcement Learning</a><span>실패를 글로 돌아보고 그 성찰을 다음 시도의 기억으로 쓰는 방법을 다룬 논문이에요. (추가 읽기)</span><em>중급</em></li>
-    <li><a href="https://arxiv.org/abs/2402.01030" target="_blank" rel="noopener">Executable Code Actions Elicit Better LLM Agents</a><span>CodeAct 논문이에요. JSON·텍스트 대신 코드로 행동할 때 성공률과 효율이 어떻게 달라지는지 보여 줘요. (추가 읽기)</span><em>중급</em></li>
-    <li><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective context engineering for AI agents (Anthropic)</a><span>강의에 인용된 프롬프트 엔지니어링과 맥락 엔지니어링의 차이 그림이 나오는 글이에요.</span><em>중급</em></li>
-    <li><a href="https://arxiv.org/abs/2305.18323" target="_blank" rel="noopener">ReWOO: Decoupling Reasoning from Observations for Efficient Augmented Language Models</a><span>계획과 실행을 분리해 토큰을 아끼는 ReWOO의 원 논문이에요.</span><em>심화</em></li>
-    <li><a href="https://arxiv.org/abs/2312.04511" target="_blank" rel="noopener">An LLM Compiler for Parallel Function Calling</a><span>작업 그래프를 만들어 도구를 병렬로 호출하는 LLMCompiler 논문이에요.</span><em>심화</em></li>
+    <li><a href="https://www.anthropic.com/engineering/building-effective-agents" target="_blank" rel="noopener">Building Effective AI Agents (Anthropic)</a><span>2절의 다섯 블록과 "단순하게 시작하라"는 조언의 출처예요. 그림이 많아 처음 읽기 좋아요.</span><em>영어 · 입문</em></li>
+    <li><a href="https://www.langchain.com/blog/context-engineering-for-agents" target="_blank" rel="noopener">Context Engineering (LangChain Blog)</a><span>맥락 관리를 쓰기·고르기·압축·격리 네 갈래로 정리한 글이에요. 5절 내용을 넓혀 줘요.</span><em>영어 · 입문</em></li>
+    <li><a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">ReAct: Synergizing Reasoning and Acting in Language Models</a><span>생각과 행동을 번갈아 하는 방식을 처음 제안한 논문이에요. 지금 대부분의 에이전트 고리의 뿌리예요.</span><em>영어 · 중급</em></li>
+    <li><a href="https://arxiv.org/abs/2303.11366" target="_blank" rel="noopener">Reflexion: Language Agents with Verbal Reinforcement Learning</a><span>실패를 글로 돌아보고 다음 시도의 기억으로 쓰는 방법을 다룬 논문이에요. (추가 읽기)</span><em>영어 · 중급</em></li>
+    <li><a href="https://arxiv.org/abs/2402.01030" target="_blank" rel="noopener">Executable Code Actions Elicit Better LLM Agents</a><span>CodeAct 논문이에요. 코드로 행동할 때 성공률과 효율이 어떻게 달라지는지 보여 줘요. (추가 읽기)</span><em>영어 · 중급</em></li>
+    <li><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective context engineering for AI agents (Anthropic)</a><span>프롬프트 다듬기와 맥락 엔지니어링이 어떻게 다른지 그림으로 설명하는 글이에요.</span><em>영어 · 중급</em></li>
+    <li><a href="https://arxiv.org/abs/2305.18323" target="_blank" rel="noopener">ReWOO: Decoupling Reasoning from Observations for Efficient Augmented Language Models</a><span>계획과 실행을 나눠 토큰을 아끼는 ReWOO의 원래 논문이에요.</span><em>영어 · 심화</em></li>
+    <li><a href="https://arxiv.org/abs/2312.04511" target="_blank" rel="noopener">An LLM Compiler for Parallel Function Calling</a><span>작업 순서도를 만들어 도구를 동시에 부르는 LLMCompiler 논문이에요.</span><em>영어 · 심화</em></li>
   </ul>
 </section>
 
 <section>
   <h2>확인 퀴즈</h2>
-  <details class="quiz"><summary>Q1. 병렬화와 오케스트레이터-워커는 둘 다 일을 나눠요. 결정적인 차이는 무엇인가요?</summary><p><b>정답</b> 병렬화는 어떻게 나눌지가 미리 정해져 있고, 오케스트레이터-워커는 지휘자 LLM이 실행 중에 하위 작업을 동적으로 만들어요. 그래서 하위 작업의 수와 종류를 예측하기 어려울 때 오케스트레이터-워커가 맞아요.</p></details>
-  <details class="quiz"><summary>Q2. LLM에게 "네 답을 다시 검토해 봐"라고만 하면 왜 오히려 나빠질 수 있고, Reflexion은 이를 어떻게 피했나요?</summary><p><b>정답</b> 외부 근거 없이 스스로 평가하면 맞는 답을 틀렸다고 고치는 일이 생겨요. Reflexion은 환경에서 오는 외부 피드백(성공·실패 신호)을 바탕으로 성찰하게 해서 이 문제를 피했어요.</p></details>
-  <details class="quiz"><summary>Q3. 같은 과제에서 CodeAct가 JSON 행동보다 턴 수가 적은 이유는 뭘까요?</summary><p><b>정답</b> 코드에서는 반복문, 변수, min() 같은 기존 함수를 쓸 수 있어서, 여러 나라에 대한 여러 번의 도구 호출과 비교를 한 번의 행동 안에 묶을 수 있기 때문이에요.</p></details>
-  <details class="quiz"><summary>Q4. 코딩 에이전트에서 관측 마스킹이 특히 효과적인 이유는 무엇인가요?</summary><p><b>정답</b> 코딩 에이전트는 파일 내용, 실행 로그처럼 도구 출력이 매우 길어서 토큰 대부분(한 분석에선 83.9%)이 관찰이에요. 오래된 관찰만 가려도 비용이 크게 줄고, 요약용 LLM 호출도 필요 없어요.</p></details>
-  <details class="quiz"><summary>Q5. Pi에 계획 모드나 권한 확인이 없는 건 단점일까요, 설계 선택일까요?</summary><p><b>정답</b> 의도된 설계 선택이에요. 핵심을 작고 단순하게 유지하고 필요한 기능은 확장으로 붙이게 한 거예요. 다만 안전장치가 없으니 격리된 환경에서 쓰는 등 사용자가 위험을 직접 관리해야 해요.</p></details>
+  <details class="quiz"><summary>Q1. "동시에 하기"와 "지휘자와 일꾼"은 둘 다 일을 나눠요. 결정적인 차이는?</summary><p><b>정답</b> "동시에 하기"는 나누는 방법이 미리 정해져 있어요. "지휘자와 일꾼"은 지휘자 AI가 일을 보고 그 자리에서 나눠요. 몇 조각이 될지 모를 때 알맞아요.</p></details>
+  <details class="quiz"><summary>Q2. AI에게 "다시 검토해 봐"라고만 하면 왜 오히려 나빠질 수 있을까요?</summary><p><b>정답</b> 바깥 근거 없이 혼자 판단하면 맞는 답도 틀렸다고 고치기 때문이에요. Reflexion은 환경이 준 성공·실패 신호 같은 바깥 피드백을 써서 이 함정을 피했어요.</p></details>
+  <details class="quiz"><summary>Q3. 네 나라의 휴대폰 가격 비교에서 코드로 행동하면 왜 더 빨리 끝날까요?</summary><p><b>정답</b> 반복문과 "가장 작은 값 찾기" 같은 기능으로 여러 번의 도구 호출과 비교를 행동 한 번에 묶을 수 있기 때문이에요.</p></details>
+  <details class="quiz"><summary>Q4. 코딩 에이전트에서 오래된 도구 결과를 가리는 방법(관측 마스킹)이 특히 잘 통하는 이유는?</summary><p><b>정답</b> 코딩 에이전트가 쓰는 토큰의 대부분(한 분석에선 83.9%)이 파일 내용 같은 도구 결과라서, 오래된 것만 가려도 비용이 크게 줄기 때문이에요.</p></details>
+  <details class="quiz"><summary>Q5. Pi에 권한 확인이 없다면, 사용하는 사람은 무엇을 조심해야 할까요?</summary><p><b>정답</b> 안전장치가 없으니 격리된 상자(컨테이너, 가상 컴퓨터) 안에서 돌리는 등 위험을 직접 관리해야 해요. 이건 실수가 아니라 단순함을 위한 의도된 선택이에요.</p></details>
 </section>
