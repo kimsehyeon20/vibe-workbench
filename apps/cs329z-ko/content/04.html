@@ -41,7 +41,7 @@
     <figcaption>모델의 세 가지 한계와 이를 메우는 도구</figcaption>
     <div class="card"><i>🧮</i><b>계산을 못 해요</b><span>큰 수 곱셈, 여러 단계 논리 → 계산기, 코드 실행기</span></div>
     <div class="card"><i>📅</i><b>본 적이 없어요</b><span>드문 사실, 학습 뒤 사건, 회사 자료 → 웹 검색, 실시간 API</span></div>
-    <div class="card wide"><i>🦾</i><b>손이 안 닿아요</b><span>데이터베이스, 실제 세상, 지금 시각·가격 → 함수 호출·MCP, 브라우저, 센서</span></div>
+    <div class="card wide"><i>🦾</i><b>손이 안 닿아요</b><span>데이터베이스, 실제 세상, 지금 시각·가격 → 함수 호출, MCP, 브라우저, 센서</span></div>
   </figure>
   <p>도구는 모델 바깥 프로그램을 함수처럼 부를 수 있게 만든 창구예요. 이런 창구를 흔히 <dfn>API</dfn>라고 해요. 모델은 "어떤 함수를, 어떤 값으로 부를지" 쓸 뿐이고, 실행은 바깥에서 해요. 1강에서 배운 도구 호출 그대로예요.</p>
   <div class="word"><b>API (에이피아이)</b><span>프로그램끼리 정해진 약속대로 요청과 응답을 주고받는 창구예요. 식당 메뉴판처럼, 정해진 메뉴를 정해진 방식으로 주문하면 음식이 나와요.</span></div>
@@ -149,9 +149,9 @@
   <div class="word"><b>벤치마크 (Benchmark)</b><span>여러 AI의 실력을 같은 문제로 비교하려고 만든 시험지 모음이에요. 모두가 같은 모의고사를 치르는 것과 같아요.</span></div>
   <figure class="viz cards">
     <figcaption>도구 사용을 재는 세 가지 시험</figcaption>
-    <div class="card"><i>🎯</i><b>BFCL: 한 번의 호출</b><span>함수 이름과 값이 맞는지, 맞는 도구가 없을 때 없다고 하는지 봐요.</span></div>
-    <div class="card"><i>🔗</i><b>ToolBench: 여러 단계</b><span>실제 API 여러 개를 엮어야 하는 지시를 풀어요.</span></div>
-    <div class="card wide"><i>🗣️</i><b>τ-bench: 손님 응대</b><span>회사 규정을 지키며 손님(다른 AI가 연기)을 응대해요. 대화가 끝난 뒤 데이터베이스가 정답과 같은지로 채점해요.</span></div>
+    <div class="card"><i>🎯</i><b>BFCL</b><span>한 번의 호출을 봐요. 이름과 값이 맞는지, 맞는 도구가 없으면 없다고 하는지요.</span></div>
+    <div class="card"><i>🔗</i><b>ToolBench</b><span>여러 단계를 봐요. 실제 API 여러 개를 엮어야 하는 지시를 풀어요.</span></div>
+    <div class="card wide"><i>🗣️</i><b>τ-bench</b><span>손님 응대를 봐요. 회사 규정을 지키며 손님(다른 AI가 연기)을 응대해요. 대화가 끝난 뒤 데이터베이스가 정답과 같은지로 채점해요.</span></div>
   </figure>
   <div class="example"><b>예를 들어</b> BFCL의 '관련성 판단' 문제에서는 덧셈 도구만 있는데 "2×3은?"이라고 물어요. 억지로 덧셈을 부르지 말고 "맞는 도구가 없어요"라고 해야 맞아요.</div>
   <p>τ-bench가 내놓은 핵심 지표가 <dfn>pass^k</dfn>예요.</p>
@@ -184,7 +184,7 @@
     <figcaption>도구 사용이 실패하는 여덟 가지 방식</figcaption>
     <div class="card"><i>☝️</i><b>한 번 부를 때</b><span>· 엉뚱한 도구를 골라요<br>· 값을 지어내거나 단위를 틀려요<br>· 없는 도구를 불러요</span></div>
     <div class="card"><i>🔗</i><b>여러 단계를 이을 때</b><span>· 필요한 호출을 빼먹거나 순서를 바꿔요<br>· 실패한 호출을 똑같이 되풀이해요</span></div>
-    <div class="card wide"><i>🗣️</i><b>사용자와 대화할 때</b><span>· 규정상 하면 안 되는 일을 해요<br>· 물어봐야 할 걸 멋대로 짐작해요<br>· 한 번은 되는데 다시 하면 안 돼요(pass^k로 드러나요)</span></div>
+    <div class="card wide"><i>🗣️</i><b>사용자와 대화할 때</b><span>· 규정상 하면 안 되는 일을 해요<br>· 물어봐야 할 걸 멋대로 짐작해요<br>· 한 번은 되는데 다시 하면 안 돼요</span></div>
   </figure>
   <div class="tip"><b>실무 팁</b> 도구 설명과 값 설명을 사람에게 설명하듯 구체적으로 쓰면 고르기·값 실수가 줄어요. 같은 테스트를 여러 번 돌려야 들쭉날쭉한 문제를 잡을 수 있어요.</div>
   <div class="warn"><b>흔한 함정</b> 데모에서 한 번 잘 돌았다고 끝이 아니에요. 같은 요청을 열 번 보내 보면 규정을 어기거나 확인 없이 행동하는 경우가 흔해요.</div>
