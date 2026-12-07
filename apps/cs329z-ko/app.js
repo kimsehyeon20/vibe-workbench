@@ -31,15 +31,99 @@ let fsIdx = store.get('fs', 1);
 const applyFs = () => document.documentElement.style.setProperty('--fs', `${FS[fsIdx]}px`);
 applyFs();
 
-async function loadJSON(id) {
-  const r = await fetch(`content/${id}.json`, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(r.status);
-  return r.json();
-}
 async function loadHTML(id) {
   const r = await fetch(`content/${id}.html`, { cache: 'no-cache' });
   if (!r.ok) throw new Error(r.status);
   return r.text();
+}
+
+// ── 그림 그리기 ──────────────────────────────────────
+// 정리본 속 <figure class="viz ..."> 를 보기 좋은 그림으로 바꾼다.
+const SVGNS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const itemParts = li => ({
+  icon: li.querySelector(':scope > i')?.textContent || '',
+  title: li.querySelector(':scope > b')?.innerHTML || li.innerHTML,
+  desc: li.querySelector(':scope > span')?.innerHTML || '',
+});
+
+function buildRing(fig, items, mode) {
+  const n = items.length;
+  const many = n > 6;
+  const r = many ? 40 : 36;
+  const ring = document.createElement('div');
+  ring.className = 'ring';
+  const svg = svgEl('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
+  svg.style.color = 'var(--accent)';
+  const pos = items.map((_, k) => {
+    const a = (-90 + (360 * k) / n) * Math.PI / 180;
+    return [50 + r * Math.cos(a), 50 + r * Math.sin(a)];
+  });
+  if (mode === 'cycle') {
+    svg.appendChild(svgEl('circle', { cx: 50, cy: 50, r, fill: 'none', stroke: 'currentColor', 'stroke-width': 0.8, 'stroke-dasharray': '2 1.6', opacity: 0.7 }));
+    for (let k = 0; k < n; k++) { // 노드 사이마다 시계 방향 화살표
+      const a = (-90 + (360 * (k + 0.5)) / n) * Math.PI / 180;
+      const x = 50 + r * Math.cos(a), y = 50 + r * Math.sin(a);
+      const deg = (a * 180) / Math.PI + 90;
+      const g = svgEl('g', { transform: `translate(${x} ${y}) rotate(${deg})` });
+      g.appendChild(svgEl('path', { d: 'M -2.6 -2.2 L 2.8 0 L -2.6 2.2 Z', fill: 'currentColor' }));
+      svg.appendChild(g);
+    }
+  } else {
+    pos.forEach(([x, y]) => svg.appendChild(svgEl('line', { x1: 50, y1: 50, x2: x, y2: y, stroke: 'currentColor', 'stroke-width': 0.7, 'stroke-dasharray': '1.6 1.2', opacity: 0.6 })));
+  }
+  ring.appendChild(svg);
+  const center = fig.querySelector(':scope > .center');
+  if (center) {
+    const c = document.createElement('div');
+    c.className = mode === 'cycle' ? 'hubc soft' : 'hubc';
+    c.innerHTML = center.innerHTML;
+    ring.appendChild(c);
+  }
+  items.forEach((it, k) => {
+    const d = document.createElement('div');
+    d.className = 'node';
+    d.style.left = `${pos[k][0]}%`;
+    d.style.top = `${pos[k][1]}%`;
+    if (many) d.style.width = '26%';
+    d.innerHTML = `${it.icon ? `<i>${it.icon}</i>` : ''}<span>${it.title}</span>`;
+    ring.appendChild(d);
+  });
+  return ring;
+}
+
+function enhance(root) {
+  root.querySelectorAll('figure.viz').forEach((fig, i) => {
+    const cap = fig.querySelector(':scope > figcaption');
+    if (cap) cap.insertAdjacentHTML('afterbegin', `<span class="fig-no">그림 ${i + 1}</span>`);
+    const mode = fig.classList.contains('cycle') ? 'cycle' : fig.classList.contains('hub') ? 'hub' : null;
+    if (mode) {
+      const items = [...fig.querySelectorAll(':scope > ol > li, :scope > ul > li')].map(itemParts);
+      if (!items.length) return;
+      const ring = buildRing(fig, items, mode);
+      if (cap) cap.after(ring); else fig.prepend(ring);
+      const withDesc = items.filter(it => it.desc);
+      if (withDesc.length) {
+        const lg = document.createElement('div');
+        lg.className = 'legend';
+        lg.innerHTML = withDesc.map(it => `<div><b>${it.icon} ${it.title}</b><span>${it.desc}</span></div>`).join('');
+        ring.after(lg);
+      }
+    }
+    if (fig.classList.contains('bars')) {
+      const lis = [...fig.querySelectorAll('li[data-v]')];
+      const max = Number(fig.dataset.max) || Math.max(...lis.map(li => Number(li.dataset.v) || 0), 1);
+      const unit = fig.dataset.unit || '';
+      lis.forEach(li => {
+        const v = Number(li.dataset.v) || 0;
+        if (!li.querySelector(':scope > span')) li.insertAdjacentHTML('beforeend', `<span>${v}${unit}</span>`);
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.innerHTML = `<i style="width:${Math.max(2, Math.min(100, (v / max) * 100))}%"></i>`;
+        li.appendChild(bar);
+      });
+    }
+  });
 }
 
 // ── 첫 화면 ──────────────────────────────────────────
@@ -78,8 +162,8 @@ function initHome() {
     btn.href = lecUrl(next.id);
     btn.textContent = n === 0 ? `${next.label}부터 시작하기` : `이어서 공부하기 · ${next.label}`;
   } else {
-    btn.href = 'glossary.html';
-    btn.textContent = '모두 끝냈어요! 용어 복습하기';
+    btn.href = lecUrl(L[0].id);
+    btn.textContent = '모두 끝냈어요! 처음부터 복습하기';
   }
 }
 
@@ -99,11 +183,11 @@ async function initLecture() {
     <h2>${esc(l.ko)}</h2>
     <p class="en">${esc(l.en)}</p>
     <p class="meta">${esc(l.who)} · ${fmtDate(l.date)} · 영상 ${fmtDur(l.dur)}</p>
-    <div id="one-liner"></div>
     <div class="links">
-      <a class="primary" href="${videoUrl(l)}" target="_blank" rel="noopener">▶ 영상 보기</a>
-      <a class="${slides ? '' : 'off'}" href="${slides || '#'}" target="_blank" rel="noopener">${slides ? '슬라이드 PDF' : '슬라이드 없음'}</a>
-    </div>`;
+      <a href="${videoUrl(l)}" target="_blank" rel="noopener">▶ 원본 영상 <small>영어</small></a>
+      <a class="${slides ? '' : 'off'}" href="${slides || '#'}" target="_blank" rel="noopener">${slides ? '원본 슬라이드 <small>영어</small>' : '슬라이드 없음'}</a>
+    </div>
+    <p class="links-note">영어 원본은 안 봐도 돼요. 이 페이지만 읽어도 핵심을 이해할 수 있게 만들었어요.</p>`;
 
   // 이전 · 완료 · 다음
   const prev = L[idx - 1], next = L[idx + 1];
@@ -135,19 +219,9 @@ async function initLecture() {
 
   const doc = $('#doc');
   try {
-    const [meta, html] = await Promise.all([loadJSON(l.id), loadHTML(l.id)]);
-    $('#one-liner').innerHTML = `
-      <p class="one-liner">${esc(meta.oneLiner)}</p>
-      <div class="chips">${(meta.keywords || []).map(k => `<span class="chip">#${esc(k)}</span>`).join('')}</div>`;
-    const terms = (meta.terms || []).map(t => `
-      <div class="term"><dt>${esc(t.ko)}${t.en ? `<small>${esc(t.en)}</small>` : ''}</dt><dd>${esc(t.desc)}</dd></div>`).join('');
+    const html = await loadHTML(l.id);
     const tmp = document.createElement('div');
     tmp.innerHTML = html;
-    // "먼저 알아둘 말"은 들어가는 말 바로 다음에 넣는다
-    const termsSec = document.createElement('section');
-    termsSec.innerHTML = `<h2>먼저 알아둘 말</h2><dl class="terms">${terms}</dl>`;
-    const intro = tmp.querySelector('section.intro');
-    if (intro) intro.after(termsSec); else tmp.prepend(termsSec);
     // 넓은 표는 옆으로 밀어서 보게
     tmp.querySelectorAll('table').forEach(t => {
       const w = document.createElement('div');
@@ -163,6 +237,7 @@ async function initLecture() {
       }
     });
     tmp.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+    enhance(tmp);
     doc.replaceChildren(...tmp.childNodes);
     $('#source').innerHTML = l.slides
       ? `이 자료는 공식 슬라이드(<a href="${slides}" target="_blank" rel="noopener">PDF</a>)와 <a href="${C.site}" target="_blank" rel="noopener">강의 일정표</a>를 바탕으로 입문자용 한국어로 새로 정리한 것이에요. 영상에서만 나온 설명은 빠졌을 수 있으니, 궁금한 부분은 영상으로 확인하세요.`
@@ -173,35 +248,6 @@ async function initLecture() {
   onScroll();
 }
 
-// ── 용어 사전 ────────────────────────────────────────
-async function initGlossary() {
-  const results = await Promise.allSettled(L.map(l => loadJSON(l.id)));
-  const map = new Map();
-  results.forEach((r, i) => {
-    if (r.status !== 'fulfilled') return;
-    for (const t of r.value.terms || []) {
-      const k = (t.en || t.ko).toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
-      if (!map.has(k)) map.set(k, { ...t, from: [] });
-      const e = map.get(k);
-      if (!e.from.includes(L[i])) e.from.push(L[i]);
-    }
-  });
-  const all = [...map.values()].sort((a, b) => a.ko.localeCompare(b.ko, 'ko'));
-  const box = $('#terms'), cnt = $('#count'), input = $('#q');
-  const render = () => {
-    const q = input.value.trim().toLowerCase();
-    const list = q ? all.filter(t => `${t.ko} ${t.en} ${t.desc}`.toLowerCase().includes(q)) : all;
-    cnt.textContent = q ? `‘${input.value.trim()}’ 검색 결과 ${list.length}개` : `용어 ${all.length}개 · 가나다순`;
-    box.innerHTML = list.map(t => `
-      <div class="term"><dt>${esc(t.ko)}${t.en ? `<small>${esc(t.en)}</small>` : ''}</dt><dd>${esc(t.desc)}</dd>
-      <dd>${t.from.map(l => `<a class="from" href="${lecUrl(l.id)}">${esc(l.label)} ${esc(l.ko)} →</a>`).join('')}</dd></div>`).join('')
-      || '<div class="empty-note">찾는 용어가 없어요.</div>';
-  };
-  input.addEventListener('input', render);
-  render();
-}
-
 const page = document.body.dataset.page;
 if (page === 'home') initHome();
 else if (page === 'lecture') initLecture();
-else if (page === 'glossary') initGlossary();
