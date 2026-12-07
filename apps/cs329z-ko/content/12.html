@@ -1,245 +1,242 @@
 <section class="intro">
-  <p class="lead">에이전트를 아무리 열심히 고쳐도 "정말 나아졌나?"를 잴 수 없다면 제자리걸음인지 알 수 없어요. 이 강의는 에이전트의 실력을 재는 시험지인 <b>벤치마크</b>를 어떻게 설계하고, 그 점수를 어떻게 믿을 만하게 만드는지 다뤄요. 남이 만든 순위표를 읽을 때도, 내 에이전트를 시험할 때도 바로 쓰이는 내용이에요.</p>
-  <h3>이 강의를 듣고 나면</h3>
-  <ul class="goals">
-    <li>일반 언어 모델 시험과 에이전트 벤치마크가 무엇이 다른지 설명할 수 있어요.</li>
-    <li>벤치마크를 '문제 설명·환경·검증'과 '평가 프로토콜'로 나눠 읽을 수 있어요.</li>
-    <li>좋은 벤치마크의 7가지 조건으로 어떤 시험지의 장단점을 따져 볼 수 있어요.</li>
-    <li>순위표 숫자를 볼 때 공정·재현·투명·정직을 확인하는 습관을 들일 수 있어요.</li>
-  </ul>
+  <p class="lead">에이전트를 아무리 고쳐도, 정말 나아졌는지 잴 수 없으면 제자리걸음인지 알 수 없어요. 이 강의는 에이전트의 실력을 재는 시험지, 곧 벤치마크를 어떻게 만들고 그 점수를 어떻게 믿을 만하게 하는지 다뤄요.</p>
+  <div class="tldr"><b>3줄 요약</b><ol>
+    <li>에이전트 시험은 필기시험이 아니라 도로 주행 시험이에요. 환경에서 직접 일한 결과를 채점해요.</li>
+    <li>시험지는 "무엇을 시킬까·어디서 할까·어떻게 채점할까"와 "어떤 규칙으로 돌릴까"로 이뤄져요.</li>
+    <li>좋은 시험지는 어렵고 현실적이며 돌리기 쉬워야 해요. 점수는 공정·재현·투명·정직해야 믿을 수 있어요.</li>
+  </ol></div>
+  <figure class="viz hub">
+    <figcaption>에이전트 시험지를 이루는 네 가지</figcaption>
+    <p class="center"><i>📝</i>에이전트<br>시험지</p>
+    <ul>
+      <li><i>🎯</i><b>문제 설명</b><span>무엇을 시키고, 무엇을 받을까?</span></li>
+      <li><i>🌍</i><b>환경</b><span>어디서, 무엇을 가지고 일할까?</span></li>
+      <li><i>✅</i><b>채점 방법</b><span>결과를 어떻게 점수로 바꿀까?</span></li>
+      <li><i>📏</i><b>실행 규칙</b><span>몇 번, 어떤 조건으로 돌릴까?</span></li>
+    </ul>
+  </figure>
 </section>
 
 <section>
-  <h2>1. 벤치마크란 무엇이고 왜 중요할까</h2>
-  <p>지금까지 수업에서는 에이전트를 <b>만드는 법</b>(프레임워크, 메모리, 여러 에이전트 협업)과 <b>더 잘하게 훈련하는 법</b>(최적화, 데이터)을 배웠어요. 그런데 무언가를 바꿨을 때 정말 좋아졌는지는 어떻게 알까요? 그 답이 <b>벤치마크(Benchmark)</b>, 즉 모두가 함께 쓰는 표준 시험지예요.</p>
-  <p>언어 모델(LM, Language Model) 평가는 원래 단순했어요. 질문(프롬프트)을 넣고 나온 답을 채점하는 거죠. 식으로 쓰면 <code>답 = LM(프롬프트)</code>예요. 처음에는 언어학자들이 오래 연구해 온 언어 과제를 시험으로 썼고, 곧 이런 과제를 잔뜩 묶은 대형 모음집이 나왔어요.</p>
-  <p>모델이 강해지면서 시험도 점점 어려워지고 종류도 늘었어요.</p>
-  <table>
-    <thead><tr><th>종류</th><th>묻는 것</th><th>예시</th></tr></thead>
-    <tbody>
-      <tr><td>시험형</td><td>사람이 보는 시험도 잘 풀까?</td><td>MMLU(57개 분야 객관식), MMLU-Pro(보기 4개→10개), GPQA(박사과정생이 낸 어려운 문제), Humanity's Last Exam</td></tr>
-      <tr><td>채팅형</td><td>열린 질문과 여러 턴 대화를 잘할까?</td><td>AlpacaEval(승률·Elo 점수), Chatbot Arena(실제 사용자 질문)</td></tr>
-      <tr><td>안전형</td><td>위험한 요청을 거절할까?</td><td>HarmBench, AIR-Bench(314개 위험 범주, 5,694개 프롬프트)</td></tr>
-      <tr><td>에이전트형</td><td>환경과 여러 번 주고받으며 일을 끝낼까?</td><td>이번 강의의 주인공</td></tr>
-    </tbody>
-  </table>
-  <p>벤치마크는 AI만의 것이 아니에요. 컴퓨터 비전, 추천 시스템, 로봇, 과학용 머신러닝에도 다 있어요. 벤치마크가 중요한 이유는 세 가지예요.</p>
-  <ul>
-    <li><b>측정</b>: 모델·프롬프트·스캐폴드를 바꿔 보고 실험으로 비교할 수 있어요.</li>
-    <li><b>방향</b>: 분야 전체가 같은 문제를 향해 모여요. 어떤 시험이 인기인지가 곧 "우리가 함께 풀기로 한 문제"예요.</li>
-    <li><b>소통</b>: "X에서 5점 올랐다"는 말이 누구에게나 같은 뜻이 되어, 논문끼리 결과를 비교할 수 있어요.</li>
-  </ul>
-  <div class="analogy"><b>비유로 보면</b> 벤치마크는 전국 모의고사 같아요. 모두 같은 시험지를 풀어야 학교가 달라도 점수를 나란히 놓고 비교할 수 있죠.</div>
-  <div class="warn"><b>흔한 함정</b> <b>굿하트의 법칙(Goodhart's Law)</b>: 어떤 지표를 목표로 삼는 순간 그 지표는 좋은 잣대 노릇을 못 해요. 글을 길이로만 채점하면 좋은 글이 아니라 긴 글이 늘어나는 것처럼요. 점수만 쫓으면 실력은 그대로인데 숫자만 오를 수 있어요.</div>
+  <h2>1. 시험지가 있어야 나아졌는지 알아요</h2>
+  <p class="key">벤치마크는 모두가 같이 푸는 표준 시험지예요. 그래야 점수를 나란히 놓고 비교할 수 있어요.</p>
+  <p>지금까지 에이전트를 만드는 법과 더 잘하게 가르치는 법을 배웠어요. 그런데 무언가를 바꿨을 때 정말 좋아졌는지는 어떻게 알까요? 답은 <b>벤치마크</b>(4강에서 본 말로, 실력을 재는 표준 문제 모음과 채점법)예요.</p>
+  <p>처음 AI 시험은 단순했어요. 질문을 넣고, 나온 답 하나를 채점했어요. AI가 강해지면서 시험도 어려워지고 종류도 늘었어요.</p>
+  <figure class="viz cards">
+    <figcaption>AI 시험의 네 갈래</figcaption>
+    <div class="card"><i>📚</i><b>시험형</b><span>사람이 보는 시험도 잘 풀까? (MMLU, GPQA)</span></div>
+    <div class="card"><i>💬</i><b>채팅형</b><span>열린 질문과 긴 대화를 잘할까? (Chatbot Arena)</span></div>
+    <div class="card"><i>🛡️</i><b>안전형</b><span>위험한 부탁을 거절할까? (HarmBench)</span></div>
+    <div class="card"><i>🤖</i><b>에이전트형</b><span>환경과 여러 번 주고받으며 일을 끝낼까? (이번 강의의 주인공)</span></div>
+  </figure>
+  <p>벤치마크는 세 가지 일을 해요. 바꾼 것이 효과 있는지 재고(측정), 분야 전체가 같은 문제를 향하게 하고(방향), "X에서 5점 올랐다"가 누구에게나 같은 뜻이 되게 해요(소통).</p>
+  <div class="analogy"><b>비유로 보면</b> 전국 모의고사와 같아요. 같은 시험지를 풀어야 학교가 달라도 점수를 비교할 수 있어요.</div>
+  <p>하지만 어두운 면도 있어요. 바로 <dfn>굿하트의 법칙</dfn>이에요.</p>
+  <div class="word"><b>굿하트의 법칙 (Goodhart's law)</b><span>어떤 숫자를 목표로 삼는 순간, 그 숫자는 좋은 잣대 노릇을 못 한다는 법칙이에요. 글을 길이로만 채점하면 좋은 글이 아니라 긴 글만 늘어나요.</span></div>
+  <details class="more"><summary>더 자세히: 강의에 나온 시험들</summary>
+    <p>MMLU는 57개 분야 객관식, MMLU-Pro는 보기를 4개에서 10개로 늘린 판, GPQA는 박사과정생이 낸 어려운 문제, Humanity's Last Exam은 그보다 더 어려운 시험이에요. 채팅형 AlpacaEval은 승률과 Elo 점수를 쓰고, Chatbot Arena는 실제 사용자 질문을 써요. 안전형 AIR-Bench는 위험 범주 314개, 질문 5,694개로 이뤄져요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>2. 에이전트 벤치마크는 무엇이 다를까</h2>
-  <p>에이전트 벤치마크는 시스템에게 일을 맡기고, 시스템이 <b>환경 안에서 여러 단계에 걸쳐 행동</b>한 다음 <b>실제로 해낸 것</b>을 채점해요. 한 번 묻고 한 번 답하는 시험과는 세 군데가 달라요.</p>
-  <table>
-    <thead><tr><th></th><th>일반 LM 벤치마크</th><th>에이전트 벤치마크</th></tr></thead>
-    <tbody>
-      <tr><td>입력</td><td>프롬프트 하나</td><td>과제 + 행동할 환경</td></tr>
-      <tr><td>주고받기</td><td>답 한 번</td><td>행동 ⇄ 관찰을 여러 턴</td></tr>
-      <tr><td>결과물</td><td>텍스트</td><td>궤적(행동 기록) + 바뀐 환경</td></tr>
-    </tbody>
-  </table>
-  <p>슬라이드 그림을 말로 풀면 이래요. 일반 벤치마크는 "프롬프트 → LM → 응답 → 채점 → 점수"로 한 줄이에요. 에이전트 벤치마크에서는 과제를 받은 에이전트(LM에 도구·프롬프트·메모리를 붙인 것)가 환경(코드 저장소, 웹사이트, 터미널, 데이터베이스, 가상 사용자 등)에 행동을 보내고 관찰을 돌려받기를 여러 번 되풀이해요.</p>
-  <p>끝나면 두 가지가 남아요. 지나온 과정인 <b>궤적(Trajectory)</b>과, 고쳐진 저장소·완료된 구매·바뀐 데이터베이스 같은 <b>최종 상태</b>예요. 검증기가 이것을 보고 점수를 매겨요.</p>
-  <div class="flow"><span>과제 받기</span><span>환경에서 행동</span><span>관찰 받기(반복)</span><span>결과 제출</span><span>검증기가 채점</span></div>
-  <div class="analogy"><b>비유로 보면</b> 필기시험이 아니라 운전면허 <b>도로 주행 시험</b>이에요. 정답을 말하는 게 아니라 실제 도로에서 계속 판단하며 움직이고, 감독관은 과정과 도착 결과를 함께 봐요.</div>
-  <p>그래서 에이전트 평가는 훨씬 까다로워요. 환경을 매번 똑같이 준비해야 하고, 실행이 길고 비싸며, 같은 에이전트도 실행할 때마다 다른 길로 갈 수 있어요. "제대로 해냈다"를 자동으로 판정하는 것도 쉽지 않고요.</p>
+  <h2>2. 에이전트 시험은 무엇이 다를까</h2>
+  <p class="key">에이전트 시험은 답 한 줄이 아니라, 환경에서 여러 번 움직인 결과를 채점해요.</p>
+  <figure class="viz compare">
+    <figcaption>보통 AI 시험과 에이전트 시험</figcaption>
+    <div class="col"><h4><i>📄</i>보통 AI 시험</h4><ul><li>질문 하나를 받아요</li><li>한 번 답해요</li><li>답한 글을 채점해요</li></ul></div>
+    <div class="col"><h4><i>🚗</i>에이전트 시험</h4><ul><li>과제와 일할 환경을 받아요</li><li>행동 ⇄ 결과 확인을 여러 번</li><li>지나온 과정과 바뀐 환경을 채점</li></ul></div>
+  </figure>
+  <figure class="viz steps">
+    <figcaption>에이전트 시험 한 번의 흐름</figcaption>
+    <ol>
+      <li><i>📨</i><b>과제 받기</b><span>"이 버그를 고쳐 줘" 같은 일을 받아요.</span></li>
+      <li><i>🔁</i><b>행동하고 확인하기</b><span>코드·웹·터미널에서 움직이고 결과를 봐요.</span></li>
+      <li><i>📦</i><b>결과 남기기</b><span>지나온 기록(궤적)과 바뀐 환경이 남아요.</span></li>
+      <li><i>✅</i><b>채점</b><span>채점기가 이를 보고 점수를 매겨요.</span></li>
+    </ol>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 운전면허 필기시험과 도로 주행 시험의 차이예요. 도로 주행은 계속 판단하며 움직이고, 감독관은 과정과 도착 결과를 함께 봐요.</div>
+  <p>그래서 에이전트 평가는 훨씬 까다로워요. 환경을 매번 똑같이 준비해야 하고, 실행이 길고 비싸요. 같은 에이전트도 돌릴 때마다 다른 길로 갈 수 있어요.</p>
 </section>
 
 <section>
-  <h2>3. 과제 정의: 무엇을, 어디서, 어떻게 채점할까</h2>
-  <p>강의는 에이전트 벤치마크를 크게 두 덩어리로 나눠요. 풀 문제를 정하는 <b>과제 정의(Task formulation)</b>와, 에이전트를 어떤 조건으로 돌릴지 정하는 <b>평가 프로토콜(Evaluation protocol)</b>이에요. 먼저 과제 정의는 세 가지 질문으로 이뤄져요.</p>
-  <h3>① 문제 설명: 무엇을 시킬까?</h3>
-  <p>에이전트에게 무엇을 요청하고, 결과물로 무엇을 받을지 정해요. 지시가 얼마나 구체적인지에 따라 한 줄로 세워 볼 수 있어요(위로 갈수록 구체적).</p>
-  <table>
-    <thead><tr><th>벤치마크</th><th>요청 모양</th><th>특징</th></tr></thead>
-    <tbody>
-      <tr><td>WebShop</td><td>"글루텐 없는 과자, 30달러 이하"</td><td>상품·조건·가격이 다 적힌 지시</td></tr>
-      <tr><td>SWE-bench</td><td>실제 버그 신고 글</td><td>사람에게 쓴 글이라 해석이 필요</td></tr>
-      <tr><td>τ-bench</td><td>"최근 주문 건으로 도움이 필요해요"</td><td>목표가 가상 사용자에게 숨어 있어 대화하며 드러남</td></tr>
-      <tr><td>CodeClash</td><td>"경기장에서 이기도록 코드를 개선해"</td><td>목표만 있고 단계는 없음</td></tr>
-    </tbody>
-  </table>
-  <h3>② 환경: 어디서 일할까?</h3>
-  <p>에이전트가 일할 장소와 처음에 받는 재료(초기 자산)를 정해요. 이것도 '가상'에서 '실제'까지 한 줄로 놓을 수 있어요.</p>
-  <div class="flow"><span>TextWorld: 텍스트 게임</span><span>WebShop: 가상 쇼핑몰</span><span>WebArena: 실제 사이트 복사본</span><span>SWE-bench·Terminal-Bench: 도커 컨테이너</span><span>OSWorld: 운영체제 전체</span></div>
-  <p>도커 컨테이너(Docker container)는 프로그램과 필요한 설정을 통째로 담은 격리된 작은 컴퓨터 상자라고 생각하면 돼요. 보통 오른쪽으로 갈수록 현실에 가깝지만 준비와 실행이 무거워져요.</p>
-  <h3>③ 검증: 어떻게 채점할까?</h3>
-  <p>채점 방식은 두 기준으로 나눠 볼 수 있어요. 결과가 <b>합격/불합격(이진)</b>인지 <b>점수(연속)</b>인지, 그리고 <b>정해진 기준과 비교(정적)</b>하는지 <b>다른 참가자와 비교(상대)</b>하는지예요.</p>
-  <table>
-    <thead><tr><th></th><th>정적: 정해진 기준과 비교</th><th>상대: 다른 참가자와 비교</th></tr></thead>
-    <tbody>
-      <tr><td>이진</td><td>정답 일치(BrowseComp), 단위 테스트(SWE-bench, Terminal-Bench), 최종 상태 확인(WebArena, OSWorld, τ-bench)</td><td>상대와의 승패(CodeClash, Elo 점수로 합산)</td></tr>
-      <tr><td>연속</td><td>부분 점수(WebShop 조건 일치), 결과값(TextWorld 게임 점수, Vending-Bench 순자산)</td><td>기준 대비 비율(AIRS-bench, 사람 최고 기록 대비)</td></tr>
-    </tbody>
-  </table>
-  <div class="analogy"><b>비유로 보면</b> 이진·정적은 "자물쇠가 열렸나?", 연속·정적은 "체조 점수", 상대 평가는 "리그 순위"와 비슷해요.</div>
-  <div class="tip"><b>실무 팁</b> 내 과제를 시험으로 만들고 싶다면 "무엇을 시키나·어디서 하나·어떻게 채점하나"를 한 줄씩 먼저 적어 보세요. 셋 중 하나라도 흐릿하면 점수도 흐릿해져요.</div>
+  <h2>3. 시험지 만들기: 무엇을, 어디서, 어떻게</h2>
+  <p class="key">시험 문제는 "무엇을 시킬까·어디서 할까·어떻게 채점할까" 세 질문으로 정해요.</p>
+  <p>이 세 가지를 묶어 <dfn>과제 정의</dfn>라고 해요.</p>
+  <div class="word"><b>과제 정의 (Task formulation)</b><span>풀 문제를 정하는 일이에요. 문제 설명, 일할 환경, 채점 방법(검증) 세 부분으로 이뤄져요.</span></div>
+  <h3>① 무엇을 시킬까</h3>
+  <figure class="viz chat">
+    <figcaption>위에서 아래로 갈수록 지시가 막연해져요</figcaption>
+    <div class="msg user"><b>WebShop: 조건이 다 적힘</b>글루텐 없는 과자 사 줘. 30달러 이하로.</div>
+    <div class="msg user"><b>SWE-bench: 사람에게 쓴 버그 신고</b>중첩 모델에서 계산이 틀려요.</div>
+    <div class="msg user"><b>τ-bench: 목표가 대화 속에 숨음</b>안녕하세요, 최근 주문 건으로 도움이 필요해요.</div>
+    <div class="msg user"><b>CodeClash: 목표만 있음</b>경기장에서 이기도록 코드를 개선해.</div>
+    <p class="note">강의 슬라이드의 예시 지시를 우리말로 옮겼어요.</p>
+  </figure>
+  <h3>② 어디서 할까</h3>
+  <figure class="viz layers">
+    <figcaption>일하는 장소: 위는 가상이라 가볍고, 아래는 현실적이지만 무거워요</figcaption>
+    <ol>
+      <li><b>📖 TextWorld</b><span>글로 된 모험 게임</span></li>
+      <li><b>🛒 WebShop</b><span>가상 쇼핑몰</span></li>
+      <li><b>🌐 WebArena</b><span>실제 사이트를 그대로 복사해 띄운 곳</span></li>
+      <li><b>💻 SWE-bench · Terminal-Bench</b><span>격리된 작은 컴퓨터 상자(도커 컨테이너)</span></li>
+      <li><b>🖥️ OSWorld</b><span>운영체제 전체가 깔린 가상 컴퓨터</span></li>
+    </ol>
+  </figure>
+  <h3>③ 어떻게 채점할까</h3>
+  <p>채점은 두 기준으로 나눠요. 합격/불합격이냐 점수냐, 그리고 정해진 정답과 비교하느냐 다른 참가자와 비교하느냐예요.</p>
+  <figure class="viz cards">
+    <figcaption>채점 방법 네 가지: 통과/실패냐 점수냐, 정답과 비교냐 상대와 비교냐</figcaption>
+    <div class="card"><i>🔒</i><b>자물쇠형</b><span>통과/실패를 정답과 비교해요. 테스트 통과, 정답 일치, 최종 상태 확인</span></div>
+    <div class="card"><i>⚔️</i><b>맞대결형</b><span>통과/실패를 상대와 겨뤄 정해요. 승패 (CodeClash)</span></div>
+    <div class="card"><i>🤸</i><b>체조 점수형</b><span>점수를 정해진 기준으로 매겨요. 조건 일치 정도, 게임 점수, 순자산</span></div>
+    <div class="card"><i>🏆</i><b>기록 비교형</b><span>점수를 남의 기록과 견줘요. 사람 최고 기록 대비 (AIRS-bench)</span></div>
+  </figure>
+  <div class="tip"><b>실무 팁</b> 내 일을 시험으로 만들고 싶다면 "무엇을 시키나·어디서 하나·어떻게 채점하나"를 한 줄씩 먼저 적어 보세요. 하나라도 흐릿하면 점수도 흐릿해져요.</div>
+  <details class="more"><summary>더 자세히: 강의가 소개한 대표 벤치마크</summary>
+    <ul>
+      <li><b>TextWorld</b>(2018): 자동 생성되는 글 모험 게임. 게임 점수로 채점.</li>
+      <li><b>ALFWorld</b>(2020): "깨끗한 머그컵을 커피머신에 넣어" 같은 집안일을 글 게임으로.</li>
+      <li><b>WebShop</b>(2022): 산 물건이 요청과 얼마나 맞는지로 채점.</li>
+      <li><b>SWE-bench</b>(2023): 실제 GitHub 이슈 해결. 저장소 자체 테스트로 채점.</li>
+      <li><b>WebArena</b>(2023): 쇼핑·포럼·GitLab·지도 사이트 복사본에서 일상 웹 작업.</li>
+      <li><b>τ-bench</b>(2024): AI가 연기하는 손님과 상담. 최종 데이터베이스 상태로 채점.</li>
+      <li><b>Terminal-Bench</b>(2026): 실제 업무에서 가져온 어려운 터미널 과제 89개.</li>
+      <li><b>OSWorld</b>(2024): 화면을 보며 여러 앱을 오가는 컴퓨터 작업.</li>
+      <li><b>CodeClash</b>(2025): 여러 라운드 동안 코드를 고친 뒤 맞대결.</li>
+      <li><b>BrowseComp</b>(2025): 찾기는 어렵지만 확인은 쉬운 희귀 정보 찾기.</li>
+      <li><b>VendingBench</b>(2025): 여러 날 동안 가상 자판기 사업 운영. 최종 순자산으로 채점.</li>
+      <li><b>AIRS-bench</b>(2026): 최신 논문의 ML 연구 과제 20개를 아이디어부터 실험까지.</li>
+    </ul>
+  </details>
 </section>
 
 <section>
-  <h2>4. 평가 프로토콜: 같은 규칙으로 실행하기</h2>
-  <p>과제가 같아도 실행 조건이 다르면 점수를 비교할 수 없어요. <b>평가 프로토콜</b>은 벤치마크 자체와는 별개로 에이전트를 어떤 조건에서 돌릴지 정한 규칙이에요. 강의가 꼽은 항목은 다섯 가지예요.</p>
-  <table>
-    <thead><tr><th>항목</th><th>정해야 할 것</th></tr></thead>
-    <tbody>
-      <tr><td>시도 횟수</td><td>과제 하나당 몇 번 실행할까?</td></tr>
-      <tr><td>종료 조건</td><td>최대 턴 수·실제 걸린 시간·계산 예산에서 멈출까, 에이전트가 "끝났다"고 할 때 멈출까?</td></tr>
-      <tr><td>모델 설정</td><td>추론 노력(reasoning effort), 온도(temperature) 같은 값</td></tr>
-      <tr><td>하네스·도구</td><td>정해진 실행 틀을 쓸까, 각자 가져올까? 어떤 도구와 인터넷을 허용할까?</td></tr>
-      <tr><td>집계·보고</td><td>여러 실행을 어떻게 합칠까? 비용·턴 수·토큰도 함께 보고할까?</td></tr>
-    </tbody>
-  </table>
-  <p><b>하네스(Harness)</b>는 에이전트를 과제에 연결해 실행하고 기록하는 실행 틀이에요. <b>스캐폴드(Scaffold)</b>는 LM에 도구·프롬프트·메모리를 붙여 주는 뼈대고요. 같은 모델도 스캐폴드가 다르면 점수가 달라지기 쉬워서, 어떤 틀로 돌렸는지가 점수만큼 중요해요. 실제로 쓰일 법한 현실적인 틀로 평가해야 점수가 현실을 말해 줘요.</p>
-  <div class="analogy"><b>비유로 보면</b> 프로토콜은 달리기 대회 규칙이에요. 거리, 출발 신호, 허용 장비가 같아야 기록을 비교할 수 있죠. 한 명만 자전거를 타면 1등이어도 의미가 없어요.</div>
-  <p>공식 일정표의 강의 소개에는 이 내용이 <b>4가지 묶음</b>, 즉 요청(request)·환경(environment)·종료 조건(stopping criteria)·채점기(scorer)로 적혀 있어요. 슬라이드 용어와 짝지으면 이래요.</p>
-  <div class="flow"><span>요청 = 문제 설명</span><span>환경 = 환경</span><span>종료 조건 = 프로토콜의 멈춤 규칙</span><span>채점기 = 검증</span></div>
+  <h2>4. 같은 규칙으로 돌려야 비교돼요</h2>
+  <p class="key">문제가 같아도 실행 조건이 다르면 점수를 비교할 수 없어요.</p>
+  <p>에이전트를 어떤 조건으로 돌릴지 정한 규칙을 <dfn>평가 프로토콜</dfn>이라고 해요.</p>
+  <div class="word"><b>평가 프로토콜 (Evaluation protocol)</b><span>시험 문제와 별개로, 에이전트를 몇 번·어떤 설정·어떤 도구로 돌릴지 정한 실행 규칙이에요.</span></div>
+  <figure class="viz cards">
+    <figcaption>평가 프로토콜에서 정해야 할 다섯 가지</figcaption>
+    <div class="card"><i>🔢</i><b>시도 횟수</b><span>과제 하나를 몇 번 돌릴까?</span></div>
+    <div class="card"><i>⏱️</i><b>멈추는 조건</b><span>최대 턴·시간·예산? 아니면 에이전트가 "끝"이라 할 때?</span></div>
+    <div class="card"><i>🎛️</i><b>모델 설정</b><span>생각하는 정도, 답의 무작위성 같은 값</span></div>
+    <div class="card"><i>🧰</i><b>틀과 도구</b><span>정해진 틀을 쓸까? 인터넷은 허용할까?</span></div>
+    <div class="card wide"><i>📊</i><b>합치기와 보고</b><span>여러 번 돌린 결과를 어떻게 합칠까? 비용·턴 수도 함께 알릴까?</span></div>
+  </figure>
+  <p>특히 중요한 건 <dfn>스캐폴드</dfn>예요. 같은 모델도 스캐폴드가 다르면 점수가 크게 달라져요.</p>
+  <div class="word"><b>스캐폴드 (Scaffold)</b><span>AI 모델에 도구·프롬프트·기억을 붙여 에이전트로 만들어 주는 뼈대예요. 건물을 지을 때 세우는 비계(발판)라는 뜻이에요.</span></div>
+  <div class="analogy"><b>비유로 보면</b> 달리기 대회 규칙과 같아요. 거리, 출발 신호, 허용 장비가 같아야 기록을 비교할 수 있어요. 한 명만 자전거를 타면 1등이어도 의미가 없어요.</div>
+  <details class="more"><summary>더 자세히: 공식 강의 소개와 짝짓기</summary>
+    <p>공식 일정표의 강의 소개는 이를 요청·환경·종료 조건·채점기 네 묶음으로 적어요. 요청은 문제 설명, 종료 조건은 프로토콜의 멈춤 규칙, 채점기는 검증에 해당해요. 하네스(5강, 에이전트를 과제에 연결해 실행하고 기록하는 틀)가 고정인지, 각자 가져오는지도 프로토콜에서 정해요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>5. 대표 에이전트 벤치마크 둘러보기</h2>
-  <p>위의 틀을 실제 벤치마크에 대 보면 분야마다 모양이 다양해요. 괄호 안은 처음 발표한 저자와 연도예요.</p>
-  <table>
-    <thead><tr><th>이름</th><th>무엇을 하나</th><th>채점</th></tr></thead>
-    <tbody>
-      <tr><td>TextWorld (Côté 2018)</td><td>자동 생성되는 텍스트 모험 게임에서 방 설명을 읽고 명령을 입력해 임무 수행</td><td>게임 점수</td></tr>
-      <tr><td>ALFWorld (Shridhar 2020)</td><td>"깨끗한 머그컵을 커피머신에 넣어" 같은 집안일을, 3D 시뮬레이터를 본뜬 텍스트 게임으로</td><td>과제 성공 여부</td></tr>
-      <tr><td>WebShop (Yao 2022)</td><td>가상 쇼핑몰에서 지시에 맞는 상품 구매</td><td>산 물건이 요청과 얼마나 맞는지</td></tr>
-      <tr><td>SWE-bench (Jimenez 2023)</td><td>인기 파이썬 저장소의 실제 GitHub 이슈 해결</td><td>저장소 자체 테스트 실행</td></tr>
-      <tr><td>WebArena (Zhou 2023)</td><td>실제 사이트(쇼핑, 포럼, GitLab, 지도)를 직접 띄운 복사본에서 일상 웹 작업</td><td>결과 확인</td></tr>
-      <tr><td>τ-bench (Yao 2024)</td><td>상담 에이전트가 회사 규정을 지키며 LLM이 연기하는 고객과 대화</td><td>최종 데이터베이스 상태</td></tr>
-      <tr><td>Terminal-Bench (Merrill 2026)</td><td>실제 업무에서 가져온 어려운 과제 89개를 터미널에서만 처리</td><td>과제별 도커 환경과 테스트</td></tr>
-      <tr><td>OSWorld (Xie 2024)</td><td>화면 캡처를 보며 여러 앱을 오가는 실제 컴퓨터 작업</td><td>최종 시스템 상태</td></tr>
-      <tr><td>CodeClash (Yang 2025)</td><td>여러 라운드 동안 코드를 개선한 뒤 코드 경기장에서 맞대결. 지시가 아니라 목표만 줌</td><td>대결 승패</td></tr>
-      <tr><td>BrowseComp (Wei 2025)</td><td>끈질기게 웹을 뒤져야 찾지만, 찾고 나면 확인은 쉬운 희귀 정보 찾기</td><td>정답 일치</td></tr>
-      <tr><td>VendingBench (Backlund 2025)</td><td>여러 날 동안 가상 자판기 사업 운영(재고, 가격, 공급업체)</td><td>최종 순자산</td></tr>
-      <tr><td>AIRS-bench (Lupidi 2026)</td><td>최신 논문에서 뽑은 ML 연구 과제 20개를, 기준 코드 없이 아이디어부터 실험까지</td><td>사람 최고 기록 대비</td></tr>
-    </tbody>
-  </table>
-  <div class="analogy"><b>비유로 보면</b> 체력장처럼 종목이 여럿이에요. 오래달리기만 잘한다고 체력이 좋다고 할 수 없듯, 벤치마크 하나로 에이전트 실력 전체를 말할 수는 없어요.</div>
+  <h2>5. 좋은 시험지의 일곱 가지 조건</h2>
+  <p class="key">좋은 벤치마크는 "내 모델이 무엇을 할 수 있고 못 하는지"를 남에게 알리는 수단이에요. 그러니 남이 쉽게 돌려 볼 수 있어야 해요.</p>
+  <figure class="viz hub">
+    <figcaption>강의가 꼽은 좋은 벤치마크의 조건 (스스로 던질 질문)</figcaption>
+    <p class="center"><i>🏅</i>좋은<br>시험지</p>
+    <ul>
+      <li><i>🧗</i><b>어려움</b><span>더 올라갈 여지가 있나?</span></li>
+      <li><i>🌱</i><b>현실적</b><span>사람들이 실제로 원하는 일을 닮았나?</span></li>
+      <li><i>🔍</i><b>변별력</b><span>내가 관심 있는 시스템들을 구분해 주나?</span></li>
+      <li><i>▶️</i><b>돌리기 쉬움</b><span>친구가 오후 한나절에 돌릴 수 있나?</span></li>
+      <li><i>✅</i><b>채점 쉬움</b><span>자동으로, 정확하게 채점되나?</span></li>
+      <li><i>🔎</i><b>해석 가능</b><span>실패했을 때 이유를 알 수 있나?</span></li>
+      <li><i>🧱</i><b>오래감</b><span>꼼수와 문제 유출에 버티나?</span></li>
+    </ul>
+  </figure>
+  <p><b>어려움</b>: 새 시험은 처음엔 점수가 낮다가, 모델이 좋아지며 만점 가까이 차요. 이를 <dfn>포화</dfn>라고 해요. 쓸모 있는 구간은 아직 빈틈이 보이는 그 사이예요.</p>
+  <div class="word"><b>포화 (Saturation)</b><span>모두가 거의 만점을 받아, 시험이 더는 실력 차이를 보여 주지 못하는 상태예요. 초등 수학 시험으로 고등학생 실력을 잴 수 없는 것과 같아요.</span></div>
+  <p><b>현실적</b>: "이 프로젝트의 버그를 고쳐 줘"는 현실적이에요. "세 번째 단어마다 뒤집고 길이순 정렬"은 어렵기만 할 뿐 쓸모를 말해 주지 못해요.</p>
+  <p><b>변별력</b>: 시험이 모델들 사이의 작은 차이까지 드러내 주는 힘이에요.</p>
+  <figure class="viz compare">
+    <figcaption>모델 다섯 개의 점수가 이렇다면?</figcaption>
+    <div class="col bad"><h4><i>😐</i>점수가 몰림</h4><ul><li>89 · 90 · 91 · 90 · 92</li><li>누가 나은지 알 수 없어요</li><li>시험이 너무 쉬웠을 수 있어요</li></ul></div>
+    <div class="col good"><h4><i>📶</i>점수가 퍼짐</h4><ul><li>18 · 34 · 47 · 61 · 78</li><li>순위가 분명해요</li><li>작은 실력 차이도 드러나요</li></ul></div>
+    <p class="note">강의 슬라이드의 설명용 예시 숫자예요.</p>
+  </figure>
+  <p><b>채점 쉬움</b>이 왜 어려울까요? "정말 좋은 드라마 대본을 써 줘"는 어렵고 현실적인 과제지만, AI 심판은 긴 글을 편애하고, 실제 방영은 결과가 몇 달 걸리고, 수상 여부는 드물고 주관적이에요.</p>
+  <p><b>오래감</b>: 시험 문제가 인터넷에 퍼져 AI의 학습 데이터에 섞이면 점수가 부풀어요. 이를 <dfn>오염</dfn>이라고 해요.</p>
+  <div class="word"><b>오염 (Contamination)</b><span>시험 문제나 정답이 AI의 학습 자료에 섞여 들어간 상태예요. 시험 전에 답안지를 본 것과 같아요.</span></div>
+  <p>그래서 일부 문제를 비공개로 두거나, 새 문제를 계속 넣거나(SWE-bench-Live, LiveCodeBench), 채점의 허점을 막아요.</p>
+  <figure class="viz steps">
+    <figcaption>벤치마크의 한살이 (예: 시험형 MMLU → MMLU-Pro → GPQA → HLE)</figcaption>
+    <ol>
+      <li><i>🌱</i><b>제안</b><span>새 시험이 나와요. 점수가 낮아요.</span></li>
+      <li><i>🔧</i><b>보완</b><span>허점을 고친 판이 나와요.</span></li>
+      <li><i>📈</i><b>포화</b><span>모두 만점 가까이 받아요.</span></li>
+      <li><i>🔄</i><b>교체</b><span>더 어려운 새 시험으로 바뀌어요.</span></li>
+    </ol>
+  </figure>
+  <div class="warn"><b>흔한 함정</b> 일곱 조건은 서로 당겨요. 어렵고 현실적인 과제일수록 채점이 어려워져요. 또 벤치마크는 "살아 있는 프로그램"이라, 2023년의 SWE-bench와 지금의 SWE-bench는 같은 시험이 아니에요.</div>
+  <details class="more"><summary>더 자세히: 조건별 강의 속 예시</summary>
+    <p><b>돌리기 쉬움</b>: 준비 스크립트는 하나로, 필요한 사양은 분명히, 설정은 코드를 고치지 않고 명령줄 옵션으로 바꿀 수 있게 해요. <b>해석 가능</b>: 궤적을 보면 "이슈 읽기 → 파일 찾기 → 엉뚱한 함수 수정 → 테스트 실패 → 그냥 제출"처럼 어디서 틀어졌는지 보여요.</p>
+    <p>다른 분야의 한살이: 수학 GSM8K → MATH → AIME → FrontierMath, 코딩 SWE-bench Verified → Multilingual → Pro → DeepSWE, 웹 WebShop → WebArena → OSWorld → BrowseComp, 상담 ToolEmu → τ-bench → τ²-bench.</p>
+  </details>
 </section>
 
 <section>
-  <h2>6. 좋은 벤치마크의 7가지 조건</h2>
-  <p>강의가 제시하는 큰 원칙은 이거예요. 벤치마크는 <b>"내 모델이 무엇을 할 수 있고 무엇을 못 하는지"를 남에게 알리는 수단</b>이에요. 그러니 다른 사람이 최대한 쉽게 돌려 볼 수 있어야 해요. 그 위에서 7가지 성질을 봐요.</p>
-  <table>
-    <thead><tr><th>성질</th><th>스스로 던질 질문</th></tr></thead>
-    <tbody>
-      <tr><td>어려움 (Challenging)</td><td>모델이 더 올라갈 여지가 있나?</td></tr>
-      <tr><td>자연스러움 (Natural)</td><td>실제 사람들이 원하는 일을 닮았나?</td></tr>
-      <tr><td>변별력 (Discriminative)</td><td>내가 관심 있는 시스템들을 구분해 주나?</td></tr>
-      <tr><td>실행 쉬움 (Easy to Run)</td><td>같은 반 친구가 오후 한나절에 돌릴 수 있나?</td></tr>
-      <tr><td>검증 쉬움 (Easy to Verify)</td><td>자동으로, 그리고 정확하게 채점되나?</td></tr>
-      <tr><td>해석 가능 (Interpretable)</td><td>실패했을 때 이유를 알 수 있나?</td></tr>
-      <tr><td>오래감 (Durable)</td><td>지름길과 오염에 버티나?</td></tr>
-    </tbody>
-  </table>
-  <ul>
-    <li><b>어려움</b>: 처음엔 점수가 낮다가 모델이 좋아지며 100% 가까이 차오르는 <b>포화(Saturation)</b>에 이르러요. 쓸모 있는 구간은 아직 빈틈이 보이는 그 사이예요.</li>
-    <li><b>자연스러움</b>: "astropy의 GitHub 이슈를 해결해", "항공사 규정에 맞게 비행편을 바꿔 줘"는 자연스러워요. 반면 "세 번째 단어마다 뒤집고 길이순 정렬" 같은 인공 퍼즐은 어렵기만 할 뿐 쓸모를 말해 주지 못해요.</li>
-    <li><b>변별력</b>: 다섯 모델이 89~92점에 몰려 있으면 순위를 못 매기지만, 18~78점으로 퍼져 있으면 차이가 분명해요.</li>
-    <li><b>실행 쉬움</b>: 준비 스크립트는 하나로, 필요한 사양은 명확히, 설정은 코드를 고치는 대신 명령줄 옵션으로 바꿀 수 있게 해요.</li>
-    <li><b>해석 가능</b>: 궤적을 보면 "이슈 읽기 → 파일 찾기 → 엉뚱한 함수 수정 → 테스트 1개 실패 → 그냥 제출"처럼 어디서 틀어졌는지 보여요.</li>
-    <li><b>오래감</b>: 시험 일부를 비공개로 두거나(예: HLE 비공개 분할), 모델 학습 시점 이후의 새 과제를 계속 넣거나(예: SWE-bench-Live, LiveCodeBench), 채점의 허점을 막아요(예: SWE-bench Verified). 꼼수로 점수만 따는 <b>보상 해킹(Reward hacking)</b>을 막는 게 핵심이에요.</li>
-  </ul>
-  <h3>"검증 쉬움"이 왜 어려운가</h3>
-  <p>"정말 좋은 TV 드라마 대본을 써 줘"는 어렵고 자연스러운 과제예요. 그런데 어떻게 채점하죠? 강의는 세 방법과 각각의 약점을 비교해요.</p>
-  <table>
-    <thead><tr><th>방법</th><th>하는 일</th><th>약점</th></tr></thead>
-    <tbody>
-      <tr><td>LLM 심판</td><td>다른 LM이 기준표로 채점</td><td>길이·자기 문체 편애, 꼼수에 약함, 프롬프트·심판에 따라 흔들림</td></tr>
-      <tr><td>실제 방영</td><td>시청률·유지율 측정</td><td>마케팅 효과가 섞임, 작품당 1개 데이터, 결과까지 몇 달</td></tr>
-      <tr><td>대리 지표</td><td>수상 여부, 평론가 점수</td><td>주관적·소수 심사, 수상작은 드묾, 결과가 늦음</td></tr>
-    </tbody>
-  </table>
-  <div class="warn"><b>흔한 함정</b> 7가지 성질은 서로 당겨요. 어렵고 자연스러운 과제일수록 검증이 어려워지는 식이죠. 게다가 벤치마크는 '살아 있는 소프트웨어'라서, 2023년 출시 당시의 SWE-bench와 지금의 SWE-bench는 같은 성질 점수가 아니에요. 모델이 발전하면 성질도 변해요.</div>
-  <h3>벤치마크의 한살이</h3>
-  <div class="flow"><span>제안</span><span>보완</span><span>포화</span><span>교체</span></div>
-  <ul>
-    <li>시험: MMLU → MMLU-Pro → GPQA → HLE</li>
-    <li>수학: GSM8K → MATH → AIME → FrontierMath</li>
-    <li>채팅: MT-Bench → AlpacaEval(길이 보정) → Arena-Hard</li>
-    <li>코딩: SWE-bench Verified → Multilingual → Pro → DeepSWE</li>
-    <li>컴퓨터 사용·웹: WebShop → WebArena → OSWorld → BrowseComp</li>
-    <li>터미널: Terminal-Bench 1.0 → 2.1 → 4.0</li>
-    <li>도구 사용·고객 상담: ToolEmu → τ-bench → τ²-bench</li>
-  </ul>
-  <div class="analogy"><b>비유로 보면</b> 학년이 올라가면 시험지도 바뀌는 것과 같아요. 초등 수학 시험으로는 고등학생 실력 차이를 볼 수 없으니까요.</div>
-</section>
-
-<section>
-  <h2>7. 믿을 수 있는 점수 만들기</h2>
-  <p>좋은 벤치마크가 '과제를 잘 만드는 법'이라면, 믿을 수 있는 점수는 '프로토콜을 잘 지키는 법'이에요. 네 가지를 기억하세요.</p>
-  <ul>
-    <li><b>공정(Fair)</b>: 스캐폴드·도구, 턴·시간·비용 예산, 모델 설정, 시도 횟수, 인터넷·자원 접근을 벤치마크 규칙에 맞춰요. 벗어났다면 어떻게, 왜 그랬는지 밝혀요.</li>
-    <li><b>재현 가능(Reproducible)</b>: 모델 버전, 하네스, 데이터셋, 실행 환경 이미지 버전을 고정하고 기록해서 남도 같은 숫자를 얻게 해요.</li>
-    <li><b>투명(Transparent)</b>: 숫자 하나가 아니라 실행 횟수, 오차 막대(error bar, 점수가 흔들리는 범위), 비용, 설정, 뺀 과제까지 보고해요.</li>
-    <li><b>정직(Honest)</b>: 테스트 문제는 재는 데만 쓰고, 그걸 보며 튜닝하지 않아요.</li>
-  </ul>
-  <p>투명성의 예를 들어 볼게요. 70%가 67%보다 높아 보여요. 하지만 3%p 차이가 오차 범위 안에 있고, 70% 쪽이 과제당 비용이 3배라면 판단이 달라지겠죠. 아래처럼 직접 계산해 보면 감이 와요.</p>
-  <pre><code>import statistics as st
-a = [1,1,0,1,1,0,1,1,0,1]  # 모델 A, 10번 실행 (1=성공)
-b = [1,0,1,1,0,1,1,0,1,0]  # 모델 B
-for name, runs in [("A", a), ("B", b)]:
-    m = st.mean(runs)
-    se = st.stdev(runs) / len(runs) ** 0.5  # 표준오차
-    print(name, f"{m:.0%} ± {se:.0%}")
-# A 70% ± 15%
-# B 60% ± 16%  → 10%p 차이도 오차 안에 있어요</code></pre>
-  <p>정직에 관해서는 강의가 세 가지 사례를 들어요.</p>
-  <table>
-    <thead><tr><th>하지 말 것</th><th>예</th></tr></thead>
-    <tbody>
-      <tr><td>테스트로 튜닝하기</td><td>2015년 ImageNet 대회에서 한 팀이 테스트 세트에 너무 여러 번 제출해서 실격됐어요.</td></tr>
-      <tr><td>좋은 실행만 골라 보고</td><td>10번 돌리고 가장 운 좋은 1번을 "1번 시도 성공률"처럼 보고하면 안 돼요.</td></tr>
-      <tr><td>다른 시스템 공개</td><td>순위표용 버전과 실제로 공개하는 버전이 다르면 안 돼요.</td></tr>
-    </tbody>
-  </table>
-  <div class="analogy"><b>비유로 보면</b> 다이어트 광고의 "전후 사진"과 같아요. 가장 잘 나온 한 장만 고르고 조명까지 바꿨다면, 사진은 진짜여도 결론은 믿기 어렵죠.</div>
-  <div class="tip"><b>실무 팁</b> 순위표를 볼 때 "몇 번 돌렸나? 오차는? 비용은? 같은 하네스였나?" 네 가지만 물어도 과장된 숫자를 꽤 걸러낼 수 있어요.</div>
+  <h2>6. 믿을 수 있는 점수 만들기</h2>
+  <p class="key">좋은 시험지가 "문제를 잘 만드는 법"이라면, 믿을 수 있는 점수는 "규칙을 잘 지키는 법"이에요.</p>
+  <figure class="viz cards">
+    <figcaption>믿을 수 있는 점수의 네 조건</figcaption>
+    <div class="card"><i>⚖️</i><b>공정</b><span>틀·도구·예산·설정을 시험 규칙에 맞춰요. 벗어났다면 어떻게, 왜인지 밝혀요.</span></div>
+    <div class="card"><i>🔁</i><b>재현 가능</b><span>모델·틀·데이터·환경 버전을 고정하고 적어, 남도 같은 숫자를 얻게 해요.</span></div>
+    <div class="card"><i>🪟</i><b>투명</b><span>숫자 하나가 아니라 실행 횟수, 오차, 비용, 뺀 문제까지 알려요.</span></div>
+    <div class="card"><i>🤝</i><b>정직</b><span>시험 문제로 연습하거나 잘 나온 결과만 골라 보고하지 않아요.</span></div>
+  </figure>
+  <p>투명성이 왜 중요할까요? 같은 에이전트도 돌릴 때마다 점수가 조금씩 달라요. 이 흔들림의 범위를 그린 것이 <dfn>오차 막대</dfn>예요.</p>
+  <div class="word"><b>오차 막대 (Error bar)</b><span>점수가 운에 따라 흔들릴 수 있는 범위를 표시한 선이에요. 키를 여러 번 재면 조금씩 다르게 나오는 것과 같아요.</span></div>
+  <figure class="viz compare">
+    <figcaption>A팀 70%, B팀 67%. A팀이 더 나을까?</figcaption>
+    <div class="col bad"><h4><i>👀</i>숫자만 보면</h4><ul><li>A 70% &gt; B 67%</li><li>오차·비용은 몰라요</li><li>A팀이 이겼다!</li></ul></div>
+    <div class="col good"><h4><i>🔬</i>더 알고 보면</h4><ul><li>3%p 차이는 오차 범위 안이에요</li><li>A는 과제당 비용이 3배예요</li><li>사실상 비슷하거나 B가 나아요</li></ul></div>
+  </figure>
+  <p>정직을 어긴 예도 있어요. 2015년 ImageNet 대회에서 한 팀은 시험 문제에 너무 여러 번 제출했다가 실격됐어요. 10번 돌려 가장 운 좋은 1번만 보고하거나, 순위표용 버전과 실제 공개 버전을 다르게 하는 것도 안 돼요.</p>
+  <div class="analogy"><b>비유로 보면</b> 다이어트 광고의 "전후 사진"과 같아요. 가장 잘 나온 한 장만 고르고 조명까지 바꿨다면, 사진은 진짜여도 결론은 믿기 어려워요.</div>
+  <div class="tip"><b>실무 팁</b> 순위표를 볼 때 "몇 번 돌렸나? 오차는? 비용은? 같은 틀이었나?" 네 가지만 물어도 부풀린 숫자를 꽤 걸러 낼 수 있어요.</div>
+  <p>마지막으로, 모든 걸 재는 단 하나의 시험은 없어요. 여러 벤치마크를 함께 봐야 실력을 넓게 말할 수 있어요.</p>
 </section>
 
 <section>
   <h2>핵심 정리</h2>
   <ol class="recap">
-    <li>벤치마크는 시스템이 정말 나아졌는지 재는 표준 시험지이고, 측정·방향·소통의 역할을 해요.</li>
-    <li>점수를 목표로 삼으면 점수가 망가진다는 굿하트의 법칙을 늘 경계해야 해요.</li>
-    <li>에이전트 벤치마크는 과제+환경을 입력으로 받고, 여러 턴 행동한 뒤 궤적과 바뀐 환경을 채점해요.</li>
-    <li>벤치마크는 과제 정의(문제 설명·환경·검증)와 평가 프로토콜(시도 횟수·종료 조건·모델 설정·하네스·집계)로 나눠 볼 수 있어요.</li>
-    <li>좋은 벤치마크는 어렵고, 자연스럽고, 변별력 있고, 돌리기·채점하기 쉽고, 해석 가능하고, 오래가요. 다만 이 성질들은 서로 부딪치고 시간이 지나며 변해요.</li>
-    <li>믿을 수 있는 점수는 공정·재현·투명·정직 네 가지를 지켜야 나와요.</li>
-    <li>모든 걸 재는 단 하나의 시험은 없어서, 여러 벤치마크를 함께 봐야 실력을 넓게 말할 수 있어요.</li>
+    <li>벤치마크는 정말 나아졌는지 재는 표준 시험지로, 측정·방향·소통의 역할을 해요.</li>
+    <li>점수를 목표로 삼으면 점수가 망가진다는 굿하트의 법칙을 늘 조심해야 해요.</li>
+    <li>에이전트 시험은 과제와 환경을 받아 여러 번 움직인 뒤, 과정과 바뀐 환경을 채점해요.</li>
+    <li>시험지는 문제 설명·환경·채점 방법(과제 정의)과 실행 규칙(평가 프로토콜)으로 이뤄져요.</li>
+    <li>좋은 시험지는 어렵고, 현실적이고, 변별력 있고, 돌리고 채점하기 쉽고, 해석 가능하고, 오래가요.</li>
+    <li>믿을 수 있는 점수는 공정·재현·투명·정직을 지켜야 나와요.</li>
   </ol>
 </section>
 
 <section>
   <h2>직접 해보기</h2>
   <ol class="practice">
-    <li><b>나만의 에이전트 시험 설계</b>: 내가 자주 하는 일 하나(예: 메일함 정리, 여행 일정 짜기)를 골라 "문제 설명·환경·검증·종료 조건"을 한 줄씩 적어 보세요. 그다음 챗봇에게 "이 설계의 허점과 꼼수로 점수를 딸 방법을 찾아 줘"라고 물어보세요.</li>
-    <li><b>오차 막대 체험</b>: 위의 파이썬 코드를 복사해 실행하고, 리스트 끝에 <code>* 10</code>을 붙여 실행 횟수를 100번으로 늘리면 성공률은 그대로인데 오차가 어떻게 줄어드는지 확인해 보세요.</li>
-    <li><b>7가지 조건 채점</b>: 강의 표의 벤치마크 하나(예: WebShop)를 골라 7가지 성질마다 상·중·하를 매겨 보고, 어디서 서로 부딪치는지 한 문장으로 적어 보세요.</li>
+    <li><b>나만의 에이전트 시험 설계</b>: 자주 하는 일 하나(메일함 정리, 여행 일정 짜기)를 골라 "무엇을 시키나·어디서 하나·어떻게 채점하나·언제 멈추나"를 한 줄씩 적어 보세요. 그다음 챗봇에게 "이 시험에서 꼼수로 점수를 딸 방법을 찾아 줘"라고 물어보세요.</li>
+    <li><b>오차 체험</b>: 동전을 10번 던져 앞면 수를 적는 일을 세 번 해 보세요. 실력(확률)은 똑같은데 4, 6, 5처럼 결과가 흔들려요. 그래서 한 번 점수만으로 우열을 가리면 안 돼요.</li>
+    <li><b>일곱 조건 채점</b>: 학교 시험이나 운전면허 시험 하나를 골라 일곱 조건마다 상·중·하를 매겨 보세요. 어느 조건끼리 부딪치는지 한 문장으로 적어 보세요.</li>
   </ol>
 </section>
 
 <section>
   <h2>더 읽을거리</h2>
   <ul class="readings">
-    <li><a href="https://arxiv.org/abs/2507.02825" target="_blank" rel="noopener">Establishing Best Practices for Building Rigorous Agentic Benchmarks (Zhu et al., 2025)</a><span>에이전트 벤치마크에서 과제나 채점이 허술해 점수가 부풀거나 줄어드는 사례를 짚고, 이를 막는 점검표를 제안해요. 이번 강의의 '좋은 벤치마크' 논의와 바로 이어져요.</span><em>중급</em></li>
-    <li><a href="https://ofir.io/How-to-Build-Good-Language-Modeling-Benchmarks/" target="_blank" rel="noopener">How to Build Good Language Modeling Benchmarks (Press, 2024)</a><span>SWE-bench 공동 제작자가 쓴 블로그 글로, 좋은 벤치마크를 만드는 실전 조언을 짧게 정리했어요. 논문보다 읽기 편해요.</span><em>입문</em></li>
-    <li><a href="https://arxiv.org/abs/2402.14992" target="_blank" rel="noopener">tinyBenchmarks: Evaluating LLMs with Fewer Examples (Polo et al., ICML 2024)</a><span>큰 벤치마크의 일부 문제만 잘 골라도 전체 점수를 꽤 정확히 추정할 수 있음을 보여요. 평가 비용을 줄이는 방법이 궁금하면 읽어 보세요.</span><em>심화</em></li>
+    <li><a href="https://arxiv.org/abs/2507.02825" target="_blank" rel="noopener">Establishing Best Practices for Building Rigorous Agentic Benchmarks (Zhu 외, 2025)</a><span>과제나 채점이 허술해 점수가 부풀거나 줄어드는 사례를 짚고, 이를 막는 점검표를 제안해요. 이번 강의의 "좋은 시험지" 논의와 바로 이어져요.</span><em>영어 · 중급</em></li>
+    <li><a href="https://ofir.io/How-to-Build-Good-Language-Modeling-Benchmarks/" target="_blank" rel="noopener">How to Build Good Language Modeling Benchmarks (Press, 2024)</a><span>SWE-bench 공동 제작자가 좋은 벤치마크를 만드는 실전 조언을 짧게 정리한 블로그 글이에요.</span><em>영어 · 입문</em></li>
+    <li><a href="https://arxiv.org/abs/2402.14992" target="_blank" rel="noopener">tinyBenchmarks: Evaluating LLMs with Fewer Examples (Polo 외, ICML 2024)</a><span>큰 시험의 일부 문제만 잘 골라도 전체 점수를 꽤 정확히 추정할 수 있음을 보여요. 평가 비용을 줄이는 법이 궁금하면 읽어 보세요.</span><em>영어 · 심화</em></li>
   </ul>
 </section>
 
 <section>
   <h2>확인 퀴즈</h2>
-  <details class="quiz"><summary>Q1. 에이전트 벤치마크가 일반 LM 시험과 다른 세 가지는?</summary><p><b>정답</b> 입력(프롬프트가 아니라 과제+환경), 주고받기(한 번이 아니라 행동⇄관찰 여러 턴), 결과물(텍스트가 아니라 궤적+바뀐 환경)이에요.</p></details>
-  <details class="quiz"><summary>Q2. 두 팀이 같은 벤치마크에서 70%와 67%를 받았어요. 바로 70% 팀이 낫다고 할 수 있을까요?</summary><p><b>정답</b> 아니요. 실행 횟수와 오차 막대를 봐야 해요. 차이가 오차 범위 안이면 사실상 비슷하고, 비용이 3배라면 오히려 67% 쪽이 더 나은 선택일 수도 있어요.</p></details>
-  <details class="quiz"><summary>Q3. 다섯 모델이 모두 89~92점을 받는 벤치마크는 어떤 성질이 약한가요?</summary><p><b>정답</b> 변별력(그리고 아마 어려움)이에요. 점수가 몰려 있어 순위를 가를 수 없고, 거의 포화돼 더 올라갈 여지도 적어요.</p></details>
-  <details class="quiz"><summary>Q4. 10번 실행해서 가장 잘 나온 1번만 보고하면 무엇을 어긴 걸까요?</summary><p><b>정답</b> 정직(Honest)이에요. 운 좋은 실행을 골라낸 셈이라 실제 실력보다 높게 보여요. 모든 실행을 보고하거나 평균과 오차를 함께 밝혀야 해요.</p></details>
-  <details class="quiz"><summary>Q5. 시험 문제가 인터넷에 퍼져 모델 학습 데이터에 섞였을 때 어떤 대책이 있나요?</summary><p><b>정답</b> 일부 문제를 비공개로 두거나, 학습 시점 이후의 새 과제를 계속 추가하는 방법이 있어요. 이렇게 '오래감(Durable)'을 지켜야 점수가 암기가 아닌 실력을 반영해요.</p></details>
+  <details class="quiz"><summary>Q1. 에이전트 시험이 보통 AI 시험과 다른 점 세 가지는?</summary><p><b>정답</b> 질문 하나가 아니라 과제와 환경을 받고, 한 번이 아니라 여러 번 행동하며 결과를 확인하고, 글이 아니라 지나온 과정과 바뀐 환경을 채점해요.</p></details>
+  <details class="quiz"><summary>Q2. A팀 70%, B팀 67%. 바로 A팀이 낫다고 할 수 있을까요?</summary><p><b>정답</b> 아니요. 몇 번 돌렸는지, 오차 범위는 얼마인지, 비용은 어떤지 봐야 해요. 차이가 오차 안이고 A의 비용이 3배라면 B가 더 나은 선택일 수 있어요.</p></details>
+  <details class="quiz"><summary>Q3. 다섯 모델이 모두 89~92점을 받는 시험은 어떤 조건이 약할까요?</summary><p><b>정답</b> 변별력이에요. 점수가 몰려 순위를 가를 수 없어요. 거의 포화돼 더 올라갈 여지도 적어요.</p></details>
+  <details class="quiz"><summary>Q4. 10번 돌려서 가장 잘 나온 1번만 보고하면 무엇을 어긴 걸까요?</summary><p><b>정답</b> 정직이에요. 운 좋은 결과만 골라 실제보다 잘해 보이게 한 거예요. 모든 실행과 평균, 오차를 함께 밝혀야 해요.</p></details>
+  <details class="quiz"><summary>Q5. 시험 문제가 인터넷에 퍼져 AI 학습 자료에 섞였다면 어떻게 해야 할까요?</summary><p><b>정답</b> 일부 문제를 비공개로 두거나, 학습 이후에 나온 새 문제를 계속 넣어요. 그래야 점수가 암기가 아니라 실력을 보여 줘요(오래감).</p></details>
 </section>

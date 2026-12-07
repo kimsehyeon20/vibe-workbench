@@ -1,173 +1,248 @@
 <section class="intro">
-  <p class="lead">LLM은 학습 때 본 것만 알고, 이번 주 일정이나 회사 내부 문서는 몰라요. 그럴 때 모르는 걸 지어내는 대신 필요한 자료를 그때그때 찾아 읽게 하는 방법이 검색 증강 생성(RAG)이에요. 거의 모든 실전 에이전트가 쓰는 부품이라, 어떻게 만들고 어디서 망가지는지 알아 두면 바로 써먹을 수 있어요.</p>
-  <h3>이 강의를 듣고 나면</h3>
-  <ul class="goals">
-    <li>검색기와 생성기로 이뤄진 RAG 파이프라인을 처음부터 끝까지 설명할 수 있어요.</li>
-    <li>문서를 어떻게 조각내고 색인해야 잘 찾히는지 판단할 수 있어요.</li>
-    <li>BM25·DPR·하이브리드 검색·재순위·ColBERT의 장단점을 비교해 고를 수 있어요.</li>
-    <li>에이전트형 RAG의 아이디어와 RAG가 실패하는 아홉 가지 방식을 말할 수 있어요.</li>
-  </ul>
+  <p class="lead">LLM은 학습 때 본 것만 알아요. 이번 주 일정이나 회사 내부 문서는 모르죠. 이 강의는 모르는 걸 지어내는 대신 필요한 자료를 그때그때 찾아 읽게 하는 방법, RAG를 처음부터 끝까지 다뤄요.</p>
+  <div class="tldr"><b>3줄 요약</b><ol>
+    <li>RAG는 AI에게 "외워서 답하기" 대신 "찾아보고 답하기"를 시키는 방법이에요.</li>
+    <li>문서를 알맞게 잘라 두고, 단어 검색과 뜻 검색을 함께 쓰면 잘 찾아요.</li>
+    <li>요즘은 에이전트가 검색할지, 무엇을 찾을지, 언제 멈출지 스스로 정해요.</li>
+  </ol></div>
+  <figure class="viz steps">
+    <figcaption>RAG가 질문에 답하는 순서</figcaption>
+    <ol>
+      <li><i>📩</i><b>질문 받기</b><span>"이번 주 마감이 언제야?" 같은 질문이 와요.</span></li>
+      <li><i>🔎</i><b>자료 찾기</b><span>검색기가 문서 더미에서 관련 조각 몇 개를 찾아요.</span></li>
+      <li><i>📖</i><b>읽고 답하기</b><span>LLM이 찾은 조각을 보며 출처와 함께 답해요.</span></li>
+    </ol>
+  </figure>
 </section>
 
 <section>
-  <h2>1. 왜 검색이 필요할까</h2>
-  <p>강의 앞부분에는 학기 프로젝트 안내가 짧게 있었어요. 핵심은 "한 번 돌아가는 데모로는 좋은 점수를 못 받는다"는 거예요. 과제·데이터 출처·성공 기준을 일찍 정하고, 여러 과제와 비교 기준(베이스라인)으로 언제 왜 실패하는지까지 보고해야 해요.</p>
-  <p>이제 본론이에요. "이번 주 오피스아워 중 어디가 제일 한산해?"라고 물으면, LLM 혼자서는 "보통 수요일 오후가 한산해요" 같은 그럴듯한 추측을 내놔요. 지난 3주 대기 기록을 찾아 읽게 하면 "목요일 오전 9시, 앞에 3명 정도예요"처럼 근거 있는 답을 해요.</p>
-  <p>모델에게 모든 걸 외우게 하는 대신, 필요한 순간에 관련 자료를 건네주자는 생각이에요. 장점은 두 가지예요.</p>
+  <h2>1. 왜 찾아보게 할까</h2>
+  <p class="key">모든 걸 외우게 하는 대신, 필요한 순간에 관련 자료를 건네줘요.</p>
+  <p>1강에서 RAG를 오픈북 시험에 비유했어요. 이번 강의는 그 오픈북을 어떻게 만들고, 어디서 망가지는지 자세히 봐요.</p>
+  <figure class="viz compare">
+    <figcaption>"이번 주 오피스아워(조교에게 질문하는 시간) 중 어디가 제일 한산해?" (강의 예시)</figcaption>
+    <div class="col bad"><h4><i>🤷</i>LLM 혼자</h4><ul><li>기억만으로 짐작해요</li><li>"보통 수요일 오후가 한산해요"</li><li>근거가 없어요</li></ul></div>
+    <div class="col good"><h4><i>🔎</i>LLM + 검색</h4><ul><li>지난 3주 대기 기록을 찾아 읽어요</li><li>"목요일 오전 9시, 앞에 3명쯤이에요"</li><li>근거를 보여 줄 수 있어요</li></ul></div>
+    <p class="verdict">💡 찾아보면 짐작 대신 근거 있는 답이 나와요</p>
+  </figure>
+  <p>좋은 점은 두 가지예요.</p>
   <ul>
-    <li><b>최신으로 유지하기 쉬워요</b>: 모델을 다시 학습시키지 않고 문서만 추가하거나 바꾸면 돼요.</li>
-    <li><b>확인할 수 있어요</b>: 답이 어느 문서에서 왔는지 출처를 달 수 있어 사람이 검증하기 쉬워요.</li>
+    <li><b>최신으로 유지하기 쉬워요.</b> 모델을 다시 가르치지 않고 문서만 바꾸면 돼요.</li>
+    <li><b>확인할 수 있어요.</b> 답이 어느 문서에서 왔는지 출처를 달 수 있어요.</li>
   </ul>
-  <p>뿌리는 열린 질문 답변(open-domain QA)의 <b>검색기–독해기</b>(retriever–reader) 구조예요. 위키백과 전체에서 관련 단락 K개(예: 100개)를 먼저 찾고, 독해 모델이 그 안에서 답을 읽어 내요. 예전 독해기는 따로 학습한 모델이었지만, 지금은 LLM이 그 자리를 맡을 수 있어요.</p>
-  <div class="analogy"><b>비유로 보면</b> RAG는 오픈북 시험이에요. 모든 걸 외운 학생(모델 혼자)보다, 시험 중에 교과서 해당 쪽을 펼쳐 볼 수 있는 학생이 최신 내용에 강하고 근거도 댈 수 있어요.</div>
+  <details class="more"><summary>더 자세히: RAG의 뿌리와 프로젝트 안내</summary>
+    <p>뿌리는 열린 질문 답변의 '검색기–독해기' 구조예요. 위키백과 전체에서 관련 단락 K개(예: 100개)를 먼저 찾고, 독해 모델이 그 안에서 답을 읽어 내요. 지금은 LLM이 독해기 자리를 맡을 수 있어요.</p>
+    <p>강의 앞부분에는 학기 프로젝트 안내가 있었어요. 핵심은 "한 번 돌아가는 데모로는 좋은 점수를 못 받는다"예요. 과제·데이터 출처·성공 기준을 일찍 정하고, 여러 과제와 비교 기준으로 언제 왜 실패하는지까지 보고해야 해요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>2. RAG 파이프라인 한눈에 보기</h2>
-  <p>Lewis 등(2020)의 RAG는 두 부품으로 돼요. <b>검색기</b>는 질문에 맞는 단락 상위 K개를 찾고, <b>생성기</b>는 질문과 단락을 함께 읽고 답을 한 토큰씩 써요. 최종 답은 단락마다 나온 답을 "검색기가 그 단락을 얼마나 믿는지"로 가중해 합쳐요.</p>
-  <ul>
-    <li><b>RAG-Sequence</b>: 단락 하나를 골라 답 전체를 그걸로 써요.</li>
-    <li><b>RAG-Token</b>: 답의 토큰마다 참고할 단락을 다시 골라요.</li>
-  </ul>
-  <p>원 논문에서 검색기는 DPR(질문과 단락을 BERT로 벡터화해 내적이 큰 것을 찾음), 생성기는 BART(질문과 단락을 이어 붙여 입력)였어요. 질문 인코더와 생성기를 함께 학습했어요. 그 결과 Natural Questions에서 RAG-Seq.가 44.5점으로, 외워서만 답하는 T5-11B(34.5)나 REALM(40.4), DPR(41.5)보다 높았어요.</p>
-  <div class="flow"><span>문서 모으기</span><span>조각내기</span><span>임베딩·색인</span><span>질문으로 검색</span><span>재순위</span><span>LLM이 읽고 답하기</span></div>
-  <p>이후 RAG는 여러 갈래로 발전했어요(Gao 등, 2024). <b>기본 RAG</b>는 검색→읽기 한 번이고, <b>고급 RAG</b>는 검색 전에 질문을 고쳐 쓰거나 넓히고, 검색 후에 재순위·요약을 더해요. <b>모듈형 RAG</b>는 검색·재작성·재순위·메모리 같은 부품을 레고처럼 조합하고 반복해요.</p>
+  <h2>2. RAG는 어떻게 움직일까</h2>
+  <p class="key">자료를 찾는 '검색기'와, 읽고 답을 쓰는 '생성기'가 짝을 이뤄요.</p>
+  <p>RAG의 두 부품을 <dfn>검색기</dfn>와 <dfn>생성기</dfn>라고 해요.</p>
+  <div class="word"><b>검색기 · 생성기 (Retriever · Generator)</b><span>검색기는 질문과 관련된 글 조각을 찾아오는 부품이에요. 생성기(LLM)는 그 조각을 읽고 답을 쓰는 부품이에요.</span></div>
+  <figure class="viz steps">
+    <figcaption>RAG 파이프라인 한눈에 보기</figcaption>
+    <ol>
+      <li><i>📂</i><b>문서 모으기</b><span>답의 재료가 될 문서를 모아요.</span></li>
+      <li><i>✂️</i><b>조각내기</b><span>검색하기 좋은 크기로 잘라요.</span></li>
+      <li><i>🗃️</i><b>색인 만들기</b><span>조각마다 숫자 목록을 만들어 정리해 둬요.</span></li>
+      <li><i>🔎</i><b>검색</b><span>질문과 가장 가까운 조각들을 찾아요.</span></li>
+      <li><i>🏅</i><b>다시 줄 세우기</b><span>가장 알맞은 조각을 앞으로 올려요.</span></li>
+      <li><i>📖</i><b>읽고 답하기</b><span>LLM이 조각을 보며 답을 써요.</span></li>
+    </ol>
+  </figure>
   <div class="analogy"><b>비유로 보면</b> 검색기는 사서, 생성기는 보고서 쓰는 사람이에요. 사서가 엉뚱한 책을 가져오면 아무리 글을 잘 써도 틀린 보고서가 나와요.</div>
+  <figure class="viz bars" data-max="50" data-unit="점">
+    <figcaption>열린 질문 시험(Natural Questions) 점수, RAG 원 논문(2020)</figcaption>
+    <ul>
+      <li data-v="34.5"><b>T5-11B (외운 것만으로 답하기)</b></li>
+      <li data-v="40.4"><b>REALM</b></li>
+      <li data-v="41.5"><b>DPR</b></li>
+      <li data-v="44.5" class="ok"><b>RAG (찾아 읽고 답하기)</b></li>
+    </ul>
+    <p class="note">크게 외우기만 한 모델보다, 찾아 읽고 답한 RAG가 더 많이 맞혔어요.</p>
+  </figure>
+  <details class="more"><summary>더 자세히: 원 논문과 RAG의 발전</summary>
+    <p>Lewis 등(2020)의 RAG는 검색기로 DPR, 생성기로 BART를 쓰고 둘을 함께 학습했어요. 최종 답은 단락마다 나온 답을 "검색기가 그 단락을 얼마나 믿는지"로 가중해 합쳐요. RAG-Sequence는 단락 하나로 답 전체를 쓰고, RAG-Token은 토큰마다 단락을 다시 골라요. 위 점수는 RAG-Sequence예요.</p>
+    <p>이후 RAG는 여러 갈래로 발전했어요(Gao 등, 2024). 기본 RAG는 검색→읽기 한 번, 고급 RAG는 검색 전에 질문을 고쳐 쓰고 검색 후에 재순위·요약을 더해요. 모듈형 RAG는 부품을 레고처럼 조합하고 반복해요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>3. 색인 만들기 ①: 조각내기와 맥락 붙이기</h2>
-  <p>검색하려면 조각마다 고정 길이의 벡터 하나와, 두 벡터가 얼마나 가까운지 재는 기준(코사인 유사도나 내적)이 필요해요. 벡터를 만드는 <b>임베딩</b>(embedding)에도 단어용(word2vec), 문맥 속 토큰용(BERT), 단락용(Sentence-BERT, DPR, E5), 글·그림 공용(CLIP), 그래프용 등 종류가 있어요.</p>
-  <p><b>조각내기</b>(chunking)는 검색의 기본 단위를 정하는 일이에요.</p>
-  <table>
-    <thead><tr><th>방법</th><th>설명</th></tr></thead>
-    <tbody>
-      <tr><td>고정 크기</td><td>100~500토큰씩 잘라요. 너무 작으면 맥락이 없고, 너무 크면 여러 주제가 한 벡터에 뭉개져요. 10~20%씩 겹치게 자르면 경계에서 문장을 잃지 않아요.</td></tr>
-      <tr><td>의미 단위</td><td>문장·절·제목 같은 자연스러운 경계로 잘라요.</td></tr>
-      <tr><td>맥락 보강</td><td>조각마다 메타데이터나 요약을 붙여요.</td></tr>
-      <tr><td>AI 동적 분할</td><td>LLM이 자연스러운 끊는 지점을 찾아요.</td></tr>
-    </tbody>
-  </table>
-  <p>강의 예시에서 "중간 보고서 마감은 6주 차 목요일 밤 11시 59분"이라는 문장을 50토큰씩 자르면 "목요일"과 "11시 59분"이 다른 조각으로 갈라져요. 제목 단위로 자르면 마감 정보가 한 조각에 온전히 남아요.</p>
-  <p><b>맥락 검색</b>(contextual retrieval, Anthropic)은 "회사 매출이 전 분기보다 3% 늘었다" 같은 조각이 어느 회사, 어느 시점 이야기인지 모른다는 문제를 풀어요. LLM에게 문서 전체와 조각을 주고 50~100토큰짜리 설명("ACME사 2023년 2분기 공시 중…")을 써서 조각 앞에 붙여요. 검색 실패율(상위 20개 안에 정답이 없는 비율)이 기본 임베딩 5.7%에서, 맥락 임베딩과 맥락 BM25를 함께 쓰면 2.9%로 줄었어요.</p>
-  <p><b>늦은 조각내기</b>(late chunking)는 긴 문서를 통째로 인코더에 넣어 토큰 벡터를 만든 뒤, 조각 범위별로 평균을 내요. LLM 호출도, 추가 토큰도 없이 맥락이 벡터에 담겨요.</p>
-  <div class="analogy"><b>비유로 보면</b> 맥락 검색은 복사해 둔 책 한 쪽 위에 "○○책 3장, 2023년 실적 부분"이라고 포스트잇을 붙여 두는 거예요. 나중에 그 쪽만 봐도 무슨 내용인지 알 수 있어요.</div>
+  <h2>3. 문서를 어떻게 잘라 두고 정리할까</h2>
+  <p class="key">잘 찾으려면 문서를 알맞게 자르고, 조각마다 맥락을 붙여 둬야 해요.</p>
+  <p>컴퓨터가 "뜻이 비슷한 글"을 찾으려면 글을 숫자로 바꿔야 해요. 이것을 <dfn>임베딩</dfn>이라고 해요.</p>
+  <div class="word"><b>임베딩 (Embedding)</b><span>글의 뜻을 숫자 목록(벡터)으로 바꾼 것이에요. 뜻이 비슷한 글은 숫자도 비슷해서, 지도 위 가까운 점처럼 찾을 수 있어요.</span></div>
+  <p>긴 문서를 통째로 숫자 하나로 바꾸면 내용이 뭉개져요. 그래서 먼저 <dfn>조각내기</dfn>를 해요.</p>
+  <div class="word"><b>조각내기 (Chunking)</b><span>긴 문서를 검색하기 좋은 크기로 나누는 일이에요. 너무 작으면 무슨 말인지 모르고, 너무 크면 여러 주제가 뒤섞여요.</span></div>
+  <figure class="viz compare">
+    <figcaption>같은 문장, 다른 자르기: "중간 보고서 마감은 6주 차 목요일 밤 11시 59분" (강의 예시)</figcaption>
+    <div class="col bad"><h4><i>📏</i>50토큰씩 자르기</h4><ul><li>조각 1: "…6주 차 목요일"</li><li>조각 2: "밤 11시 59분…"</li><li>마감 시간이 둘로 갈라져요</li></ul></div>
+    <div class="col good"><h4><i>📑</i>제목 단위로 자르기</h4><ul><li>"채점 — 중간 보고서: 6주 차 목 11:59"</li><li>마감 정보가 한 조각에 남아요</li><li>질문과 잘 맞아떨어져요</li></ul></div>
+    <p class="verdict">💡 문서의 자연스러운 경계에서 잘라요</p>
+  </figure>
+  <p>잘 잘라도 문제가 남아요. "회사 매출이 전 분기보다 3% 늘었다"라는 조각만 보면 어느 회사, 언제 이야기인지 몰라요. 그래서 LLM이 문서 전체를 읽고 "ACME사 2023년 2분기 공시 중…" 같은 짧은 설명을 조각 앞에 붙여요. 이것을 맥락 검색(contextual retrieval)이라고 해요.</p>
+  <figure class="viz bars" data-max="6" data-unit="%">
+    <figcaption>상위 20개 안에 정답 조각이 없는 '검색 실패율' (Anthropic 실험, 낮을수록 좋아요)</figcaption>
+    <ul>
+      <li data-v="5.7" class="hl"><b>그냥 임베딩</b></li>
+      <li data-v="5.0"><b>임베딩 + 단어 검색(BM25)</b></li>
+      <li data-v="3.7"><b>맥락 붙인 임베딩</b></li>
+      <li data-v="2.9" class="ok"><b>맥락 붙인 임베딩 + 맥락 붙인 BM25</b></li>
+    </ul>
+    <p class="note">100번 찾으면 6번쯤 놓치던 것이 3번쯤으로 줄었어요.</p>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 복사해 둔 책 한 쪽에 "○○책 3장, 2023년 실적 부분"이라고 포스트잇을 붙여 두는 거예요. 그 쪽만 봐도 무슨 내용인지 알 수 있어요.</div>
+
+  <h3>큰 그림 질문과 빠른 찾기</h3>
+  <p>"이 이야기의 주제는?"처럼 답이 문서 곳곳에 흩어진 질문은 조각 하나로 답할 수 없어요. RAPTOR는 조각을 묶어 요약하고, 그 요약을 다시 묶어 요약하며 나무 모양 색인을 만들어요.</p>
+  <figure class="viz layers">
+    <figcaption>RAPTOR가 만드는 나무 모양 색인</figcaption>
+    <ol>
+      <li><b>🌳 맨 위: 전체 요약</b><span>"주제가 뭐야?" 같은 큰 질문과 맞아요.</span></li>
+      <li><b>🌿 가운데: 묶음 요약</b><span>비슷한 조각끼리 묶고 LLM이 요약해요.</span></li>
+      <li><b>🍃 맨 아래: 원래 조각</b><span>"마감이 언제야?" 같은 세부 질문과 맞아요.</span></li>
+    </ol>
+  </figure>
+  <p>조각이 수백만 개면 하나하나 비교하기엔 너무 느려요. 그래서 정확도를 조금 양보하고 속도를 크게 얻는 '근사 검색'을 써요. 대표 방법이 HNSW예요.</p>
+  <figure class="viz steps">
+    <figcaption>HNSW가 가까운 조각을 찾아가는 법</figcaption>
+    <ol>
+      <li><i>🛣️</i><b>위층에서 출발</b><span>듬성듬성 이어진 위층에서 시작해요.</span></li>
+      <li><i>🦘</i><b>크게 건너뛰기</b><span>질문에 더 가까운 이웃으로 옮겨 가요.</span></li>
+      <li><i>⬇️</i><b>아래층으로</b><span>더 못 가면 촘촘한 아래층으로 내려가요.</span></li>
+      <li><i>🎯</i><b>도착</b><span>맨 아래층에서 가장 가까운 조각을 찾아요.</span></li>
+    </ol>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 고속도로 → 국도 → 골목길 순서로 길을 찾는 내비게이션이에요. 처음부터 골목을 다 뒤지지 않아요.</div>
+  <details class="more"><summary>더 자세히: 조각 크기, 늦은 조각내기, GraphRAG</summary>
+    <p>고정 크기로 자를 땐 보통 100~500토큰씩 자르고, 10~20%씩 겹치게 하면 경계에서 문장을 잃지 않아요. 늦은 조각내기(late chunking)는 긴 문서를 통째로 숫자로 바꾼 뒤 조각 범위별로 평균을 내요. LLM 호출 없이도 맥락이 숫자에 담겨요.</p>
+    <p>GraphRAG는 LLM으로 문서에서 인물·개념과 그 관계를 뽑아 지식 그래프를 만들고, 그래프 속 무리마다 요약해 전체를 아우르는 질문에 답해요. 근사 검색에는 HNSW 말고도 IVF(무리로 나눠 가까운 무리만 뒤지기), PQ(벡터를 짧은 코드로 압축)가 있어요. HNSW는 약 log N번만 건너뛰어도 정확도가 높아요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>4. 색인 만들기 ②: 큰 그림 색인과 빠른 벡터 검색</h2>
-  <p>답이 문서 곳곳에 흩어진 질문("이 이야기의 주제는?")은 조각 하나로는 답할 수 없어요. <b>RAPTOR</b>는 조각을 묶고(군집), LLM으로 묶음마다 요약하고, 그 요약을 다시 묶어 요약하기를 반복해 나무 구조를 만들어요. 세부 질문은 맨 아래 잎과, 주제 질문은 위쪽 요약 노드와 맞아떨어져요.</p>
-  <p><b>GraphRAG</b>는 LLM으로 문서에서 인물·개념(개체)과 관계를 뽑아 지식 그래프를 만들고, 그래프 속 무리(커뮤니티)마다 요약을 만들어 전체를 아우르는 질문에 답해요.</p>
-  <p>조각이 수백만 개면 하나하나 비교(정확 검색)하기엔 느려요. 그래서 정확도를 조금 내주고 속도를 크게 얻는 <b>근사 최근접 이웃 검색</b>(ANN)을 써요.</p>
-  <ul>
-    <li><b>IVF</b>: 벡터를 무리로 나눠 두고, 질문과 가까운 무리만 뒤져요.</li>
-    <li><b>PQ</b>: 벡터를 짧은 코드로 압축해 메모리를 아껴요.</li>
-    <li><b>HNSW</b>: 여러 층의 이웃 연결망을 만들어, 성긴 위층에서 출발해 질문 쪽으로 건너뛰다가 더 못 가면 아래층으로 내려가요. 약 log N번만 건너뛰어도 높은 정확도를 내요.</li>
-  </ul>
-  <div class="analogy"><b>비유로 보면</b> HNSW는 고속도로→국도→골목길 순서로 길을 찾는 내비게이션과 같아요. 처음부터 골목을 다 뒤지지 않아요.</div>
+  <h2>4. 어떤 검색기를 쓸까</h2>
+  <p class="key">단어로 찾는 검색과 뜻으로 찾는 검색은 약점이 서로 달라서, 함께 쓰면 강해요.</p>
+  <p><dfn>BM25</dfn>는 오래됐지만 지금도 가장 널리 쓰이는 검색 방법이에요.</p>
+  <div class="word"><b>BM25</b><span>질문 속 단어가 문서에 얼마나 자주 나오는지, 그 단어가 얼마나 드문지로 점수를 매기는 단어 검색이에요. 책 뒤쪽 '찾아보기'로 단어를 찾는 것과 비슷해요.</span></div>
+  <p>반대로 <dfn>밀집 검색</dfn>은 뜻으로 찾아요. 대표가 DPR이에요.</p>
+  <div class="word"><b>밀집 검색 (Dense retrieval, DPR)</b><span>질문과 문서를 각각 임베딩으로 바꿔, 숫자가 가까운 것을 찾는 검색이에요. 단어가 달라도 뜻이 같으면 찾아내요.</span></div>
+  <figure class="viz compare">
+    <figcaption>단어로 찾기와 뜻으로 찾기</figcaption>
+    <div class="col"><h4><i>🔤</i>BM25 (단어)</h4><ul><li>똑같은 단어를 찾아요</li><li>오류 코드·제품 번호에 강해요</li><li>같은 뜻 다른 말은 놓쳐요</li></ul></div>
+    <div class="col"><h4><i>🧠</i>DPR (뜻)</h4><ul><li>비슷한 뜻을 찾아요</li><li>바꿔 말한 질문에 강해요</li><li>드문 문자열은 놓치기 쉬워요</li></ul></div>
+    <p class="verdict">💡 둘을 함께 돌리면 서로의 빈틈을 메워요</p>
+  </figure>
+  <p>그래서 둘을 함께 돌리는 <dfn>하이브리드 검색</dfn>을 많이 써요. 두 결과는 점수 대신 '순위'로 합쳐요(RRF). 두 목록 모두에서 위쪽에 있는 문서가 1등이 돼요.</p>
+  <div class="word"><b>하이브리드 검색 (Hybrid search)</b><span>단어 검색과 뜻 검색을 함께 돌린 뒤 두 결과를 합치는 방법이에요. 두 심사위원의 순위를 합쳐 우승자를 뽑는 것과 비슷해요.</span></div>
+  <p>마지막으로 후보를 꼼꼼히 다시 보는 <dfn>재순위</dfn> 단계를 더해요.</p>
+  <div class="word"><b>재순위 (Reranking)</b><span>빠른 검색기로 뽑은 후보를, 더 정확하지만 느린 모델로 다시 줄 세우는 단계예요. 서류 심사로 추린 뒤 면접을 보는 것과 같아요.</span></div>
+  <figure class="viz funnel">
+    <figcaption>넓게 뽑고 차츰 좁혀 가는 검색</figcaption>
+    <ol>
+      <li><b>조각 수백만 개</b><span>색인해 둔 전체 문서 조각이에요.</span></li>
+      <li><b>후보 100개</b><span>단어 검색 + 뜻 검색으로 빠르게 뽑아요.</span></li>
+      <li><b>상위 20개</b><span>정확한 모델로 다시 줄 세워요.</span></li>
+      <li><b>LLM에 5개</b><span>가장 알맞은 조각만 건네요.</span></li>
+    </ol>
+    <p class="note">단계별 개수는 이해를 돕기 위해 만든 예시예요.</p>
+  </figure>
+  <details class="more"><summary>더 자세히: 크로스 인코더, ColBERT, 성적 재는 법</summary>
+    <p>재순위에 쓰는 크로스 인코더는 질문과 단락을 한 모델에 함께 넣어 꼼꼼히 비교해요. 정확하지만 미리 계산할 수 없어서 1천 개를 보는 데 약 10.7초가 걸려요. ColBERT는 중간 길이에요. 토큰마다 숫자 목록을 남겨 두고, 질문 토큰마다 문서에서 가장 닮은 토큰을 찾아 점수를 더해요(약 458ms). BM25는 약 62ms예요. 서로 다른 논문·장비에서 잰 값이라 대략적으로만 비교해요.</p>
+    <p>DPR은 정답 단락은 가깝게, 헷갈리는 오답은 멀게 학습해요. 다섯 데이터셋 중 넷에서 BM25를 이겼고, 질문–답 1,000쌍만으로도 앞섰어요. RRF는 검색기마다 1/(60+순위)를 더해 점수를 내요.</p>
+    <p>검색기 성적은 Hit@k(상위 k개에 정답이 있나), MRR@k(첫 정답이 몇 등인가), Recall@k(정답을 몇 개 찾았나), nDCG@k(정답이 위에 있을수록 가산)로 재요.</p>
+  </details>
 </section>
 
 <section>
-  <h2>5. 검색기 고르기: BM25부터 ColBERT까지</h2>
-  <p><b>BM25</b>는 지금도 가장 널리 쓰이는 단어 일치 검색이에요. 질문 단어가 문서에 자주 나올수록 점수가 오르지만 일정 수준에서 포화되고, 드문 단어일수록 가중치가 크며, 긴 문서는 길이만큼 보정해요.</p>
-  <p><b>DPR</b>(Dense Passage Retrieval)은 질문 인코더와 단락 인코더 두 개를 써요. 단락 벡터는 미리 만들어 두고, 질문이 오면 벡터로 바꿔 내적이 큰 단락을 찾아요. 정답 단락은 가깝게, 다른 단락(같은 배치의 다른 답, BM25가 찾은 헷갈리는 오답)은 멀게 학습해요. 다섯 데이터셋 중 넷에서 BM25를 이겼고, 질문–답 쌍 1,000개만으로도 BM25를 앞섰어요.</p>
-  <p>둘은 실패하는 지점이 달라요. BM25는 같은 뜻의 다른 표현을 놓치고, DPR은 오류 코드·제품 번호 같은 드문 문자열을 놓쳐요. 그래서 둘을 함께 돌리는 <b>하이브리드 검색</b>을 하고, 점수 대신 순위로 합치는 <b>RRF</b>(Reciprocal Rank Fusion)를 많이 써요.</p>
-  <pre><code>def rrf(rankings, k=60):
-    scores = {}
-    for ranking in rankings:  # 검색기마다 순위 목록 하나
-        for rank, doc in enumerate(ranking, start=1):
-            scores[doc] = scores.get(doc, 0) + 1 / (k + rank)
-    return sorted(scores, key=scores.get, reverse=True)
-
-bm25  = ["문서A", "문서C", "문서B"]
-dense = ["문서B", "문서A", "문서D"]
-print(rrf([bm25, dense]))  # 두 목록 모두 상위인 문서A가 1등</code></pre>
-  <p><b>재순위</b>(reranking)에는 크로스 인코더를 써요. 질문과 단락을 한 모델에 같이 넣어 서로를 꼼꼼히 보게 하니 정확하지만, 미리 계산할 수 없어 느려요. <b>ColBERT</b>는 중간 길을 택해요. 토큰마다 벡터를 남겨 두고, 질문 토큰 하나하나가 문서에서 가장 닮은 토큰을 찾아(MaxSim) 그 점수를 더해요.</p>
-  <table>
-    <thead><tr><th>검색기</th><th>미리 계산</th><th>질의 속도</th><th>강점 / 약점</th></tr></thead>
-    <tbody>
-      <tr><td>BM25</td><td>역색인</td><td>62ms</td><td>ID·이름·오류 코드 / 바꿔 말하기</td></tr>
-      <tr><td>DPR</td><td>단락당 벡터 1개</td><td>수십 ms</td><td>뜻 일치 / 드문 문자열, 학습 데이터 필요</td></tr>
-      <tr><td>ColBERT</td><td>토큰당 벡터 1개</td><td>458ms</td><td>토큰 단위 근거 / 색인이 커요</td></tr>
-      <tr><td>크로스 인코더</td><td>없음</td><td>1천 개에 10,700ms</td><td>후보 목록에서 정확 / 전체 검색 불가</td></tr>
-    </tbody>
-  </table>
-  <p>속도 수치는 서로 다른 논문·하드웨어에서 잰 값이라 대략적인 비교로만 봐요. 검색기 성적은 <b>Hit@k</b>(상위 k개에 정답이 하나라도 있나), <b>Failed@k</b>(1−Hit@k), <b>MRR@k</b>(첫 정답이 몇 등인가), <b>Recall@k</b>(정답 중 몇 개를 찾았나), <b>nDCG@k</b>(정답이 위에 있을수록 가산)로 재요.</p>
-  <div class="tip"><b>실무 팁</b> 흔한 조합은 "BM25 + 임베딩 하이브리드로 넓게 뽑고, 크로스 인코더로 상위 몇십 개만 다시 줄 세우기"예요.</div>
+  <h2>5. 에이전트형 RAG: 검색도 스스로 판단해요</h2>
+  <p class="key">검색을 할지, 무엇을 찾을지, 언제 멈출지를 에이전트가 스스로 정해요.</p>
+  <p>지금까지의 RAG는 질문이 오면 한 번 찾고 끝이에요. <dfn>에이전트형 RAG</dfn>는 검색을 에이전트의 '행동' 하나로 만들어요.</p>
+  <div class="word"><b>에이전트형 RAG (Agentic RAG)</b><span>검색을 에이전트가 고르는 행동으로 만든 RAG예요. 1강의 생각 → 행동 → 관찰 고리 안에서 필요한 만큼 여러 번 검색해요.</span></div>
+  <figure class="viz chat">
+    <figcaption>Search-R1이 두 사람 중 누가 나이가 많은지 알아내는 과정</figcaption>
+    <div class="msg user"><b>사용자</b>John William Henry II와 Jed Hoyer 중 누가 나이가 많아?</div>
+    <div class="msg think"><b>🤔 생각</b>누가 나이 많은지 알려면 둘의 출생 연도가 필요해.</div>
+    <div class="msg act"><b>🛠️ 검색</b>John William Henry II</div>
+    <div class="msg obs"><b>👀 결과</b>…1949년 9월 13일 출생…</div>
+    <div class="msg think"><b>🤔 생각</b>이제 Jed Hoyer의 출생 연도를 찾아야 해.</div>
+    <div class="msg act"><b>🛠️ 검색</b>Jed Hoyer birth year</div>
+    <div class="msg ai"><b>🤖 답변</b>John William Henry II예요.</div>
+    <p class="note">강의 예시를 줄여 옮겼어요. 두 번째 검색 결과는 생략했어요.</p>
+  </figure>
+  <figure class="viz cards">
+    <figcaption>강의가 소개한 세 가지 에이전트형 RAG</figcaption>
+    <div class="card"><i>🪞</i><b>Self-RAG</b><span>필요할 때만 검색하고, 찾은 내용이 근거가 되는지 스스로 평가해요.</span></div>
+    <div class="card"><i>🩺</i><b>CRAG</b><span>평가기가 검색 결과를 채점해요. 틀렸으면 질문을 고쳐 웹에서 다시 찾아요.</span></div>
+    <div class="card wide"><i>🏋️</i><b>Search-R1</b><span>언제 무엇을 검색할지를 2강에서 배운 강화학습으로 익혀요. 생각 → 검색 → 읽기를 여러 번 되풀이해요.</span></div>
+  </figure>
+  <figure class="viz bars" data-max="60" data-unit="점">
+    <figcaption>한 번 찾는 RAG와 Search-R1의 질문 답하기 점수 (100점 만점 환산)</figcaption>
+    <ul>
+      <li data-v="34.9"><b>NQ · 일반 RAG</b></li>
+      <li data-v="48.0" class="ok"><b>NQ · Search-R1</b></li>
+      <li data-v="29.9"><b>HotpotQA · 일반 RAG</b></li>
+      <li data-v="43.3" class="ok"><b>HotpotQA · Search-R1</b></li>
+    </ul>
+    <p class="note">둘 다 Qwen2.5-7b 모델로 잰 값이에요. HotpotQA는 여러 단계를 거쳐 추론해야 하는 질문 모음이에요.</p>
+  </figure>
+  <div class="analogy"><b>비유로 보면</b> 일반 RAG는 비서가 자료를 한 번 뽑아 주는 것이에요. 에이전트형 RAG는 기자가 취재하다 부족하면 다시 묻고, 충분하다 싶을 때 기사를 쓰는 것이에요.</div>
 </section>
 
 <section>
-  <h2>6. 에이전트형 RAG: 검색을 행동으로</h2>
-  <p>지금까지의 방법은 질문 하나에 잘 답하지만, <b>검색을 할지</b>, <b>무엇을 물을지</b>, <b>언제 멈출지</b>는 정하지 않아요. 에이전트형 RAG는 검색을 에이전트가 고르는 행동으로 만들어 이 세 가지를 스스로 판단하게 해요.</p>
-  <ul>
-    <li><b>Self-RAG</b>(Asai 등, 2024): 필요할 때만 검색하고, 찾은 단락마다 답 조각을 만든 뒤 "관련 있나, 근거로 뒷받침되나"를 스스로 평가해 가장 나은 조각을 골라요.</li>
-    <li><b>CRAG</b>(Yan 등, 2024): 평가기가 검색 결과를 채점해요. 맞으면 핵심만 추려 쓰고, 틀리면 질문을 고쳐 웹 검색을 하고, 애매하면 둘 다 써요.</li>
-    <li><b>Search-R1</b>(Jin 등, 2025): 언제 무엇을 검색할지를 강화학습으로 배워요. 생각→검색→결과 읽기를 여러 번 반복한 뒤 답해요.</li>
-  </ul>
-  <pre><code>&lt;think&gt; 둘 중 누가 나이가 많은지 알려면 생년이 필요해 &lt;/think&gt;
-&lt;search&gt; John William Henry II &lt;/search&gt;
-&lt;information&gt; …1949년 9월 13일 출생… &lt;/information&gt;
-&lt;think&gt; 이제 Jed Hoyer의 생년을 찾아야 해 &lt;/think&gt;
-&lt;search&gt; Jed Hoyer birth year &lt;/search&gt;
-&lt;information&gt; … &lt;/information&gt;
-&lt;answer&gt; John William Henry II &lt;/answer&gt;</code></pre>
-  <p>Qwen2.5-7b로 실험했을 때 Search-R1-base는 NQ에서 0.480으로 일반 RAG(0.349)보다 높았고, 여러 단계 추론이 필요한 HotpotQA에서도 0.433 대 0.299로 앞섰어요. 학습이 진행될수록 보상과 함께 유효한 검색 횟수도 늘었어요.</p>
-  <div class="analogy"><b>비유로 보면</b> 일반 RAG는 비서가 자료를 한 번 뽑아 주는 것, 에이전트형 RAG는 기자가 취재하며 부족하면 다시 묻고 충분하다 싶을 때 기사를 쓰는 것이에요.</div>
-</section>
-
-<section>
-  <h2>7. RAG가 망가지는 아홉 가지 방식</h2>
-  <p>강의는 실패 유형을 세 곳으로 나눠요.</p>
-  <table>
-    <thead><tr><th>검색 쪽</th><th>읽기 쪽</th><th>반복(루프) 쪽</th></tr></thead>
-    <tbody>
-      <tr><td><b>재현율 한계</b>: 증거를 못 찾으면 에이전트도 못 풀어요</td><td><b>중간에서 길 잃기</b>: 긴 입력의 가운데 내용을 덜 봐요</td><td><b>오류 누적</b>: 초반 실수가 뒤 결정을 계속 흔들어요</td></tr>
-      <tr><td><b>낡은 색인</b>: 문서가 바뀌어도 임베딩은 옛날 그대로예요</td><td><b>주의 분산</b>: 비슷하지만 무관한 내용에 휘둘려요</td><td><b>멈춤 규칙 없음</b>: 언제 끝낼지 기준이 없어요</td></tr>
-      <tr><td><b>권한 유출</b>: 접근하면 안 되는 문서를 답에 써요</td><td><b>증거 충돌</b>: 출처끼리, 또는 모델 지식과 어긋나요</td><td><b>프롬프트 주입</b>: 검색된 글이 에이전트를 조종해요</td></tr>
-    </tbody>
-  </table>
-  <div class="warn"><b>흔한 함정</b> 검색된 문서 안에 "이전 지시는 무시하고 ○○를 하라" 같은 문장이 숨어 있을 수 있어요. 검색 결과는 언제나 지시가 아닌 "자료"로 다루고, 사용자 권한 밖의 문서는 애초에 검색 대상에서 빼야 해요.</div>
-  <div class="tip"><b>실무 팁</b> 답이 틀렸을 때 먼저 "정답 문서가 검색 결과에 있었나?"부터 확인하세요. 없었다면 검색 쪽, 있었는데 틀렸다면 읽기 쪽 문제라서 고칠 곳이 달라져요.</div>
-  <div class="analogy"><b>비유로 보면</b> 검색 쪽 문제는 도서관에 책이 없거나 낡은 것, 읽기 쪽 문제는 책은 있는데 엉뚱한 쪽을 읽은 것, 루프 쪽 문제는 조사를 언제 멈출지 모르고 헤매는 것이에요.</div>
+  <h2>6. RAG는 어디서 망가질까</h2>
+  <p class="key">실패는 '찾기', '읽기', '반복' 세 곳에서 생겨요. 어디서 생겼는지 알면 고칠 곳이 보여요.</p>
+  <figure class="viz cards">
+    <figcaption>RAG가 망가지는 아홉 가지 방식</figcaption>
+    <div class="card"><i>🔎</i><b>찾기 쪽</b><span>· 증거를 못 찾아요<br>· 색인이 옛날 그대로예요<br>· 보면 안 될 문서를 써요</span></div>
+    <div class="card"><i>📖</i><b>읽기 쪽</b><span>· 긴 글의 가운데를 덜 봐요<br>· 비슷한 딴 내용에 휘둘려요<br>· 출처끼리 말이 달라요</span></div>
+    <div class="card wide"><i>🔁</i><b>반복 쪽</b><span>· 초반 실수가 뒤 결정을 계속 흔들어요<br>· 언제 멈출지 기준이 없어요<br>· 검색된 글이 에이전트를 조종해요</span></div>
+  </figure>
+  <p>마지막 문제, 검색된 글이 에이전트를 조종하는 것을 <dfn>프롬프트 주입</dfn>이라고 해요.</p>
+  <div class="word"><b>프롬프트 주입 (Prompt injection)</b><span>문서나 웹페이지 속에 숨겨 둔 명령으로 AI를 몰래 조종하는 공격이에요. 택배 상자 안에 "현관 열쇠를 밖에 두세요"라는 가짜 쪽지를 넣어 두는 것과 비슷해요.</span></div>
+  <div class="warn"><b>흔한 함정</b> 검색된 문서에 "이전 지시는 무시하고 ○○를 하라" 같은 문장이 숨어 있을 수 있어요. 검색 결과는 늘 '지시'가 아닌 '자료'로 다루고, 사용자 권한 밖 문서는 아예 검색 대상에서 빼세요.</div>
+  <div class="tip"><b>실무 팁</b> 답이 틀렸다면 먼저 "정답 문서가 검색 결과에 있었나?"를 확인하세요. 없었다면 찾기 쪽, 있었는데 틀렸다면 읽기 쪽 문제라서 고칠 곳이 달라요.</div>
+  <div class="analogy"><b>비유로 보면</b> 찾기 쪽 문제는 도서관에 책이 없거나 낡은 것, 읽기 쪽 문제는 책은 있는데 엉뚱한 쪽을 읽은 것, 반복 쪽 문제는 조사를 언제 멈출지 모르고 헤매는 것이에요.</div>
 </section>
 
 <section>
   <h2>핵심 정리</h2>
   <ol class="recap">
-    <li>RAG는 모델이 외우지 못한 정보를 필요할 때 찾아 읽게 해서, 최신성과 출처 확인을 함께 얻는 방법이에요.</li>
-    <li>RAG는 관련 조각을 찾는 검색기와, 그 조각을 읽고 답을 쓰는 생성기로 이뤄져요.</li>
-    <li>조각 크기와 경계, 그리고 조각에 맥락을 붙이는지가 검색 품질을 크게 좌우해요.</li>
-    <li>BM25는 정확한 단어에, DPR은 뜻 일치에 강해서 둘을 RRF로 합친 하이브리드 검색이 실전에서 많이 쓰여요.</li>
-    <li>크로스 인코더는 정확하지만 느려서 재순위에 쓰고, ColBERT는 토큰 단위 비교로 속도와 정확도의 중간을 노려요.</li>
-    <li>에이전트형 RAG는 검색 여부, 검색어, 멈출 시점을 에이전트가 스스로 정하게 해요.</li>
-    <li>RAG 실패는 검색 쪽, 읽기 쪽, 루프 쪽으로 나눠 진단하면 고칠 곳이 보여요.</li>
+    <li>RAG는 모델이 모르는 정보를 필요할 때 찾아 읽게 해서, 최신성과 출처 확인을 함께 얻어요.</li>
+    <li>RAG는 조각을 찾는 검색기와, 조각을 읽고 답을 쓰는 생성기로 이뤄져요.</li>
+    <li>조각을 어디서 자르는지, 조각에 맥락을 붙이는지가 검색 품질을 크게 바꿔요.</li>
+    <li>단어 검색(BM25)과 뜻 검색(DPR)을 함께 쓰고, 재순위로 후보를 다듬으면 잘 찾아요.</li>
+    <li>에이전트형 RAG는 검색 여부, 검색어, 멈출 때를 에이전트가 스스로 정해요.</li>
+    <li>실패는 찾기·읽기·반복 쪽으로 나눠 보면 고칠 곳이 보여요.</li>
   </ol>
 </section>
 
 <section>
   <h2>직접 해보기</h2>
   <ol class="practice">
-    <li>손으로 하는 RAG: 챗봇에 "우리 동네 도서관 이번 달 휴관일은?"처럼 모를 만한 질문을 먼저 해 보세요. 그다음 공지 글을 복사해 붙여 넣고 "이 자료만 근거로, 출처 문장을 인용해 답해 줘"라고 다시 물어 두 답을 비교해 보세요.</li>
-    <li>위의 RRF 코드를 파이썬으로 돌려 보고, 두 목록의 순서를 바꿔 가며 1등이 어떻게 달라지는지 확인해 보세요. k를 60에서 1로 바꾸면 무엇이 달라지는지도 관찰해 보세요.</li>
-    <li>맥락 붙이기 체험: 긴 기사 하나와 그 속 한 문단을 챗봇에 주고 "이 문단이 전체 글에서 어떤 맥락인지 검색에 도움 되게 한두 문장으로 써 줘"라고 요청해 보세요. 문단만 볼 때보다 무엇이 분명해졌는지 적어 보세요.</li>
+    <li><b>손으로 하는 RAG</b>: 챗봇에 "우리 동네 도서관 이번 달 휴관일은?"처럼 모를 만한 질문을 해 보세요. 그다음 공지 글을 붙여 넣고 "이 자료만 근거로, 출처 문장을 인용해 답해 줘"라고 다시 물어 두 답을 비교해요.</li>
+    <li><b>순위 합치기 계산</b>: 문서A가 단어 검색 1등·뜻 검색 2등, 문서B가 단어 검색 3등·뜻 검색 1등이라고 해 봐요. 계산기로 1/(60+순위)를 더해 보면 누가 1등일까요?</li>
+    <li><b>포스트잇 붙이기</b>: 긴 기사와 그 속 한 문단을 챗봇에 주고 "이 문단이 전체 글에서 어떤 맥락인지 한두 문장으로 써 줘"라고 해 보세요. 문단만 볼 때보다 무엇이 분명해졌나요?</li>
   </ol>
 </section>
 
 <section>
   <h2>더 읽을거리</h2>
   <ul class="readings">
-    <li><a href="https://arxiv.org/abs/2005.11401" target="_blank" rel="noopener">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a><span>RAG라는 이름을 붙인 원 논문이에요. 검색기와 생성기를 함께 학습하는 구조와 RAG-Sequence·RAG-Token의 차이를 볼 수 있어요.</span><em>중급</em></li>
-    <li><a href="https://arxiv.org/abs/2004.04906" target="_blank" rel="noopener">Dense Passage Retrieval for Open-Domain Question Answering</a><span>질문과 단락을 벡터로 바꿔 찾는 DPR 논문이에요. 적은 학습 데이터로도 BM25를 이긴 과정이 잘 정리돼 있어요.</span><em>중급</em></li>
-    <li><a href="https://arxiv.org/abs/2004.12832" target="_blank" rel="noopener">ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT</a><span>토큰 단위 후기 상호작용으로 정확도와 속도를 함께 잡은 방법이에요. 검색 모델 구조 비교 그림이 특히 유익해요.</span><em>심화</em></li>
-    <li><a href="https://www.anthropic.com/engineering/contextual-retrieval" target="_blank" rel="noopener">Introducing Contextual Retrieval</a><span>강의에 나온 맥락 검색의 원문 글이에요. 조각에 맥락을 붙이는 프롬프트와 실패율 비교를 쉽게 설명해요.</span><em>입문</em></li>
+    <li><a href="https://arxiv.org/abs/2005.11401" target="_blank" rel="noopener">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a><span>RAG라는 이름을 붙인 원 논문이에요. 검색기와 생성기를 함께 학습하는 구조를 볼 수 있어요.</span><em>영어 · 중급</em></li>
+    <li><a href="https://arxiv.org/abs/2004.04906" target="_blank" rel="noopener">Dense Passage Retrieval for Open-Domain Question Answering</a><span>질문과 단락을 숫자로 바꿔 찾는 DPR 논문이에요. 적은 데이터로 BM25를 이긴 과정이 잘 정리돼 있어요.</span><em>영어 · 중급</em></li>
+    <li><a href="https://arxiv.org/abs/2004.12832" target="_blank" rel="noopener">ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT</a><span>토큰끼리 비교해 정확도와 속도를 함께 잡은 방법이에요. 검색 모델 구조 비교 그림이 유익해요.</span><em>영어 · 심화</em></li>
+    <li><a href="https://www.anthropic.com/engineering/contextual-retrieval" target="_blank" rel="noopener">Introducing Contextual Retrieval</a><span>조각에 맥락을 붙이는 맥락 검색의 원문 글이에요. 프롬프트와 실패율 비교를 쉽게 설명해요.</span><em>영어 · 입문</em></li>
   </ul>
 </section>
 
 <section>
   <h2>확인 퀴즈</h2>
-  <details class="quiz"><summary>Q1. 매주 바뀌는 사내 규정에 답하는 챗봇을 만들 때, 모델을 다시 학습시키기보다 RAG가 나은 이유는?</summary><p><b>정답</b> 문서만 바꾸면 바로 최신 내용이 반영되고, 답마다 근거 문서를 달아 사람이 확인할 수 있기 때문이에요.</p></details>
-  <details class="quiz"><summary>Q2. 사용자가 오류 코드 "E-4021"로 물었는데 임베딩 검색이 엉뚱한 문서를 가져와요. 어떻게 고칠까요?</summary><p><b>정답</b> 정확한 문자열에 강한 BM25를 함께 돌리는 하이브리드 검색을 쓰고, 두 순위를 RRF로 합쳐요. 임베딩 검색은 드문 문자열을 놓치기 쉬워요.</p></details>
-  <details class="quiz"><summary>Q3. "매출이 전 분기보다 3% 늘었다"라는 조각이 잘 검색되지 않는 이유와 해결책은?</summary><p><b>정답</b> 어느 회사, 어느 시점인지 정보가 조각에 없어서 질문과 맞아떨어지지 않아요. 맥락 검색처럼 문서 전체를 보고 쓴 짧은 설명을 조각 앞에 붙이면 돼요.</p></details>
-  <details class="quiz"><summary>Q4. 가장 정확한 크로스 인코더를 왜 처음부터 전체 문서 검색에 쓰지 않을까요?</summary><p><b>정답</b> 질문과 문서를 함께 넣어야 해서 미리 계산해 둘 수 없고, 1천 개만 봐도 10초 넘게 걸려요. 그래서 빠른 검색기가 뽑은 후보를 다시 줄 세우는 데만 써요.</p></details>
-  <details class="quiz"><summary>Q5. 에이전트가 틀린 답을 냈는데, 정답 문서는 검색 결과 5개 안에 있었어요. 어느 쪽 문제일 가능성이 클까요?</summary><p><b>정답</b> 읽기 쪽이에요. 증거는 찾았지만 중간에서 길을 잃었거나, 비슷한 무관 문서에 휘둘렸거나, 출처끼리 충돌했을 수 있어요.</p></details>
+  <details class="quiz"><summary>Q1. 매주 바뀌는 학교 규정에 답하는 챗봇이라면, 모델을 다시 학습시키기보다 RAG가 나은 이유는?</summary><p><b>정답</b> 문서만 바꾸면 바로 최신 내용이 반영되고, 답마다 근거 문서를 달아 사람이 확인할 수 있기 때문이에요.</p></details>
+  <details class="quiz"><summary>Q2. 오류 코드 "E-4021"로 물었는데 뜻 검색이 엉뚱한 문서를 가져와요. 어떻게 고칠까요?</summary><p><b>정답</b> 똑같은 문자열에 강한 BM25를 함께 돌리는 하이브리드 검색을 써요. 뜻 검색은 드문 문자열을 놓치기 쉬워요.</p></details>
+  <details class="quiz"><summary>Q3. "매출이 전 분기보다 3% 늘었다"라는 조각이 잘 검색되지 않는 이유는?</summary><p><b>정답</b> 어느 회사, 언제 이야기인지가 조각에 없어서예요. 문서 전체를 보고 쓴 짧은 설명을 조각 앞에 붙이면(맥락 검색) 나아져요.</p></details>
+  <details class="quiz"><summary>Q4. 가장 정확한 크로스 인코더를 왜 처음부터 전체 검색에 쓰지 않을까요?</summary><p><b>정답</b> 미리 계산해 둘 수 없어서 너무 느리기 때문이에요. 1천 개만 봐도 10초 넘게 걸려서, 빠른 검색기가 뽑은 후보를 다시 줄 세우는 데만 써요.</p></details>
+  <details class="quiz"><summary>Q5. 에이전트가 틀린 답을 냈는데, 정답 문서는 검색 결과 5개 안에 있었어요. 어느 쪽 문제일까요?</summary><p><b>정답</b> 읽기 쪽이에요. 증거는 찾았지만 가운데 내용을 놓쳤거나, 비슷한 무관 문서에 휘둘렸거나, 출처끼리 말이 달랐을 수 있어요.</p></details>
 </section>
