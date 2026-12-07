@@ -240,7 +240,7 @@ async function initLecture() {
     enhance(tmp);
     doc.replaceChildren(...tmp.childNodes);
     $('#source').innerHTML = l.slides
-      ? `이 자료는 공식 슬라이드(<a href="${slides}" target="_blank" rel="noopener">PDF</a>)와 <a href="${C.site}" target="_blank" rel="noopener">강의 일정표</a>를 바탕으로 입문자용 한국어로 새로 정리한 것이에요. 영상에서만 나온 설명은 빠졌을 수 있으니, 궁금한 부분은 영상으로 확인하세요.`
+      ? `이 자료는 공식 슬라이드(<a href="${slides}" target="_blank" rel="noopener">PDF</a>)와 <a href="${C.site}" target="_blank" rel="noopener">강의 일정표</a>를 바탕으로, 누구나 이해할 수 있게 한국어로 새로 정리한 것이에요. 그림은 강의 내용을 이해하기 쉽게 새로 그렸어요. 영상에서 말로만 한 설명은 빠졌을 수 있어요.`
       : `이 대담은 슬라이드가 없어서, 영상을 소개한 외부 글을 바탕으로 정리했어요. 세부 발언은 영상으로 꼭 확인하세요.`;
   } catch {
     doc.innerHTML = `<div class="empty-note">이 강의 자료는 아직 준비 중이에요.<br>영상과 슬라이드는 위 버튼으로 먼저 볼 수 있어요.</div>`;
