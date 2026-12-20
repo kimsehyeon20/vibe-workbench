@@ -44,6 +44,18 @@ for (const t of G.__t.TEMPLATES) {
     const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp, ''], { encoding: 'utf8', timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
     ok(!/Traceback/.test(raw), `${t.id}: 보통 실행도 실행 오류 없음\n${raw.split('\n').filter(x => /Error|Traceback|File "/.test(x)).slice(0, 6).join('\n')}`);
   } catch (e) { ok(false, `${t.id} 보통: ${String(e.stderr || e.stdout || e.message).slice(-700)}`); }
+  if (t.id === 'excel-to-web-resume') {   // B열이 '완료'인 줄은 건너뛰고, 나머지 줄엔 '완료'
+    const env = { ...process.env, FAKE_CELLS: JSON.stringify({ A1: '이름', A2: '가', A3: '나', B3: '완료', A4: '다' }) };
+    // 확인 창은 늘 y 로: 가짜 답 순서를 맞추기 어려워 확인을 끈 사본으로
+    const L2 = JSON.parse(JSON.stringify(L)); (function off(a) { (a || []).forEach(x => { delete x.confirm; off(x.children); off(x.elseChildren); }); })(L2.steps);
+    const mp2 = path.join(dir, 'macro2.py'); fs.writeFileSync(mp2, G.genPY(L2));
+    const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp2, ''], { encoding: 'utf8', timeout: 60000, env });
+    const r = JSON.parse(raw.split('<<<JSON>>>').pop().split('\n')[0]);
+    ok(JSON.stringify(r.xl) === JSON.stringify([['B2', "'완료"], ['B4', "'완료"]]), '이어서 하기: 완료 줄(3)은 건너뛰고 2·4줄만 완료 ' + JSON.stringify(r.xl));
+    const raw2 = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp2, ''], { encoding: 'utf8', timeout: 60000, env: { ...env, FAKE_NOWEB: '1' } });
+    const r2 = JSON.parse(raw2.split('<<<JSON>>>').pop().split('\n')[0]);
+    ok(JSON.stringify(r2.xl) === JSON.stringify([['B2', "'실패"], ['B4', "'실패"]]) && !r2.acts.includes('write'), '입력칸을 못 찾은 줄은 실패 표시하고 계속, 입력은 안 함 ' + JSON.stringify(r2));
+  }
 }
 console.log(`견본 시험 실행: ${pass} 통과 / ${fail} 실패 (견본 ${G.__t.TEMPLATES.length}개 → ${out})`);
 process.exit(fail ? 1 : 0);

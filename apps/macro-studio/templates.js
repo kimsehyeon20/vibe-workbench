@@ -27,6 +27,29 @@ const TEMPLATES = [
     ],
   },
   {
+    id: 'excel-to-web-resume', ico: '📗→🌐✔', name: '엑셀 목록 입력 — 한 줄은 건너뛰고, 실패는 표시하고 계속',
+    desc: '엑셀 A열을 한 줄씩 웹 양식에 넣어요. B열이 "완료"인 줄은 건너뛰고(다시 돌려도 이어서), 입력칸을 못 찾은 줄은 B열에 "실패"를 적고 다음 줄로 가요. 밤새 돌려도 한 줄 때문에 멈추지 않아요.',
+    vars: [],
+    steps: () => [
+      { type: 'repeat', alias: '한 줄씩', count: 0, indexVar: '줄', indexFrom: 2, note: '{줄} = 2, 3, 4 … (1번째 줄은 머리글)', children: [
+        { type: 'setvar', name: '값', from: 'excel', file: '', sheet: '', cell: 'A{줄}', note: '엑셀 A열 이번 줄 — 파일을 적거나 엑셀에 열어 두세요' },
+        { type: 'if', alias: '다 읽음', what: 'var', varName: '값', read: 'text', op: 'empty', value: '', src: 'const', children: [{ type: 'break', note: '빈 칸이면 끝' }], elseChildren: [] },
+        { type: 'setvar', name: '상태', from: 'excel', file: '', sheet: '', cell: 'B{줄}', note: '이 줄을 이미 했는지 (B열)' },
+        { type: 'if', alias: '이미 한 줄', what: 'var', varName: '상태', read: 'text', op: 'eq', value: '완료', src: 'const', children: [], elseChildren: [   // 아니면(빈칸·실패) = 아직 안 한 줄
+          { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },
+          tplWeb('', { ctype: 'edit', notfound: 'continue', saveTo: '찾음', retries: 10, note: '값을 넣을 입력칸 이름 — 못 찾으면 멈추지 않고 {찾음} = 0' }),
+          { type: 'if', alias: '입력칸 찾음', what: 'var', varName: '찾음', read: 'text', op: 'eq', value: '1', src: 'const', children: [
+            { type: 'text', text: '{값}', note: '값 입력' },
+            tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
+            { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '완료', save: false, note: '완료 표시' },
+          ], elseChildren: [
+            { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '실패', save: false, note: '못 한 줄 표시 — 나중에 이 줄만 다시' },
+          ] },
+        ] },
+      ] },
+    ],
+  },
+  {
     id: 'morning-open', ico: '☀️', name: '아침 업무 화면 한 번에 열기',
     desc: '자주 여는 사이트·화면을 차례로 열고, 다 뜰 때까지 기다려요. 예약 시작과 함께 쓰면 출근 전에 준비돼요.',
     vars: [],

@@ -32,21 +32,23 @@ class _C:
     def GetParentControl(self): return None
 ua = types.ModuleType('uiautomation')
 ua.GetRootControl = lambda: _C(); ua.GetFocusedControl = lambda: _C(); ua.ControlFromPoint = lambda x, y: _C()
-ua.WalkControl = lambda top, maxDepth=0: iter([(_C(), 1)])
+ua.WalkControl = lambda top, maxDepth=0: iter([] if os.environ.get('FAKE_NOWEB') else [(_C(), 1)])   # FAKE_NOWEB=1 → 웹 요소를 못 찾음
+if os.environ.get('FAKE_NOWEB'): ua.ControlFromPoint = lambda x, y: None
 sys.modules['uiautomation'] = ua
 # 가짜 엑셀: 열린 파일 하나, 시트 이름은 무엇이든 맞음, A2~A4 에 값 (A5 부터 빈칸 → '다 읽음' 길)
+_XW = []   # 엑셀에 쓴 칸 [주소, 값]
 class _Cell:
     def __init__(s, ws, a): s.ws = ws; s.a = a
     @property
     def Value2(s): return s.ws.cells.get(s.a)
     @Value2.setter
-    def Value2(s, v): s.ws.cells[s.a] = v
+    def Value2(s, v): s.ws.cells[s.a] = v; _XW.append([s.a, v])
     @property
     def Text(s): v = s.ws.cells.get(s.a); return '' if v is None else str(v)
     NumberFormat = 'General'
     def Find(s, *a): return None
 class _Sheet:
-    def __init__(s): s.Name = AnyStr('Sheet1'); s.cells = {'A1': '이름', 'A2': '가', 'A3': '나', 'A4': '다'}
+    def __init__(s): s.Name = AnyStr('Sheet1'); s.cells = json.loads(os.environ.get('FAKE_CELLS') or '{"A1": "이름", "A2": "가", "A3": "나", "A4": "다"}')   # FAKE_CELLS 로 바꿀 수 있음
     def Range(s, a): return _Cell(s, a)
 class _Book:
     def __init__(s): s.FullName = AnyStr('D:/x.xlsx'); s.Name = AnyStr('x.xlsx'); s.ReadOnly = False; s.sheets = [_Sheet()]; s.ActiveSheet = s.sheets[0]
@@ -74,4 +76,4 @@ import getpass; getpass.getpass = lambda p='', stream=None: _inp(p)   # 가려�
 sys.argv = [sys.argv[1]] + ([sys.argv[2]] if len(sys.argv) > 2 and sys.argv[2] else [])
 try: runpy.run_path(sys.argv[0], run_name='__main__')
 except SystemExit as e: print('EXIT', e)
-sys.stdout.write('\n<<<JSON>>>' + json.dumps({'acts': [c for c in calls if c != 'moveTo'], 'asks': _asks[0]}))
+sys.stdout.write('\n<<<JSON>>>' + json.dumps({'acts': [c for c in calls if c != 'moveTo'], 'asks': _asks[0], 'xl': _XW}))
