@@ -443,6 +443,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         if (lost) { errs.push(`${what}: 바꾸면 안에 든 동작 ${lost}개가 사라져요 (먼저 unwrap 하세요)`); return; }
         const given = new Set((o.step.fields || []).map(p => p && p.k));
         ['note', 'confirm'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인은 유지
+        if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
         const p = where(work.steps, old); p.arr[p.idx] = s;
         H.forEach((v, k) => { if (v === old) H.set(k, s); });
         mark.changed.add(s.id);

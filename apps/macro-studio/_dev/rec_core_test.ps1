@@ -30,7 +30,7 @@ Check 'euisa' ((HJ 'dmltk') -eq '의사') (HJ 'dmltk')
 $c = New-Object RecCore
 function K($t, $vk, $sh = $false, $ctrl = $false, $alt = $false, $win = $false, $han = $false, $pw = $false){ $c.KeyPress([long]$t, $vk, $sh, $ctrl, $alt, $win, $false, $han, $pw) }
 function T($t0, [string]$keys, $han){ $t = $t0; foreach($ch in $keys.ToCharArray()){ $vk = [int][char]::ToUpperInvariant($ch); if($ch -eq ' '){ $vk = 0x20 }; K $t $vk ([char]::IsUpper($ch)) $false $false $false $han; $t += 80 }; return $t }
-$tg = New-Object RecTarget; $tg.Name = '로그인'; $tg.CType = 'button'; $tg.Nth = 1; $tg.App = 'chrome'
+$tg = New-Object RecTarget; $tg.Name = '로그인'; $tg.CType = 'button'; $tg.Nth = 1; $tg.Count = 1; $tg.App = 'chrome'
 $c.MouseClick(1000, 1080, 500, 400, 'left', $tg)
 Check 'webclick' ($c.Steps[0].Type -eq 'webclick' -and $c.Steps[0].Target.Name -eq '로그인')
 $c.MouseClick(1250, 1300, 501, 401, 'left', $tg)
@@ -97,6 +97,8 @@ $json = $c.ToJson('녹화 시험', 1920, 1080)
 $o = $json | ConvertFrom-Json
 Check 'json kind' ($o.kind -eq 'macro-studio-design' -and $o.recorded -eq $true -and $o.loop.steps.Count -eq $c.Steps.Count)
 Check 'json webclick' (($o.loop.steps | Where-Object { $_.type -eq 'webclick' } | Select-Object -First 1).atX -eq 500)
+$wc = @($o.loop.steps | Where-Object { $_.type -eq 'webclick' })
+Check 'json rec count' ($wc[0].rec.count -eq 1 -and $wc[0].rec.nth -eq 1 -and @($wc | Where-Object { $null -eq $_.rec.count }).Count -eq 0)   # 같은 이름 개수: 재생의 "녹화한 자리" 대체는 1개일 때만
 Check 'json vars' (@($o.loop.vars).Count -eq 0 -and @($o.loop.steps | Where-Object { $_.type -eq 'text' -and $_.text -eq '{비밀번호2}' }).Count -eq 1 -and @($o.loop.steps | Where-Object { $_.text -eq '{입력값}' }).Count -eq 1)
 Check 'json no secret letters' ($json -notmatch '"text":"(ab|c|de|d)"') $json
 Check 'json escape' (([RecCore]::J("a`"b\c`n")) -eq '"a\"b\\c\n"')
