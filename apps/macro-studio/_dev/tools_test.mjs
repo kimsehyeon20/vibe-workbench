@@ -89,6 +89,10 @@ ok(T.lintRun({ steps: [W({ type: 'url', url: 'https://b' }), W({ type: 'text', t
 { const ai = o => T.lintRun({ steps: [W(Object.assign({ type: 'aiask', who: 'ai', question: '?', answer: 'yesno', see: 'screen', saveTo: '답' }, o))] }).filter(x => x.title.includes('화면 전체를 AI'));
   ok(ai({}).length === 1 && ai({ see: 'region' }).length === 0 && ai({ see: 'none' }).length === 0 && ai({ who: 'human' }).length === 0, '점검 13: 화면 전체를 AI 에');
   ok(T.lintRun({ steps: [W({ type: 'repeat', count: 2, children: [W({ type: 'aiask', who: 'ai', question: '?', see: 'screen', saveTo: '답' })] })] }).filter(x => x.title.includes('화면 전체를 AI')).length === 0, '점검 13: 반복 안은 규칙 8 이 말함'); }
+{ const st = { steps: [W({ type: 'if', what: 'var', varName: '상태', read: 'text', op: 'ne', value: '완료', src: 'const', children: [W({ type: 'text', text: 'a' })], elseChildren: [W({ type: 'text', text: 'b' })] })] };
+  const f = T.lintRun(st).filter(x => x.title.includes('"다름"도 거짓')); ok(f.length === 1, '점검 14: 변수 다름');
+  T.lintFix(st, f); const c = st.steps[0]; ok(c.op === 'eq' && c.children[0].text === 'b' && c.elseChildren[0].text === 'a', '점검 14 고치기: 같음 + 칸 바꾸기');
+  ok(T.lintRun(st).filter(x => x.title.includes('"다름"도 거짓')).length === 0, '고친 뒤엔 조용'); }
 ok(!has('페이지가 뜨기 전'), '점검: 주소 뒤 녹화 클릭은 이름 찾기 하나로');
 ok(has('되돌릴 수 없는'), '점검: 상신에 확인 없음');
 ok(has('못 찾고 넘어가면'), '점검: 넘어간 뒤 입력');

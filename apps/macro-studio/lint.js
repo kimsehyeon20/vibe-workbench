@@ -77,6 +77,11 @@ function lintRun(l) {
       if (s.type === 'aiask' && !inRepeat && s.who !== 'human' && (s.see || 'screen') === 'screen') {
         add(s, 'tip', '화면 전체를 AI 에 보내요', '메일·메신저·다른 창까지 같이 나가요. 판단에 필요한 영역만 보내면 더 정확하고 안전해요(회사 화면이면 보안 규정 먼저). 이 동작의 "화면도 보낼까요"에서 "정한 영역만"을 고르세요.', null);
       }
+      // 14) 변수가 "다름"이면 — 변수가 비었을 땐 거짓이라(못 읽음과 같은 규칙) 빈칸 줄을 놓쳐요
+      if (s.type === 'if' && s.what === 'var' && s.op === 'ne' && countOf(s.children)) {
+        add(s, 'tip', '변수가 비었으면 "다름"도 거짓이에요', `{${cleanVarName(s.varName)}} 가 빈 값이면 "${String(s.value ?? '')}" 와 다름이어도 이 조건은 실행하지 않아요(못 읽은 값과 같은 규칙). 빈 값도 포함하려면 "같음"으로 바꾸고 할 일을 "아니면" 칸으로 옮기세요.`,
+          () => { const yes = s.children || [], no = s.elseChildren || []; s.op = 'eq'; s.children = no; s.elseChildren = yes; });
+      }
       // 8) 반복 안에서 화면을 AI 로
       if (s.type === 'aiask' && inRepeat && s.who !== 'human' && s.see !== 'none') {
         add(s, 'tip', '돌 때마다 화면을 AI 에 보내요', '반복문 안이라 매번 요금·시간이 들고 화면이 밖으로 나가요. 꼭 필요한 영역만 보내거나, 규칙으로 되는 판단은 ❓ 조건으로 바꾸세요.', null);
