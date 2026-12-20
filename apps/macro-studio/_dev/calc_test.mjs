@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'calc-test-'));
@@ -27,6 +28,7 @@ ok(G.stepDesc(steps[1]).includes('계산 ({금액} * 1.1'), '설명');
 const py = G.genPY(L), ps = G.genPS1(L), ahk = G.genAHK(L);
 ok(ps.includes('function Calc(') && ps.includes("$cv = Calc '{건수} + 1'") && ahk.includes('[변수 ← 계산] 은 .ahk 에서 안 돼'), 'PS·AHK 모양');
 fs.writeFileSync(path.join(out, 'calc.ps1'), '\ufeff' + ps);
+{ const pb = psBalance(ps); if (pb.length) console.log('   ' + pb.slice(0, 3).join(' / ')); ok(!pb.length, 'PS 괄호·따옴표 짝 (pwsh 대신 대강)'); }
 const pure = py.slice(py.indexOf('# ==== PURE-BEGIN'), py.indexOf('# ==== PURE-END'));
 fs.writeFileSync(path.join(out, 'pure.py'), pure);
 const cases = [

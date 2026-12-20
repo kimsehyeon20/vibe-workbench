@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const out = process.argv[2] || 'dev-out-aiask';
 fs.mkdirSync(out, { recursive: true });
@@ -29,7 +30,7 @@ const mig = { type: 'aiask', who: 'robot', answer: '?', see: 'x', model: 'gpt' }
 ok(mig.who === 'ai' && mig.answer === 'yesno' && mig.see === 'screen' && mig.model === 'claude-opus-5-5' && mig.saveTo === 'AI답', '옛/이상한 값 정리');
 
 const ps = '\ufeff' + G.genPS1(L), py = G.genPY(L), ahk = G.genAHK(L), bat = G.genPyBat(L, 'm.py');
-fs.writeFileSync(path.join(out, 'aiask.ps1'), ps); fs.writeFileSync(path.join(out, 'aiask.py'), py); fs.writeFileSync(path.join(out, 'aiask.ahk'), ahk);
+ok(!psBalance(ps).length, 'PS 괄호·따옴표 짝 ' + psBalance(ps).slice(0, 2).join(' / ')); fs.writeFileSync(path.join(out, 'aiask.ps1'), ps); fs.writeFileSync(path.join(out, 'aiask.py'), py); fs.writeFileSync(path.join(out, 'aiask.ahk'), ahk);
 ok(ps.includes("$ans = AiAsk (Fill '금액이 {한도}원 이하인가요?') 'yesno' @('예', '아니요') 'ai' 'region' 10 20 410 320 'claude-opus-5-5'"), 'PS AiAsk 줄');
 ok(ps.includes("'anthropic-version' = '2026-10-21'") && ps.includes('server-side-fallback-2026-07-01') && ps.includes('RawContentStream'), 'PS 요청 머리·UTF-8 읽기');
 ok(!/sk-ant/.test(ps + py + ahk), '생성 파일에 키 없음');

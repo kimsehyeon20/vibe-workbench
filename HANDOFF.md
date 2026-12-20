@@ -31,7 +31,7 @@
 | `338ba84` | 점검 단추 셋을 한 줄로(`.check-row`), 주소 열기 설명에 파일 경로 |
 | `5bd1239` | 📄 **작업방 설명서 만들기** (`doc.js`) |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` 이 파일.
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` 이 파일.
 고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 9줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
@@ -184,6 +184,8 @@
 | `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
 | JSON 스키마 ajv(strict), 묶은 SDK 를 가짜 스트림으로 | 통과 (요청 머리·본문 모양 확인) |
 | jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서·F6 설정·실행 기록 보기→동작 편집·흐름 따라가기 끝까지·내 견본·키보드(포커스·Tab·Esc)·파일 동작 편집 저장·반복 번호 저장) | 오류 0 (스크립트는 브랜치에 안 넣음) |
+
+| `node apps/macro-studio/_dev/ps_balance.mjs 파일.ps1…` (pwsh 없이 괄호·따옴표·here-string 짝만 대강 — 견본 10개·aiask·heal·엑셀·파일·계산·START 메뉴·check.mjs 결과물 4개, 시험들에 넣어 둠) | 모두 짝 맞음 (**문법 검사를 대신하진 못함**) |
 
 ### 확인 못 한 것
 - **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `Calc`(`[regex]::Replace` 에 스크립트 블록, `DataTable.Compute`)·`ExcelGet`·`FileMoveStep`(`dev-out-*/xl.ps1`·`file.ps1`·`calc.ps1`), `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.

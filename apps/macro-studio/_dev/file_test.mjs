@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'file-test-'));
@@ -32,6 +33,7 @@ const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '파�
 const L = G.getState().loops[0];
 const ps = G.genPS1(L), py = G.genPY(L), ahk = G.genAHK(L);
 fs.writeFileSync(path.join(out, 'file.ps1'), '\ufeff' + ps);
+{ const pb = psBalance(ps); if (pb.length) console.log('   ' + pb.slice(0, 3).join(' / ')); ok(!pb.length, 'PS 괄호·따옴표 짝 (pwsh 대신 대강)'); }
 ok(ps.includes('function FileMoveStep(') && ps.includes("$fr = FileMoveStep 'move'") && ps.includes("SetVar '파일' $fr"), 'PS: 파일 함수·호출·변수');
 ok(ps.includes('가장 최근 파일이 없어요') && ps.includes("Write-Host '   옮길 파일이 없어요'"), 'PS: 없을 때 (가장 최근 = 멈춤, 모두 = 넘어감)');
 ok(!/Remove-Item/.test(ps.slice(ps.indexOf('function FileMoveStep'), ps.indexOf('function FileMoveStep') + 3000)), 'PS: 지우기 없음');

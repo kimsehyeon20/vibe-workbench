@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const out = process.argv[2] || 'dev-out-heal';
 fs.mkdirSync(out, { recursive: true });
@@ -22,6 +23,7 @@ const gen = heal => { const G = loadApp(mk(heal)); const L = G.getState().loops[
 
 const off = gen(null), hu = gen('human'), ai = gen('ai');
 fs.writeFileSync(path.join(out, 'heal-ai.ps1'), '\ufeff' + ai.ps); fs.writeFileSync(path.join(out, 'heal-human.ps1'), '\ufeff' + hu.ps);
+{ const pb = psBalance(ai.ps + '\n' + hu.ps); if (pb.length) console.log('   ' + pb.slice(0, 3).join(' / ')); ok(!pb.length, 'PS 괄호·따옴표 짝 (pwsh 대신 대강)'); }
 fs.writeFileSync(path.join(out, 'heal-ai.py'), ai.py); fs.writeFileSync(path.join(out, 'heal-human.py'), hu.py);
 ok(!off.ps.includes('HealAsk') && !off.py.includes('heal_ask') && !off.ps.includes('AiPost'), '끄면 고치기·AI 코드 없음');
 const cnt = (s, re) => (s.match(re) || []).length;

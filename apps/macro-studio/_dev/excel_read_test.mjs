@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'xlread-test-'));
@@ -28,7 +29,8 @@ const steps = [
 const G = loadApp(mk(steps), joined);
 const L = G.getState().loops[0];
 const ps = G.genPS1(L), py = G.genPY(L), ahk = G.genAHK(L);
-fs.writeFileSync(path.join(out, 'xl.ps1'), '\ufeff' + ps); fs.writeFileSync(path.join(out, 'macro.py'), py); fs.writeFileSync(path.join(out, 'xl.ahk'), ahk);
+fs.writeFileSync(path.join(out, 'xl.ps1'), '\ufeff' + ps);
+{ const pb = psBalance(ps); if (pb.length) console.log('   ' + pb.slice(0, 3).join(' / ')); ok(!pb.length, 'PS 괄호·따옴표 짝 (pwsh 대신 대강)'); } fs.writeFileSync(path.join(out, 'macro.py'), py); fs.writeFileSync(path.join(out, 'xl.ahk'), ahk);
 
 // 화면 쪽
 ok(G.stepDesc(steps[0]).includes('{줄} = 2, 3, …') && G.stepDesc(steps[0].children[0]).includes('A{줄} 칸 값'.toUpperCase().replace('{줄}', '{줄}')), '설명: 번호 변수·엑셀 칸 ' + G.stepDesc(steps[0]) + ' / ' + G.stepDesc(steps[0].children[0]));

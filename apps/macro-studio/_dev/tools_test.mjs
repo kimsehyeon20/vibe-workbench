@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'tools-test-'));
@@ -31,6 +32,7 @@ T.TEMPLATES.forEach(t => {
   try {
     const ps = G.genPS1(l), py = G.genPY(l), ahk = G.genAHK(l);
     fs.writeFileSync(path.join(out, `tpl-${t.id}.ps1`), '\ufeff' + ps);
+    ok(!psBalance(ps).length, `견본 ${t.id}: PS 괄호·따옴표 짝 ` + psBalance(ps).slice(0, 2).join(' / '));
     fs.writeFileSync(path.join(out, `tpl-${t.id}.py`), py);
     execFileSync('python3', ['-m', 'py_compile', path.join(out, `tpl-${t.id}.py`)]);
     ok(ps.length > 1000 && ahk.length > 100, `견본 ${t.id}: PS·파이썬·AHK 만들어짐 + py_compile`);
