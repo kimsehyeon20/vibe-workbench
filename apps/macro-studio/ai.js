@@ -591,6 +591,12 @@ function aiRender() {
     <div id="ai-status" class="ai-status" role="status"></div>
     <div id="ai-preview"></div>`;
   if (ai.undo && ai.undo.loopId === l.id) h += `<button type="button" class="mini wide ghost" id="ai-undo">↩ 마지막 AI 변경 되돌리기</button>`;
+  const hm = l.aiHeal === 'ai' || l.aiHeal === 'human' ? l.aiHeal : 'off';
+  h += `<div class="ai-key ai-heal"><label class="field"><span>🩹 PC에서 실행 중 못 찾으면 (이 작업방)</span><select id="ai-heal">
+      <option value="off"${hm === 'off' ? ' selected' : ''}>그대로 멈춤 (F8 다시 찾기 / F7 건너뛰기)</option>
+      <option value="human"${hm === 'human' ? ' selected' : ''}>+ F6 = 마우스로 누를 자리 가리키기</option>
+      <option value="ai"${hm === 'ai' ? ' selected' : ''}>+ F6 = AI 가 화면에서 찾기 (안 되면 마우스로)</option></select></label>
+      <p class="hint">"못 찾으면 일시정지"인 찾기 동작에 적용돼요. 찾은 자리로 마우스를 옮겨 보여 주고 <b>엔터를 눌러야</b> 눌러요. 이번 실행에만 쓰고 <code>heal.json</code>·실행 기록에 남기니, 그걸 보고 웹에서 그 동작을 고치면 다음엔 안 멈춰요. AI 는 화면 전체를 Anthropic 으로 보내요(키가 없거나 막히면 마우스로). 바꾼 뒤엔 <b>PC로 다시 받기</b>.</p></div>`;
   h += `<details class="ai-help"><summary>어떻게 쓰나요? · 안전 장치</summary>
       <ul>
         <li><b>미리보기 후 [적용]</b>을 눌러야 바뀌어요. 적용 뒤에도 [AI 변경 되돌리기]로 돌아갈 수 있어요(다음 AI 변경 전까지).</li>
@@ -658,6 +664,7 @@ function aiBind() {
   const mdl = $id('ai-model'); if (mdl) mdl.onchange = () => { try { localStorage.setItem(AI_MODEL_STORE, mdl.value); } catch { /* */ } };
   const send = $id('ai-send'); if (send) send.onclick = () => { if (ai.busy) { if (ai.abort) ai.abort.abort(); return; } aiSend(); };
   const und = $id('ai-undo'); if (und) und.onclick = aiUndo;
+  const hl = $id('ai-heal'); if (hl) hl.onchange = () => { const l = activeLoop(); if (hl.value === 'off') delete l.aiHeal; else l.aiHeal = hl.value; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
 }
 function aiShowCopyBox(text) {
   aiStatus('자동 복사가 막혔어요. 아래 상자를 길게 눌러 전체 선택 → 복사하세요.', 'warn');

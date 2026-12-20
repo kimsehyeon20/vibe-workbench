@@ -2747,6 +2747,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
+  genHeal = healMode(l);
   const P = [];
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
   P.push('# 설치가 필요 없습니다. macro-studio 폴더의 START.bat(메뉴) 또는 이 폴더의 RUN.bat 을 더블클릭하세요. (따로 받았다면 "...-noinstall.bat")');
@@ -2880,12 +2881,12 @@ function genPS1(l, opts = {}) {
   P.push('function FocusConsole(){ [U]::FrontCon() }');
   P.push(...psRunLogFns(l));
   P.push('# 찾기 실패 등 오류: 실행 창을 맨 위에 띄우고 멈춤. F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료');
-  P.push('function ErrorPause($msg, $learn = $null){   # $learn = F6 으로 할 일 (글자를 그림으로 기억)');
+  P.push('function ErrorPause($msg, $learn = $null, $learnLabel = $null){   # $learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기)');
   P.push('  RunLog ("[오류] " + $msg)');
   P.push('  Write-Host ""');
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
   P.push('  Write-Host "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" -ForegroundColor Yellow');
-  P.push('  if($learn){ Write-Host "   -> F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" -ForegroundColor Cyan }');
+  P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
   P.push('  try { [console]::Beep(880, 250) } catch {}');
   P.push('  $prevWin = [U]::ShowCon()');
   P.push('  if($learn){ [U]::HookLearn() }');
@@ -2900,7 +2901,7 @@ function genPS1(l, opts = {}) {
   P.push('      elseif(TakeKey 1){ Write-Host "> 이 동작은 건너뛰어요"; $r = "skip" }');
   P.push('      elseif($learn -and (TakeKey 16)){');
   P.push('        [U]::FreeLearn(); [U]::HideCon($prevWin)   # 찾을 화면이 보이게 검은 창은 내림');
-  P.push('        if(& $learn){ Write-Host "> 그림으로 기억했어요. 다시 찾아요"; $r = "retry" } else { $prevWin = [U]::ShowCon(); [U]::HookLearn(); $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 16) }');
+  P.push('        if(& $learn){ Write-Host $(if($learnLabel){ "> 알려 준 자리로 해요" } else { "> 그림으로 기억했어요. 다시 찾아요" }); $r = "retry" } else { $prevWin = [U]::ShowCon(); [U]::HookLearn(); $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 16) }');
   P.push('      }');
   P.push('    }');
   P.push('  } finally { [U]::FreeLearn() }');
@@ -2944,7 +2945,9 @@ function genPS1(l, opts = {}) {
   if (needsWeb(l.steps)) P.push(...psWebFuncs());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
-  if (needsAi(l.steps)) P.push(...psAiFuncs());
+  const healSteps = genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s));
+  if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...psAiFuncs());
+  if (healSteps) P.push(...psHealFuncs());
   const need = imgNames(l);
   P.push(`$script:ImgsNeeded = @(${need.map(psStr).join(', ')})   # 이 매크로가 찾는 이미지 이름`);
   P.push('function MissingImages(){ return @($script:ImgsNeeded | Where-Object { -not (Test-Path -LiteralPath (ImgPath $_)) }) }');
@@ -3085,7 +3088,7 @@ function psFindStep(s) {
     : `FindText ${psFill(name)} ${psArea(s)} ${nth} ${retries} ${everyMs} $${s.sharp ? 'true' : 'false'}${s.act === 'none' || cleanVarName(s.saveTo) ? ' $false' : ''}`;   // 찾기만·결과 변수는 "있나 없나" 확인이라 비슷한 글자 안 씀
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
-  const L = ['$p = $null', 'while($true){', `  $p = ${call}`];
+  const L = ['$p = $null', 'while($true){', ...(healOn(s) ? ['  if($script:HealXY){ $p = $script:HealXY; $script:HealXY = $null; break }   # F6 으로 알려 준 자리'] : []), `  $p = ${call}`];
   if (isWeb && hasAt(s)) L.push(`  if($null -eq $p){ $p = WebAtPoint ${psFill(name)} '${s.match === 'has' ? 'has' : 'exact'}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${num(s.atX)} ${num(s.atY)}; if($null -ne $p){ Write-Host "   (이름으로 못 찾아, 녹화한 자리의 이름이 같은 걸 확인하고 눌러요)" } }`);
   L.push('  if($null -ne $p){ break }');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
@@ -3095,6 +3098,7 @@ function psFindStep(s) {
   if (s.notfound === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (s.notfound === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else if (s.type === 'textclick' && nth === 1) L.push(`  if((ErrorPause $msg $(if($script:imgReady){ { TextRemember ${psFill(name)} } } else { $null })) -eq 'skip'){ break }   # F6 = 이 글자를 그림으로 기억 (그림 찾기를 쓸 수 있을 때)`);
+  else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))}) } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
   else L.push("  if((ErrorPause $msg) -eq 'skip'){ break }");
   L.push('}');
   const pos = `($p[0] + ${num(s.dx)}) ($p[1] + ${num(s.dy)})`;
@@ -3690,7 +3694,7 @@ function pyConf(s) {
 function genPY(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l));
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genHeal = healMode(l);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -3905,11 +3909,11 @@ function genPY(l, opts = {}) {
   P.push('        if h: u.ShowWindow(ctypes.c_void_p(h), 9); u.SetForegroundWindow(ctypes.c_void_p(h))');
   P.push('    except Exception: pass');
   P.push(...pyRunLogFns(l));
-  P.push('def error_pause(msg, learn=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억)');
+  P.push('def error_pause(msg, learn=None, learn_label=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기)');
   P.push('    run_log("[오류] " + msg)');
   P.push('    print(); print("[오류] " + msg)');
   P.push('    print("   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료")');
-  P.push('    if learn: print("   -> F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)")');
+  P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
   P.push('    st = show_console()');
   P.push('    try:');
   P.push('        if keyboard:');
@@ -3922,9 +3926,9 @@ function genPY(l, opts = {}) {
   P.push('                if _ev["f7"]: _ev["f7"] = False; print("> 이 동작은 건너뛰어요"); return "skip"');
   P.push('                if learn and _ev["f6"]:');
   P.push('                    _ev["f6"] = False; _in_err["v"] = False; hide_console(st)   # 찾을 화면이 보이게 검은 창은 내림');
-  P.push('                    if learn(): print("> 그림으로 기억했어요. 다시 찾아요"); return "retry"');
+  P.push('                    if learn(): print("> 알려 준 자리로 해요" if learn_label else "> 그림으로 기억했어요. 다시 찾아요"); return "retry"');
   P.push('                    st = show_console(); _in_err["v"] = True');
-  P.push('        a = input("   엔터 = 다시 찾기, s = 건너뛰기, q = 종료" + (", g = 그림으로 기억" if learn else "") + " : ").strip().lower()');
+  P.push('        a = input("   엔터 = 다시 찾기, s = 건너뛰기, q = 종료" + ((", g = 자리 알려 주기" if learn_label else ", g = 그림으로 기억") if learn else "") + " : ").strip().lower()');
   P.push('        if a == "q": raise SystemExit("종료")');
   P.push('        if a == "g" and learn: hide_console(st); learn(); return "retry"');
   P.push('        return "skip" if a == "s" else "retry"');
@@ -4094,7 +4098,9 @@ function genPY(l, opts = {}) {
   if (needsWeb(l.steps)) P.push(...pyWebFuncs());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
-  if (needsAi(l.steps)) P.push(...pyAiFuncs());
+  const healSteps = genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s));
+  if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...pyAiFuncs());
+  if (healSteps) P.push(...pyHealFuncs());
   P.push('');
   P.push('# ==== RUN ====');
   P.push('def run():');
@@ -4267,7 +4273,7 @@ function pyFindStep(s) {
     : `find_text(${pyFill(name)}, ${pyBox(s)}, ${nth}, ${retries}, ${every}, ${s.sharp ? 'True' : 'False'}${s.act === 'none' || cleanVarName(s.saveTo) ? ', False' : ''})`;   // 찾기만·결과 변수는 "있나 없나" 확인이라 비슷한 글자 안 씀
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
-  const L = ['_p = None', 'while True:', `    _p = ${call}`];
+  const L = ['_p = None', 'while True:', ...(healOn(s) ? ['    if _heal_xy[0]: _p = _heal_xy[0]; _heal_xy[0] = None; break   # F6 으로 알려 준 자리'] : []), `    _p = ${call}`];
   if (isWeb && hasAt(s)) L.push(`    if not _p: _p = web_at_point(${pyFill(name)}, ${pyJ(s.match === 'has' ? 'has' : 'exact')}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${num(s.atX)}, ${num(s.atY)}); _p and print("   (이름으로 못 찾아, 녹화한 자리의 이름이 같은 걸 확인하고 눌러요)")`);
   L.push('    if _p: break');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
@@ -4277,6 +4283,7 @@ function pyFindStep(s) {
   if (s.notfound === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (s.notfound === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
+  else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
   else L.push("    if error_pause(_msg) == 'skip': break");
   const x = `_p[0] + ${num(s.dx)}`, y = `_p[1] + ${num(s.dy)}`;
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
@@ -6511,6 +6518,26 @@ function genMenu() {
     "  $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object LastWriteTime -Descending)[0]",
     "  if($f){ Start-Process notepad.exe -ArgumentList ('\"' + $f.FullName + '\"') -ErrorAction Stop } else { Start-Process explorer.exe -ArgumentList ('\"' + $d + '\"') -ErrorAction Stop }",
     '}',
+    '# 매일 자동 실행: 윈도우 작업 스케줄러에 "내 계정·로그인해 있을 때" 작업으로 등록 (관리자 권한 필요 없음)',
+    '$bSched = Btn "매일 자동 실행" {',
+    '  $m = Sel; if(-not $m){ return }',
+    '  Add-Type -AssemblyName Microsoft.VisualBasic',
+    '  $t = [Microsoft.VisualBasic.Interaction]::InputBox(("\'" + [string]$m.name + "\' 을(를) 매일 몇 시에 실행할까요? (24시간, 예: 08:50)`n`n이 PC 에 로그인해 있을 때만 실행돼요. 실행 전 확인·사람에게 묻기가 있으면 답할 때까지 기다려요.`n끄려면 [자동 실행 끄기]."), "매일 자동 실행", "08:50")',
+    '  if("$t" -eq ""){ return }',
+    "  if($t -notmatch '^([01]?\\d|2[0-3]):[0-5]\\d$'){ Say '시각은 08:50 처럼 적어 주세요.'; return }",
+    "  $bat = Join-Path (DirOf $m) 'RUN.bat'",
+    '  if(-not (Test-Path -LiteralPath $bat)){ Say ("실행 파일이 없어요: " + $bat); return }',
+    '  try {',
+    "    $act = New-ScheduledTaskAction -Execute $env:ComSpec -Argument ('/c \"\"' + $bat + '\"\"') -WorkingDirectory (DirOf $m)",
+    "    $trg = New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($t, 'H:mm', $null))",
+    "    Register-ScheduledTask -TaskName ([string]$m.folder) -TaskPath '\\MacroStudio\\' -Action $act -Trigger $trg -Description ('매크로 설계소: ' + [string]$m.name) -Force -ErrorAction Stop | Out-Null",
+    '    Say ("매일 " + $t + " 에 \'" + [string]$m.name + "\' 을(를) 실행해요.`n(작업 스케줄러 > MacroStudio 폴더에서도 볼 수 있어요)")',
+    '  } catch { Say ("등록하지 못했어요 (회사 PC 정책으로 막혔을 수 있어요):`n" + $_.Exception.Message) }',
+    '}',
+    '$bUnsched = Btn "자동 실행 끄기" {',
+    '  $m = Sel; if(-not $m){ return }',
+    "  try { Unregister-ScheduledTask -TaskName ([string]$m.folder) -TaskPath '\\MacroStudio\\' -Confirm:$false -ErrorAction Stop; Say '자동 실행을 껐어요.' } catch { Say '이 작업방은 자동 실행이 등록돼 있지 않아요.' }",
+    '}',
     '$bDir = Btn "폴더 열기" { $m = Sel; if($m){ Start-Process explorer.exe -ArgumentList (\'"\' + (DirOf $m) + \'"\') -ErrorAction Stop } }',
     '$bStep = Btn "한 단계씩" {',
     '  $m = Sel; if(-not $m){ return }',
@@ -6887,14 +6914,9 @@ function psAiFuncs() {
     '  $ms = New-Object System.IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()',
     '  return [Convert]::ToBase64String($ms.ToArray())',
     '}',
-    'function AiCall($key, $q, $opts, $see, $x1, $y1, $x2, $y2, $model){',
+    'function AiPost($key, $model, $content, $schema){   # 요청 하나 → 답 JSON(구조화 출력) 객체',
     '  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12',
-    '  $content = New-Object System.Collections.ArrayList',
-    '  if($see -ne \'none\'){ $img = $(if($see -eq \'region\'){ AiShot $x1 $y1 $x2 $y2 } else { AiShot -1 -1 -1 -1 }); $null = $content.Add(@{ type = \'image\'; source = @{ type = \'base64\'; media_type = \'image/png\'; data = $img } }) }',
-    '  $null = $content.Add(@{ type = \'text\'; text = [string]$q })',
-    '  $ans = @{ type = \'string\' }; if($opts.Count -gt 0){ $ans.enum = [object[]]$opts }',
-    '  $schema = @{ type = \'object\'; additionalProperties = $false; required = [object[]]@(\'answer\', \'reason\'); properties = @{ answer = $ans; reason = @{ type = \'string\' } } }',
-    '  $body = @{ model = $model; max_tokens = 4000; system = $script:AiSys; messages = [object[]]@(@{ role = \'user\'; content = [object[]]$content.ToArray() }); output_config = @{ effort = \'low\'; format = @{ type = \'json_schema\'; schema = $schema } } }',
+    '  $body = @{ model = $model; max_tokens = 4000; system = $script:AiSys; messages = [object[]]@(@{ role = \'user\'; content = [object[]]$content }); output_config = @{ effort = \'low\'; format = @{ type = \'json_schema\'; schema = $schema } } }',
     "  $hdr = @{ 'x-api-key' = $key; 'anthropic-version' = '2026-10-21' }",
     "  if($model -ne 'claude-haiku-5-5'){ $body.fallbacks = 'default'; $hdr['anthropic-beta'] = 'server-side-fallback-2026-07-01' }   # 거절되면 서버가 다른 모델로 다시",
     '  $json = ConvertTo-Json $body -Depth 12 -Compress',
@@ -6902,7 +6924,15 @@ function psAiFuncs() {
     '  $r = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()) | ConvertFrom-Json   # 한글이 깨지지 않게 UTF-8 로 직접 읽음',
     "  if($r.stop_reason -ne 'end_turn'){ throw ('AI 답이 끝나지 않았어요 (' + $r.stop_reason + ')') }",
     "  $t = [string](@($r.content | Where-Object { $_.type -eq 'text' })[0].text)",
-    '  $o = $t | ConvertFrom-Json',
+    '  return ($t | ConvertFrom-Json)',
+    '}',
+    'function AiCall($key, $q, $opts, $see, $x1, $y1, $x2, $y2, $model){',
+    '  $content = New-Object System.Collections.ArrayList',
+    '  if($see -ne \'none\'){ $img = $(if($see -eq \'region\'){ AiShot $x1 $y1 $x2 $y2 } else { AiShot -1 -1 -1 -1 }); $null = $content.Add(@{ type = \'image\'; source = @{ type = \'base64\'; media_type = \'image/png\'; data = $img } }) }',
+    '  $null = $content.Add(@{ type = \'text\'; text = [string]$q })',
+    '  $ans = @{ type = \'string\' }; if($opts.Count -gt 0){ $ans.enum = [object[]]$opts }',
+    '  $schema = @{ type = \'object\'; additionalProperties = $false; required = [object[]]@(\'answer\', \'reason\'); properties = @{ answer = $ans; reason = @{ type = \'string\' } } }',
+    '  $o = AiPost $key $model $content.ToArray() $schema',
     '  $a = ([string]$o.answer).Trim()',
     "  if($opts.Count -gt 0 -and -not ($opts -ccontains $a)){ throw ('보기에 없는 답: ' + $a) }",
     "  Write-Host ('[AI] ' + $a + '   — ' + [string]$o.reason) -ForegroundColor Cyan",
@@ -6980,14 +7010,8 @@ function pyAiFuncs() {
     '    if sc < 1: img = img.resize((int(img.size[0] * sc), int(img.size[1] * sc)))',
     '    b = io.BytesIO(); img.save(b, format="PNG")',
     '    return base64.standard_b64encode(b.getvalue()).decode("ascii")',
-    'def ai_call(key, q, opts, see, box, model):',
+    'def ai_post(key, model, content, schema):   # 요청 하나 → 답 JSON(구조화 출력) dict',
     '    import anthropic, json',
-    '    content = []',
-    '    if see != "none": content.append({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": ai_shot(box if see == "region" else None)}})',
-    '    content.append({"type": "text", "text": q})',
-    '    ans = {"type": "string"}',
-    '    if opts: ans["enum"] = list(opts)',
-    '    schema = {"type": "object", "additionalProperties": False, "required": ["answer", "reason"], "properties": {"answer": ans, "reason": {"type": "string"}}}',
     '    kw = dict(model=model, max_tokens=4000, system=AI_SYS, messages=[{"role": "user", "content": content}], output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}})',
     '    client = anthropic.Anthropic(api_key=key, max_retries=1, timeout=120)',
     '    if model != "claude-haiku-5-5":   # 거절되면 서버가 다른 모델로 다시',
@@ -6995,7 +7019,15 @@ function pyAiFuncs() {
     '    else:',
     '        r = client.messages.create(**kw)',
     '    if r.stop_reason != "end_turn": raise RuntimeError("AI 답이 끝나지 않았어요 (" + str(r.stop_reason) + ")")',
-    '    o = json.loads(next(b.text for b in r.content if b.type == "text"))',
+    '    return json.loads(next(b.text for b in r.content if b.type == "text"))',
+    'def ai_call(key, q, opts, see, box, model):',
+    '    content = []',
+    '    if see != "none": content.append({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": ai_shot(box if see == "region" else None)}})',
+    '    content.append({"type": "text", "text": q})',
+    '    ans = {"type": "string"}',
+    '    if opts: ans["enum"] = list(opts)',
+    '    schema = {"type": "object", "additionalProperties": False, "required": ["answer", "reason"], "properties": {"answer": ans, "reason": {"type": "string"}}}',
+    '    o = ai_post(key, model, content, schema)',
     '    a = str(o.get("answer", "")).strip()',
     '    if opts and a not in opts: raise RuntimeError("보기에 없는 답: " + a)',
     '    print("[AI] " + a + "   — " + str(o.get("reason", "")))',
@@ -7033,6 +7065,128 @@ function genPYAiAsk(s) {
   return [
     `V[${n}] = ai_ask(${pyFill(s.question)}, ${pyJ(s.answer === 'choice' ? 'choice' : s.answer === 'text' ? 'text' : 'yesno')}, [${aiaskOpts(s).map(pyJ).join(', ')}], ${pyJ(s.who === 'human' ? 'human' : 'ai')}, ${pyJ(s.see === 'region' ? 'region' : s.see === 'none' ? 'none' : 'screen')}, ${box}, ${pyJ(AIASK_MODELS[s.model] ? s.model : 'claude-opus-5-5')})`,
     `print(${pyJ('   {' + (cleanVarName(s.saveTo) || 'AI답') + '} = ')} + V[${n}])`,
+  ];
+}
+
+/* ---------- 🩹 못 찾았을 때 F6 = 누를 자리 알려 주기 (실행 중 고치기) ----------
+   찾기 동작이 끝내 못 찾아 일시정지했을 때만. AI(설정했을 때)가 화면에서 그 요소를 찾아 마우스를 옮겨 보여 주고,
+   사람이 [엔터]로 확인해야 누름. AI 를 못 쓰면(키 없음·회사망·못 찾음) 사람이 5초 안에 마우스로 가리킴.
+   고친 자리는 이번 실행에만 쓰고 heal.json·실행 기록에 남김 → 웹에서 그 동작을 고치는 근거(다음엔 토큰 0). */
+let genHeal = 'off';   // 생성 중인 작업방의 설정: off | human | ai
+function healMode(l) { return l && (l.aiHeal === 'ai' || l.aiHeal === 'human') ? l.aiHeal : 'off'; }
+function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
+function healDesc(s) {
+  const what = s.type === 'webclick' ? `브라우저의 ${CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '요소'} '${String(s.name || '')}'` : s.type === 'textclick' ? `화면의 글자 '${String(s.text || '')}'` : `미리 찍어 둔 그림 '${cleanImgName(s.img)}' 과 같은 모양`;
+  const n = Math.max(1, num(s.nth) || 1), note = cleanNote(s.note);
+  return what + (n > 1 ? ` (위→아래, 왼→오른쪽으로 ${n}번째)` : '') + (note ? ` — 하려는 일: ${note}` : '');
+}
+const HEAL_LABEL = 'F6 = 누를 자리 알려 주기 (AI 가 찾거나 마우스로 가리켜 확인 → 이번엔 거기를 눌러요)';
+function psHealFuncs() {
+  const ai = genHeal === 'ai';
+  return [
+    '', `# ===== 🩹 못 찾았을 때 F6 = 누를 자리 알려 주기 (${ai ? 'AI 가 찾고 사람이 확인, 안 되면 사람이 가리키기' : '사람이 가리키기'}) =====`,
+    '$script:HealXY = $null',
+    "function HealFile(){ return (Join-Path $PSScriptRoot 'heal.json') }",
+    'function HealPoint(){   # 사람이 가리키기: 5초 안에 누를 것의 가운데에 마우스를 올려 두기',
+    "  Write-Host '   찾는 것(단추·글자·그림)의 가운데에 마우스를 올려 두세요 — 5초 뒤 그 자리를 기억해요' -ForegroundColor Cyan",
+    "  for($i = 5; $i -ge 1; $i--){ Write-Host ('   ' + $i + '…'); try { [console]::Beep(700, 80) } catch {}; Start-Sleep -Milliseconds 900 }",
+    '  $c = [System.Windows.Forms.Cursor]::Position; return @([int]$c.X, [int]$c.Y)',
+    '}',
+    ...(ai ? [
+      'function AiLocate($key, $desc){   # 화면 전체를 보내 그 요소의 가운데 좌표(그림 픽셀)를 받음 → 실제 화면 좌표로',
+      '  $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen',
+      '  $sc = [Math]::Min(1.0, 1568.0 / [Math]::Max($vs.Width, $vs.Height)); $iw = [int]($vs.Width * $sc); $ih = [int]($vs.Height * $sc)',
+      "  $content = [object[]]@(@{ type = 'image'; source = @{ type = 'base64'; media_type = 'image/png'; data = (AiShot -1 -1 -1 -1) } }, @{ type = 'text'; text = ('이 화면 그림(가로 ' + $iw + ', 세로 ' + $ih + ' 픽셀)에서 다음을 찾아, 누를 곳(그 가운데)을 그림 픽셀 좌표 x, y 로 답하세요: ' + $desc + '. 없거나 확실하지 않으면 found=false.') })",
+      "  $schema = @{ type = 'object'; additionalProperties = $false; required = [object[]]@('found', 'x', 'y', 'reason'); properties = @{ found = @{ type = 'boolean' }; x = @{ type = 'integer' }; y = @{ type = 'integer' }; reason = @{ type = 'string' } } }",
+      "  $o = AiPost $key 'claude-opus-5-5' $content $schema",
+      "  if(-not $o.found){ Write-Host ('[AI] 못 찾았어요: ' + [string]$o.reason) -ForegroundColor Yellow; return $null }",
+      '  $x = [Math]::Max(0, [Math]::Min($iw - 1, [int]$o.x)); $y = [Math]::Max(0, [Math]::Min($ih - 1, [int]$o.y))',
+      "  Write-Host ('[AI] ' + [string]$o.reason) -ForegroundColor Cyan",
+      '  return @([int]($vs.Left + $x / $sc), [int]($vs.Top + $y / $sc))',
+      '}',
+    ] : []),
+    'function HealAsk($id, $desc){   # ErrorPause 의 F6 → $true 면 다시 시도(이때 $script:HealXY 자리를 누름)',
+    '  $xy = $null; $how = \'사람\'',
+    ...(ai ? [
+      "  $key = AiKey",
+      "  if($key -ne ''){ Write-Host '[AI] 화면에서 찾는 중…' -ForegroundColor Cyan; try { $xy = AiLocate $key $desc; if($xy){ $how = 'AI' } } catch { Write-Host ('[AI] 묻지 못했어요: ' + $_.Exception.Message) -ForegroundColor Yellow; RunLog ('[AI 실패] ' + $_.Exception.Message) } }",
+      "  else { Write-Host '[AI] API 키가 없어 직접 가리켜 주세요' -ForegroundColor Yellow }",
+    ] : []),
+    "  if($xy){ [void][U]::SetCursorPos($xy[0], $xy[1]); Write-Host ('   AI 가 찾은 자리로 마우스를 옮겼어요 (X ' + $xy[0] + ', Y ' + $xy[1] + ')') } else { $xy = HealPoint }",
+    '  while($true){',
+    '    FocusConsole',
+    "    $a = ([string](Read-Host ('   X ' + $xy[0] + ', Y ' + $xy[1] + ' 을(를) 누를까요? 엔터 = 예 / p = 직접 다시 가리키기 / n = 그만'))).Trim().ToLower()",
+    "    if($a -eq 'p'){ $xy = HealPoint; $how = '사람'; continue }",
+    "    if($a -ne ''){ Write-Host '   알려 주기를 그만뒀어요'; return $false }",
+    '    break',
+    '  }',
+    '  $script:HealXY = $xy',
+    '  try {',
+    '    $all = @{}; $f = HealFile',
+    '    if(Test-Path -LiteralPath $f){ $old = Get-Content -Raw -Encoding UTF8 -LiteralPath $f | ConvertFrom-Json; foreach($p in $old.PSObject.Properties){ $all[$p.Name] = $p.Value } }',
+    '    $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen',
+    "    $all[[string]$id] = @{ x = $xy[0]; y = $xy[1]; screenW = $vs.Width; screenH = $vs.Height; how = $how; what = [string]$desc; at = (Get-Date).ToString('yyyy-MM-dd HH:mm') }",
+    '    [System.IO.File]::WriteAllText($f, (ConvertTo-Json $all -Depth 4), (New-Object System.Text.UTF8Encoding $true))',
+    '  } catch {}',
+    "  RunLog ('[고침] ' + $how + ' → X ' + $xy[0] + ', Y ' + $xy[1] + ' : ' + $desc + '  (웹에서 이 동작을 고치면 다음엔 안 멈춰요)')",
+    '  return $true',
+    '}',
+  ];
+}
+function pyHealFuncs() {
+  const ai = genHeal === 'ai';
+  return [
+    '', `# ===== 🩹 못 찾았을 때 F6 = 누를 자리 알려 주기 (${ai ? 'AI 가 찾고 사람이 확인, 안 되면 사람이 가리키기' : '사람이 가리키기'}) =====`,
+    '_heal_xy = [None]',
+    'def heal_point():   # 사람이 가리키기: 5초 안에 누를 것의 가운데에 마우스를 올려 두기',
+    '    print("   찾는 것(단추·글자·그림)의 가운데에 마우스를 올려 두세요 — 5초 뒤 그 자리를 기억해요")',
+    '    for i in range(5, 0, -1): print("   " + str(i) + "…\\a"); time.sleep(0.9)',
+    '    p = pyautogui.position(); return (int(p[0]), int(p[1]))',
+    ...(ai ? [
+      'def ai_locate(key, desc):   # 화면을 보내 그 요소의 가운데 좌표(그림 픽셀)를 받음 → 실제 화면 좌표로',
+      '    w, h = pyautogui.size(); sc = min(1.0, 1568.0 / max(w, h)); iw, ih = int(w * sc), int(h * sc)',
+      '    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": ai_shot(None)}},',
+      '               {"type": "text", "text": f"이 화면 그림(가로 {iw}, 세로 {ih} 픽셀)에서 다음을 찾아, 누를 곳(그 가운데)을 그림 픽셀 좌표 x, y 로 답하세요: {desc}. 없거나 확실하지 않으면 found=false."}]',
+      '    schema = {"type": "object", "additionalProperties": False, "required": ["found", "x", "y", "reason"], "properties": {"found": {"type": "boolean"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "reason": {"type": "string"}}}',
+      '    o = ai_post(key, "claude-opus-5-5", content, schema)',
+      '    if not o.get("found"): print("[AI] 못 찾았어요: " + str(o.get("reason", ""))); return None',
+      '    x = max(0, min(iw - 1, int(o.get("x", 0)))); y = max(0, min(ih - 1, int(o.get("y", 0))))',
+      '    print("[AI] " + str(o.get("reason", "")))',
+      '    return (int(x / sc), int(y / sc))',
+    ] : []),
+    'def heal_ask(sid, desc):   # error_pause 의 F6 → True 면 다시 시도(이때 _heal_xy 자리를 누름)',
+    '    xy, how = None, "사람"',
+    ...(ai ? [
+      '    key = ai_key()',
+      '    if key:',
+      '        print("[AI] 화면에서 찾는 중…")',
+      '        try:',
+      '            xy = ai_locate(key, desc)',
+      '            if xy: how = "AI"',
+      '        except ImportError: print("[AI] AI 부품(anthropic)이 없어 직접 가리켜 주세요 —  pip install anthropic pillow")',
+      '        except Exception as e: print("[AI] 묻지 못했어요: " + str(e)); run_log("[AI 실패] " + str(e))',
+      '    else: print("[AI] API 키가 없어 직접 가리켜 주세요")',
+    ] : []),
+    '    if xy: pyautogui.moveTo(xy[0], xy[1], duration=0.3); print(f"   AI 가 찾은 자리로 마우스를 옮겼어요 (X {xy[0]}, Y {xy[1]})")',
+    '    else: xy = heal_point()',
+    '    while True:',
+    '        focus_console()',
+    '        a = input(f"   X {xy[0]}, Y {xy[1]} 을(를) 누를까요? 엔터 = 예 / p = 직접 다시 가리키기 / n = 그만 : ").strip().lower()',
+    '        if a == "p": xy = heal_point(); how = "사람"; continue',
+    '        if a: print("   알려 주기를 그만뒀어요"); return False',
+    '        break',
+    '    _heal_xy[0] = xy',
+    '    try:',
+    '        import json',
+    '        f = os.path.join(BASE_DIR, "heal.json"); allh = {}',
+    '        if os.path.exists(f):',
+    '            with open(f, encoding="utf-8-sig") as fh: allh = json.load(fh)',
+    '        w, h = pyautogui.size()',
+    '        allh[str(sid)] = {"x": xy[0], "y": xy[1], "screenW": w, "screenH": h, "how": how, "what": desc, "at": time.strftime("%Y-%m-%d %H:%M")}',
+    '        with open(f, "w", encoding="utf-8-sig") as fh: json.dump(allh, fh, ensure_ascii=False, indent=1)',
+    '    except Exception: pass',
+    '    run_log(f"[고침] {how} → X {xy[0]}, Y {xy[1]} : {desc}  (웹에서 이 동작을 고치면 다음엔 안 멈춰요)")',
+    '    return True',
   ];
 }
 
