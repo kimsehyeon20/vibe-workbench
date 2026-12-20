@@ -102,3 +102,4 @@
 /* 동작 목록 아래 점검 단추 셋 */
 .check-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .check-row > .mini.wide { flex: 1 1 140px; width: auto; margin-top: 0; }
+a.mini { display: inline-block; text-decoration: none; }   /* 안내서 링크를 단추 모양으로 */

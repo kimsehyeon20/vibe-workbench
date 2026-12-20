@@ -204,8 +204,8 @@ function tplInjectUI() {
         <li><b>🎥 녹화로 시작</b> — PC에서 START 메뉴 [동작 녹화] → 한 번 해 보이면 동작이 만들어져요 → [불러오기]</li>
         <li><b>🤖 말로 시작</b> — "AI에게 말로 만들고 고치기"에 하고 싶은 일을 적기</li>
       </ol>
-      <p class="hint">만든 뒤 <b>▶ 미리보기</b>로 순서를 보고, <b>📦 PC로 받기</b> → START.bat 으로 실행해요. 판단이 필요한 곳만 <b>🤖 AI에게 묻기</b> 동작을 넣으면 나머지는 AI 없이(돈 0) 돌아가요.</p>
-      <div class="ai-row"><button type="button" class="mini" id="tpl-welcome-open">📚 견본 보기</button></div>`;
+      <p class="hint">만든 뒤 <b>▶ 미리보기</b>로 순서를 보고, <b>📦 PC로 받기</b> → START.bat → 먼저 <b>[시험 실행]</b>(누르지 않고 찾기만), 괜찮으면 [실행]. 판단이 필요한 곳만 <b>🤖 AI에게 묻기</b> 동작을 넣으면 나머지는 AI 없이(돈 0) 돌아가요.</p>
+      <div class="ai-row"><button type="button" class="mini" id="tpl-welcome-open">📚 견본 보기</button> <a class="mini ghost" href="guide.html" target="_blank" rel="noopener">📘 따라 하는 안내서</a></div>`;
     loops.parentNode.insertBefore(w, loops);
     document.getElementById('tpl-welcome-x').onclick = () => { try { localStorage.setItem(TPL_SEEN, '1'); } catch { /* */ } w.remove(); };
     document.getElementById('tpl-welcome-open').onclick = tplOpen;

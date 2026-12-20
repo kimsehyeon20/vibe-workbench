@@ -322,7 +322,14 @@ function aiParseAnswer(text) {
   if (fence) s = fence[1].trim();
   const a = s.indexOf('{'), b = s.lastIndexOf('}');
   if (a < 0 || b <= a) return { err: 'JSON 을 찾지 못했어요. AI 의 답 전체를 붙여넣었는지 확인하세요.' };
-  try { return { obj: JSON.parse(s.slice(a, b + 1)) }; } catch (e) { return { err: 'JSON 모양이 깨졌어요: ' + e.message }; }
+  const body = s.slice(a, b + 1);
+  try { return { obj: JSON.parse(body) }; } catch (e) {
+    // 다른 AI(Codex·ChatGPT 등)가 자주 내는 작은 흠만 고쳐서 한 번 더: 끝의 쉼표, 따옴표를 전부 둥근 따옴표로 쓴 경우
+    let fix = body.replace(/,\s*([}\]])/g, '$1');
+    if (!fix.includes('"') && /[\u201C\u201D]/.test(fix)) fix = fix.replace(/[\u201C\u201D]/g, '"');
+    if (fix !== body) { try { return { obj: JSON.parse(fix) }; } catch { /* 아래로 */ } }
+    return { err: 'JSON 모양이 깨졌어요: ' + e.message };
+  }
 }
 
 /* ---------- 위험 표시: AI 가 넣거나 바꾼 동작 중 사람이 꼭 봐야 하는 것 ---------- */
@@ -578,7 +585,7 @@ function aiRender() {
     <label class="field"><span>무엇을 하고 싶나요?</span><textarea id="ai-req" rows="4" placeholder="예: 엑셀 B열 금액을 하나씩 읽어 그룹웨어 지출결의 금액 칸에 넣고 상신까지. 상신 전엔 물어봐 줘.">${escapeHtml(req)}</textarea></label>
     <div class="ai-presets">${Object.keys(AI_PRESETS).map(k => `<button type="button" class="chk" data-ai-preset="${escapeHtml(k)}">${escapeHtml(k)}</button>`).join('')}</div>
     <div class="chk-row ai-tabs" role="tablist">
-      <button type="button" class="chk${keyMode ? '' : ' on'}" data-ai-mode="nokey">키 없이 (Claude 앱에 붙여넣기)</button>
+      <button type="button" class="chk${keyMode ? '' : ' on'}" data-ai-mode="nokey">키 없이 (쓰는 AI에 붙여넣기)</button>
       <button type="button" class="chk${keyMode ? ' on' : ''}" data-ai-mode="key">API 키로 바로</button>
     </div>`;
   if (!keyMode) {
@@ -650,7 +657,7 @@ function aiBind() {
     const p = aiPrepare();
     ai.pending = { loopId: p.l.id, snap: p.snap, outline: p.outline, masker: p.masker, spec: p.spec, answer: null, result: null };
     const text = aiCopyText(p.outline, req, p.spec);
-    try { await navigator.clipboard.writeText(text); aiStatus('지시문을 복사했어요. Claude 앱에 붙여넣고 보내세요.', 'ok'); }
+    try { await navigator.clipboard.writeText(text); aiStatus('지시문을 복사했어요. 쓰는 AI(Claude 앱, 회사 Codex·ChatGPT 등)에 붙여넣고 보내세요.', 'ok'); }
     catch { aiShowCopyBox(text); }
   };
   const pg = $id('ai-paste-go');

@@ -130,6 +130,10 @@ for (let i = 0; i < rejects.length; i += 2) {
   const a = A.aiParseAnswer('여기요!\n```json\n{"summary":"a","todo":[],"ops":[]}\n```\n끝');
   ok(a.obj && a.obj.summary === 'a', '코드 블록 안 JSON');
   ok(A.aiParseAnswer('없음').err, 'JSON 없음');
+  ok(A.aiParseAnswer('{"summary":"a","todo":[],"ops":[],}').obj?.summary === 'a', '다른 AI 흠: 끝 쉼표');
+  ok(A.aiParseAnswer('{\u201Csummary\u201D: \u201C예\u201D, \u201Cops\u201D: []}').obj?.summary === '예', '다른 AI 흠: 둥근 따옴표만 쓴 JSON');
+  ok(A.aiParseAnswer('{"summary":"\u201C인용\u201D 그대로","ops":[]}').obj?.summary === '\u201C인용\u201D 그대로', '글 안의 둥근 따옴표는 그대로');
+  ok(A.aiParseAnswer('{"a": ,}').err, '진짜 깨진 JSON 은 여전히 오류');
 }
 
 // 8) 지시문·요청 모양
