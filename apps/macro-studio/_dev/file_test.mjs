@@ -48,7 +48,7 @@ fs.mkdirSync(path.join(keep, ymd), { recursive: true });
 const put = (p, t, mt) => { fs.writeFileSync(p, t); if (mt) fs.utimesSync(p, mt, mt); };
 put(path.join(src, 'a.pdf'), 'A-new'); put(path.join(keep, ymd, 'a.pdf'), 'A-old');
 put(path.join(src, 'B.PDF'), 'B'); put(path.join(src, 'c.xlsx'), 'C'); put(path.join(src, 'd.pdf.crdownload'), 'D'); put(path.join(src, '~$e.xlsx'), 'E');
-put(path.join(src, 'memo.doc'), 'M');
+put(path.join(src, 'memo.doc'), 'M'); put(path.join(src, '잠김[1].pdf'), 'L');
 put(path.join(src, 'old.txt'), 'OLD', new Date(Date.now() - 86400e3)); put(path.join(src, 'new.txt'), 'NEW');
 const mp = path.join(box, 'macro.py'); fs.writeFileSync(mp, py);
 try { execFileSync('python3', ['-m', 'py_compile', mp]); ok(true); } catch (e) { ok(false, 'py_compile ' + e.message); }
@@ -65,6 +65,12 @@ sys.modules['pyautogui'] = pg
 pc = types.ModuleType('pyperclip'); pc.copy = lambda s: calls.append(['copy', s]); pc.paste = lambda: ''; sys.modules['pyperclip'] = pc
 sys.modules['keyboard'] = None
 time.sleep = lambda s: None
+import shutil
+_mv = shutil.move
+def _lock_move(a, b, *k):
+    if os.path.basename(a).startswith('잠김'): raise PermissionError(13, '다른 프로세스가 사용 중')
+    return _mv(a, b, *k)
+shutil.move = _lock_move
 asked = []
 answers = iter(['s', ''])
 def _inp(p=''):
@@ -82,12 +88,13 @@ try {
   ok(JSON.stringify(day) === JSON.stringify(['B.PDF', 'a (2).pdf', 'a.pdf', 'c.xlsx']), '옮김: 대소문자 무시·여러 무늬, 같은 이름은 (2) ' + JSON.stringify(day));
   ok(fs.readFileSync(path.join(keep, ymd, 'a.pdf'), 'utf8') === 'A-old' && fs.readFileSync(path.join(keep, ymd, 'a (2).pdf'), 'utf8') === 'A-new', '원래 파일은 덮어쓰지 않음');
   const left = fs.readdirSync(src).sort();
-  ok(JSON.stringify(left) === JSON.stringify(['d.pdf.crdownload', 'memo.doc', 'new.txt', 'old.txt', '~$e.xlsx']), '내려받는 중·임시·다른 파일은 남김, 복사는 원본 그대로 ' + JSON.stringify(left));
+  ok(JSON.stringify(left) === JSON.stringify(['d.pdf.crdownload', 'memo.doc', 'new.txt', 'old.txt', '~$e.xlsx', '잠김[1].pdf']), '내려받는 중·임시·다른 파일은 남김, 복사는 원본 그대로 ' + JSON.stringify(left));
   ok(JSON.stringify(fs.readdirSync(path.join(box, 'sub'))) === JSON.stringify(['new.txt']), '가장 최근 1개만 복사 (상대 경로 = 작업방 폴더)');
   const copies = r.calls.filter(c => c[0] === 'copy').map(c => c[1]);
   ok(copies.length === 2 && copies[0] === path.join(box, 'sub', 'new.txt'), '{파일} 에 옮긴 파일 전체 경로 ' + JSON.stringify(copies));
   ok(copies[1] === '[]', '가장 최근 + 없으면 넘어가기 → 멈추지 않고 {파일} 은 빈 값 ' + JSON.stringify(copies[1]));
   ok(r.asked.length >= 1 && fs.existsSync(path.join(box, '실행기록')) && /가장 최근 파일이 없어요/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8')), '가장 최근인데 없으면 멈춤 → s 로 건너뜀');
+  { const lg = fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8'); ok(/\[주의\] 다른 프로그램이 쓰는 중이거나 권한이 없어 못 옮긴 파일 1개: 잠김\[1\]\.pdf/.test(lg) && /→ 파일 3개/.test(lg), '쓰는 중인 파일은 건너뛰고 나머지는 옮김, 기록에 [주의]'); }
   ok(/=== 끝까지/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8')), '없는 *.png (모두) 는 넘어가고 끝까지');
 } catch (e) { ok(false, '가짜 PC 실행: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
