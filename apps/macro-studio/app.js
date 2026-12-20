@@ -1484,7 +1484,7 @@ function addDeleteLoopButton() {
   };
   $('#del-loop').onclick = () => {
     if (state.loops.length <= 1) { toast('마지막 작업방은 지울 수 없어요'); return; }
-    if (!confirm(`"${activeLoop().name}" 작업방을 삭제할까요?\n(PC의 macro-studio\\${activeLoop().folder} 폴더는 저절로 지워지지 않아요. 필요 없으면 직접 지우세요)`)) return;
+    if (!confirm(`"${activeLoop().name}" 작업방을 삭제할까요?\n(PC의 macro-studio\\${activeLoop().folder} 폴더는 저절로 지워지지 않아요. 필요 없으면 직접 지우세요)${typeof histRevive === 'function' ? '\n잘못 지웠으면 🕘 바꾼 기록에서 한 달 동안 되살릴 수 있어요.' : ''}`)) return;
     state.loops = state.loops.filter(l => l.id !== activeId);
     activeId = state.loops[0].id; save(); renderAll();
   };

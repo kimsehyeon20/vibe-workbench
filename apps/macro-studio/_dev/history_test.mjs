@@ -8,7 +8,7 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-test-'));
 const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
 const joined = path.join(out, 'app+hist.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('history.js').replace(/\nhistInjectUI\(\);[\s\S]*$/, '') + '\n;globalThis.__t = { histCapture, histLoad, histRestore, histDiff, HIST_MAX };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('history.js').replace(/\nhistInjectUI\(\);[\s\S]*$/, '') + '\n;globalThis.__t = { histCapture, histLoad, histRestore, histDiff, histDeleted, histRevive, HIST_MAX };');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '기록', delay: 0, gap: 0, steps: [{ id: 'a', type: 'text', text: '하나' }], vars: [] }, { id: 'M', name: '다른 방', delay: 0, gap: 0, steps: [], vars: [] }] }, joined);
@@ -29,5 +29,12 @@ ok(T.histCapture(4000) === 0, '같으면 또 안 남김');
 for (let i = 0; i < 40; i++) { L2.steps.push({ id: 'x' + i, type: 'wait', sec: 1 }); T.histCapture(5000 + i); }
 ok(T.histLoad().L.length === T.HIST_MAX, `작업방마다 ${T.HIST_MAX}판까지`);
 ok(!T.histRestore('없음', 0) && !T.histRestore('L', 999), '없는 판은 안 함');
+// 지운 작업방 되살리기
+{ const st2 = G.getState(), M = st2.loops.find(l => l.id === 'M'); M.delay = 7; M.aiHeal = 'human'; M.steps = [{ id: 'm1', type: 'text', text: '지울 방' }]; T.histCapture(9000);
+  st2.loops.splice(st2.loops.indexOf(M), 1);
+  const gone = T.histDeleted(); ok(gone.length === 1 && gone[0].id === 'M' && gone[0].last.n === 1, '지운 작업방 목록');
+  const r = T.histRevive('M'); const back = G.getState().loops.find(l => l.id === 'M');
+  ok(r && back && back.steps[0].text === '지울 방' && back.delay === 7 && back.aiHeal === 'human' && back.name === '다른 방', '되살림: 동작·설정·이름 ' + JSON.stringify(back && { d: back.delay, h: back.aiHeal, n: back.name }));
+  ok(T.histDeleted().length === 0 && T.histRevive('M') === null, '되살린 뒤엔 목록에서 빠지고 두 번 안 됨'); }
 console.log(`바꾼 기록 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);
