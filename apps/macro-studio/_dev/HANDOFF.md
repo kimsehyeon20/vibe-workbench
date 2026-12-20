@@ -1,6 +1,7 @@
 # 이어받기 노트 — 매크로 설계소 2.0 (매크로 + 에이전트 하이브리드)
 
 > 개발용 폴더예요(사이트 기능과 무관). 사용량이 끝나 다른 AI 가 이어받을 때 이 파일부터 읽으세요.
+> **듀엣(이어받는 다른 Claude)이면 아래 "듀엣 할 일" 절만 하세요.** 원래 세션이 돌아오면 첫 일은 `claude/macro-duet` 검증(같은 절의 "검증 기준").
 > 브랜치: `claude/macro-recorder` · 규칙은 저장소 맨 위 `CLAUDE.md` (공개 저장소: 키·비밀번호 절대 커밋 금지, 이 앱 폴더만 고치기, 상대 경로, 커밋 전 `node scripts/build-site.mjs`).
 
 ## 사용자 요청 (요약)
@@ -85,6 +86,68 @@
 7. ✅ (고침) **확인을 묻는 때·횟수** → 반복 안에선 매번 물음(끝없는 창) → "이번 실행 내내" 선택·반복 횟수 표시, 물을 때 `{변수}` 값 채우기(비밀은 가림), 찾기 동작은 찾고→마우스 옮기고→묻고→다시 확인 후 클릭, 예약 실행 + 확인 조합 경고, AHK 는 건너뛸 동작은 묻지 않기.
 8. **'몇 번째'가 녹화와 재생에서 다를 수 있음**(가운데 반올림·찾는 트리·이름 다듬기·12px 줄 묶기·찾는 창·화면 배율) → 한 규칙으로 통일(가운데 내림, 세로 겹침으로 줄 묶기, 같은 다듬기·대소문자·동점 규칙), PS `$types`·파이썬 `want` 에 메뉴 항목·탭·목록 항목·체크박스·라디오·트리 항목·콤보 상자 추가, 누른 창이 앞 창일 때만 이름으로 찾기로 녹화, 녹화기 모든 스레드에 모니터별 DPI, 같은 가짜 요소 트리로 PS·파이썬 시험.
 - 사소: PS `-like` 패턴의 `[` `]`, 파이썬 계산의 아주 큰 수(300자리 이상), 고치기 확인 문구에 dx/dy 반영.
+- → 4·5·8번과 사소한 것은 아래 **듀엣 할 일 D1~D5** 로 넘김.
+
+## 듀엣 할 일 (원래 세션이 정함 · 2026-12-20) — 원래 세션이 쉬는 동안 이것만
+> 기준: 이 지시서가 들어간 `claude/macro-recorder` 최신 커밋(4차 `94dec25` + 지시서). 먼저 이 파일의 "2차·3차·4차" 절과 `_dev/at_test.mjs`·`_dev/fake_uia.*` 를 읽으세요(가짜 UIA 로 C#·PS·파이썬을 같은 나무에서 돌리는 시험 틀 — D1·D2·D3 시험은 여기에 붙이면 됨).
+> 애매하면 멈추지 말고 **더 안전한 쪽(누르지 않기·멈춰 묻기)** 으로 하고 `_dev/DUET.md` 에 적으세요.
+
+**작업 규칙**
+- 브랜치: `origin/claude/macro-recorder` 최신에서 **`claude/macro-duet`** 를 새로 만들어 거기에만 커밋·푸시. `claude/macro-recorder`·`main` 직접 커밋, PR, 합치기 금지(원래 세션이 검증 후 합침).
+- 한 과제 = 한 커밋, 제목 `macro-studio(듀엣): D1 …`. 순서대로 하되, 막히면 이유를 `DUET.md` 에 적고 다음 과제로.
+- 고칠 곳은 `apps/macro-studio/` 안만. **`HANDOFF.md` 는 고치지 말고** 기록은 `_dev/DUET.md`(양식 있음)에.
+- 시험 기대값은 지시서에 적힌 것만 바꿈. 그 밖에 바꿨으면 `DUET.md` 에 "어느 시험·왜".
+- 커밋 전 매번: `PWSH=<pwsh 경로> node apps/macro-studio/_dev/run_all.mjs` 실패 0 · `node scripts/build-site.mjs` 성공 · 녹화기(`REC_CS`)를 고쳤으면 `node apps/macro-studio/_dev/check.mjs <폴더>` 뒤 `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <폴더>/rec_core.cs` 전부 통과. `mcs`·`mono` 가 있으면 `at_test` 가 C# 5 컴파일·실행까지 함(없으면 `DUET.md` 에 "C# 확인 못 함").
+  - 도구가 없으면: pwsh 는 GitHub 릴리스 `PowerShell-7.4.6-linux-x64.tar.gz` 를 풀어 쓰고, mono 는 `apt-get install -y mono-mcs mono-runtime`(되는 환경이면).
+- 새 규칙마다 핵심 줄을 일부러 망가뜨려 시험이 실패하는지 보고 되돌리기 → "N곳 망가뜨림 → M개 실패" 를 `DUET.md` 에.
+- `APP_VERSION`·`index.html` 의 `?v=` 는 마지막 커밋에서 한 번만 `2026.12.20-6`(날짜가 바뀌었으면 그 날짜-1).
+- 공개 저장소: 키·비밀번호·개인정보·모델 이름을 커밋하지 않기. 화면 글은 쉬운 한국어.
+- D1~D5 를 다 하면 새 기능은 만들지 말고 멈춤(`DUET.md` 에 요약).
+
+### D1. 이름으로 찾아 누를 때 "누른 자리"를 지키기 (검토 4번)
+- 문제: 녹화 webclick 은 `dx/dy` 가 늘 0 → 재생은 요소 **가운데**를 누름. 넓은 요소(목록 한 줄·입력칸·큰 단추)의 끝을 눌렀다면 다른 곳이 눌림.
+- 고칠 것
+  1. `RecUia.Capture`: `pick` 의 BoundingRectangle 로 가운데 = (floor(X+W/2), floor(Y+H/2)) → `RecTarget.DX/DY` = 누른 자리 − 가운데. 요소 밖으로 안 나가게 `|DX| ≤ max(0, floor(W/2)−1)`, `|DY| ≤ max(0, floor(H/2)−1)` 로 자름. `RecCore.StepJson` webclick 의 `"dx":0,"dy":0` → 그 값.
+  2. 가운데 반올림을 세 곳 같게(floor): PS `FindWeb` 의 `[int]($r.X + $r.Width / 2)`(은행원 반올림) → `[int][Math]::Floor(...)`, C# `Visible` 의 `(long)(...)` → `Math.Floor`. 파이썬은 이미 정수 `//`.
+  3. 녹화한 자리 대체도 가운데 기준으로: PS `WebAtPoint`·파이썬 `web_at_point`·C# `FindForReplay` 의 대체 길은 지금 `(x, y)` 를 돌려줌 → **확인한 요소(pick)의 지금 가운데(floor)** 를 돌려주게(그래야 뒤에서 더하는 dx/dy 가 두 번 들어가지 않음). 녹화기 바로 재생(`RecPlayer`)은 찾은 자리 + `Target.DX/DY` 로 누름. 실행 전 확인 뒤 다시 보기(`$psrc -eq 'at'`)는 12px 비교 그대로.
+  4. F6 으로 알려 준 자리(`$script:HealXY`·`_heal_xy`)와 heal.json 에서 온 자리는 **누를 자리 그 자체** → dx/dy 를 더하지 않게(넣을 때 `@($x - dx, $y - dy)` 로 빼 두기 등). `HealAsk`/`heal_ask` 의 "X, Y 을(를) 누를까요?" 와 실제로 누르는 자리가 같아야 함. heal.json 을 앱으로 가져와 동작에 넣는 곳이 있으면 같은 규칙.
+- 시험: `at_test` 기대값을 가운데로(예: 대체 길 `120,215` → `140,215`), 가짜 나무에서 `(170,225)` 클릭 → DX 30·DY 10, 자르기(작은 요소), `rec_core_test` 에 StepJson dx/dy, **왕복 시험**(가짜 나무: C# `Capture` 로 녹화 → PS·파이썬 찾기 가운데 + dx/dy = 누른 자리), F6 자리에 dx/dy 가 안 더해지는지(PS·파이썬).
+
+### D2. 녹화한 대기를 접을 때 옛 화면 단추를 또 누르지 않게 (검토 5번)
+- 문제: `RecCore.Place` 는 쉰 시간 ≥ 1.2초이고 다음이 webclick 이면 대기를 통째로 다시 찾기(retries)로 접음 → 앞 동작이 페이지를 바꾸는 사이 옛 페이지의 같은 이름 단추("다음"·"확인")를 바로 찾아 또 누름.
+- 고칠 것
+  1. 고정 대기는 남김: wait 동작 = min(간격−0.5, 1.5)초(0.5 단위로 내림, 최소 0.5) + 남은 시간만 retries 로(지금 식, 남은 간격 기준).
+  2. 앞 동작(`Last`)이 같은 이름·같은 종류의 webclick 이면 접지 말고 대기를 그대로 둠.
+  3. 간격은 30초로 자름(지금은 wait 만 30초). F8 로 잠깐 멈춘 시간은 뺌: `RecCore.PauseClock(long now)`·`ResumeClock(long now)`(다시 시작하면 `lastEnd += 멈춘 시간`) — 녹화기 PS 타이머의 F8 처리(`$hook.Active = -not $hook.Active`)에서 `$hook.Now` 로 부름.
+  4. 접은 시간은 따로 저장: webclick JSON `"recWait": 초`(0.5 단위). 앱은 지우지 않고(`migrateStep` 확인), 편집 시트 힌트에 "녹화 때 N초 기다렸어요 — 다시 찾기로 바꿈" 한 줄. AI 개요(`aiOutline`)엔 안 보냄.
+  5. 회색(IsEnabled=false) 요소는 찾기에서 건너뜀 — **세 곳 같게**: C# `Visible`(녹화 몇 번째), PS `FindWeb`, 파이썬 `find_web`.
+- 시험: `rec_core_test` 에 (a) 3초 간격 → wait 1.5 + webclick (b) 같은 이름 연속 → 안 접음 (c) 40초 → 30초 (d) Pause/Resume 10초 → 간격에서 빠짐 (e) JSON `recWait`. 가짜 나무에서 회색 요소를 건너뛴 몇 번째가 C#·PS·파이썬에서 같음.
+
+### D3. '몇 번째'를 녹화와 재생에서 같게 — 핵심 규칙 (검토 8번)
+- 지금 다른 점: (가) 줄 묶기 `floor(cy/12)` 는 cy 11·13 처럼 거의 같은 줄을 다른 줄로 나눔 (나) 이름: C#·PS 는 UIA 조건(요소 이름 그대로, 대소문자 무시), 파이썬은 `nm.strip()` 으로 비교 (다) 동점 규칙 없음.
+- 한 규칙(세 곳 똑같이 — C# `RecUia.Visible`, PS `FindWeb`, 파이썬 `find_web`):
+  1. 후보: 화면 안(IsOffscreen 아님)·가로세로 ≥ 1·쓸 수 있음(D2). '똑같이' = 요소 이름(앞뒤 칸 그대로) == 찾는 이름(앞뒤 칸 뺌), 대소문자 무시 → 파이썬을 `nm.lower() == t.lower()` 로 맞춤. '포함' = 요소 이름(소문자)에 찾는 이름(소문자·앞뒤 칸 뺌)이 들어 있음.
+  2. 가운데 = floor(D1).
+  3. 순서: (cy, cx) 로 정렬 → 앞에서부터 줄 만들기: 지금 줄의 첫 요소(기준)의 위~아래(`top ≤ cy < bottom`) 안에 cy 가 들면 같은 줄, 아니면 새 줄(그 요소가 새 기준). 줄 안은 (cx, cy) 순, 줄 순서대로 이어 붙임.
+- 시험(가짜 나무 `fake_uia.cs`·`fake_uia.py`, C#·PS·파이썬 결과가 같아야 함): 거의 같은 줄(cy 11·13), 높이가 다른 요소가 섞인 줄, 같은 cx 동점, 앞뒤 칸 이름, 대소문자. **성질 시험**: 나무의 모든 이름 있는 누를 수 있는 요소에 대해 C# `Capture` 로 녹화한 (이름, 종류, 몇 번째)를 PS·파이썬 찾기에 넣으면 그 요소의 가운데가 나와야 함.
+
+### D4. 녹화 정확도 — 나머지 (검토 8번)
+  1. 누른 창이 앞 창이 아니었으면(뒤 창을 눌러 앞으로 가져온 클릭) 이름 찾기로 녹화하지 않음 → 좌표 클릭 + `rec` 힌트. 훅 콜백(`MouseCb`)에서 `GetForegroundWindow()` 를 `Raw` 에 담고, 그 점의 `WindowFromPoint` → `GetAncestor(GA_ROOT=2)` 와 비교.
+  2. 녹화기 모든 스레드(훅·작업·재생·`Within` 스레드)에 모니터별 DPI: `SetThreadDpiAwarenessContext(-4)`(없는 윈도우면 무시). 생성 매크로(PS·파이썬)가 쓰는 DPI 설정과 같은 좌표계인지 확인해 `DUET.md` 에.
+  3. 요소 종류 늘리기: `CTYPE` 에 menuitem(메뉴 항목)·tab(탭)·listitem(목록 항목)·checkbox(체크박스)·radio(라디오)·treeitem(트리 항목)·combobox(콤보 상자) → C# `KindOf`/`TypeOf`, PS `$types`·`WebAtPoint` 종류, 파이썬 `want`·`web_at_point` 종류, F12 붙여넣기 도우미의 role→종류, 편집 시트 칩, 안내서(`guide.html`). 예전 설계도의 `any` 는 그대로 동작해야 함(시험).
+  - 1·2 는 리눅스에서 실행 확인이 안 됨 → 코드 모양 시험 + `DUET.md` "윈도우에서 확인할 것".
+
+### D5. 사소한 것
+  1. 파일 옮기기 무늬: PS `-like` 는 닫히지 않은 `[` 에서 오류로 멈추고 `[...]` 를 글자 묶음으로 봄(파이썬 `fnmatch` 와 다르게 동작) → 두 언어 모두 `*`·`?` 만 무늬, `[` `]` 는 글자 그대로(PS: `[`→`` `[ ``·`]`→`` `] ``, 파이썬: `[`→`[[]`·`]`→`[]]`). 안내 문구에 "* ? 만".
+  2. 계산: 파이썬은 300자리 넘는 숫자에서 `inf` → `NameError`/`OverflowError` 로 매크로가 죽음. 두 언어 모두 숫자 하나라도 또는 결과가 절댓값 1e15 이상이면 "숫자가 너무 커요(15자리까지)" 오류(지금 계산 오류와 같은 길) + `calc_test` 에 시험.
+
+### 원래 세션이 듀엣 작업을 검증하는 방법 (듀엣도 이 기준으로 스스로 점검)
+1. 범위: `git diff origin/claude/macro-recorder...origin/claude/macro-duet --stat`(점 3개 = 듀엣이 바꾼 것만) → `apps/macro-studio/` 밖 변경 0, `HANDOFF.md` 변경 0, 비밀 값·모델 이름 0.
+2. 지시서와 대조: 과제마다 "고칠 것" 번호가 코드에 다 있는지, **세 곳(C#·PS·파이썬)이 같은 규칙인지** 줄 단위로 비교.
+3. 다시 돌리기: `run_all` 실패 0 · build-site · 생성 `.ps1` 650여 개 ParseFile 오류 0 · `.py` ast 0 · `rec_core_test` · C# 5 컴파일 · `at_test` 의 C# 실행.
+4. 일부러 망가뜨리기: 과제마다 핵심 줄 2곳 이상 → 시험이 잡는지(못 잡으면 시험 보강).
+5. 시험 기대값 변경 감사: 바뀐 기대값마다 `DUET.md` 의 이유가 지시서와 맞는지.
+6. 통과하면 `claude/macro-duet` 를 `claude/macro-recorder` 로 합치고, 고칠 게 있으면 그 위에 커밋 + 이 파일에 "듀엣 검증" 절.
 
 ## AI 도우미 설계 (검토 반영본)
 - **두 방식**: (A) 키 없이 — [복사] 로 지시문+매크로 개요+요청을 Claude 앱(또는 회사 Codex)에 붙여넣고, 답(JSON)을 붙여넣기. (B) API 키 — 같은 검사·미리보기 경로.
