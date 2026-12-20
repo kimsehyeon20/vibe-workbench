@@ -31,7 +31,7 @@ ok(G.genMenu().includes('$bDry = Btn "시험 실행"'), 'START 메뉴 [시험 �
 // 무설치(PowerShell)도 -Dry
 {
   const ps = G.genPS1(L, { pack: true });
-  ok(/param\(\[switch\]\$Capture, \[switch\]\$EditVars, \[switch\]\$Dry\)/.test(ps), 'PS param 에 -Dry');
+  ok(/param\(\[switch\]\$Capture, \[switch\]\$EditVars, \[switch\]\$Dry, \[switch\]\$Step\)/.test(ps), 'PS param 에 -Dry·-Step');
   const iDef = ps.indexOf('function DryOn(){'), iCall = ps.indexOf('if($Dry){ DryOn }'), iHook = ps.lastIndexOf('[U]::HookKeys()');
   ok(iDef > 0 && iCall > iDef && iHook > iCall, 'DryOn 정의 → 호출 → 키 걸기 순서');
   for (const f of ['ClickAt($x,$y,$btn,$double)', 'Drag($x1,$y1,$x2,$y2)', 'Keys($s)', 'TypeText($s)', 'KeyCombo($vks)', 'AltTab()', 'Scroll($dir,$amt)']) ok(ps.includes('function script:' + f), 'PS 시험 실행이 ' + f + ' 를 바꿈');
@@ -49,6 +49,12 @@ ok(G.genMenu().includes('$bDry = Btn "시험 실행"'), 'START 메뉴 [시험 �
   fs.writeFileSync(path.join(out, 'dry.ps1'), ps);
   const rb = G.genRunBat();
   ok(rb.includes('if /i "%~1"=="--dry" set "A=-Dry"') && !/Test run without clicks/.test(rb), 'RUN.bat --dry → -Dry');
+  // 한 단계씩(-Step)
+  ok(/\[switch\]\$Step\)/.test(ps) && ps.includes('function StepGate(){') && ps.includes("if($Step){ $script:StepOn = $true;"), 'PS -Step: param·함수·켜기');
+  const nStep = (ps.match(/^\s*StepGate   # 한 단계씩/gm) || []).length, nRun = (ps.match(/^\s*RunLog '▶ /gm) || []).length;
+  ok(nStep > 0 && nStep === nRun, `동작마다 StepGate (${nStep}/${nRun})`);
+  ok(ps.indexOf('function StepGate(){') < ps.indexOf('# ==== RUN ===='), 'StepGate 는 RUN 전에 정의');
+  ok(rb.includes('if /i "%~1"=="--step" set "A=-Step"') && /RunBat \$m ' --step'/.test(G.genMenu()) && !G.genMenu().includes('한 단계씩 실행은 파이썬 묶음에서'), 'RUN.bat·메뉴 [한 단계씩] 두 종류 모두');
   ok(/RunBat \$m ' --dry'/.test(G.genMenu()) && !G.genMenu().includes('시험 실행(누르지 않고 찾기만)은 파이썬'), '메뉴 [시험 실행] 은 PS 작업방도 실행');
 }
 const mp = path.join(box, 'macro.py'); fs.writeFileSync(mp, py);

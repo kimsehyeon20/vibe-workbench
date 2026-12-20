@@ -2812,7 +2812,7 @@ function genPS1(l, opts = {}) {
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
   P.push('# 설치가 필요 없습니다. macro-studio 폴더의 START.bat(메뉴) 또는 이 폴더의 RUN.bat 을 더블클릭하세요. (따로 받았다면 "...-noinstall.bat")');
   P.push(`# 단축키:  ${CTRL_KEYS.pauseLabel} = 일시정지/재생   ${CTRL_KEYS.stopLabel} = 종료   ${CTRL_KEYS.restartLabel} = 처음부터 다시 실행`);
-  P.push('param([switch]$Capture, [switch]$EditVars, [switch]$Dry)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기, -Dry = 시험 실행 (START 메뉴가 씀)');
+  P.push('param([switch]$Capture, [switch]$EditVars, [switch]$Dry, [switch]$Step)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기, -Dry = 시험 실행, -Step = 한 단계씩 (START 메뉴가 씀)');
   P.push('try { chcp 65001 > $null } catch {}');
   P.push('try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}');
   P.push(...psDpiFix());
@@ -3026,7 +3026,7 @@ function genPS1(l, opts = {}) {
   if (need.length) P.push(...psCaptureFns());
   else if (needsTextFind(l.steps)) P.push(...psSnipFn());   // 글자를 그림으로 기억할 때 드래그 덮개
   P.push(...psVarsFileFns(l, pack));
-  P.push(...psDryFns());
+  P.push(...psDryFns(), ...psStepFns());
   P.push('# START 메뉴의 [변수 고치기] / [이미지 찍기] 로 불렸을 때는 그 일만 하고 끝냄');
   P.push('if($EditVars){');
   P.push('  CheckOwner; EnsureVarsFile');
@@ -3044,6 +3044,7 @@ function genPS1(l, opts = {}) {
   P.push('CheckOwner');
   P.push('EnsureVarsFile');
   P.push('if($Dry){ DryOn }');
+  P.push("if($Step){ $script:StepOn = $true; Write-Host '한 단계씩 실행이에요. 동작마다 멈춰요 — F8 로 하나씩 진행 (F7 = 끝까지, F9 = 종료)' -ForegroundColor Cyan; RunLog '[한 단계씩]' }");
   if (need.length) {   // 빠진 이미지가 있으면 시작 전에 바로 찍을지 물어봄
     P.push('$miss = @(MissingImages)');
     P.push('if($miss.Count -gt 0){');
@@ -3090,6 +3091,7 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + 'Pump');
     P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))}`);
     P.push(pad + `RunLog ${psStr('▶ ' + stepDesc(s) + logTag(s))}`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
+    P.push(pad + 'StepGate   # 한 단계씩이면 여기서 멈춤');
     if (s.confirm) { P.push(pad + `if(ConfirmStep ${psStr('▶ ' + stepDesc(s))} ${psStr(note)}){   # 실행 전 확인`); pad = pad0 + '  '; }
     if (s.type === 'repeat') {
       const k = ctx.n++;
@@ -6553,7 +6555,7 @@ function genRunBat() {
     'set "A="',   // START 메뉴가 넘기는 인자 → macro.ps1 스위치 (모르는 인자로 매크로 전체가 실행되지 않게)
     'if /i "%~1"=="--capture" set "A=-Capture"',
     'if /i "%~1"=="--editvars" set "A=-EditVars"',
-    'if /i "%~1"=="--step" (echo  [!] Step-by-step runs only in the Python pack. & echo. & pause & exit /b)',
+    'if /i "%~1"=="--step" set "A=-Step"',
     'if /i "%~1"=="--dry" set "A=-Dry"',
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0macro.ps1" %A%',
     'if errorlevel 1 echo  [!] Error above? If it says the script was blocked by antivirus, see README.txt (macro-studio folder).',
@@ -6679,7 +6681,7 @@ function genMenu() {
     '$bDir = Btn "폴더 열기" { $m = Sel; if($m){ Start-Process explorer.exe -ArgumentList (\'"\' + (DirOf $m) + \'"\') -ErrorAction Stop } }',
     '$bStep = Btn "한 단계씩" {',
     '  $m = Sel; if(-not $m){ return }',
-    "  if(IsPy $m){ RunBat $m ' --step' } else { Say '한 단계씩 실행은 파이썬 묶음에서 돼요(내보낼 때 실행파일 종류를 파이썬으로).' }",
+    "  RunBat $m ' --step'",
     '}',
     '$bDry = Btn "시험 실행" {   # 찾고 마우스만 옮기고, 누르기·입력·쓰기는 안 함',
     '  $m = Sel; if(-not $m){ return }',
@@ -6732,7 +6734,7 @@ function packReadme(list, built) {
     '[폴더 안]',
     '  START.bat         메뉴 (실행 · 한 단계씩 · 이미지 찍기 · 변수 고치기 · 이미지 관리 · 폴더 열기 · 좌표 찾기 · 영역 선택 · 글자 찾기 시험)',
     '                    [이미지 관리] = 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제',
-    '                    [한 단계씩] = (파이썬 묶음) 동작을 하나씩 멈춰 가며 실행 — F8 다음 / F7 끝까지 / F9 종료',
+    '                    [한 단계씩] = 동작을 하나씩 멈춰 가며 실행 — F8 다음 / F7 끝까지 / F9 종료',
     '                    [시험 실행] = 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
     '  images\\           공용 이미지 폴더 — 모든 작업방이 함께 써요. 한 번 찍어 두면 여러 매크로가 같이 찾아요.',
     '  macro-N\\          작업방 하나에 폴더 하나 (아래 표). RUN.bat = 메뉴 없이 바로 실행',
@@ -7126,6 +7128,28 @@ function psDryFns() {
     "  if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut($f, $sh, $pos, $cell, $col, $val, $save, $clip){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 칸' } else { [string]$cell }; if($clip){ $val = '(클립보드)' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $val); return ($where + ' (시험)') } }",
     "  if(Get-Command FileMoveStep -CommandType Function -ErrorAction SilentlyContinue){ function script:FileMoveStep($act, $from, $pat, $to, $which){ $w = if($act -eq 'copy'){ '복사' } else { '옮기기' }; DrySay ('파일 ' + $pat + ' : ' + $from + ' → ' + $to + ' ' + $w); return (Join-Path ([string]$to) '(시험)') } }",
     "  if((Get-Command AiAsk -CommandType Function -ErrorAction SilentlyContinue) -and (Get-Command HumanAsk -CommandType Function -ErrorAction SilentlyContinue)){ function script:AiAsk($q, $kind, $opts, $who, $see, $x1, $y1, $x2, $y2, $model){ return (HumanAsk ('[시험 — AI 대신 사람에게] ' + [string]$q) $kind $opts) } }",
+    '}',
+  ];
+}
+/* 한 단계씩(-Step, 무설치 PowerShell): 파이썬 step_gate 와 같은 키 — F8 이 동작 실행 / F7 여기부터 끝까지 / F9 종료.
+   키는 이미 걸어 둔 훅(TakeKey 비트 1=F7, 2=F8, 4=F9, 8=F10)으로 받으니 대상 창의 키보드를 뺏지 않음. */
+function psStepFns() {
+  return [
+    '$script:StepOn = $false',
+    'function StepGate(){',
+    '  if(-not $script:StepOn){ return }',
+    "  Write-Host '   [한 단계씩] F8 = 이 동작 실행 / F7 = 여기부터 끝까지 그냥 / F9 = 종료' -ForegroundColor Cyan",
+    '  $prevWin = [U]::ShowCon()',
+    '  try {',
+    '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 3)   # 미리 눌러 둔 F7·F8 은 무시',
+    '    while($true){',
+    '      Start-Sleep -Milliseconds 80',
+    '      if(TakeKey 4){ Write-Host "[] 종료"; exit }',
+    '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
+    '      if(TakeKey 2){ break }',
+    "      if(TakeKey 1){ $script:StepOn = $false; Write-Host '   이제부터 멈추지 않고 진행해요.'; break }",
+    '    }',
+    '  } finally { [U]::HideCon($prevWin) }',
     '}',
   ];
 }
