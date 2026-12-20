@@ -54,7 +54,7 @@ for (let i = 0; i < N; i++) {
   try { G.genAHK(L); ok(true); } catch (e) { ok(false, `#${i} AHK 생성 ${e.message}`); }
 }
 // 파이썬 문법은 한 번에
-const chk = `import sys, py_compile\nbad = []\nfor f in sys.argv[1:]:\n    try: py_compile.compile(f, doraise=True)\n    except py_compile.PyCompileError as e: bad.append(f + ': ' + str(e.msg).splitlines()[-1][:200])\nprint('\\n'.join(bad))`;
+const chk = `import sys, py_compile, ast\nbad = []\nfor f in sys.argv[1:]:\n    try: py_compile.compile(f, doraise=True)\n    except py_compile.PyCompileError as e: bad.append(f + ': ' + str(e.msg).splitlines()[-1][:200]); continue\n    try: ast.parse(open(f, encoding='utf-8').read(), feature_version=(3, 8))   # 회사 PC 의 옛 파이썬(3.8)에서도 읽히는 문법\n    except SyntaxError as e: bad.append(f + ': 3.8 문법 아님 ' + str(e.lineno) + ' ' + str(e.msg)[:120])\nprint('\\n'.join(bad))`;
 fs.writeFileSync(path.join(out, 'chk.py'), chk);
 const bad = execFileSync('python3', [path.join(out, 'chk.py'), ...pyFiles], { encoding: 'utf8' }).trim();
 ok(!bad, '파이썬 문법:\n' + bad.split('\n').slice(0, 5).join('\n'));
