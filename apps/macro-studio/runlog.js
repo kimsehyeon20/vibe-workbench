@@ -9,7 +9,7 @@ const RL_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 /* 로그 글 → 실행(run) 목록. 각 실행: { name, start, end, result: done|stopped|cut, stopReason, steps(실행 순서), stat: Map(key → 동작별 집계) } */
 function rlParse(text) {
   const runs = []; let cur = null, bad = 0;
-  const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
+  const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: false, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
     if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '' }; cur.stat.set(key, st); }
@@ -26,6 +26,7 @@ function rlParse(text) {
     if (msg.startsWith('=== 끝까지')) { cur.result = 'done'; cur.end = t; return; }
     if (msg.startsWith('=== 멈춤')) { cur.result = 'stopped'; cur.end = t; cur.stopReason = msg.replace(/^=== 멈춤:?\s*/, ''); return; }
     cur.end = t;
+    if (msg.startsWith('[시험 실행]')) { cur.dry = true; return; }   // 🧪 누르지 않은 시험 실행
     if (msg.startsWith('▶')) {
       const body = msg.replace(/^▶\s*/, ''), im = /\s+#([0-9A-Za-z_-]+)$/.exec(body);
       const id = im ? im[1] : '', desc = im ? body.slice(0, im.index) : body;
@@ -71,7 +72,7 @@ function rlSummary(parsed, l) {
   return {
     runs: runs.length, done: runs.filter(r => r.result === 'done').length, stopped: runs.filter(r => r.result === 'stopped').length, cut: runs.filter(r => r.result === 'cut').length,
     names: [...new Set(runs.map(r => r.name).filter(Boolean))], problems: list.filter(a => score(a) > 0), all: list, bad: parsed.bad,
-    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, count: r.count, last: r.last ? r.last.desc : '' })),
+    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, count: r.count, last: r.last ? r.last.desc : '' })),
   };
 }
 
@@ -142,7 +143,7 @@ function rlShow(text) {
   let h = `<div class="rl-sum"><b>${s.runs}번 실행</b> · 끝까지 ${s.done} · 멈춤 ${s.stopped} · 중간에 끝남 ${s.cut}</div>`;
   const other = s.names.filter(n => n !== String(l.name || '작업방'));
   if (other.length) h += `<p class="hint">기록 속 작업방: ${other.map(escapeHtml).join(', ')} — 지금 작업방(${escapeHtml(l.name || '')})과 다르면 동작을 못 찾을 수 있어요.</p>`;
-  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
+  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + s.problems.slice(0, 12).map((a, i) => `<div class="lint-item${a.err || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
     + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `못 찾음·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
