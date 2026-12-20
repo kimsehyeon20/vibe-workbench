@@ -1,0 +1,123 @@
+'use strict';
+/* ===== 🩺 튼튼하게 점검: 잘 깨지는 모양을 찾아 한 번에 고치기 =====
+   UiPath Workflow Analyzer·Power Automate 의 "흐름 검사"처럼, 실행 전에 약한 곳을 규칙으로 찾음(AI 없음, 돈 0).
+   규칙은 _dev/HANDOFF·설계 검토에서 나온 실패 모양들: 좌표 클릭, 고정 대기, 페이지 뜨기 전 입력,
+   되돌릴 수 없는 동작 확인 없음, 못 찾고 넘어간 뒤 입력, 비밀번호를 파일에 적음, 끝나지 않는 반복 등.
+   app.js 다음에 읽혀 같은 전역을 씀. app.js 는 안 고침. */
+
+const LINT_IRREVERSIBLE = /(보내기|전송|발송|삭제|지우기|결재|상신|승인|반려|제출|결제|송금|이체|확정|등록|저장|send|submit|delete|remove|approve|pay)/i;
+const LINT_SECRET = /(비밀\s*번호|비번|암호|password|passwd|pin\b|인증\s*번호|otp)/i;
+const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
+
+function lintTargetName(s) { return s.type === 'webclick' ? String(s.name || '') : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
+function lintRun(l) {
+  const out = [];
+  const add = (s, level, title, why, fix) => out.push({ id: s.id, level, title, why, fix, desc: (TYPES[s.type] || {}).label + ' — ' + stepDesc(s) });
+  const visit = (arr, inRepeat) => {
+    arr.forEach((s, i) => {
+      const next = arr[i + 1], prev = arr[i - 1];
+      // 1) 녹화한 좌표 클릭 → 이름으로 찾기
+      if (s.type === 'click' && s.rec && String(s.rec.name || '').trim()) {
+        add(s, 'tip', '좌표 대신 이름으로 찾게 하기', `녹화할 때 누른 요소 '${String(s.rec.name).slice(0, 30)}' 가 기록돼 있어요. 이름으로 찾으면 창 위치·화면 크기가 바뀌어도 찾아요.`,
+          () => {
+            const r = s.rec || {}, keep = { id: s.id, note: s.note, confirm: s.confirm };
+            Object.keys(s).forEach(k => delete s[k]);
+            Object.assign(s, { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
+              act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', rec: r }, keep);
+            if (!s.note) delete s.note; if (!s.confirm) delete s.confirm;
+          });
+      }
+      // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
+      if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type)) {
+        add(s, 'tip', '고정 대기를 "나타날 때까지 찾기"로', `${s.sec}초를 늘 기다려요. 다음 찾기 동작이 나타날 때까지 다시 찾게 하면 빠를 땐 빨리, 느릴 땐 충분히 기다려요.`,
+          () => { const ev = Number(next.every) || 0.7; next.retries = Math.max(1, num(next.retries) || 8) + Math.ceil((Number(s.sec) - 0.5) / ev); s.sec = 0.5; });
+      }
+      // 3) 주소 연 바로 뒤 클릭·입력
+      if (s.type === 'url' && next && ['click', 'text', 'hotkey', 'move', 'drag'].includes(next.type) && !(next.type === 'click' && next.rec && String(next.rec.name || '').trim())) {   // 녹화 클릭은 1번(이름으로 찾기)이 기다림까지 해결
+        add(s, 'warn', '페이지가 뜨기 전에 누를 수 있어요', '주소를 연 바로 다음 동작이 기다리지 않아요. 3초 대기를 넣어요(더 좋게는 "찾기만" 동작으로 화면이 뜰 때까지).',
+          () => { arr.splice(arr.indexOf(s) + 1, 0, { id: uid(), type: 'wait', sec: 3, note: '페이지가 뜰 때까지' }); });
+      }
+      // 4) 되돌릴 수 없는 동작인데 확인 없음
+      const nm = lintTargetName(s) + ' ' + String(s.note || '');
+      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && LINT_IRREVERSIBLE.test(nm))
+        || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
+      if (irreversible && !s.confirm) {
+        add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 [예]/[아니요]/[취소]를 물어요(기본은 취소).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요.' : ''}`,
+          () => { s.confirm = true; });
+      }
+      // 5) 못 찾으면 넘어감 + 다음이 입력
+      if (LINT_FIND.has(s.type) && s.act === 'click' && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
+        add(s, 'warn', '못 찾고 넘어가면 다음 입력이 엉뚱한 곳에', '찾지 못해도 넘어가게 돼 있는데, 다음 동작이 글자 입력·단축키예요. 못 찾으면 멈추고 사람이 확인하게 바꿔요.',
+          () => { s.notfound = 'pause'; });
+      }
+      // 6) 비밀번호를 파일에 적음
+      if (s.type === 'text' && !String(s.text || '').includes('{') && String(s.text || '') !== ''
+        && ((prev && LINT_SECRET.test(lintTargetName(prev) + ' ' + String(prev.note || ''))) || LINT_SECRET.test(String(s.note || '')))) {
+        add(s, 'warn', '비밀번호를 파일에 적지 마세요', '비밀번호 칸에 글자를 그대로 넣고 있어요. 받은 매크로 파일·백업에 그대로 남아요. 실행할 때 묻게 바꿔요.',
+          () => {
+            const names = new Set(varNames(l)); let n = '비밀번호', k = 2; while (names.has(n)) n = '비밀번호' + k++;
+            arr.splice(arr.indexOf(s), 0, { id: uid(), type: 'setvar', name: n, from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0, note: '실행할 때 물어봐요(파일에 안 남음)' });
+            s.text = `{${n}}`;
+          });
+      }
+      // 7) 끝나지 않는 반복
+      if (s.type === 'repeat' && num(s.count) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
+        add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);
+      }
+      // 8) 반복 안에서 화면을 AI 로
+      if (s.type === 'aiask' && inRepeat && s.who !== 'human' && s.see !== 'none') {
+        add(s, 'tip', '돌 때마다 화면을 AI 에 보내요', '반복문 안이라 매번 요금·시간이 들고 화면이 밖으로 나가요. 꼭 필요한 영역만 보내거나, 규칙으로 되는 판단은 ❓ 조건으로 바꾸세요.', null);
+      }
+      (childListsOf(s) || []).forEach(c => visit(s[c.key] || [], inRepeat || s.type === 'repeat'));
+    });
+  };
+  visit(l.steps || [], false);
+  // 9) 메모가 거의 없는 긴 매크로
+  let total = 0, noted = 0; walkSteps(l.steps, s => { total++; if (cleanNote(s.note)) noted++; });
+  if (total >= 8 && noted / total < 0.2) out.push({ id: null, level: 'tip', title: '메모를 달아 두세요', why: `동작 ${total}개 중 메모가 ${noted}개예요. 메모(무엇을·왜)가 있으면 나중에 고치기 쉽고, 실행 창·AI 도우미가 그 뜻을 알아요. AI 도우미에 "메모 채우기"를 부탁할 수 있어요.`, fix: null, desc: '작업방 전체' });
+  return out;
+}
+
+/* ---------- 화면 ---------- */
+function lintInjectUI() {
+  if (document.getElementById('lint-sheet')) return;
+  const warn = document.getElementById('step-warn');
+  if (warn && warn.parentNode) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'lint-open'; b.textContent = '🩺 튼튼하게 점검 — 잘 깨지는 곳 찾아 고치기';
+    warn.parentNode.insertBefore(b, warn.nextSibling);
+    b.onclick = lintOpen;
+  }
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'lint-bg'; bg.hidden = true;
+  const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'lint-sheet'; sh.hidden = true;
+  sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true');
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span>🩺 튼튼하게 점검</span><button class="mini ghost" id="lint-close" type="button">닫기</button></div><div class="sheet-body" id="lint-body"></div>`;
+  document.body.append(bg, sh);
+  bg.onclick = lintClose; document.getElementById('lint-close').onclick = lintClose;
+}
+function lintClose() { hideSheet('#lint-sheet', '#lint-bg'); }
+function lintFix(l, items) {
+  const before = JSON.stringify({ steps: l.steps, vars: l.vars });
+  let n = 0;
+  items.forEach(it => { if (!it.fix) return; it.fix(); n++; });   // 각 고치기는 아직 살아 있는 동작 객체를 직접 고침
+  walkSteps(l.steps, migrateStep);
+  save(); renderAll();
+  toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); });
+  return n;
+}
+function lintOpen() {
+  const l = activeLoop(), items = lintRun(l), body = document.getElementById('lint-body');
+  const fixable = items.filter(x => x.fix);
+  let h = `<p class="hint" style="margin-top:0">AI 없이 규칙으로 찾아요. <b>고치기</b>는 되돌릴 수 있어요.</p>`;
+  if (!items.length) h += `<p class="lint-ok">✔ 찾은 약한 곳이 없어요.</p>`;
+  else {
+    h += items.map((it, i) => `<div class="lint-item ${it.level}"><div class="lint-step">${escapeHtml(it.desc)}</div><b>${it.level === 'warn' ? '⚠ ' : '💡 '}${escapeHtml(it.title)}</b><div class="lint-why">${escapeHtml(it.why)}</div>${it.fix ? `<button type="button" class="mini" data-lint="${i}">고치기</button>` : ''}</div>`).join('');
+    if (fixable.length > 1) h += `<button type="button" class="btn" id="lint-all">고칠 수 있는 ${fixable.length}곳 모두 고치기</button>`;
+  }
+  body.innerHTML = h;
+  body.querySelectorAll('[data-lint]').forEach(b => { b.onclick = () => { lintFix(l, [items[Number(b.dataset.lint)]]); lintOpen(); }; });
+  const all = document.getElementById('lint-all'); if (all) all.onclick = () => { lintFix(l, fixable); lintOpen(); };
+  showSheet('#lint-sheet', '#lint-bg');
+}
+
+lintInjectUI();

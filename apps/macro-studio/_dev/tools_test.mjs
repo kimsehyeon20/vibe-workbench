@@ -1,0 +1,89 @@
+// 개발용: 📚 견본(templates.js) · 🩺 튼튼하게 점검(lint.js) 점검.  node apps/macro-studio/_dev/tools_test.mjs [출력폴더]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { loadApp } from './harness.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'tools-test-'));
+fs.mkdirSync(out, { recursive: true });
+const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
+const joined = path.join(out, 'app+tools.js');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('ai.js') + '\n;' + strip('templates.js') + '\n;' + strip('lint.js')
+  + '\n;globalThis.__t = { TEMPLATES, tplBuild, tplCreate, tplHoles, lintRun, lintFix, aiOutline, aiMasker, aiApplyOps };');
+
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '기본', delay: 0, gap: 0.5, steps: [], vars: [] }] }, joined);
+const T = G.__t;
+
+// ---- 견본 ----
+T.TEMPLATES.forEach(t => {
+  const st = T.tplBuild(t);
+  let bad = 0; G.walkSteps(st, s => { if (!G.TYPES[s.type]) bad++; });
+  ok(!bad && st.length, `견본 ${t.id}: 알려진 종류만`);
+  const ids = new Set(); let dup = 0; G.walkSteps(st, s => { if (ids.has(s.id)) dup++; ids.add(s.id); });
+  ok(!dup, `견본 ${t.id}: 아이디 안 겹침`);
+  const st2 = T.tplBuild(t); ok(st2[0].id !== st[0].id, `견본 ${t.id}: 부를 때마다 새 아이디`);
+  const l = T.tplCreate(t.id);
+  ok(l && G.getState().loops.at(-1) === l && G.active().id === l.id, `견본 ${t.id}: 새 작업방으로 만들어지고 고름`);
+  try {
+    const ps = G.genPS1(l), py = G.genPY(l), ahk = G.genAHK(l);
+    fs.writeFileSync(path.join(out, `tpl-${t.id}.ps1`), '\ufeff' + ps);
+    fs.writeFileSync(path.join(out, `tpl-${t.id}.py`), py);
+    execFileSync('python3', ['-m', 'py_compile', path.join(out, `tpl-${t.id}.py`)]);
+    ok(ps.length > 1000 && ahk.length > 100, `견본 ${t.id}: PS·파이썬·AHK 만들어짐 + py_compile`);
+  } catch (e) { ok(false, `견본 ${t.id}: 생성 실패 ${e.message}`); }
+  const m = T.aiMasker(), o = T.aiOutline(l, m), r = T.aiApplyOps(l, o, { summary: '', todo: [], ops: [] }, m);
+  ok(!r.errs, `견본 ${t.id}: AI 도우미 검사 통과(빈 ops)`);
+});
+ok(T.tplHoles(T.tplBuild(T.TEMPLATES[0])) > 0, '견본: 채울 곳(빨간 표시)이 있음');
+const names = G.getState().loops.map(l => l.name);
+T.tplCreate('morning-open'); ok(G.getState().loops.at(-1).name !== names.find(n => n.startsWith('아침')), '같은 견본 두 번 → 이름 안 겹침');
+
+// ---- 점검 ----
+const W = o => ({ id: Math.random().toString(36).slice(2, 9), ...o });
+const find = (name, o = {}) => W({ type: 'webclick', name, match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', ...o });
+const steps = [
+  W({ type: 'url', url: 'https://a.example' }),
+  W({ type: 'click', x: 10, y: 20, button: 'left', double: false, rec: { name: '로그인', ctype: 'button', nth: 1 }, note: '로그인 누름' }),
+  find('비밀번호', { ctype: 'edit' }),
+  W({ type: 'text', text: 'hunter2' }),
+  W({ type: 'wait', sec: 5 }),
+  find('상신'),
+  find('검색', { notfound: 'continue' }),
+  W({ type: 'text', text: '보고서' }),
+  W({ type: 'repeat', count: 0, alias: '', children: [W({ type: 'aiask', who: 'ai', question: '이상 있나요?', answer: 'yesno', choices: '', see: 'screen', region: { x1: 0, y1: 0, x2: 1, y2: 1 }, saveTo: 'AI답', model: 'claude-opus-5-5' }), W({ type: 'wait', sec: 1 })] }),
+];
+G.getState().loops.push({ id: 'LINT', name: '점검', delay: 0, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps });
+G.setActive('LINT');
+const l = G.active();
+const f1 = T.lintRun(l), titles = f1.map(x => x.title).join(' | ');
+const has = t => f1.some(x => x.title.includes(t));
+ok(has('이름으로 찾게'), '점검: 좌표 클릭 → 이름 (' + titles + ')');
+ok(has('고정 대기'), '점검: 고정 대기');
+ok(T.lintRun({ steps: [W({ type: 'url', url: 'https://b' }), W({ type: 'text', text: 'x' })] }).some(x => x.title.includes('페이지가 뜨기 전')), '점검: 주소 뒤 바로 입력');
+ok(!has('페이지가 뜨기 전'), '점검: 주소 뒤 녹화 클릭은 이름 찾기 하나로');
+ok(has('되돌릴 수 없는'), '점검: 상신에 확인 없음');
+ok(has('못 찾고 넘어가면'), '점검: 넘어간 뒤 입력');
+ok(has('비밀번호를 파일에'), '점검: 비밀번호를 파일에');
+ok(has('끝나지 않는 반복'), '점검: 끝나지 않는 반복');
+ok(has('화면을 AI'), '점검: 반복 안 화면 AI');
+const n = T.lintFix(l, f1.filter(x => x.fix));
+ok(n === f1.filter(x => x.fix).length, '점검: 모두 고치기 개수');
+const s = l.steps;
+ok(s[1].type === 'webclick' && s[1].name === '로그인' && s[1].note === '로그인 누름', '고침: 좌표 → 이름, 메모 유지 (찾기가 기다리므로 대기는 안 넣음)');
+const sv = s.find(x => x.type === 'setvar'), tx = s.find(x => x.type === 'text' && x.text.startsWith('{비밀번호'));
+ok(sv && sv.from === 'ask' && tx && tx.text === `{${sv.name}}` && !JSON.stringify(s).includes('hunter2'), '고침: 비밀번호 → 실행 때 묻기, 파일에 안 남음');
+const wt = s.find(x => x.type === 'wait' && x.sec === 0.5), sang = s.find(x => x.name === '상신');
+ok(wt && sang.retries === 8 + Math.ceil(4.5 / 0.7) && sang.confirm === true, '고침: 대기 0.5초 + 찾기 횟수 늘림 + 상신 확인');
+ok(s.find(x => x.name === '검색').notfound === 'pause', '고침: 못 찾으면 멈춤');
+const f2 = T.lintRun(l);
+ok(!f2.some(x => x.fix), '고친 뒤 다시 점검하면 고칠 것 없음 (' + f2.map(x => x.title).join(' | ') + ')');
+let bad = 0; G.walkSteps(l.steps, x => { if (G.stepIssue(x)) bad++; });
+ok(bad === 0, '고친 뒤 빈칸 경고 없음');
+try { G.genPS1(l); G.genPY(l); ok(true); } catch (e) { ok(false, '고친 뒤 생성: ' + e.message); }
+
+console.log(`견본·점검 시험: ${pass} 통과 / ${fail} 실패  (생성 파일 → ${out})`);
+process.exit(fail ? 1 : 0);

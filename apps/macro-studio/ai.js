@@ -19,6 +19,13 @@ const AI_MODELS = {
 };
 const AI_FALLBACK_OK = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);   // 서버 쪽 거절 대비(fallbacks) 를 받는 모델
 const AI_MAX_OPS = 200;
+const AI_PRESETS = {
+  '🛡 더 튼튼하게': '좌표 클릭은 이름으로 찾기(webclick·textclick)로, 긴 고정 대기는 "나타날 때까지 찾기"(act=none)로 바꿔 더 튼튼하게 고쳐 줘. 이름을 모르는 곳은 todo 에 적어 줘.',
+  '🙋 확인 붙이기': '보내기·삭제·결재·저장·제출처럼 되돌릴 수 없는 동작에 실행 전 확인(confirm=true)을 붙이고 note 에 이유를 적어 줘. 다른 건 바꾸지 마.',
+  '📝 메모 채우기': '메모(note)가 없는 동작마다 무엇을·왜 하는지 한 줄 메모를 채워 줘. 동작 자체는 바꾸지 마.',
+  '🤖 판단 단계 넣기': '사람이 화면을 보고 판단하던 곳이 있으면 AI에게 묻기(aiask) + 조건(if what=var)으로 바꿔 줘. 정해진 규칙으로 되는 판단은 그대로 둬.',
+  '🔁 반복으로 묶기': '같은 동작이 되풀이되는 부분을 반복문(repeat)으로 묶고, 바뀌는 값은 변수로 바꿔 줘.',
+};
 
 /* ---------- 동작 종류별 칸 정의 (지시문·검사·기본값을 여기 한 곳에서 만듦) ----------
    t: num(숫자, '' 허용 = 모름) · int(정수) · str · bool · enum(e: 허용값 목록) · nenum(숫자 enum)
@@ -556,6 +563,7 @@ function aiRender() {
   const keyMode = ai.mode === 'key';
   let h = `<p class="hint" style="margin-top:0">지금 작업방 <b>"${escapeHtml(l.name || '작업방')}"</b> 의 동작 ${countSteps(l)}개를 보고 고쳐요. AI 는 <b>만들고 고칠 때만</b> 쓰고, PC 에서 실행할 땐 AI 없이 돌아가요(돈·시간 0).</p>
     <label class="field"><span>무엇을 하고 싶나요?</span><textarea id="ai-req" rows="4" placeholder="예: 엑셀 B열 금액을 하나씩 읽어 그룹웨어 지출결의 금액 칸에 넣고 상신까지. 상신 전엔 물어봐 줘.">${escapeHtml(req)}</textarea></label>
+    <div class="ai-presets">${Object.keys(AI_PRESETS).map(k => `<button type="button" class="chk" data-ai-preset="${escapeHtml(k)}">${escapeHtml(k)}</button>`).join('')}</div>
     <div class="chk-row ai-tabs" role="tablist">
       <button type="button" class="chk${keyMode ? '' : ' on'}" data-ai-mode="nokey">키 없이 (Claude 앱에 붙여넣기)</button>
       <button type="button" class="chk${keyMode ? ' on' : ''}" data-ai-mode="key">API 키로 바로</button>
@@ -616,6 +624,7 @@ function aiBind() {
   const $id = id => document.getElementById(id);
   document.querySelectorAll('[data-ai-mode]').forEach(b => { b.onclick = () => { aiReq(); ai.mode = b.dataset.aiMode; aiRender(); }; });
   const rq = $id('ai-req'); if (rq) rq.oninput = () => { ai.lastReq = rq.value; aiRefreshPeek(); };
+  document.querySelectorAll('[data-ai-preset]').forEach(b => { b.onclick = () => { if (!rq) return; rq.value = AI_PRESETS[b.dataset.aiPreset] || ''; ai.lastReq = rq.value; aiRefreshPeek(); }; });
   const cp = $id('ai-copy');
   if (cp) cp.onclick = async () => {
     const req = aiReq(); if (!req) { aiStatus('먼저 무엇을 하고 싶은지 적어 주세요', 'warn'); return; }
