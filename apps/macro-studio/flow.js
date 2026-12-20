@@ -16,6 +16,19 @@ function flowNumStr(txt) {   // 파이썬 num_str 와 같게
   if (!s.startsWith('-') && t.slice(0, m.index).includes('(') && t.slice(m.index + m[0].length).includes(')')) s = '-' + s;
   return s;
 }
+/* 계산(생성 파이썬 calc 와 같게): {변수} → 숫자, 쉼표 빼기, 숫자·+ - * / ( ) 만. eval 없이 직접 셈 */
+function flowCalc(expr, V) {
+  let e = String(expr ?? '').replace(/\{([^{}]+)\}/g, (m, k) => { const v = flowNumStr(V[k] ?? ''); if (v === '') throw new Error(`{${k}} 가 숫자가 아니에요: ${V[k] ?? ''}`); return '(' + v + ')'; });
+  e = e.replace(/(\d),(?=\d{3})/g, '$1');
+  if (!/^[0-9+\-*/(). ]+$/.test(e) || /\*\*|\/\//.test(e)) throw new Error('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + expr);
+  const t = e.match(/\d+(?:\.\d+)?|[-+*/()]/g) || []; let i = 0;
+  const bad = () => { throw new Error('계산식이 이상해요: ' + expr); };
+  const prim = () => { const x = t[i++]; if (x === '(') { const v = sum(); if (t[i++] !== ')') bad(); return v; } if (x === '-') return -prim(); if (x === '+') return prim(); if (x == null || !/\d/.test(x)) bad(); return Number(x); };
+  const prod = () => { let v = prim(); while (t[i] === '*' || t[i] === '/') { const o = t[i++], r = prim(); if (o === '/' && r === 0) throw new Error('계산할 수 없어요(0으로 나눔): ' + expr); v = o === '*' ? v * r : v / r; } return v; };
+  const sum = () => { let v = prod(); while (t[i] === '+' || t[i] === '-') { const o = t[i++], r = prod(); v = o === '+' ? v + r : v - r; } return v; };
+  const r = sum(); if (i !== t.length || !Number.isFinite(r)) bad();
+  return Number.isInteger(r) && Math.abs(r) < 1e15 ? String(r) : String(Math.round(r * 1e10) / 1e10);
+}
 function flowNum(txt) { const s = flowNumStr(txt); return s ? Number(s) : null; }
 function flowTextCond(a, b, op) { a = String(a ?? '').trim().toLowerCase(); b = String(b ?? '').trim().toLowerCase(); return op === 'has' ? a.includes(b) : op === 'ne' ? a !== b : a === b; }
 function flowDate(part, off, now) {
@@ -92,6 +105,7 @@ function flowRun(l, answers, opts) {
           const from = s.from || 'text';
           put(depth, s, 'step', base);
           if (from === 'text') { checkUnknown(depth, s, s.value); setV(depth, s, s.name, fill(s.value)); }
+          else if (from === 'calc') { try { setV(depth, s, s.name, flowCalc(s.value, V), '계산'); } catch (err) { put(depth, s, 'pause', `계산하지 못했어요: ${err.message} (PC에선 멈춤, F7 건너뛰기)`); warns.push({ id: s.id, text: err.message }); } }
           else if (from === 'date') setV(depth, s, s.name, flowDate(s.datePart, s.dateOffset, opts.now), '오늘 기준');
           else if (from === 'ask') setV(depth, s, s.name, s.secret === true ? '••••' : ask({ id: s.id, kind: 'text', label: `실행할 때 물어요: ${s.askText || '값을 입력하세요'}`, placeholder: s.askDefault || '' }), s.secret === true ? '가림(값은 실행할 때만)' : '물어봄');
           else if (from === 'excel') setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: `엑셀 ${fill(String(s.cell || '').toUpperCase())} 칸의 값 (비었으면 그냥 다음)`, placeholder: '' }), `엑셀 ${fill(String(s.cell || '').toUpperCase())}`);

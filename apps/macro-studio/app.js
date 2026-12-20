@@ -69,7 +69,7 @@ const OPS_SEE = { yes: '보이면', no: '안 보이면' };
 const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)' };
 const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기' };
 /* 변수에 넣을 값 */
-const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값' };
+const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)' };
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
 const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
 /* 각 언어로 "그 조각" 값을 만드는 식 (PS: $dte, PY: _dte, AHK: dte 라는 날짜값을 미리 둠) */
@@ -530,6 +530,7 @@ function stepDesc(s) {
       if (s.from === 'clip') return `{${n}} ← 클립보드(복사한 값)`;
       if (s.from === 'date') { const off = num(s.dateOffset); return `{${n}} ← 오늘 ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}${off ? ` (${off > 0 ? '+' : ''}${off}일)` : ''}`; }
       if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기${s.secret === true ? ' (가림)' : ''}`;
+      if (s.from === 'calc') return `{${n}} ← 계산 ${String(s.value ?? '').slice(0, 30)}`;
       if (s.from === 'excel') { const fn = String(s.file || '').trim().split(/[\\/]/).pop() || '열린 파일'; return `{${n}} ← 엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${String(s.cell || '?').toUpperCase()} 칸 값`; }
       return `{${n}} ← "${String(s.value ?? '').slice(0, 20)}"`;
     }
@@ -619,6 +620,7 @@ function stepIssue(s) {
       if (!cleanVarName(s.name)) return '변수 이름을 정하세요';
       if (s.from === 'read' && badR(s.region)) return '읽을 영역을 정하세요';
       if (s.from === 'excel' && !String(s.cell || '').trim()) return '읽을 칸을 정하세요 (예: A2 또는 A{줄})';
+      if (s.from === 'calc') { const e = String(s.value ?? '').trim(); if (!e) return '계산식을 적으세요 (예: {줄} + 1)'; const rest = e.replace(/\{[^{}]+\}/g, '1').replace(/(\d),(?=\d{3})/g, '$1'); if (!/^[0-9+\-*/(). ]+$/.test(rest) || /\*\*|\/\//.test(rest)) return '계산식엔 숫자·{변수}·+ - * / ( ) 만 써요'; }
       if (s.from === 'excel' && !/\{/.test(String(s.cell)) && !/^\s*\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}\s*$/.test(String(s.cell))) return '칸 주소가 이상해요 (예: B3)';
       return null;
     case 'repeat': { if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)'; if (!countOf(s.children)) return '반복할 동작을 넣으세요'; return null; }
@@ -1217,6 +1219,9 @@ function fieldsFor(type) {
         h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
           + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
           + `<p class="hint">매크로를 <b>실행할 때</b> 작은 창(또는 검은 창)으로 값을 물어봐요. 값이 <b>매번 바뀔 때</b>나 화면으로 읽기 어려울 때 좋아요.</p>`;
+      } else if (draft.from === 'calc') {
+        h += inpT('계산식', 'value', '예: {줄} + 1 또는 {금액} * 1.1') + varHint()
+          + `<p class="hint">숫자·<b>{변수}</b>·<b>+ - * / ( )</b> 로 계산해 담아요. 변수 값의 쉼표(1,250)는 빼고 계산해요. 숫자가 아닌 변수면 멈춰서 알려 줘요. 예) 횟수 세기 {건수} ← {건수} + 1, 합계 {합계} ← {합계} + {금액}. 무설치·파이썬 전용.</p>`;
       } else if (draft.from === 'excel') {
         if (draft.cell == null) draft.cell = 'A2';
         h += inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
@@ -2041,6 +2046,7 @@ function emitAHK(steps, L, pad0, ctx) {
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else if (s.from === 'date') { L.push(pad + `dte := DateAdd(A_Now, ${num(s.dateOffset) || 0}, "Days")`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
       else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
+      else if (s.from === 'calc') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 계산] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else if (s.from === 'excel') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 엑셀 칸 값] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else L.push(pad + `MacroVars[${n}] := ${ahkFill(s.value)}`);
     } else if (s.type === 'aiask') {   // .ahk 는 AI 호출을 안 함 → 늘 사람에게 물어봄
@@ -2967,6 +2973,15 @@ function genPS1(l, opts = {}) {
   P.push("function GetVar($k){ if($script:MacroVars.ContainsKey([string]$k)){ return $script:MacroVars[[string]$k] } else { return '' } }");
   P.push("function Fill($s){ $r = [string]$s; foreach($k in @($script:MacroVars.Keys)){ $r = $r.Replace('{' + $k + '}', [string]$script:MacroVars[$k]) }; return $r }   # 글자 속 {변수이름} 을 값으로");
   P.push("function ReadNumber($txt){ $m=[regex]::Match([string]$txt,'-?\\d[\\d,]*(\\.\\d+)?'); if($m.Success){ return [double]($m.Value -replace ',','') } else { return $null } }");
+  P.push("function Calc($expr){   # 숫자·{변수}·+ - * / ( ) 만. 변수는 숫자로 바꿔 넣음");
+  P.push("  $e = [regex]::Replace([string]$expr, '\\{([^{}]+)\\}', { param($m) $k = $m.Groups[1].Value; $v = ReadNumber (GetVar $k); if($null -eq $v){ throw ('{' + $k + '} 가 숫자가 아니에요: ' + (GetVar $k)) }; '(' + $v.ToString([cultureinfo]::InvariantCulture) + ')' })");
+  P.push("  $e = [regex]::Replace($e, '(?<=\\d),(?=\\d{3})', '')");
+  P.push("  if($e -notmatch '^[0-9+\\-*/(). ]+$' -or $e.Contains('**') -or $e.Contains('//')){ throw ('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + $expr) }");
+  P.push("  $r = [double](New-Object System.Data.DataTable).Compute($e, '')");
+  P.push("  if([double]::IsInfinity($r) -or [double]::IsNaN($r)){ throw ('계산할 수 없어요(0으로 나눔?): ' + $expr) }");
+  P.push("  if([math]::Floor($r) -eq $r -and [math]::Abs($r) -lt 1e15){ return ([int64]$r).ToString() }");
+  P.push("  return ([math]::Round($r, 10)).ToString([cultureinfo]::InvariantCulture)");
+  P.push('}');
   P.push('function TextCmp($a,$b,$op){ $x=([string]$a).Trim().ToLower(); $y=([string]$b).Trim().ToLower(); if($op -eq "has"){ return $x.Contains($y) } elseif($op -eq "ne"){ return ($x -ne $y) } else { return ($x -eq $y) } }');
   P.push('# ==== PURE-END ====');
   P.push('function InitVars(){');
@@ -3115,6 +3130,7 @@ function emitPS(steps, P, pad0, ctx) {
 }
 function genPSSetVar(s) {
   const nm = cleanVarName(s.name), k = psStr(nm);
+  if (s.from === 'calc') return ['while($true){', `  try { $cv = Calc ${psStr(s.value ?? '')}; SetVar ${k} $cv; Write-Host (${psStr('   {' + nm + '} = ')} + $cv); break }`, `  catch { if((ErrorPause ('계산하지 못했어요: ' + $_.Exception.Message)) -eq 'skip'){ break } }`, '}'];
   if (s.from === 'excel') return ['while($true){', `  $xv = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ${psFill(s.cell || '')}`,
     `  if($null -ne $xv){ SetVar ${k} $xv; Write-Host (${psStr('   {' + nm + '} = ')} + $xv); break }`,
     `  if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg)) -eq 'skip'){ SetVar ${k} ''; break }`, '}'];
@@ -4039,6 +4055,20 @@ function genPY(l, opts = {}) {
   P.push('def read_number(txt):');
   P.push('    s = num_str(txt)');
   P.push('    return float(s) if s else None');
+  P.push('def calc(expr):   # 숫자·{변수}·+ - * / ( ) 만. 변수는 숫자로 바꿔 넣음');
+  P.push('    def _v(m):');
+  P.push('        k = m.group(1); v = num_str(V.get(k, ""))');
+  P.push('        if v == "": raise ValueError("{" + k + "} 가 숫자가 아니에요: " + str(V.get(k, "")))');
+  P.push('        return "(" + v + ")"');
+  P.push('    e = re.sub(r"\\{([^{}]+)\\}", _v, str(expr))');
+  P.push('    e = re.sub(r"(?<=\\d),(?=\\d{3})", "", e)');
+  P.push('    if not re.fullmatch(r"[0-9+\\-*/(). ]+", e) or "**" in e or "//" in e: raise ValueError("계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: " + str(expr))');
+  P.push('    e = re.sub(r"\\d+(?:\\.\\d+)?", lambda m: repr(float(m.group(0))), e)   # 007 같은 앞자리 0 도 숫자로');
+  P.push('    try: r = float(eval(e, {"__builtins__": {}}, {}))   # 위에서 숫자·연산자만 남겼음');
+  P.push('    except ZeroDivisionError: raise ValueError("계산할 수 없어요(0으로 나눔): " + str(expr))');
+  P.push('    except (SyntaxError, TypeError, OverflowError): raise ValueError("계산식이 이상해요: " + str(expr))');
+  P.push('    if r == int(r) and abs(r) < 1e15: return str(int(r))');
+  P.push('    return repr(round(r, 10))');
   P.push('def text_cond(a, b, op):');
   P.push('    a = str(a or "").strip().lower(); b = str(b or "").strip().lower()');
   P.push("    if op == 'has': return b in a");
@@ -4288,6 +4318,7 @@ function emitPY(steps, out0, ctx) {
 }
 function genPYSetVar(s) {
   const nm = cleanVarName(s.name), k = pyJ(nm);
+  if (s.from === 'calc') return ['while True:', `    try: V[${k}] = calc(${pyJ(String(s.value ?? ''))}); print(${pyJ('   {' + nm + '} = ')} + V[${k}]); break`, '    except ValueError as _e:', "        if error_pause('계산하지 못했어요: ' + str(_e)) == 'skip': break"];
   if (s.from === 'excel') return ['while True:', `    _xv = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyFill(s.cell || '')})`,
     `    if _xv is not None: V[${k}] = _xv; print(${pyJ('   {' + nm + '} = ')} + _xv); break`,
     `    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]`, "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
@@ -6479,6 +6510,7 @@ function ahkUnsupported(l) {
     if (s.type === 'webclick') m.add(s.notfound === 'continue' ? '웹 요소 찾아 클릭' : '웹 요소 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
     if (s.type === 'setvar' && s.from === 'read') m.add('변수 ← 화면 글자 읽기');
     if (s.type === 'setvar' && s.from === 'excel') m.add('변수 ← 엑셀 칸 값 — 빈 값이 들어가요');
+    if (s.type === 'setvar' && s.from === 'calc') m.add('변수 ← 계산 — 빈 값이 들어가요');
     if (s.type === 'aiask' && s.who !== 'human') m.add('AI에게 묻기 — .ahk 는 AI 대신 사람에게 물어요');
     if (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')) m.add('조건(화면 글자 읽기) — 안에 담은 동작도 실행 안 됨');
     const img = s.type === 'imgclick' || (s.type === 'if' && s.what === 'img');
