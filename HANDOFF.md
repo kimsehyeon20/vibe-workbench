@@ -2,102 +2,149 @@
 
 > 원래 Claude Code 세션(`claude/macro-recorder`)이 사용량 한도로 멈춘 동안 다른 Claude 가 이어서 한 일이에요.
 > 원래 세션이 **검증한 뒤** `claude/macro-recorder` 에 합치는 용도예요. 이 브랜치에서 PR·main 합치기는 하지 않았어요.
-> 기준: `claude/macro-recorder` 의 `ae2b0ca` (2026-12-20 05:08 UTC). 그 뒤 원래 브랜치에 새 커밋이 없으면 그냥 fast-forward 로 합쳐져요.
+> 기준: `claude/macro-recorder` 의 `ae2b0ca` (2026-12-20 05:08 UTC). 그 뒤 원래 브랜치에 새 커밋이 없으면 fast-forward 로 합쳐져요.
 > 앱 설계 노트는 그대로 `apps/macro-studio/_dev/HANDOFF.md` (원래 세션 것, 이 브랜치에서 안 고침).
+> 사용자 방향(그대로 이어받음): "최고 전문가·최고 프로그램을 벤치마킹해, 단순 매크로를 넘어 **매크로 + 에이전트 혼합 설계 프로그램**으로, **누구나 쉽게**".
 
-## 1. 할 일 목록 기준으로 한 것
+## 0. 한눈에
 
-| 원래 할 일 | 상태 | 이 브랜치에서 한 것 |
+| 커밋 | 무엇 |
+|---|---|
+| `e76aa8d` | 🤖 AI 도우미 (말로 만들고 고치기) — `ai.js` `ai.css` `vendor/` |
+| `6529173` | 설계 검토 12건 중 작은 5건 (확인 창 기본 취소, 메모 정리, AHK 멈춤, 파이썬 구석 좌표, 종류 바꿔도 메모 유지) |
+| `c86683f` | 🤖 **AI에게 묻기** 동작(실행 중 판단 → 변수, 안 되면 사람에게) + 📒 **실행 기록** |
+| `7b6c526` | 📚 **견본 갤러리**·첫 사용 안내 (`templates.js`) + 🩺 **튼튼하게 점검** (`lint.js`) + AI 도우미 요청 단추 |
+| `2114e18` | 🔗 **공유 링크** (`share.js`) + AI 도우미 "설명해 줘" |
+| `514dfa1` | 🔒 비밀 값 **가려서 묻기** + START 메뉴 **[실행 기록]** |
+| `f195a3b` | 사용 설명서 맨 위에 새 기능 안내 |
+
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` 이 파일.
+고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 5줄·녹화 도우미 단추 1줄).
+
+## 1. 원래 할 일 목록 기준
+
+| 원래 할 일 | 상태 | 이 브랜치 |
 |---|---|---|
-| 1) 설계 문서 | 손대지 않음 | 원래 세션이 쓰던 중(커밋 안 된 상태)이라 겹치지 않게 둠 |
-| 2) PR1-a 녹화기 | 원래 세션이 이미 커밋 | `index.html` 에 **동작 녹화 도우미 따로 받기 단추**(`data-export="record"`) 추가 — `_dev/HANDOFF.md` 의 남은 일 |
-| 3) PR1-b 웹 요소 + 기록 좌표 | 원래 세션이 이미 커밋 | 손대지 않음 (검토 2번 참고) |
-| 4) **PR1-c AI 도우미** | **새로 만듦** | `ai.js` · `ai.css` · `vendor/` (아래 2절) |
-| 5) PR1 시험·검토 | 일부 | 백그라운드 설계 검토 12건 중 작은 4건 반영(아래 3절), 시험 스크립트 2개 추가 |
-| 6) PR2 (AI 판단 단계 등) | 안 함 | 생성기 3종(PS·파이썬·AHK)을 크게 건드려 원래 세션과 충돌 위험이 커서 남김 |
+| 1) 설계 문서 | 손대지 않음 | 원래 세션이 쓰던 중(커밋 안 됨) |
+| 2) PR1-a 녹화기 | 원래 세션이 커밋 | 동작 녹화 도우미 **따로 받기 단추**만 추가(`_dev/HANDOFF.md` 남은 일) |
+| 3) PR1-b 웹 요소 + 기록 좌표 | 원래 세션이 진행 | **손대지 않음** (검토 2번은 원래 세션 몫) |
+| 4) PR1-c AI 도우미 | **완성** | 2절 |
+| 5) PR1 시험·검토 | 일부 | 검토 5건 반영(6절), 시험 스크립트 5개 |
+| 6) PR2 AI 판단 단계 | **완성** | 3절 `aiask` |
+| 6) PR2 실행 기록 | **완성** | 3절 |
+| 6) PR2 실행 중 AI 고치기 | 설계만 | 8절 제안 1 |
 
-## 2. AI 도우미 (`apps/macro-studio/ai.js`, `ai.css`)
+## 2. AI 도우미 (`ai.js`, `ai.css`) — 말로 만들고 고치기
 
-`_dev/HANDOFF.md` 의 "AI 도우미 설계 (검토 반영본)"을 그대로 따랐고, 다른 점은 2-3에 적었어요.
+`_dev/HANDOFF.md` 의 "AI 도우미 설계 (검토 반영본)"을 따름.
+- app.js 를 안 고침: `ai.js` 가 `app.js` 다음에 읽혀 같은 전역(`state`, `activeLoop`, `stepDesc`, `stepIssue`, `finalizeDraft`, `migrateStep` …)을 씀. 화면도 직접 붙임.
+- 두 방식: (A) 키 없이 — [① 지시문 복사] → Claude 앱/회사 AI → 답(JSON) 붙여넣기. (B) API 키 — 같은 검사·미리보기.
+- `aiStepSpec()` 한 곳에서 지시문·JSON 스키마·검사·기본값. 답 = `{summary, todo[], ops[]}`, ops = insert/update/replace/delete/unwrap/move/wrap/set_var/remove_var/rename_loop, 기존 `S1..` 새 `N1..`, step = `{type, fields:[{k,v}]}`.
+- 전부 되거나 전부 안 되거나(깊은 복사본), 모르는 종류·칸·값·손잡이·조건 연산자 짝·키 조합·가림 표시 → 거절. 끝에 `finalizeDraft`·`migrateStep`.
+- 가림: 입력 글자·값·경로·주소 → `⟦가림N⟧`, 변수는 이름만. [보낼 내용 보기].
+- 위험 표시: AI 가 넣은 url·Win+R·창 닫기·명령어 같은 글자·엑셀 저장/경로 → 빨간 표시 + `confirm:true`. 화면을 보내는 `aiask` 는 빨간 표시만.
+- 미리보기(새로/바뀜/옮김/지움·할 일·빈칸) → [적용](바뀌었으면 거절) → [AI 변경 되돌리기].
+- 요청 단추 6개: 더 튼튼하게 · 확인 붙이기 · 메모 채우기 · 판단 단계 넣기 · 반복으로 묶기 · 설명해 줘.
+- 요청: `client.beta.messages.stream(...).finalMessage()` + 취소, `maxRetries:1`, `timeout:180000`, `max_tokens:32000`, `output_config:{effort:'medium', format:{type:'json_schema'}}`, system `cache_control`, Opus/Sonnet 은 `server-side-fallback-2026-07-01` + `fallbacks:'default'`. 고칠 곳 있으면 한 번만 다시 요청.
+- SDK: `vendor/anthropic-sdk-1.17.0.mjs`(`@anthropic-ai/sdk` 1.17.0, Apache-2.0, esbuild 로 묶음, 키 방식 쓸 때만 dynamic import). 라이선스·묶는 법 `vendor/README.md`. (npm 최신은 1.23.0)
 
-- **app.js 는 안 고침**: `ai.js` 가 `app.js` 다음에 읽혀 같은 전역(`state`, `activeLoop`, `stepDesc`, `stepIssue`, `finalizeDraft`, `migrateStep` …)을 씀. 화면(단추 카드·시트)도 `ai.js` 가 직접 붙임 → `index.html` 은 `<link ai.css>`, `<script ai.js>` 두 줄만.
-- **두 방식**: (A) 키 없이 — [① 지시문 복사] → Claude 앱/회사 AI 에 붙여넣기 → 답(JSON) 붙여넣기 → 미리보기. (B) API 키 — 같은 검사·미리보기 경로.
-- **칸 정의 한 곳**: `aiStepSpec()` 에서 지시문(`aiSystemPrompt`)·답 형식(`aiSchema`, JSON 스키마)·검사(`aiApplyOps`)·기본값이 모두 나옴.
-- **답 형식**: `{summary, todo[], ops[]}`. ops = insert / update / replace / delete / unwrap / move / wrap / set_var / remove_var / rename_loop. 기존 동작 `S1..`, 새 동작 `N1..`. step = `{type, fields:[{k,v}]}`, v 는 늘 문자열 → 앱이 칸 종류대로 바꿈.
-  - where = before·after(ref 앞뒤) / first_in·last_in(ref 묶음의 list 안, ref=`ROOT` 면 작업방 맨 앞/끝).
-- **검사(전부 되거나 전부 안 되거나)**: 깊은 복사본에 적용. 모르는 종류·칸·값, 없는/지워진 손잡이, 묶음 아닌 곳 안에 넣기, 자기 안쪽으로 옮기기, 조건 연산자 짝(img/text→yes|no, 글자→has/eq/ne/empty, 숫자→gt…), 틀린 키 조합, 모르는 가림 표시 → 전부 거절. 마지막에 `finalizeDraft`·`migrateStep` 로 편집 시트 저장과 같은 정리.
-- **개인정보**: text·excel 값/경로·setvar 값·조건 값·url 은 `⟦가림N⟧` 로 보내고 돌아오면 되돌림. 변수는 이름만. [보낼 내용 보기]로 실제 보낼 글 확인.
-- **위험 표시**: AI 가 넣거나 바꾼 동작 중 url / Win+R·창 닫기·Win·Alt+F4 조합 / 명령어처럼 보이는 글자(powershell·cmd·del…) / 엑셀 저장·경로 → 빨간 테두리 + `confirm:true` 자동.
-- **미리보기 → 적용 → 되돌리기**: 새로/바뀜/옮김 표시, 지울 동작, 사람이 할 일(todo), 빈칸 경고(`stepIssue`). [적용] 때 작업방이 바뀌었으면(요청 뒤 직접 고침) 거절. 적용 뒤 [AI 변경 되돌리기] (다음 AI 변경 전까지, 그 사이 직접 고쳤으면 한 번 묻고).
-- **API 키**: 기본은 메모리만, "이 기기에 기억"은 경고 후 선택(`localStorage['macro-studio-ai-key']`), [키 지우기], [키 확인] = `models.list`.
-- **요청**: `client.beta.messages.stream(...).finalMessage()` + 취소(AbortController), `maxRetries:1`, `timeout:180000`, `max_tokens:32000`, `output_config:{effort:'medium', format:{type:'json_schema', schema}}`, system 에 `cache_control`. Opus 5.5·Sonnet 5.5 는 `betas:['server-side-fallback-2026-07-01'], fallbacks:'default'`(Haiku 5.5 는 서버 쪽 대체 없음). `stop_reason==='end_turn'` 일 때만 첫 text 블록을 읽고, refusal·max_tokens 는 안내. 검사에 걸리면 **한 번만** 문제 목록을 붙여 다시 요청(앞 답 content 를 통째로 이어 붙임).
-- **SDK**: `vendor/anthropic-sdk-1.17.0.mjs` = `@anthropic-ai/sdk` 1.17.0(Apache-2.0)을 esbuild 로 묶은 것(406KB, AI 시트에서 "API 키로 바로"를 쓸 때만 dynamic import). 라이선스 2개 + 묶는 법은 `vendor/README.md`.
+설계 노트와 다르게 한 것: ① `STEP_SPEC` 을 ai.js 에 둠(기본값이 `setType()` 과 두 곳 — 나중에 합치면 좋음) ② AI 가 만드는 좌표 칸 기본값은 빈칸(지어내지 않게, 빨간 표시) ③ replace 는 메모·확인·묶음 안 유지.
 
-### 2-3. 설계 노트와 다르게 한 것 (이유)
-1. `STEP_SPEC` 을 app.js 가 아니라 ai.js 에 둠 — app.js 를 원래 세션이 계속 고치는 중이라 충돌을 피하려고. 대신 기본값이 `setType()` 과 두 곳에 있음 → **나중에 `setType()` 이 `aiStepSpec()` 기본값을 쓰게 합치면 좋음**.
-2. 좌표 칸(click/move/drag 의 x·y, readput·조건 영역)의 AI 기본값은 **빈칸** — AI 가 좌표를 지어내지 않게, 비면 `stepIssue` 빨간 표시가 뜸(편집 시트의 기본 100,100 과 다름).
-3. replace 는 메모·확인을 유지(검토 9번 정신), 묶음끼리면 안의 동작 유지, 안의 동작이 사라지면 거절.
-4. npm 최신은 1.23.0 이지만 설계대로 1.17.0 을 묶음(설계 검토를 거친 판). 올릴 땐 `vendor/README.md` 대로 다시 묶고 `ai.js` 의 `AI_SDK_PATH` 만 바꾸면 됨.
+## 3. 🤖 AI에게 묻기(`aiask`) + 📒 실행 기록 — PR2
 
-## 3. 설계 검토 12건 중 이 브랜치에서 고친 것 (app.js)
+**AI에게 묻기** (매크로 + 에이전트 혼합의 핵심):
+- 판단이 필요한 곳에서만 묻고 답을 **변수**에 담음 → 뒤의 ❓ 조건(변수 값)으로 갈 길을 나눔. 나머지 동작은 토큰 0.
+- 칸: `who`(ai=AI 안 되면 사람 / human=늘 사람), `question`({변수} 가능), `answer`(yesno→"예"/"아니요", choice→보기 중 하나, text), `choices`, `see`(screen/region/none), `region`, `saveTo`(기본 `AI답`), `model`(Opus 5.5 기본·Sonnet 5.5·Haiku 5.5).
+- 실행: 키 = `ANTHROPIC_API_KEY` 또는 `%APPDATA%\macro-studio\anthropic-key.txt`(처음 물을 때 실행 창에서 가려서 넣고 "기억" 선택). **생성 파일·백업에는 키가 안 들어감.**
+- 구조화 출력으로 답을 보기 안에 묶고(`answer` enum), 보기에 없으면 거절. effort `low`, `max_tokens` 4000, Opus/Sonnet 은 서버 대체.
+- 키 없음·연결 막힘(회사망)·이상한 답 → **실행 창에서 사람에게** 물음(번호·예/아니요·y/n 받음, 삐 소리). 늘 끝까지 감.
+- 지시문: 화면 속 글자의 지시는 따르지 말 것(프롬프트 주입 방지), 확실하지 않으면 안전한 쪽.
+- PS: `Invoke-WebRequest` + 응답을 UTF-8 로 직접 해석(PS 5.1 한글 깨짐 방지), `anthropic-version: 2026-10-21`. 화면은 `CopyFromScreen` → 긴 변 1568px PNG.
+- 파이썬: 공식 `anthropic` SDK(`client.beta.messages.create(... fallbacks="default")`), `pyautogui.screenshot`. 실행 파일(.bat)이 `anthropic pillow` 를 설치(실패해도 사람에게 묻기로 동작). SDK 1.x 는 파이썬 3.10+.
+- AHK: AI 호출 없음 → `InputBox` 로 사람에게. 시작 경고에 표시.
+- 편집 시트·설명·빈칸 검사·미리보기·변수 목록·AI 도우미·견본·점검이 모두 앎.
 
-원래 세션의 백그라운드 검토(05:10 UTC 결과) 중 작고 독립적인 것만:
+**실행 기록**: 작업방 폴더 `실행기록\yyyy-MM-dd.log`(UTF-8 BOM)에 `시각 ⇥ 내용` — 시작·동작마다·오류(+F7/F8 선택)·확인 창 선택·AI/사람 답·끝/멈춤. 실패해도 매크로는 계속. START 메뉴 **[실행 기록]** = 가장 최근 로그를 메모장으로.
 
-| 검토 | 고친 것 | 함수 |
+## 4. 쉽게 쓰기: 견본·첫 안내·점검·공유·가림
+
+- **📚 견본** (`templates.js`): 엑셀→웹 입력 / 아침 화면 열기 / 숫자 감시 + 사람 확인 / AI 승인·반려 판단 / 매일 보고서 → **새 작업방**. 사람이 채울 곳은 빈칸(빨간 표시). 같은 견본 두 번이면 이름 뒤에 "(견본)".
+- **👋 첫 사용 안내**: 시작 방법 3가지(견본·녹화·말로) 카드, 한 번 닫으면 안 보임(`localStorage['macro-studio-welcome-done']`).
+- **🩺 튼튼하게 점검** (`lint.js`): AI 없이 규칙 8개 — 녹화 좌표 클릭→이름 찾기 / 긴 고정 대기→나타날 때까지(0.5초는 남김, 검토 5번) / 주소 뒤 바로 입력→3초 / 되돌릴 수 없는 동작 확인 없음 / 못 찾고 넘어간 뒤 입력→멈춤 / 비밀번호를 파일에→가려서 묻기 / 끝나지 않는 반복(안내) / 반복 안 화면 AI(안내) / 메모 부족(안내). [고치기]·[모두 고치기]·되돌리기.
+- **🔗 공유 링크** (`share.js`): 설계도를 deflate-raw + base64url 로 링크의 `#share=` 뒤에(사이트 서버로 안 감). 받은 사람이 열면 확인 후 새 작업방(아이디·PC 폴더는 새로), 주소창의 `#` 는 지움. 기본 변수 값 빼기, 선택하면 가림 대상 칸도 비움. 8000자 넘으면 백업 파일 권장 안내.
+- **🔒 가려서 묻기**: `setvar from=ask` 에 `secret` — PS `Read-Host -AsSecureString`, 파이썬 `getpass`, AHK `InputBox ... Password`. 가림이면 기본값 안 씀.
+- **사용 설명서**: 열 때 맨 위에 새 기능 안내를 덧붙임(app.js 의 `HELP` 는 그대로).
+
+## 5. 벤치마킹 (공개 자료 기준)
+
+`_dev/HANDOFF.md` 의 원칙(Skyvern·TinyFish·browser-use workflow-use·Stagehand 캐시 / Playwright getByRole·UiPath Unified Target·Selenium IDE / Playwright auto-wait / UiPath Healing Agent·Power Automate self-healing)을 이어받았어요. **이번 작업 중 각 제품 문서를 새로 열어 확인하진 않았어요**(원래 세션의 조사와 일반 공개 정보에 기댐). 역공학은 하지 않았어요.
+
+| 본받은 점 | 어디서(공개 자료) | 이 앱 |
 |---|---|---|
-| 1(c) 확인 창 기본 단추가 [예] | 기본 = **[취소]** (PS `AskTop` 에 `$def` 인자 → `Button3`, 파이썬 `0x00050223`, AHK `Default3`), 안내에 "(엔터 = 취소)" | `psAskTop`, `psConfirmFn`, `pyConfirmFn`, `emitAHK` |
-| 9 종류를 바꾸면 메모·확인이 사라짐 | 편집 시트에서 종류를 바꿔도 `note`·`confirm` 유지 (to-web 은 이미 유지하고 있었음) | `setType` |
-| 10 AHK 가 녹화의 클릭은 건너뛰고 입력은 계속 | 못 하는 웹·글자 찾기는 확인 창을 띄우지 않고, `notfound` 가 pause/stop 이면 안내 후 **ExitApp**. 시작 경고 문구도 맞춤 | `emitAHK`, `ahkUnsupported` |
-| 11 파이썬 구석 좌표 비상정지 | `_xy(x,y)`: `pyautogui.FAILSAFE_POINTS` 구석이면 1px 안쪽 — move·click·drag·찾기 클릭에 적용 | `genPY` 머리말, `genPYStep`, `pyFindStep` |
-| 12 메모 정리 | `cleanNote`: BOM 제거 + 글자 단위 200자(이모지 반쪽 방지). `designBlock`: U+2028/2029 를 `\u` 로 | `cleanNote`, `designBlock` |
+| AI 는 저작·판단 지점에만, 나머지는 결정적 실행 | Skyvern code caching, browser-use workflow-use, Stagehand cache, UiPath "agentic automation" 의 사람·로봇·AI 분담 | AI 도우미(저작), `aiask`(판단 한 지점), 그 밖은 토큰 0 |
+| 제안 → 검토 → 적용 | Copilot 류(UiPath Autopilot·Power Automate Copilot) | AI 도우미 미리보기·적용·되돌리기 |
+| 사람 확인(human-in-the-loop) | UiPath Action Center, Power Automate 승인 | `aiask` 사람 대체 경로, `who=human`, 실행 전 확인 기본 취소 |
+| 정해진 형식만 받기 | Stagehand 스키마 추출, 구조화 출력 | 스키마 + 앱 쪽 재검사 |
+| 사람 이름 우선 찾기 | Playwright getByRole, UiPath Unified Target | 지시문·점검 규칙 1 |
+| 기다림은 "나타날 때까지" | Playwright auto-wait | 점검 규칙 2 |
+| 실행 전 정적 검사 | UiPath Workflow Analyzer | 🩺 튼튼하게 점검 |
+| 템플릿으로 시작 | UiPath·Power Automate 템플릿, Zapier 인기 자동화 | 📚 견본 |
+| 실행 기록 | Orchestrator 로그·Power Automate 실행 기록 | 📒 실행기록\날짜.log |
+| 민감 값 가리기 | UiPath AI Trust Layer 류 | ⟦가림N⟧, 가려서 묻기, 키는 파일 밖 |
 
-**남긴 것(원래 세션 판단 필요)**: 1(a,b,d) 확인을 콘솔+F7/F8 방식으로 바꾸기, 2 기록 좌표 대체의 조건 강화, 3 비밀번호 칸(가림 실패·secret 변수·클립보드 지우기), 4 녹화 클릭 dx/dy, 5 대기→retries 접기, 6 건너뛸 때 뒷정리, 7 확인 횟수·변수 값 표시, 8 nth 규칙 통일, 12 의 짧은 설명 slice(40/16/20/14) 이모지 문제. 모두 생성기 동작을 바꾸는 큰 일이라 손대지 않았어요. 검토 원문은 원래 세션 대화에 있어요.
+## 6. 원래 세션과 겹칠 수 있는 `app.js` 변경
 
-## 4. 벤치마킹 (공개 자료 기준)
+| 변경 | 함수·위치 |
+|---|---|
+| 검토 1(c) 확인 창 기본 [취소] | `psAskTop`(`$def` 인자), `psConfirmFn`, `pyConfirmFn`, `emitAHK` |
+| 검토 9 종류 바꿔도 메모·확인 유지 | `setType` |
+| 검토 10 AHK 못 하는 찾기에서 멈춤 | `emitAHK`, `ahkUnsupported` |
+| 검토 11 파이썬 구석 좌표 `_xy` | `genPY` 머리말, `genPYStep`(move/click/drag), `pyFindStep` |
+| 검토 12 메모 정리 | `cleanNote`, `designBlock` |
+| `aiask` 동작 | `TYPES`, `varNames`, `stepDesc`, `stepIssue`, `setType` 기본값, `fieldsFor`, `finalizeDraft`, 미리보기 `doStepPreview`, `migrateStep`, `needsAi`, `emitPS`, `emitPY`, `emitAHK`, `ahkUnsupported`, `genPyBat` + 새 묶음(`aiaskFields` `psAiFuncs` `genPSAiAsk` `pyAiFuncs` `genPYAiAsk`, "F12 소스 분석" 바로 위) |
+| 실행 기록 | `psRunLogFns`·`pyRunLogFns`(새), `genPS1`(시작·끝), `ErrorPause`/`error_pause`, `emitPS`/`emitPY`(동작마다), `psConfirmFn`/`pyConfirmFn`, 파이썬 `runBody` |
+| 가려서 묻기 | 칩 처리(`secret` 를 참/거짓 칩에), `fieldsFor` setvar, `stepDesc`, `genPSSetVar`, `genPYSetVar`, `emitAHK`, `finalizeDraft` |
+| START 메뉴 [실행 기록] | `genMenu` |
 
-`_dev/HANDOFF.md` 의 "벤치마킹으로 정한 원칙"(Skyvern·TinyFish·browser-use workflow-use·Stagehand 캐시 / Playwright getByRole·UiPath Unified Target·Selenium IDE / Playwright auto-wait / UiPath Healing Agent·Power Automate self-healing)을 그대로 이어받았고, AI 도우미에는 아래를 적용했어요. **이번 작업 중에 각 제품 문서를 새로 열어 확인하진 않았어요**(원래 세션의 조사 결과와 일반 공개 정보에 기댐).
+`APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
 
-| 본받은 점 | 어디서(공개 자료) | 이 앱에 넣은 것 |
-|---|---|---|
-| AI 는 저작 때만, 실행은 결정적 코드 | Skyvern code caching, browser-use workflow-use, Stagehand cache | AI 는 동작 목록만 고치고 실행 파일은 지금처럼 토큰 0 |
-| 바꾼 내용을 먼저 보여 주고 사람이 승인 | UiPath Autopilot·Power Automate Copilot 류의 "제안 → 검토 → 적용" | 미리보기(새로/바뀜/옮김/지움) → [적용] → [되돌리기] |
-| 정해진 형식만 받기 | Stagehand 의 스키마 추출, 구조화 출력 | JSON 스키마 + 앱 쪽 재검사, 하나라도 틀리면 통째 거절 |
-| 사람 이름 우선 찾기 | Playwright getByRole, UiPath Unified Target | 지시문에서 좌표보다 webclick/textclick 우선, 좌표는 지어내지 말라고 |
-| 되돌릴 수 없는 동작은 사람 확인 | RPA 일반의 human-in-the-loop | AI 가 넣은 위험 동작은 `confirm:true` 자동 |
-| 민감 값 가리기 | UiPath AI Trust Layer 류 PII 가림 | `⟦가림N⟧` 가림·되돌림, 변수 값 안 보냄 |
-
-역공학은 하지 않았어요(공개 문서·오픈소스 수준의 아이디어만).
-
-## 5. 시험 결과 (리눅스 클라우드에서)
+## 7. 시험 결과 (리눅스 클라우드)
 
 | 시험 | 결과 |
 |---|---|
-| `node apps/macro-studio/_dev/ai_test.mjs` (검사·적용·거절·가림·위험 표시·요청 모양) | **54 통과 / 0 실패** |
-| `node apps/macro-studio/_dev/review_fixes_test.mjs` (3절) | **8 통과 / 0 실패** |
-| `node apps/macro-studio/_dev/check.mjs <폴더>` → `python3 -m py_compile macro.py` | 통과 |
-| `node scripts/build-site.mjs` | 통과 (`vendor/` 포함 복사됨) |
-| JSON 스키마를 ajv(strict)로 컴파일 + 맞는 답/틀린 답 | 맞음 true, 모르는 칸·추가 속성 false |
-| 묶은 SDK 를 가짜 스트림(fetch 대체)으로 실행 | 주소 `/v1/messages`, `anthropic-beta: server-side-fallback-2026-07-01`, `anthropic-dangerous-direct-browser-access: true`, body 에 `fallbacks:"default"`·`output_config`·`stream:true`, `finalMessage()` 정상 |
-| jsdom 으로 `index.html`+app.js+ai.js 화면 흐름 (열기→복사→답 붙여넣기→미리보기→적용→되돌리기, 오래된 제안 거절, 키 모드 화면) | 오류 0, 전부 기대대로 (시험 스크립트는 브랜치에 안 넣음) |
+| `node apps/macro-studio/_dev/ai_test.mjs` | **54/54** |
+| `node apps/macro-studio/_dev/aiask_test.mjs [폴더]` (PS/파이썬/AHK 생성, 파이썬 AI 부분을 가짜 SDK 로 실행, py_compile) | **22/22** |
+| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 5개 생성·py_compile·AI 검사, 점검 규칙·고치기) | **49/49** |
+| `node apps/macro-studio/_dev/share_test.mjs` | **9/9** |
+| `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
+| `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
+| JSON 스키마 ajv(strict), 묶은 SDK 를 가짜 스트림으로 | 통과 (요청 머리·본문 모양 확인) |
+| jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서) | 오류 0 (스크립트는 브랜치에 안 넣음) |
 
 ### 확인 못 한 것
-- **실제 Claude API 호출**(키 없음): 특히 이 JSON 스키마(anyOf 10개·칸 이름 enum ~90개)를 구조화 출력이 받아 주는지. 400 이 나면 `aiSchema()` 의 ops 를 단순화하거나, 키 없이 방식으로 쓰면 됨.
-- **pwsh 구문 검사**: 이 환경에 PowerShell 이 없고 설치도 막혀서 못 함 → `macro.ps1`(특히 `AskTop` 의 `$def` 분기) 을 `Parser::ParseFile` 로 확인 필요. `rec_core_test.ps1` 도 못 돌림(녹화기 코드는 안 고침).
-- **윈도우 실제 동작**(확인 창 기본 단추, `_xy`, AHK ExitApp), **폰 화면에서 AI 시트 모양**.
-- 회사망에서 `api.anthropic.com` 직접 연결이 막힐 수 있음 → 그땐 "키 없이" 방식.
+- **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
+- **실제 Claude API**: 키가 없어 AI 도우미 스키마(anyOf 10개·칸 이름 enum ~100개)와 `aiask` 요청을 실제로 못 보냄. PS 5.1 `ConvertTo-Json` 이 한 개짜리 배열을 펼치지 않는지도 실제로 확인 필요(`[object[]]` 로 막아 둠).
+- **윈도우 실제 동작**: 확인 창 기본 단추, `_xy`, AHK ExitApp, `Read-Host -AsSecureString`, 실행기록 파일, 메뉴 단추.
+- 폰 화면에서 새 시트·카드 모양.
+- **회사 PC 에서 Claude 사용**: 회사에서 Claude 가 막혀 있다면 `aiask` 의 AI 경로와 AI 도우미 키 방식은 못 쓸 수 있음 → 사람에게 묻기·키 없이 방식으로 동작하게 해 둠. 회사 화면을 밖으로 보내는 것은 보안 규정 확인 필요(편집 시트·설명서에 경고).
 
-## 6. 원래 세션이 같이 고칠 수 있는 파일
+## 8. 다음 제안 (값어치 순, 아직 안 만듦)
 
-- `apps/macro-studio/app.js` — 3절의 함수들만(`cleanNote`, `setType`, `designBlock`, `emitAHK`, `psAskTop`, `psConfirmFn`, `genPY` 머리말, `pyFindStep`, `genPYStep`, `pyConfirmFn`, `ahkUnsupported`). `APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요).
-- `apps/macro-studio/index.html` — 3줄 추가(ai.css, ai.js, 녹화 도우미 단추).
-- 새 파일(충돌 없음): `ai.js`, `ai.css`, `vendor/*`, `_dev/ai_test.mjs`, `_dev/review_fixes_test.mjs`, 이 `HANDOFF.md`.
-- `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs` 는 안 고침.
+1. **실행 중 AI 고치기 (자가 치유)** — 찾기 실패로 `ErrorPause` 에 멈췄을 때 새 키(F5)로 "AI 에게 찾게 하기": 화면 + 동작 설명을 보내 좌표를 받음 → 마우스를 그 자리로 옮겨 보여 주고 **사람이 [예]** 일 때만 누름 → `heal.json`(동작 id → 이름·좌표·화면 크기)에 저장 → 다음엔 토큰 0 으로 그 기록부터 시도. 웹에서 [불러오기] 하면 `atX/atY`·이름으로 반영. 키 처리(`TakeKey` 비트·C# 훅)에 F5 를 더해야 해서 원래 세션과 함께 정하는 게 좋음. 좌표는 Claude 비전 좌표 지침(스케일 맞추기)을 따를 것.
+2. **비밀 변수(검토 3)** — 변수에 `secret` 표시: 값이 생성 파일 시작값·설계도 블록·백업 zip·AI 요청·공유 링크에 절대 안 들어가고, PC 의 `variables.txt` 또는 실행 때 가려서 묻기로만. 녹화기의 `{비밀번호}` 를 비밀 변수로 자동 표시, 번호 붙이기(비밀번호1…), 붙여넣은 뒤 클립보드 지우기.
+3. **예약·트리거** — START 메뉴 [매일 자동 실행]: `schtasks /Create /SC DAILY /TN "매크로설계소\이름" /TR "<RUN.bat>" /ST 시각`(관리자 없이 내 계정), [자동 실행 끄기]. 파일이 들어오면·창이 뜨면 시작하는 트리거는 그다음.
+4. **확인 창을 콘솔 방식으로(검토 1 a·b·d)** — 포커스를 뺏지 않고 F7/F8/F9 로 답하게, "이번 실행 내내" 선택, 변수 값 채워 보여 주기, 찾기 동작은 찾은 뒤 묻기.
+5. **실행 기록 → 웹에서 보기** — 로그를 붙여넣으면(또는 공유) 어느 동작에서 몇 번 멈췄는지 표시, 점검 규칙과 연결("이 동작이 10번 중 4번 못 찾았어요 → 이름으로 바꾸기").
+6. **견본 더 늘리기 + 사람이 만든 작업방을 견본으로 저장**(공유 링크와 묶어 파트 공용 견본함).
+7. **`aiask` 를 AHK 에서도** — WinHTTP 로 호출 가능하지만 우선순위 낮음.
+8. **`setType()` 기본값을 `aiStepSpec()` 하나로 합치기**(두 곳 관리 없애기).
 
-## 7. 검증하는 법 (원래 세션용)
+## 9. 검증하는 법 (원래 세션용)
 ```
-git fetch origin claude/macro-takeover && git diff claude/macro-recorder...origin/claude/macro-takeover --stat
-node apps/macro-studio/_dev/ai_test.mjs && node apps/macro-studio/_dev/review_fixes_test.mjs
-node apps/macro-studio/_dev/check.mjs dev-out  # → pwsh ParseFile(macro.ps1), py_compile, rec_core_test
+git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
+for t in ai_test review_fixes_test share_test; do node apps/macro-studio/_dev/$t.mjs; done
+node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools
+node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
 ```
-문제없으면 `claude/macro-recorder` 에 합치고, 이 `HANDOFF.md` 는 지우거나 `_dev/` 로 옮겨도 돼요(저장소 맨 위라 갤러리 배포에는 안 들어가요).
+문제없으면 `claude/macro-recorder` 에 합치고 `APP_VERSION` 을 올려 주세요. 이 `HANDOFF.md` 는 지우거나 `_dev/` 로 옮겨도 돼요(저장소 맨 위라 배포에는 안 들어가요).
