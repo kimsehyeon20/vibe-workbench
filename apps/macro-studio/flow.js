@@ -113,6 +113,12 @@ function flowRun(l, answers, opts) {
           else put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`);
           break;
         }
+        case 'file': {
+          checkUnknown(depth, s, (s.from || '') + ' ' + (s.to || ''));
+          put(depth, s, 'step', `${s.which === 'newest' ? '가장 최근 ' : ''}${s.pattern || '*'} : ${fill(s.from)} → ${fill(s.to)} ${s.fileAct === 'copy' ? '복사' : '옮기기'}`);
+          if (cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, fill(s.to).replace(/[\\/]+$/, '') + '\\(옮긴 파일)', '옮긴 파일 경로');
+          break;
+        }
         case 'text': checkUnknown(depth, s, s.text); put(depth, s, 'step', `"${fill(s.text)}" 입력`); break;
         case 'url': checkUnknown(depth, s, s.url); put(depth, s, 'step', `${fill(s.url)} 열기`); break;
         case 'excel': if ((s.src || 'text') === 'text') checkUnknown(depth, s, s.value); put(depth, s, 'step', base + ((s.src || 'text') === 'text' ? ` ← "${fill(s.value)}"` : '')); break;

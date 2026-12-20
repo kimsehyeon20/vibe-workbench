@@ -25,6 +25,7 @@ const TYPES = {
   webclick: { ico: '🧭', label: '웹 요소 찾아 클릭 (이름)' },
   readput:  { ico: '📋', label: '영역 값 읽어 입력' },
   excel:    { ico: '📗', label: '엑셀 칸에 입력 (파일·시트·칸)' },
+  file:     { ico: '📁', label: '파일 옮기기·복사 (폴더 정리)' },
   clipsave: { ico: '📥', label: '클립보드 이미지 보관' },
   imgpaste: { ico: '📤', label: '이미지 붙여넣기' },
   setvar:  { ico: '📦', label: '변수에 값 저장' },
@@ -221,7 +222,7 @@ function varNames(l) {
   (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) s.add(n); });
   walkSteps(l.steps, x => {
     if (x.type === 'setvar' && cleanVarName(x.name)) s.add(cleanVarName(x.name));
-    if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
+    if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
   });
   return [...s];
@@ -520,6 +521,7 @@ function stepDesc(s) {
       const v = s.src === 'clip' ? '클립보드' : `"${String(s.value ?? '').slice(0, 16)}"`;
       return `엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${where} ← ${v}${s.save ? ' (저장)' : ''}`;
     }
+    case 'file': return `${s.which === 'newest' ? '가장 최근 ' : ''}${String(s.pattern || '*').trim() || '*'} 파일을 ${String(s.from || '?').trim() || '?'} → ${String(s.to || '?').trim() || '?'} 로 ${s.fileAct === 'copy' ? '복사' : '옮기기'}${cleanVarName(s.saveTo) ? ` → {${cleanVarName(s.saveTo)}}` : ''}`;
     case 'clipsave': return `복사한 이미지를 '${cleanImgName(s.img) || '?'}' 로 보관`;
     case 'imgpaste': return `이미지 '${cleanImgName(s.img) || '?'}' 붙여넣기`;
     case 'setvar': {
@@ -610,6 +612,7 @@ function stepIssue(s) {
       if (s.src !== 'clip' && String(s.value ?? '') === '') return '넣을 값이 비었어요';
       return null;
     }
+    case 'file': if (!String(s.from || '').trim()) return '어느 폴더에서 가져올지 정하세요'; if (!String(s.to || '').trim()) return '어느 폴더로 보낼지 정하세요'; if (String(s.from).trim() === String(s.to).trim()) return '보낼 폴더가 가져올 폴더와 같아요'; return null;
     case 'clipsave': return cleanImgName(s.img) ? null : '보관할 이름을 정하세요';
     case 'imgpaste': return cleanImgName(s.img) ? null : '붙여넣을 이미지 이름을 정하세요';
     case 'setvar':
@@ -930,6 +933,7 @@ function setType(type) {
     webclick: { type, name: '', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
     readput:  { type, read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), after: 'tab' },
     excel:    { type, file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '', save: false },
+    file:     { type, fileAct: 'move', from: '', pattern: '*.pdf', which: 'all', to: '', saveTo: '' },
     clipsave: { type, img: freeImgName(activeLoop(), '복사이미지') },
     imgpaste: { type, img: clipImgNames(activeLoop()).slice(-1)[0] || '' },
     aiask:    { type, who: 'ai', question: '', answer: 'yesno', choices: '', see: 'screen', region: reg(0, 0, 800, 600), saveTo: 'AI답', model: 'claude-opus-5-5' },
@@ -1185,6 +1189,16 @@ function fieldsFor(type) {
         + inpT('붙여넣을 이미지 이름', 'img', '예: 복사이미지1', 'list="dl-img"')
         + `<p class="hint">① 앞의 <b>📥 클립보드 이미지 보관</b>에서 정한 이름이면 그 이미지를, ② 아니면 <b>미리 찍어 둔 이미지</b>(실행할 때 없으면 "지금 찍을까요?" — 로고·도장처럼 늘 같은 그림)를 붙여요. 투명 배경 그림은 투명을 지원하는 프로그램엔 그대로, 아니면 <b>흰 배경</b>으로 들어가요.</p>`;
     case 'aiask': return aiaskFields();
+    case 'file': {
+      return `<p class="hint" style="margin-top:0">폴더의 파일을 다른 폴더로 <b>옮기거나 복사</b>해요(지우기는 안 해요). 같은 이름이 있으면 <b>덮어쓰지 않고</b> "이름 (2)"로 둬요. 내려받는 중인 파일(.crdownload·.part)과 엑셀 임시 파일(~$…)은 건너뛰어요.</p>`
+        + chips('어떻게', 'fileAct', { move: '옮기기', copy: '복사' })
+        + inpT('가져올 폴더', 'from', '예: %USERPROFILE%\\Downloads')
+        + inpT('파일 이름 (* = 아무 글자, ; 로 여러 개)', 'pattern', '예: *.pdf; 보고서*.xlsx')
+        + chips('몇 개', 'which', { all: '맞는 파일 모두', newest: '가장 최근 파일 1개 (방금 내려받은 것)' })
+        + inpT('보낼 폴더 (없으면 만들어요)', 'to', '예: D:\\보고서\\{오늘}')
+        + inpT('옮긴 파일 경로를 담을 변수 (선택)', 'saveTo', '예: 파일', 'list="dl-var"')
+        + `<p class="hint">폴더에 <b>{변수}</b>를 쓸 수 있어요(예: 날짜 폴더 <b>{오늘}</b>). %USERPROFILE% 같은 윈도우 경로 이름도 돼요. 상대 경로는 이 작업방 폴더 기준. '가장 최근 1개'인데 파일이 없으면 멈춰서 F8 로 다시 봐요(내려받기가 덜 끝났을 때). .ahk 에선 안 돼요.</p>`;
+    }
     case 'setvar': {
       let h = `<p class="hint" style="margin-top:0">값을 <b>이름 붙은 상자(변수)</b>에 담아 두고, 나중에 글자 입력·조건 등에서 <b>{이름}</b>으로 꺼내 써요.</p>`
         + inpT('변수 이름', 'name', '예: 금액', 'list="dl-var"')
@@ -1261,9 +1275,10 @@ function fieldsFor(type) {
         + chips('몇 번', 'loopMode', { count: '정한 횟수만큼', forever: '♾️ 멈출 때까지 (무한)' });
       if (draft.loopMode === 'forever') h += `<p class="hint"><b>계속 반복</b>해요. 끝내려면 ${CTRL_KEYS.stopLabel}(종료), 또는 안에 <b>조건 + ⏏️ 반복 빠져나가기</b>를 넣어 "이럴 때 끝" 을 정하세요. 전체를 계속 돌리려면 모든 동작을 이 반복문 하나에 담으세요.</p>`;
       else h += inpN('반복 횟수', 'count', 'min="1"');
-      h += inpT('몇 번째인지 담을 변수 (선택)', 'indexVar', '예: 줄', 'list="dl-var"');
-      if (cleanVarName(draft.indexVar)) h += inpN('첫 번호', 'indexFrom', 'min="0"')
-        + `<p class="hint">돌 때마다 {${escapeHtml(cleanVarName(draft.indexVar))}} 에 ${repStart(draft)}, ${repStart(draft) + 1}, ${repStart(draft) + 2} … 이 들어가요. 엑셀 칸 <b>A{${escapeHtml(cleanVarName(draft.indexVar))}}</b>, 글자 "{${escapeHtml(cleanVarName(draft.indexVar))}}번째" 처럼 써요. 머리글 줄을 건너뛰려면 첫 번호를 2로.</p>`;
+      const ivn = escapeHtml(cleanVarName(draft.indexVar) || '줄');
+      h += `<details class="step-extra"${cleanVarName(draft.indexVar) ? ' open' : ''}><summary>🔢 몇 번째인지 변수에 담기 (엑셀 한 줄씩 등)</summary>`
+        + inpT('번호를 담을 변수 (비우면 안 씀)', 'indexVar', '예: 줄', 'list="dl-var"') + inpN('첫 번호', 'indexFrom', 'min="0" placeholder="1"')
+        + `<p class="hint">돌 때마다 {${ivn}} 에 첫 번호부터 1씩 늘어난 값(1, 2, 3 …)이 들어가요. 엑셀 칸 <b>A{${ivn}}</b>, 글자 "{${ivn}}번째" 처럼 써요. 엑셀 머리글 줄을 건너뛰려면 첫 번호를 2로.</p></details>`;
       return h;
     }
     case 'break':
@@ -1634,6 +1649,7 @@ async function doStepPreview(s, fast) {
     }
     case 'readput': { drawRegion('prev-region', s.mode, s.region || {}, 'r1'); hideOne('prev-region2'); badge('📋 읽어 입력'); setCap(stepDesc(s)); const r = await wait(c(1300)); hideRegions(); return r; }
     case 'excel': { badge('📗 엑셀 입력'); setCap(stepDesc(s)); return wait(c(1000)); }
+    case 'file': { badge('📁 파일 정리'); setCap(stepDesc(s)); return wait(c(900)); }
     case 'clipsave': { badge('📥 이미지 보관'); setCap(stepDesc(s)); return wait(c(700)); }
     case 'imgpaste': { badge('📤 이미지 붙여넣기'); setCap(stepDesc(s)); return wait(c(900)); }
     case 'setvar': {
@@ -2133,6 +2149,7 @@ function genAHKStep(s) {
     case 'scroll': return [`Loop ${num(s.amount) || 1} {`, `    Send "{Wheel${s.dir === 'up' ? 'Up' : 'Down'}}"`, '    Sleep 40', '}'];
     case 'wait': return [`Sleep ${Math.round((Number(s.sec) || 0) * 1000)}`];
     case 'readput': return ['; [영역 값 읽어 입력] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
+    case 'file': return ['; [파일 옮기기·복사] 는 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요'];
     case 'excel': return ['; [엑셀 칸에 입력] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
     case 'clipsave': return ['; [클립보드 이미지 보관] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
     case 'imgpaste': return ['; [이미지 붙여넣기] 는 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
@@ -2771,6 +2788,7 @@ function needsOcr(steps) {
     || (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')));
 }
 function needsImg(steps) { return anyStep(steps, s => s.type === 'imgclick' || (s.type === 'if' && s.what === 'img')); }
+function needsFile(steps) { return anyStep(steps, s => s.type === 'file'); }
 function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel' || (s.type === 'setvar' && s.from === 'excel')); }
 function repStart(s) { const v = Number(s && s.indexFrom); return Number.isFinite(v) && s.indexFrom !== '' && s.indexFrom != null ? Math.max(0, Math.floor(v)) : 1; }   // 반복 번호 변수의 첫 번호
 function needsTextFind(steps) { return anyStep(steps, s => s.type === 'textclick' || (s.type === 'if' && s.what === 'text')); }   // 글자 찾기(기억한 그림으로 먼저 찾음)
@@ -2982,6 +3000,7 @@ function genPS1(l, opts = {}) {
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...psAiFuncs());
+  if (needsFile(l.steps)) P.push(...psFileFuncs());
   if (healSteps) P.push(...psHealFuncs());
   const need = imgNames(l);
   P.push(`$script:ImgsNeeded = @(${need.map(psStr).join(', ')})   # 이 매크로가 찾는 이미지 이름`);
@@ -3079,6 +3098,8 @@ function emitPS(steps, P, pad0, ctx) {
       P.push(pad + (ORPHAN.has(s.id) ? '# (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : 'break   # 반복 빠져나가기'));
     } else if (s.type === 'stop') {
       P.push(pad + 'Write-Host "[] 멈춤"; exit');
+    } else if (s.type === 'file') {
+      psFileStep(s).forEach(x => P.push(pad + x));
     } else if (s.type === 'setvar') {
       genPSSetVar(s).forEach(x => P.push(pad + x));
     } else if (s.type === 'aiask') {
@@ -4143,6 +4164,7 @@ function genPY(l, opts = {}) {
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...pyAiFuncs());
+  if (needsFile(l.steps)) P.push(...pyFileFuncs());
   if (healSteps) P.push(...pyHealFuncs());
   P.push('');
   P.push('# ==== RUN ====');
@@ -4248,6 +4270,8 @@ function emitPY(steps, out0, ctx) {
       out.push('raise SystemExit("[멈춤] 매크로 종료")');
     } else if (s.type === 'setvar') {
       genPYSetVar(s).forEach(x => out.push(x));
+    } else if (s.type === 'file') {
+      pyFileStep(s).forEach(x => out.push(x));
     } else if (s.type === 'aiask') {
       genPYAiAsk(s).forEach(x => out.push(x));
     } else if (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') {
@@ -6448,6 +6472,7 @@ function ahkUnsupported(l) {
   walkSteps(l.steps, s => {
     if (s.type === 'readput') m.add('영역 값 읽어 입력');
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
+    if (s.type === 'file') m.add('파일 옮기기·복사');
     if (s.type === 'clipsave') m.add('클립보드 이미지 보관');
     if (s.type === 'imgpaste') m.add('이미지 붙여넣기');
     if (s.type === 'textclick') m.add(s.notfound === 'continue' ? '글자 찾아 클릭' : '글자 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
@@ -6929,6 +6954,96 @@ function aiaskFields() {
 }
 
 /* ---------- 실행 기록 ---------- */
+/* ===== 📁 파일 옮기기·복사 (폴더 정리). 지우기 없음, 덮어쓰기 없음("이름 (2)") ===== */
+function psFileFuncs() {
+  return [
+    '# ===== 파일 옮기기·복사: 지우지 않고, 같은 이름이 있으면 "이름 (2)" =====',
+    "$script:fileMsg = ''",
+    'function FilePath($p){ $p = [Environment]::ExpandEnvironmentVariables(([string]$p).Trim().Trim([char]34)); if($p -eq \'\'){ return \'\' }; if(-not [System.IO.Path]::IsPathRooted($p)){ $p = Join-Path $PSScriptRoot $p }; return [System.IO.Path]::GetFullPath($p) }',
+    'function FileMoveStep($act, $from, $pat, $to, $which){   # 마지막으로 옮긴 파일 전체 경로, 맞는 파일이 없으면 \'\', 실패하면 $null ($script:fileMsg)',
+    "  $script:fileMsg = ''",
+    '  try {',
+    '    $src = FilePath $from; $dst = FilePath $to',
+    "    if(-not (Test-Path -LiteralPath $src -PathType Container)){ throw ('가져올 폴더가 없어요: ' + $src) }",
+    "    if($src.TrimEnd([char]92).ToLower() -eq $dst.TrimEnd([char]92).ToLower()){ throw '보낼 폴더가 가져올 폴더와 같아요' }",
+    "    $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }); if($pats.Count -eq 0){ $pats = @('*') }",
+    "    $files = @(Get-ChildItem -LiteralPath $src -File -Force -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })",
+    "    if($which -eq 'newest'){ $files = @($files | Sort-Object LastWriteTime -Descending | Select-Object -First 1) }",
+    "    if($files.Count -eq 0){ return '' }",
+    '    if(-not (Test-Path -LiteralPath $dst)){ $null = New-Item -ItemType Directory -Path $dst -Force }',
+    "    $last = ''; $n = 0",
+    '    foreach($f in $files){',
+    '      $t = Join-Path $dst $f.Name; $k = 2',
+    "      while(Test-Path -LiteralPath $t){ $t = Join-Path $dst ($f.BaseName + ' (' + $k + ')' + $f.Extension); $k++ }",
+    "      if($act -eq 'copy'){ Copy-Item -LiteralPath $f.FullName -Destination $t -ErrorAction Stop } else { Move-Item -LiteralPath $f.FullName -Destination $t -ErrorAction Stop }",
+    '      $last = $t; $n++',
+    '    }',
+    "    Write-Host ('   파일 ' + $n + '개 ' + $(if($act -eq 'copy'){ '복사' } else { '옮김' }) + ' → ' + $dst)",
+    "    RunLog ('   → 파일 ' + $n + '개 ' + $dst)",
+    '    return $last',
+    '  } catch { $script:fileMsg = $_.Exception.Message; return $null }',
+    '}',
+  ];
+}
+function psFileStep(s) {
+  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest';
+  return ['while($true){',
+    `  $fr = FileMoveStep '${s.fileAct === 'copy' ? 'copy' : 'move'}' ${psFill(s.from || '')} ${psFill(s.pattern || '*')} ${psFill(s.to || '')} '${newest ? 'newest' : 'all'}'`,
+    newest ? "  if($fr -eq ''){ if((ErrorPause '가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기') -eq 'skip'){ break }; continue }"
+      : "  if($fr -eq ''){ Write-Host '   옮길 파일이 없어요'; break }",
+    `  if($null -ne $fr){ ${nm ? `SetVar ${psStr(nm)} $fr; ` : ''}break }`,
+    "  if((ErrorPause ('파일을 옮기지 못했어요: ' + $script:fileMsg)) -eq 'skip'){ break }",
+    '}'];
+}
+function pyFileFuncs() {
+  return [
+    '', '# ===== 파일 옮기기·복사: 지우지 않고, 같은 이름이 있으면 "이름 (2)" =====',
+    'import shutil, fnmatch',
+    '_file_msg = [""]',
+    'def file_path(p):',
+    '    p = os.path.expanduser(os.path.expandvars(str(p or "").strip().strip(\'"\')))',
+    '    if not p: return ""',
+    '    if not os.path.isabs(p): p = os.path.join(BASE_DIR, p)',
+    '    return os.path.abspath(p)',
+    'def file_move(act, src, pat, dst, which):   # 마지막으로 옮긴 파일 전체 경로, 맞는 파일이 없으면 "", 실패하면 None (_file_msg)',
+    '    _file_msg[0] = ""',
+    '    try:',
+    '        src = file_path(src); dst = file_path(dst)',
+    '        if not os.path.isdir(src): raise RuntimeError("가져올 폴더가 없어요: " + src)',
+    '        if os.path.normcase(src.rstrip("\\\\/")) == os.path.normcase(dst.rstrip("\\\\/")): raise RuntimeError("보낼 폴더가 가져올 폴더와 같아요")',
+    '        pats = [x.strip().lower() for x in str(pat or "").split(";") if x.strip()] or ["*"]',
+    '        files = []',
+    '        for n in os.listdir(src):',
+    '            fp = os.path.join(src, n)',
+    '            if not os.path.isfile(fp): continue',
+    '            if re.search(r"\\.(crdownload|part|tmp|download|partial)$", n, re.I) or n.startswith("~$"): continue',
+    '            if any(fnmatch.fnmatchcase(n.lower(), x) for x in pats): files.append(fp)',
+    '        if which == "newest": files = sorted(files, key=os.path.getmtime, reverse=True)[:1]',
+    '        if not files: return ""',
+    '        os.makedirs(dst, exist_ok=True)',
+    '        last = ""',
+    '        for fp in files:',
+    '            b, e = os.path.splitext(os.path.basename(fp)); t = os.path.join(dst, b + e); k = 2',
+    '            while os.path.exists(t): t = os.path.join(dst, f"{b} ({k}){e}"); k += 1',
+    '            if act == "copy": shutil.copy2(fp, t)',
+    '            else: shutil.move(fp, t)',
+    '            last = t',
+    '        print(f"   파일 {len(files)}개 " + ("복사" if act == "copy" else "옮김") + " → " + dst)',
+    '        run_log(f"   → 파일 {len(files)}개 {dst}")',
+    '        return last',
+    '    except Exception as e:',
+    '        _file_msg[0] = str(e); return None',
+  ];
+}
+function pyFileStep(s) {
+  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest';
+  return ['while True:',
+    `    _fr = file_move(${pyJ(s.fileAct === 'copy' ? 'copy' : 'move')}, ${pyFill(s.from || '')}, ${pyFill(s.pattern || '*')}, ${pyFill(s.to || '')}, ${pyJ(newest ? 'newest' : 'all')})`,
+    ...(newest ? ['    if _fr == "":', '        if error_pause("가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기") == "skip": break', '        continue']
+      : ['    if _fr == "": print("   옮길 파일이 없어요"); break']),
+    `    if _fr is not None:${nm ? ` V[${pyJ(nm)}] = _fr;` : ''} break`,
+    '    if error_pause("파일을 옮기지 못했어요: " + _file_msg[0]) == "skip": break'];
+}
 function logTag(s) { const id = String((s && s.id) || '').replace(/[^0-9A-Za-z_-]/g, ''); return id ? '  #' + id : ''; }   // 실행 기록 한 줄 끝 표
 function psRunLogFns() {
   return [

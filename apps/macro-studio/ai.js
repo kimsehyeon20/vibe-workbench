@@ -83,6 +83,12 @@ function aiStepSpec() {
       read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
       ...aiRegion('region', '', '', '', ''), after: { t: 'enum', e: Object.keys(AFTERS), d: 'tab' }, sharp: { t: 'bool', d: false },
     },
+    file: {
+      fileAct: { t: 'enum', e: ['move', 'copy'], d: 'move', h: '옮기기 또는 복사 (지우기 없음, 덮어쓰기 없음)' },
+      from: { t: 'str', d: '', h: '가져올 폴더. %USERPROFILE%\\Downloads, {변수} 가능' }, pattern: { t: 'str', d: '*.pdf', h: '파일 이름 무늬, ; 로 여러 개' },
+      which: { t: 'enum', e: ['all', 'newest'], d: 'all', h: 'newest = 가장 최근 1개(방금 내려받은 파일)' },
+      to: { t: 'str', d: '', h: '보낼 폴더(없으면 만듦). 예: D:\\보고서\\{오늘}' }, saveTo: { t: 'str', d: '', h: '옮긴 파일 전체 경로를 담을 변수(선택)' },
+    },
     excel: {
       file: { t: 'str', d: '', sec: true, h: '엑셀 파일 경로(비우면 지금 열린 파일)' }, sheet: { t: 'str', d: '' },
       pos: { t: 'enum', e: ['cell', 'next'], d: 'cell', h: 'cell=정한 칸, next=열의 다음 빈 칸' },

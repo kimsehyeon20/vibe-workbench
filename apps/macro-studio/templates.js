@@ -123,6 +123,17 @@ const TEMPLATES = [
       ] },
     ],
   },
+  {
+    id: 'downloads-sort', ico: '📁', name: '내려받은 파일을 날짜 폴더로 정리',
+    desc: '다운로드 폴더의 PDF·엑셀·한글 파일을 "보관\\2026-12-20" 같은 오늘 날짜 폴더로 옮겨요. 지우지 않고, 같은 이름은 덮어쓰지 않아요. 매일 자동 실행과 같이 쓰기 좋아요.',
+    vars: [{ name: '보관폴더', value: '%USERPROFILE%\\Documents\\보관' }],
+    steps: () => [
+      { type: 'setvar', name: '오늘', from: 'date', datePart: 'date', dateOffset: 0, note: '오늘 날짜 (폴더 이름)' },
+      { type: 'file', fileAct: 'move', from: '%USERPROFILE%\\Downloads', pattern: '*.pdf', which: 'all', to: '{보관폴더}\\{오늘}\\PDF', saveTo: '', note: 'PDF 옮기기' },
+      { type: 'file', fileAct: 'move', from: '%USERPROFILE%\\Downloads', pattern: '*.xlsx; *.xls; *.csv', which: 'all', to: '{보관폴더}\\{오늘}\\엑셀', saveTo: '', note: '엑셀 파일 옮기기' },
+      { type: 'file', fileAct: 'move', from: '%USERPROFILE%\\Downloads', pattern: '*.hwp; *.hwpx; *.docx', which: 'all', to: '{보관폴더}\\{오늘}\\문서', saveTo: '', note: '한글·워드 옮기기' },
+    ],
+  },
 ];
 
 function tplBuild(t) {
@@ -185,7 +196,7 @@ function tplInjectUI() {
   if (head && head.parentNode) {
     const card = document.createElement('section');
     card.className = 'card ai-card tpl-card';
-    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기 — 빈칸만 채우면 돼요.</span></button>`;
+    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기, 내려받은 파일 정리 — 빈칸만 채우면 돼요.</span></button>`;
     head.parentNode.insertBefore(card, head);
     document.getElementById('tpl-open').onclick = tplOpen;
   }
@@ -232,6 +243,7 @@ const HELP_EXTRA = `
 <li><b>📚 견본</b>: 자주 하는 업무 모양(엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기)을 새 작업방으로. <b>빨간 표시</b>만 채우면 돼요.</li>
 <li><b>🤖 AI에게 말로 만들고 고치기</b>: 하고 싶은 일을 적으면 AI 가 동작 순서를 만들어 <b>미리보기</b>로 보여 줘요. [적용] 전엔 아무것도 안 바뀌고, 적용 뒤에도 되돌릴 수 있어요. 키 없이 Claude 앱에 붙여넣는 방식도 돼요.</li>
 <li><b>🤖 AI에게 묻기 (동작)</b>: 실행 중 <b>판단이 필요한 곳에서만</b> AI 에게 묻고 답을 변수에 담아요 → ❓ 조건으로 갈 길을 나눠요. 나머지는 AI 없이(돈 0). AI 를 못 쓰면 <b>실행 창에서 사람에게</b> 물어요. 화면을 보내면 Anthropic 서버로 가니 회사 화면은 보안 규정을 먼저 확인하세요.</li>
+<li><b>📁 파일 옮기기·복사</b>: 폴더의 파일(예: *.pdf)을 다른 폴더(예: 보관\{오늘})로 옮기거나 복사해요. 지우지 않고 같은 이름은 "이름 (2)"로 둬요. '가장 최근 1개'로 방금 내려받은 파일만 옮길 수도 있어요.</li>
 <li><b>📗 엑셀 한 줄씩</b>: 📦 변수 → 값 가져오기 <b>엑셀 칸 값</b>으로 칸을 읽고, 🔁 반복문에 <b>몇 번째인지 담을 변수</b>(예: {줄})를 정해 칸을 <b>A{줄}</b>로 쓰면 줄마다 읽어요. 빈 칸이면 ❓ 조건 "비었음" + ⏏️ 빠져나가기로 끝. 📚 견본 "엑셀 목록을 웹 양식에"가 이 모양이에요.</li>
 <li><b>⭐ 내 견본</b>: 📚 견본 창 맨 아래에서 지금 작업방을 내 견본으로 저장해 두고, 다음에 새 작업방으로 바로 만들어요(이 브라우저에만 저장).</li>
 <li><b>🧪 흐름 따라가 보기</b>: 동작 목록 아래 단추. 마우스는 안 움직이고, 조건·반복·변수가 어떤 길로 가는지 한 단계씩 보여 줘요. 화면에 보이는지·AI 답·물어볼 값은 그 자리에서 골라 주면 돼요. 끝없는 반복·없는 변수도 알려 줘요.</li>
