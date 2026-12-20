@@ -93,6 +93,8 @@ ok(T.rlParse('').runs.length === 0 && T.rlParse('그냥 글').bad === 1, '빈 �
 { const dl = '09:00:00\t=== 시작: 시험\n09:00:00\t[시험 실행] 누르기·입력·쓰기는 하지 않음\n09:00:01\t▶ 클릭  #c\n09:00:01\t[시험] 클릭 1, 2\n09:00:02\t=== 끝까지\n09:01:00\t=== 시작: 시험\n09:01:01\t=== 끝까지\n';
   const dp = T.rlParse(dl); ok(dp.runs.length === 2 && dp.runs[0].dry === true && dp.runs[1].dry === false && dp.runs[0].count === 1 && dp.bad === 0, '🧪 시험 실행 표시, [시험] 줄은 동작으로 안 셈');
   ok(T.rlSummary(dp, { name: '시험', steps: [] }).lastRuns.some(r => r.dry), '최근 실행에 시험 표시'); }
+{ const real = '08:00:00\t[시험 실행] 누르기·입력·쓰기는 하지 않음\n08:00:00\t=== 시작: 시험\n08:00:01\t▶ 클릭  #c\n08:00:02\t=== 끝까지\n08:05:00\t[한 단계씩]\n08:05:00\t=== 시작: 시험\n08:05:01\t=== 끝까지\n';
+  const rp = T.rlParse(real); ok(rp.runs.length === 2 && rp.runs[0].dry && !rp.runs[1].dry && rp.runs[0].count === 1, 'PC 가 찍는 순서([시험 실행] 이 === 시작 앞)·[한 단계씩] 줄은 빈 실행을 안 만듦 ' + JSON.stringify(rp.runs.map(r => [r.dry, r.count]))); }
 
 console.log(`실행 기록 보기 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

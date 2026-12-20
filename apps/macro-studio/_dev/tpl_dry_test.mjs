@@ -1,0 +1,63 @@
+// 개발용: 견본 전부를 생성 파이썬으로 만들어 가짜 PC 에서 🧪 시험 실행(--dry)으로 끝까지 돌려 보기 — 드물게 도는 길의 실행 오류(Traceback) 찾기.
+//  node apps/macro-studio/_dev/tpl_dry_test.mjs [출력폴더]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { loadApp } from './harness.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'tpl-dry-'));
+const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
+const joined = path.join(out, 'app+tpl.js');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '') + '\n;globalThis.__t = { TEMPLATES, tplBuild };');
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
+const fake = `
+import sys, types, os, json, builtins, time, runpy
+calls = []
+class FailSafeException(Exception): pass
+pg = types.ModuleType('pyautogui')
+pg.FAILSAFE = True; pg.PAUSE = 0; pg.FAILSAFE_POINTS = [(0, 0)]; pg.FailSafeException = FailSafeException
+pg.size = lambda: (1920, 1080); pg.position = lambda: (5, 5)
+for n in ('moveTo', 'click', 'doubleClick', 'rightClick', 'press', 'write', 'scroll', 'mouseDown', 'mouseUp', 'dragTo', 'keyDown', 'keyUp'): setattr(pg, n, (lambda n: lambda *a, **k: calls.append(n))(n))
+pg.hotkey = lambda *a, **k: calls.append('hotkey')
+sys.modules['pyautogui'] = pg
+pc = types.ModuleType('pyperclip'); pc.copy = lambda s: None; pc.paste = lambda: '12,345'; sys.modules['pyperclip'] = pc
+sys.modules['keyboard'] = None
+import webbrowser; webbrowser.open = lambda u, *a, **k: True
+_n = [0]
+def _sl(s):
+    _n[0] += 1
+    if _n[0] > 400: raise SystemExit('너무 오래')
+time.sleep = _sl
+_asks = [0]
+def _inp(p=''):
+    _asks[0] += 1
+    if _asks[0] > 60: raise SystemExit('질문이 너무 많음')
+    return {0: '1', 1: 'n'}.get(_asks[0] % 3, '')
+builtins.input = _inp
+sys.argv = [sys.argv[1], '--dry']
+try: runpy.run_path(sys.argv[0], run_name='__main__')
+except SystemExit as e: print('EXIT', e)
+sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'acts': [c for c in calls if c != 'moveTo'], 'asks': _asks[0]}))
+`;
+fs.writeFileSync(path.join(out, 'fakeall.py'), fake);
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', delay: 0, gap: 0, steps: [], vars: [] }] }, joined);
+for (const t of G.__t.TEMPLATES) {
+  const dir = path.join(out, t.id); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const vars = (t.vars || []).map(v => ({ ...v, value: /폴더/.test(v.name) ? dir : (v.value || '1') }));
+  const L = { id: 'T', name: t.name, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars, steps: G.__t.tplBuild(t) };
+  const mp = path.join(dir, 'macro.py'); fs.writeFileSync(mp, G.genPY(L));
+  try {
+    const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp], { encoding: 'utf8', timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
+    const r = JSON.parse(raw.split('<<<JSON>>>').pop());
+    ok(!/Traceback/.test(raw), `${t.id}: 실행 오류 없음\n${raw.split('\n').filter(x => /Error|Traceback|File "/.test(x)).slice(0, 6).join('\n')}`);
+    ok(r.acts.length === 0, `${t.id}: 시험 실행인데 실제로 누름 ${JSON.stringify(r.acts.slice(0, 5))}`);
+    const logDir = path.join(dir, '실행기록'); const log = fs.existsSync(logDir) ? fs.readdirSync(logDir).map(f => fs.readFileSync(path.join(logDir, f), 'utf8')).join('') : '';
+    ok(/\[시험 실행\]/.test(log), `${t.id}: 기록에 시험 실행`);
+    if (t.id === 'downloads-sort') ok((log.match(/\[시험\] 파일 /g) || []).length === 3 && /=== 끝까지/.test(log), '파일 정리 견본: [시험] 파일 줄 3개가 기록에, 끝까지');
+  } catch (e) { ok(false, `${t.id}: ${String(e.stderr || e.stdout || e.message).slice(-700)}`); }
+}
+console.log(`견본 시험 실행: ${pass} 통과 / ${fail} 실패 (견본 ${G.__t.TEMPLATES.length}개 → ${out})`);
+process.exit(fail ? 1 : 0);

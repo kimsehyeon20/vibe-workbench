@@ -7156,6 +7156,10 @@ function psStepFns() {
 function pyDryFns() {
   return [
     '_dry = {"v": False}',
+    'def _dry_log(t):   # 시험 실행: 화면에도 실행 기록에도',
+    '    print(t)',
+    '    try: run_log(t.strip())',
+    '    except Exception: pass',
     'def dry_on():',
     '    global type_text',
     '    _dry["v"] = True',
@@ -7171,9 +7175,9 @@ function pyDryFns() {
     '    type_text = _say("입력")',
     '    g = globals()',
     '    if "excel_put" in g:',
-    '        g["excel_put"] = lambda f, sh, pos, cell, col, val, save, clip=False: (print("   [시험] 엑셀 " + str(f or "열린 파일") + " " + str(cell if pos != "next" else col + "열 다음 칸") + " ← " + str(val)), (cell if pos != "next" else col + "?"))[1]',
+    '        g["excel_put"] = lambda f, sh, pos, cell, col, val, save, clip=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + str(cell if pos != "next" else col + "열 다음 칸") + " ← " + str(val)), (cell if pos != "next" else col + "?"))[1]',
     '    if "file_move" in g:',
-    '        g["file_move"] = lambda act, src, pat, dst, which: (print("   [시험] 파일 " + str(pat) + " : " + str(src) + " → " + str(dst) + (" 복사" if act == "copy" else " 옮기기")), os.path.join(str(dst), "(시험)"))[1]',
+    '        g["file_move"] = lambda act, src, pat, dst, which: (_dry_log("   [시험] 파일 " + str(pat) + " : " + str(src) + " → " + str(dst) + (" 복사" if act == "copy" else " 옮기기")), os.path.join(str(dst), "(시험)"))[1]',
     '    if "ai_ask" in g and "human_ask" in g:',
     '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
   ];

@@ -8,8 +8,8 @@ const RL_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 
 /* 로그 글 → 실행(run) 목록. 각 실행: { name, start, end, result: done|stopped|cut, stopReason, steps(실행 순서), stat: Map(key → 동작별 집계) } */
 function rlParse(text) {
-  const runs = []; let cur = null, bad = 0;
-  const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: false, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
+  const runs = []; let cur = null, bad = 0, pendDry = false;   // [시험 실행] 줄은 '=== 시작' 앞에 찍힘 → 다음 실행에 붙임
+  const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
     if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '' }; cur.stat.set(key, st); }
@@ -20,13 +20,16 @@ function rlParse(text) {
     const m = /^(\d{1,2}:\d{2}:\d{2})\t(.*)$/.exec(line);
     if (!m) { bad++; return; }
     const t = m[1], msg = m[2].trim();
-    if (msg.startsWith('=== 시작')) { newRun(msg.replace(/^=== 시작:?\s*/, ''), t); return; }
+    if (msg.startsWith('[시험 실행]') || msg.startsWith('[한 단계씩]')) {   // 🧪 누르지 않은 시험 실행 / 한 단계씩 표시 (실행이 아직 안 열렸으면 다음 실행에)
+      if (msg.startsWith('[시험 실행]')) { if (cur && cur.result === 'cut' && cur.count === 0) cur.dry = true; else pendDry = true; }
+      return;
+    }
+    if (msg.startsWith('=== 시작')) { newRun(msg.replace(/^=== 시작:?\s*/, ''), t); pendDry = false; return; }
     if (!cur) newRun('', t);
     cur.events++;
     if (msg.startsWith('=== 끝까지')) { cur.result = 'done'; cur.end = t; return; }
     if (msg.startsWith('=== 멈춤')) { cur.result = 'stopped'; cur.end = t; cur.stopReason = msg.replace(/^=== 멈춤:?\s*/, ''); return; }
     cur.end = t;
-    if (msg.startsWith('[시험 실행]')) { cur.dry = true; return; }   // 🧪 누르지 않은 시험 실행
     if (msg.startsWith('▶')) {
       const body = msg.replace(/^▶\s*/, ''), im = /\s+#([0-9A-Za-z_-]+)$/.exec(body);
       const id = im ? im[1] : '', desc = im ? body.slice(0, im.index) : body;
