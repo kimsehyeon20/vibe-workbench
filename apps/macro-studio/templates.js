@@ -78,6 +78,53 @@ const TEMPLATES = [
       { type: 'excel', file: '', sheet: '', pos: 'next', cell: 'A1', col: 'B', src: 'text', value: '{값}', save: true, confirm: true, note: '값을 B열 다음 빈 칸에 넣고 저장' },
     ],
   },
+  {
+    id: 'save-dated', ico: '💾', name: '오늘 날짜 이름으로 다른 이름 저장',
+    desc: '엑셀·한글·워드에서 F12(다른 이름으로 저장)를 열고 "보고서_2026-12-20" 처럼 날짜를 붙여 저장해요. 파일 이름 앞부분만 바꾸면 돼요.',
+    vars: [{ name: '앞이름', value: '보고서' }],
+    steps: () => [
+      { type: 'setvar', name: '오늘', from: 'date', datePart: 'date', dateOffset: 0, note: '오늘 날짜 (2026-12-20 모양)' },
+      { type: 'win', title: '', note: '저장할 프로그램 창 제목 일부 (예: Excel, 한글)' },
+      tplKey('F12', '다른 이름으로 저장 창 열기 (한글은 Alt+V 로 바꾸세요)'),
+      tplWeb('파일 이름:', { ctype: 'edit', retries: 15, note: '저장 창의 파일 이름 칸이 뜰 때까지 찾아 누르기' }),
+      { type: 'hotkey', preset: 'all', note: '원래 이름 전체 선택' },
+      { type: 'text', text: '{앞이름}_{오늘}', note: '새 파일 이름' },
+      { type: 'hotkey', preset: 'enter', confirm: true, note: '저장 — 같은 이름이 있으면 덮어쓸지 물어요' },
+    ],
+  },
+  {
+    id: 'form-ask', ico: '📝', name: '물어본 값으로 신청서 양식 채우기',
+    desc: '시작할 때 날짜·사유를 물어보고, 웹 신청서(휴가·출장·구매)의 칸에 차례로 넣어요. 제출은 사람이 확인한 뒤에만.',
+    vars: [],
+    steps: () => [
+      { type: 'setvar', name: '날짜', from: 'ask', askText: '날짜 (예: 2026-12-24)', askDefault: '', note: '실행할 때 물어봐요' },
+      { type: 'setvar', name: '사유', from: 'ask', askText: '사유', askDefault: '', note: '실행할 때 물어봐요' },
+      { type: 'url', url: 'https://', note: '신청서 페이지 주소' },
+      tplWeb('', { ctype: 'edit', retries: 20, note: '날짜 입력칸 이름 (페이지가 뜰 때까지 기다려 찾음)' }),
+      { type: 'text', text: '{날짜}', note: '날짜 넣기' },
+      tplWeb('', { ctype: 'edit', note: '사유 입력칸 이름' }),
+      { type: 'text', text: '{사유}', note: '사유 넣기' },
+      tplWeb('제출', { ctype: 'button', confirm: true, note: '제출 — 확인 창에서 내용을 보고 [예]' }),
+    ],
+  },
+  {
+    id: 'inbox-sort', ico: '🗂️', name: '목록을 한 건씩 열어 AI가 분류 (모르면 사람에게)',
+    desc: '메일·결재·민원 목록의 첫 건을 열고, AI 가 정한 분류에 따라 단추를 눌러요. 확실하지 않으면 사람에게 묻고, 다 처리하면 멈춰요.',
+    vars: [{ name: '분류기준', value: '설비 고장이면 긴급, 일정 안내면 참고, 그 밖은 보류' }],
+    steps: () => [
+      { type: 'repeat', alias: '한 건씩', count: 20, note: '최대 20건 — 목록이 비면 빠져나가요', children: [
+        { type: 'if', alias: '목록 끝', what: 'text', text: '', area: 'screen', region: { x1: '', y1: '', x2: '', y2: '' }, op: 'yes', tol: 25, sim: 100, bright: false, note: '목록이 비었을 때 보이는 글자 (예: 데이터가 없습니다)', children: [{ type: 'break', note: '다 처리함' }], elseChildren: [] },
+        tplWeb('', { note: '목록 첫 건의 이름 (예: 받은 편지함 첫 줄)' }),
+        tplWeb('', { act: 'none', retries: 20, note: '문서가 다 열렸을 때 보이는 이름' }),
+        { type: 'aiask', who: 'ai', question: '이 화면의 건을 분류해 주세요. 기준: {분류기준}. 확실하지 않으면 사람확인.', answer: 'choice', choices: '긴급, 참고, 보류, 사람확인', see: 'screen', region: { x1: 0, y1: 0, x2: 800, y2: 600 }, saveTo: '분류', model: 'claude-opus-5-5', note: 'AI 를 못 쓰면 실행 창에서 사람에게 물어요' },
+        { type: 'if', alias: '사람확인', what: 'var', varName: '분류', read: 'text', op: 'eq', value: '사람확인', src: 'const', children: [
+          { type: 'aiask', who: 'human', question: '분류를 골라 주세요', answer: 'choice', choices: '긴급, 참고, 보류', see: 'none', region: { x1: 0, y1: 0, x2: 800, y2: 600 }, saveTo: '분류', model: 'claude-opus-5-5' },
+        ], elseChildren: [] },
+        tplWeb('{분류}', { ctype: 'button', confirm: true, note: '분류 이름과 같은 단추(또는 폴더) — 처음엔 확인을 켜 두세요' }),
+        tplKey('Alt+Left', '목록으로 돌아가기'),
+      ] },
+    ],
+  },
 ];
 
 function tplBuild(t) {
@@ -87,12 +134,31 @@ function tplBuild(t) {
   return steps;
 }
 function tplHoles(steps) { let n = 0; walkSteps(steps, s => { if (stepIssue(s)) n++; }); return n; }
-function tplCreate(id) {
-  const t = TEMPLATES.find(x => x.id === id); if (!t) return null;
+function tplCreate(id, obj) {
+  const t = obj || TEMPLATES.find(x => x.id === id); if (!t) return null;
   let name = t.name; while (state.loops.some(l => l.name === name)) name += ' (견본)';
   const l = { id: uid(), name, delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: JSON.parse(JSON.stringify(t.vars || [])), steps: tplBuild(t) };
   state.loops.push(l); ensureFolders(); activeId = l.id; save(); renderAll();
   return l;
+}
+
+/* ⭐ 내 견본: 잘 만든 작업방을 이 브라우저에 견본으로 저장 → 다음에 새 작업방으로 (공유 링크로 남에게도) */
+const TPL_MINE = 'macro-studio-my-templates';
+function tplMineList() { try { const a = JSON.parse(localStorage.getItem(TPL_MINE) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.id && Array.isArray(x.steps)) : []; } catch { return []; } }
+function tplMineSaveList(a) { try { localStorage.setItem(TPL_MINE, JSON.stringify(a.slice(0, 30))); return true; } catch { return false; } }
+function tplMineAdd(l, keepValues) {
+  const steps = JSON.parse(JSON.stringify(l.steps || []));
+  walkSteps(steps, x => { delete x.id; });
+  const vars = (l.vars || []).map(v => ({ name: v.name, value: keepValues ? (v.value ?? '') : '' }));
+  const item = { id: uid(), name: String(l.name || '내 견본').slice(0, 60), steps, vars, savedAt: new Date().toISOString().slice(0, 10) };
+  const list = tplMineList().filter(x => x.name !== item.name);
+  list.unshift(item);
+  return tplMineSaveList(list) ? item : null;
+}
+function tplMineRemove(id) { tplMineSaveList(tplMineList().filter(x => x.id !== id)); }
+function tplMineCreate(id) {
+  const t = tplMineList().find(x => x.id === id); if (!t) return null;
+  return tplCreate(null, { name: t.name, vars: t.vars, steps: () => t.steps });
 }
 
 /* ---------- 화면 ---------- */
@@ -121,7 +187,7 @@ function tplInjectUI() {
   if (head && head.parentNode) {
     const card = document.createElement('section');
     card.className = 'card ai-card tpl-card';
-    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인 판단, 매일 보고서 — 빈칸만 채우면 돼요.</span></button>`;
+    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기 — 빈칸만 채우면 돼요.</span></button>`;
     head.parentNode.insertBefore(card, head);
     document.getElementById('tpl-open').onclick = tplOpen;
   }
@@ -139,6 +205,14 @@ function tplOpen() {
       const st = tplBuild(t); let n = 0; walkSteps(st, () => n++);
       return `<div class="tpl-item"><div class="tpl-ico">${t.ico}</div><div class="tpl-main"><b>${escapeHtml(t.name)}</b><p>${escapeHtml(t.desc)}</p><small>동작 ${n}개 · 채울 곳 ${tplHoles(st)}개</small></div><button type="button" class="mini" data-tpl="${t.id}">만들기</button></div>`;
     }).join('');
+  const mine = tplMineList(), cur = activeLoop();
+  body.insertAdjacentHTML('beforeend', `<h4 class="rl-h">⭐ 내 견본 ${mine.length ? mine.length + '개' : ''}</h4>`
+    + (mine.length ? mine.map(t => { let n = 0; walkSteps(t.steps, () => n++); return `<div class="tpl-item"><div class="tpl-ico">⭐</div><div class="tpl-main"><b>${escapeHtml(t.name)}</b><small>동작 ${n}개 · ${escapeHtml(t.savedAt || '')}</small></div><button type="button" class="mini" data-mine="${escapeHtml(t.id)}">이걸로 만들기</button><button type="button" class="mini ghost" data-mine-del="${escapeHtml(t.id)}" aria-label="${escapeHtml(t.name)} 지우기">지우기</button></div>`; }).join('') : '<p class="hint">잘 돌아가는 작업방을 견본으로 남겨 두면, 다음에 비슷한 일을 바로 시작할 수 있어요.</p>')
+    + `<label class="ai-remember"><input type="checkbox" id="tpl-mine-vals"> 변수 값도 같이 (비밀번호 같은 값은 빼 두세요)</label><button type="button" class="mini wide" id="tpl-mine-save"${(cur.steps || []).length ? '' : ' disabled'}>⭐ 지금 작업방 "${escapeHtml(cur.name || '')}" 을(를) 내 견본으로 저장</button><p class="hint">이 브라우저에만 저장돼요. 다른 사람에게는 🔗 공유 링크로 보내세요.</p>`);
+  body.querySelectorAll('[data-mine]').forEach(b => { b.onclick = () => { const l = tplMineCreate(b.dataset.mine); if (!l) return; tplClose(); toast(`"${l.name}" 작업방을 만들었어요`); }; });
+  body.querySelectorAll('[data-mine-del]').forEach(b => { b.onclick = () => { tplMineRemove(b.dataset.mineDel); tplOpen(); }; });
+  const ms = document.getElementById('tpl-mine-save');
+  if (ms) ms.onclick = () => { const it = tplMineAdd(activeLoop(), document.getElementById('tpl-mine-vals').checked); if (!it) { toast('저장하지 못했어요 (브라우저 저장 공간)'); return; } toast(`"${it.name}" 을(를) 내 견본으로 저장했어요`); tplOpen(); };
   body.querySelectorAll('[data-tpl]').forEach(b => {
     b.onclick = () => {
       const l = tplCreate(b.dataset.tpl); if (!l) return;
@@ -157,9 +231,10 @@ tplInjectUI();
 const HELP_EXTRA = `
 <h4>🆕 새로 생긴 것 (매크로 + AI 혼합)</h4>
 <ul>
-<li><b>📚 견본</b>: 자주 하는 업무 모양(엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인 판단, 매일 보고서)을 새 작업방으로. <b>빨간 표시</b>만 채우면 돼요.</li>
+<li><b>📚 견본</b>: 자주 하는 업무 모양(엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기)을 새 작업방으로. <b>빨간 표시</b>만 채우면 돼요.</li>
 <li><b>🤖 AI에게 말로 만들고 고치기</b>: 하고 싶은 일을 적으면 AI 가 동작 순서를 만들어 <b>미리보기</b>로 보여 줘요. [적용] 전엔 아무것도 안 바뀌고, 적용 뒤에도 되돌릴 수 있어요. 키 없이 Claude 앱에 붙여넣는 방식도 돼요.</li>
 <li><b>🤖 AI에게 묻기 (동작)</b>: 실행 중 <b>판단이 필요한 곳에서만</b> AI 에게 묻고 답을 변수에 담아요 → ❓ 조건으로 갈 길을 나눠요. 나머지는 AI 없이(돈 0). AI 를 못 쓰면 <b>실행 창에서 사람에게</b> 물어요. 화면을 보내면 Anthropic 서버로 가니 회사 화면은 보안 규정을 먼저 확인하세요.</li>
+<li><b>⭐ 내 견본</b>: 📚 견본 창 맨 아래에서 지금 작업방을 내 견본으로 저장해 두고, 다음에 새 작업방으로 바로 만들어요(이 브라우저에만 저장).</li>
 <li><b>🧪 흐름 따라가 보기</b>: 동작 목록 아래 단추. 마우스는 안 움직이고, 조건·반복·변수가 어떤 길로 가는지 한 단계씩 보여 줘요. 화면에 보이는지·AI 답·물어볼 값은 그 자리에서 골라 주면 돼요. 끝없는 반복·없는 변수도 알려 줘요.</li>
 <li><b>🩺 튼튼하게 점검</b>: 동작 목록 아래 단추. 좌표 클릭·긴 고정 대기·확인 없는 보내기/삭제·비밀번호를 파일에 적은 곳 등을 찾아 <b>한 번에 고쳐요</b>(되돌리기 가능).</li>
 <li><b>🔗 공유 링크</b>: PC로 내보내기 칸 맨 아래. 작업방을 링크 하나로 보내고, 받은 사람은 열기만 하면 새 작업방으로 들어와요. 변수 값은 기본으로 빼요.</li>

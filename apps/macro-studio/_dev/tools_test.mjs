@@ -11,7 +11,7 @@ fs.mkdirSync(out, { recursive: true });
 const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
 const joined = path.join(out, 'app+tools.js');
 fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('ai.js') + '\n;' + strip('templates.js') + '\n;' + strip('lint.js')
-  + '\n;globalThis.__t = { TEMPLATES, tplBuild, tplCreate, tplHoles, lintRun, lintFix, aiOutline, aiMasker, aiApplyOps };');
+  + '\n;globalThis.__t = { TEMPLATES, tplBuild, tplCreate, tplHoles, tplMineAdd, tplMineList, tplMineCreate, tplMineRemove, lintRun, lintFix, aiOutline, aiMasker, aiApplyOps };');
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
@@ -40,6 +40,14 @@ T.TEMPLATES.forEach(t => {
 });
 ok(T.tplHoles(T.tplBuild(T.TEMPLATES[0])) > 0, '견본: 채울 곳(빨간 표시)이 있음');
 const names = G.getState().loops.map(l => l.name);
+// ⭐ 내 견본
+{ const src = G.getState().loops.at(-1); src.vars = [{ name: '비번', value: 'secret-1' }];
+  const it = T.tplMineAdd(src, false); ok(it && T.tplMineList().length === 1 && T.tplMineList()[0].vars[0].value === '', '내 견본: 저장(변수 값은 기본으로 뺌)');
+  let noId = true; G.walkSteps(T.tplMineList()[0].steps, s => { if (s.id) noId = false; }); ok(noId, '내 견본: 아이디 없이 저장');
+  T.tplMineAdd(src, true); ok(T.tplMineList().length === 1 && T.tplMineList()[0].vars[0].value === 'secret-1', '같은 이름은 덮어씀·값 포함 선택');
+  const l2 = T.tplMineCreate(T.tplMineList()[0].id); const ids = new Set(); let dup = 0, none = 0; G.walkSteps(l2.steps, s => { if (!s.id) none++; if (ids.has(s.id)) dup++; ids.add(s.id); });
+  ok(l2 && l2.id !== src.id && !none && !dup && l2.name !== src.name && JSON.stringify(G.getState().loops.at(-1).steps.map(s => s.type)) === JSON.stringify(src.steps.map(s => s.type)), '내 견본 → 새 작업방(새 아이디·이름 안 겹침·같은 동작)');
+  T.tplMineRemove(T.tplMineList()[0].id); ok(T.tplMineList().length === 0, '내 견본 지우기'); }
 T.tplCreate('morning-open'); ok(G.getState().loops.at(-1).name !== names.find(n => n.startsWith('아침')), '같은 견본 두 번 → 이름 안 겹침');
 
 // ---- 점검 ----
