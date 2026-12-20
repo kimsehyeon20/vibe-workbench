@@ -521,7 +521,7 @@ function stepDesc(s) {
       const v = s.src === 'clip' ? '클립보드' : `"${String(s.value ?? '').slice(0, 16)}"`;
       return `엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${where} ← ${v}${s.save ? ' (저장)' : ''}`;
     }
-    case 'file': return `${s.which === 'newest' ? '가장 최근 ' : ''}${String(s.pattern || '*').trim() || '*'} 파일을 ${String(s.from || '?').trim() || '?'} → ${String(s.to || '?').trim() || '?'} 로 ${s.fileAct === 'copy' ? '복사' : '옮기기'}${cleanVarName(s.saveTo) ? ` → {${cleanVarName(s.saveTo)}}` : ''}`;
+    case 'file': return `${s.which === 'newest' ? '가장 최근 ' : s.which === 'oldest' ? '가장 오래된 ' : ''}${String(s.pattern || '*').trim() || '*'} 파일을 ${String(s.from || '?').trim() || '?'} → ${String(s.to || '?').trim() || '?'} 로 ${s.fileAct === 'copy' ? '복사' : '옮기기'}${cleanVarName(s.saveTo) ? ` → {${cleanVarName(s.saveTo)}}` : ''}`;
     case 'clipsave': return `복사한 이미지를 '${cleanImgName(s.img) || '?'}' 로 보관`;
     case 'imgpaste': return `이미지 '${cleanImgName(s.img) || '?'}' 붙여넣기`;
     case 'setvar': {
@@ -1196,8 +1196,8 @@ function fieldsFor(type) {
         + chips('어떻게', 'fileAct', { move: '옮기기', copy: '복사' })
         + inpT('가져올 폴더', 'from', '예: %USERPROFILE%\\Downloads')
         + inpT('파일 이름 (* = 아무 글자, ; 로 여러 개)', 'pattern', '예: *.pdf; 보고서*.xlsx')
-        + chips('몇 개', 'which', { all: '맞는 파일 모두', newest: '가장 최근 파일 1개 (방금 내려받은 것)' })
-        + (draft.which === 'newest' ? chips('파일이 없으면', 'ifNone', { pause: '멈춤 (F8 다시 보기)', skip: '넘어가기 (변수는 빈 값 — 폴더 지켜보기용)' }) : '')
+        + chips('몇 개', 'which', { all: '맞는 파일 모두', newest: '가장 최근 파일 1개 (방금 내려받은 것)', oldest: '가장 오래된 파일 1개 (들어온 차례대로)' })
+        + ((draft.which === 'newest' || draft.which === 'oldest') ? chips('파일이 없으면', 'ifNone', { pause: '멈춤 (F8 다시 보기)', skip: '넘어가기 (변수는 빈 값 — 폴더 지켜보기용)' }) : '')
         + inpT('보낼 폴더 (없으면 만들어요)', 'to', '예: D:\\보고서\\{오늘}')
         + inpT('옮긴 파일 경로를 담을 변수 (선택)', 'saveTo', '예: 파일', 'list="dl-var"')
         + `<p class="hint">폴더에 <b>{변수}</b>를 쓸 수 있어요(예: 날짜 폴더 <b>{오늘}</b>). %USERPROFILE% 같은 윈도우 경로 이름도 돼요. 상대 경로는 이 작업방 폴더 기준. '가장 최근 1개'인데 파일이 없으면 멈춰서 F8 로 다시 봐요(내려받기가 덜 끝났을 때). .ahk 에선 안 돼요.</p>`;
@@ -7015,7 +7015,7 @@ function psFileFuncs() {
     "    if($src.TrimEnd([char]92).ToLower() -eq $dst.TrimEnd([char]92).ToLower()){ throw '보낼 폴더가 가져올 폴더와 같아요' }",
     "    $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }); if($pats.Count -eq 0){ $pats = @('*') }",
     "    $files = @(Get-ChildItem -LiteralPath $src -File -Force -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })",
-    "    if($which -eq 'newest'){ $files = @($files | Sort-Object { if($_.CreationTime -gt $_.LastWriteTime){ $_.CreationTime } else { $_.LastWriteTime } } -Descending | Select-Object -First 1) }   # 내려받은 파일은 만든 시각이 새로움",
+    "    if($which -eq 'newest' -or $which -eq 'oldest'){ $files = @($files | Sort-Object { if($_.CreationTime -gt $_.LastWriteTime){ $_.CreationTime } else { $_.LastWriteTime } } -Descending:($which -eq 'newest') | Select-Object -First 1) }   # 들어온 때 = 만든 때·고친 때 중 늦은 것 (내려받은 파일은 만든 시각이 새로움)",
     "    if($files.Count -eq 0){ return '' }",
     '    if(-not (Test-Path -LiteralPath $dst)){ $null = New-Item -ItemType Directory -Path $dst -Force }',
     "    $last = ''; $n = 0; $bad = @()",
@@ -7035,12 +7035,14 @@ function psFileFuncs() {
     '}',
   ];
 }
+function fileWhich(s) { return s.which === 'newest' || s.which === 'oldest' ? s.which : 'all'; }
+function fileNoneMsg(s) { return s.which === 'oldest' ? '맞는 파일이 아직 없어요 — F8 = 다시 보기 / F7 = 건너뛰기' : '가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기'; }
 function psFileStep(s) {
-  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest' && s.ifNone !== 'skip';   // 가장 최근 1개 + 없으면 멈춤
+  const nm = cleanVarName(s.saveTo), newest = fileWhich(s) !== 'all' && s.ifNone !== 'skip';   // 1개만 + 없으면 멈춤
   const clear = nm ? `SetVar ${psStr(nm)} ''; ` : '';
   return ['while($true){',
-    `  $fr = FileMoveStep '${s.fileAct === 'copy' ? 'copy' : 'move'}' ${psFill(s.from || '')} ${psFill(s.pattern || '*')} ${psFill(s.to || '')} '${s.which === 'newest' ? 'newest' : 'all'}'`,
-    newest ? "  if($fr -eq ''){ if((ErrorPause '가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기') -eq 'skip'){ break }; continue }"
+    `  $fr = FileMoveStep '${s.fileAct === 'copy' ? 'copy' : 'move'}' ${psFill(s.from || '')} ${psFill(s.pattern || '*')} ${psFill(s.to || '')} '${fileWhich(s)}'`,
+    newest ? `  if($fr -eq ''){ if((ErrorPause '${fileNoneMsg(s)}') -eq 'skip'){ break }; continue }`
       : `  if($fr -eq ''){ ${clear}Write-Host '   옮길 파일이 없어요'; break }`,
     `  if($null -ne $fr){ ${nm ? `SetVar ${psStr(nm)} $fr; ` : ''}break }`,
     "  if((ErrorPause ('파일을 옮기지 못했어요: ' + $script:fileMsg)) -eq 'skip'){ break }",
@@ -7069,7 +7071,7 @@ function pyFileFuncs() {
     '            if not os.path.isfile(fp): continue',
     '            if re.search(r"\\.(crdownload|part|tmp|download|partial)$", n, re.I) or n.startswith("~$"): continue',
     '            if any(fnmatch.fnmatchcase(n.lower(), x) for x in pats): files.append(fp)',
-    '        if which == "newest": files = sorted(files, key=lambda p: max(os.path.getmtime(p), os.path.getctime(p)), reverse=True)[:1]   # 내려받은 파일은 만든 시각이 새로움(윈도우 ctime)',
+    '        if which in ("newest", "oldest"): files = sorted(files, key=lambda p: max(os.path.getmtime(p), os.path.getctime(p)), reverse=(which == "newest"))[:1]   # 들어온 때 = 만든 때·고친 때 중 늦은 것(윈도우 ctime)',
     '        if not files: return ""',
     '        os.makedirs(dst, exist_ok=True)',
     '        last = ""; n = 0; bad = []',
@@ -7093,10 +7095,10 @@ function pyFileFuncs() {
   ];
 }
 function pyFileStep(s) {
-  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest' && s.ifNone !== 'skip';   // 가장 최근 1개 + 없으면 멈춤
+  const nm = cleanVarName(s.saveTo), newest = fileWhich(s) !== 'all' && s.ifNone !== 'skip';   // 1개만 + 없으면 멈춤
   return ['while True:',
-    `    _fr = file_move(${pyJ(s.fileAct === 'copy' ? 'copy' : 'move')}, ${pyFill(s.from || '')}, ${pyFill(s.pattern || '*')}, ${pyFill(s.to || '')}, ${pyJ(s.which === 'newest' ? 'newest' : 'all')})`,
-    ...(newest ? ['    if _fr == "":', '        if error_pause("가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기") == "skip": break', '        continue']
+    `    _fr = file_move(${pyJ(s.fileAct === 'copy' ? 'copy' : 'move')}, ${pyFill(s.from || '')}, ${pyFill(s.pattern || '*')}, ${pyFill(s.to || '')}, ${pyJ(fileWhich(s))})`,
+    ...(newest ? ['    if _fr == "":', `        if error_pause(${pyJ(fileNoneMsg(s))}) == "skip": break`, '        continue']
       : [`    if _fr == "":${nm ? ` V[${pyJ(nm)}] = "";` : ''} print("   옮길 파일이 없어요"); break`]),
     `    if _fr is not None:${nm ? ` V[${pyJ(nm)}] = _fr;` : ''} break`,
     '    if error_pause("파일을 옮기지 못했어요: " + _file_msg[0]) == "skip": break'];

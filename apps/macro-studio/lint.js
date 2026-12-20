@@ -69,7 +69,7 @@ function lintRun(l) {
         add(s, 'tip', '엑셀 칸을 직접 읽게 하기', '엑셀 창으로 바꿔 복사하는 방식은 창이 안 바뀌거나 클립보드가 비면 틀린 값이 들어가요. 변수 → 값 가져오기 "엑셀 칸 값"(칸 A{줄})과 반복문의 번호 변수를 쓰면 창 전환 없이 읽어요. 🤖 AI 도우미의 "📗 엑셀 한 줄씩으로"로 바꿀 수도 있어요.', null);
       }
       // 12) 폴더의 모든 파일을 옮김 (무늬 없음·*) — 원본 폴더가 비어요
-      if (s.type === 'file' && s.fileAct !== 'copy' && s.which !== 'newest' && /^\s*(\*|\*\.\*)?\s*$/.test(String(s.pattern || ''))) {
+      if (s.type === 'file' && s.fileAct !== 'copy' && s.which !== 'newest' && s.which !== 'oldest' && /^\s*(\*|\*\.\*)?\s*$/.test(String(s.pattern || ''))) {
         add(s, 'warn', '폴더의 모든 파일을 옮겨요', '무늬가 비었거나 * 라서 가져올 폴더의 파일이 전부 옮겨져요(지우지는 않음). 무늬를 *.pdf 처럼 좁히거나, 원본을 그대로 두려면 복사로 바꾸세요.',
           () => { s.fileAct = 'copy'; });
       }

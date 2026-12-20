@@ -129,7 +129,7 @@ function flowRun(l, answers, opts) {
         }
         case 'file': {
           checkUnknown(depth, s, (s.from || '') + ' ' + (s.to || ''));
-          if (s.which === 'newest') {
+          if (s.which === 'newest' || s.which === 'oldest') {
             const a = ask({ id: s.id, kind: 'pick', label: `${fill(s.from)} 에 ${s.pattern || '*'} 파일이 있을까요?`, options: ['있음', '없음'] });
             if (a === '없음') {
               if (s.ifNone === 'skip') { put(depth, s, 'skip', `${s.pattern || '*'} 파일 없음 → 넘어감`); if (cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, '', '없어서 빈 값'); }
@@ -137,7 +137,7 @@ function flowRun(l, answers, opts) {
               break;
             }
           }
-          put(depth, s, 'step', `${s.which === 'newest' ? '가장 최근 ' : ''}${s.pattern || '*'} : ${fill(s.from)} → ${fill(s.to)} ${s.fileAct === 'copy' ? '복사' : '옮기기'}`);
+          put(depth, s, 'step', `${s.which === 'newest' ? '가장 최근 ' : s.which === 'oldest' ? '가장 오래된 ' : ''}${s.pattern || '*'} : ${fill(s.from)} → ${fill(s.to)} ${s.fileAct === 'copy' ? '복사' : '옮기기'}`);
           if (cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, fill(s.to).replace(/[\\/]+$/, '') + '\\(옮긴 파일)', '옮긴 파일 경로');
           break;
         }

@@ -140,7 +140,7 @@ const TEMPLATES = [
     vars: [{ name: '받는폴더', value: '' }],
     steps: () => [
       { type: 'repeat', alias: '지켜보기', count: 0, note: '멈출 때까지 (F9)', children: [
-        { type: 'file', fileAct: 'move', from: '{받는폴더}', pattern: '*.pdf', which: 'newest', ifNone: 'skip', to: '{받는폴더}\\처리중', saveTo: '파일', note: '새 파일이 있으면 처리중으로 옮기고 {파일} 에 경로' },
+        { type: 'file', fileAct: 'move', from: '{받는폴더}', pattern: '*.pdf', which: 'oldest', ifNone: 'skip', to: '{받는폴더}\\처리중', saveTo: '파일', note: '새 파일이 있으면(여러 개면 들어온 차례대로 하나씩) 처리중으로 옮기고 {파일} 에 경로' },
         { type: 'if', alias: '새 파일 있음', what: 'var', varName: '파일', read: 'text', op: 'ne', value: '', src: 'const', children: [
           { type: 'url', url: '{파일}', note: '파일 열기 (기본 프로그램)' },
           { type: 'aiask', who: 'human', question: '{파일} 처리를 마쳤나요?', answer: 'yesno', choices: '', see: 'none', region: { x1: 0, y1: 0, x2: 800, y2: 600 }, saveTo: '다함', model: 'claude-opus-5-5', note: '사람이 처리하고 답함' },

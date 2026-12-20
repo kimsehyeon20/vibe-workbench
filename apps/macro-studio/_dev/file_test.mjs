@@ -117,5 +117,27 @@ try {
   ok(r.calls.some(c => c[0] === 'open' && c[1].endsWith('신청서.pdf')) && fs.existsSync(path.join(inbox, '완료', '신청서.pdf')) && !fs.existsSync(path.join(inbox, '신청서.pdf')), '폴더 지켜보기: 새 파일 → 처리중 → 열기 → 예 → 완료, 없으면 30초씩 기다림 ' + JSON.stringify(r.calls.filter(c => c[0] === 'open')));
 } catch (e) { ok(false, '폴더 지켜보기: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
+// 가장 오래된 1개 (쌓인 파일을 들어온 차례대로)
+try {
+  const qd = path.join(out, 'queue'); fs.rmSync(qd, { recursive: true, force: true }); fs.mkdirSync(qd, { recursive: true });
+  const now = Date.now() / 1000;
+  for (const [n, ago] of [['q2.pdf', 86400], ['q3.pdf', 0], ['q1.pdf', 2 * 86400]]) { fs.writeFileSync(path.join(qd, n), n); fs.utimesSync(path.join(qd, n), now - ago, now - ago); }
+  const O = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'O', name: '차례대로', delay: 0, gap: 0, vars: [], steps: [
+    { id: 'o1', type: 'file', fileAct: 'move', from: qd, pattern: '*.pdf', which: 'oldest', to: path.join(qd, 'done'), saveTo: '파일' },
+    { id: 'o2', type: 'text', text: '{파일}' }] }] }, joined);
+  const OL = O.getState().loops[0];
+  ok(O.stepDesc(OL.steps[0]).startsWith('가장 오래된 *.pdf'), '설명: 가장 오래된');
+  const ops = O.genPS1(OL), opy = O.genPY(OL);
+  ok(ops.includes("FileMoveStep 'move'") && ops.includes("'oldest'") && ops.includes("-Descending:($which -eq 'newest')") && ops.includes('맞는 파일이 아직 없어요'), 'PS: oldest 전달·정렬·없을 때 멈춤');
+  ok(!psBalance(ops).length, 'PS oldest 짝');
+  const op = path.join(out, 'oldest.py'); fs.writeFileSync(op, opy);
+  // 리눅스 ctime 은 '바뀐 때'라 윈도우의 '만든 때'와 달라서, 시험에선 고친 때만 보게 함
+  fs.writeFileSync(path.join(out, 'fakeold.py'), fs.readFileSync(path.join(out, 'fakefile.py'), 'utf8').replace('time.sleep = lambda s: None', 'time.sleep = lambda s: None\nos.path.getctime = lambda p: 0'));
+  const r = JSON.parse(execFileSync('python3', ['-I', path.join(out, 'fakeold.py'), op], { encoding: 'utf8', timeout: 60000 }).split('<<<JSON>>>').pop());
+  ok(JSON.stringify(fs.readdirSync(path.join(qd, 'done'))) === '["q1.pdf"]' && fs.readdirSync(qd).filter(x => x.endsWith('.pdf')).sort().join() === 'q2.pdf,q3.pdf', '가장 오래된 q1 만 옮김');
+  ok(r.calls.some(c => c[0] === 'copy' && c[1] === path.join(qd, 'done', 'q1.pdf')), '{파일} = 옮긴 q1 경로');
+  const fo = O.__t.flowRun(OL, ['없음']); ok(fo.trace.some(t => t.id === 'o1' && t.kind === 'pause'), '흐름: 가장 오래된도 있을지 물음');
+} catch (e) { ok(false, '가장 오래된: ' + (e.stderr || e.message).toString().slice(0, 800)); }
+
 console.log(`파일 옮기기 점검: ${pass} 통과 / ${fail} 실패  (→ ${out}/file.ps1 은 pwsh ParseFile 로 따로)`);
 process.exit(fail ? 1 : 0);
