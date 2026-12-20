@@ -6,6 +6,87 @@
 > 앱 설계 노트는 그대로 `apps/macro-studio/_dev/HANDOFF.md` (원래 세션 것, 이 브랜치에서 안 고침).
 > 사용자 방향(그대로 이어받음): "최고 전문가·최고 프로그램을 벤치마킹해, 단순 매크로를 넘어 **매크로 + 에이전트 혼합 설계 프로그램**으로, **누구나 쉽게**".
 
+## ★ 검토 안내 (먼저 읽기 — 이것만 보고 검증할 수 있게)
+
+**한 줄 요약**: 새 기능 대부분은 **새 파일**(`ai.js` `templates.js` `lint.js` `share.js` `runlog.js` `flow.js` `doc.js` `history.js` `help.js` `a11y.js` `guide.html`)이고, `index.html` 의 `<script>` 한 줄을 지우면 그 기능만 꺼져요(서로 의존 없음, `app.js` 전역만 씀). **위험은 `app.js` 생성기 변경**(+908/-57)에 몰려 있어요 — 아래 ②부터 보세요.
+
+### ① 시험 한 번에 (리눅스·맥·윈도우 node 18+ / python3)
+```
+git fetch origin claude/macro-takeover && git checkout claude/macro-takeover
+node apps/macro-studio/_dev/run_all.mjs          # 시험 19개, 지금 실패 0 · 확인 1,220개 (1분 안쪽)
+node scripts/build-site.mjs                      # 배포 빌드
+```
+윈도우에서 PowerShell 문법까지 보려면 생성 파일을 폴더로 남긴 뒤 ⑤-1 을 돌리세요:
+```
+node apps/macro-studio/_dev/check.mjs dev-out
+node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask
+node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
+node apps/macro-studio/_dev/tools_test.mjs dev-out-tools
+for t in file calc excel_read dry; do node apps/macro-studio/_dev/${t}_test.mjs dev-out-$t; done
+```
+
+### ② 먼저 볼 위험한 변경 (위험 순)
+| # | 무엇 | 어디 (`app.js` 함수) | 왜 위험 | 시험 |
+|---|---|---|---|---|
+| 1 | 동작마다 `RunLog ▶ … #id` + `StepGate` 줄 | `emitPS`, `emitPY` | 모든 생성 매크로에 들어감. PS 는 실제로 못 돌려 봄 | dry·runlog·fuzz |
+| 2 | 🧪 시험 실행: 입력 함수를 바꿔치기 | `psDryFns`(`function script:ClickAt` 등), `pyDryFns`/`dry_on` | PS `function script:` 재정의·`Get-Command` 조건이 PS 5.1 에서 되는지 | dry_test(PS 는 문자열만) |
+| 3 | 파일 옮기기 | `psFileFuncs`(`[IO.File]::Move/Copy` 파일마다 try), `pyFileFuncs`, `psFileStep`/`pyFileStep` | 사용자 파일을 옮김. 지우기는 없음, 같은 이름은 "(2)" | file_test(파이썬은 실제 폴더) |
+| 4 | AI 에게 묻기·F6 고치기 | `psAiFuncs`/`pyAiFuncs`, `psHealFuncs`/`pyHealFuncs`, `ErrorPause`/`error_pause` | 화면이 밖으로 나감. 키 없음·막힘 → 사람에게 | aiask·heal |
+| 5 | 확인 창 기본 [취소] | `psAskTop`(`$def`), `psConfirmFn`, `pyConfirmFn`(콘솔: y=실행, n/s=건너뛰기, 엔터=끝내기) | 기존 사용자가 엔터로 실행하던 습관이 바뀜 | review_fixes·pyrun |
+| 6 | 엑셀 읽기·반복 번호 | `psExcelFuncs`(`ExcelGet`), `pyExcelFuncs`(`excel_get`), repeat `indexVar` | COM, 읽기 전용 파일 | excel_read |
+| 7 | 메뉴·RUN.bat | `genMenu`(`$bDry` `$bLog` `$bSched` 등), `genRunBat`(`--dry`→`-Dry`, `--step`→`-Step`) | 메뉴 창은 실제로 못 띄워 봄 | dry·heal |
+| 8 | 파이썬 머리 | `genPY`: `sys.stdout.reconfigure(errors="replace")`, AI 키 `getpass` try | 작지만 모든 .py 에 들어감 | enc·tpl_dry |
+
+### ③ 기존 기능의 동작이 바뀐 것 (새 기능 말고)
+- 실행 전 확인 창: 기본 단추 [예] → **[취소]**(PS·파이썬·AHK). 파이썬 콘솔 대체 입력도 엔터 = 끝내기.
+- 동작 종류를 바꿔도 메모·실행 전 확인이 남음(`setType`).
+- AHK: 지원 안 하는 찾기가 있으면 그 자리에서 멈춤(조용히 넘어가지 않음, `emitAHK`·`ahkUnsupported`).
+- 파이썬: 좌표가 화면 구석(0,0 등)이면 1픽셀 안쪽으로(`_xy`, pyautogui 비상 정지 피하기).
+- 메모 글 정리(`cleanNote`: 줄바꿈·제어문자 제거) — 생성 코드 주석과 설계도 블록.
+- 파일 '가장 최근' 기준: 고친 때 → **만든 때·고친 때 중 늦은 것**. 잠긴 파일 하나 때문에 전체가 멈추던 것 → 그 파일만 건너뜀(하나도 못 옮기면 멈춤).
+- 견본 '폴더에 새 파일이 들어오면': 첫 단계 newest → **oldest**(쌓인 파일을 차례대로).
+- 모든 생성 매크로가 `실행기록\날짜.log` 를 남김(실패해도 매크로는 계속).
+- `save()` 를 `history.js` 가 감쌈: 저장 뒤 저장된 글이 `state` 와 다르면(공간 부족) 바꾼 기록을 비우고 다시 저장.
+- `index.html` 캐시 버전 `?v=` 올림.
+- 작업방 삭제 확인 글에 '바꾼 기록에서 되살리기' 한 줄.
+- 흐름 따라가 보기(내가 만든 `flow.js`)의 찾기 결과 변수: 1/0 으로 PC 와 같게.
+
+### ④ 기능별 묶음 → 파일
+| 기능 | 파일 | 시험 |
+|---|---|---|
+| 🤖 AI 도우미(말로 만들고 고치기, 키 없이 붙여넣기) | `ai.js` `ai.css` `vendor/` | ai_test |
+| 🤖 AI에게 묻기(실행 중 판단) + 📒 실행 기록 | `app.js`(`aiask`, `ps/pyAiFuncs`, `ps/pyRunLogFns`, `logTag`) | aiask_test |
+| 🩹 F6 누를 자리 알려 주기 · ⏰ 매일 자동 실행 | `app.js`(`ps/pyHealFuncs`, `genMenu`) | heal_test |
+| 📚 견본 11개·⭐ 내 견본·도움말 '새로 생긴 것' | `templates.js` | tools_test, tpl_dry_test |
+| 🩺 튼튼하게 점검(규칙 14개) | `lint.js` | tools_test |
+| 🔗 공유 링크 | `share.js` | share_test |
+| 📒 실행 기록 보기 | `runlog.js` | runlog_test |
+| 🧪 흐름 따라가 보기 | `flow.js` | flow_test |
+| 📄 설명서 | `doc.js` | doc_test |
+| 🕘 바꾼 기록·🗑 되살리기 | `history.js` | history_test |
+| 💡 동작별 도움말 · 📘 안내서 | `help.js` `guide.html` | guide_test |
+| ⌨️ 창 키보드 접근성 | `a11y.js` | (jsdom 화면 시험, 브랜치 밖) |
+| 📗 엑셀 칸 읽기·반복 번호 · 🧮 계산 · 📁 파일 옮기기 · 🧪 시험 실행 · ⏯ 한 단계씩(PS) | `app.js` 생성기 | excel_read·calc·file·dry·enc |
+| 시험 도구 | `_dev/*_test.mjs` `_dev/fakepc.py` `_dev/ps_balance.mjs` `_dev/run_all.mjs` | — |
+
+### ⑤ 윈도우에서 확인할 것 (리눅스에선 못 함)
+1. **PowerShell 문법**(PS 5.1): ① 의 폴더를 만든 뒤
+   ```
+   Get-ChildItem dev-out*, apps\macro-studio -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); if ($e) { $_.FullName; $e | Select-Object -First 3 | ForEach-Object { '  ' + $_.Extent.StartLineNumber + ': ' + $_.Message } } }
+   ```
+   START 메뉴는 `dev-out/menu.ps1`, 녹화기는 `dev-out/record.ps1`(check.mjs 가 만듦). 특히 `Calc`(`[regex]::Replace` 스크립트 블록·`DataTable.Compute`), `DryOn`(`function script:`), `StepGate`, `FileMoveStep`, `ExcelGet`, `AiPost`(`ConvertTo-Json -Depth 12`, 한 개짜리 배열).
+2. **시험 실행·한 단계씩**: 견본 하나를 무설치·파이썬 묶음으로 각각 받아 START 메뉴 [시험 실행] → 마우스만 움직이고 클릭·입력·엑셀 쓰기·파일 이동이 없는지, `실행기록` 에 `[시험]` 줄. [한 단계씩] → F8 다음·F7 끝까지·F9 종료, 키가 대상 창으로 새지 않는지.
+3. **엑셀**: 견본 '엑셀 목록 입력 — 한 줄은 건너뛰고…'를 열린 통합문서로 돌려 B열 완료/실패, 빈 칸에서 끝. 다른 사람이 연 파일(읽기 전용)은 쓰기에서 멈추고 읽기는 됨. 칸 입력 중(편집 모드)이면 '엑셀이 바빠요' 안내 후 F8. 매크로가 끝난 뒤 숨은 `EXCEL.EXE` 가 안 남는지.
+4. **파일 옮기기**: 한글 폴더·`%USERPROFILE%\Downloads`·다른 드라이브(C→D)로 옮기기, 엑셀에 열어 둔 xlsx(잠김) → `[주의] … 못 옮긴 파일 1개` 후 나머지는 옮김, 같은 이름 → "(2)". 내려받는 중(.crdownload) 건너뜀. 가장 최근/가장 오래된 순서(복사해 온 파일은 만든 때가 새로 바뀜).
+5. **화면 배율(DPI)**: 125%·150%, 모니터 두 대에서 F6 자리 알려 주기 좌표, 이미지 찾기, 녹화 좌표(PS·파이썬 모두 Per-Monitor DPI 를 켜는 원래 코드).
+6. **매일 자동 실행**: START 메뉴 [매일 자동 실행]·[끄기] — 회사 PC 일반 계정에서 `Register-ScheduledTask` 가 막히면 안내만 나오는지.
+7. **AI 대체 경로**: 키 없음(키 묻는 창에서 엔터) → 실행 창에서 사람에게, 틀린 키·회사망 차단 → 사람에게, `[시험 실행]` → AI 를 안 부르고 사람에게. 실제 키로 한 번(AI 도우미 스키마 anyOf 10개·enum ~100개를 API 가 받는지).
+8. **확인 창**: 기본 [취소], 엔터를 누르면 실행되지 않음.
+9. **콘솔 글자**: 파이썬 묶음을 `RUN.bat > log.txt` 처럼 돌려도 ✓·이모지에서 안 죽음.
+
+### ⑥ 합치기
+`claude/macro-recorder` 가 `ae2b0ca` 그대로면 fast-forward. 그 뒤 원래 브랜치에 커밋이 생겼다면 겹칠 곳은 `app.js` 의 ② 표 함수들과 `index.html` `<script>` 줄뿐(새 파일은 겹치지 않음). 문제 있는 기능만 빼려면 해당 새 파일의 `<script>` 줄을 지우면 돼요. `APP_VERSION` 은 합칠 때 올려 주세요. 이 `HANDOFF.md` 는 저장소 맨 위라 배포에는 안 들어가요.
+
 ## 0. 한눈에
 
 2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,220개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
