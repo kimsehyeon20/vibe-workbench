@@ -25,6 +25,7 @@ const AI_PRESETS = {
   '📝 메모 채우기': '메모(note)가 없는 동작마다 무엇을·왜 하는지 한 줄 메모를 채워 줘. 동작 자체는 바꾸지 마.',
   '🤖 판단 단계 넣기': '사람이 화면을 보고 판단하던 곳이 있으면 AI에게 묻기(aiask) + 조건(if what=var)으로 바꿔 줘. 정해진 규칙으로 되는 판단은 그대로 둬.',
   '🔁 반복으로 묶기': '같은 동작이 되풀이되는 부분을 반복문(repeat)으로 묶고, 바뀌는 값은 변수로 바꿔 줘.',
+  '📗 엑셀 한 줄씩으로': '엑셀에서 복사(Ctrl+C)해 클립보드로 붙이는 반복이 있으면, 창 전환 없이 엑셀 칸을 직접 읽는 방식(repeat indexVar=줄 + setvar from=excel cell=A{줄} + 비었으면 break)으로 바꿔 줘. 엑셀 열·첫 줄을 모르면 todo 에 적어 줘.',
   '❓ 설명해 줘': '동작은 바꾸지 말고(ops 는 빈 목록) summary 에 이 매크로가 처음부터 끝까지 무엇을 하는지 쉬운 말로 설명하고, todo 에 고치면 좋을 점을 적어 줘.',
 };
 
@@ -298,6 +299,8 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break 는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
+- 엑셀 목록을 한 줄씩 처리할 땐 클립보드·창 전환 대신: repeat(count=0, indexVar=줄, indexFrom=2) 안에 setvar(from=excel, cell=A{줄}) → if(what=var, varName=그 변수, read=text, op=empty) 안에 break → 할 일. 결과는 excel(cell=B{줄}) 로 옆 칸에 적을 수 있어요.
+- 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
 
 # 동작 종류와 칸

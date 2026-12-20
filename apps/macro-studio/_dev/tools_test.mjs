@@ -44,6 +44,9 @@ const names = G.getState().loops.map(l => l.name);
 { const lv = { vars: [{ name: '이름', value: '' }], steps: [{ id: 'q1', type: 'text', text: '{이릅} 님 {이름}' }, { id: 'q2', type: 'setvar', name: '값', from: 'text', value: '1' }, { id: 'q3', type: 'url', url: 'https://x/{값}' }] };
   const it = T.lintRun(lv).filter(x => x.title.startsWith('없는 변수'));
   ok(it.length === 1 && it[0].id === 'q1' && it[0].title.includes('{이릅}') && !it[0].title.includes('{이름}'), '점검: 없는 변수만 찾음 ' + JSON.stringify(it.map(x => x.title))); }
+// 🩺 11) 엑셀 복사 반복 → 엑셀 칸 읽기 권함
+{ const lv = { vars: [], steps: [{ id: 'r', type: 'repeat', count: 3, children: [{ id: 'w', type: 'win', title: 'Excel' }, { id: 'h', type: 'hotkey', preset: 'copy' }, { id: 'v', type: 'setvar', name: '값', from: 'clip' }] }] };
+  ok(T.lintRun(lv).some(x => x.id === 'v' && x.title.includes('엑셀 칸을 직접')), '점검: 엑셀 복사 반복이면 엑셀 칸 읽기 권함'); }
 // ⭐ 내 견본
 { const src = G.getState().loops.at(-1); src.vars = [{ name: '비번', value: 'secret-1' }];
   const it = T.tplMineAdd(src, false); ok(it && T.tplMineList().length === 1 && T.tplMineList()[0].vars[0].value === '', '내 견본: 저장(변수 값은 기본으로 뺌)');

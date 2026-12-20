@@ -64,6 +64,10 @@ function lintRun(l) {
       if (s.type === 'repeat' && num(s.count) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
         add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);
       }
+      // 11) 반복 안에서 엑셀 창으로 가서 복사 → 클립보드 변수: 엑셀 칸 읽기가 더 튼튼
+      if (inRepeat && s.type === 'setvar' && s.from === 'clip' && arr.some(x => x.type === 'win' && /excel|엑셀/i.test(String(x.title || ''))) && arr.some(x => x.type === 'hotkey' && x.preset === 'copy')) {
+        add(s, 'tip', '엑셀 칸을 직접 읽게 하기', '엑셀 창으로 바꿔 복사하는 방식은 창이 안 바뀌거나 클립보드가 비면 틀린 값이 들어가요. 변수 → 값 가져오기 "엑셀 칸 값"(칸 A{줄})과 반복문의 번호 변수를 쓰면 창 전환 없이 읽어요. 🤖 AI 도우미의 "📗 엑셀 한 줄씩으로"로 바꿀 수도 있어요.', null);
+      }
       // 8) 반복 안에서 화면을 AI 로
       if (s.type === 'aiask' && inRepeat && s.who !== 'human' && s.see !== 'none') {
         add(s, 'tip', '돌 때마다 화면을 AI 에 보내요', '반복문 안이라 매번 요금·시간이 들고 화면이 밖으로 나가요. 꼭 필요한 영역만 보내거나, 규칙으로 되는 판단은 ❓ 조건으로 바꾸세요.', null);
