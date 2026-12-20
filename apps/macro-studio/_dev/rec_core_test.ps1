@@ -1,0 +1,95 @@
+# 개발용(배포와 무관): 녹화기 핵심(RecCore·한글 조합) 단위 시험. 사용: pwsh -File rec_core_test.ps1 <rec_core.cs 경로> (check.mjs 가 만듦)
+param([string]$cs = (Join-Path $PSScriptRoot 'rec_core.cs'))
+Add-Type -TypeDefinition (Get-Content -Raw -Encoding UTF8 $cs)
+$pass = 0; $fails = @()
+function Check($n, $c, $info = ''){ if($c){ $script:pass++ } else { $script:fails += $n; "  FAIL $n $info" } }
+# --- 한글 조합 ---
+function HJ([string]$keys){ $h = New-Object Hangul; foreach($ch in $keys.ToCharArray()){ if($ch -eq '<'){ $h.Backspace() } elseif($ch -eq ' '){ $h.Other(' ') } else { $sh = [char]::IsUpper($ch); $h.Jamo([Hangul]::KeyJamo($ch, $sh)) } }; $h.End(); return $h.Text }
+function HC([string]$keys){ $h = New-Object Hangul; foreach($ch in $keys.ToCharArray()){ if($ch -eq '<'){ $h.Backspace() } elseif($ch -eq ' '){ $h.Other(' ') } else { $sh = [char]::IsUpper($ch); $h.Jamo([Hangul]::KeyJamo($ch, $sh)) } }; return $h.Text }
+Check 'annyeong' ((HJ 'dkssudgktpdy') -eq '안녕하세요') (HJ 'dkssudgktpdy')
+Check 'ganada' ((HJ 'rkskek') -eq '가나다') (HJ 'rkskek')
+Check 'dalk' ((HJ 'ekfr') -eq '닭') (HJ 'ekfr')
+Check 'dalgi' ((HJ 'ekfrl') -eq '달기') (HJ 'ekfrl')
+Check 'gwa' ((HJ 'rhk') -eq '과') (HJ 'rhk')
+Check 'wi' ((HJ 'dnl') -eq '위') (HJ 'dnl')
+Check 'kka' ((HJ 'Rk') -eq '까') (HJ 'Rk')
+Check 'yae' ((HJ 'dO') -eq '얘') (HJ 'dO')
+Check 'bs jamo' ((HC 'rkr<') -eq '가') (HC 'rkr<')
+Check 'bs vowel' ((HC 'rk<') -eq 'ㄱ') (HC 'rk<')
+Check 'bs all' ((HC 'rk<<') -eq '') (HC 'rk<<')
+Check 'bs committed' ((HC 'rkskek<<') -eq '가나' -and (HC 'rkskek<<<') -eq '가') (HC 'rkskek<<<')
+Check 'bs moved jong' ((HC 'ekfrl<') -eq '달ㄱ') (HC 'ekfrl<')
+Check 'space' ((HJ 'dkssud gktpdy') -eq '안녕 하세요') (HJ 'dkssud gktpdy')
+Check 'lone cho' ((HJ 'rr') -eq 'ㄱㄱ') (HJ 'rr')
+Check 'lone vowel' ((HJ 'k') -eq 'ㅏ') (HJ 'k')
+Check 'gaps' ((HJ 'rkqt') -eq '값') (HJ 'rkqt')
+Check 'gapsi' ((HJ 'rkqtdl') -eq '값이') (HJ 'rkqtdl')
+Check 'ssak' ((HJ 'Tkr') -eq '싹') (HJ 'Tkr')
+Check 'euisa' ((HJ 'dmltk') -eq '의사') (HJ 'dmltk')
+# --- 녹화 → 동작 ---
+$c = New-Object RecCore
+function K($t, $vk, $sh = $false, $ctrl = $false, $alt = $false, $win = $false, $han = $false, $pw = $false){ $c.KeyPress([long]$t, $vk, $sh, $ctrl, $alt, $win, $false, $han, $pw) }
+function T($t0, [string]$keys, $han){ $t = $t0; foreach($ch in $keys.ToCharArray()){ $vk = [int][char]::ToUpperInvariant($ch); if($ch -eq ' '){ $vk = 0x20 }; K $t $vk ([char]::IsUpper($ch)) $false $false $false $han; $t += 80 }; return $t }
+$tg = New-Object RecTarget; $tg.Name = '로그인'; $tg.CType = 'button'; $tg.Nth = 1; $tg.App = 'chrome'
+$c.MouseClick(1000, 1080, 500, 400, 'left', $tg)
+Check 'webclick' ($c.Steps[0].Type -eq 'webclick' -and $c.Steps[0].Target.Name -eq '로그인')
+$c.MouseClick(1250, 1300, 501, 401, 'left', $tg)
+Check 'double merge' ($c.Steps.Count -eq 1 -and $c.Steps[0].Double)
+$null = T 3000 'dkssud' $true
+Check 'wait before text' ($c.Steps[1].Type -eq 'wait' -and $c.Steps[1].Sec -eq 1.0) ("" + $c.Steps[1].Type + " " + $c.Steps[1].Sec)
+Check 'live text' ($c.Steps[2].Type -eq 'text' -and $c.Steps[2].Text -eq '안녕')
+K 3600 0x0D
+Check 'enter ends text' ($c.Steps[3].Preset -eq 'enter' -and $c.Steps[2].Text -eq '안녕')
+K 3700 0x43 $false $true
+Check 'ctrl+c preset' ($c.Steps[4].Preset -eq 'copy' -and $c.Steps[4].Chords[0][0] -eq 0x11)
+K 3800 0x4E $true $true
+Check 'ctrl+shift+n custom' ($c.Steps[5].Preset -eq 'custom' -and $c.Steps[5].Combo -eq 'Ctrl+Shift+N')
+K 3900 0x28; K 4000 0x28; K 4100 0x28
+Check 'down x3 merged' ($c.Steps.Count -eq 7 -and $c.Steps[6].Combo -eq 'Down, Down, Down' -and $c.Steps[6].Chords.Count -eq 3) $c.Steps[6].Combo
+$t = T 4200 'Hello World' $false
+Check 'english' ($c.Steps[7].Text -eq 'Hello World') $c.Steps[7].Text
+K $t 0x08; K ($t + 80) 0x08
+Check 'bs in english' ($c.Steps[7].Text -eq 'Hello Wor') $c.Steps[7].Text
+K ($t + 200) 0x31 $true
+Check 'shift digit' ($c.Steps[7].Text -eq 'Hello Wor!') $c.Steps[7].Text
+# 스크롤: 처음엔 이동 + 스크롤, 이어서 합침
+$c.MouseWheel(9000, 800, 600, -3); $c.MouseWheel(9200, 805, 600, -2)
+$n = $c.Steps.Count
+Check 'scroll merged' ($c.Steps[$n - 1].Type -eq 'scroll' -and $c.Steps[$n - 1].Amount -eq 5 -and $c.Steps[$n - 2].Type -eq 'move' -and $c.Steps[$n - 3].Type -eq 'wait') ("" + $c.Steps[$n - 3].Type)
+# 웹 요소 앞의 긴 쉼 → 대기 대신 찾는 횟수로
+$tg2 = New-Object RecTarget; $tg2.Name = '다음'; $tg2.CType = 'link'; $tg2.Nth = 2
+$c.MouseClick(20000, 20100, 300, 300, 'left', $tg2)
+$n = $c.Steps.Count
+Check 'wait absorbed' ($c.Steps[$n - 1].Type -eq 'webclick' -and $c.Steps[$n - 2].Type -ne 'wait' -and $c.Steps[$n - 1].Retries -ge 20) ("retries " + $c.Steps[$n - 1].Retries)
+# 이름 없는 곳 / 몇 번째 모름 → 좌표 클릭
+$tg3 = New-Object RecTarget; $tg3.Name = '확인'; $tg3.Nth = 0
+$c.MouseClick(20500, 20550, 10, 10, 'left', $tg3)
+Check 'nth unknown -> click' ($c.Steps[$c.Steps.Count - 1].Type -eq 'click' -and $null -ne $c.Steps[$c.Steps.Count - 1].Target)
+$c.MouseDrag(21000, 21400, 100, 100, 300, 200)
+Check 'drag' ($c.Steps[$c.Steps.Count - 1].Type -eq 'drag' -and $c.Steps[$c.Steps.Count - 1].X2 -eq 300)
+# 비밀번호 칸
+$c.KeyPress(22000, 0x41, $false, $false, $false, $false, $false, $false, $true); $c.KeyPress(22100, 0x42, $false, $false, $false, $false, $false, $false, $true)
+$last = $c.Steps[$c.Steps.Count - 1]
+Check 'password' ($last.Type -eq 'text' -and $last.Text -eq '{비밀번호}' -and $c.NeedPasswordVar)
+K 22200 0x09
+# Alt 만
+$c.LoneModifier(22300, 0x12)
+Check 'lone alt' ($c.Steps[$c.Steps.Count - 1].Combo -eq 'Alt')
+# 중간에 끼워 녹화
+$before = $c.Steps.Count
+$c.ContinueAfter(0)
+$c.KeyPress(30000, 0x74, $false, $false, $false, $false, $false, $false, $false)
+Check 'insert after 0' ($c.Steps[1].Preset -eq 'refresh' -and $c.Steps.Count -eq $before + 1)
+# JSON
+$json = $c.ToJson('녹화 시험', 1920, 1080)
+$o = $json | ConvertFrom-Json
+Check 'json kind' ($o.kind -eq 'macro-studio-design' -and $o.recorded -eq $true -and $o.loop.steps.Count -eq $c.Steps.Count)
+Check 'json webclick' (($o.loop.steps | Where-Object { $_.type -eq 'webclick' } | Select-Object -First 1).atX -eq 500)
+Check 'json vars' ($o.loop.vars[0].name -eq '비밀번호')
+Check 'json escape' (([RecCore]::J("a`"b\c`n")) -eq '"a\"b\\c\n"')
+$c2 = New-Object RecCore; $tgp = New-Object RecTarget; $tgp.Name = '검색'; $tgp.Padded = $true; $tgp.Nth = 1; $c2.MouseClick(1, 2, 3, 4, 'right', $tgp)
+$o2 = $c2.ToJson('x', 1, 1) | ConvertFrom-Json
+Check 'padded -> has' ($o2.loop.steps[0].match -eq 'has' -and $o2.loop.steps[0].button -eq 'right')
+$c.Snapshot() | Select-Object -First 3 | ForEach-Object { "   " + $_ }
+# (예시 JSON 은 $json 에)
+"PASS $pass / $($pass + $fails.Count)  FAIL: $($fails -join ', ')"

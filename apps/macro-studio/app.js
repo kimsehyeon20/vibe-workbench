@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.10.11-3';
+const APP_VERSION = '2026.12.20-1';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -208,6 +208,9 @@ const CTRL_KEYS = { pauseLabel: 'F8', stopLabel: 'F9', startNowLabel: 'F7', rest
 /* 이름 정리 — 이미지 파일·변수 이름에 쓰면 안 되는 글자를 뺌.
    변수·이미지·별명은 서로 다른 칸에 저장되고 코드에서도 "문자열 열쇠"로만 쓰여, 이름이 겹쳐도 서로 섞이지 않음 */
 function cleanImgName(v) { return String(v == null ? '' : v).replace(/\.png$/i, '').replace(/[\\/:*?"<>|\r\n\t`]/g, '').trim().slice(0, 60); }
+function cleanNote(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
+function hasAt(s) { return s.type === 'webclick' && s.atX !== '' && s.atY !== '' && s.atX != null && s.atY != null && Number.isFinite(Number(s.atX)) && Number.isFinite(Number(s.atY)); }   // 녹화한 자리(이름으로 못 찾을 때 확인해서 누름)
+function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function cleanVarName(v) { return String(v == null ? '' : v).replace(/[{}=\r\n\t`]/g, '').trim().replace(/^#+\s*/, '').slice(0, 40); }   // # 로 시작하면 variables.txt 에서 메모 줄이 돼서 뗌
 function imgDirOf(l) { const d = String((l && l.imgDir) || '').replace(/["'`\r\n\t]/g, '').trim().replace(/[\\/]+$/, ''); return d || 'images'; }
 function isAbsDir(d) { return /^[A-Za-z]:/.test(d) || /^[\\/]/.test(d); }   // C:… · \\서버 · \폴더 (PowerShell 기준 고정 경로)
@@ -296,6 +299,8 @@ function normalize(s) {
 /* 저장된 옛 동작을 새 구조로 맞춤(아이디·묶음 배열 보강, 옛 조건·이미지 슬롯 변환) */
 function migrateStep(s) {
   if (!s.id) s.id = uid();
+  if (s.note != null) { s.note = cleanNote(s.note); if (!s.note) delete s.note; }   // 메모는 한 줄 (녹화·AI·불러오기로 들어온 것도)
+  if (s.confirm !== true) delete s.confirm;
   if (s.type === 'if') {
     if (!Array.isArray(s.children)) {
       // 옛 조건: onTrue/onFalse(continue|stop|skip) → 맞으면/아니면 동작 목록으로
@@ -481,7 +486,7 @@ function stepDesc(s) {
   switch (s.type) {
     case 'url': return `${s.url || '(주소 없음)'}`;
     case 'move': return `화면 X ${s.x}, Y ${s.y} 로 이동`;
-    case 'click': return `X ${s.x}, Y ${s.y} ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭`;
+    case 'click': return `X ${s.x}, Y ${s.y} ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭${s.rec && s.rec.name ? ` · '${String(s.rec.name).slice(0, 16)}'` : ''}`;
     case 'drag': return `X ${s.x1},${s.y1} → X ${s.x2},${s.y2} 끌기`;
     case 'hotkey': {
       const rk = resolveHotkey(s);
@@ -495,7 +500,7 @@ function stepDesc(s) {
     case 'wait': return `${s.sec}초 기다리기`;
     case 'imgclick': return `이미지 '${cleanImgName(s.img) || '?'}' ${findDesc(s)}`;
     case 'textclick': return `글자 '${String(s.text || '').slice(0, 16)}' ${findDesc(s)}`;
-    case 'webclick': return `웹 요소 '${String(s.name || '').slice(0, 16)}'${CTYPE[s.ctype] && s.ctype !== 'any' ? `(${CTYPE[s.ctype]})` : ''} ${findDesc(s)}`;
+    case 'webclick': return `웹 요소 '${String(s.name || '').slice(0, 16)}'${CTYPE[s.ctype] && s.ctype !== 'any' ? `(${CTYPE[s.ctype]})` : ''} ${findDesc(s)}${hasAt(s) ? ` · 안 되면 기록 자리 X ${num(s.atX)}, Y ${num(s.atY)} 확인` : ''}`;
     case 'readput': return `영역의 ${s.read === 'number' ? '숫자' : '글자'}를 읽어 붙여넣기${s.after && s.after !== 'none' ? ` → ${s.after === 'enter' ? '엔터' : '탭'}` : ''}`;
     case 'excel': {
       const f = String(s.file || '').trim(), fn = f ? f.split(/[\\/]/).pop() : '열린 파일';
@@ -568,6 +573,7 @@ function stepIssue(s) {
       return areaIssue(s);
     case 'webclick':
       if (!String(s.name || '').trim()) return '찾을 요소 이름을 입력하세요';
+      if (!hasAt(s) && ((s.atX !== '' && s.atX != null) || (s.atY !== '' && s.atY != null))) return '기록한 자리 X·Y 는 둘 다 적거나 둘 다 비우세요';
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
       return null;
@@ -665,8 +671,9 @@ function stepLi(s, i) {
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       <div class="st-main">
-        <div class="st-type"><span class="st-ico">${t.ico}</span>${title}</div>
+        <div class="st-type"><span class="st-ico">${t.ico}</span>${title}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}</div>
         <div class="st-desc">${escapeHtml(stepDesc(s))}</div>
+        ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
       </div>
       <div class="step-actions">
@@ -867,6 +874,11 @@ function renderSheetBody() {
   }
   html += '</div>';
   html += fieldsFor(draft.type);
+  // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
+  html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인</summary>`
+    + inpT('메모 (무엇을·왜 — 실행 창과 AI 도우미가 읽어요)', 'note', '예: 결재 올리기 단추 누르기', 'maxlength="200"')
+    + toggle('confirm', '실행 전에 확인 묻기 (보내기·삭제·결재처럼 되돌릴 수 없는 동작)')
+    + `<p class="hint">켜면 이 동작 직전에 [예] 실행 · [아니요] 건너뛰기 · [취소] 매크로 끝내기 창이 떠요. 반복문 안이면 돌 때마다 물어요.</p></details>`;
   // 이름 고르기 목록 (이미 쓰는 변수·이미지 이름)
   html += `<datalist id="dl-var">${varNames(l).map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
   html += `<datalist id="dl-img">${[...new Set([...clipImgNames(l), ...imgNames(l)])].map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
@@ -1038,7 +1050,8 @@ function fieldsFor(type) {
       return xy('가로 X', '세로 Y', 'x', 'y') + coordHint();
     case 'click':
       return xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
-        + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭');
+        + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭')
+        + (draft.rec && String(draft.rec.name || '').trim() ? `<div class="field rec-hint"><span>녹화할 때 누른 요소</span><p class="hint" style="margin:0 0 6px">'<b>${escapeHtml(String(draft.rec.name))}</b>'${CTYPE[draft.rec.ctype] && draft.rec.ctype !== 'any' ? ` (${CTYPE[draft.rec.ctype]})` : ''}${draft.rec.app ? ` · ${escapeHtml(String(draft.rec.app))}` : ''}. 이름으로 찾게 바꾸면 화면 배치가 달라져도 찾아요${num(draft.rec.nth) >= 1 ? '' : ' — <b>같은 이름이 여러 개일 수 있어</b> 바꾼 뒤 "몇 번째"를 확인하세요'}.</p><button type="button" class="mini" data-act="to-web">🧭 이름으로 찾기로 바꾸기</button></div>` : '');
     case 'drag':
       return `<p class="hint">시작 위치에서 누른 채로 끝 위치까지 끌어요.</p>`
         + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint();
@@ -1109,6 +1122,8 @@ function fieldsFor(type) {
         + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
         + inpN('여러 개면 몇 번째', 'nth', 'min="1"')
         + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다. <b>화면에 보이는 것만</b> 찾아요(스크롤 밖은 앞에 🖲️ 스크롤). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
+        + `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
+        + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 못 찾으면 <b>이 자리에 있는 요소의 이름이 같은지 확인하고</b> 눌러요(다르면 누르지 않고 아래 "끝내 못 찾으면"대로). 쓰지 않으려면 둘 다 비우세요.</p>`
         + actBlock() + retryBlock();
     case 'readput':
       return `<p class="hint" style="margin-top:0">화면 영역의 글자/숫자를 읽어 <b>지금 커서가 있는 칸에 붙여넣어요</b>(자료수집용). <b>무설치(윈도우)·파이썬</b>에서 동작(베타). .ahk 는 건너뜁니다.</p>`
@@ -1274,6 +1289,15 @@ function bindFields() {
   body.querySelectorAll('[data-capture]').forEach(b => {
     b.onclick = () => { captureTarget = captureTarget === b.dataset.capture ? null : b.dataset.capture; renderSheetBody(); };
   });
+  const toWeb = body.querySelector('[data-act="to-web"]');
+  if (toWeb) toWeb.onclick = () => {   // 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작 (기록 좌표는 대체로 남김)
+    const r = draft.rec || {};
+    draft = { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
+      act: 'click', button: draft.button || 'left', double: !!draft.double, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
+      atX: num(draft.x), atY: num(draft.y), rec: r, ...(draft.note ? { note: draft.note } : {}), ...(draft.confirm ? { confirm: true } : {}) };
+    renderSheetBody();
+    toast(num(r.nth) >= 1 ? '이름으로 찾게 바꿨어요 — [저장]을 누르세요' : '이름으로 찾게 바꿨어요 — 같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]');
+  };
   const saveMy = body.querySelector('[data-act="save-my"]');
   if (saveMy) saveMy.onclick = () => {
     const p = parseCombo(draft.combo);
@@ -1296,7 +1320,7 @@ function bindFields() {
   body.querySelectorAll('.chk').forEach(btn => {
     btn.onclick = () => {
       const g = btn.dataset.group, val = btn.dataset.value;
-      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save') { draft[g] = !draft[g]; }
+      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm') { draft[g] = !draft[g]; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'read') draft.op = (val === 'text' ? 'has' : 'ge');
@@ -1309,6 +1333,12 @@ function bindFields() {
 }
 /* 저장 전에 이름·숫자 정리 */
 function finalizeDraft(d) {
+  if (d.note != null) { d.note = cleanNote(d.note); if (!d.note) delete d.note; }
+  if (d.confirm !== true) delete d.confirm;
+  if (d.type === 'webclick') {   // 기록한 자리: 둘 다 비면 지움, 하나만 적었으면 남겨 "둘 다 적으세요" 경고가 보이게
+    const e = v => v === '' || v == null;
+    if (e(d.atX) && e(d.atY)) { delete d.atX; delete d.atY; } else if (hasAt(d)) { d.atX = num(d.atX); d.atY = num(d.atY); }
+  }
   if (d.img != null) d.img = cleanImgName(d.img);
   if (d.type === 'setvar') d.name = cleanVarName(d.name);
   if (d.saveTo != null) d.saveTo = cleanVarName(d.saveTo);
@@ -1909,9 +1939,20 @@ function ahkArea(s) { if (s.area === 'region') { const r = s.region || {}; retur
 function ahkFill(s) { const t = String(s == null ? '' : s); return t.includes('{') ? `Fill("${ahkStr(t)}")` : `"${ahkStr(t)}"`; }
 
 /* 묶음(반복문·조건)까지 재귀로 AHK 코드 생성 */
-function emitAHK(steps, L, pad, ctx) {
+function emitAHK(steps, L, pad0, ctx) {
   const g = ctx.g;
   (steps || []).forEach(s => {
+    const note = cleanNote(s.note);
+    let pad = pad0;
+    if (note) L.push(pad + '; 메모: ' + note);
+    if (s.confirm) {   // 실행 전 확인: 예 = 실행, 아니요 = 건너뛰기, 취소 = 끝내기
+      const k = ctx.n++;
+      L.push(pad + `ok${k} := MsgBox("${ahkStr('다음 동작을 실행할까요?\n\n' + confirmText(s) + '\n\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기')}", "매크로 설계소 - 확인", "YesNoCancel Icon? 0x40000")`);
+      L.push(pad + `if (ok${k} = "Cancel")`);
+      L.push(pad + '    ExitApp');
+      L.push(pad + `if (ok${k} = "Yes") {`);
+      pad = pad0 + '    ';
+    }
     if (s.type === 'repeat') {
       L.push(pad + (num(s.count) > 0 ? `Loop ${num(s.count)} {` : 'Loop {   ; 무한 반복') + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
       emitAHK(s.children, L, pad + '    ', ctx);
@@ -1952,7 +1993,8 @@ function emitAHK(steps, L, pad, ctx) {
     } else {
       genAHKStep(s).forEach(x => L.push(pad + x));
     }
-    if (g > 0) L.push(pad + `Sleep ${g}`);
+    if (s.confirm) L.push(pad0 + '}');
+    if (g > 0) L.push(pad0 + `Sleep ${g}`);
   });
 }
 /* 조건 → c 변수에 참/거짓. OCR 이 필요하면 null */
@@ -2134,6 +2176,17 @@ function psAskTop() {
     '  $o.TopMost = $true; $o.ShowInTaskbar = $false; $o.Opacity = 0; $o.FormBorderStyle = "None"; $o.StartPosition = "CenterScreen"; $o.Size = New-Object System.Drawing.Size 1,1',
     '  $o.Show()',
     '  try { return [string][System.Windows.Forms.MessageBox]::Show($o, [string]$text, "매크로 설계소", [System.Windows.Forms.MessageBoxButtons]$btn) } finally { $o.Close(); $o.Dispose() }',
+    '}',
+  ];
+}
+/* 실행 전 확인: [예] 실행 / [아니요] 이 동작 건너뛰기 / [취소] 매크로 끝내기 */
+function psConfirmFn() {
+  return [
+    'function ConfirmStep($text, $note){',
+    '  $a = AskTop ("다음 동작을 실행할까요?`n`n" + $text + $(if("$note" -ne ""){ "`n메모: " + $note } else { "" }) + "`n`n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기") \'YesNoCancel\'',
+    '  if($a -eq \'Cancel\'){ Write-Host "[] 확인 창에서 매크로를 끝냈어요"; exit }',
+    '  if($a -ne \'Yes\'){ Write-Host "> 이 동작은 건너뛰어요"; return $false }',
+    '  return $true',
     '}',
   ];
 }
@@ -2509,7 +2562,7 @@ function psWebFuncs() {
   return [
     '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) =====',
     '$script:uiaReady = $false',
-    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
+    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
     '# 찾을 창: 제목 일부가 있으면 그 창, 없으면 지금 맨 앞(키보드가 가 있는) 창',
     'function WebTopWindow($win){',
     '  $AE = [System.Windows.Automation.AutomationElement]',
@@ -2521,6 +2574,24 @@ function psWebFuncs() {
     '  $cur = $AE::FocusedElement; if($null -eq $cur){ return $null }',
     '  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
     '  while($true){ $p = $walker.GetParent($cur); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ return $cur }; $cur = $p }',
+    '}',
+    '# 이름으로 못 찾을 때: 녹화한 자리의 요소(와 조상 4단계)가 같은 이름·종류면 그 자리 @(x, y), 아니면 $null (다른 걸 누르지 않게)',
+    'function WebAtPoint($name, $match, $ctype, $x, $y){',
+    '  if(-not $script:uiaReady){ return $null }',
+    '  $t = ([string]$name).Trim().ToLower(); if($t -eq ""){ return $null }',
+    '  $CT = [System.Windows.Automation.ControlType]',
+    '  $want = @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit }[[string]$ctype]',
+    '  try {',
+    '    $cur = [System.Windows.Automation.AutomationElement]::FromPoint((New-Object System.Windows.Point ([double]$x), ([double]$y)))',
+    '    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
+    '    for($d = 0; $d -lt 5 -and $null -ne $cur; $d++){',
+    '      $nm = ([string]$cur.Current.Name).Trim().ToLower()',
+    "      $ok = $(if($match -eq 'has'){ $nm.Contains($t) } else { $nm -eq $t })",
+    '      if($ok -and ($null -eq $want -or $cur.Current.ControlType -eq $want) -and -not $cur.Current.IsOffscreen){ return @([int]$x, [int]$y) }',
+    '      $cur = $walker.GetParent($cur)',
+    '    }',
+    '  } catch {}',
+    '  return $null',
     '}',
     '# 찾으면 @(x, y) (가운데), 못 찾으면 $null (+ $script:lastErr = nouia/nowin/notfound)',
     'function FindWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs){',
@@ -2578,6 +2649,22 @@ function pyWebFuncs() {
     '        return None',
     '    c = _uia.GetFocusedControl()',
     '    return c.GetTopLevelControl() if c else None',
+    'def web_at_point(name, match, ctype, x, y):   # 이름으로 못 찾을 때: 녹화한 자리의 요소(와 조상 4단계)가 같은 이름·종류면 그 자리 (다른 걸 누르지 않게)',
+    '    if not _uia: return None',
+    '    t = str(name).strip().lower()',
+    '    if not t: return None',
+    "    want = {'button': 'ButtonControl', 'link': 'HyperlinkControl', 'edit': 'EditControl'}.get(ctype)",
+    '    try:',
+    '        c = _uia.ControlFromPoint(int(x), int(y))',
+    '        for _ in range(5):',
+    '            if not c: break',
+    '            nm = (c.Name or "").strip().lower()',
+    "            ok = (t in nm) if match == 'has' else (nm == t)",
+    '            if ok and (not want or c.ControlTypeName == want) and not c.IsOffscreen: return (int(x), int(y))',
+    '            c = c.GetParentControl()',
+    '    except Exception:',
+    '        pass',
+    '    return None',
     'def find_web(name, match, ctype, win, nth, retries, every):   # 화면에 보이는 것만, 위→아래·왼→오른 순 n번째의 가운데 좌표',
     '    _last_err[0] = ""',
     '    if not _uia: _last_err[0] = "nouia"; return None',
@@ -2822,6 +2909,7 @@ function genPS1(l, opts = {}) {
   P.push(`$script:ImgsNeeded = @(${need.map(psStr).join(', ')})   # 이 매크로가 찾는 이미지 이름`);
   P.push('function MissingImages(){ return @($script:ImgsNeeded | Where-Object { -not (Test-Path -LiteralPath (ImgPath $_)) }) }');
   P.push(...psAskTop());
+  if (anyStep(l.steps, s => s.confirm)) P.push(...psConfirmFn());
   if (need.length) P.push(...psCaptureFns());
   else if (needsTextFind(l.steps)) P.push(...psSnipFn());   // 글자를 그림으로 기억할 때 드래그 덮개
   P.push(...psVarsFileFns(l, pack));
@@ -2876,11 +2964,15 @@ function genPS1(l, opts = {}) {
   return P.join('\r\n') + '\r\n';
 }
 /* 묶음(반복문·조건)까지 재귀로 PowerShell 코드 생성 */
-function emitPS(steps, P, pad, ctx) {
+function emitPS(steps, P, pad0, ctx) {
   const g = ctx.g;
   (steps || []).forEach(s => {
+    const note = cleanNote(s.note);
+    let pad = pad0;
+    if (note) P.push(pad + '# 메모: ' + note);
     P.push(pad + 'Pump');
-    P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s))}`);
+    P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))}`);
+    if (s.confirm) { P.push(pad + `if(ConfirmStep ${psStr('▶ ' + stepDesc(s))} ${psStr(note)}){   # 실행 전 확인`); pad = pad0 + '  '; }
     if (s.type === 'repeat') {
       const k = ctx.n++;
       P.push(pad + `$rc${k} = ${num(s.count)}   # 0 = 무한`);
@@ -2912,7 +3004,8 @@ function emitPS(steps, P, pad, ctx) {
     } else {
       genPSStep(s).forEach(x => P.push(pad + x));
     }
-    if (g > 0) P.push(pad + `WaitMs ${g}`);
+    if (s.confirm) P.push(pad0 + '}');
+    if (g > 0) P.push(pad0 + `WaitMs ${g}`);
   });
 }
 function genPSSetVar(s) {
@@ -2945,7 +3038,9 @@ function psFindStep(s) {
     : `FindText ${psFill(name)} ${psArea(s)} ${nth} ${retries} ${everyMs} $${s.sharp ? 'true' : 'false'}${s.act === 'none' || cleanVarName(s.saveTo) ? ' $false' : ''}`;   // 찾기만·결과 변수는 "있나 없나" 확인이라 비슷한 글자 안 씀
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
-  const L = ['$p = $null', 'while($true){', `  $p = ${call}`, '  if($null -ne $p){ break }'];
+  const L = ['$p = $null', 'while($true){', `  $p = ${call}`];
+  if (isWeb && hasAt(s)) L.push(`  if($null -eq $p){ $p = WebAtPoint ${psFill(name)} '${s.match === 'has' ? 'has' : 'exact'}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${num(s.atX)} ${num(s.atY)}; if($null -ne $p){ Write-Host "   (이름으로 못 찾아, 녹화한 자리의 이름이 같은 걸 확인하고 눌러요)" } }`);
+  L.push('  if($null -ne $p){ break }');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = "${isWeb ? '웹 요소' : '글자'} '" + ${psFill(name)} + ${psStr("'" + tail)}`);
   psErrMsgs(isImg ? name : null).forEach(x => L.push('  ' + x));
@@ -3749,6 +3844,7 @@ function genPY(l, opts = {}) {
   P.push('            _wpos(h, ctypes.c_void_p(prev), 0x13)');
   P.push('        if mn: u.ShowWindow(ctypes.c_void_p(h), 7)');
   P.push('    except Exception: pass');
+  if (anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn());
   P.push('def focus_console():   # 멈춤으로 끝날 때 실행 창을 앞으로');
   P.push('    try:');
   P.push('        import ctypes; u = ctypes.windll.user32; h = _con()');
@@ -4006,13 +4102,16 @@ function genPY(l, opts = {}) {
   return P.join('\r\n') + '\r\n';
 }
 /* 묶음(반복문·조건)까지 재귀로 파이썬 코드 생성 (들여쓰기 중요) */
-function emitPY(steps, out, ctx) {
+function emitPY(steps, out0, ctx) {
   const g = ctx.g;
-  const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
   (steps || []).forEach(s => {
-    out.push('control()');
-    out.push(`print(${pyJ('▶ ' + stepDesc(s))})`);
-    out.push('step_gate()   # 한 단계씩이면 여기서 멈춤');
+    const note = cleanNote(s.note);
+    if (note) out0.push('# 메모: ' + note);
+    out0.push('control()');
+    out0.push(`print(${pyJ('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))})`);
+    out0.push('step_gate()   # 한 단계씩이면 여기서 멈춤');
+    const out = s.confirm ? [] : out0;   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음
+    const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
     if (s.type === 'repeat') {
       out.push(num(s.count) > 0 ? `for _ in range(${num(s.count)}):` : 'while True:   # 무한 반복');
       const inner = ['control()']; emitPY(s.children, inner, ctx);
@@ -4040,7 +4139,11 @@ function emitPY(steps, out, ctx) {
     } else {
       genPYStep(s).forEach(x => out.push(x));
     }
-    if (g > 0 && s.type !== 'break' && s.type !== 'stop') out.push(`time.sleep(${g})`);
+    if (s.confirm) {
+      out0.push(`if confirm_step(${pyJ('▶ ' + stepDesc(s))}, ${pyJ(note)}):   # 실행 전 확인`);
+      (out.length ? out : ['pass']).forEach(x => out0.push('    ' + x));
+    }
+    if (g > 0 && s.type !== 'break' && s.type !== 'stop') out0.push(`time.sleep(${g})`);
   });
 }
 function genPYSetVar(s) {
@@ -4073,6 +4176,22 @@ function pyErrMsgs(imgName) {
   return L;
 }
 /* 이미지·글자 찾기 → 못 찾으면 일시정지/멈춤/넘어감 → 클릭/이동/찾기만 → 결과 변수 */
+/* 실행 전 확인: [예] 실행 / [아니요] 이 동작 건너뛰기 / [취소] 매크로 끝내기 (맨 위에 뜨는 창) */
+function pyConfirmFn() {
+  return [
+    'def confirm_step(text, note=""):',
+    '    msg = "다음 동작을 실행할까요?\\n\\n" + text + ("\\n메모: " + note if note else "") + "\\n\\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기"',
+    '    try:',
+    '        import ctypes',
+    '        r = ctypes.windll.user32.MessageBoxW(None, msg, "매크로 설계소", 0x00050023)   # 예·아니요·취소 + 물음표 + 맨 위',
+    '    except Exception:',
+    '        a = input(msg.replace("[예]", "엔터 =").replace("[아니요]", "s =").replace("[취소]", "q =") + " : ").strip().lower()',
+    '        r = 2 if a == "q" else 7 if a == "s" else 6',
+    '    if r == 2: raise SystemExit("[멈춤] 확인 창에서 매크로를 끝냈어요")',
+    '    if r != 6: print("> 이 동작은 건너뛰어요"); return False',
+    '    return True',
+  ];
+}
 function pyFindStep(s) {
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
@@ -4084,7 +4203,9 @@ function pyFindStep(s) {
     : `find_text(${pyFill(name)}, ${pyBox(s)}, ${nth}, ${retries}, ${every}, ${s.sharp ? 'True' : 'False'}${s.act === 'none' || cleanVarName(s.saveTo) ? ', False' : ''})`;   // 찾기만·결과 변수는 "있나 없나" 확인이라 비슷한 글자 안 씀
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
-  const L = ['_p = None', 'while True:', `    _p = ${call}`, '    if _p: break'];
+  const L = ['_p = None', 'while True:', `    _p = ${call}`];
+  if (isWeb && hasAt(s)) L.push(`    if not _p: _p = web_at_point(${pyFill(name)}, ${pyJ(s.match === 'has' ? 'has' : 'exact')}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${num(s.atX)}, ${num(s.atY)}); _p and print("   (이름으로 못 찾아, 녹화한 자리의 이름이 같은 걸 확인하고 눌러요)")`);
+  L.push('    if _p: break');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = "${isWeb ? '웹 요소' : '글자'} '" + ${pyFill(name)} + ${pyJ("'" + tail)}`);
   pyErrMsgs(isImg ? name : null).forEach(x => L.push('    ' + x));
@@ -4801,6 +4922,911 @@ function genPYCond(s, c) {
 }
 
 /* --- 좌표 찾기 도우미 --- */
+/* ===== 동작 녹화 (tools\\record.ps1): 사람이 한 클릭·키 입력을 기록 → 웹으로 가져가 고치기 =====
+   RecCore = 윈도우 API 없는 순수 계산(한글 두벌식 조합·동작 만들기·설계도 JSON) / RecUia·RecHook·RecPlayer = 윈도우 전용.
+   C# 5 문법(윈도우 PowerShell 5.1 컴파일러). String.raw 라 C# 글자 그대로 — 여기엔 백틱·${ 를 쓰지 않음 */
+const REC_CS = String.raw`using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Globalization;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+// 녹화한 요소 정보 (UI Automation 에서 읽은 것)
+public class RecTarget {
+  public string Name = "";
+  public bool Padded;
+  public string CType = "any";
+  public int Nth;
+  public string App = "";
+  public string Title = "";
+}
+
+// 녹화한 동작 하나
+public class RecStep {
+  public string Type = "";
+  public int X, Y, X2, Y2;
+  public string Button = "left";
+  public bool Double;
+  public RecTarget Target;
+  public string Text = "";
+  public string Preset = "";
+  public string Combo = "";
+  public List<int[]> Chords = new List<int[]>();
+  public string Dir = "down";
+  public int Amount;
+  public double Sec;
+  public int Retries = 8;
+  public string Note = "";
+  public long T0, T1;
+  public int KeyVk;
+}
+
+// 두벌식 자판 → 한글 (윈도우 한국어 입력기와 같게 조합·지우기)
+public class Hangul {
+  const string CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+  const string JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+  const string JONG = "_ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ";
+  const string KEYS = "qwertyuiopasdfghjklzxcvbnm";
+  const string JAMO = "ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ";
+  static readonly string[] VOW2 = { "ㅗㅏㅘ", "ㅗㅐㅙ", "ㅗㅣㅚ", "ㅜㅓㅝ", "ㅜㅔㅞ", "ㅜㅣㅟ", "ㅡㅣㅢ" };
+  static readonly string[] JONG2 = { "ㄱㅅㄳ", "ㄴㅈㄵ", "ㄴㅎㄶ", "ㄹㄱㄺ", "ㄹㅁㄻ", "ㄹㅂㄼ", "ㄹㅅㄽ", "ㄹㅌㄾ", "ㄹㅍㄿ", "ㄹㅎㅀ", "ㅂㅅㅄ" };
+  public StringBuilder Done = new StringBuilder();
+  char cho = '\0', jung = '\0', jong = '\0';
+  List<char[]> hist = new List<char[]>();
+
+  // 자판 글자(a~z) → 자모. 대문자(Shift)는 된소리·ㅒ·ㅖ, 그 밖은 소문자와 같음
+  public static char KeyJamo(char key, bool shift) {
+    char k = char.ToLowerInvariant(key);
+    if (shift) {
+      if (k == 'q') return 'ㅃ'; if (k == 'w') return 'ㅉ'; if (k == 'e') return 'ㄸ'; if (k == 'r') return 'ㄲ'; if (k == 't') return 'ㅆ';
+      if (k == 'o') return 'ㅒ'; if (k == 'p') return 'ㅖ';
+    }
+    int i = KEYS.IndexOf(k);
+    return i < 0 ? '\0' : JAMO[i];
+  }
+  static bool IsVowel(char c) { return JUNG.IndexOf(c) >= 0; }
+  static char Pair(string[] t, char a, char b) { foreach (string s in t) if (s[0] == a && s[1] == b) return s[2]; return '\0'; }
+  static bool Split(char dbl, out char a, out char b) { foreach (string s in JONG2) if (s[2] == dbl) { a = s[0]; b = s[1]; return true; } a = b = '\0'; return false; }
+  void Push() { hist.Add(new char[] { cho, jung, jong }); }
+  void Commit() { string c = Current(); if (c.Length > 0) Done.Append(c); cho = jung = jong = '\0'; hist.Clear(); }
+  public bool Composing { get { return cho != '\0' || jung != '\0'; } }
+  public string Current() {
+    if (cho != '\0' && jung != '\0') {
+      int ci = CHO.IndexOf(cho), ji = JUNG.IndexOf(jung), ki = jong == '\0' ? 0 : JONG.IndexOf(jong);
+      if (ci >= 0 && ji >= 0 && ki >= 0) return ((char)(0xAC00 + (ci * 21 + ji) * 28 + ki)).ToString();
+    }
+    if (cho != '\0') return cho.ToString();
+    if (jung != '\0') return jung.ToString();
+    return "";
+  }
+  public string Text { get { return Done.ToString() + Current(); } }
+  public void Jamo(char j) {
+    if (j == '\0') return;
+    if (IsVowel(j)) {
+      if (cho == '\0' && jung == '\0') { Push(); jung = j; return; }
+      if (cho != '\0' && jung == '\0') { Push(); jung = j; return; }
+      if (jong == '\0') {
+        char v = Pair(VOW2, jung, j);
+        if (v != '\0') { Push(); jung = v; return; }
+        Commit(); Push(); jung = j; return;
+      }
+      // 받침이 다음 글자 첫소리로 넘어감 (겹받침이면 뒤 자음만)
+      char a, b, moved;
+      if (Split(jong, out a, out b)) { jong = a; moved = b; } else { moved = jong; jong = '\0'; }
+      Commit();
+      Push(); cho = moved; Push(); jung = j;   // 새 글자의 되돌리기: 모음 → 첫소리만 → 빈칸
+      return;
+    }
+    // 자음
+    if (cho == '\0' && jung == '\0') { Push(); cho = j; return; }
+    if (jung == '\0') { Commit(); Push(); cho = j; return; }
+    if (cho == '\0') { Commit(); Push(); cho = j; return; }   // 모음만 있는 글자 뒤 자음
+    if (jong == '\0') {
+      if (JONG.IndexOf(j) > 0) { Push(); jong = j; return; }
+      Commit(); Push(); cho = j; return;
+    }
+    char d = Pair(JONG2, jong, j);
+    if (d != '\0') { Push(); jong = d; return; }
+    Commit(); Push(); cho = j;
+  }
+  public void Other(string s) { Commit(); Done.Append(s); }
+  public void Backspace() {
+    if (Composing) {
+      if (hist.Count > 0) { char[] p = hist[hist.Count - 1]; hist.RemoveAt(hist.Count - 1); cho = p[0]; jung = p[1]; jong = p[2]; }
+      else { cho = jung = jong = '\0'; }
+      return;
+    }
+    if (Done.Length > 0) Done.Length -= 1;
+  }
+  public void End() { Commit(); }
+  public bool Empty { get { return Done.Length == 0 && !Composing; } }
+}
+
+public class RecCore {
+  public readonly object Gate = new object();
+  public List<RecStep> Steps = new List<RecStep>();
+  public bool RecordWaits = true, UseNames = true;
+  public int DblTimeMs = 500, DblDist = 4;
+  public bool NeedPasswordVar;
+  public int InsertAt = -1;
+  int lastIdx = -1;
+  long lastEnd = -1;
+  int lastX = int.MinValue, lastY = int.MinValue;
+  // 글자 구간
+  RecStep textStep; Hangul han; bool pwSeg;
+
+  public static string NewId() { return Guid.NewGuid().ToString("N").Substring(0, 7); }
+
+  RecStep Last { get { return (lastIdx >= 0 && lastIdx < Steps.Count) ? Steps[lastIdx] : null; } }
+  void Add(RecStep s) {
+    int at = (InsertAt >= 0 && InsertAt <= Steps.Count) ? InsertAt : Steps.Count;
+    Steps.Insert(at, s); lastIdx = at;
+    if (InsertAt >= 0) InsertAt = at + 1;
+  }
+  // 새 동작을 넣기 전: 쉰 시간이 길면 기다리기(또는 다음 웹 요소 찾기의 자동 대기)로
+  void Place(RecStep s, long t0, long t1) {
+    if (RecordWaits && lastEnd >= 0) {
+      long gap = t0 - lastEnd;
+      if (gap >= 1200) {
+        if (s.Type == "webclick") s.Retries = Math.Min(60, Math.Max(8, (int)Math.Ceiling((gap / 1000.0 + 3) / 0.7)));
+        else {
+          RecStep w = new RecStep(); w.Type = "wait"; w.T0 = lastEnd; w.T1 = t0;
+          w.Sec = Math.Min(30, Math.Max(0.5, Math.Round((gap / 1000.0 - 0.5) * 2) / 2));
+          Add(w);
+        }
+      }
+    }
+    s.T0 = t0; s.T1 = t1; Add(s); lastEnd = t1;
+  }
+  public void ResetClock() { lastEnd = -1; }
+  public bool InText { get { lock (Gate) { return textStep != null; } } }
+
+  // ---------- 마우스 ----------
+  public void MouseClick(long tDown, long tUp, int x, int y, string btn, RecTarget tg) {
+    lock (Gate) {
+      EndTextNoLock();
+      RecStep L = Last;
+      if (L != null && (L.Type == "click" || L.Type == "webclick") && L.Button == btn && !L.Double
+          && tDown - L.T0 <= DblTimeMs && Math.Abs(L.X - x) <= DblDist && Math.Abs(L.Y - y) <= DblDist) {
+        L.Double = true; L.T1 = tUp; lastEnd = tUp; return;
+      }
+      RecStep s = new RecStep(); s.X = x; s.Y = y; s.Button = btn;
+      bool named = tg != null && tg.Name.Length > 0 && tg.Name.Length <= 60;
+      if (UseNames && named && tg.Nth >= 1) { s.Type = "webclick"; s.Target = tg; }
+      else { s.Type = "click"; if (named) s.Target = tg; }
+      Place(s, tDown, tUp); lastX = x; lastY = y;
+    }
+  }
+  public void MouseDrag(long tDown, long tUp, int x1, int y1, int x2, int y2) {
+    lock (Gate) {
+      EndTextNoLock();
+      RecStep s = new RecStep(); s.Type = "drag"; s.X = x1; s.Y = y1; s.X2 = x2; s.Y2 = y2;
+      Place(s, tDown, tUp); lastX = x2; lastY = y2;
+    }
+  }
+  public void MouseWheel(long t, int x, int y, int notches) {
+    if (notches == 0) return;
+    lock (Gate) {
+      EndTextNoLock();
+      string dir = notches > 0 ? "up" : "down";
+      int n = Math.Abs(notches);
+      RecStep L = Last;
+      if (L != null && L.Type == "scroll" && L.Dir == dir && t - L.T1 <= 1500 && Math.Abs(lastX - x) <= 20 && Math.Abs(lastY - y) <= 20) {
+        L.Amount = Math.Min(50, L.Amount + n); L.T1 = t; lastEnd = t; return;
+      }
+      if (lastX == int.MinValue || Math.Abs(lastX - x) > 20 || Math.Abs(lastY - y) > 20) {
+        RecStep m = new RecStep(); m.Type = "move"; m.X = x; m.Y = y; Place(m, t, t);
+      }
+      RecStep s = new RecStep(); s.Type = "scroll"; s.Dir = dir; s.Amount = Math.Min(50, n); s.X = x; s.Y = y;
+      Place(s, t, t); lastX = x; lastY = y;
+    }
+  }
+
+  // ---------- 키보드 ----------
+  static readonly int[] OEM = { 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xDB, 0xDC, 0xDD, 0xDE };
+  const string OEM_N = ";=,-./\u0060[\\]'";   // \u0060 = 숫자 1 왼쪽 키
+  const string OEM_S = ":+<_>?~{|}\"";
+  const string DIG_S = ")!@#$%^&*(";
+
+  // 글자키면 그 글자 (영문 자판 기준), 아니면 '\0'
+  public static char AsciiOf(int vk, bool shift, bool caps) {
+    if (vk >= 0x41 && vk <= 0x5A) { char c = (char)('a' + (vk - 0x41)); return (shift ^ caps) ? char.ToUpperInvariant(c) : c; }
+    if (vk >= 0x30 && vk <= 0x39) return shift ? DIG_S[vk - 0x30] : (char)('0' + (vk - 0x30));
+    if (vk == 0x20) return ' ';
+    for (int i = 0; i < OEM.Length; i++) if (OEM[i] == vk) return shift ? OEM_S[i] : OEM_N[i];
+    if (vk >= 0x60 && vk <= 0x69) return (char)('0' + (vk - 0x60));
+    if (vk == 0x6A) return '*'; if (vk == 0x6B) return '+'; if (vk == 0x6D) return '-'; if (vk == 0x6E) return '.'; if (vk == 0x6F) return '/';
+    return '\0';
+  }
+  // 단축키 이름 (웹의 키 조합 글과 같게)
+  public static string KeyName(int vk) {
+    switch (vk) {
+      case 0x08: return "Backspace"; case 0x09: return "Tab"; case 0x0D: return "Enter"; case 0x1B: return "Esc"; case 0x20: return "Space";
+      case 0x21: return "PageUp"; case 0x22: return "PageDown"; case 0x23: return "End"; case 0x24: return "Home";
+      case 0x25: return "Left"; case 0x26: return "Up"; case 0x27: return "Right"; case 0x28: return "Down";
+      case 0x2C: return "PrintScreen"; case 0x2D: return "Insert"; case 0x2E: return "Delete"; case 0x5D: return "Apps"; case 0x14: return "CapsLock";
+      case 0xBC: return "Comma";
+    }
+    if (vk >= 0x70 && vk <= 0x7B) return "F" + (vk - 0x6F);
+    if (vk >= 0x41 && vk <= 0x5A) return ((char)vk).ToString();
+    if (vk >= 0x30 && vk <= 0x39) return ((char)vk).ToString();
+    if (vk >= 0x60 && vk <= 0x69) return ((char)('0' + (vk - 0x60))).ToString();
+    for (int i = 0; i < OEM.Length; i++) if (OEM[i] == vk) return OEM_N[i].ToString();
+    return "";
+  }
+  static int KeyVkForReplay(int vk) { return (vk >= 0x60 && vk <= 0x69) ? 0x30 + (vk - 0x60) : vk; }
+  // (Ctrl/Alt/Shift/Win, 키) → 웹의 단축키 프리셋 이름 (없으면 "")
+  public static string PresetOf(bool ctrl, bool alt, bool shift, bool win, int vk) {
+    int m = (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0) | (win ? 8 : 0);
+    if (m == 1) switch (vk) { case 0x43: return "copy"; case 0x56: return "paste"; case 0x58: return "cut"; case 0x41: return "all"; case 0x53: return "save"; case 0x5A: return "undo"; case 0x46: return "find"; case 0x57: return "closetab"; case 0x54: return "newtab"; case 0x4C: return "addr"; }
+    if (m == 2) { if (vk == 0x09) return "alttab"; if (vk == 0x73) return "close"; }
+    if (m == 0) { if (vk == 0x0D) return "enter"; if (vk == 0x09) return "tab"; if (vk == 0x1B) return "esc"; if (vk == 0x74) return "refresh"; }
+    if (m == 8) { if (vk == 0x52) return "winr"; if (vk == 0x44) return "desktop"; if (vk == 0x45) return "explorer"; }
+    return "";
+  }
+  public static readonly Dictionary<string, string> PresetLabel = new Dictionary<string, string> {
+    { "copy", "복사 (Ctrl+C)" }, { "paste", "붙여넣기 (Ctrl+V)" }, { "cut", "잘라내기 (Ctrl+X)" }, { "all", "전체선택 (Ctrl+A)" }, { "save", "저장 (Ctrl+S)" },
+    { "undo", "실행취소 (Ctrl+Z)" }, { "find", "찾기 (Ctrl+F)" }, { "alttab", "창 전환 (Alt+Tab)" }, { "enter", "엔터" }, { "tab", "탭" }, { "esc", "ESC" },
+    { "close", "창 닫기 (Alt+F4)" }, { "closetab", "탭 닫기 (Ctrl+W)" }, { "newtab", "새 탭 (Ctrl+T)" }, { "refresh", "새로고침 (F5)" }, { "addr", "주소창으로 (Ctrl+L)" },
+    { "winr", "실행창 열기 (Win+R)" }, { "desktop", "바탕화면 보기 (Win+D)" }, { "explorer", "파일 탐색기 (Win+E)" } };
+
+  // 글자키가 아닌 키(또는 Ctrl·Alt·Win 과 함께 누른 키) 하나
+  void Hotkey(long t, int vk, bool ctrl, bool alt, bool shift, bool win) {
+    string kn = KeyName(vk);
+    if (kn.Length == 0) return;
+    EndTextNoLock();
+    string preset = PresetOf(ctrl, alt, shift, win, vk);
+    List<string> parts = new List<string>();
+    if (ctrl) parts.Add("Ctrl"); if (shift) parts.Add("Shift"); if (alt) parts.Add("Alt"); if (win) parts.Add("Win");
+    parts.Add(kn);
+    string chord = string.Join("+", parts.ToArray());
+    List<int> vks = new List<int>();
+    if (ctrl) vks.Add(0x11); if (shift) vks.Add(0x10); if (alt) vks.Add(0x12); if (win) vks.Add(0x5B);
+    vks.Add(KeyVkForReplay(vk));
+    RecStep L = Last;
+    bool plain = !ctrl && !alt && !win && !shift;
+    // 같은 키를 이어서 누름(1초 안) → "Down, Down" 한 동작으로 (10번까지)
+    if (preset.Length == 0 && plain && L != null && L.Type == "hotkey" && L.Preset == "custom" && L.KeyVk == vk && t - L.T1 <= 1000 && L.Chords.Count < 10) {
+      L.Combo += ", " + chord; L.Chords.Add(vks.ToArray()); L.T1 = t; lastEnd = t; return;
+    }
+    RecStep s = new RecStep(); s.Type = "hotkey"; s.KeyVk = plain ? vk : -1;
+    if (preset.Length > 0) s.Preset = preset; else { s.Preset = "custom"; s.Combo = chord; }
+    s.Chords.Add(vks.ToArray());
+    Place(s, t, t);
+  }
+  // Alt·Win 만 눌렀다 뗌 (메뉴·시작 단추)
+  public void LoneModifier(long t, int vk) {
+    lock (Gate) {
+      EndTextNoLock();
+      string n = (vk == 0x12 || vk == 0xA4 || vk == 0xA5) ? "Alt" : (vk == 0x5B || vk == 0x5C) ? "Win" : "";
+      if (n.Length == 0) return;
+      RecStep s = new RecStep(); s.Type = "hotkey"; s.Preset = "custom"; s.Combo = n; s.KeyVk = -1;
+      s.Chords.Add(new int[] { n == "Alt" ? 0x12 : 0x5B });
+      Place(s, t, t);
+    }
+  }
+  // 키 하나 (수식키 자체는 넘기지 않음). hangul = 한글 입력 상태, password = 비밀번호 칸
+  public void KeyPress(long t, int vk, bool shift, bool ctrl, bool alt, bool win, bool caps, bool hangul, bool password) {
+    lock (Gate) {
+      bool printable = !ctrl && !alt && !win && AsciiOf(vk, shift, caps) != '\0';
+      if (printable) { TypeKey(t, vk, shift, caps, hangul, password); return; }
+      if (vk == 0x08 && !ctrl && !alt && !win && textStep != null) {   // 글자 구간 안의 지우기
+        if (!pwSeg) { han.Backspace(); textStep.Text = han.Text; }
+        textStep.T1 = t; lastEnd = t;
+        if (!pwSeg && han.Empty) { RemoveStepNoLock(textStep); textStep = null; han = null; }
+        return;
+      }
+      Hotkey(t, vk, ctrl, alt, shift, win);
+    }
+  }
+  void TypeKey(long t, int vk, bool shift, bool caps, bool hangul, bool password) {
+    if (textStep == null) {
+      RecStep s = new RecStep(); s.Type = "text";
+      han = new Hangul(); pwSeg = password;
+      if (password) { s.Text = "{비밀번호}"; s.Note = "비밀번호는 기록하지 않았어요 — 변수 {비밀번호} 에 넣으세요"; NeedPasswordVar = true; }
+      Place(s, t, t); textStep = s;
+    }
+    textStep.T1 = t; lastEnd = t;
+    if (pwSeg) return;
+    bool letter = vk >= 0x41 && vk <= 0x5A;
+    if (hangul && letter) han.Jamo(Hangul.KeyJamo((char)('a' + (vk - 0x41)), shift));
+    else han.Other(AsciiOf(vk, shift, caps).ToString());
+    textStep.Text = han.Text;
+  }
+  void EndTextNoLock() {
+    if (textStep == null) return;
+    if (!pwSeg) { han.End(); textStep.Text = han.Text; if (textStep.Text.Length == 0) RemoveStepNoLock(textStep); }
+    textStep = null; han = null; pwSeg = false;
+  }
+  public void EndText() { lock (Gate) { EndTextNoLock(); } }
+  void RemoveStepNoLock(RecStep s) {
+    int i = Steps.IndexOf(s); if (i < 0) return;
+    Steps.RemoveAt(i);
+    if (InsertAt > i) InsertAt--;
+    if (lastIdx >= i) lastIdx--;
+  }
+
+  // ---------- 목록 고치기 ----------
+  public void RemoveAt(int i) { lock (Gate) { EndTextNoLock(); if (i >= 0 && i < Steps.Count) RemoveStepNoLock(Steps[i]); } }
+  public void Clear() { lock (Gate) { textStep = null; han = null; Steps.Clear(); lastIdx = -1; InsertAt = -1; lastEnd = -1; lastX = lastY = int.MinValue; NeedPasswordVar = false; } }
+  public void SetText(int i, string v) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "text") Steps[i].Text = v ?? ""; } }
+  public void SetWait(int i, double sec) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "wait") Steps[i].Sec = Math.Max(0, Math.Min(600, sec)); } }
+  public void AppendAtEnd() { lock (Gate) { EndTextNoLock(); InsertAt = -1; lastIdx = Steps.Count - 1; lastEnd = -1; } }
+  public void ContinueAfter(int i) { lock (Gate) { EndTextNoLock(); InsertAt = (i >= -1 && i < Steps.Count) ? i + 1 : -1; lastIdx = InsertAt - 1; lastEnd = -1; } }
+
+  // ---------- 보여주기 ----------
+  public static string Describe(RecStep s) {
+    switch (s.Type) {
+      case "webclick": {
+        string kind = s.Target.CType == "button" ? " 단추" : s.Target.CType == "link" ? " 링크" : s.Target.CType == "edit" ? " 입력칸" : "";
+        return "[요소] '" + Short(s.Target.Name, 24) + "'" + kind + (s.Target.Nth > 1 ? " (" + s.Target.Nth + "번째)" : "") + " " + ClickWord(s) + "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y;
+      }
+      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · '" + Short(s.Target.Name, 20) + "'" : "");
+      case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
+      case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
+      case "move": return "[이동] X " + s.X + ", Y " + s.Y;
+      case "text": return "[입력] \"" + Short(s.Text, 40) + "\"";
+      case "hotkey": { string lb; return "[키] " + (s.Preset == "custom" ? s.Combo : (PresetLabel.TryGetValue(s.Preset, out lb) ? lb : s.Preset)); }
+      case "wait": return "[대기] " + s.Sec.ToString("0.##", CultureInfo.InvariantCulture) + "초";
+    }
+    return s.Type;
+  }
+  static string ClickWord(RecStep s) { return (s.Double ? "더블" : "") + (s.Button == "right" ? "우" : s.Button == "middle" ? "가운데" : "") + "클릭"; }
+  static string Short(string t, int n) { t = (t ?? "").Replace("\r", " ").Replace("\n", " "); return t.Length > n ? t.Substring(0, n) + "…" : t; }
+  public string[] Snapshot() {
+    lock (Gate) {
+      string[] r = new string[Steps.Count];
+      for (int i = 0; i < Steps.Count; i++) r[i] = (i + 1) + ". " + Describe(Steps[i]);
+      return r;
+    }
+  }
+  public RecStep[] Copy() { lock (Gate) { return Steps.ToArray(); } }
+
+  // ---------- 설계도(JSON) ----------
+  public static string J(string s) {
+    StringBuilder b = new StringBuilder("\"");
+    foreach (char c in s ?? "") {
+      switch (c) {
+        case '"': b.Append("\\\""); break; case '\\': b.Append("\\\\"); break;
+        case '\n': b.Append("\\n"); break; case '\r': b.Append("\\r"); break; case '\t': b.Append("\\t"); break;
+        default: if (c < 0x20 || c == '\u2028' || c == '\u2029') b.Append("\\u").Append(((int)c).ToString("x4")); else b.Append(c); break;
+      }
+    }
+    return b.Append('"').ToString();
+  }
+  static string N(double v) { return v.ToString("0.###", CultureInfo.InvariantCulture); }
+  static string Rec(RecTarget t) {
+    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
+  }
+  public static string StepJson(RecStep s) {
+    string id = "\"id\":" + J(NewId()) + ",";
+    string note = s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "";
+    switch (s.Type) {
+      case "webclick":
+        return "{" + id + "\"type\":\"webclick\",\"name\":" + J(s.Target.Name) + ",\"match\":" + J(s.Target.Padded ? "has" : "exact") + ",\"ctype\":" + J(s.Target.CType)
+          + ",\"win\":\"\",\"nth\":" + s.Target.Nth + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false")
+          + ",\"dx\":0,\"dy\":0,\"retries\":" + s.Retries + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\",\"atX\":" + s.X + ",\"atY\":" + s.Y + ",\"rec\":" + Rec(s.Target) + note + "}";
+      case "click":
+        return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
+      case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
+      case "scroll": return "{" + id + "\"type\":\"scroll\",\"dir\":" + J(s.Dir) + ",\"amount\":" + s.Amount + note + "}";
+      case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + note + "}";
+      case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + note + "}";
+      case "hotkey": return "{" + id + "\"type\":\"hotkey\",\"preset\":" + J(s.Preset) + (s.Preset == "custom" ? ",\"combo\":" + J(s.Combo) : "") + note + "}";
+      case "wait": return "{" + id + "\"type\":\"wait\",\"sec\":" + N(s.Sec) + note + "}";
+    }
+    return "";
+  }
+  public string ToJson(string loopName, int screenW, int screenH) {
+    lock (Gate) {
+      EndTextNoLock();
+      List<string> parts = new List<string>();
+      foreach (RecStep s in Steps) { string j = StepJson(s); if (j.Length > 0) parts.Add(j); }
+      string vars = NeedPasswordVar ? "[{\"name\":\"비밀번호\",\"value\":\"\"}]" : "[]";
+      return "{\"kind\":\"macro-studio-design\",\"v\":1,\"recorded\":true,\"screen\":{\"w\":" + screenW + ",\"h\":" + screenH + "},"
+        + "\"loop\":{\"name\":" + J(loopName) + ",\"delay\":3,\"gap\":0.5,\"startAt\":\"\",\"imgDir\":\"images\",\"vars\":" + vars + ",\"steps\":[" + string.Join(",", parts.ToArray()) + "]},\"myKeys\":[]}";
+    }
+  }
+}
+
+// 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
+public static class RecUia {
+  static bool Actionable(ControlType ct) {
+    return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
+      || ct == ControlType.ListItem || ct == ControlType.CheckBox || ct == ControlType.RadioButton || ct == ControlType.ComboBox || ct == ControlType.TreeItem
+      || ct == ControlType.SplitButton;
+  }
+  public static string KindOf(ControlType ct) {
+    if (ct == ControlType.Button) return "button";
+    if (ct == ControlType.Hyperlink) return "link";
+    if (ct == ControlType.Edit) return "edit";
+    return "any";
+  }
+  static ControlType TypeOf(string kind) {
+    if (kind == "button") return ControlType.Button;
+    if (kind == "link") return ControlType.Hyperlink;
+    if (kind == "edit") return ControlType.Edit;
+    return null;
+  }
+  // 정해진 시간 안에 끝나지 않으면 기본값 (멈춘 프로그램에 물려 녹화·재생이 얼지 않게)
+  public static T Within<T>(Func<T> f, int ms, T dflt) {
+    T result = dflt; bool done = false;
+    Thread th = new Thread(delegate () { try { result = f(); done = true; } catch { } });
+    th.IsBackground = true; th.Start();
+    if (!th.Join(ms) || !done) return dflt;
+    return result;
+  }
+  public static AutomationElement TopOf(AutomationElement e) {
+    AutomationElement root = AutomationElement.RootElement, cur = e;
+    TreeWalker w = TreeWalker.ControlViewWalker;
+    for (int i = 0; i < 60 && cur != null; i++) {
+      AutomationElement p = w.GetParent(cur);
+      if (p == null || Automation.Compare(p, root)) return cur;
+      cur = p;
+    }
+    return cur;
+  }
+  // 위→아래(12줄 단위)·왼→오른 순서 (매크로의 웹 요소 찾기와 같은 순서)
+  public static List<AutomationElement> Visible(AutomationElement top, string name, string kind, bool has) {
+    List<AutomationElement> hits = new List<AutomationElement>();
+    if (top == null || string.IsNullOrEmpty(name)) return hits;
+    Condition cond;
+    ControlType ct = TypeOf(kind);
+    if (has) cond = ct != null ? (Condition)new PropertyCondition(AutomationElement.ControlTypeProperty, ct) : Condition.TrueCondition;
+    else {
+      Condition nc = new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase);
+      cond = ct != null ? (Condition)new AndCondition(nc, new PropertyCondition(AutomationElement.ControlTypeProperty, ct)) : nc;
+    }
+    List<KeyValuePair<long, AutomationElement>> keyed = new List<KeyValuePair<long, AutomationElement>>();
+    foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, cond)) {
+      try {
+        if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(name.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue;
+        if (e.Current.IsOffscreen) continue;
+        System.Windows.Rect r = e.Current.BoundingRectangle;
+        if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
+        long cx = (long)(r.X + r.Width / 2), cy = (long)(r.Y + r.Height / 2);
+        keyed.Add(new KeyValuePair<long, AutomationElement>((long)Math.Floor(cy / 12.0) * 1000000L + cx + 500000L, e));
+      } catch { }
+    }
+    keyed.Sort(delegate (KeyValuePair<long, AutomationElement> a, KeyValuePair<long, AutomationElement> b) { return a.Key.CompareTo(b.Key); });
+    foreach (KeyValuePair<long, AutomationElement> kv in keyed) hits.Add(kv.Value);
+    return hits;
+  }
+  // 클릭한 곳의 요소: 누를 수 있는 조상 중 이름 있는 첫째 → 이름·종류·몇 번째
+  public static RecTarget Capture(int x, int y) {
+    AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+    if (e == null) return null;
+    AutomationElement cur = e, pick = null;
+    TreeWalker w = TreeWalker.ControlViewWalker;
+    for (int d = 0; d < 6 && cur != null; d++) {
+      string nm = cur.Current.Name ?? "";
+      if (Actionable(cur.Current.ControlType) && nm.Trim().Length > 0) { pick = cur; break; }
+      cur = w.GetParent(cur);
+    }
+    if (pick == null && (e.Current.Name ?? "").Trim().Length > 0) pick = e;
+    RecTarget t = new RecTarget();
+    AutomationElement top = TopOf(pick ?? e);
+    try { t.Title = top != null ? (top.Current.Name ?? "") : ""; } catch { }
+    try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
+    if (pick == null) return t;
+    string raw = pick.Current.Name ?? "";
+    t.Name = raw.Trim(); t.Padded = raw != t.Name;
+    t.CType = KindOf(pick.Current.ControlType);
+    if (t.Name.Length == 0 || t.Name.Length > 60 || t.Padded) return t;   // 몇 번째를 셀 수 없으면 좌표로
+    List<AutomationElement> hits = Visible(top, t.Name, t.CType, false);
+    for (int i = 0; i < hits.Count; i++) { if (Automation.Compare(hits[i], pick)) { t.Nth = i + 1; break; } }
+    return t;
+  }
+  public static bool FocusIsPassword() {
+    AutomationElement f = AutomationElement.FocusedElement;
+    return f != null && f.Current.IsPassword;
+  }
+  // 재생: 지금 맨 앞 창에서 이름으로 → 못 찾으면 기록한 점의 요소(와 조상 4단계)가 같은 이름인지 확인
+  public static int[] FindForReplay(RecTarget t, int ax, int ay) {
+    try {
+      AutomationElement f = AutomationElement.FocusedElement;
+      AutomationElement top = f != null ? TopOf(f) : null;
+      List<AutomationElement> hits = Visible(top, t.Name, t.CType, t.Padded);
+      int n = Math.Max(1, t.Nth);
+      if (hits.Count >= n) { System.Windows.Rect r = hits[n - 1].Current.BoundingRectangle; return new int[] { (int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2) }; }
+    } catch { }
+    try {
+      AutomationElement cur = AutomationElement.FromPoint(new System.Windows.Point(ax, ay));
+      TreeWalker w = TreeWalker.ControlViewWalker;
+      string want = t.Name.ToLowerInvariant();
+      for (int d = 0; d < 5 && cur != null; d++) {
+        string nm = (cur.Current.Name ?? "").Trim().ToLowerInvariant();
+        bool ok = t.Padded ? nm.IndexOf(want, StringComparison.Ordinal) >= 0 : nm == want;
+        ControlType ct = TypeOf(t.CType);
+        if (ok && (ct == null || cur.Current.ControlType == ct) && !cur.Current.IsOffscreen) return new int[] { ax, ay };
+        cur = w.GetParent(cur);
+      }
+    } catch { }
+    return null;
+  }
+}
+
+// 저수준 훅으로 사람의 클릭·키를 받아 RecCore 로 (훅 안에서는 대기열에만 넣고, 무거운 일은 작업 스레드에서)
+public class RecHook {
+  delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int id, HookProc fn, IntPtr mod, uint thread);
+  [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+  [DllImport("imm32.dll")] static extern IntPtr ImmGetDefaultIMEWnd(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr res);
+  [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
+  [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up; public long T; }   // Kind 1=누름 2=뗌 3=휠 4=키
+
+  public RecCore Core;
+  public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
+  public volatile int Signal;            // 1 = F8(잠깐 멈춤/계속), 2 = F9(녹화 끝)
+  public volatile int Errors;
+  HookProc mouseFn, keyFn;               // 대리자를 붙잡아 둠 (쓰레기 수거로 훅이 죽지 않게)
+  IntPtr hMouse = IntPtr.Zero, hKey = IntPtr.Zero;
+  readonly ConcurrentQueue<Raw> q = new ConcurrentQueue<Raw>();
+  readonly AutoResetEvent wake = new AutoResetEvent(false);
+  Thread worker; volatile bool quit;
+  readonly uint myPid = (uint)Process.GetCurrentProcess().Id;
+  readonly Stopwatch clock = Stopwatch.StartNew();
+  // 작업 스레드 상태
+  bool shift, ctrl, alt, win, caps, hangul;
+  bool soloAlt, soloWin;
+  Raw down; RecTarget downTarget;
+  int dblMs = 500, dragPx = 6;
+
+  public RecHook(RecCore core, bool capsOn) { Core = core; caps = capsOn; }
+  public long Now { get { return clock.ElapsedMilliseconds; } }
+
+  public bool Start() {
+    if (hMouse != IntPtr.Zero) return true;
+    try { dblMs = (int)GetDoubleClickTime(); } catch { }
+    try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
+    Core.DblTimeMs = dblMs;
+    mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
+    IntPtr mod = GetModuleHandle(Process.GetCurrentProcess().MainModule.ModuleName);
+    hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
+    hKey = SetWindowsHookEx(13, keyFn, mod, 0);
+    if (hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
+    quit = false;
+    worker = new Thread(Work); worker.IsBackground = true; worker.Start();
+    return true;
+  }
+  // 훅을 풀고, 대기열에 남은 사건(마지막 클릭 등)은 마저 기록한 뒤 끝냄
+  public void Stop() {
+    Active = false;
+    if (hMouse != IntPtr.Zero) { UnhookWindowsHookEx(hMouse); hMouse = IntPtr.Zero; }
+    if (hKey != IntPtr.Zero) { UnhookWindowsHookEx(hKey); hKey = IntPtr.Zero; }
+    quit = true; wake.Set();
+    if (worker != null) { worker.Join(4000); worker = null; }
+  }
+  public bool Installed { get { return hMouse != IntPtr.Zero; } }
+  bool Mine(IntPtr h) { if (h == IntPtr.Zero) return false; uint pid; GetWindowThreadProcessId(h, out pid); return pid == myPid; }
+
+  IntPtr MouseCb(int code, IntPtr w, IntPtr l) {
+    try {
+      if (code >= 0 && Active) {
+        MSLL m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
+        int msg = w.ToInt32();
+        if ((m.flags & 3) == 0) {   // 프로그램이 보낸 입력은 기록 안 함
+          Raw r = null;
+          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; } }
+          else if (msg == 0x202 || msg == 0x205 || msg == 0x208) { r = new Raw(); r.Kind = 2; r.Data = msg == 0x202 ? 0 : msg == 0x205 ? 1 : 2; }
+          else if (msg == 0x20A) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 3; r.Data = (short)((m.data >> 16) & 0xFFFF); } }
+          if (r != null) { r.X = m.pt.X; r.Y = m.pt.Y; r.T = Now; q.Enqueue(r); wake.Set(); }
+        }
+      }
+    } catch { Errors++; }
+    return CallNextHookEx(IntPtr.Zero, code, w, l);
+  }
+  IntPtr KeyCb(int code, IntPtr w, IntPtr l) {
+    try {
+      if (code >= 0 && hKey != IntPtr.Zero) {
+        KBLL k = (KBLL)Marshal.PtrToStructure(l, typeof(KBLL));
+        int msg = w.ToInt32();
+        bool down = msg == 0x100 || msg == 0x104, up = msg == 0x101 || msg == 0x105;
+        if ((k.flags & 0x10) == 0 && (down || up)) {
+          int vk = (int)k.vk;
+          if (vk == 0x77 || vk == 0x78) {   // F8·F9 = 녹화 제어 (다른 프로그램에 안 넘김)
+            if (down) Signal = vk == 0x77 ? 1 : 2;
+            return new IntPtr(1);
+          }
+          if (Active && !Mine(GetForegroundWindow())) { Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.T = Now; q.Enqueue(r); wake.Set(); }
+        }
+      }
+    } catch { Errors++; }
+    return CallNextHookEx(IntPtr.Zero, code, w, l);
+  }
+
+  void Work() {
+    while (true) {
+      wake.WaitOne(250);
+      Raw r;
+      while (q.TryDequeue(out r)) { try { Handle(r); } catch { Errors++; } }
+      if (quit) break;
+    }
+  }
+  int PendingHangulToggles() { int n = 0; foreach (Raw r in q.ToArray()) if (r.Kind == 4 && !r.Up && r.Vk == 0x15) n++; return n; }
+  // 맨 앞 창의 한/영 상태 (한국어 자판이 아니면 영문)
+  bool QueryHangul(bool fallback) {
+    try {
+      IntPtr fg = GetForegroundWindow(); uint pid; uint tid = GetWindowThreadProcessId(fg, out pid);
+      long hkl = GetKeyboardLayout(tid).ToInt64();
+      if ((hkl & 0xFFFF) != 0x0412) return false;
+      IntPtr ime = ImmGetDefaultIMEWnd(fg), res;
+      if (ime != IntPtr.Zero && SendMessageTimeout(ime, 0x283, new IntPtr(1), IntPtr.Zero, 2, 100, out res) != IntPtr.Zero) return (res.ToInt64() & 1) != 0;
+      if (ime != IntPtr.Zero && SendMessageTimeout(ime, 0x283, new IntPtr(5), IntPtr.Zero, 2, 100, out res) != IntPtr.Zero) return res.ToInt64() != 0;
+    } catch { }
+    return fallback;
+  }
+  static bool IsShift(int vk) { return vk == 0x10 || vk == 0xA0 || vk == 0xA1; }
+  static bool IsCtrl(int vk) { return vk == 0x11 || vk == 0xA2 || vk == 0xA3; }
+  static bool IsAlt(int vk) { return vk == 0x12 || vk == 0xA4 || vk == 0xA5; }
+  static bool IsWin(int vk) { return vk == 0x5B || vk == 0x5C; }
+  static bool Ignored(int vk) {
+    return vk == 0x15 || vk == 0x17 || vk == 0x18 || vk == 0x19 || (vk >= 0x1C && vk <= 0x1F) || vk == 0xE5 || vk == 0x90 || vk == 0x91 || vk == 0x13
+      || (vk >= 0xA6 && vk <= 0xB7) || vk == 0xFF || vk == 0x00 || (vk >= 0x01 && vk <= 0x06);
+  }
+  void Handle(Raw r) {
+    if (r.Kind == 1) {
+      down = r;
+      int x = r.X, y = r.Y;
+      downTarget = Core.UseNames ? RecUia.Within<RecTarget>(delegate () { return RecUia.Capture(x, y); }, 1500, null) : null;
+      soloAlt = soloWin = false;
+      return;
+    }
+    if (r.Kind == 2) {
+      if (down == null || down.Data != r.Data) return;
+      string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
+      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y);
+      else Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget);
+      down = null; downTarget = null;
+      return;
+    }
+    if (r.Kind == 3) { Core.MouseWheel(r.T, r.X, r.Y, r.Data / 120); return; }
+    int vk = r.Vk;
+    if (r.Up) {
+      if (IsShift(vk)) shift = false;
+      else if (IsCtrl(vk)) ctrl = false;
+      else if (IsAlt(vk)) { alt = false; if (soloAlt) Core.LoneModifier(r.T, 0x12); soloAlt = false; }
+      else if (IsWin(vk)) { win = false; if (soloWin) Core.LoneModifier(r.T, 0x5B); soloWin = false; }
+      return;
+    }
+    if (IsShift(vk)) { shift = true; return; }
+    if (IsCtrl(vk)) { ctrl = true; soloAlt = soloWin = false; return; }
+    if (IsAlt(vk)) { if (!alt) soloAlt = true; alt = true; return; }
+    if (IsWin(vk)) { if (!win) soloWin = true; win = true; return; }
+    soloAlt = soloWin = false;
+    if (vk == 0x14) { caps = !caps; return; }
+    if (vk == 0x15) { hangul = !hangul; return; }
+    if (Ignored(vk)) return;
+    bool pw = false;
+    bool printable = !ctrl && !alt && !win && RecCore.AsciiOf(vk, shift, caps) != '\0';
+    if (printable && !Core.InText) {   // 글자 구간을 새로 시작: 지금 한/영 상태(남은 한/영 키만큼 뒤집어 보정)와 비밀번호 칸인지 확인
+      bool h = QueryHangul(hangul);
+      if (PendingHangulToggles() % 2 == 1) h = !h;
+      hangul = h;
+      pw = RecUia.Within<bool>(delegate () { return RecUia.FocusIsPassword(); }, 700, false);
+    }
+    Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw);
+  }
+}
+
+// 녹화한 동작 바로 재생 (확인용): STA 스레드에서, F9 로 멈춤
+public class RecPlayer {
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, int d, int e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, int extra);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  public volatile bool Running;
+  public volatile string Status = "";
+  volatile bool stop;
+  public void Stop() { stop = true; }
+  bool F9() { return (GetAsyncKeyState(0x78) & 0x8000) != 0; }
+  bool Sleep(int ms) {
+    int end = Environment.TickCount + ms;
+    while (Environment.TickCount - end < 0) { if (stop || F9()) { stop = true; return false; } Thread.Sleep(30); }
+    return true;
+  }
+  public void Play(RecStep[] steps, int gapMs) {
+    if (Running) return;
+    Running = true; stop = false; Status = "재생 준비";
+    Thread th = new Thread(delegate () { Run(steps, gapMs); });
+    th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
+  }
+  void Click(int x, int y, string btn, bool dbl) {
+    SetCursorPos(x, y); Thread.Sleep(70);
+    uint d = btn == "right" ? 0x08u : btn == "middle" ? 0x20u : 0x02u, u = btn == "right" ? 0x10u : btn == "middle" ? 0x40u : 0x04u;
+    for (int i = 0; i < (dbl ? 2 : 1); i++) { mouse_event(d, 0, 0, 0, 0); mouse_event(u, 0, 0, 0, 0); Thread.Sleep(70); }
+  }
+  void Chord(int[] vks) {
+    foreach (int v in vks) { keybd_event((byte)v, 0, 0, 0); Thread.Sleep(30); }
+    for (int i = vks.Length - 1; i >= 0; i--) { keybd_event((byte)vks[i], 0, 2, 0); Thread.Sleep(30); }
+    Thread.Sleep(80);
+  }
+  bool Paste(string s) {
+    for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 }); return true; } catch { Thread.Sleep(150); } }
+    return false;
+  }
+  void Run(RecStep[] steps, int gapMs) {
+    try {
+      for (int i = 0; i < steps.Length; i++) {
+        RecStep s = steps[i];
+        if (stop || F9()) { Status = "멈췄어요 (" + i + "/" + steps.Length + ")"; return; }
+        Status = "재생 " + (i + 1) + "/" + steps.Length + ": " + RecCore.Describe(s);
+        switch (s.Type) {
+          case "click": Click(s.X, s.Y, s.Button, s.Double); break;
+          case "webclick": {
+            int[] p = null;
+            int tries = Math.Max(1, s.Retries);
+            for (int k = 0; k < tries && p == null; k++) {
+              RecStep cs = s;
+              p = RecUia.Within<int[]>(delegate () { return RecUia.FindForReplay(cs.Target, cs.X, cs.Y); }, 4000, null);
+              if (p == null && !Sleep(700)) { Status = "멈췄어요"; return; }
+            }
+            if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s); return; }
+            Click(p[0], p[1], s.Button, s.Double);
+            break;
+          }
+          case "drag":
+            SetCursorPos(s.X, s.Y); Thread.Sleep(70); mouse_event(0x02, 0, 0, 0, 0); Thread.Sleep(80);
+            SetCursorPos(s.X2, s.Y2); Thread.Sleep(150); mouse_event(0x04, 0, 0, 0, 0); break;
+          case "move": SetCursorPos(s.X, s.Y); Thread.Sleep(60); break;
+          case "scroll": for (int k = 0; k < s.Amount; k++) { mouse_event(0x800, 0, 0, s.Dir == "up" ? 120 : -120, 0); Thread.Sleep(50); } break;
+          case "text": if (!Paste(s.Text)) { Status = "클립보드를 못 써서 멈췄어요"; return; } break;
+          case "hotkey": for (int k = 0; k < s.Chords.Count; k++) { if (k > 0) Thread.Sleep(120); Chord(s.Chords[k]); } break;
+          case "wait": if (!Sleep((int)(s.Sec * 1000))) { Status = "멈췄어요"; return; } break;
+        }
+        if (!Sleep(gapMs)) { Status = "멈췄어요"; return; }
+      }
+      Status = "재생이 끝났어요 (" + steps.Length + "개)";
+    } catch (Exception e) { Status = "재생 오류: " + e.Message; }
+    finally { Running = false; }
+  }
+}`;
+function genRecorder() {
+  return [
+    '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸의 글자는 기록 안 함 · 이 PC 안에만 저장)',
+    'try {',
+    ...psDpiFix(),
+    'try { [DpiFix]::Apply() } catch {}',
+    'Add-Type -AssemblyName System.Windows.Forms',
+    'Add-Type -AssemblyName System.Drawing',
+    'Add-Type -AssemblyName Microsoft.VisualBasic',
+    '[System.Windows.Forms.Application]::EnableVisualStyles()',
+    "$REC_CS = @'",
+    ...REC_CS.split('\n'),
+    "'@",
+    '$uia = $true',
+    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; Add-Type -AssemblyName WindowsBase } catch { $uia = $false }',
+    'if(-not $uia){ throw "이 PC에서 화면 요소 읽기(UI Automation)를 쓸 수 없어요." }',
+    '# 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서)',
+    '$refs = @([System.Windows.Forms.Form].Assembly.Location, [System.Drawing.Point].Assembly.Location, [System.Windows.Automation.AutomationElement].Assembly.Location,',
+    '  [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location)',
+    'Add-Type -ReferencedAssemblies $refs -TypeDefinition $REC_CS -ErrorAction Stop',
+    '$core = New-Object RecCore',
+    '$hook = New-Object RecHook($core, [System.Windows.Forms.Control]::IsKeyLocked([System.Windows.Forms.Keys]::CapsLock))',
+    '$player = New-Object RecPlayer',
+    '$script:rec = $false; $script:saved = $true; $script:playing = $false; $script:lastSnap = ""',
+    '$k = 1.0; try { $gg = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = [Math]::Max(1.0, $gg.DpiX / 96.0); $gg.Dispose() } catch {}',
+    '$form = New-Object System.Windows.Forms.Form',
+    '$form.Text = "동작 녹화 — 매크로 설계소"; $form.TopMost = $true; $form.StartPosition = "Manual"',
+    '$form.Font = New-Object System.Drawing.Font("Malgun Gothic", 9.5)',
+    '$form.ClientSize = New-Object System.Drawing.Size ([int](430 * $k)), ([int](480 * $k))',
+    '$form.MinimumSize = New-Object System.Drawing.Size ([int](360 * $k)), ([int](320 * $k))',
+    '$wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea',
+    '$form.Location = New-Object System.Drawing.Point ([Math]::Max($wa.Left, $wa.Right - $form.Width - 12)), ([Math]::Max($wa.Top, $wa.Bottom - $form.Height - 12))',
+    '$status = New-Object System.Windows.Forms.Label; $status.Dock = "Top"; $status.AutoSize = $false; $status.Height = [int](44 * $k); $status.Padding = New-Object System.Windows.Forms.Padding 8, 6, 8, 0',
+    '$status.Text = "[● 녹화 시작]을 누른 뒤 평소처럼 클릭·입력하세요.`n녹화기 창 위의 클릭은 기록하지 않아요."',
+    '$bar = New-Object System.Windows.Forms.FlowLayoutPanel; $bar.Dock = "Top"; $bar.AutoSize = $true; $bar.AutoSizeMode = "GrowAndShrink"; $bar.Padding = New-Object System.Windows.Forms.Padding 4',
+    'function Btn($text, $act){ $b = New-Object System.Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.Tag = $act; $b.Add_Click({ param($sender, $e) try { & $sender.Tag } catch { Say ("오류: " + $_.Exception.Message) } }); [void]$bar.Controls.Add($b); return $b }',
+    'function Say($t){ [void][System.Windows.Forms.MessageBox]::Show($form, [string]$t, "동작 녹화") }',
+    'function Ask($t){ return ([string][System.Windows.Forms.MessageBox]::Show($form, [string]$t, "동작 녹화", [System.Windows.Forms.MessageBoxButtons]::YesNo)) -eq "Yes" }',
+    '$opt = New-Object System.Windows.Forms.FlowLayoutPanel; $opt.Dock = "Top"; $opt.AutoSize = $true; $opt.AutoSizeMode = "GrowAndShrink"; $opt.Padding = New-Object System.Windows.Forms.Padding 4, 0, 4, 2',
+    '$cWait = New-Object System.Windows.Forms.CheckBox; $cWait.Text = "기다린 시간도 기록"; $cWait.AutoSize = $true; $cWait.Checked = $true',
+    '$cName = New-Object System.Windows.Forms.CheckBox; $cName.Text = "단추·링크는 이름으로 찾기"; $cName.AutoSize = $true; $cName.Checked = $true',
+    '$opt.Controls.AddRange(@($cWait, $cName))',
+    '$lb = New-Object System.Windows.Forms.ListBox; $lb.Dock = "Fill"; $lb.IntegralHeight = $false; $lb.HorizontalScrollbar = $true',
+    '$hint = New-Object System.Windows.Forms.Label; $hint.Dock = "Bottom"; $hint.AutoSize = $false; $hint.Height = [int](38 * $k); $hint.Padding = New-Object System.Windows.Forms.Padding 8, 2, 8, 2',
+    '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝 (두 키는 다른 프로그램에 안 넘어가요)`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않아요."',
+    'function StartRec(){',
+    '  if($script:playing){ return }',
+    '  $core.RecordWaits = $cWait.Checked; $core.UseNames = $cName.Checked',
+    '  $core.ResetClock()',
+    '  if(-not $hook.Start()){ Say "키·마우스 녹화를 시작하지 못했어요.`n회사 보안 프로그램이 막았을 수 있어요."; return }',
+    '  $hook.Active = $true; $script:rec = $true; $script:saved = $false',
+    '  $bRec.Text = "■ 녹화 끝 (F9)"',
+    '}',
+    'function StopRec(){',
+    '  $hook.Active = $false; $hook.Stop(); $core.EndText(); $script:rec = $false',
+    '  $bRec.Text = "● 녹화 시작"',
+    '}',
+    '$bRec = Btn "● 녹화 시작" { if($script:rec){ StopRec } else { $core.AppendAtEnd(); StartRec } }',
+    '$bAfter = Btn "고른 동작 뒤에 이어서 녹화" {',
+    '  if($script:rec){ StopRec }',
+    '  $i = $lb.SelectedIndex',
+    '  if($i -lt 0){ Say "목록에서 이어 붙일 자리(그 앞 동작)를 먼저 고르세요."; return }',
+    '  $core.ContinueAfter($i); StartRec',
+    '}',
+    '$bPlay = Btn "▶ 재생 (확인)" {',
+    '  if($script:rec){ StopRec }',
+    '  $steps = $core.Copy(); if($steps.Length -eq 0){ Say "녹화한 동작이 없어요."; return }',
+    '  if(-not (Ask ("녹화한 동작 " + $steps.Length + "개를 지금 재생할까요?`n녹화를 시작했던 화면으로 돌려 두세요. 재생 중 F9 = 멈춤."))){ return }',
+    '  $script:playing = $true; $form.WindowState = "Minimized"',
+    '  $player.Play($steps, 500)',
+    '}',
+    '$bEdit = Btn "고치기" {',
+    '  $i = $lb.SelectedIndex; if($i -lt 0){ Say "고칠 동작을 목록에서 고르세요."; return }',
+    '  $s = $core.Copy()[$i]',
+    '  if($s.Type -eq "text"){ $v = [Microsoft.VisualBasic.Interaction]::InputBox("입력할 글자:", "글자 고치기", $s.Text); if($v -ne ""){ $core.SetText($i, $v) } }',
+    '  elseif($s.Type -eq "wait"){ $v = [Microsoft.VisualBasic.Interaction]::InputBox("기다릴 초:", "대기 고치기", [string]$s.Sec); $d = 0.0; if([double]::TryParse($v, [ref]$d)){ $core.SetWait($i, $d) } }',
+    '  else { Say "여기서는 글자 입력·대기만 고칠 수 있어요. 나머지는 웹으로 가져가서 고치세요(AI 도우미도 쓸 수 있어요)." }',
+    '}',
+    '$bDel = Btn "지우기" { $i = $lb.SelectedIndex; if($i -lt 0){ Say "지울 동작을 목록에서 고르세요."; return }; $core.RemoveAt($i) }',
+    '$bClear = Btn "모두 지우기" { if($core.Copy().Length -gt 0 -and (Ask "녹화한 동작을 모두 지울까요?")){ $core.Clear() } }',
+    '$bSave = Btn "💾 저장 (웹으로 가져가기)" {',
+    '  if($script:rec){ StopRec }',
+    '  if($core.Copy().Length -eq 0){ Say "녹화한 동작이 없어요."; return }',
+    '  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
+    '  $json = $core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)',
+    '  $dir = $(if((Split-Path -Leaf $PSScriptRoot) -eq \'tools\' -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot \'macros.json\'))){ Join-Path (Split-Path -Parent $PSScriptRoot) \'녹화\' } else { Join-Path $PSScriptRoot \'녹화\' })',
+    '  if(-not (Test-Path -LiteralPath $dir)){ New-Item -ItemType Directory -Path $dir -Force | Out-Null }',
+    '  $file = Join-Path $dir ("녹화-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".json")',
+    '  [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))',
+    '  $clip = $false; try { [System.Windows.Forms.Clipboard]::SetText($json); $clip = $true } catch {}',
+    '  $script:saved = $true',
+    '  Say ("저장했어요" + $(if($clip){ " (내용을 클립보드에도 복사했어요)" } else { "" }) + ":`n" + $file + "`n`n웹 매크로 설계소 → 아래 [불러오기]로 이 파일을 고르거나,`n\'코드·설계도 내용을 붙여넣어 복원\'에 붙여넣으세요.`n지금 작업방 끝에 붙일지, 새 작업방으로 만들지 물어봐요.")',
+    '  try { Start-Process explorer.exe -ArgumentList (\'/select,"\' + $file + \'"\') } catch {}',
+    '}',
+    '$bEnd = Btn "닫기" { $form.Close() }',
+    '$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 200',
+    '$timer.Add_Tick({',
+    '  try {',
+    '    $sig = $hook.Signal',
+    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:rec){ StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText() } } }',
+    '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
+    '    if($joined -ne $script:lastSnap){',
+    '      $sel = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear(); foreach($x in $snap){ [void]$lb.Items.Add($x) }; $lb.EndUpdate()',
+    '      if($script:rec -and $lb.Items.Count -gt 0){ $lb.TopIndex = [Math]::Max(0, $lb.Items.Count - 1) } elseif($sel -ge 0 -and $sel -lt $lb.Items.Count){ $lb.SelectedIndex = $sel }',
+    '      $script:lastSnap = $joined',
+    '    }',
+    '    if($script:playing){',
+    '      $status.Text = $player.Status',
+    '      if(-not $player.Running){ $script:playing = $false; $form.WindowState = "Normal"; $form.Activate() }',
+    '    } elseif($script:rec){',
+    '      $status.Text = $(if($hook.Active){ "● 녹화 중 (" + $snap.Length + "개) — 평소처럼 클릭·입력하세요. F9 = 끝" } else { "|| 잠깐 멈춤 — F8 = 계속, F9 = 녹화 끝" })',
+    '    } elseif($snap.Length -gt 0){',
+    '      $status.Text = "동작 " + $snap.Length + "개. [▶ 재생]으로 확인하고 [💾 저장]으로 웹에 가져가세요.`n" + $(if($script:saved){ "저장했어요." } else { "아직 저장하지 않았어요." })',
+    '    }',
+    '  } catch {}',
+    '})',
+    '$form.Add_FormClosing({ param($sender, $e)',
+    '  if(-not $script:saved -and $core.Copy().Length -gt 0 -and -not (Ask "저장하지 않은 녹화가 있어요. 그래도 닫을까요?")){ $e.Cancel = $true; return }',
+    '  if($script:rec){ StopRec }',
+    '  $timer.Stop(); $hook.Stop(); $player.Stop()',
+    '})',
+    '$form.Controls.Add($lb); $form.Controls.Add($opt); $form.Controls.Add($bar); $form.Controls.Add($status); $form.Controls.Add($hint)',
+    '$timer.Start()',
+    '[void]$form.ShowDialog()',
+    '} catch {',
+    '  try { [void][System.Windows.Forms.MessageBox]::Show("동작 녹화를 여는 중 오류가 났어요:`n" + $_.Exception.Message + "`n`n회사 보안 프로그램이 키·마우스 녹화를 막았을 수 있어요.", "동작 녹화") } catch {}',
+    '  Write-Host ("오류: " + $_.Exception.Message)',
+    '  exit 1',
+    '}',
+    '',
+  ].join('\r\n');
+}
 function genFinder() {
   return [
     '# -*- 좌표 찾기 도우미 -*-  (마우스 위치의 X·Y 를 실시간으로 보여줘요 · 설치 불필요)',
@@ -5384,7 +6410,7 @@ function genMenu() {
     '$lb = New-Object System.Windows.Forms.ListBox',
     '$lb.Dock = "Fill"; $lb.IntegralHeight = $false; $lb.Font = New-Object System.Drawing.Font("Malgun Gothic", 11)',
     '$bar = New-Object System.Windows.Forms.FlowLayoutPanel',
-    '$bar.Dock = "Bottom"; $bar.Height = 144   # 단추 세 줄까지; $bar.Padding = New-Object System.Windows.Forms.Padding 6',
+    '$bar.Dock = "Bottom"; $bar.AutoSize = $true; $bar.AutoSizeMode = "GrowAndShrink"; $bar.Padding = New-Object System.Windows.Forms.Padding 6   # 단추가 몇 줄이 되든 다 보이게',
     '# 단추마다 오류가 나도 메뉴가 죽지 않고 알림으로 보여줌',
     'function Btn($text, $act){ $b = New-Object System.Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.MinimumSize = New-Object System.Drawing.Size 90, 36; $b.Tag = $act; $b.Add_Click({ param($sender, $e) try { & $sender.Tag } catch { Say ("오류: " + $_.Exception.Message) } }); [void]$bar.Controls.Add($b); return $b }',
     'function Sel(){ $i = $lb.SelectedIndex; if($i -lt 0 -or $i -ge $items.Count){ return $null }; return $items[$i] }',
@@ -5422,6 +6448,7 @@ function genMenu() {
     "$bXY = Btn \"좌표 찾기\" { RunPs (Join-Path $PSScriptRoot 'find-xy.ps1') '' 'Minimized' }",
     "$bReg = Btn \"영역 선택\" { RunPs (Join-Path $PSScriptRoot 'pick-region.ps1') '' 'Minimized' }",
     "$bOcr = Btn \"글자 찾기 시험\" { RunPs (Join-Path $PSScriptRoot 'ocr-test.ps1') '' 'Minimized' }",
+    "$bRecord = Btn \"동작 녹화\" { RunPs (Join-Path $PSScriptRoot 'record.ps1') '' 'Minimized' }   # 클릭·키 입력을 기록 → 웹 [불러오기]로 가져가기",
     '$bEnd = Btn "닫기" { $form.Close() }',
     '$lb.Add_DoubleClick({ $bRun.PerformClick() })',
     '$form.AcceptButton = $bRun; $form.CancelButton = $bEnd',
@@ -5511,6 +6538,7 @@ function packFiles(built, chain = [], lang = 'ps') {
     T('tools/find-xy.ps1', genFinder(), true),
     T('tools/pick-region.ps1', genRegionPicker(), true),
     T('tools/ocr-test.ps1', genOcrTester('images', lang === 'py'), true),
+    T('tools/record.ps1', genRecorder(), true),
     T('tools/images.ps1', genImageManager(), true),
     T('tools/macros.json', JSON.stringify({ kind: 'macro-studio-pack', v: 1, app: APP_VERSION, built: built || '', pack: chain[chain.length - 1] || '', chain, macros: list }, null, 1)),
     // 받을 때마다 새 이름(덮어써지지 않게) → 웹 데이터를 잃어도 가장 최근 것으로 복원
@@ -5588,6 +6616,11 @@ function doExport(kind) {
     download(ps1, genRegionPicker(), 'text/plain;charset=utf-8');
     download('region-picker-run.bat', genHelperBat(ps1), 'application/bat');
     toast('영역 선택 도우미를 받았어요 (region-picker)');
+  } else if (kind === 'record') {
+    const ps1 = 'action-recorder.ps1';
+    download(ps1, genRecorder(), 'text/plain;charset=utf-8');
+    download('action-recorder-run.bat', genHelperBat(ps1), 'application/bat');
+    toast('동작 녹화 도우미를 받았어요 (action-recorder) — 녹화한 파일은 옆의 "녹화" 폴더에 저장돼요');
   } else if (kind === 'ocrtest') {
     const ps1 = 'text-find-test.ps1';
     download(ps1, genOcrTester(imgDirOf(l)), 'text/plain;charset=utf-8');
@@ -5626,6 +6659,24 @@ function importDesignText(text) {
     ensureFolders(); activeId = state.loops[0].id;
     save(); renderAll(); toast('백업을 불러왔어요');
     return true;
+  }
+  if (o.kind === 'macro-studio-design' && o.loop && o.recorded === true && Array.isArray(o.loop.steps) && o.loop.steps.length) {
+    // 녹화기로 만든 파일: 지금 작업방 끝에 붙이거나(되돌리기 가능) 새 작업방으로
+    const cur = activeLoop(), n = o.loop.steps.length;
+    if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}" 끝에 붙이기\n[취소] 새 작업방으로 만들기`)) {
+      const before = JSON.stringify({ steps: cur.steps, vars: cur.vars });
+      const add = JSON.parse(JSON.stringify(o.loop.steps));
+      walkSteps(add, x => { x.id = uid(); });
+      add.forEach(migrateStep);
+      cur.steps.push(...add);
+      (Array.isArray(o.loop.vars) ? o.loop.vars : []).forEach(v => {
+        const nm = cleanVarName(v && v.name);
+        if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
+      });
+      save(); renderAll();
+      toastAction(`녹화한 동작 ${n}개를 끝에 붙였어요`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+      return true;
+    }
   }
   if (o.kind === 'macro-studio-design' && o.loop) {
     const l = JSON.parse(JSON.stringify(o.loop));
