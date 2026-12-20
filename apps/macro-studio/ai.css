@@ -103,3 +103,6 @@
 .check-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .check-row > .mini.wide { flex: 1 1 140px; width: auto; margin-top: 0; }
 a.mini { display: inline-block; text-decoration: none; }   /* 안내서 링크를 단추 모양으로 */
+.step-help { margin: 10px 0 4px; padding: 8px 12px; border-radius: 10px; background: var(--tint); font-size: 13px; }
+.step-help summary { cursor: pointer; font-weight: 700; }
+.step-help p { margin: 6px 0 0; }
