@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psBalance } from './ps_balance.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dry-test-'));
 fs.rmSync(path.join(out, 'box'), { recursive: true, force: true });
@@ -27,6 +28,29 @@ const L = G.getState().loops[0];
 const py = G.genPY(L), pyPack = G.genPY(L, { pack: true });
 ok(py.includes("if '--dry' in sys.argv[1:]: dry_on()") && pyPack.includes("if _mode == '--dry': dry_on()") && py.includes('def dry_on():'), '단독·묶음 모두 --dry');
 ok(G.genMenu().includes('$bDry = Btn "시험 실행"'), 'START 메뉴 [시험 실행]');
+// 무설치(PowerShell)도 -Dry
+{
+  const ps = G.genPS1(L, { pack: true });
+  ok(/param\(\[switch\]\$Capture, \[switch\]\$EditVars, \[switch\]\$Dry\)/.test(ps), 'PS param 에 -Dry');
+  const iDef = ps.indexOf('function DryOn(){'), iCall = ps.indexOf('if($Dry){ DryOn }'), iHook = ps.lastIndexOf('[U]::HookKeys()');
+  ok(iDef > 0 && iCall > iDef && iHook > iCall, 'DryOn 정의 → 호출 → 키 걸기 순서');
+  for (const f of ['ClickAt($x,$y,$btn,$double)', 'Drag($x1,$y1,$x2,$y2)', 'Keys($s)', 'TypeText($s)', 'KeyCombo($vks)', 'AltTab()', 'Scroll($dir,$amt)']) ok(ps.includes('function script:' + f), 'PS 시험 실행이 ' + f + ' 를 바꿈');
+  ok(ps.includes("if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut("), 'ExcelPut 은 있을 때만 바꿈');
+  ok(ps.includes('function script:FileMoveStep(') && ps.includes('function FileMoveStep('), '파일 옮기기 바꿈');
+  ok(ps.includes('function script:AiAsk(') && ps.includes("'[시험 — AI 대신 사람에게] '"), 'AI 묻기는 사람에게');
+  // 바꾼 함수 이름 = 원래 함수와 같은 이름·같은 인자 수
+  for (const [n, k] of [['ClickAt', 4], ['Drag', 4], ['Keys', 1], ['TypeText', 1], ['KeyCombo', 1], ['Scroll', 2], ['FileMoveStep', 5], ['AiAsk', 10]]) {
+    const m = ps.match(new RegExp('function ' + n + '\\(([^)]*)\\)')); ok(m && m[1].split(',').filter(x => x.trim()).length === k, n + ' 원래 인자 ' + k + '개');
+  }
+  // 그 함수들을 거치지 않는 누르기·입력이 동작 코드에 없어야 함 (함수 정의 바깥)
+  const body = ps.slice(ps.indexOf('# ==== RUN ===='));
+  ok(!/mouse_event|keybd_event|SendWait/.test(body), 'RUN 아래엔 직접 누르기·키 보내기 없음');
+  const bal = psBalance(ps); ok(bal.length === 0, 'PS 괄호·따옴표 짝 ' + bal.slice(0, 3).join(' / '));
+  fs.writeFileSync(path.join(out, 'dry.ps1'), ps);
+  const rb = G.genRunBat();
+  ok(rb.includes('if /i "%~1"=="--dry" set "A=-Dry"') && !/Test run without clicks/.test(rb), 'RUN.bat --dry → -Dry');
+  ok(/RunBat \$m ' --dry'/.test(G.genMenu()) && !G.genMenu().includes('시험 실행(누르지 않고 찾기만)은 파이썬'), '메뉴 [시험 실행] 은 PS 작업방도 실행');
+}
 const mp = path.join(box, 'macro.py'); fs.writeFileSync(mp, py);
 try { execFileSync('python3', ['-m', 'py_compile', mp]); ok(true); } catch (e) { ok(false, 'py_compile ' + e.message); }
 const fake = `

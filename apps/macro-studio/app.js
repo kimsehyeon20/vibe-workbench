@@ -2812,7 +2812,7 @@ function genPS1(l, opts = {}) {
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
   P.push('# 설치가 필요 없습니다. macro-studio 폴더의 START.bat(메뉴) 또는 이 폴더의 RUN.bat 을 더블클릭하세요. (따로 받았다면 "...-noinstall.bat")');
   P.push(`# 단축키:  ${CTRL_KEYS.pauseLabel} = 일시정지/재생   ${CTRL_KEYS.stopLabel} = 종료   ${CTRL_KEYS.restartLabel} = 처음부터 다시 실행`);
-  P.push('param([switch]$Capture, [switch]$EditVars)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기 (START 메뉴가 씀)');
+  P.push('param([switch]$Capture, [switch]$EditVars, [switch]$Dry)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기, -Dry = 시험 실행 (START 메뉴가 씀)');
   P.push('try { chcp 65001 > $null } catch {}');
   P.push('try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}');
   P.push(...psDpiFix());
@@ -3026,6 +3026,7 @@ function genPS1(l, opts = {}) {
   if (need.length) P.push(...psCaptureFns());
   else if (needsTextFind(l.steps)) P.push(...psSnipFn());   // 글자를 그림으로 기억할 때 드래그 덮개
   P.push(...psVarsFileFns(l, pack));
+  P.push(...psDryFns());
   P.push('# START 메뉴의 [변수 고치기] / [이미지 찍기] 로 불렸을 때는 그 일만 하고 끝냄');
   P.push('if($EditVars){');
   P.push('  CheckOwner; EnsureVarsFile');
@@ -3042,6 +3043,7 @@ function genPS1(l, opts = {}) {
   P.push(`Write-Host "단축키: ${CTRL_KEYS.pauseLabel} 일시정지/재생, ${CTRL_KEYS.stopLabel} 종료, ${CTRL_KEYS.restartLabel} 재실행 (실행 중엔 이 키들이 다른 프로그램에 전달되지 않아요)"`);
   P.push('CheckOwner');
   P.push('EnsureVarsFile');
+  P.push('if($Dry){ DryOn }');
   if (need.length) {   // 빠진 이미지가 있으면 시작 전에 바로 찍을지 물어봄
     P.push('$miss = @(MissingImages)');
     P.push('if($miss.Count -gt 0){');
@@ -6552,7 +6554,7 @@ function genRunBat() {
     'if /i "%~1"=="--capture" set "A=-Capture"',
     'if /i "%~1"=="--editvars" set "A=-EditVars"',
     'if /i "%~1"=="--step" (echo  [!] Step-by-step runs only in the Python pack. & echo. & pause & exit /b)',
-    'if /i "%~1"=="--dry" (echo  [!] Test run without clicks works only in the Python pack. & echo. & pause & exit /b)',
+    'if /i "%~1"=="--dry" set "A=-Dry"',
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0macro.ps1" %A%',
     'if errorlevel 1 echo  [!] Error above? If it says the script was blocked by antivirus, see README.txt (macro-studio folder).',
     'echo.', 'pause', 'exit /b', ...NOEXT_BAT, ''].join('\r\n');
@@ -6681,7 +6683,7 @@ function genMenu() {
     '}',
     '$bDry = Btn "시험 실행" {   # 찾고 마우스만 옮기고, 누르기·입력·쓰기는 안 함',
     '  $m = Sel; if(-not $m){ return }',
-    "  if(IsPy $m){ RunBat $m ' --dry' } else { Say '시험 실행(누르지 않고 찾기만)은 파이썬 묶음에서 돼요(내보낼 때 실행파일 종류를 파이썬으로).' }",
+    "  RunBat $m ' --dry'",
     '}',
     "$bImgMgr = Btn \"이미지 관리\" { RunPs (Join-Path $PSScriptRoot 'images.ps1') '' 'Minimized' }",
     "$bXY = Btn \"좌표 찾기\" { RunPs (Join-Path $PSScriptRoot 'find-xy.ps1') '' 'Minimized' }",
@@ -6731,7 +6733,7 @@ function packReadme(list, built) {
     '  START.bat         메뉴 (실행 · 한 단계씩 · 이미지 찍기 · 변수 고치기 · 이미지 관리 · 폴더 열기 · 좌표 찾기 · 영역 선택 · 글자 찾기 시험)',
     '                    [이미지 관리] = 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제',
     '                    [한 단계씩] = (파이썬 묶음) 동작을 하나씩 멈춰 가며 실행 — F8 다음 / F7 끝까지 / F9 종료',
-    '                    [시험 실행] = (파이썬 묶음) 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
+    '                    [시험 실행] = 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
     '  images\\           공용 이미지 폴더 — 모든 작업방이 함께 써요. 한 번 찍어 두면 여러 매크로가 같이 찾아요.',
     '  macro-N\\          작업방 하나에 폴더 하나 (아래 표). RUN.bat = 메뉴 없이 바로 실행',
     '     images\\           이 작업방만의 이미지(있으면). 없으면 위 공용 폴더에서 찾아요.',
@@ -7101,6 +7103,30 @@ function pyFileStep(s) {
 }
 /* 🧪 시험 실행(--dry, 파이썬): 찾기·창 띄우기·주소 열기는 실제로 하고 마우스도 그 자리로 옮기지만,
    누르기·글자 입력·단축키·엑셀 쓰기·파일 옮기기는 하지 않고 무엇을 할지만 보여 줌. AI 에게 묻기는 사람에게. */
+/* 🧪 시험 실행(-Dry, 무설치 PowerShell): 파이썬과 같은 약속. 모든 입력이 ClickAt·Drag·Keys·TypeText·KeyCombo·AltTab·Scroll 을 거치므로
+   그 함수들만 [시험] 기록으로 바꿈. 엑셀 쓰기·파일 옮기기·AI 묻기(→ 사람에게)도 있을 때만 바꿈. */
+function psDryFns() {
+  return [
+    '# ===== 🧪 시험 실행 (-Dry): 찾고 마우스만 옮기고, 누르기·입력·단축키·엑셀 쓰기·파일 옮기기는 안 함 =====',
+    '$script:DryRun = $false',
+    "function DrySay($t){ $m = '   [시험] ' + [string]$t; Write-Host $m -ForegroundColor Cyan; try { RunLog $m.Trim() } catch {} }",
+    'function DryOn(){',
+    '  $script:DryRun = $true',
+    "  Write-Host '🧪 시험 실행이에요: 찾고 마우스를 옮기기만 하고, 누르기·입력·단축키·엑셀 쓰기·파일 옮기기는 하지 않아요.' -ForegroundColor Cyan",
+    "  try { RunLog '[시험 실행] 누르기·입력·쓰기는 하지 않음' } catch {}",
+    "  function script:ClickAt($x,$y,$btn,$double){ [U]::SetCursorPos($x,$y) | Out-Null; $w = '클릭'; if($btn -eq 'right'){ $w = '오른쪽 클릭' } elseif($double){ $w = '두 번 클릭' }; DrySay ($w + ' ' + $x + ', ' + $y); Start-Sleep -Milliseconds 300 }",
+    "  function script:Drag($x1,$y1,$x2,$y2){ [U]::SetCursorPos($x1,$y1) | Out-Null; DrySay ('끌어 놓기 ' + $x1 + ', ' + $y1 + ' → ' + $x2 + ', ' + $y2) }",
+    "  function script:Keys($s){ DrySay ('키 ' + $s) }",
+    "  function script:TypeText($s){ DrySay ('입력 ' + $s) }",
+    "  function script:KeyCombo($vks){ DrySay ('단축키 ' + ((@($vks) | ForEach-Object { '0x' + ([int]$_).ToString('X2') }) -join '+')) }",
+    "  function script:AltTab(){ DrySay 'Alt+Tab' }",
+    "  function script:Scroll($dir,$amt){ DrySay ('스크롤 ' + $dir + ' ' + $amt) }",
+    "  if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut($f, $sh, $pos, $cell, $col, $val, $save, $clip){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 칸' } else { [string]$cell }; if($clip){ $val = '(클립보드)' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $val); return ($where + ' (시험)') } }",
+    "  if(Get-Command FileMoveStep -CommandType Function -ErrorAction SilentlyContinue){ function script:FileMoveStep($act, $from, $pat, $to, $which){ $w = if($act -eq 'copy'){ '복사' } else { '옮기기' }; DrySay ('파일 ' + $pat + ' : ' + $from + ' → ' + $to + ' ' + $w); return (Join-Path ([string]$to) '(시험)') } }",
+    "  if((Get-Command AiAsk -CommandType Function -ErrorAction SilentlyContinue) -and (Get-Command HumanAsk -CommandType Function -ErrorAction SilentlyContinue)){ function script:AiAsk($q, $kind, $opts, $who, $see, $x1, $y1, $x2, $y2, $model){ return (HumanAsk ('[시험 — AI 대신 사람에게] ' + [string]$q) $kind $opts) } }",
+    '}',
+  ];
+}
 function pyDryFns() {
   return [
     '_dry = {"v": False}',
