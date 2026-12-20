@@ -139,5 +139,18 @@ try {
   const fo = O.__t.flowRun(OL, ['없음']); ok(fo.trace.some(t => t.id === 'o1' && t.kind === 'pause'), '흐름: 가장 오래된도 있을지 물음');
 } catch (e) { ok(false, '가장 오래된: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
+// 숨김·시스템 파일(desktop.ini·Thumbs.db)은 '모두'·'*' 여도 안 옮김 (다운로드 폴더 이름·아이콘이 깨지지 않게)
+try {
+  const hs = path.join(out, 'hidden-src'), hd = path.join(out, 'hidden-dst');
+  fs.mkdirSync(hs, { recursive: true });
+  for (const n of ['desktop.ini', 'Thumbs.db', 'a.ini', 'b.db']) fs.writeFileSync(path.join(hs, n), n);
+  const hp = `import runpy, sys, types, json\nsys.modules['keyboard'] = None\npg = types.ModuleType('pyautogui'); pg.FAILSAFE_POINTS = []; pg.size = lambda: (1920, 1080); sys.modules['pyautogui'] = pg\n`
+    + `pc = types.ModuleType('pyperclip'); pc.copy = lambda s: None; pc.paste = lambda: ''; sys.modules['pyperclip'] = pc\n`
+    + `g = runpy.run_path(sys.argv[1], run_name='x')\nr = g['file_move']('move', sys.argv[2], '*', sys.argv[3], 'all')\nprint(json.dumps({'r': r, 'msg': g['_file_msg'][0]}))\n`;
+  fs.writeFileSync(path.join(out, 'hidden.py'), hp);
+  execFileSync('python3', ['-I', path.join(out, 'hidden.py'), mp, hs, hd], { encoding: 'utf8', timeout: 60000 });
+  ok(JSON.stringify(fs.readdirSync(hs).sort()) === '["Thumbs.db","desktop.ini"]' && JSON.stringify(fs.readdirSync(hd).sort()) === '["a.ini","b.db"]', '숨김·시스템 파일은 남김 ' + JSON.stringify(fs.readdirSync(hs)));
+  const pf = G.genPS1(L); ok(pf.includes('desktop\\.ini|thumbs\\.db') && !pf.includes('Get-ChildItem -LiteralPath $src -File -Force'), 'PS: 숨김 파일 빼기(-Force 없음·이름 빼기)');
+} catch (e) { ok(false, '숨김 파일: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 console.log(`파일 옮기기 점검: ${pass} 통과 / ${fail} 실패  (→ ${out}/file.ps1 은 pwsh ParseFile 로 따로)`);
 process.exit(fail ? 1 : 0);

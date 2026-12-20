@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.20-1';
+const APP_VERSION = '2026.12.20-2';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -213,6 +213,7 @@ function cleanImgName(v) { return String(v == null ? '' : v).replace(/\.png$/i, 
 function cleanNote(v) { return Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200).join(''); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
 function hasAt(s) { return s.type === 'webclick' && s.atX !== '' && s.atY !== '' && s.atX != null && s.atY != null && Number.isFinite(Number(s.atX)) && Number.isFinite(Number(s.atY)); }   // 녹화한 자리(이름으로 못 찾을 때 확인해서 누름)
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
+function btnOf(s) { return s && (s.button === 'right' || s.button === 'middle') ? s.button : 'left'; }   // 생성 코드에 넣는 마우스 단추는 이 셋만 (불러온·공유받은 설계도의 다른 글자가 코드로 끼어들지 않게)
 function cleanVarName(v) { return String(v == null ? '' : v).replace(/[{}=\r\n\t`]/g, '').trim().replace(/^#+\s*/, '').slice(0, 40); }   // # 로 시작하면 variables.txt 에서 메모 줄이 돼서 뗌
 function imgDirOf(l) { const d = String((l && l.imgDir) || '').replace(/["'`\r\n\t]/g, '').trim().replace(/[\\/]+$/, ''); return d || 'images'; }
 function isAbsDir(d) { return /^[A-Za-z]:/.test(d) || /^[\\/]/.test(d); }   // C:… · \\서버 · \폴더 (PowerShell 기준 고정 경로)
@@ -304,6 +305,7 @@ function migrateStep(s) {
   if (!s.id) s.id = uid();
   if (s.note != null) { s.note = cleanNote(s.note); if (!s.note) delete s.note; }   // 메모는 한 줄 (녹화·AI·불러오기로 들어온 것도)
   if (s.confirm !== true) delete s.confirm;
+  if (s.button != null && btnOf(s) !== s.button) s.button = 'left';   // 불러온·공유받은 설계도의 이상한 단추 값
   if (s.type === 'if') {
     if (!Array.isArray(s.children)) {
       // 옛 조건: onTrue/onFalse(continue|stop|skip) → 맞으면/아니면 동작 목록으로
@@ -3184,7 +3186,7 @@ function psFindStep(s) {
   L.push('}');
   const pos = `($p[0] + ${num(s.dx)}) ($p[1] + ${num(s.dy)})`;
   if (s.act === 'move') L.push(`if($null -ne $p){ MoveMouse ${pos} }`);
-  else if (s.act !== 'none') L.push(`if($null -ne $p){ ClickAt ${pos} '${s.button || 'left'}' $${s.double ? 'true' : 'false'} }`);
+  else if (s.act !== 'none') L.push(`if($null -ne $p){ ClickAt ${pos} '${btnOf(s)}' $${s.double ? 'true' : 'false'} }`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($null -ne $p){'1'}else{'0'})`);
   return L;
 }
@@ -3680,7 +3682,7 @@ function genPSStep(s) {
   switch (s.type) {
     case 'url': return [`OpenUrl ${psFill(s.url)}`];
     case 'move': return [`MoveMouse ${num(s.x)} ${num(s.y)}`];
-    case 'click': return [`ClickAt ${num(s.x)} ${num(s.y)} '${s.button || 'left'}' $${s.double ? 'true' : 'false'}`];
+    case 'click': return [`ClickAt ${num(s.x)} ${num(s.y)} '${btnOf(s)}' $${s.double ? 'true' : 'false'}`];
     case 'drag': return [`Drag ${num(s.x1)} ${num(s.y1)} ${num(s.x2)} ${num(s.y2)}`];
     case 'hotkey': {
       if (s.preset === 'alttab') return ['AltTab'];
@@ -4404,7 +4406,7 @@ function pyFindStep(s) {
   else L.push("    if error_pause(_msg) == 'skip': break");
   const x = `_p[0] + ${num(s.dx)}`, y = `_p[1] + ${num(s.dy)}`;
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
-  else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(s.button || 'left')}, clicks=${s.double ? 2 : 1})`);
+  else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(btnOf(s))}, clicks=${s.double ? 2 : 1})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _p else "0"`);
   return L;
 }
@@ -5037,7 +5039,7 @@ function genPYStep(s) {
     case 'move': return [`pyautogui.moveTo(*_xy(${num(s.x)}, ${num(s.y)}), duration=0.2)`];
     case 'click': {
       const a = [`*_xy(${num(s.x)}, ${num(s.y)})`];
-      if (s.button && s.button !== 'left') a.push(`button=${J(s.button)}`);
+      if (btnOf(s) !== 'left') a.push(`button=${J(btnOf(s))}`);
       if (s.double) a.push('clicks=2');
       return [`pyautogui.click(${a.join(', ')})`];
     }
@@ -6670,7 +6672,9 @@ function genMenu() {
     '  try {',
     "    $act = New-ScheduledTaskAction -Execute $env:ComSpec -Argument ('/c \"\"' + $bat + '\"\"') -WorkingDirectory (DirOf $m)",
     "    $trg = New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($t, 'H:mm', $null))",
-    "    Register-ScheduledTask -TaskName ([string]$m.folder) -TaskPath '\\MacroStudio\\' -Action $act -Trigger $trg -Description ('매크로 설계소: ' + [string]$m.name) -Force -ErrorAction Stop | Out-Null",
+    '    # 노트북이 배터리일 때도 실행 · 어제 창(끝나고 엔터 기다림)이 열려 있어도 오늘 것을 실행 · 23시간 넘게 남은 창은 정리',
+    '    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Hours 23)',
+    "    Register-ScheduledTask -TaskName ([string]$m.folder) -TaskPath '\\MacroStudio\\' -Action $act -Trigger $trg -Settings $set -Description ('매크로 설계소: ' + [string]$m.name) -Force -ErrorAction Stop | Out-Null",
     '    Say ("매일 " + $t + " 에 \'" + [string]$m.name + "\' 을(를) 실행해요.`n(작업 스케줄러 > MacroStudio 폴더에서도 볼 수 있어요)")',
     '  } catch { Say ("등록하지 못했어요 (회사 PC 정책으로 막혔을 수 있어요):`n" + $_.Exception.Message) }',
     '}',
@@ -7016,7 +7020,7 @@ function psFileFuncs() {
     "    if(-not (Test-Path -LiteralPath $src -PathType Container)){ throw ('가져올 폴더가 없어요: ' + $src) }",
     "    if($src.TrimEnd([char]92).ToLower() -eq $dst.TrimEnd([char]92).ToLower()){ throw '보낼 폴더가 가져올 폴더와 같아요' }",
     "    $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }); if($pats.Count -eq 0){ $pats = @('*') }",
-    "    $files = @(Get-ChildItem -LiteralPath $src -File -Force -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })",
+    "    $files = @(Get-ChildItem -LiteralPath $src -File -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and ($n -notmatch '^(desktop\\.ini|thumbs\\.db)$') -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })   # 숨김·시스템 파일(desktop.ini 등)은 안 건드림",
     "    if($which -eq 'newest' -or $which -eq 'oldest'){ $files = @($files | Sort-Object { if($_.CreationTime -gt $_.LastWriteTime){ $_.CreationTime } else { $_.LastWriteTime } } -Descending:($which -eq 'newest') | Select-Object -First 1) }   # 들어온 때 = 만든 때·고친 때 중 늦은 것 (내려받은 파일은 만든 시각이 새로움)",
     "    if($files.Count -eq 0){ return '' }",
     '    if(-not (Test-Path -LiteralPath $dst)){ $null = New-Item -ItemType Directory -Path $dst -Force }',
@@ -7072,6 +7076,7 @@ function pyFileFuncs() {
     '            fp = os.path.join(src, n)',
     '            if not os.path.isfile(fp): continue',
     '            if re.search(r"\\.(crdownload|part|tmp|download|partial)$", n, re.I) or n.startswith("~$"): continue',
+    '            if n.lower() in ("desktop.ini", "thumbs.db") or (getattr(os.stat(fp), "st_file_attributes", 0) & 6): continue   # 숨김·시스템 파일은 안 건드림',
     '            if any(fnmatch.fnmatchcase(n.lower(), x) for x in pats): files.append(fp)',
     '        if which in ("newest", "oldest"): files = sorted(files, key=lambda p: max(os.path.getmtime(p), os.path.getctime(p)), reverse=(which == "newest"))[:1]   # 들어온 때 = 만든 때·고친 때 중 늦은 것(윈도우 ctime)',
     '        if not files: return ""',

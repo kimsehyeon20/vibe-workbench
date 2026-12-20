@@ -1,5 +1,7 @@
 # 이어받기 기록 — `claude/macro-takeover` (매크로 설계소)
 
+> **[합침 표시 — 원래 세션, 2026-12-20]** 이 파일은 원래 저장소 맨 위 `HANDOFF.md` 였어요. 저장소 규칙(이 앱 폴더만 고치기)에 맞춰 `_dev/TAKEOVER.md` 로 옮겼어요. 검증한 뒤 `claude/macro-recorder` 에 합쳤고, 검증 결과·고친 것·남은 할 일은 `_dev/HANDOFF.md` 의 "이어받은 브랜치 검증"에 있어요. 아래 본문은 이어받은 쪽이 쓴 그대로예요(시험 개수 등은 그 당시 값).
+
 > 원래 Claude Code 세션(`claude/macro-recorder`)이 사용량 한도로 멈춘 동안 다른 Claude 가 이어서 한 일이에요.
 > 원래 세션이 **검증한 뒤** `claude/macro-recorder` 에 합치는 용도예요. 이 브랜치에서 PR·main 합치기는 하지 않았어요.
 > 기준: `claude/macro-recorder` 의 `ae2b0ca` (2026-12-20 05:08 UTC). 그 뒤 원래 브랜치에 새 커밋이 없으면 fast-forward 로 합쳐져요.

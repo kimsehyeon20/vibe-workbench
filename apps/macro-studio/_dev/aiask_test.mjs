@@ -1,12 +1,13 @@
 // 개발용: 🤖 AI에게 묻기 + 실행 기록 생성 점검.  node apps/macro-studio/_dev/aiask_test.mjs [출력폴더]
 // 1) PS/파이썬/AHK 를 만들어 출력폴더에 씀(pwsh ParseFile·py_compile 은 따로)  2) 파이썬 AI 부분을 가짜 SDK 로 실행
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
 
-const out = process.argv[2] || 'dev-out-aiask';
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'aiask-test-'));   // 저장소 안에 결과물이 남지 않게
 fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };

@@ -10,7 +10,20 @@ const SHARE_PREFIX = '#share=';
 function shareB64url(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function shareUnB64url(t) { const s = atob(String(t).replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 async function shareDeflate(str) { const cs = new CompressionStream('deflate-raw'); const w = cs.writable.getWriter(); w.write(new TextEncoder().encode(str)); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
-async function shareInflate(u8) { const ds = new DecompressionStream('deflate-raw'); const w = ds.writable.getWriter(); w.write(u8); w.close(); return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()); }
+const SHARE_MAX_LINK = 300000, SHARE_MAX_JSON = 3e6;   // 링크 글자 수·풀었을 때 크기 한도 (작게 압축된 거대한 글로 탭이 멈추지 않게)
+async function shareInflate(u8) {
+  const ds = new DecompressionStream('deflate-raw'); const w = ds.writable.getWriter();
+  w.write(u8).catch(() => {}); w.close().catch(() => {});
+  const rd = ds.readable.getReader(), parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    n += value.length;
+    if (n > SHARE_MAX_JSON) { try { await rd.cancel(); } catch { /* */ } throw new Error('공유 링크 내용이 너무 커요'); }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  return new TextDecoder().decode(all);
+}
 
 /* 보낼 설계도 만들기 (가림 선택) */
 function shareDesign(l, opt = {}) {
@@ -38,9 +51,22 @@ async function shareLink(l, opt) {
 async function shareDecode(hash) {
   const t = String(hash || '');
   if (!t.startsWith(SHARE_PREFIX)) return null;
+  if (t.length > SHARE_PREFIX.length + SHARE_MAX_LINK) throw new Error('공유 링크가 너무 길어요');
   const o = JSON.parse(await shareInflate(shareUnB64url(t.slice(SHARE_PREFIX.length))));
   if (!o || o.kind !== 'macro-studio-design' || !o.loop || !Array.isArray(o.loop.steps)) throw new Error('매크로 설계소 공유 링크가 아니에요');
   return o;
+}
+/* 남이 만든 매크로: AI 가 만든 동작과 같은 기준(aiRiskOf)으로 위험한 동작에 '실행 전 확인'을 켜 둠. 돌려줌: 켠 동작 설명 목록 */
+function shareMarkRisky(o) {
+  const out = [];
+  if (typeof aiRiskOf !== 'function') return out;
+  walkSteps(o.loop.steps, s => {
+    let r = null; try { r = aiRiskOf(s); } catch { r = null; }
+    if (!r) return;
+    if (s.type !== 'aiask') s.confirm = true;
+    out.push(r);
+  });
+  return out;
 }
 
 /* ---------- 화면 ---------- */
@@ -85,14 +111,18 @@ function shareOpen() {
 /* 받은 링크로 열었을 때 */
 async function shareReceive() {
   if (typeof location === 'undefined' || !String(location.hash || '').startsWith(SHARE_PREFIX)) return;
-  const clear = () => { try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* */ } };
+  const hash = String(location.hash);
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* */ }   // 먼저 주소에서 지움 (읽다 멈춰도 새로 고침하면 빠져나옴)
   let o;
-  try { o = await shareDecode(location.hash); } catch (e) { clear(); toast('공유 링크를 읽지 못했어요 (잘렸을 수 있어요)'); return; }
+  try { o = await shareDecode(hash); } catch (e) { toast('공유 링크를 읽지 못했어요 (잘렸거나 너무 커요)'); return; }
   let n = 0; walkSteps(o.loop.steps, () => n++);
-  if (confirm(`공유받은 매크로 "${o.loop.name || '작업방'}" (동작 ${n}개)를 새 작업방으로 추가할까요?${o.shared && o.shared.cleared ? `\n\n보낸 사람이 값 ${o.shared.cleared}개를 비워서 보냈어요 — 빨간 표시를 채우세요.` : ''}\n\n지금 작업방들은 그대로예요.`)) {
+  const risky = shareMarkRisky(o);
+  if (confirm(`공유받은 매크로 "${String(o.loop.name || '작업방').slice(0, 60)}" (동작 ${n}개)를 새 작업방으로 추가할까요?${o.shared && o.shared.cleared ? `\n\n보낸 사람이 값 ${o.shared.cleared}개를 비워서 보냈어요 — 빨간 표시를 채우세요.` : ''}`
+    + `\n\n⚠ 남이 만든 매크로예요. PC에서 돌리기 전에 동작을 하나씩 읽어 보고, 처음엔 [시험 실행]으로 돌려 보세요.`
+    + (risky.length ? `\n주소 열기·실행 창(Win+R)·명령어 같은 동작 ${risky.length}개엔 "실행 전 확인"을 켜 뒀어요.` : '')
+    + `\n\n지금 작업방들은 그대로예요.`)) {
     importDesignText(JSON.stringify(o));
   }
-  clear();
 }
 
 shareInjectUI();

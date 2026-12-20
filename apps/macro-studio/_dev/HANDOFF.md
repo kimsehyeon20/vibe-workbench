@@ -28,15 +28,38 @@
 - [x] 모든 동작 `note`(메모, 한 줄 200자) · `confirm`(실행 전 확인: 예=실행/아니요=건너뛰기/취소=끝) — PS·파이썬·AHK 생성기, 편집 시트 공통 칸, 목록 표시, `migrateStep` 정리.
 - [x] 클릭 `rec`(녹화 힌트) → 편집 시트 [🧭 이름으로 찾기로 바꾸기].
 - [x] 불러오기: `recorded:true` 면 "지금 작업방 끝에 붙이기(되돌리기)" 또는 새 작업방.
-- [ ] **AI 도우미** (아래 설계 — 아직 안 만듦)
-- [ ] 도움말(HELP) 문서·index.html 단추(🤖 AI / 🎥 녹화 안내)·따로 받기 단추(`data-export="record"`)
-- [ ] 설계 검토 반영(녹화기·실행 안전 쪽 검토 결과 확인), 전체 시험, PR
-- PR2(다음): 'AI에게 묻기' 단계(실행 중 판단), 실행 중 AI 고치기(사람 확인 → heal.json 저장 → 다음엔 토큰 0), 실행 기록.
+- [x] **AI 도우미**(`ai.js`·`ai.css`·`vendor/`), 도움말·📘 안내서(`guide.html`)·따로 받기 단추(`data-export="record"`) — 다른 Claude 가 `claude/macro-takeover` 에서 만들고, 원래 세션이 검증해 합침(아래 "검증"). 그 브랜치의 기록은 `_dev/TAKEOVER.md`.
+- [x] PR2 일부(같은 브랜치): 'AI에게 묻기'(`aiask`) 단계, F6 고치기(사람 확인 → `heal.json` → 다음엔 토큰 0), 실행 기록(`실행기록\날짜.log`), 시험 실행(`-Dry`)·한 단계씩(`-Step`), 예약 실행, 파일 옮기기, 엑셀 읽기, 계산.
+- [ ] **실행 안전 검토 남은 것**(아래 "남은 할 일") → 그다음 PR(사용자가 요청할 때만, main 합치기도 그때).
+
+## 이어받은 브랜치 검증 (2026-12-20, 원래 세션)
+- 합친 방법: `claude/macro-takeover`(`d6f1e7a`)를 `claude/macro-recorder` 로 fast-forward → 그 위에 고침 커밋.
+- **통과**: `run_all` 시험 20개 실패 0(확인 1,234개) · 생성 `.ps1` 657개(견본 11개×고치기 3방식×PS/파이썬 꾸러미 + 무작위 228개) pwsh `ParseFile` 문법 오류 0·PS7 전용 문법 0·한글 붙은 변수(`$a개`) 0 · 생성 `.py` 261개 문법 0 · 녹화기 핵심 43/43(`REC_CS`·`genRecorder` 는 `ae2b0ca` 와 같음) · SDK 묶음 다시 묶어 바이트 같음 · jsdom 으로 모든 칸에 HTML 끼워 넣기 → 화면 주입 0·오류 0 · AI 답 JSON 스키마는 지원되는 키워드만 · 키는 기본 메모리만.
+- **고친 것**:
+  1. `button` 칸으로 PS 코드가 끼어들던 것(main 에도 있던 버그, 공유 링크로 남의 설계도를 받으면 위험) → `btnOf()` 로 left/right/middle 만, `migrateStep` 정리. 새 시험 `inject_test.mjs`(모든 칸에 끼워 넣기 → PS·파이썬·AHK 검사, pwsh 있으면 문법·AST 까지). 고치기 전 코드에선 이 시험이 실패하는 것도 확인.
+  2. 공유 링크: 작은 링크가 큰 JSON 으로 풀리는 압축 폭탄·너무 긴 링크 거절, 새로고침 반복 방지(주소 `#` 먼저 지움), 받은 설계도의 위험한 동작은 자동 `confirm`, 받기 전 경고.
+  3. 예약 실행: 배터리일 때 안 돌던 것, 어제 창이 `pause` 로 남아 있으면 오늘 실행을 건너뛰던 것 → `New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances Parallel -ExecutionTimeLimit 23시간`.
+  4. 파일 옮기기가 숨김·시스템 파일(`desktop.ini`·`Thumbs.db`)까지 옮기던 것 → PS `-Force` 빼고 이름 제외, 파이썬은 속성 검사.
+  5. 시험을 인자 없이 돌리면 저장소 안에 `dev-out-*` 를 만들던 것 → 임시 폴더.
+  6. 저장소 맨 위 `HANDOFF.md` → `_dev/TAKEOVER.md`(이 앱 폴더만 고치는 규칙). `APP_VERSION` 2026.12.20-2, `index.html` `?v=` 통일.
+- **윈도우에서만 확인할 수 있는 것**(리눅스에선 문법까지만 확인): PS 5.1 에서 계산(`DataTable.Compute`)·`-Dry`·`-Step`·파일 옮기기·엑셀 읽기·AI 호출(TLS1.2·UTF-8 본문·`-UseBasicParsing`)·예약 작업 등록/해제, 큰 화면 사진을 `ConvertTo-Json` 할 때 길이 한도(불확실), 실제 API 호출 1회, 녹화기 훅·UIA·한글 입력기.
+
+## 남은 할 일 (실행 안전 검토 — 원래 세션 몫)
+검토 12개 중 9~12번과 1(c)(확인 창 기본 단추 = 취소)는 이어받은 쪽이 반영함. `secret`(가림) 변수도 생겨 3번 일부 해결.
+1. **확인 창이 화면 포커스를 뺏음** → (a) 오른쪽 클릭 메뉴·목록 상자가 닫힘 (b) 포커스를 안 돌려줘 다음 입력이 엉뚱한 창으로 (d) PS 는 창이 떠 있는 동안 F9 안 먹음. 고칠 방향: `ErrorPause`/`step_gate` 처럼 콘솔에 묻고 포커스 안 뺏기, F8=실행·F7=건너뛰기·F9=끝. 창이 꼭 필요하면 앞 창 저장→복원(약 200ms), 닫힌 뒤 바로 `Pump`/`control()`.
+2. **녹화한 자리 대체(`WebAtPoint`)가 같은 이름의 다른 요소를 누를 수 있음** → 이름이 하나뿐이었고(녹화 때 개수 저장) 지금 0개 찾을 때만, `has`(포함) 일치에선 안 씀. 조상은 첫 클릭 가능한 종류까지만·이름 정확히·같은 종류·사용 가능. 그 자리 창 = 앞 창(또는 `win`). 이름·일치·종류·몇 번째·창을 고치면 `atX/atY` 지움. PS 는 `[System.Windows.Point]` 전에 WindowsBase 불러오기.
+3. **비밀번호 자리**: 감지 실패 시 '비밀번호 아님'으로 처리돼 평문이 녹화 파일·클립보드로 감 → 모르면 자리표시로(fail closed), 글자 입력이 든 녹화는 자동 복사 안 함. 녹화기가 `{비밀번호}` 앞에 `setvar from=ask secret=true` 를 넣고, 이름은 `비밀번호1…n`(붙이기 때 겹치면 새 번호). 실행 중 입력 글자가 비었거나 `{…}` 가 남으면 치지 말고 멈춰 묻기. 비밀 값 붙여넣은 뒤 클립보드 비우기.
+4. **이름으로 찾기 클릭이 누른 자리 대신 요소 가운데를 누름** → 녹화기가 `dx/dy` = 누른 자리 − 요소 가운데(재생과 같은 반올림) 저장.
+5. **녹화한 대기를 다시 시도(retries)로 접으면 옛 화면 단추를 또 누름** → 고정 대기 min(간격−0.5, 1.5초)는 남기고 나머지만 접기, 앞 동작과 같은 이름이면 안 접기, 사용 불가(회색) 요소 건너뛰기, 간격 최대 30초·F8 멈춘 시간 빼기, 접은 대기는 따로 칸에 저장.
+6. **확인에서 '아니요=건너뛰기'가 그 동작의 뒷정리를 건너뜀**(찾기 결과 변수 `'0'`, `clipsave` 오래됨 표시) → 종류별 건너뛰기 효과, 확인은 세 언어 모두 그냥 `if` 로(PS `switch`·함수 안 `break` 함정, 파이썬 lambda 안 `break` 불가). 반복 빠져나가기·끝내기·clipsave·결과 변수 찾기 시험 추가.
+7. **확인을 묻는 때·횟수** → 반복 안에선 매번 물음(끝없는 창) → "이번 실행 내내" 선택·반복 횟수 표시, 물을 때 `{변수}` 값 채우기(비밀은 가림), 찾기 동작은 찾고→마우스 옮기고→묻고→다시 확인 후 클릭, 예약 실행 + 확인 조합 경고, AHK 는 건너뛸 동작은 묻지 않기.
+8. **'몇 번째'가 녹화와 재생에서 다를 수 있음**(가운데 반올림·찾는 트리·이름 다듬기·12px 줄 묶기·찾는 창·화면 배율) → 한 규칙으로 통일(가운데 내림, 세로 겹침으로 줄 묶기, 같은 다듬기·대소문자·동점 규칙), PS `$types`·파이썬 `want` 에 메뉴 항목·탭·목록 항목·체크박스·라디오·트리 항목·콤보 상자 추가, 누른 창이 앞 창일 때만 이름으로 찾기로 녹화, 녹화기 모든 스레드에 모니터별 DPI, 같은 가짜 요소 트리로 PS·파이썬 시험.
+- 사소: PS `-like` 패턴의 `[` `]`, 파이썬 계산의 아주 큰 수(300자리 이상), 고치기 확인 문구에 dx/dy 반영.
 
 ## AI 도우미 설계 (검토 반영본)
 - **두 방식**: (A) 키 없이 — [복사] 로 지시문+매크로 개요+요청을 Claude 앱(또는 회사 Codex)에 붙여넣고, 답(JSON)을 붙여넣기. (B) API 키 — 같은 검사·미리보기 경로.
 - SDK: `@anthropic-ai/sdk` **1.17.0 (Apache-2.0)** 를 esbuild 로 묶은 `vendor/anthropic-sdk-1.17.0.mjs` + 라이선스·제3자 고지. 앱 폴더에 `package.json` 두지 말 것(build-site 가 npm 앱으로 착각). AI 시트를 열 때만 dynamic import.
-  - 묶는 법: 빈 폴더에서 `npm i @anthropic-ai/sdk@1.17.0 esbuild` → 입력 `export { default } from '@anthropic-ai/sdk'` → `esbuild in.mjs --bundle --format=esm --platform=browser --target=es2020 --minify --legal-comments=eof`.
+  - 묶는 법: 빈 폴더에서 `npm i @anthropic-ai/sdk@1.17.0 esbuild@0.28.2` → 입력 `export { default } from '@anthropic-ai/sdk'` → `esbuild in.mjs --bundle --format=esm --platform=browser --target=es2020 --minify --legal-comments=eof`.
 - 요청: `client.beta.messages.stream({...}).finalMessage()` + 취소(AbortController), `maxRetries:1`, `timeout:180000`, `max_tokens` 32000, 모델 기본 `claude-opus-5-5`(Sonnet 5.5·Haiku 5.5 선택), `output_config:{effort:'medium', format:{type:'json_schema', schema}}`, Opus/Sonnet 은 `betas:['server-side-fallback-2026-07-01'], fallbacks:'default'`, system 에 `cache_control`. `stop_reason==='end_turn'` 일 때만 첫 text 블록 파싱.
 - 출력 형식(중첩·문자열 속 JSON 없이): `{summary, todo:[], ops:[anyOf 변형들]}` — insert(tmp N1, ref, where, step), update(target, set:[{k,v}]), replace, delete, unwrap, move, wrap(targets, tmp, step), set_var, remove_var, rename_loop. `STEP={type, fields:[{k,v}]}`, k 는 모든 칸 이름 enum(`region.x1` 같은 점 표기). 기존 동작은 `S1..` 손잡이, 새 동작은 `N1..`.
 - **검증**: `STEP_SPEC` 한 곳에서 시스템 지시문·검증·기본값을 만듦. 모르는 종류·칸·값은 기본값으로 바꾸지 말고 **거절**. AI 가 모를 좌표·이미지는 비워 `stepIssue` 경고. 전부 적용되거나 전부 안 되거나(깊은 복사본에서), 실패 시 한 번만 고쳐 달라고 다시 요청.
@@ -46,6 +69,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 20개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지 봄).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 43/43).

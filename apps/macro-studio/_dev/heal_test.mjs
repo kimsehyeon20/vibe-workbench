@@ -1,12 +1,13 @@
 // 개발용: 🩹 못 찾았을 때 F6 = 누를 자리 알려 주기 + START 메뉴 매일 자동 실행 점검.
 // node apps/macro-studio/_dev/heal_test.mjs [출력폴더]  → heal-*.ps1 은 pwsh ParseFile 로 따로 확인
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
 
-const out = process.argv[2] || 'dev-out-heal';
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'heal-test-'));   // 저장소 안에 결과물이 남지 않게
 fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
@@ -94,6 +95,8 @@ try {
 // START 메뉴: 매일 자동 실행
 const menu = off.G.genMenu();
 ok(menu.includes('$bSched = Btn "매일 자동 실행"') && menu.includes("Register-ScheduledTask -TaskName ([string]$m.folder) -TaskPath '\\MacroStudio\\'") && menu.includes('Unregister-ScheduledTask'), '메뉴: 매일 자동 실행 / 끄기');
+// 노트북 배터리여도 실행, 어제 창(끝나고 엔터 기다림)이 열려 있어도 오늘 것을 실행 (기본값이면 둘 다 건너뜀)
+ok(menu.includes('New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances Parallel') && menu.includes('-Trigger $trg -Settings $set'), '메뉴: 자동 실행 설정(배터리·겹쳐 실행)');
 
 console.log(`고치기·자동 실행 점검: ${pass} 통과 / ${fail} 실패  (→ ${out}/heal-*.ps1 은 pwsh ParseFile 로 따로)`);
 process.exit(fail ? 1 : 0);
