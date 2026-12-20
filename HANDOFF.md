@@ -186,6 +186,7 @@
 | jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서·F6 설정·실행 기록 보기→동작 편집·흐름 따라가기 끝까지·내 견본·키보드(포커스·Tab·Esc)·파일 동작 편집 저장·반복 번호 저장) | 오류 0 (스크립트는 브랜치에 안 넣음) |
 
 | `node apps/macro-studio/_dev/ps_balance.mjs 파일.ps1…` (pwsh 없이 괄호·따옴표·here-string 짝만 대강 — 견본 10개·aiask·heal·엑셀·파일·계산·START 메뉴·check.mjs 결과물 4개, 시험들에 넣어 둠) | 모두 짝 맞음 (**문법 검사를 대신하진 못함**) |
+| `python3 -m pyflakes` (설치해서 한 번 돌림, 시험엔 안 넣음) 생성 파이썬 전부 | 이 브랜치가 더한 코드엔 정의 안 된 이름 없음. 참고: 화면 읽기(OCR) 묶음에 글자 찾기가 없는 작업방에선 `_txt_img_path`·`text_remember` 등 안 쓰이는 함수가 `TXTIMGDIR`·`cv2`·`Image`·`_drag_box` 를 가리킴(부를 일이 없어 실행엔 문제 없음, 원래 세션 코드 `pyOcrFuncs` 쪽) |
 
 ### 확인 못 한 것
 - **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `Calc`(`[regex]::Replace` 에 스크립트 블록, `DataTable.Compute`)·`ExcelGet`·`FileMoveStep`(`dev-out-*/xl.ps1`·`file.ps1`·`calc.ps1`), `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
