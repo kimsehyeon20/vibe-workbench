@@ -1,0 +1,89 @@
+'use strict';
+/* ===== 📄 작업방 설명서: 팀 공유·보고·인수인계용 한 장짜리 설명 (HTML, 인쇄 가능) =====
+   RPA 팀이 봇마다 남기는 "프로세스 정의서(PDD)" 의 아주 짧은 판: 무엇을·어떤 순서로·무엇이 필요하고·어디서 사람이 확인하나.
+   변수 값은 기본으로 빼요(비밀번호·개인정보가 섞일 수 있어서). 이 브라우저에서 파일로 만들 뿐 어디에도 안 보냄.
+   app.js 다음에 읽혀 같은 전역(activeLoop·walkSteps·stepDesc·cleanNote·TYPES·needs*·imgNames·download…)을 씀. */
+
+function docEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+function docFlags(s) {
+  const f = [];
+  if (s.confirm) f.push('🙋 실행 전 확인');
+  if (s.type === 'aiask') f.push(s.who === 'human' ? '🙋 사람에게 물음' : (s.see === 'none' ? '🤖 AI 판단(화면 안 보냄)' : '🤖 AI 판단 · 화면을 Anthropic 으로 보냄'));
+  if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') f.push(s.notfound === 'continue' ? '못 찾으면 넘어감' : s.notfound === 'stop' ? '못 찾으면 끝' : '못 찾으면 멈춤');
+  if (s.type === 'setvar' && s.from === 'ask' && s.secret === true) f.push('🔒 가려서 물음');
+  if (s.type === 'file') f.push(s.fileAct === 'copy' ? '📁 복사(원본 그대로)' : '📁 옮김(지우지 않음)');
+  if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
+  return f;
+}
+function docSteps(steps, depth) {
+  if (!steps || !steps.length) return '';
+  return `<ol>${steps.map(s => {
+    const t = TYPES[s.type] || { ico: '•', label: s.type };
+    const note = cleanNote(s.note), fl = docFlags(s);
+    let h = `<li><span class="t">${t.ico} ${docEsc(stepDesc(s))}</span>${fl.length ? ` <span class="f">${fl.map(docEsc).join(' · ')}</span>` : ''}${note ? `<div class="n">${docEsc(note)}</div>` : ''}`;
+    if (s.type === 'repeat') h += docSteps(s.children, depth + 1);
+    if (s.type === 'if') { h += `<div class="b">맞으면</div>` + (docSteps(s.children, depth + 1) || '<div class="n">(할 일 없음)</div>'); if ((s.elseChildren || []).length) h += `<div class="b">아니면</div>` + docSteps(s.elseChildren, depth + 1); }
+    return h + '</li>';
+  }).join('')}</ol>`;
+}
+/* 설명서 HTML. opts.values = 변수 처음 값도 넣기 */
+function docBuild(l, opts = {}) {
+  const all = []; walkSteps(l.steps, s => all.push(s));
+  const name = String(l.name || '작업방');
+  const needs = [];
+  if (needsWeb(l.steps)) needs.push('웹 요소 이름 찾기: 브라우저(엣지·크롬)가 앞에 떠 있어야 해요');
+  if (needsOcr(l.steps)) needs.push('화면 글자 읽기(OCR): 화면 배율·글꼴이 만들 때와 비슷해야 잘 읽어요');
+  const imgs = typeof imgNames === 'function' ? imgNames(l) : [];
+  if (imgs.length) needs.push(`미리 찍어 둘 그림 ${imgs.length}개: ${imgs.slice(0, 12).join(', ')}${imgs.length > 12 ? ' …' : ''} (이미지 폴더)`);
+  if (needsExcel(l.steps)) needs.push('엑셀(Excel)이 깔린 PC');
+  if (needsAi(l.steps)) needs.push('AI에게 묻기: Claude API 키(없거나 회사에서 막히면 실행 창에서 사람에게 물어요)');
+  if (all.some(s => s.type === 'file')) needs.push('파일 옮기기·복사: 폴더 ' + [...new Set(all.filter(s => s.type === 'file').flatMap(s => [s.from, s.to]).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 6).join(', '));
+  if (l.aiHeal === 'ai') needs.push('못 찾으면 F6 으로 AI 가 화면에서 자리 찾기(화면을 Anthropic 으로 보냄, 사람이 엔터로 확인)');
+  const confirms = all.filter(s => s.confirm), aiScreen = all.filter(s => s.type === 'aiask' && s.who !== 'human' && s.see !== 'none');
+  const vars = (l.vars || []).filter(v => cleanVarName(v.name));
+  const today = new Date(), p2 = n => String(n).padStart(2, '0');
+  const notes = all.filter(s => cleanNote(s.note)).length;
+  return `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${docEsc(name)} — 매크로 설명서</title>
+<style>
+body{font:14px/1.6 system-ui,-apple-system,"Malgun Gothic",sans-serif;max-width:820px;margin:24px auto;padding:0 16px;color:#1d1d1f}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}
+.meta{color:#666;font-size:12.5px}ol{padding-left:22px;margin:4px 0}li{margin:3px 0}.t{font-weight:500}
+.f{font-size:12px;color:#8a4b00;background:#fff4e0;border-radius:6px;padding:0 6px}.n{color:#555;font-size:12.5px}
+.b{font-size:12px;color:#666;margin-top:2px}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:3px 8px;text-align:left;font-size:13px}
+.warn{background:#fff4f4;border:1px solid #f1c0c0;border-radius:8px;padding:8px 10px}@media print{body{margin:0}}
+</style></head><body>
+<h1>${docEsc(name)}</h1>
+<div class="meta">매크로 설계소에서 만든 설명서 · ${today.getFullYear()}-${p2(today.getMonth() + 1)}-${p2(today.getDate())} · 동작 ${all.length}개 · 메모 ${notes}개</div>
+<h2>하는 일 (위에서 아래로)</h2>
+${docSteps(l.steps, 0) || '<p>(동작이 없어요)</p>'}
+<h2>사람이 확인하는 곳</h2>
+${confirms.length ? `<ul>${confirms.map(s => `<li>🙋 ${docEsc(stepDesc(s))} — 실행 전에 [예/아니요/취소] (기본은 취소)</li>`).join('')}</ul>` : '<p>실행 전 확인이 걸린 동작이 없어요. 보내기·삭제·결재·저장처럼 되돌릴 수 없는 동작이 있으면 확인을 켜 두세요.</p>'}
+${aiScreen.length ? `<div class="warn">🤖 화면을 Anthropic(Claude) 으로 보내는 동작이 ${aiScreen.length}개 있어요. 회사 화면이면 보안 규정을 먼저 확인하세요. AI 를 못 쓰면 실행 창에서 사람에게 물어요.</div>` : ''}
+<h2>필요한 것</h2>
+${needs.length ? `<ul>${needs.map(x => `<li>${docEsc(x)}</li>`).join('')}</ul>` : '<p>윈도우 PC 만 있으면 돼요.</p>'}
+<h2>변수</h2>
+${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>' : ''}</tr>${vars.map(v => `<tr><td>{${docEsc(cleanVarName(v.name))}}</td>${opts.values ? `<td>${docEsc(v.value ?? '')}</td>` : ''}</tr>`).join('')}</table>${opts.values ? '' : '<p class="n">값은 뺐어요. PC 에선 START 메뉴 [변수 고치기]로 바꿔요.</p>'}` : '<p>작업방 변수가 없어요.</p>'}
+<h2>돌리는 법</h2>
+<ol><li>매크로 설계소에서 <b>📦 PC로 받기</b> → 압축을 풀고 <b>START.bat</b></li><li>메뉴에서 이 작업방 → <b>실행</b> (매일 돌리려면 <b>매일 자동 실행</b>)</li>
+<li>도는 중: <b>F8</b> 일시정지·다시 찾기, <b>F7</b> 건너뛰기, <b>F9</b> 끝내기, 급하면 마우스를 화면 왼쪽 위 구석으로</li><li>무슨 일이 있었는지는 작업방 폴더의 <b>실행기록\\날짜.log</b> (웹의 📒 실행 기록 보기로 살펴보기)</li></ol>
+</body></html>`;
+}
+
+function docInjectUI() {
+  const exp = document.querySelector('.export');
+  if (!exp || document.getElementById('doc-make')) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'out wide-out'; b.id = 'doc-make';
+  b.innerHTML = '<b>📄 설명서 만들기</b><span>무엇을·어떤 순서로·어디서 확인하는지 한 장 (팀 공유·보고·인수인계, 변수 값은 뺌)</span>';
+  exp.appendChild(b);
+  b.onclick = () => {
+    const l = activeLoop();
+    const nm = String(l.name || '작업방').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || '작업방';
+    download(`${nm}-설명서.html`, docBuild(l), 'text/html;charset=utf-8');
+    toast('설명서를 내려받았어요 — 열어서 인쇄하거나 메일에 붙이세요');
+  };
+}
+
+docInjectUI();
