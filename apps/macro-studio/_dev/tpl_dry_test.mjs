@@ -37,7 +37,7 @@ def _inp(p=''):
     if _asks[0] > 60: raise SystemExit('질문이 너무 많음')
     return {0: '1', 1: 'n'}.get(_asks[0] % 3, '')
 builtins.input = _inp
-sys.argv = [sys.argv[1], '--dry']
+sys.argv = [sys.argv[1]] + ([sys.argv[2]] if len(sys.argv) > 2 and sys.argv[2] else [])
 try: runpy.run_path(sys.argv[0], run_name='__main__')
 except SystemExit as e: print('EXIT', e)
 sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'acts': [c for c in calls if c != 'moveTo'], 'asks': _asks[0]}))
@@ -50,7 +50,7 @@ for (const t of G.__t.TEMPLATES) {
   const L = { id: 'T', name: t.name, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars, steps: G.__t.tplBuild(t) };
   const mp = path.join(dir, 'macro.py'); fs.writeFileSync(mp, G.genPY(L));
   try {
-    const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp], { encoding: 'utf8', timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
+    const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp, '--dry'], { encoding: 'utf8', timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
     const r = JSON.parse(raw.split('<<<JSON>>>').pop());
     ok(!/Traceback/.test(raw), `${t.id}: 실행 오류 없음\n${raw.split('\n').filter(x => /Error|Traceback|File "/.test(x)).slice(0, 6).join('\n')}`);
     ok(r.acts.length === 0, `${t.id}: 시험 실행인데 실제로 누름 ${JSON.stringify(r.acts.slice(0, 5))}`);
@@ -58,6 +58,11 @@ for (const t of G.__t.TEMPLATES) {
     ok(/\[시험 실행\]/.test(log), `${t.id}: 기록에 시험 실행`);
     if (t.id === 'downloads-sort') ok((log.match(/\[시험\] 파일 /g) || []).length === 3 && /=== 끝까지/.test(log), '파일 정리 견본: [시험] 파일 줄 3개가 기록에, 끝까지');
   } catch (e) { ok(false, `${t.id}: ${String(e.stderr || e.stdout || e.message).slice(-700)}`); }
+  try {   // 보통 실행도 실행 오류(Traceback) 없이 (가짜 PC 라 찾기는 못 찾고 멈춤까지)
+    fs.rmSync(path.join(dir, '실행기록'), { recursive: true, force: true });
+    const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp, ''], { encoding: 'utf8', timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
+    ok(!/Traceback/.test(raw), `${t.id}: 보통 실행도 실행 오류 없음\n${raw.split('\n').filter(x => /Error|Traceback|File "/.test(x)).slice(0, 6).join('\n')}`);
+  } catch (e) { ok(false, `${t.id} 보통: ${String(e.stderr || e.stdout || e.message).slice(-700)}`); }
 }
 console.log(`견본 시험 실행: ${pass} 통과 / ${fail} 실패 (견본 ${G.__t.TEMPLATES.length}개 → ${out})`);
 process.exit(fail ? 1 : 0);
