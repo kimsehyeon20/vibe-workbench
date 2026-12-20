@@ -275,6 +275,9 @@ const HELP_EXTRA = `
 <li><b>⏰ 매일 자동 실행</b>: START 메뉴 <b>[매일 자동 실행]</b>에서 시각을 넣으면 윈도우 작업 스케줄러가 매일 그 시각에 돌려요(PC 가 켜져 있고 로그인돼 있을 때). <b>[자동 실행 끄기]</b>로 지워요.</li>
 <li><b>🩹 실행 중 고치기</b>: AI 도우미 창 아래에서 켜면, PC 에서 찾기를 못 해 멈췄을 때 <b>F6</b> 으로 AI 가 화면에서 찾거나(안 되면) 마우스로 가리켜 알려 주고, 엔터로 확인하면 그 자리를 눌러요. <code>heal.json</code> 에 남아요.</li>
 <li><b>🔒 가려서 묻기</b>: 변수 → 실행할 때 물어보기에서 <b>입력 글자 가리기</b>를 켜면 비밀번호가 화면·파일에 안 남아요.</li>
+<li><b>💡 언제 쓰나요?</b>: 동작을 고를 때 종류 아래 접힌 상자에 쓰는 곳·흔한 실수·안내서 어디를 보여 줘요.</li>
+<li><b>🗑 지운 작업방 되살리기</b>: 잘못 지운 작업방은 🕘 바꾼 기록 맨 아래에서 한 달 동안 되살릴 수 있어요.</li>
+<li><b>⏯ 한 단계씩 (PC)</b>: START 메뉴 <b>[한 단계씩]</b>(무설치·파이썬 모두). 동작마다 멈춰요 — F8 다음 · F7 끝까지 · F9 종료.</li>
 <li><b>실행 전 확인</b> 창의 기본 단추는 이제 <b>[취소]</b>예요(엔터를 잘못 눌러도 실행 안 됨).</li>
 </ul>`;
 (() => { const hb = document.getElementById('help-btn'); if (hb) hb.addEventListener('click', () => { const b = document.getElementById('help-body'); if (b && !b.querySelector('.help-extra')) { const d = document.createElement('div'); d.className = 'help-extra'; d.innerHTML = HELP_EXTRA; b.prepend(d); } }); })();
