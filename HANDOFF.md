@@ -10,13 +10,13 @@
 
 **한 줄 요약**: 새 기능 대부분은 **새 파일**(`ai.js` `templates.js` `lint.js` `share.js` `runlog.js` `flow.js` `doc.js` `history.js` `help.js` `a11y.js` `guide.html`)이고, `index.html` 의 `<script>` 한 줄을 지우면 그 기능만 꺼져요(서로 의존 없음, `app.js` 전역만 씀). **위험은 `app.js` 생성기 변경**(+908/-57)에 몰려 있어요 — 아래 ②부터 보세요.
 
-### ① 시험 한 번에 (리눅스·맥·윈도우 node 18+ / python3)
+### ① 시험 한 번에 (리눅스·맥, node 18+ · python3 — 원래 세션 환경. 시험 파일들이 `new URL(import.meta.url).pathname` 을 써서 윈도우 node 에선 경로가 깨질 수 있음)
 ```
 git fetch origin claude/macro-takeover && git checkout claude/macro-takeover
 node apps/macro-studio/_dev/run_all.mjs          # 시험 19개, 지금 실패 0 · 확인 1,220개 (1분 안쪽)
 node scripts/build-site.mjs                      # 배포 빌드
 ```
-윈도우에서 PowerShell 문법까지 보려면 생성 파일을 폴더로 남긴 뒤 ⑤-1 을 돌리세요:
+생성한 .ps1 을 폴더로 남기려면(윈도우로 옮겨 ⑤-1 에 쓸 수 있음):
 ```
 node apps/macro-studio/_dev/check.mjs dev-out
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask
@@ -70,9 +70,9 @@ for t in file calc excel_read dry; do node apps/macro-studio/_dev/${t}_test.mjs 
 | 시험 도구 | `_dev/*_test.mjs` `_dev/fakepc.py` `_dev/ps_balance.mjs` `_dev/run_all.mjs` | — |
 
 ### ⑤ 윈도우에서 확인할 것 (리눅스에선 못 함)
-1. **PowerShell 문법**(PS 5.1): ① 의 폴더를 만든 뒤
+1. **PowerShell 문법**(PS 5.1): ① 에서 만든 `dev-out*` 폴더를 윈도우로 옮기거나, 웹에서 견본 몇 개(엑셀·파일·AI·시험 실행이 든 것)를 **📦 PC로 받기(무설치)** 해 압축 푼 폴더에서
    ```
-   Get-ChildItem dev-out*, apps\macro-studio -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); if ($e) { $_.FullName; $e | Select-Object -First 3 | ForEach-Object { '  ' + $_.Extent.StartLineNumber + ': ' + $_.Message } } }
+   Get-ChildItem . -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); if ($e) { $_.FullName; $e | Select-Object -First 3 | ForEach-Object { '  ' + $_.Extent.StartLineNumber + ': ' + $_.Message } } }
    ```
    START 메뉴는 `dev-out/menu.ps1`, 녹화기는 `dev-out/record.ps1`(check.mjs 가 만듦). 특히 `Calc`(`[regex]::Replace` 스크립트 블록·`DataTable.Compute`), `DryOn`(`function script:`), `StepGate`, `FileMoveStep`, `ExcelGet`, `AiPost`(`ConvertTo-Json -Depth 12`, 한 개짜리 배열).
 2. **시험 실행·한 단계씩**: 견본 하나를 무설치·파이썬 묶음으로 각각 받아 START 메뉴 [시험 실행] → 마우스만 움직이고 클릭·입력·엑셀 쓰기·파일 이동이 없는지, `실행기록` 에 `[시험]` 줄. [한 단계씩] → F8 다음·F7 끝까지·F9 종료, 키가 대상 창으로 새지 않는지.

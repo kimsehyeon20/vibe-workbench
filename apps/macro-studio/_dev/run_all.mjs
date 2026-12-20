@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-const here = path.dirname(new URL(import.meta.url).pathname);
+import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
 const tests = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs')).sort();
 let bad = 0, total = 0;
 for (const t of tests) {
