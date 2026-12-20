@@ -20,10 +20,14 @@
 | `131467a` `a2996e3` | 🩹 **못 찾으면 F6 = 누를 자리 알려 주기**(사람 또는 AI, 사람이 엔터로 확인) + START 메뉴 **[매일 자동 실행]/[자동 실행 끄기]** |
 | `f9f7d3c` | 📒 **실행 기록 보기**(웹에서 .log 를 읽어 자주 멈춘 동작·고칠 거리, `runlog.js`) |
 | `6928613` | 🧪 **흐름 따라가 보기**(조건·반복·변수를 PC 없이 한 단계씩, `flow.js`) |
-| `531431a` + 다음 커밋 | 📚 사무 견본 3개 + ⭐ **내 견본** + 🩺 점검 규칙 10(없는 변수) |
+| `531431a` `e59254c` | 📚 사무 견본 3개 + ⭐ **내 견본** + 🩺 점검 규칙 10(없는 변수) |
+| `9adf2f7` | ⌨️ 창 키보드 접근성 (`a11y.js`) |
+| `4acf4e0` | 🧪 가짜 PC 에서 생성 파이썬을 끝까지 돌리는 시험 + **고침: 콘솔 확인에서 엔터·아무 글자가 '실행'이던 것 → 엔터 = 취소** |
+| `a438fa7` | 📗 **변수 ← 엑셀 칸 값** + 🔁 **반복 번호 변수** (엑셀 한 줄씩), 견본 '엑셀→웹'을 이 방식으로 |
+| `b174f57` | 📁 **파일 옮기기·복사** 동작 + 견본 '내려받은 파일을 날짜 폴더로' |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` 이 파일.
-고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 7줄·녹화 도우미 단추 1줄).
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` 이 파일.
+고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 8줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
 
@@ -96,6 +100,14 @@
 - **📚 견본 3개 더**: 오늘 날짜 이름으로 다른 이름 저장(F12), 물어본 값으로 신청서 채우기(제출은 확인), 목록을 한 건씩 열어 AI 분류(모르면 사람, 목록 끝이면 빠져나감). **⭐ 내 견본**: 지금 작업방을 이 브라우저(localStorage `macro-studio-my-templates`, 30개)에 저장, 변수 값은 기본으로 뺌, 새 작업방으로 만들기·지우기.
 - **🩺 점검 규칙 10**: 어디서도 정하지 않은 `{변수}` 를 찾아 비슷한 이름을 알려 줌(고치기 없음, 경고만).
 
+## 4-4. 5차: 접근성·가짜 PC 시험·엑셀 읽기·파일 정리
+
+- **⌨️ `a11y.js`**: `showSheet`/`hideSheet` 를 감싸(전역 함수 재할당, app.js 안 호출도 이걸 씀) 창을 열면 창 자체에 포커스(폰에서 자판 안 뜸), Esc = 배경 누른 것과 같게 닫기(동작 편집에서 단축키 받는 중 `captureTarget` 이면 양보), Tab 을 창 안에 가둠, 닫으면 누른 단추로 포커스 돌려줌, 이름 없는 창엔 머리글로 `aria-label`.
+- **🧪 `_dev/pyrun_test.mjs`**: 생성한 `macro.py` 를 가짜 `pyautogui`·`pyperclip`·`webbrowser`·`anthropic`(막힘) 으로 **실제 실행**. 조건·반복·빠져나가기·멈춤·물어보기·AI 실패 → 사람·실행 전 확인·실행 기록, 그리고 같은 답으로 흐름 따라가 보기가 같은 길인지. 이걸로 찾은 버그를 고침: `pyConfirmFn` 의 **콘솔 대체(메시지 창을 못 띄울 때)에서 엔터·'n' 등 아무 글자가 '실행'** 이었음 → `y` = 실행, `n`/`s` = 건너뛰기, 엔터·그 밖 = 취소(창의 기본 단추와 같게), 끝낼 때 실행 기록에 남김.
+- **📗 변수 ← 엑셀 칸 값** (`setvar.from = 'excel'`, 칸에 `{변수}`): PS `ExcelGet`·파이썬 `excel_get` 은 기존 `XlApp`/`XlBook`/`XlSheet`/`XlAddr`(파이썬 `_xl*`)을 그대로 쓰고, 읽을 때만 `$script:xlRead`/`_xl_read` 로 `XlRO` 의 읽기 전용 막기를 건너뜀. 보이는 글자(`Text`), `###` 이면 `Value2`. AHK 는 빈 값 + 안내. **🔁 반복 번호 변수** (`repeat.indexVar`·`indexFrom`): PS `SetVar … ($riN + 첫번호)`, 파이썬 `V[…] = str(_riN + 첫번호)`, AHK `A_Index`. 견본 '엑셀 목록을 웹 양식에'를 클립보드·창 전환 대신 `A{줄}` 읽기 + 비었으면 빠져나감 + `B{줄}` 에 완료로 바꿈.
+- **📁 파일 옮기기·복사** (새 동작 `file`: `fileAct` move|copy, `from`, `pattern`(; 로 여러 개), `which` all|newest, `to`, `saveTo`): 지우기 없음, 덮어쓰기 없음(`이름 (2)`), `.crdownload/.part/.tmp`·`~$` 건너뜀, 같은 폴더면 오류, `%USERPROFILE%`·`{변수}`·상대 경로(작업방 폴더 기준). '가장 최근 1개'인데 없으면 `ErrorPause`(F8 다시), '모두'인데 없으면 넘어감. AHK 는 건너뜀 안내. 새 견본 '내려받은 파일을 날짜 폴더로'.
+- app.js 에서 바뀐 곳(6절 표에도): `TYPES`·`setType` 기본값(file), `SETFROM`(excel), `stepDesc`(file·setvar excel·repeat 번호), `stepIssue`(file·setvar excel), `fieldsFor`(file·setvar excel·repeat 번호 접는 칸), `finalizeDraft`(repeat 번호·setvar excel 칸 정리), `varNames`(repeat 번호·file saveTo), `needsExcel`(setvar excel 포함)·새 `needsFile`·`repStart`, `psExcelFuncs`(`xlRead`·`XlRO`·새 `ExcelGet`), `pyExcelFuncs`(`_xl_read`·`_xl_ro`·새 `excel_get`), `genPSSetVar`/`genPYSetVar`(excel), `emitPS`/`emitPY`/`emitAHK` repeat(번호)·file 갈래, `genPS1`/`genPY`(파일 함수 넣기), 새 `psFileFuncs` `psFileStep` `pyFileFuncs` `pyFileStep`(`logTag` 바로 위), AHK `genAHKStep` file·setvar excel, `ahkUnsupported`, 미리보기 `doStepPreview` file, `pyConfirmFn`(콘솔 대체).
+
 ## 5. 벤치마킹 (공개 자료 기준)
 
 `_dev/HANDOFF.md` 의 원칙(Skyvern·TinyFish·browser-use workflow-use·Stagehand 캐시 / Playwright getByRole·UiPath Unified Target·Selenium IDE / Playwright auto-wait / UiPath Healing Agent·Power Automate self-healing)을 이어받았어요. **이번 작업 중 각 제품 문서를 새로 열어 확인하진 않았어요**(원래 세션의 조사와 일반 공개 정보에 기댐). 역공학은 하지 않았어요.
@@ -112,6 +124,8 @@
 | 템플릿으로 시작 | UiPath·Power Automate 템플릿, Zapier 인기 자동화 | 📚 견본 |
 | 실행 기록 | Orchestrator 로그·Power Automate 실행 기록 | 📒 실행기록\날짜.log + 웹에서 보기 |
 | 디버그(한 단계씩·변수 창) | UiPath Studio 디버그, Power Automate Desktop 변수 창 | 🧪 흐름 따라가 보기 |
+| 엑셀 읽기 + 줄마다 반복 | Power Automate Desktop 'Read from Excel worksheet' + 'For each', UiPath 'Read Range' + 'For Each Row' | 📗 엑셀 칸 값 + 🔁 번호 변수 |
+| 파일·폴더 정리 | Power Automate Desktop 'Move file(s)', UiPath 'Move File' | 📁 파일 옮기기·복사 (지우기 없음) |
 | 민감 값 가리기 | UiPath AI Trust Layer 류 | ⟦가림N⟧, 가려서 묻기, 키는 파일 밖 |
 
 ## 6. 원래 세션과 겹칠 수 있는 `app.js` 변경
@@ -128,6 +142,7 @@
 | 가려서 묻기 | 칩 처리(`secret` 를 참/거짓 칩에), `fieldsFor` setvar, `stepDesc`, `genPSSetVar`, `genPYSetVar`, `emitAHK`, `finalizeDraft` |
 | START 메뉴 [실행 기록]·[매일 자동 실행]·[끄기] | `genMenu` |
 | 🩹 F6 자리 알려 주기 | 4-2절 목록 |
+| 엑셀 읽기·반복 번호·파일 동작·콘솔 확인 | 4-4절 목록 |
 | 실행 기록 #id·파이썬 멈춤 결과 기록 | `logTag`(새), `emitPS`/`emitPY` RunLog 줄, 파이썬 `error_pause` → `_error_pause` + 감싸는 `error_pause` |
 
 `APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
@@ -138,26 +153,30 @@
 |---|---|
 | `node apps/macro-studio/_dev/ai_test.mjs` | **54/54** |
 | `node apps/macro-studio/_dev/aiask_test.mjs [폴더]` (PS/파이썬/AHK 생성, 파이썬 AI 부분을 가짜 SDK 로 실행, py_compile) | **22/22** |
-| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 8개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **73/73** |
+| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 9개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **79/79** |
 | `node apps/macro-studio/_dev/share_test.mjs` | **9/9** |
 | `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
 | `node apps/macro-studio/_dev/heal_test.mjs [폴더]` (적용 대상·모드별 코드·py_compile, 파이썬 `heal_ask`·`ai_locate` 를 가짜 pyautogui·SDK·input 으로 실행: 좌표 환산·사람 대체·그만·heal.json, 메뉴) | **17/17** |
 | `node apps/macro-studio/_dev/runlog_test.mjs [폴더]` (#id 생성, 파이썬 `run_log`·`error_pause` 를 실제로 돌린 기록 + 옛 형식을 읽어 집계·고칠 거리) | **17/17** |
 | `node apps/macro-studio/_dev/flow_test.mjs [폴더]` (답에 따라 갈림·반복·빠져나가기·확인·끝없는 반복·날짜, 비교 규칙을 생성 파이썬과 대조) | **31/31** |
+| `node apps/macro-studio/_dev/pyrun_test.mjs [폴더]` (생성 파이썬을 가짜 PC 에서 끝까지 실행) | **14/14** |
+| `node apps/macro-studio/_dev/excel_read_test.mjs [폴더]` (가짜 엑셀 COM 으로 한 줄씩 읽고 적기, 읽기 전용, 흐름) | **15/15** |
+| `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때) | **15/15** |
 | `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
 | JSON 스키마 ajv(strict), 묶은 SDK 를 가짜 스트림으로 | 통과 (요청 머리·본문 모양 확인) |
-| jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서·F6 설정·실행 기록 보기→동작 편집·흐름 따라가기 끝까지·내 견본) | 오류 0 (스크립트는 브랜치에 안 넣음) |
+| jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서·F6 설정·실행 기록 보기→동작 편집·흐름 따라가기 끝까지·내 견본·키보드(포커스·Tab·Esc)·파일 동작 편집 저장·반복 번호 저장) | 오류 0 (스크립트는 브랜치에 안 넣음) |
 
 ### 확인 못 한 것
-- **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
+- **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `ExcelGet`·`FileMoveStep`(`dev-out-*/xl.ps1`·`file.ps1`), `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
 - **실제 Claude API**: 키가 없어 AI 도우미 스키마(anyOf 10개·칸 이름 enum ~100개)와 `aiask` 요청을 실제로 못 보냄. PS 5.1 `ConvertTo-Json` 이 한 개짜리 배열을 펼치지 않는지도 실제로 확인 필요(`[object[]]` 로 막아 둠).
-- **윈도우 실제 동작**: F6 자리 알려 주기 전체(PS `HealAsk`·`AiLocate`, 마우스 이동·콘솔 입력·DPI 배율에서 좌표), `Register-ScheduledTask`(회사 PC 에서 일반 계정으로 등록이 막힐 수 있음 → 실패 시 안내만), 확인 창 기본 단추, `_xy`, AHK ExitApp, `Read-Host -AsSecureString`, 실행기록 파일, 메뉴 단추.
+- **윈도우 실제 동작**: 엑셀 칸 읽기(`Range.Text`·읽기 전용 파일·`XlBook` 이 파일을 여는 경우), 파일 옮기기(`-like` 무늬·`%USERPROFILE%`·한글 경로), a11y.js 를 실제 브라우저·화면 읽기 프로그램에서, F6 자리 알려 주기 전체(PS `HealAsk`·`AiLocate`, 마우스 이동·콘솔 입력·DPI 배율에서 좌표), `Register-ScheduledTask`(회사 PC 에서 일반 계정으로 등록이 막힐 수 있음 → 실패 시 안내만), 확인 창 기본 단추, `_xy`, AHK ExitApp, `Read-Host -AsSecureString`, 실행기록 파일, 메뉴 단추.
 - 폰 화면에서 새 시트·카드 모양.
 - **회사 PC 에서 Claude 사용**: 회사에서 Claude 가 막혀 있다면 `aiask` 의 AI 경로와 AI 도우미 키 방식은 못 쓸 수 있음 → 사람에게 묻기·키 없이 방식으로 동작하게 해 둠. 회사 화면을 밖으로 보내는 것은 보안 규정 확인 필요(편집 시트·설명서에 경고).
 
 ## 8. 다음 제안 (값어치 순, 아직 안 만듦)
 
 1. ~~실행 중 AI 고치기~~ → 1단계 완성(4-2절, 키는 F5 대신 기존 F6 을 씀). 남은 것: heal.json 다음 실행 재사용·웹 반영. 원래 설명: 찾기 실패로 `ErrorPause` 에 멈췄을 때 새 키(F5)로 "AI 에게 찾게 하기": 화면 + 동작 설명을 보내 좌표를 받음 → 마우스를 그 자리로 옮겨 보여 주고 **사람이 [예]** 일 때만 누름 → `heal.json`(동작 id → 이름·좌표·화면 크기)에 저장 → 다음엔 토큰 0 으로 그 기록부터 시도. 웹에서 [불러오기] 하면 `atX/atY`·이름으로 반영. 키 처리(`TakeKey` 비트·C# 훅)에 F5 를 더해야 해서 원래 세션과 함께 정하는 게 좋음. 좌표는 Claude 비전 좌표 지침(스케일 맞추기)을 따를 것.
+0. **새로 보인 것(5차)**: ① 실패하면 묶음 전체를 다시 하기(UiPath Retry Scope 류) ② 엑셀 표 전체를 읽어 줄 수를 미리 알기 ③ 계산 변수({건수}+1) ④ 파일 동작 `which=oldest`·날짜 조건. 모두 app.js 생성기 변경이라 원래 세션과 정하기.
 2. **비밀 변수(검토 3)** — 변수에 `secret` 표시: 값이 생성 파일 시작값·설계도 블록·백업 zip·AI 요청·공유 링크에 절대 안 들어가고, PC 의 `variables.txt` 또는 실행 때 가려서 묻기로만. 녹화기의 `{비밀번호}` 를 비밀 변수로 자동 표시, 번호 붙이기(비밀번호1…), 붙여넣은 뒤 클립보드 지우기.
 3. ~~예약~~ → [매일 자동 실행] 완성(4-2절, schtasks 대신 `Register-ScheduledTask`). 남은 것: 파일·창 트리거. 원래 설명: START 메뉴 [매일 자동 실행]: `schtasks /Create /SC DAILY /TN "매크로설계소\이름" /TR "<RUN.bat>" /ST 시각`(관리자 없이 내 계정), [자동 실행 끄기]. 파일이 들어오면·창이 뜨면 시작하는 트리거는 그다음.
 4. **확인 창을 콘솔 방식으로(검토 1 a·b·d)** — 포커스를 뺏지 않고 F7/F8/F9 로 답하게, "이번 실행 내내" 선택, 변수 값 채워 보여 주기, 찾기 동작은 찾은 뒤 묻기.
@@ -169,7 +188,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-for t in ai_test review_fixes_test share_test runlog_test flow_test; do node apps/macro-studio/_dev/$t.mjs; done
+for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test; do node apps/macro-studio/_dev/$t.mjs; done
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
