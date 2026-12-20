@@ -208,7 +208,7 @@ const CTRL_KEYS = { pauseLabel: 'F8', stopLabel: 'F9', startNowLabel: 'F7', rest
 /* 이름 정리 — 이미지 파일·변수 이름에 쓰면 안 되는 글자를 뺌.
    변수·이미지·별명은 서로 다른 칸에 저장되고 코드에서도 "문자열 열쇠"로만 쓰여, 이름이 겹쳐도 서로 섞이지 않음 */
 function cleanImgName(v) { return String(v == null ? '' : v).replace(/\.png$/i, '').replace(/[\\/:*?"<>|\r\n\t`]/g, '').trim().slice(0, 60); }
-function cleanNote(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
+function cleanNote(v) { return Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200).join(''); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
 function hasAt(s) { return s.type === 'webclick' && s.atX !== '' && s.atY !== '' && s.atX != null && s.atY != null && Number.isFinite(Number(s.atX)) && Number.isFinite(Number(s.atY)); }   // 녹화한 자리(이름으로 못 찾을 때 확인해서 누름)
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function cleanVarName(v) { return String(v == null ? '' : v).replace(/[{}=\r\n\t`]/g, '').trim().replace(/^#+\s*/, '').slice(0, 40); }   // # 로 시작하면 variables.txt 에서 메모 줄이 돼서 뗌
@@ -921,6 +921,8 @@ function setType(type) {
   if (draft) {
     (childListsOf({ type }) || []).forEach(c => { if (Array.isArray(draft[c.key])) keep[c.key] = draft[c.key]; });
     if (isContainer({ type }) && draft.alias) keep.alias = draft.alias;
+    if (draft.note) keep.note = draft.note;          // 메모·실행 전 확인은 종류를 바꿔도 유지
+    if (draft.confirm === true) keep.confirm = true;
   }
   draft = Object.assign(d[type], keep);
   renderSheetBody();
@@ -1743,7 +1745,7 @@ function designOf(l) {
    ★ 예전엔 base64(알아볼 수 없는 긴 글자 덩어리)였는데, 회사 백신(AMSI)이 "숨겨 둔 악성 코드"로 오해해 .ps1 을 막을 수 있어 바꿈.
    주석이 끝나지 않게 > * 는 \u 로 바꿔 적고, 줄마다 "| " 를 붙여 나눔(줄 끝이 빈칸이 되지 않게 자름) */
 function designBlock(l, style) {
-  const json = JSON.stringify(designOf(l)).replace(/[<>*]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const json = JSON.stringify(designOf(l)).replace(/[<>*\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   const rows = [];
   for (let i = 0; i < json.length;) {
     let j = Math.min(json.length, i + 100);
@@ -1945,9 +1947,10 @@ function emitAHK(steps, L, pad0, ctx) {
     const note = cleanNote(s.note);
     let pad = pad0;
     if (note) L.push(pad + '; 메모: ' + note);
-    if (s.confirm) {   // 실행 전 확인: 예 = 실행, 아니요 = 건너뛰기, 취소 = 끝내기
+    const ahkSkips = s.type === 'textclick' || s.type === 'webclick';   // .ahk 에서 못 하는 찾기 동작
+    if (s.confirm && !ahkSkips) {   // 실행 전 확인: 예 = 실행, 아니요 = 건너뛰기, 취소 = 끝내기 (건너뛸 동작은 묻지 않음)
       const k = ctx.n++;
-      L.push(pad + `ok${k} := MsgBox("${ahkStr('다음 동작을 실행할까요?\n\n' + confirmText(s) + '\n\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기')}", "매크로 설계소 - 확인", "YesNoCancel Icon? 0x40000")`);
+      L.push(pad + `ok${k} := MsgBox("${ahkStr('다음 동작을 실행할까요?\n\n' + confirmText(s) + '\n\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기 (엔터 = 취소)')}", "매크로 설계소 - 확인", "YesNoCancel Icon? Default3 0x40000")`);
       L.push(pad + `if (ok${k} = "Cancel")`);
       L.push(pad + '    ExitApp');
       L.push(pad + `if (ok${k} = "Yes") {`);
@@ -1990,10 +1993,15 @@ function emitAHK(steps, L, pad0, ctx) {
     } else if (s.type === 'textclick' || s.type === 'webclick') {
       L.push(pad + `; [${s.type === 'webclick' ? '웹 요소 찾아 클릭' : '글자 찾아 클릭'}] 은 .ahk 에서 안 돼 건너뜁니다 — "무설치(윈도우)"나 파이썬으로 받으세요.`);
       if (cleanVarName(s.saveTo)) L.push(pad + `MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := "0"`);
+      if (s.notfound !== 'continue') {   // 못 찾으면 멈추게 한 동작 → 그냥 넘어가면 뒤의 글자 입력·단축키가 엉뚱한 창에 들어감
+        const what = s.type === 'webclick' ? `웹 요소 '${String(s.name || '').slice(0, 30)}'` : `글자 '${String(s.text || '').slice(0, 30)}'`;
+        L.push(pad + `MsgBox("${ahkStr(what + ' 찾기는 .ahk 에서 안 돼요.\n뒤의 입력이 엉뚱한 창에 들어가지 않게 여기서 멈춰요.\n\n"무설치(윈도우)"나 파이썬으로 받아 실행하세요.')}", "매크로 설계소 - 멈춤", "Icon! 0x40000")`);
+        L.push(pad + 'ExitApp');
+      }
     } else {
       genAHKStep(s).forEach(x => L.push(pad + x));
     }
-    if (s.confirm) L.push(pad0 + '}');
+    if (s.confirm && !ahkSkips) L.push(pad0 + '}');
     if (g > 0) L.push(pad0 + `Sleep ${g}`);
   });
 }
@@ -2171,11 +2179,11 @@ function psErrMsgs(imgName) {
 function psAskTop() {
   return [
     '# 맨 위에 뜨는 알림 창 (검은 창 뒤에 숨지 않게). 누른 단추(OK/Yes/No/Cancel)를 글자로 돌려줌',
-    'function AskTop($text, $btn){',
+    'function AskTop($text, $btn, $def){',
     '  $o = New-Object System.Windows.Forms.Form',
     '  $o.TopMost = $true; $o.ShowInTaskbar = $false; $o.Opacity = 0; $o.FormBorderStyle = "None"; $o.StartPosition = "CenterScreen"; $o.Size = New-Object System.Drawing.Size 1,1',
     '  $o.Show()',
-    '  try { return [string][System.Windows.Forms.MessageBox]::Show($o, [string]$text, "매크로 설계소", [System.Windows.Forms.MessageBoxButtons]$btn) } finally { $o.Close(); $o.Dispose() }',
+    '  try { if($def){ return [string][System.Windows.Forms.MessageBox]::Show($o, [string]$text, "매크로 설계소", [System.Windows.Forms.MessageBoxButtons]$btn, [System.Windows.Forms.MessageBoxIcon]::Question, [System.Windows.Forms.MessageBoxDefaultButton]$def) } return [string][System.Windows.Forms.MessageBox]::Show($o, [string]$text, "매크로 설계소", [System.Windows.Forms.MessageBoxButtons]$btn) } finally { $o.Close(); $o.Dispose() }   # $def: Button3 = 세 번째 단추가 기본',
     '}',
   ];
 }
@@ -2183,7 +2191,7 @@ function psAskTop() {
 function psConfirmFn() {
   return [
     'function ConfirmStep($text, $note){',
-    '  $a = AskTop ("다음 동작을 실행할까요?`n`n" + $text + $(if("$note" -ne ""){ "`n메모: " + $note } else { "" }) + "`n`n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기") \'YesNoCancel\'',
+    '  $a = AskTop ("다음 동작을 실행할까요?`n`n" + $text + $(if("$note" -ne ""){ "`n메모: " + $note } else { "" }) + "`n`n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기 (엔터 = 취소)") \'YesNoCancel\' \'Button3\'',
     '  if($a -eq \'Cancel\'){ Write-Host "[] 확인 창에서 매크로를 끝냈어요"; exit }',
     '  if($a -ne \'Yes\'){ Write-Host "> 이 동작은 건너뛰어요"; return $false }',
     '  return $true',
@@ -3672,6 +3680,13 @@ function genPY(l, opts = {}) {
   P.push('except Exception:');
   P.push('    gw = None');
   P.push('pyautogui.FAILSAFE = True');
+  P.push('def _xy(x, y):   # 화면 네 구석은 비상정지(FAILSAFE) 자리라, 녹화·지정한 좌표가 딱 구석이면 1px 안쪽으로');
+  P.push('    try:');
+  P.push('        if (int(x), int(y)) in pyautogui.FAILSAFE_POINTS:');
+  P.push('            _w, _h = pyautogui.size(); x = min(max(int(x), 1), _w - 2); y = min(max(int(y), 1), _h - 2)');
+  P.push('    except Exception:');
+  P.push('        pass');
+  P.push('    return x, y');
   P.push('pyautogui.PAUSE = 0.1');
   P.push("PASTE_MOD = 'command' if sys.platform == 'darwin' else 'ctrl'");
   P.push('_paused = {"v": False}; _stop = {"v": False}; _restart = {"v": False}; _can_restart = {"v": False}; _last_err = [""]');
@@ -4180,10 +4195,10 @@ function pyErrMsgs(imgName) {
 function pyConfirmFn() {
   return [
     'def confirm_step(text, note=""):',
-    '    msg = "다음 동작을 실행할까요?\\n\\n" + text + ("\\n메모: " + note if note else "") + "\\n\\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기"',
+    '    msg = "다음 동작을 실행할까요?\\n\\n" + text + ("\\n메모: " + note if note else "") + "\\n\\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기 (엔터 = 취소)"',
     '    try:',
     '        import ctypes',
-    '        r = ctypes.windll.user32.MessageBoxW(None, msg, "매크로 설계소", 0x00050023)   # 예·아니요·취소 + 물음표 + 맨 위',
+    '        r = ctypes.windll.user32.MessageBoxW(None, msg, "매크로 설계소", 0x00050223)   # 예·아니요·취소 + 물음표 + 맨 위 + 기본 단추 [취소](0x200)',
     '    except Exception:',
     '        a = input(msg.replace("[예]", "엔터 =").replace("[아니요]", "s =").replace("[취소]", "q =") + " : ").strip().lower()',
     '        r = 2 if a == "q" else 7 if a == "s" else 6',
@@ -4215,8 +4230,8 @@ function pyFindStep(s) {
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
   else L.push("    if error_pause(_msg) == 'skip': break");
   const x = `_p[0] + ${num(s.dx)}`, y = `_p[1] + ${num(s.dy)}`;
-  if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(${x}, ${y}, duration=0.2)`);
-  else if (s.act !== 'none') L.push(`if _p: pyautogui.click(${x}, ${y}, button=${pyJ(s.button || 'left')}, clicks=${s.double ? 2 : 1})`);
+  if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
+  else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(s.button || 'left')}, clicks=${s.double ? 2 : 1})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _p else "0"`);
   return L;
 }
@@ -4827,14 +4842,14 @@ function genPYStep(s) {
   const J = pyJ;
   switch (s.type) {
     case 'url': return [`webbrowser.open(${pyFill(s.url)})`];
-    case 'move': return [`pyautogui.moveTo(${num(s.x)}, ${num(s.y)}, duration=0.2)`];
+    case 'move': return [`pyautogui.moveTo(*_xy(${num(s.x)}, ${num(s.y)}), duration=0.2)`];
     case 'click': {
-      const a = [`${num(s.x)}, ${num(s.y)}`];
+      const a = [`*_xy(${num(s.x)}, ${num(s.y)})`];
       if (s.button && s.button !== 'left') a.push(`button=${J(s.button)}`);
       if (s.double) a.push('clicks=2');
       return [`pyautogui.click(${a.join(', ')})`];
     }
-    case 'drag': return [`pyautogui.moveTo(${num(s.x1)}, ${num(s.y1)}, duration=0.2)`, `pyautogui.dragTo(${num(s.x2)}, ${num(s.y2)}, duration=0.3, button='left')`];
+    case 'drag': return [`pyautogui.moveTo(*_xy(${num(s.x1)}, ${num(s.y1)}), duration=0.2)`, `pyautogui.dragTo(*_xy(${num(s.x2)}, ${num(s.y2)}), duration=0.3, button='left')`];
     case 'hotkey': {
       const rk = resolveHotkey(s);
       if (!rk) { const h = buildHotkey(s); return h.singlePy ? [`pyautogui.press(${J(h.py[0])})`] : [`pyautogui.hotkey(${h.py.map(J).join(', ')})`]; }
@@ -6308,8 +6323,8 @@ function ahkUnsupported(l) {
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
     if (s.type === 'clipsave') m.add('클립보드 이미지 보관');
     if (s.type === 'imgpaste') m.add('이미지 붙여넣기');
-    if (s.type === 'textclick') m.add('글자 찾아 클릭');
-    if (s.type === 'webclick') m.add('웹 요소 찾아 클릭');
+    if (s.type === 'textclick') m.add(s.notfound === 'continue' ? '글자 찾아 클릭' : '글자 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
+    if (s.type === 'webclick') m.add(s.notfound === 'continue' ? '웹 요소 찾아 클릭' : '웹 요소 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
     if (s.type === 'setvar' && s.from === 'read') m.add('변수 ← 화면 글자 읽기');
     if (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')) m.add('조건(화면 글자 읽기) — 안에 담은 동작도 실행 안 됨');
     const img = s.type === 'imgclick' || (s.type === 'if' && s.what === 'img');
