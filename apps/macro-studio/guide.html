@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매크로 설계소 — 처음부터 따라 하는 안내서</title>
+<style>
+:root { color-scheme: light dark; --bg: #fbfbfd; --fg: #1d1d1f; --muted: #666; --line: #e2e2e7; --card: #fff; --accent: #2f6fde; --warn: #fff6e6; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111214; --fg: #ececf0; --muted: #a0a0aa; --line: #2c2d33; --card: #1a1b1f; --accent: #7aa7ff; --warn: #2a2414; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.7 system-ui, -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 34px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 20px 0 6px; }
+p.lead { color: var(--muted); margin-top: 0; }
+nav { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; }
+nav ol { margin: 6px 0; padding-left: 20px; } nav a { color: var(--accent); text-decoration: none; }
+.step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin: 12px 0; }
+.step b.n { display: inline-block; min-width: 1.6em; color: var(--accent); }
+.tip { background: var(--warn); border-radius: 10px; padding: 8px 12px; margin: 10px 0; font-size: 14px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font: 13px ui-monospace, Consolas, monospace; background: var(--card); }
+code { font: 13px ui-monospace, Consolas, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+a.back { color: var(--accent); }
+@media print { nav, a.back { display: none; } .step { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<p><a class="back" href="./">← 매크로 설계소로</a></p>
+<h1>매크로 설계소, 처음부터 따라 하기</h1>
+<p class="lead">코딩을 몰라도 돼요. 반복하는 PC 일을 <b>순서대로 적어 두면</b>, 그 순서를 대신 눌러 주는 파일을 만들어 줘요. 판단이 필요한 곳에서만 AI(또는 사람)에게 물어요. 20분이면 첫 매크로를 돌려 볼 수 있어요.</p>
+
+<nav aria-label="차례"><b>차례</b>
+<ol>
+<li><a href="#start">10분 만에 첫 매크로</a></li>
+<li><a href="#safe">안전하게 돌리는 법</a></li>
+<li><a href="#excel">엑셀 목록을 한 줄씩</a></li>
+<li><a href="#files">파일·폴더 정리</a></li>
+<li><a href="#ai">AI 는 판단이 필요한 곳에만</a></li>
+<li><a href="#fix">안 될 때 고치는 법</a></li>
+<li><a href="#share">함께 쓰기 (공유·설명서·견본)</a></li>
+<li><a href="#faq">자주 묻는 것</a></li>
+</ol></nav>
+
+<h2 id="start">1. 10분 만에 첫 매크로</h2>
+<div class="step"><b class="n">①</b> <b>📚 견본에서 새 작업방 만들기</b>를 눌러 하려는 일과 가장 비슷한 견본을 골라요. (빈 작업방에서 <b>+ 동작 추가</b>로 시작해도 되고, <b>🤖 AI에게 말로 만들고 고치기</b>에 하고 싶은 일을 적어도 돼요.)</div>
+<div class="step"><b class="n">②</b> <b>빨간 표시</b>가 있는 동작을 눌러 빈칸을 채워요. 누를 단추는 <b>이름으로 찾기</b>(웹 요소 찾아 클릭)가 가장 튼튼해요. 이름은 브라우저에서 <kbd>F12</kbd> → 요소 고르기로 보거나, PC의 <b>동작 녹화</b>로 한 번 해 보이면 저절로 들어가요.</div>
+<div class="step"><b class="n">③</b> 동작 목록 아래 <b>🧪 흐름 따라가 보기</b>로 조건·반복이 생각한 길로 가는지 PC 없이 봐요. 화면에 보이는지·AI 답 같은 건 그 자리에서 골라 주면 돼요.</div>
+<div class="step"><b class="n">④</b> <b>🩺 튼튼하게 점검</b>으로 잘 깨지는 곳(좌표 클릭, 확인 없는 보내기, 없는 변수 …)을 찾아 <b>고치기</b>. 되돌릴 수 있어요.</div>
+<div class="step"><b class="n">⑤</b> <b>📦 PC로 받기</b> → 압축을 풀고 <b>START.bat</b>. 메뉴에서 작업방을 고르고 먼저 <b>[시험 실행]</b>(파이썬 묶음), 괜찮으면 <b>[실행]</b>.</div>
+<div class="tip">💡 처음 실행에서는 보내기·삭제·결재·저장 같은 동작에 <b>🙋 실행 전 확인</b>을 켜 두세요. 확인 창의 기본 단추는 <b>[취소]</b>라서 엔터를 잘못 눌러도 실행되지 않아요.</div>
+
+<h2 id="safe">2. 안전하게 돌리는 법</h2>
+<table>
+<tr><th>하고 싶은 것</th><th>방법</th></tr>
+<tr><td>지금 멈추기</td><td><kbd>F9</kbd> (끝내기) · <kbd>F8</kbd> (일시정지/재생) · 마우스를 화면 <b>왼쪽 위 구석</b>으로 휙 (파이썬 비상 정지)</td></tr>
+<tr><td>못 찾고 멈췄을 때</td><td>화면을 맞춘 뒤 <kbd>F8</kbd> 다시 찾기 · <kbd>F7</kbd> 이 동작 건너뛰기 · (켜 두었다면) <kbd>F6</kbd> 누를 자리 알려 주기 → 엔터로 확인해야 눌러요</td></tr>
+<tr><td>누르지 않고 길만 보기</td><td>웹의 🧪 흐름 따라가 보기 · PC 의 [시험 실행] (찾고 마우스만 옮김, 누르기·입력·엑셀 쓰기·파일 옮기기 안 함) · [한 단계씩] (동작마다 멈춤)</td></tr>
+<tr><td>비밀번호</td><td>변수 → <b>실행할 때 물어보기</b> + <b>입력 글자 가리기</b>. 파일·기록·화면에 안 남아요. 비밀번호를 글자 입력에 직접 적지 마세요.</td></tr>
+<tr><td>무슨 일이 있었나</td><td>작업방 폴더의 <code>실행기록\날짜.log</code> → 웹의 <b>📒 실행 기록 보기</b>에 넣으면 자주 멈춘 동작과 고칠 방법</td></tr>
+<tr><td>예전으로 되돌리기</td><td>웹의 <b>🕘 바꾼 기록</b> (최근 30판, 되돌린 것도 다시 되돌릴 수 있어요)</td></tr>
+</table>
+
+<h2 id="excel">3. 엑셀 목록을 한 줄씩</h2>
+<p>견본 <b>"엑셀 목록을 웹 양식에 한 줄씩 입력"</b>이 이 모양이에요.</p>
+<div class="step"><b class="n">①</b> 🔁 반복문 → <b>멈출 때까지</b>, 아래 <b>🔢 몇 번째인지 변수에 담기</b>에 <code>줄</code>, 첫 번호 <code>2</code> (1번째 줄은 머리글).</div>
+<div class="step"><b class="n">②</b> 그 안에 📦 변수 → 값 가져오기 <b>엑셀 칸 값</b>, 칸 <code>A{줄}</code>. 엑셀을 열어 두면 파일 칸은 비워도 돼요.</div>
+<div class="step"><b class="n">③</b> ❓ 조건 → 변수 <code>값</code> 이 <b>비었음</b>이면 ⏏️ 반복 빠져나가기 (다 읽음).</div>
+<div class="step"><b class="n">④</b> 할 일 (입력칸 찾아 <code>{값}</code> 입력, 저장) → 끝에 📗 엑셀 칸에 입력, 칸 <code>B{줄}</code> ← <code>완료</code> (다시 돌릴 때 어디까지 했는지 보여요).</div>
+<div class="tip">💡 횟수 세기·합계는 📦 변수 → <b>계산</b>: <code>{건수} + 1</code>, <code>{합계} + {금액}</code>. 쉼표(1,250)는 알아서 빼고 계산해요.</div>
+
+<h2 id="files">4. 파일·폴더 정리</h2>
+<p>📁 <b>파일 옮기기·복사</b> 동작: 폴더의 파일(예: <code>*.pdf; *.xlsx</code>)을 다른 폴더(예: <code>보관\{오늘}</code>)로. <b>지우지 않고</b>, 같은 이름이 있으면 <b>덮어쓰지 않고</b> "이름 (2)"로 둬요. 내려받는 중인 파일과 엑셀 임시 파일은 건너뛰고, 다른 프로그램이 열어 둔 파일은 건너뛰고 나머지를 옮겨요.</p>
+<ul>
+<li><b>가장 최근 파일 1개</b> → 방금 내려받은 파일만. 없을 때 <b>멈춤</b>(내려받기 기다리기) 또는 <b>넘어가기</b>(폴더 지켜보기).</li>
+<li>견본 <b>"내려받은 파일을 날짜 폴더로"</b>, <b>"폴더에 새 파일이 들어오면 열어서 처리"</b>를 보세요. START 메뉴 <b>[매일 자동 실행]</b>과 같이 쓰면 좋아요.</li>
+</ul>
+
+<h2 id="ai">5. AI 는 판단이 필요한 곳에만</h2>
+<p>매크로는 정해진 순서를 AI 없이(비용 0) 돌려요. <b>🤖 AI에게 묻기</b> 동작은 "이 문서를 승인할까?", "이 메일은 어떤 분류?"처럼 <b>미리 정할 수 없는 판단 한 곳</b>에만 넣고, 답을 ❓ 조건으로 나눠요.</p>
+<ul>
+<li>AI 를 못 쓰면(키 없음·회사에서 막힘) <b>실행 창에서 사람에게</b> 물어요. 그래서 회사 PC 에서도 그대로 돌아가요.</li>
+<li>화면을 보내는 질문은 화면이 Anthropic 으로 가요. <b>회사 화면은 보안 규정을 먼저</b> 확인하고, 필요하면 영역을 좁히거나 "화면 안 보냄"으로.</li>
+<li><b>AI 도우미</b>(말로 만들고 고치기)는 키 없이 <b>지시문 복사 → 쓰는 AI 에 붙여넣기 → 답 붙여넣기</b>로도 돼요. 적용 전엔 아무것도 안 바뀌고 되돌릴 수 있어요.</li>
+</ul>
+
+<h2 id="fix">6. 안 될 때 고치는 법</h2>
+<table>
+<tr><th>증상</th><th>먼저 해 볼 것</th></tr>
+<tr><td>단추를 못 찾고 멈춤</td><td>이름이 바뀌었나 확인(F12), '다시 찾기 횟수' 늘리기, 그 창이 앞에 있나(🪟 창 활성화). 자주 멈추면 📒 실행 기록 보기가 알려 줘요.</td></tr>
+<tr><td>너무 빨리 눌러 페이지가 덜 뜸</td><td>고정 대기 대신 찾기 동작의 "찾기만"(나타날 때까지 기다리기). 🩺 점검이 찾아 줘요.</td></tr>
+<tr><td>한글이 안 들어감</td><td>무설치(윈도우)·파이썬은 붙여넣기로 넣어 한글도 돼요. .ahk 는 일부 기능이 빠져요.</td></tr>
+<tr><td>엑셀 칸을 못 읽음/못 씀</td><td>엑셀 칸에서 입력 중이면 <kbd>Enter</kbd>/<kbd>Esc</kbd>로 끝내고 <kbd>F8</kbd>. 다른 사람이 연 파일(읽기 전용)엔 못 써요(읽기는 돼요).</td></tr>
+<tr><td>{변수} 가 글자 그대로 들어감</td><td>그 이름의 변수가 없어요(오타). 🩺 점검이 "없는 변수"로 알려 줘요.</td></tr>
+<tr><td>매일 자동 실행이 안 돎</td><td>PC 가 켜져 있고 로그인돼 있어야 해요. 회사 PC 에서 작업 스케줄러가 막혀 있을 수 있어요.</td></tr>
+</table>
+
+<h2 id="share">7. 함께 쓰기</h2>
+<ul>
+<li><b>🔗 공유 링크</b>: 작업방을 링크 하나로 보내요. 받은 사람은 열기만 하면 새 작업방으로 들어와요. 변수 값은 기본으로 빠져요.</li>
+<li><b>📄 설명서 만들기</b>: 무엇을·어떤 순서로·어디서 사람이 확인하는지 한 장(HTML). 팀 공유·보고·인수인계용.</li>
+<li><b>⭐ 내 견본</b>: 잘 도는 작업방을 견본으로 저장해 두고 다음에 바로 시작.</li>
+</ul>
+
+<h2 id="faq">8. 자주 묻는 것</h2>
+<h3>제 데이터는 어디 저장돼요?</h3>
+<p>작업방·바꾼 기록·내 견본은 <b>이 브라우저 안</b>(localStorage)에만 있어요. 전체 백업은 <b>전체 백업 저장</b>으로 파일로 남기세요. AI 도우미·AI에게 묻기를 쓸 때만 그 내용이 Anthropic 으로 가요.</p>
+<h3>설치해야 하나요?</h3>
+<p><b>무설치(윈도우)</b>는 PowerShell 만 써서 설치가 필요 없어요. 파이썬 묶음은 처음 한 번 필요한 부품을 저절로 깔아요(시험 실행·한 단계씩은 파이썬 묶음에서).</p>
+<h3>마우스 좌표로 누르면 안 되나요?</h3>
+<p>돼요. 다만 화면 배율·창 위치가 바뀌면 엉뚱한 곳을 눌러요. 가능하면 <b>이름으로 찾기</b>, 안 되면 <b>그림 찾기</b>, 마지막으로 좌표를 쓰세요.</p>
+<p style="margin-top:40px;color:var(--muted);font-size:13px">매크로 설계소 안내서 · 인쇄하면 한 묶음 문서가 돼요.</p>
+</main>
+</body>
+</html>

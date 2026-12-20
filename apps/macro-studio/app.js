@@ -3781,6 +3781,9 @@ function genPY(l, opts = {}) {
   P.push('#  급할 때: 마우스를 화면 왼쪽 맨 위 구석으로 휙 옮기면 멈춥니다.');
   P.push('import time, webbrowser, datetime, os, sys, re');
   P.push('BASE_DIR = os.path.dirname(os.path.abspath(__file__))');
+  P.push('for _s in (sys.stdout, sys.stderr):   # 출력이 파일·파이프로 갈 때(cp949) 한글 밖 글자(—, ✓)로 멈추지 않게');
+  P.push('    try: _s.reconfigure(errors="replace")');
+  P.push('    except Exception: pass');
   P.push('if sys.platform == "win32":   # 화면 배율(125·150%)·모니터 여러 대에서도 좌표·캡처가 같은 실제 픽셀 기준이 되게 (pyautogui 보다 먼저)');
   P.push('    try:');
   P.push('        import ctypes');
