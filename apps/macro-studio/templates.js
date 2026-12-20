@@ -152,3 +152,18 @@ function tplOpen() {
 function tplClose() { hideSheet('#tpl-sheet', '#tpl-bg'); }
 
 tplInjectUI();
+
+/* 사용 설명서에 새 기능 안내를 덧붙임 (app.js 의 HELP 는 그대로 두고, 열릴 때 끝에 붙임) */
+const HELP_EXTRA = `
+<h4>🆕 새로 생긴 것 (매크로 + AI 혼합)</h4>
+<ul>
+<li><b>📚 견본</b>: 자주 하는 업무 모양(엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인 판단, 매일 보고서)을 새 작업방으로. <b>빨간 표시</b>만 채우면 돼요.</li>
+<li><b>🤖 AI에게 말로 만들고 고치기</b>: 하고 싶은 일을 적으면 AI 가 동작 순서를 만들어 <b>미리보기</b>로 보여 줘요. [적용] 전엔 아무것도 안 바뀌고, 적용 뒤에도 되돌릴 수 있어요. 키 없이 Claude 앱에 붙여넣는 방식도 돼요.</li>
+<li><b>🤖 AI에게 묻기 (동작)</b>: 실행 중 <b>판단이 필요한 곳에서만</b> AI 에게 묻고 답을 변수에 담아요 → ❓ 조건으로 갈 길을 나눠요. 나머지는 AI 없이(돈 0). AI 를 못 쓰면 <b>실행 창에서 사람에게</b> 물어요. 화면을 보내면 Anthropic 서버로 가니 회사 화면은 보안 규정을 먼저 확인하세요.</li>
+<li><b>🩺 튼튼하게 점검</b>: 동작 목록 아래 단추. 좌표 클릭·긴 고정 대기·확인 없는 보내기/삭제·비밀번호를 파일에 적은 곳 등을 찾아 <b>한 번에 고쳐요</b>(되돌리기 가능).</li>
+<li><b>🔗 공유 링크</b>: PC로 내보내기 칸 맨 아래. 작업방을 링크 하나로 보내고, 받은 사람은 열기만 하면 새 작업방으로 들어와요. 변수 값은 기본으로 빼요.</li>
+<li><b>📒 실행 기록</b>: 실행하면 작업방 폴더의 <code>실행기록\\날짜.log</code> 에 동작·오류·확인·답이 남아요. START 메뉴 <b>[실행 기록]</b>으로 열어요.</li>
+<li><b>🔒 가려서 묻기</b>: 변수 → 실행할 때 물어보기에서 <b>입력 글자 가리기</b>를 켜면 비밀번호가 화면·파일에 안 남아요.</li>
+<li><b>실행 전 확인</b> 창의 기본 단추는 이제 <b>[취소]</b>예요(엔터를 잘못 눌러도 실행 안 됨).</li>
+</ul>`;
+(() => { const hb = document.getElementById('help-btn'); if (hb) hb.addEventListener('click', () => { const b = document.getElementById('help-body'); if (b && !b.querySelector('.help-extra')) { const d = document.createElement('div'); d.className = 'help-extra'; d.innerHTML = HELP_EXTRA; b.prepend(d); } }); })();
