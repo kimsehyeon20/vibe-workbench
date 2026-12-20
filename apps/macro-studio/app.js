@@ -4259,9 +4259,9 @@ function pyConfirmFn() {
     '        import ctypes',
     '        r = ctypes.windll.user32.MessageBoxW(None, msg, "매크로 설계소", 0x00050223)   # 예·아니요·취소 + 물음표 + 맨 위 + 기본 단추 [취소](0x200)',
     '    except Exception:',
-    '        a = input(msg.replace("[예]", "엔터 =").replace("[아니요]", "s =").replace("[취소]", "q =") + " : ").strip().lower()',
-    '        r = 2 if a == "q" else 7 if a == "s" else 6',
-    '    if r == 2: raise SystemExit("[멈춤] 확인 창에서 매크로를 끝냈어요")',
+    '        a = input(msg.replace("[예]", "y =").replace("[아니요]", "n =").replace("[취소]", "엔터·q =") + " : ").strip().lower()   # 창을 못 띄우면 콘솔로. 창과 같게 엔터 = 취소',
+    '        r = 6 if a in ("y", "yes", "예", "ㅛ") else 7 if a in ("n", "s", "no", "아니요", "ㅜ") else 2',
+    '    if r == 2: globals().get("run_log", print)("   → 확인 창에서 끝냄"); raise SystemExit("[멈춤] 확인 창에서 매크로를 끝냈어요")',
     '    if r != 6: print("> 이 동작은 건너뛰어요"); globals().get("run_log", print)("   → 확인 창에서 건너뜀"); return False',
     '    return True',
   ];
