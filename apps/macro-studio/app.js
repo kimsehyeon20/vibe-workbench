@@ -1077,7 +1077,7 @@ function fieldsFor(type) {
   const xy = (lx, ly, vx, vy) => `<div class="two">${inpNeg(lx, vx)}${inpNeg(ly, vy)}</div>`;
   switch (type) {
     case 'url':
-      return inpT('열 주소', 'url', 'https://...') + `<p class="hint">기본 브라우저에서 이 주소를 열어요. 뒤에 "몇 초 대기"나 "이미지 찾기(찾기만)"로 페이지가 뜰 때까지 기다리세요.</p>` + varHint();
+      return inpT('열 주소', 'url', 'https://...') + `<p class="hint">기본 브라우저에서 이 주소를 열어요. 뒤에 "몇 초 대기"나 "이미지 찾기(찾기만)"로 페이지가 뜰 때까지 기다리세요. <b>파일 경로</b>(예: D:\\보고서\\양식.xlsx 또는 📁 파일 동작이 담은 {파일})를 넣으면 그 파일을 기본 프로그램으로 열어요.</p>` + varHint();
     case 'move':
       return xy('가로 X', '세로 Y', 'x', 'y') + coordHint();
     case 'click':

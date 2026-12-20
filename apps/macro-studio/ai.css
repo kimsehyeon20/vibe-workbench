@@ -98,3 +98,7 @@
 /* ⌨️ 창에 포커스가 가도 테두리는 안 그림(안의 단추는 그대로 보임) */
 .sheet:focus { outline: none; }
 .flow-trace li[data-fid]:focus-visible, .tpl-item button:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+
+/* 동작 목록 아래 점검 단추 셋 */
+.check-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.check-row > .mini.wide { flex: 1 1 140px; width: auto; margin-top: 0; }

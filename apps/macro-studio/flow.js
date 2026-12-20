@@ -175,6 +175,13 @@ function flowInjectUI() {
     b.type = 'button'; b.className = 'mini wide'; b.id = 'flow-open'; b.textContent = '🧪 흐름 따라가 보기 — 조건·반복·변수를 PC 없이';
     anchor.parentNode.insertBefore(b, anchor);
     b.onclick = () => { flowUi.answers = []; flowRender(); showSheet('#flow-sheet', '#flow-bg'); };
+    // 동작 목록 아래 점검 단추 셋을 한 줄로 (폰에선 알아서 줄바꿈)
+    const row = document.createElement('div'); row.className = 'check-row';
+    b.parentNode.insertBefore(row, b);
+    [['flow-open', '🧪 흐름 따라가 보기', '조건·반복·변수가 어느 길로 가는지 PC 없이 한 단계씩'], ['lint-open', '🩺 튼튼하게 점검', '잘 깨지는 곳 찾아 고치기'], ['rl-open', '📒 실행 기록 보기', 'PC 실행 기록에서 어디서 자주 멈췄나']].forEach(([id, t, tip]) => {
+      const el = document.getElementById(id); if (!el) return;
+      el.textContent = t; el.title = tip; el.setAttribute('aria-label', t.replace(/^\S+\s/, '') + ' — ' + tip); row.appendChild(el);
+    });
   }
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'flow-bg'; bg.hidden = true;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'flow-sheet'; sh.hidden = true;
