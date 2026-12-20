@@ -1185,7 +1185,7 @@ function fieldsFor(type) {
     case 'click':
       return xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
         + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭')
-        + (draft.rec && String(draft.rec.name || '').trim() ? `<div class="field rec-hint"><span>녹화할 때 누른 요소</span><p class="hint" style="margin:0 0 6px">'<b>${escapeHtml(String(draft.rec.name))}</b>'${CTYPE[draft.rec.ctype] && draft.rec.ctype !== 'any' ? ` (${CTYPE[draft.rec.ctype]})` : ''}${draft.rec.app ? ` · ${escapeHtml(String(draft.rec.app))}` : ''}. 이름으로 찾게 바꾸면 화면 배치가 달라져도 찾아요${num(draft.rec.nth) >= 1 ? '' : ' — <b>같은 이름이 여러 개일 수 있어</b> 바꾼 뒤 "몇 번째"를 확인하세요'}.</p><button type="button" class="mini" data-act="to-web">🧭 이름으로 찾기로 바꾸기</button></div>` : '');
+        + (draft.rec && String(draft.rec.name || '').trim() ? `<div class="field rec-hint"><span>녹화할 때 누른 요소</span><p class="hint" style="margin:0 0 6px">'<b>${escapeHtml(String(draft.rec.name))}</b>'${CTYPE[draft.rec.ctype] && draft.rec.ctype !== 'any' ? ` (${CTYPE[draft.rec.ctype]})` : ''}${draft.rec.app ? ` · ${escapeHtml(String(draft.rec.app))}` : ''}.${draft.rec.back === true ? ' 녹화 때 <b>뒤에 있던 창</b>을 눌러 앞으로 가져온 클릭이라 좌표로 기록했어요 — 바꾸려면 그 앞에 그 창을 앞으로 가져오는 동작(🪟 창 앞으로)이 있어야 해요.' : ''} 이름으로 찾게 바꾸면 화면 배치가 달라져도 찾아요${num(draft.rec.nth) >= 1 ? '' : ' — <b>같은 이름이 여러 개일 수 있어</b> 바꾼 뒤 "몇 번째"를 확인하세요'}.</p><button type="button" class="mini" data-act="to-web">🧭 이름으로 찾기로 바꾸기</button></div>` : '');
     case 'drag':
       return `<p class="hint">시작 위치에서 누른 채로 끝 위치까지 끌어요.</p>`
         + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint();
@@ -2656,7 +2656,7 @@ function psVarsFileFns(l, pack) {
 }
 /* 웹 요소 찾기: 윈도우 "접근성 정보(UI Automation)"로 브라우저 단추·링크를 이름(aria-label·글자·title)으로 찾음
    → 화면 배치·테마·크기가 달라도 이름만 같으면 찾음. 화면에 보이는 것만, 위→아래·왼→오른 순 n번째 */
-const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸' };
+const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '콤보 상자' };   // 녹화기 KindOf·PS WebTypes·파이썬 _WEB_TYPES 와 같은 이름
 function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick'); }
 /* 엑셀 칸에 입력 (실제 Excel 을 COM 으로). 범위(Range) 객체는 함수 밖으로 돌려주지 않음 → PowerShell 이 칸 단위로 풀어 버리는 일 방지 */
 function psExcelFuncs() {
@@ -2945,8 +2945,7 @@ function psWebFuncs() {
     '    }',
     '    if($null -eq $pick -and ([string]$e.Current.Name).Trim() -ne ""){ $pick = $e }',
     '    if($null -eq $pick -or ([string]$pick.Current.Name).Trim().ToLower() -ne $t){ return $null }',
-    '    $k = $pick.Current.ControlType',
-    "    $kind = $(if($k -eq $CT::Button){ 'button' } elseif($k -eq $CT::Hyperlink){ 'link' } elseif($k -eq $CT::Edit){ 'edit' } else { 'any' })",
+    '    $kind = WebKind $pick.Current.ControlType',
     "    if([string]$ctype -ne 'any' -and $kind -ne [string]$ctype){ return $null }",
     '    if(-not $pick.Current.IsEnabled -or $pick.Current.IsOffscreen){ return $null }',
     '    $top = WebTopWindow $win; if($null -eq $top){ return $null }',
@@ -2969,6 +2968,9 @@ function psWebFuncs() {
     '  }',
     '  @($row | Sort-Object X, Y, I)',
     '}',
+    '# 요소 종류(앱의 CTYPE·녹화기 KindOf·파이썬 _WEB_TYPES 와 같은 이름) ↔ UI Automation 종류',
+    'function WebTypes(){ $CT = [System.Windows.Automation.ControlType]; return @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit; menuitem = $CT::MenuItem; tab = $CT::TabItem; listitem = $CT::ListItem; checkbox = $CT::CheckBox; radio = $CT::RadioButton; treeitem = $CT::TreeItem; combobox = $CT::ComboBox } }',
+    'function WebKind($ct){ $t = WebTypes; foreach($k in $t.Keys){ if($t[$k] -eq $ct){ return $k } }; return "any" }',
     'function FindWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs){',
     '  $script:lastErr = ""',
     '  if(-not $script:uiaReady){ $script:lastErr = "nouia"; return $null }',
@@ -2976,7 +2978,7 @@ function psWebFuncs() {
     '  if($nth -lt 1){ $nth = 1 }',
     '  $AE = [System.Windows.Automation.AutomationElement]',
     '  $CT = [System.Windows.Automation.ControlType]',
-    '  $types = @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit }',
+    '  $types = WebTypes',
     '  $noWin = $false',
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
@@ -3026,6 +3028,7 @@ function pyWebFuncs() {
     '    c = _uia.GetFocusedControl()',
     '    return c.GetTopLevelControl() if c else None',
     "_WEB_ACT = ('ButtonControl', 'HyperlinkControl', 'EditControl', 'MenuItemControl', 'TabItemControl', 'ListItemControl', 'CheckBoxControl', 'RadioButtonControl', 'ComboBoxControl', 'TreeItemControl', 'SplitButtonControl')",
+    "_WEB_TYPES = {'button': 'ButtonControl', 'link': 'HyperlinkControl', 'edit': 'EditControl', 'menuitem': 'MenuItemControl', 'tab': 'TabItemControl', 'listitem': 'ListItemControl', 'checkbox': 'CheckBoxControl', 'radio': 'RadioButtonControl', 'treeitem': 'TreeItemControl', 'combobox': 'ComboBoxControl'}   # 요소 종류(앱 CTYPE·녹화기·PS 와 같은 이름)",
     'def _web_geo(r):   # 요소의 가운데(내림)와 반너비·반높이(−1 = 누른 자리 보정이 요소 밖으로 안 나가는 한계) — 녹화기·PS 와 같은 셈',
     '    return (r.xcenter(), r.ycenter(), max(0, r.width() // 2 - 1), max(0, r.height() // 2 - 1))',
     'def _off(p, i, d):   # 녹화한 보정을 찾은 요소 안으로 (찾은 결과에 반너비·반높이가 있을 때)',
@@ -3045,7 +3048,7 @@ function pyWebFuncs() {
     '            cur = cur.GetParentControl()',
     '        if not pick and (e.Name or "").strip(): pick = e',
     '        if not pick or (pick.Name or "").strip().lower() != t: return None',
-    "        kind = {'ButtonControl': 'button', 'HyperlinkControl': 'link', 'EditControl': 'edit'}.get(pick.ControlTypeName, 'any')",
+    "        kind = next((k for k, v in _WEB_TYPES.items() if v == pick.ControlTypeName), 'any')",
     "        if ctype != 'any' and kind != ctype: return None",
     '        if not pick.IsEnabled or pick.IsOffscreen: return None',
     '        top = _web_top(win); pt = pick.GetTopLevelControl()',
@@ -3066,7 +3069,7 @@ function pyWebFuncs() {
     '    if not _uia: _last_err[0] = "nouia"; return None',
     '    t = str(name).strip()',
     '    if not t: _last_err[0] = "notfound"; return None',
-    "    want = {'button': 'ButtonControl', 'link': 'HyperlinkControl', 'edit': 'EditControl'}.get(ctype)",
+    "    want = _WEB_TYPES.get(ctype)",
     '    no_win = False',
     '    for k in range(retries):',
     '        control()',
@@ -5636,6 +5639,7 @@ public class RecTarget {
   public int Nth;
   public int Count;   // 녹화 때 그 창에 보이던 같은 이름(·종류) 요소 수 — 1개일 때만 재생에서 "녹화한 자리" 대체를 씀
   public int DX, DY;   // 누른 자리 − 요소 가운데(내림), 요소 안으로 자름 → 재생은 찾은 가운데 + DX·DY (넓은 요소의 끝을 눌렀어도 그 자리)
+  public bool Back;    // 맨 앞 창이 아닌 창(뒤 창)을 눌러 앞으로 가져온 클릭 → 이름 찾기 대신 좌표로 (이름은 rec 힌트로만): 재생은 맨 앞 창에서 찾으니까
   public string App = "";
   public string Title = "";
 }
@@ -5814,7 +5818,7 @@ public class RecCore {
       }
       RecStep s = new RecStep(); s.X = x; s.Y = y; s.Button = btn;
       bool named = tg != null && tg.Name.Length > 0 && tg.Name.Length <= 60;
-      if (UseNames && named && tg.Nth >= 1) { s.Type = "webclick"; s.Target = tg; }
+      if (UseNames && named && tg.Nth >= 1 && !tg.Back) { s.Type = "webclick"; s.Target = tg; }
       else { s.Type = "click"; if (named) s.Target = tg; }
       Place(s, tDown, tUp); lastX = x; lastY = y;
     }
@@ -5989,10 +5993,10 @@ public class RecCore {
   public static string Describe(RecStep s) {
     switch (s.Type) {
       case "webclick": {
-        string kind = s.Target.CType == "button" ? " 단추" : s.Target.CType == "link" ? " 링크" : s.Target.CType == "edit" ? " 입력칸" : "";
+        string kind = KindWord(s.Target.CType);
         return "[요소] '" + Short(s.Target.Name, 24) + "'" + kind + (s.Target.Nth > 1 ? " (" + s.Target.Nth + "번째)" : "") + " " + ClickWord(s) + "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y;
       }
-      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · '" + Short(s.Target.Name, 20) + "'" : "");
+      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · '" + Short(s.Target.Name, 20) + "'" + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
       case "move": return "[이동] X " + s.X + ", Y " + s.Y;
@@ -6001,6 +6005,13 @@ public class RecCore {
       case "wait": return "[대기] " + s.Sec.ToString("0.##", CultureInfo.InvariantCulture) + "초";
     }
     return s.Type;
+  }
+  static string KindWord(string k) {
+    switch (k) {
+      case "button": return " 단추"; case "link": return " 링크"; case "edit": return " 입력칸"; case "menuitem": return " 메뉴 항목"; case "tab": return " 탭";
+      case "listitem": return " 목록 항목"; case "checkbox": return " 체크박스"; case "radio": return " 라디오"; case "treeitem": return " 트리 항목"; case "combobox": return " 콤보 상자";
+    }
+    return "";
   }
   static string ClickWord(RecStep s) { return (s.Double ? "더블" : "") + (s.Button == "right" ? "우" : s.Button == "middle" ? "가운데" : "") + "클릭"; }
   static string Short(string t, int n) { t = (t ?? "").Replace("\r", " ").Replace("\n", " "); return t.Length > n ? t.Substring(0, n) + "…" : t; }
@@ -6027,7 +6038,7 @@ public class RecCore {
   }
   static string N(double v) { return v.ToString("0.###", CultureInfo.InvariantCulture); }
   static string Rec(RecTarget t) {
-    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
+    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + (t.Back ? ",\"back\":true" : "") + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
   }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
@@ -6067,22 +6078,25 @@ public static class RecUia {
       || ct == ControlType.ListItem || ct == ControlType.CheckBox || ct == ControlType.RadioButton || ct == ControlType.ComboBox || ct == ControlType.TreeItem
       || ct == ControlType.SplitButton;
   }
+  // 요소 종류 이름 (앱의 CTYPE·PS WebTypes·파이썬 _WEB_TYPES 와 같게). 그 밖(SplitButton 등) = any
+  static readonly string[] KINDS = { "button", "link", "edit", "menuitem", "tab", "listitem", "checkbox", "radio", "treeitem", "combobox" };
+  static readonly ControlType[] KIND_TYPES = { ControlType.Button, ControlType.Hyperlink, ControlType.Edit, ControlType.MenuItem, ControlType.TabItem, ControlType.ListItem, ControlType.CheckBox, ControlType.RadioButton, ControlType.TreeItem, ControlType.ComboBox };
   public static string KindOf(ControlType ct) {
-    if (ct == ControlType.Button) return "button";
-    if (ct == ControlType.Hyperlink) return "link";
-    if (ct == ControlType.Edit) return "edit";
+    for (int i = 0; i < KINDS.Length; i++) if (ct == KIND_TYPES[i]) return KINDS[i];
     return "any";
   }
   static ControlType TypeOf(string kind) {
-    if (kind == "button") return ControlType.Button;
-    if (kind == "link") return ControlType.Hyperlink;
-    if (kind == "edit") return ControlType.Edit;
+    for (int i = 0; i < KINDS.Length; i++) if (kind == KINDS[i]) return KIND_TYPES[i];
     return null;
   }
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr v);
+  // 이 스레드의 좌표를 실제 픽셀로(모니터별 DPI v2) — 녹화기 화면의 DpiFix 가 프로세스 전체에 실패해도(그땐 화면 스레드만 바뀜)
+  // 훅·작업·재생·시간 제한 스레드가 매크로(PS·파이썬)와 같은 좌표를 쓰게. 없는 윈도우(8.1 이하)면 그냥 지나감
+  public static void DpiThread() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } }
   // 정해진 시간 안에 끝나지 않으면 기본값 (멈춘 프로그램에 물려 녹화·재생이 얼지 않게)
   public static T Within<T>(Func<T> f, int ms, T dflt) {
     T result = dflt; bool done = false;
-    Thread th = new Thread(delegate () { try { result = f(); done = true; } catch { } });
+    Thread th = new Thread(delegate () { DpiThread(); try { result = f(); done = true; } catch { } });
     th.IsBackground = true; th.Start();
     if (!th.Join(ms) || !done) return dflt;
     return result;
@@ -6228,6 +6242,7 @@ public class RecHook {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
   [DllImport("imm32.dll")] static extern IntPtr ImmGetDefaultIMEWnd(IntPtr h);
@@ -6237,7 +6252,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up; public long T; }   // Kind 1=누름 2=뗌 3=휠 4=키
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back; public long T; }   // Kind 1=누름 2=뗌 3=휠 4=키 · Back = 누를 때 맨 앞 창이 아니었음
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
@@ -6261,6 +6276,7 @@ public class RecHook {
 
   public bool Start() {
     if (hMouse != IntPtr.Zero) return true;
+    RecUia.DpiThread();   // 훅을 거는 스레드(훅 함수가 도는 곳): WindowFromPoint 가 실제 픽셀로
     try { dblMs = (int)GetDoubleClickTime(); } catch { }
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
@@ -6282,6 +6298,11 @@ public class RecHook {
     if (worker != null) { worker.Join(4000); worker = null; }
   }
   public bool Installed { get { return hMouse != IntPtr.Zero; } }
+  // 누른 창이 지금 맨 앞 창인지 (훅 안: 클릭이 창을 앞으로 가져오기 전). 같은 최상위 창이거나, 주인이 같은 팝업(메뉴·목록 펼침)이면 앞 창
+  static bool SameTop(IntPtr hp, IntPtr fg) {
+    if (hp == IntPtr.Zero || fg == IntPtr.Zero) return false;
+    return GetAncestor(hp, 2) == GetAncestor(fg, 2) || GetAncestor(hp, 3) == GetAncestor(fg, 3);   // 2 = GA_ROOT, 3 = GA_ROOTOWNER
+  }
   bool Mine(IntPtr h) { if (h == IntPtr.Zero) return false; uint pid; GetWindowThreadProcessId(h, out pid); return pid == myPid; }
 
   IntPtr MouseCb(int code, IntPtr w, IntPtr l) {
@@ -6291,7 +6312,7 @@ public class RecHook {
         int msg = w.ToInt32();
         if ((m.flags & 3) == 0) {   // 프로그램이 보낸 입력은 기록 안 함
           Raw r = null;
-          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; } }
+          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; r.Back = !SameTop(hp, GetForegroundWindow()); } }
           else if (msg == 0x202 || msg == 0x205 || msg == 0x208) { r = new Raw(); r.Kind = 2; r.Data = msg == 0x202 ? 0 : msg == 0x205 ? 1 : 2; }
           else if (msg == 0x20A) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 3; r.Data = (short)((m.data >> 16) & 0xFFFF); } }
           if (r != null) { r.X = m.pt.X; r.Y = m.pt.Y; r.T = Now; q.Enqueue(r); wake.Set(); }
@@ -6320,6 +6341,7 @@ public class RecHook {
   }
 
   void Work() {
+    RecUia.DpiThread();
     while (true) {
       wake.WaitOne(250);
       Raw r;
@@ -6353,6 +6375,7 @@ public class RecHook {
       down = r;
       int x = r.X, y = r.Y;
       downTarget = Core.UseNames ? RecUia.Within<RecTarget>(delegate () { return RecUia.Capture(x, y); }, 1500, null) : null;
+      if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
       soloAlt = soloWin = false;
       return;
     }
@@ -6413,7 +6436,7 @@ public class RecPlayer {
   public void Play(RecStep[] steps, int gapMs) {
     if (Running) return;
     Running = true; stop = false; Status = "재생 준비";
-    Thread th = new Thread(delegate () { Run(steps, gapMs); });
+    Thread th = new Thread(delegate () { RecUia.DpiThread(); Run(steps, gapMs); });
     th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
   }
   void Click(int x, int y, string btn, bool dbl) {
@@ -8104,13 +8127,41 @@ function pyHealFuncs() {
 }
 
 /* ===== F12 소스 분석 ===== */
-/* F12 에서 복사한 요소(또는 페이지 소스) → 단추·링크·입력칸의 "이름"을 뽑아 바로 동작으로 만듦.
+/* F12 에서 복사한 요소(또는 페이지 소스) → 단추·링크·입력칸·메뉴 항목·탭 등의 "이름"과 종류를 뽑아 바로 동작으로 만듦.
    이름 = 화면 읽기 프로그램이 읽는 이름(aria-label > 글자 > title > alt > placeholder). aria-hidden 안의 것은 이름이 없음 */
 function accName(el) {
   const pick = v => String(v || '').replace(/\s+/g, ' ').trim();
   return pick(el.getAttribute('aria-label')) || pick(el.textContent) || pick(el.getAttribute('title')) || pick(el.getAttribute('alt'))
     || pick(el.getAttribute('placeholder')) || pick(el.getAttribute('value'));
 }
+// 입력칸·콤보 상자·체크박스·라디오의 이름: aria-labelledby > aria-label > 붙은 <label> 글자 > placeholder > title (값 'on' 같은 건 이름이 아님)
+function fieldName(el) {
+  const pick = v => String(v || '').replace(/\s+/g, ' ').trim(), doc = el.ownerDocument;
+  const textOf = n => { const c = n.cloneNode(true); c.querySelectorAll('input, select, textarea, [aria-hidden="true"]').forEach(x => x.remove()); return c.textContent; };
+  const by = pick(String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => { const r = id ? doc.getElementById(id) : null; return r ? textOf(r) : ''; }).join(' '));
+  if (by) return by;
+  const al = pick(el.getAttribute('aria-label'));
+  if (al) return al;
+  const labs = [];
+  if (el.id) doc.querySelectorAll('label[for]').forEach(l => { if (l.getAttribute('for') === el.id) labs.push(l); });
+  const wrap = el.closest('label');
+  if (wrap && !labs.includes(wrap)) labs.push(wrap);
+  return pick(labs.map(textOf).join(' ')) || pick(el.getAttribute('placeholder')) || pick(el.getAttribute('title'));
+}
+/* 요소 → 종류(앱 CTYPE). 역할(role)을 따로 적은 요소는 그 역할로 — 브라우저가 윈도우에 알려 주는 종류가 그것이라서
+   (예: <button role="tab"> = 탭, <a role="menuitem"> = 메뉴 항목). 트리 항목 이름은 안에 든 하위 목록 글자를 뺌 */
+const F12_KINDS = [
+  ['button:not([role]), [role=button], input[type=submit]:not([role]), input[type=button]:not([role]), input[type=reset]:not([role]), input[type=image]:not([role])', 'button', accName],
+  ['a[href]:not([role]), [role=link]', 'link', accName],
+  ['input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([role]), textarea:not([role]), [role=textbox], [role=searchbox]', 'edit', fieldName],
+  ['select:not([multiple]):not([size]):not([role]), [role=combobox]', 'combobox', fieldName],
+  ['input[type=checkbox]:not([role]), [role=checkbox]', 'checkbox', el => (el.matches('input') ? fieldName(el) : accName(el))],
+  ['input[type=radio]:not([role]), [role=radio]', 'radio', el => (el.matches('input') ? fieldName(el) : accName(el))],
+  ['[role=menuitem]', 'menuitem', accName],
+  ['[role=tab]', 'tab', accName],
+  ['[role=option]', 'listitem', accName],
+  ['[role=treeitem]', 'treeitem', el => { const c = el.cloneNode(true); c.querySelectorAll('[role=group], ul, ol').forEach(x => x.remove()); return accName(c); }],
+];
 function analyzeHtml(raw) {
   let doc;
   try { doc = new DOMParser().parseFromString(raw, 'text/html'); } catch { return null; }
@@ -8120,11 +8171,7 @@ function analyzeHtml(raw) {
     text = String(text || '').replace(/\s+/g, ' ').trim();
     if (text && text.length <= 80 && !items.some(it => it.text === text && it.kind === kind)) items.push({ tag, text, kind, ctype });
   };
-  doc.querySelectorAll('button, [role=button], input[type=submit], input[type=button]').forEach(el => { if (!hidden(el)) add('단추', accName(el), 'web', 'button'); });
-  doc.querySelectorAll('a[href], [role=link]').forEach(el => { if (!hidden(el)) add('링크', accName(el), 'web', 'link'); });
-  doc.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, [role=textbox], [role=searchbox], [role=combobox]').forEach(el => {
-    if (!hidden(el)) add('입력칸', el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('title'), 'web', 'edit');
-  });
+  F12_KINDS.forEach(([sel, ct, nameOf]) => doc.querySelectorAll(sel).forEach(el => { if (!hidden(el)) add(CTYPE[ct], nameOf(el), 'web', ct); }));
   doc.querySelectorAll('[aria-label]').forEach(el => { if (!hidden(el)) add('이름표', el.getAttribute('aria-label'), 'web', 'any'); });
   doc.querySelectorAll('[title]').forEach(el => { if (!hidden(el) && el.tagName !== 'TITLE') add('설명', el.getAttribute('title'), 'web', 'any'); });
   doc.querySelectorAll('img[alt]').forEach(el => { if (!hidden(el)) add('그림 설명', el.getAttribute('alt'), 'web', 'any'); });

@@ -73,7 +73,7 @@ function aiStepSpec() {
     webclick: {
       name: { t: 'str', d: '', h: '브라우저 단추·링크·입력칸의 이름(aria-label·단추 글자)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
-      ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any', h: 'any·button(단추)·link(링크)·edit(입력칸)' },
+      ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' },
       nth: { t: 'int', d: 1 }, act: { t: 'enum', e: Object.keys(ACT), d: 'click' }, button: AI_BTN, double: { t: 'bool', d: false },
       dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 }, retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7 },

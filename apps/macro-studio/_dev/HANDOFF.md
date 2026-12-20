@@ -84,7 +84,7 @@
 5. ✅ (D2 에서 고침) **녹화한 대기를 다시 시도(retries)로 접으면 옛 화면 단추를 또 누름** → 고정 대기 min(간격−0.5, 1.5초)는 남기고 나머지만 접기, 앞 동작과 같은 이름이면 안 접기, 사용 불가(회색) 요소 건너뛰기, 간격 최대 30초·F8 멈춘 시간 빼기, 접은 대기는 따로 칸에 저장.
 6. ✅ (고침) **확인에서 '아니요=건너뛰기'가 그 동작의 뒷정리를 건너뜀**(찾기 결과 변수 `'0'`, `clipsave` 오래됨 표시) → 종류별 건너뛰기 효과, 확인은 세 언어 모두 그냥 `if` 로(PS `switch`·함수 안 `break` 함정, 파이썬 lambda 안 `break` 불가). 반복 빠져나가기·끝내기·clipsave·결과 변수 찾기 시험 추가.
 7. ✅ (고침) **확인을 묻는 때·횟수** → 반복 안에선 매번 물음(끝없는 창) → "이번 실행 내내" 선택·반복 횟수 표시, 물을 때 `{변수}` 값 채우기(비밀은 가림), 찾기 동작은 찾고→마우스 옮기고→묻고→다시 확인 후 클릭, 예약 실행 + 확인 조합 경고, AHK 는 건너뛸 동작은 묻지 않기.
-8. 🔄 (순서 규칙은 D3 에서 고침, 나머지는 D4) **'몇 번째'가 녹화와 재생에서 다를 수 있음**(가운데 반올림·찾는 트리·이름 다듬기·12px 줄 묶기·찾는 창·화면 배율) → 한 규칙으로 통일(가운데 내림, 세로 겹침으로 줄 묶기, 같은 다듬기·대소문자·동점 규칙), PS `$types`·파이썬 `want` 에 메뉴 항목·탭·목록 항목·체크박스·라디오·트리 항목·콤보 상자 추가, 누른 창이 앞 창일 때만 이름으로 찾기로 녹화, 녹화기 모든 스레드에 모니터별 DPI, 같은 가짜 요소 트리로 PS·파이썬 시험.
+8. ✅ (순서 규칙은 D3, 나머지는 D4) **'몇 번째'가 녹화와 재생에서 다를 수 있음**(가운데 반올림·찾는 트리·이름 다듬기·12px 줄 묶기·찾는 창·화면 배율) → 한 규칙으로 통일(가운데 내림, 세로 겹침으로 줄 묶기, 같은 다듬기·대소문자·동점 규칙), PS `$types`·파이썬 `want` 에 메뉴 항목·탭·목록 항목·체크박스·라디오·트리 항목·콤보 상자 추가, 누른 창이 앞 창일 때만 이름으로 찾기로 녹화, 녹화기 모든 스레드에 모니터별 DPI, 같은 가짜 요소 트리로 PS·파이썬 시험.
 - 사소: PS `-like` 패턴의 `[` `]`, 파이썬 계산의 아주 큰 수(300자리 이상), 고치기 확인 문구에 dx/dy 반영(✅ D1).
 - → 4·5·8번과 사소한 것은 아래 **듀엣 할 일 D1~D5** 로 넘김.
 
@@ -96,8 +96,8 @@
 | D1 누른 자리 지키기 | ✅ 원래 세션 | 커밋 `macro-studio: D1 누른 자리 지키기 …` (아래 "D1 결과") |
 | D2 녹화 대기 접기 | ✅ 원래 세션 | 커밋 `macro-studio: D2 녹화 대기 접기 …` (아래 "D2 결과") |
 | D3 몇 번째 규칙 | ✅ 원래 세션 | 커밋 `macro-studio: D3 몇 번째 규칙 …` (아래 "D3 결과") |
-| D4 녹화 정확도 나머지 | 🔄 원래 세션 진행 중 | 아직 커밋 없음 — 처음부터 |
-| D5 사소한 것 | ⬜ | |
+| D4 녹화 정확도 나머지 | ✅ 원래 세션 | 커밋 `macro-studio: D4 녹화 정확도 나머지 …` (아래 "D4 결과") |
+| D5 사소한 것 | 🔄 원래 세션 진행 중 | 아직 커밋 없음 — 처음부터 |
 - 🔄 인 과제를 듀엣이 이어받을 땐: 원래 세션의 마지막 커밋(제목 끝 `(진행 중)`)과 위 메모에서 끝난 번호를 확인하고 남은 번호만. 고친 코드가 시험에 안 맞으면 시험부터 다시 돌려 어디까지 됐는지 확인.
 > 기준: 이 지시서가 들어간 `claude/macro-recorder` 최신 커밋(4차 `94dec25` + 지시서). 먼저 이 파일의 "2차·3차·4차" 절과 `_dev/at_test.mjs`·`_dev/fake_uia.*` 를 읽으세요(가짜 UIA 로 C#·PS·파이썬을 같은 나무에서 돌리는 시험 틀 — D1·D2·D3 시험은 여기에 붙이면 됨).
 > 애매하면 멈추지 말고 **더 안전한 쪽(누르지 않기·멈춰 묻기)** 으로 하고 `_dev/DUET.md` 에 적으세요.
@@ -172,6 +172,21 @@
   3. 요소 종류 늘리기: `CTYPE` 에 menuitem(메뉴 항목)·tab(탭)·listitem(목록 항목)·checkbox(체크박스)·radio(라디오)·treeitem(트리 항목)·combobox(콤보 상자) → C# `KindOf`/`TypeOf`, PS `$types`·`WebAtPoint` 종류, 파이썬 `want`·`web_at_point` 종류, F12 붙여넣기 도우미의 role→종류, 편집 시트 칩, 안내서(`guide.html`). 예전 설계도의 `any` 는 그대로 동작해야 함(시험).
   - 1·2 는 리눅스에서 실행 확인이 안 됨 → 코드 모양 시험 + `DUET.md` "윈도우에서 확인할 것".
 
+#### D4 결과 (원래 세션, 2026-12-20)
+- 고칠 것 1~3 모두.
+- ① **뒤 창 클릭**: 훅(`MouseCb`, 누를 때 = 클릭이 창을 앞으로 가져오기 전)에서 누른 자리 창(`WindowFromPoint`)과 맨 앞 창(`GetForegroundWindow`)을 비교해 `Raw.Back` → 작업 스레드가 녹화 대상(`RecTarget.Back`)에 옮김 → `RecCore` 는 이름이 있어도 **좌표 클릭** + `rec.back:true`(이름·종류는 힌트로만). 녹화기 목록 글 "(뒤 창을 눌러 좌표로)", 앱 편집 화면(클릭)에 "뒤에 있던 창을 눌러 … 바꾸려면 그 앞에 🪟 창 앞으로 동작이 있어야" 안내.
+  - **정한 것**: 앞 창 = 같은 최상위 창(`GA_ROOT`) **또는 같은 주인**(`GA_ROOTOWNER`) — 앞 앱의 메뉴·목록 펼침·팝업은 따로 뜬 창이라 `GA_ROOT` 만 보면 뒤 창으로 잘못 봄. 둘 중 하나라도 0(모름)이면 뒤 창 쪽(좌표 = 더 안전한 쪽).
+- ② **DPI**: `RecUia.DpiThread()` = `SetThreadDpiAwarenessContext(-4)`(모니터별 v2, 없는 윈도우면 그냥 지나감)를 훅 거는 스레드(`Start`)·작업 스레드(`Work`)·시간 제한 스레드(`Within`)·재생 스레드(`Play`) 시작에.
+  - 좌표계 확인: 녹화기 화면 = `DpiFix.Apply()`(프로세스 v2 → 안 되면 그 스레드 v2 → 안 되면 `SetProcessDPIAware`), 생성 PS 도 같은 `DpiFix`, 파이썬 = `SetProcessDpiAwarenessContext(-4)` 없으면 `SetProcessDPIAware`, AHK = 스레드 -4 → 윈도우 10 1607 이상이면 **모두 실제 픽셀(모니터별 v2)** 로 같은 좌표. 훅의 `MSLLHOOKSTRUCT.pt` 는 늘 실제 픽셀이라 `WindowFromPoint`·UIA 를 부르는 스레드도 v2 여야 맞음.
+  - 예전 문제: `DpiFix` 가 스레드 단계로 떨어지면(PowerShell 이 이미 DPI 설정을 가진 경우) **화면 스레드만** v2 이고 작업·재생·시간 제한 스레드는 프로세스 기본(시스템 DPI) → 배율 125% 등에서 요소 좌표·클릭 자리가 어긋날 수 있었음.
+- ③ **요소 종류**: 앱 `CTYPE` 에 menuitem·tab·listitem·checkbox·radio·treeitem·combobox. 한 표를 세 곳에: 녹화기 `KINDS`·`KIND_TYPES`(`KindOf`·`TypeOf`), PS `WebTypes`·`WebKind`(`FindWeb`·`WebAtPoint`), 파이썬 `_WEB_TYPES`(`find_web`·`web_at_point`). 표 밖(SplitButton 등)·모르는 값 = any(종류 안 가림) → 예전 설계도의 any·button·link·edit 그대로. AI 지시문의 종류 설명은 `CTYPE` 에서 만듦, 편집 시트 칩은 `CTYPE` 그대로(11개), 안내서 ② 에 한 줄, 녹화기 목록 글의 종류 이름도 같게(`KindWord`).
+  - **F12 도우미**: 표(`F12_KINDS`)로. 역할(role)을 적은 요소는 그 역할로(`<button role="tab">` = 탭, `<a role="menuitem">` = 메뉴 항목 — 브라우저가 윈도우에 알려 주는 종류가 그것), `select`·`role=combobox` = 콤보 상자(예전 입력칸), 체크박스·라디오는 입력칸에서 뺌, `role=option` = 목록 항목, `role=treeitem` = 트리 항목(하위 목록 글자는 이름에서 뺌). 입력칸·콤보·체크박스·라디오 이름 = aria-labelledby > aria-label > 붙은 `<label>` > placeholder > title — 예전엔 `<label>` 을 안 봐서 placeholder 를 이름으로 뽑았고(브라우저 이름은 label), 체크박스는 값 'on'.
+- 시험: 새 `_dev/kind_test.mjs` 139개 — 한 이름표(앱·녹화기·PS·파이썬 표 = 정답표), AI·편집 화면·안내서, 녹화기 코드 모양(뒤 창·`SameTop`·스레드 3개 + 훅 스레드 DPI — 새 스레드를 더하면 걸림), 가짜 나무 15가지 찾기(새 종류 7 + 같은 이름 탭·단추 섞임 + any + 모르는 값 + SplitButton + 종류 틀림)를 녹화기 `Visible`·PS·파이썬 같게, 녹화기 `Capture` 12개 + 성질 시험(녹화 → PS·파이썬이 바로 그 요소), `WebAtPoint`·`web_at_point` 종류 확인, 녹화 → JSON(`rec.back`) → 앱 가져오기 → 편집 화면 안내, F12 도우미(크로미움 `DOMParser`, playwright 가 있을 때만).
+  - 바뀐 기대값 2개(이유 = 목록 항목이 제 종류를 가짐): `offset_test` 넓은 목록 줄 녹화 `받은 편지 1|any|…` → `|listitem|…`, `order_test` "모두 몇 번째를 셈" 의 종류 `(button|any)` → `(button|listitem)`.
+- 망가뜨리기: 핵심 29곳(세 언어 표·KindOf·TypeOf·WebKind·WebAtPoint 종류·RecCore 뒤 창·JSON back·훅 Back·SameTop 두 곳·스레드 DPI 네 곳·목록 글·편집 안내·F12 여섯 곳·AI 설명) → 모두 잡음.
+- 확인: `run_all` 시험 27개 실패 0(확인 1,722개) · 생성 `.ps1` 658개 문법 0 · `.py` 261개 ast 0 · C# 5 컴파일(UIA 스텁) · 녹화기 C# 실행(mono) · build-site · 실제 앱 페이지(크로미움)에서 F12 도우미 → 동작 추가.
+- **윈도우에서만 확인할 것**: (1) 창 두 개를 겹쳐 두고 뒤 창의 단추를 눌러 녹화 → 좌표 클릭 + "(뒤 창을 눌러 좌표로)", 앞 창 단추는 이름 찾기, 앞 창의 메뉴·콤보 펼침 목록을 누르면 이름 찾기(앞 창으로 봄). (2) 배율 125%·150% 모니터(+ 배율이 다른 모니터 두 대)에서 녹화 → 녹화기 바로 재생·PS·파이썬 재생이 같은 자리를 누름. (3) 크롬·엣지에서 `<select>`·`<input role="combobox">` 가 UIA ComboBox, `role=option` 이 ListItem, `role=tab` 이 TabItem, `role=treeitem` 이 TreeItem 로 보이는지(크로미움 대응표를 기억으로 정함 — **불확실**), 트리 항목 이름에 하위 항목 글자가 안 붙는지.
+
 ### D5. 사소한 것
   1. 파일 옮기기 무늬: PS `-like` 는 닫히지 않은 `[` 에서 오류로 멈추고 `[...]` 를 글자 묶음으로 봄(파이썬 `fnmatch` 와 다르게 동작) → 두 언어 모두 `*`·`?` 만 무늬, `[` `]` 는 글자 그대로(PS: `[`→`` `[ ``·`]`→`` `] ``, 파이썬: `[`→`[[]`·`]`→`[]]`). 안내 문구에 "* ? 만".
   2. 계산: 파이썬은 300자리 넘는 숫자에서 `inf` → `NameError`/`OverflowError` 로 매크로가 죽음. 두 언어 모두 숫자 하나라도 또는 결과가 절댓값 1e15 이상이면 "숫자가 너무 커요(15자리까지)" 오류(지금 계산 오류와 같은 길) + `calc_test` 에 시험.
@@ -197,7 +212,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 26개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test` 가 PS 실행까지 봄. `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test` 가 녹화기 C# 5 컴파일·실행까지, `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 27개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test` 가 PS 실행까지 봄. `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지, `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 62/62).

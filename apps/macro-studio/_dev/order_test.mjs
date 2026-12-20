@@ -114,7 +114,7 @@ if (T.cs && CS) {
     SEARCH.forEach(s => ok(g['vis_' + s[0]] === WANT[s[0]], `녹화기 Visible ${s[0]}: ${g['vis_' + s[0]]} (기대 ${WANT[s[0]]})`));
     caps = Object.fromEntries(CLICKS.map(c => [c[0], g['cap_' + c[0]]]));
     ok(g.cap_s1 === '저장|button|0|0|1', '녹화기: 이름 앞뒤 칸 요소 → 몇 번째 안 셈(좌표 클릭) ' + g.cap_s1);
-    ok(CLICKS.every(c => /^[^|]+\|(button|any)\|[1-9]\d*\|[1-9]\d*\|0$/.test(caps[c[0]] || '')), '녹화기 Capture: 모두 몇 번째를 셈 ' + JSON.stringify(caps));
+    ok(CLICKS.every(c => /^[^|]+\|(button|listitem)\|[1-9]\d*\|[1-9]\d*\|0$/.test(caps[c[0]] || '')), '녹화기 Capture: 모두 몇 번째를 셈 ' + JSON.stringify(caps));
   }
   notes.push('녹화기 C# 실행: mono');
 } else notes.push('mcs·mono 가 없어 녹화기 C# 은 건너뜀 (성질 시험은 기대 순서로)');
