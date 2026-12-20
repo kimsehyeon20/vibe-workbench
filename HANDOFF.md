@@ -8,7 +8,7 @@
 
 ## ★ 검토 안내 (먼저 읽기 — 이것만 보고 검증할 수 있게)
 
-**한 줄 요약**: 새 기능 대부분은 **새 파일**(`ai.js` `templates.js` `lint.js` `share.js` `runlog.js` `flow.js` `doc.js` `history.js` `help.js` `a11y.js` `guide.html`)이고, `index.html` 의 `<script>` 한 줄을 지우면 그 기능만 꺼져요(서로 의존 없음, `app.js` 전역만 씀). **위험은 `app.js` 생성기 변경**(+908/-57)에 몰려 있어요 — 아래 ②부터 보세요.
+**한 줄 요약**: 새 기능 대부분은 **새 파일**(`ai.js` `templates.js` `lint.js` `share.js` `runlog.js` `flow.js` `doc.js` `history.js` `help.js` `a11y.js` `guide.html`)이고, `index.html` 의 `<script>` 한 줄을 지우면 그 기능만 꺼져요(서로 의존 없음, `app.js` 전역만 씀 — jsdom 으로 10개를 하나씩 빼고 열기·동작 편집·저장·작업방 추가를 해 봐도 오류 0. jsdom 스크립트는 브랜치 밖). **위험은 `app.js` 생성기 변경**(+908/-57)에 몰려 있어요 — 아래 ②부터 보세요.
 
 ### ① 시험 한 번에 (리눅스·맥, node 18+ · python3 — 원래 세션 환경. 시험 파일들이 `new URL(import.meta.url).pathname` 을 써서 윈도우 node 에선 경로가 깨질 수 있음)
 ```
