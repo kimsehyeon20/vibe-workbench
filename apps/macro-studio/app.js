@@ -2916,7 +2916,7 @@ function psWebFuncs() {
     '}',
     '# 요소의 가운데(내림)와 반너비·반높이(−1 = 누른 자리 보정이 요소 밖으로 안 나가는 한계) — 녹화기(C#)·파이썬과 같은 셈',
     'function WebGeo($r){ return @([int][Math]::Floor($r.X + $r.Width / 2), [int][Math]::Floor($r.Y + $r.Height / 2), [Math]::Max(0, [int][Math]::Floor($r.Width / 2) - 1), [Math]::Max(0, [int][Math]::Floor($r.Height / 2) - 1)) }',
-    'function OffAt($p, $i, $d){ if($p.Count -ge 4){ $m = [int]$p[$i + 2]; if($d -gt $m){ $d = $m } elseif($d -lt -$m){ $d = -$m } }; return [int]$p[$i] + $d }   # 녹화한 보정을 찾은 요소 안으로',
+    'function OffAt($p, [int]$i, [int]$d){ if($p.Count -ge 4){ $m = [int]$p[$i + 2]; if($d -gt $m){ $d = $m } elseif($d -lt -$m){ $d = -$m } }; return [int]$p[$i] + $d }   # 녹화한 보정을 찾은 요소 안으로 ([int]: 맨 글자로 쓴 -20 같은 음수도 숫자로)',
     '# 이름으로 하나도 못 찾을 때(이름 똑같이·첫 번째): 녹화한 자리에서 위로 올라가며 처음 만나는 "누를 수 있는" 이름 있는 요소(녹화기와 같은 규칙)가',
     '# 이름·종류가 같고, 쓸 수 있고(회색 아님), 찾는 창(맨 앞 창 또는 win) 안이면 그 요소의 지금 가운데 @(x, y, 반너비, 반높이) (FindWeb 과 같은 꼴), 아니면 $null (다른 걸 누르지 않게)',
     'function WebAtPoint($name, $ctype, $win, $x, $y){',
@@ -3471,7 +3471,7 @@ function psFindStep(s, conf) {
   if (s.notfound === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (s.notfound === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else if (s.type === 'textclick' && nth === 1) L.push(`  if((ErrorPause $msg $(if($script:imgReady){ { TextRemember ${psFill(name)} } } else { $null })) -eq 'skip'){ break }   # F6 = 이 글자를 그림으로 기억 (그림 찾기를 쓸 수 있을 때)`);
-  else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))}) } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
+  else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))})${dx || dy ? ` ${dx} ${dy}` : ''} } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
   else L.push("  if((ErrorPause $msg) -eq 'skip'){ break }");
   L.push('}');
   const keep = isWeb && recOffset(s);   // 녹화 때 누른 자리 보정 그대로면 찾은 요소 안으로 자름 (직접 고친 보정은 그대로)
@@ -4846,7 +4846,7 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   if (s.notfound === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (s.notfound === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
-  else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
+  else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})${dx || dy ? `, ${dx}, ${dy}` : ''}), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
   else L.push("    if error_pause(_msg) == 'skip': break");
   const keep = isWeb && recOffset(s);   // PS 와 같게: 녹화한 보정이면 찾은 요소 안으로
   const x = keep ? `_off(_p, 0, ${dx})` : `_p[0] + ${dx}`, y = keep ? `_off(_p, 1, ${dy})` : `_p[1] + ${dy}`;
@@ -7932,8 +7932,8 @@ function psHealFuncs() {
     '', `# ===== 🩹 못 찾았을 때 F6 = 누를 자리 알려 주기 (${ai ? 'AI 가 찾고 사람이 확인, 안 되면 사람이 가리키기' : '사람이 가리키기'}) =====`,
     '$script:HealXY = $null',
     "function HealFile(){ return (Join-Path $PSScriptRoot 'heal.json') }",
-    'function HealPoint(){   # 사람이 가리키기: 5초 안에 누를 것의 가운데에 마우스를 올려 두기',
-    "  Write-Host '   찾는 것(단추·글자·그림)의 가운데에 마우스를 올려 두세요 — 5초 뒤 그 자리를 기억해요' -ForegroundColor Cyan",
+    'function HealPoint(){   # 사람이 가리키기: 5초 안에 누를 곳에 마우스를 올려 두기 (그 자리를 그대로 누름)',
+    "  Write-Host '   누를 곳에 마우스를 올려 두세요 — 5초 뒤 그 자리를 기억해서 그대로 눌러요' -ForegroundColor Cyan",
     "  for($i = 5; $i -ge 1; $i--){ Write-Host ('   ' + $i + '…'); try { [console]::Beep(700, 80) } catch {}; Start-Sleep -Milliseconds 900 }",
     '  $c = [System.Windows.Forms.Cursor]::Position; return @([int]$c.X, [int]$c.Y)',
     '}',
@@ -7950,12 +7950,13 @@ function psHealFuncs() {
       '  return @([int]($vs.Left + $x / $sc), [int]($vs.Top + $y / $sc))',
       '}',
     ] : []),
-    'function HealAsk($id, $desc){   # ErrorPause 의 F6 → $true 면 다시 시도(이때 $script:HealXY 자리를 누름)',
+    'function HealAsk($id, $desc, [int]$dx = 0, [int]$dy = 0){   # ErrorPause 의 F6 → $true 면 다시 시도(이때 $script:HealXY 자리를 그대로 누름). dx·dy = 이 동작의 위치 보정(AI 가 찾은 가운데에만 더함)',
     '  $xy = $null; $how = \'사람\'',
     ...(ai ? [
       "  $key = AiKey",
       "  if($key -ne ''){ Write-Host '[AI] 화면에서 찾는 중…' -ForegroundColor Cyan; try { $xy = AiLocate $key $desc; if($xy){ $how = 'AI' } } catch { Write-Host ('[AI] 묻지 못했어요: ' + $_.Exception.Message) -ForegroundColor Yellow; RunLog ('[AI 실패] ' + $_.Exception.Message) } }",
       "  else { Write-Host '[AI] API 키가 없어 직접 가리켜 주세요' -ForegroundColor Yellow }",
+      "  if($xy -and ($dx -or $dy)){ $xy = @(([int]$xy[0] + $dx), ([int]$xy[1] + $dy)); Write-Host ('   (AI 가 찾은 가운데에서 이 동작의 위치 보정 X ' + $dx + ', Y ' + $dy + ' 만큼 옮긴 자리)') }",
     ] : []),
     "  if($xy){ [void][U]::SetCursorPos($xy[0], $xy[1]); Write-Host ('   AI 가 찾은 자리로 마우스를 옮겼어요 (X ' + $xy[0] + ', Y ' + $xy[1] + ')') } else { $xy = HealPoint }",
     '  while($true){',
@@ -7983,8 +7984,8 @@ function pyHealFuncs() {
   return [
     '', `# ===== 🩹 못 찾았을 때 F6 = 누를 자리 알려 주기 (${ai ? 'AI 가 찾고 사람이 확인, 안 되면 사람이 가리키기' : '사람이 가리키기'}) =====`,
     '_heal_xy = [None]',
-    'def heal_point():   # 사람이 가리키기: 5초 안에 누를 것의 가운데에 마우스를 올려 두기',
-    '    print("   찾는 것(단추·글자·그림)의 가운데에 마우스를 올려 두세요 — 5초 뒤 그 자리를 기억해요")',
+    'def heal_point():   # 사람이 가리키기: 5초 안에 누를 곳에 마우스를 올려 두기 (그 자리를 그대로 누름)',
+    '    print("   누를 곳에 마우스를 올려 두세요 — 5초 뒤 그 자리를 기억해서 그대로 눌러요")',
     '    for i in range(5, 0, -1): print("   " + str(i) + "…\\a"); time.sleep(0.9)',
     '    p = pyautogui.position(); return (int(p[0]), int(p[1]))',
     ...(ai ? [
@@ -7999,7 +8000,7 @@ function pyHealFuncs() {
       '    print("[AI] " + str(o.get("reason", "")))',
       '    return (int(x / sc), int(y / sc))',
     ] : []),
-    'def heal_ask(sid, desc):   # error_pause 의 F6 → True 면 다시 시도(이때 _heal_xy 자리를 누름)',
+    'def heal_ask(sid, desc, dx=0, dy=0):   # error_pause 의 F6 → True 면 다시 시도(이때 _heal_xy 자리를 그대로 누름). dx·dy = 이 동작의 위치 보정(AI 가 찾은 가운데에만 더함)',
     '    xy, how = None, "사람"',
     ...(ai ? [
       '    key = ai_key()',
@@ -8011,6 +8012,7 @@ function pyHealFuncs() {
       '        except ImportError: print("[AI] AI 부품(anthropic)이 없어 직접 가리켜 주세요 —  pip install anthropic pillow")',
       '        except Exception as e: print("[AI] 묻지 못했어요: " + str(e)); run_log("[AI 실패] " + str(e))',
       '    else: print("[AI] API 키가 없어 직접 가리켜 주세요")',
+      '    if xy and (dx or dy): xy = (xy[0] + dx, xy[1] + dy); print(f"   (AI 가 찾은 가운데에서 이 동작의 위치 보정 X {dx}, Y {dy} 만큼 옮긴 자리)")',
     ] : []),
     '    if xy: pyautogui.moveTo(xy[0], xy[1], duration=0.3); print(f"   AI 가 찾은 자리로 마우스를 옮겼어요 (X {xy[0]}, Y {xy[1]})")',
     '    else: xy = heal_point()',

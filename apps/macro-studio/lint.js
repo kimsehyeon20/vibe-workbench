@@ -21,11 +21,9 @@ function lintRun(l) {
       if (s.type === 'click' && s.rec && String(s.rec.name || '').trim()) {
         add(s, 'tip', '좌표 대신 이름으로 찾게 하기', `녹화할 때 누른 요소 '${String(s.rec.name).slice(0, 30)}' 가 기록돼 있어요. 이름으로 찾으면 창 위치·화면 크기가 바뀌어도 찾아요.`,
           () => {
-            const r = s.rec || {}, keep = { id: s.id, note: s.note, confirm: s.confirm };
+            const w = webFromClick(s), id = s.id;   // 편집 화면의 [이름으로 찾게 바꾸기]와 같게: 누른 단추·두 번 클릭·녹화한 자리·누른 자리 보정·메모·확인 그대로
             Object.keys(s).forEach(k => delete s[k]);
-            Object.assign(s, { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
-              act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', rec: r }, keep);
-            if (!s.note) delete s.note; if (!s.confirm) delete s.confirm;
+            Object.assign(s, w, { id });
           });
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)

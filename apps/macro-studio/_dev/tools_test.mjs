@@ -64,7 +64,7 @@ const W = o => ({ id: Math.random().toString(36).slice(2, 9), ...o });
 const find = (name, o = {}) => W({ type: 'webclick', name, match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', ...o });
 const steps = [
   W({ type: 'url', url: 'https://a.example' }),
-  W({ type: 'click', x: 10, y: 20, button: 'left', double: false, rec: { name: '로그인', ctype: 'button', nth: 1 }, note: '로그인 누름' }),
+  W({ type: 'click', x: 10, y: 20, button: 'right', double: true, rec: { name: '로그인', ctype: 'button', nth: 1, count: 1, dx: 4, dy: -2 }, note: '로그인 누름' }),
   find('비밀번호', { ctype: 'edit' }),
   W({ type: 'text', text: 'hunter2' }),
   W({ type: 'wait', sec: 5 }),
@@ -103,6 +103,8 @@ const n = T.lintFix(l, f1.filter(x => x.fix));
 ok(n === f1.filter(x => x.fix).length, '점검: 모두 고치기 개수');
 const s = l.steps;
 ok(s[1].type === 'webclick' && s[1].name === '로그인' && s[1].note === '로그인 누름', '고침: 좌표 → 이름, 메모 유지 (찾기가 기다리므로 대기는 안 넣음)');
+ok(s[1].button === 'right' && s[1].double === true && s[1].atX === 10 && s[1].atY === 20 && s[1].dx === 4 && s[1].dy === -2 && s[1].rec.count === 1 && G.recOffset(s[1]),
+  '고침: 누른 단추·두 번 클릭·녹화한 자리·누른 자리 보정 그대로 (편집 화면의 바꾸기와 같게) ' + JSON.stringify(s[1]));
 const sv = s.find(x => x.type === 'setvar'), tx = s.find(x => x.type === 'text' && x.text.startsWith('{비밀번호'));
 ok(sv && sv.from === 'ask' && sv.secret === true && tx && tx.text === `{${sv.name}}` && !JSON.stringify(s).includes('hunter2'), '고침: 비밀번호 → 실행 때 묻기, 파일에 안 남음');
 const wt = s.find(x => x.type === 'wait' && x.sec === 0.5), sang = s.find(x => x.name === '상신');
