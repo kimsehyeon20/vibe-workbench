@@ -56,11 +56,11 @@ Check 'shift digit' ($c.Steps[7].Text -eq 'Hello Wor!') $c.Steps[7].Text
 $c.MouseWheel(9000, 800, 600, -3); $c.MouseWheel(9200, 805, 600, -2)
 $n = $c.Steps.Count
 Check 'scroll merged' ($c.Steps[$n - 1].Type -eq 'scroll' -and $c.Steps[$n - 1].Amount -eq 5 -and $c.Steps[$n - 2].Type -eq 'move' -and $c.Steps[$n - 3].Type -eq 'wait') ("" + $c.Steps[$n - 3].Type)
-# 웹 요소 앞의 긴 쉼 → 대기 대신 찾는 횟수로
+# 웹 요소 앞의 긴 쉼(10.8초) → 짧은 대기 1.5초는 남기고 나머지 9.3초만 '다시 찾기'로 (D2: 옛 화면의 같은 이름 단추를 바로 누르지 않게)
 $tg2 = New-Object RecTarget; $tg2.Name = '다음'; $tg2.CType = 'link'; $tg2.Nth = 2
 $c.MouseClick(20000, 20100, 300, 300, 'left', $tg2)
 $n = $c.Steps.Count
-Check 'wait absorbed' ($c.Steps[$n - 1].Type -eq 'webclick' -and $c.Steps[$n - 2].Type -ne 'wait' -and $c.Steps[$n - 1].Retries -ge 20) ("retries " + $c.Steps[$n - 1].Retries)
+Check 'wait absorbed' ($c.Steps[$n - 1].Type -eq 'webclick' -and $c.Steps[$n - 2].Type -eq 'wait' -and $c.Steps[$n - 2].Sec -eq 1.5 -and $c.Steps[$n - 1].Retries -eq 18 -and $c.Steps[$n - 1].RecWait -eq 9.5) ("" + $c.Steps[$n - 2].Type + " " + $c.Steps[$n - 2].Sec + " retries " + $c.Steps[$n - 1].Retries + " recWait " + $c.Steps[$n - 1].RecWait)
 # 이름 없는 곳 / 몇 번째 모름 → 좌표 클릭
 $tg3 = New-Object RecTarget; $tg3.Name = '확인'; $tg3.Nth = 0
 $c.MouseClick(20500, 20550, 10, 10, 'left', $tg3)
@@ -108,6 +108,47 @@ Check 'json escape' (([RecCore]::J("a`"b\c`n")) -eq '"a\"b\\c\n"')
 $c2 = New-Object RecCore; $tgp = New-Object RecTarget; $tgp.Name = '검색'; $tgp.Padded = $true; $tgp.Nth = 1; $c2.MouseClick(1, 2, 3, 4, 'right', $tgp)
 $o2 = $c2.ToJson('x', 1, 1) | ConvertFrom-Json
 Check 'padded -> has' ($o2.loop.steps[0].match -eq 'has' -and $o2.loop.steps[0].button -eq 'right')
+# --- D2: 녹화한 대기 접기 ---
+function WT($t){ $s = @($t.Steps); ($s | ForEach-Object { if($_.Type -eq 'wait'){ 'w' + $_.Sec } elseif($_.Type -eq 'webclick'){ 'c' + $_.Retries + '/' + $_.RecWait } else { $_.Type.Substring(0, 1) } }) -join ' ' }
+function TG($name, $ct){ $x = New-Object RecTarget; $x.Name = $name; $x.CType = $ct; $x.Nth = 1; $x.Count = 1; return $x }
+$c3 = New-Object RecCore
+$c3.MouseClick(1000, 1050, 100, 100, 'left', (TG '저장' 'button'))
+$c3.MouseClick(4050, 4100, 200, 200, 'left', (TG '확인' 'button'))   # (a) 3초 쉼 → 대기 1.5 + 나머지 1.5초는 다시 찾기(최소 8번)
+Check 'fold 3s' ((WT $c3) -eq 'c8/0 w1.5 c8/1.5') (WT $c3)
+$c3.MouseClick(7100, 7150, 200, 200, 'left', (TG '확인' 'button'))   # (b) 같은 이름·종류가 또 → 접지 않음(옛 화면에 그대로 있으니 기다린 만큼 그대로)
+Check 'same name not folded' ((WT $c3) -eq 'c8/0 w1.5 c8/1.5 w2.5 c8/0') (WT $c3)
+$c3.MouseClick(10200, 10250, 200, 200, 'left', (TG '확인' 'link'))   # 이름이 같아도 종류가 다르면 접음
+$c3.MouseClick(13300, 13350, 200, 200, 'left', (TG 'OK' 'button')); $c3.MouseClick(16400, 16450, 200, 200, 'left', (TG 'ok' 'button'))   # 대소문자만 다름 = 같은 이름
+Check 'same name: kind, case' ((WT $c3) -eq 'c8/0 w1.5 c8/1.5 w2.5 c8/0 w1.5 c8/1.5 w1.5 c8/1.5 w2.5 c8/0') (WT $c3)
+$tz = TG '확인' 'button'; $tz.Nth = 0; $c3.MouseClick(19500, 19550, 50, 50, 'left', $tz)   # 몇 번째 모름 → 좌표 클릭(이름은 기억)
+$c3.MouseClick(22600, 22650, 50, 50, 'left', (TG '확인' 'button'))   # 앞이 같은 이름 좌표 클릭이어도 접지 않음(더 안전한 쪽)
+Check 'same name after coord click' ((WT $c3).EndsWith('w2.5 c w2.5 c8/0')) (WT $c3)
+$c3.MouseClick(62650, 62700, 300, 300, 'left', (TG '저장' 'button'))   # (c) 40초 → 30초로 자름: 대기 1.5 + 다시 찾기 28.5초
+$c3.MouseDrag(102700, 102800, 1, 1, 2, 2)   # 웹 요소가 아니면 대기 하나로(30초 − 0.5)
+Check 'cap 30s' ((WT $c3).EndsWith('w1.5 c45/28.5 w29.5 d')) (WT $c3)
+# (d) F8 로 멈춘 10초는 쉰 시간에서 뺌 (작업 스레드가 늦게 처리한 멈추기 전 일도 맞게)
+$c4 = New-Object RecCore
+$c4.MouseClick(1000, 1050, 100, 100, 'left', (TG '저장' 'button'))
+$c4.PauseClock(2000); $c4.ResumeClock(12000)
+$c4.MouseDrag(13050, 13100, 1, 1, 2, 2)
+Check 'pause excluded' ((WT $c4) -eq 'c8/0 w1.5 d') (WT $c4)
+$c4.PauseClock(20000); $c4.MouseDrag(16100, 16150, 1, 1, 2, 2); $c4.ResumeClock(30000)   # 멈추기 전 일을 멈춘 동안 처리
+$c4.MouseDrag(31150, 31200, 1, 1, 2, 2)   # 16150 → 31150 = 15초 − 멈춤 10초 = 5초
+Check 'pause: late event' ((WT $c4) -eq 'c8/0 w1.5 d w2.5 d w4.5 d') (WT $c4)
+$c4.PauseClock(40000); $c4.PauseClock(41000); $c4.ResumeClock(45000); $c4.ResumeClock(47000)   # 두 번 눌러도 한 구간(40~45초)
+$c4.MouseDrag(48200, 48250, 1, 1, 2, 2)   # 31200 → 48200 = 17초 − 5초 = 12초
+Check 'pause: double press' ((WT $c4).EndsWith('w4.5 d w11.5 d')) (WT $c4)
+$c4.PauseClock(50000)   # 멈춘 채 F9 로 끝냄 → 다시 녹화(ResetClock)하면 그 멈춤은 잊어야 함(안 그러면 쉰 시간이 늘 0)
+$c4.ResetClock(); $c4.MouseDrag(60000, 60050, 1, 1, 2, 2); $c4.MouseDrag(62050, 62100, 1, 1, 2, 2)
+Check 'reset clears' ((WT $c4).EndsWith('w11.5 d d w1.5 d')) (WT $c4)
+$c5 = New-Object RecCore; $c5.RecordWaits = $false
+$c5.MouseClick(1000, 1050, 100, 100, 'left', (TG '저장' 'button')); $c5.MouseClick(9000, 9050, 100, 300, 'left', (TG '확인' 'button'))
+Check 'no waits option' ((WT $c5) -eq 'c8/0 c8/0') (WT $c5)
+# (e) JSON: 접은 시간 recWait (접지 않은 것엔 없음)
+$o3 = $c3.ToJson('x', 1, 1) | ConvertFrom-Json
+$w3 = @($o3.loop.steps | Where-Object { $_.type -eq 'webclick' })
+Check 'json recWait' ($null -eq $w3[0].recWait -and $w3[1].recWait -eq 1.5 -and $null -eq $w3[2].recWait -and $w3[-1].recWait -eq 28.5 -and $w3[-1].retries -eq 45) (($w3 | ForEach-Object { '' + $_.recWait }) -join ',')
+Check 'json wait sec' (@($o3.loop.steps | Where-Object { $_.type -eq 'wait' })[0].sec -eq 1.5)
 $c.Snapshot() | Select-Object -First 3 | ForEach-Object { "   " + $_ }
 # (예시 JSON 은 $json 에)
 "PASS $pass / $($pass + $fails.Count)  FAIL: $($fails -join ', ')"

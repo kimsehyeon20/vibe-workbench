@@ -26,7 +26,7 @@ class _R:
     def xcenter(self): return 960
     def ycenter(self): return 540
 class _C:
-    Name = AnyStr('x'); ControlTypeName = AnyStr('ButtonControl'); IsOffscreen = False; BoundingRectangle = _R()
+    Name = AnyStr('x'); ControlTypeName = AnyStr('ButtonControl'); IsOffscreen = False; IsEnabled = True; BoundingRectangle = _R()   # 진짜 uiautomation Control 처럼 (회색이면 False)
     def GetTopLevelControl(self): return self
     def GetChildren(self): return [self]
     def GetParentControl(self): return None

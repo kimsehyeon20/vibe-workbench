@@ -247,6 +247,15 @@ function offStatusHtml(s) {   // 편집 화면: 위치 보정이 녹화한 값�
   if (num(s.dx) === num(r.dx) && num(s.dy) === num(r.dy)) return '';
   return `위치 보정을 직접 고쳤어요 — 요소 밖이어도 <b>적은 만큼 그대로</b> 옮겨요 (녹화 때: X ${num(r.dx)}, Y ${num(r.dy)}).`;
 }
+// 편집 화면: 녹화 때 쉰 시간 중 '다시 찾기'로 바꾼 만큼(녹화기 recWait). 지금 간격 × 횟수가 그보다 짧으면 알려 줌
+function recWaitHtml(s) {
+  const w = Math.round(Number(s && s.recWait) * 10) / 10;
+  if (!(w > 0)) return '';
+  const every = Number(s.every), tries = Number(s.retries);
+  const most = Number.isFinite(every) && Number.isFinite(tries) ? Math.round(every * tries * 10) / 10 : 0;
+  return `녹화 때 여기서 <b>${w}초</b> 더 기다렸어요 — 그 시간은 <b>다시 찾기</b>로 바꿨어요(요소가 뜨면 바로 눌러요).`
+    + (most > 0 && most < w ? ` <b>지금은 최대 약 ${most}초만 찾아요</b> — 늦게 뜨는 화면이면 횟수를 늘리세요.` : '');
+}
 const subNum = v => (v < 0 ? ` + ${-v}` : ` - ${v}`);   // 생성 코드에 "x - 30"·"x + 30" (빼기 음수 대신)
 /* 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작: 녹화한 자리(atX·atY)와 누른 자리 보정(rec.dx·rec.dy)은 그대로 */
 function webFromClick(c) {
@@ -258,6 +267,7 @@ function webFromClick(c) {
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
   const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
   const ost = body.querySelector('[data-offstat]'); if (ost) ost.innerHTML = offStatusHtml(draft);
+  const rws = body.querySelector('[data-recwait]'); if (rws) rws.innerHTML = recWaitHtml(draft);
 }
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick'; }   // 찾기 동작: 실행 전 확인은 "찾은 뒤, 누르기 전"에 물음
@@ -1094,9 +1104,9 @@ function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안
   return h;
 }
 /* 다시 찾기·못 찾을 때·결과 저장 */
-function retryBlock() {
+function retryBlock(extra = '') {
   return `<div class="two">${inpN('몇 초마다 다시 찾기', 'every', 'min="0.1" step="0.1"')}${inpN('몇 번까지', 'retries', 'min="1"')}</div>
-    <p class="hint">간격 × 횟수 = 최대로 찾는 시간.</p>
+    <p class="hint">간격 × 횟수 = 최대로 찾는 시간.</p>${extra}
     ${selF('끝내 못 찾으면', 'notfound', NF)}
     ${draft.notfound === 'pause' ? `<p class="hint">검은 실행 창에 <b>"화면에서 찾을 수 없어요"</b> 오류가 뜨고 멈춰요. 화면을 맞춘 뒤 <b>${CTRL_KEYS.pauseLabel}</b> = 다시 찾기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료. (엉뚱한 곳을 누르는 대신 멈춰서 확인해요)</p>` : ''}
     ${inpT('결과를 변수에 저장 (선택)', 'saveTo', '예: 찾음', 'list="dl-var"')}
@@ -1249,7 +1259,7 @@ function fieldsFor(type) {
         + `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
         + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
         + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`
-        + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock();
+        + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock(`<p class="hint" data-recwait>${recWaitHtml(draft)}</p>`);
     case 'readput':
       return `<p class="hint" style="margin-top:0">화면 영역의 글자/숫자를 읽어 <b>지금 커서가 있는 칸에 붙여넣어요</b>(자료수집용). <b>무설치(윈도우)·파이썬</b>에서 동작(베타). .ahk 는 건너뜁니다.</p>`
         + chips('무엇을 읽나요', 'read', { text: '글자', number: '숫자만' })
@@ -2973,7 +2983,7 @@ function psWebFuncs() {
     '        foreach($e in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)){',
     '          try {',
     "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLower().Contains($t.ToLower())){ continue }",
-    '            if($e.Current.IsOffscreen){ continue }',
+    '            if($e.Current.IsOffscreen -or -not $e.Current.IsEnabled){ continue }   # 화면 밖·회색(못 누름)은 세지 않음',
     '            $r = $e.Current.BoundingRectangle',
     '            if($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1){ continue }',
     '            $g = WebGeo $r',
@@ -3053,7 +3063,7 @@ function pyWebFuncs() {
     '                        nm = c.Name or ""',
     "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.strip().lower() != t.lower()): continue",
     '                        if want and c.ControlTypeName != want: continue',
-    '                        if c.IsOffscreen: continue',
+    '                        if c.IsOffscreen or not c.IsEnabled: continue   # 화면 밖·회색(못 누름)은 세지 않음',
     '                        r = c.BoundingRectangle',
     '                        if r.width() < 1 or r.height() < 1: continue',
     '                        g = _web_geo(r); hits.append((g[1] // 12, g[0], g[1], g))',
@@ -5629,6 +5639,7 @@ public class RecStep {
   public int Amount;
   public double Sec;
   public int Retries = 8;
+  public double RecWait;   // 녹화 때 쉰 시간 중 '다시 찾기'로 바꾼 초(0.5 단위) — 설계도 recWait, 편집 화면 안내용
   public string Note = "";
   public long T0, T1;
   public int KeyVk;
@@ -5726,6 +5737,7 @@ public class RecCore {
   public int InsertAt = -1;
   int lastIdx = -1;
   long lastEnd = -1;
+  List<long[]> pauses = new List<long[]>();   // F8 로 잠깐 멈춘 구간 {시작, 끝(-1 = 아직 멈춤)} — 쉰 시간에서 뺌(작업 스레드가 늦게 처리해도 맞게 구간으로)
   int lastX = int.MinValue, lastY = int.MinValue;
   // 글자 구간
   RecStep textStep; Hangul han; bool pwSeg;
@@ -5738,22 +5750,41 @@ public class RecCore {
     Steps.Insert(at, s); lastIdx = at;
     if (InsertAt >= 0) InsertAt = at + 1;
   }
-  // 새 동작을 넣기 전: 쉰 시간이 길면 기다리기(또는 다음 웹 요소 찾기의 자동 대기)로
+  // 새 동작을 넣기 전: 쉰 시간(F8 로 멈춘 시간 빼고, 30초까지)이 1.2초 이상이면 기다리기를 넣음.
+  // 다음이 웹 요소 찾기면 기다리기는 짧게(최대 1.5초) 남기고 나머지만 '다시 찾기'로 접음 — 앞 동작이 화면을 바꾸는 사이
+  // 옛 화면의 같은 이름 단추를 바로 찾아 또 누르지 않게. 앞 동작이 같은 이름·같은 종류 요소였으면 접지 않음(옛 화면에 그대로 있음).
   void Place(RecStep s, long t0, long t1) {
     if (RecordWaits && lastEnd >= 0) {
-      long gap = t0 - lastEnd;
+      long gap = Math.Min(30000L, t0 - lastEnd - PausedBetween(lastEnd, t0));
       if (gap >= 1200) {
-        if (s.Type == "webclick") s.Retries = Math.Min(60, Math.Max(8, (int)Math.Ceiling((gap / 1000.0 + 3) / 0.7)));
-        else {
-          RecStep w = new RecStep(); w.Type = "wait"; w.T0 = lastEnd; w.T1 = t0;
-          w.Sec = Math.Min(30, Math.Max(0.5, Math.Round((gap / 1000.0 - 0.5) * 2) / 2));
-          Add(w);
+        double g = gap / 1000.0;
+        bool fold = s.Type == "webclick" && s.Target != null && !SameTarget(Last, s.Target);
+        RecStep w = new RecStep(); w.Type = "wait"; w.T0 = lastEnd; w.T1 = t0;
+        w.Sec = fold ? Math.Max(0.5, Math.Floor(Math.Min(g - 0.5, 1.5) * 2) / 2) : Math.Min(30, Math.Max(0.5, Math.Round((g - 0.5) * 2) / 2));
+        Add(w);
+        if (fold) {
+          double rest = Math.Max(0, g - w.Sec);
+          s.Retries = Math.Min(60, Math.Max(8, (int)Math.Ceiling((rest + 3) / 0.7)));
+          s.RecWait = Math.Round(rest * 2, MidpointRounding.AwayFromZero) / 2;
         }
       }
     }
     s.T0 = t0; s.T1 = t1; Add(s); lastEnd = t1;
   }
-  public void ResetClock() { lastEnd = -1; }
+  // 앞 동작이 같은 이름(대소문자 무시)·같은 종류 요소를 누른 것(이름으로 찾기든 좌표든)
+  static bool SameTarget(RecStep L, RecTarget t) {
+    return L != null && (L.Type == "webclick" || L.Type == "click") && L.Target != null
+      && string.Equals(L.Target.Name, t.Name, StringComparison.OrdinalIgnoreCase) && L.Target.CType == t.CType;
+  }
+  long PausedBetween(long a, long b) {
+    long sum = 0;
+    foreach (long[] p in pauses) { long lo = Math.Max(a, p[0]), hi = Math.Min(b, p[1] < 0 ? b : p[1]); if (hi > lo) sum += hi - lo; }
+    return sum;
+  }
+  // F8 잠깐 멈춤·계속 (녹화기 화면의 타이머가 훅 시계 Now 로 부름)
+  public void PauseClock(long now) { lock (Gate) { if (pauses.Count == 0 || pauses[pauses.Count - 1][1] >= 0) pauses.Add(new long[] { now, -1 }); } }
+  public void ResumeClock(long now) { lock (Gate) { if (pauses.Count > 0 && pauses[pauses.Count - 1][1] < 0) pauses[pauses.Count - 1][1] = Math.Max(now, pauses[pauses.Count - 1][0]); } }
+  public void ResetClock() { lock (Gate) { lastEnd = -1; pauses.Clear(); } }
   public bool InText { get { lock (Gate) { return textStep != null; } } }
 
   // ---------- 마우스 ----------
@@ -5932,7 +5963,7 @@ public class RecCore {
 
   // ---------- 목록 고치기 ----------
   public void RemoveAt(int i) { lock (Gate) { EndTextNoLock(); if (i >= 0 && i < Steps.Count) RemoveStepNoLock(Steps[i]); } }
-  public void Clear() { lock (Gate) { textStep = null; han = null; Steps.Clear(); lastIdx = -1; InsertAt = -1; lastEnd = -1; lastX = lastY = int.MinValue; NeedPasswordVar = false; pwCount = unkCount = 0; } }
+  public void Clear() { lock (Gate) { textStep = null; han = null; Steps.Clear(); lastIdx = -1; InsertAt = -1; lastEnd = -1; pauses.Clear(); lastX = lastY = int.MinValue; NeedPasswordVar = false; pwCount = unkCount = 0; } }
   public void SetText(int i, string v) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "text") Steps[i].Text = v ?? ""; } }
   public void SetWait(int i, double sec) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "wait") Steps[i].Sec = Math.Max(0, Math.Min(600, sec)); } }
   public void AppendAtEnd() { lock (Gate) { EndTextNoLock(); InsertAt = -1; lastIdx = Steps.Count - 1; lastEnd = -1; } }
@@ -5989,7 +6020,7 @@ public class RecCore {
       case "webclick":
         return "{" + id + "\"type\":\"webclick\",\"name\":" + J(s.Target.Name) + ",\"match\":" + J(s.Target.Padded ? "has" : "exact") + ",\"ctype\":" + J(s.Target.CType)
           + ",\"win\":\"\",\"nth\":" + s.Target.Nth + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false")
-          + ",\"dx\":" + s.Target.DX + ",\"dy\":" + s.Target.DY + ",\"retries\":" + s.Retries + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\",\"atX\":" + s.X + ",\"atY\":" + s.Y + ",\"rec\":" + Rec(s.Target) + note + "}";
+          + ",\"dx\":" + s.Target.DX + ",\"dy\":" + s.Target.DY + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\",\"atX\":" + s.X + ",\"atY\":" + s.Y + ",\"rec\":" + Rec(s.Target) + note + "}";
       case "click":
         return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
       case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
@@ -6070,7 +6101,7 @@ public static class RecUia {
     foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, cond)) {
       try {
         if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(name.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue;
-        if (e.Current.IsOffscreen) continue;
+        if (e.Current.IsOffscreen || !e.Current.IsEnabled) continue;   // 화면 밖·회색(못 누름)은 세지 않음 — 매크로 찾기와 같게
         System.Windows.Rect r = e.Current.BoundingRectangle;
         if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
         long cx = (long)Math.Floor(r.X + r.Width / 2), cy = (long)Math.Floor(r.Y + r.Height / 2);
@@ -6503,7 +6534,7 @@ function genRecorder() {
     '$timer.Add_Tick({',
     '  try {',
     '    $sig = $hook.Signal',
-    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:rec){ StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText() } } }',
+    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:rec){ StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',
     '      $sel = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear(); foreach($x in $snap){ [void]$lb.Items.Add($x) }; $lb.EndUpdate()',
