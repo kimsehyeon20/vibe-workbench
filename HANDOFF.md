@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,199개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,212개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -206,7 +206,7 @@
 |---|---|
 | `node apps/macro-studio/_dev/ai_test.mjs` | **58/58** |
 | `node apps/macro-studio/_dev/aiask_test.mjs [폴더]` (PS/파이썬/AHK 생성, 파이썬 AI 부분을 가짜 SDK 로 실행, py_compile) | **22/22** |
-| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 10개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **101/101** |
+| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 11개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **108/108** |
 | `node apps/macro-studio/_dev/share_test.mjs` | **9/9** |
 | `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
 | `node apps/macro-studio/_dev/heal_test.mjs [폴더]` (적용 대상·모드별 코드·py_compile, 파이썬 `heal_ask`·`ai_locate` 를 가짜 pyautogui·SDK·input 으로 실행: 좌표 환산·사람 대체·그만·heal.json, 메뉴) | **17/17** |
@@ -219,7 +219,7 @@
 | `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, PS `-Step` 동작마다, RUN.bat·메뉴) | **39/39** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
 | `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법·PS 짝·AHK, 앞 40개는 `fakepc.py` 로 실제 실행해 Traceback·시험 실행 중 누르기 — 기본 120개. `FUZZ_RUN=300` 으로 씨앗 1~8 을 200~300개씩 더 돌려도 실패 0) | **605/605** |
-| `node apps/macro-studio/_dev/tpl_dry_test.mjs [폴더]` (견본 10개 × 시험·보통 실행, 가짜 PC) | **41/41** |
+| `node apps/macro-studio/_dev/tpl_dry_test.mjs [폴더]` (견본 11개 × 시험·보통 실행, 가짜 PC, 이어서 하기 견본의 두 길) | **47/47** |
 | `node apps/macro-studio/_dev/guide_test.mjs` (차례 링크·오프라인·안내서 단추 이름이 앱에 있음·동작별 도움말 22종과 링크) | **133/133** |
 | `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |
 | `node apps/macro-studio/_dev/calc_test.mjs [폴더]` (파이썬 calc 와 flowCalc 가 같은 답·같은 거절 20식) | **26/26** |
@@ -253,7 +253,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,199개, 1분 안쪽)
+node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,212개, 1분 안쪽)
 for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test fuzz_test; do node apps/macro-studio/_dev/$t.mjs; done   # 하나씩 보려면
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, /tmp/dry-test-*/dry.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
