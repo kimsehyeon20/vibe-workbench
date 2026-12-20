@@ -86,6 +86,9 @@ ok(T.lintRun({ steps: [W({ type: 'url', url: 'https://b' }), W({ type: 'text', t
   ok(fs1({ pattern: '*.pdf' }).length === 0 && fs1({ fileAct: 'copy' }).length === 0 && fs1({ which: 'newest' }).length === 0, '점검 12: 좁힌 무늬·복사·가장 최근은 괜찮음');
   const st = { steps: [W({ type: 'file', fileAct: 'move', from: 'a', pattern: '*', which: 'all', to: 'b' })] }; const f = T.lintRun(st).filter(x => x.title.includes('모든 파일')); T.lintFix(st, f);
   ok(st.steps[0].fileAct === 'copy', '점검 12 고치기 → 복사'); }
+{ const ai = o => T.lintRun({ steps: [W(Object.assign({ type: 'aiask', who: 'ai', question: '?', answer: 'yesno', see: 'screen', saveTo: '답' }, o))] }).filter(x => x.title.includes('화면 전체를 AI'));
+  ok(ai({}).length === 1 && ai({ see: 'region' }).length === 0 && ai({ see: 'none' }).length === 0 && ai({ who: 'human' }).length === 0, '점검 13: 화면 전체를 AI 에');
+  ok(T.lintRun({ steps: [W({ type: 'repeat', count: 2, children: [W({ type: 'aiask', who: 'ai', question: '?', see: 'screen', saveTo: '답' })] })] }).filter(x => x.title.includes('화면 전체를 AI')).length === 0, '점검 13: 반복 안은 규칙 8 이 말함'); }
 ok(!has('페이지가 뜨기 전'), '점검: 주소 뒤 녹화 클릭은 이름 찾기 하나로');
 ok(has('되돌릴 수 없는'), '점검: 상신에 확인 없음');
 ok(has('못 찾고 넘어가면'), '점검: 넘어간 뒤 입력');
