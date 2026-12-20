@@ -17,10 +17,13 @@
 | `2114e18` | 🔗 **공유 링크** (`share.js`) + AI 도우미 "설명해 줘" |
 | `514dfa1` | 🔒 비밀 값 **가려서 묻기** + START 메뉴 **[실행 기록]** |
 | `f195a3b` | 사용 설명서 맨 위에 새 기능 안내 |
-| `131467a` + 다음 커밋 | 🩹 **못 찾으면 F6 = 누를 자리 알려 주기**(사람 또는 AI, 사람이 엔터로 확인) + START 메뉴 **[매일 자동 실행]/[자동 실행 끄기]** |
+| `131467a` `a2996e3` | 🩹 **못 찾으면 F6 = 누를 자리 알려 주기**(사람 또는 AI, 사람이 엔터로 확인) + START 메뉴 **[매일 자동 실행]/[자동 실행 끄기]** |
+| `f9f7d3c` | 📒 **실행 기록 보기**(웹에서 .log 를 읽어 자주 멈춘 동작·고칠 거리, `runlog.js`) |
+| `6928613` | 🧪 **흐름 따라가 보기**(조건·반복·변수를 PC 없이 한 단계씩, `flow.js`) |
+| `531431a` + 다음 커밋 | 📚 사무 견본 3개 + ⭐ **내 견본** + 🩺 점검 규칙 10(없는 변수) |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` 이 파일.
-고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 5줄·녹화 도우미 단추 1줄).
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` 이 파일.
+고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 7줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
 
@@ -86,6 +89,13 @@
 - 바뀐 곳(`app.js`): 새 묶음 `genHeal` `healMode` `hasHealSteps` `healOn` `healDesc` `HEAL_LABEL` `psHealFuncs` `pyHealFuncs`(파일 끝 근처), `genPS1`/`genPY`(넣을 함수 고르기·`genHeal` 설정), `ErrorPause`/`error_pause`(라벨 인자), `psFindStep`/`pyFindStep`(F6 자리 받기), 파이썬 F6 단축키 등록 조건, 공통 `AiPost`/`ai_post`(aiask 와 같이 씀), `genMenu`. `ai.js`(설정 칸), `templates.js`(설명서 한 줄).
 - 아직 안 한 것: heal.json 을 **다음 실행에서 먼저 시도**하거나 웹에서 [불러오기]로 동작에 반영하기(원래 8절 제안 1의 뒷부분). 기록 좌표 대체는 PR1-b 와 겹쳐서 원래 세션과 정하는 게 좋음.
 
+## 4-3. 📒 실행 기록 보기 · 🧪 흐름 따라가 보기 · ⭐ 내 견본 (4차, `claude/macro-takeover` 만)
+
+- **📒 실행 기록 보기**(`runlog.js`, 동작 목록 아래 단추): `실행기록\날짜.log` 를 골라 넣거나 붙여 넣으면 브라우저 안에서만 읽어 실행별 결과(끝까지·멈춤·중간에 끝남)와 **동작별** 못 찾음·건너뜀·F6 고침·AI 실패·확인 [아니요] 를 모아 자주 멈춘 순으로 보여 주고, 고칠 거리(규칙)와 [이 동작 고치러 가기]. 이를 위해 생성 코드의 동작 줄 끝에 `  #id` 를 붙였고(`logTag`, `emitPS`/`emitPY`), 파이썬 `error_pause` 가 고른 것(건너뜀/다시)도 기록하게 감쌈(`_error_pause` + 새 `error_pause`). 옛 기록(#id 없음)은 설명 글로 찾음.
+- **🧪 흐름 따라가 보기**(`flow.js`): 마우스를 안 움직이고 동작 트리를 따라감. 화면·사람·AI 가 정하는 곳(보이나, 읽은 값, 물어볼 값, AI 답, 찾음/못 찾음, 실행 전 확인)은 그 자리에서 골라 주고 고른 답 목록으로 처음부터 다시 따라감(되돌리기 = 마지막 답 빼기). 변수 비교·`{변수}` 채우기는 생성 파이썬 PURE 부분과 **같은 입력 15개로 맞춰 봄**. 끝없는 반복 20번·없는 변수·반복 밖 빠져나가기 경고, 줄을 누르면 그 동작 편집. 원래의 ▶ 미리보기(마우스 움직임 보여 주기)는 그대로.
+- **📚 견본 3개 더**: 오늘 날짜 이름으로 다른 이름 저장(F12), 물어본 값으로 신청서 채우기(제출은 확인), 목록을 한 건씩 열어 AI 분류(모르면 사람, 목록 끝이면 빠져나감). **⭐ 내 견본**: 지금 작업방을 이 브라우저(localStorage `macro-studio-my-templates`, 30개)에 저장, 변수 값은 기본으로 뺌, 새 작업방으로 만들기·지우기.
+- **🩺 점검 규칙 10**: 어디서도 정하지 않은 `{변수}` 를 찾아 비슷한 이름을 알려 줌(고치기 없음, 경고만).
+
 ## 5. 벤치마킹 (공개 자료 기준)
 
 `_dev/HANDOFF.md` 의 원칙(Skyvern·TinyFish·browser-use workflow-use·Stagehand 캐시 / Playwright getByRole·UiPath Unified Target·Selenium IDE / Playwright auto-wait / UiPath Healing Agent·Power Automate self-healing)을 이어받았어요. **이번 작업 중 각 제품 문서를 새로 열어 확인하진 않았어요**(원래 세션의 조사와 일반 공개 정보에 기댐). 역공학은 하지 않았어요.
@@ -100,7 +110,8 @@
 | 기다림은 "나타날 때까지" | Playwright auto-wait | 점검 규칙 2 |
 | 실행 전 정적 검사 | UiPath Workflow Analyzer | 🩺 튼튼하게 점검 |
 | 템플릿으로 시작 | UiPath·Power Automate 템플릿, Zapier 인기 자동화 | 📚 견본 |
-| 실행 기록 | Orchestrator 로그·Power Automate 실행 기록 | 📒 실행기록\날짜.log |
+| 실행 기록 | Orchestrator 로그·Power Automate 실행 기록 | 📒 실행기록\날짜.log + 웹에서 보기 |
+| 디버그(한 단계씩·변수 창) | UiPath Studio 디버그, Power Automate Desktop 변수 창 | 🧪 흐름 따라가 보기 |
 | 민감 값 가리기 | UiPath AI Trust Layer 류 | ⟦가림N⟧, 가려서 묻기, 키는 파일 밖 |
 
 ## 6. 원래 세션과 겹칠 수 있는 `app.js` 변경
@@ -117,6 +128,7 @@
 | 가려서 묻기 | 칩 처리(`secret` 를 참/거짓 칩에), `fieldsFor` setvar, `stepDesc`, `genPSSetVar`, `genPYSetVar`, `emitAHK`, `finalizeDraft` |
 | START 메뉴 [실행 기록]·[매일 자동 실행]·[끄기] | `genMenu` |
 | 🩹 F6 자리 알려 주기 | 4-2절 목록 |
+| 실행 기록 #id·파이썬 멈춤 결과 기록 | `logTag`(새), `emitPS`/`emitPY` RunLog 줄, 파이썬 `error_pause` → `_error_pause` + 감싸는 `error_pause` |
 
 `APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
 
@@ -126,13 +138,15 @@
 |---|---|
 | `node apps/macro-studio/_dev/ai_test.mjs` | **54/54** |
 | `node apps/macro-studio/_dev/aiask_test.mjs [폴더]` (PS/파이썬/AHK 생성, 파이썬 AI 부분을 가짜 SDK 로 실행, py_compile) | **22/22** |
-| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 5개 생성·py_compile·AI 검사, 점검 규칙·고치기) | **49/49** |
+| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 8개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **73/73** |
 | `node apps/macro-studio/_dev/share_test.mjs` | **9/9** |
 | `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
 | `node apps/macro-studio/_dev/heal_test.mjs [폴더]` (적용 대상·모드별 코드·py_compile, 파이썬 `heal_ask`·`ai_locate` 를 가짜 pyautogui·SDK·input 으로 실행: 좌표 환산·사람 대체·그만·heal.json, 메뉴) | **17/17** |
+| `node apps/macro-studio/_dev/runlog_test.mjs [폴더]` (#id 생성, 파이썬 `run_log`·`error_pause` 를 실제로 돌린 기록 + 옛 형식을 읽어 집계·고칠 거리) | **17/17** |
+| `node apps/macro-studio/_dev/flow_test.mjs [폴더]` (답에 따라 갈림·반복·빠져나가기·확인·끝없는 반복·날짜, 비교 규칙을 생성 파이썬과 대조) | **31/31** |
 | `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
 | JSON 스키마 ajv(strict), 묶은 SDK 를 가짜 스트림으로 | 통과 (요청 머리·본문 모양 확인) |
-| jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서) | 오류 0 (스크립트는 브랜치에 안 넣음) |
+| jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서·F6 설정·실행 기록 보기→동작 편집·흐름 따라가기 끝까지·내 견본) | 오류 0 (스크립트는 브랜치에 안 넣음) |
 
 ### 확인 못 한 것
 - **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
@@ -147,15 +161,15 @@
 2. **비밀 변수(검토 3)** — 변수에 `secret` 표시: 값이 생성 파일 시작값·설계도 블록·백업 zip·AI 요청·공유 링크에 절대 안 들어가고, PC 의 `variables.txt` 또는 실행 때 가려서 묻기로만. 녹화기의 `{비밀번호}` 를 비밀 변수로 자동 표시, 번호 붙이기(비밀번호1…), 붙여넣은 뒤 클립보드 지우기.
 3. ~~예약~~ → [매일 자동 실행] 완성(4-2절, schtasks 대신 `Register-ScheduledTask`). 남은 것: 파일·창 트리거. 원래 설명: START 메뉴 [매일 자동 실행]: `schtasks /Create /SC DAILY /TN "매크로설계소\이름" /TR "<RUN.bat>" /ST 시각`(관리자 없이 내 계정), [자동 실행 끄기]. 파일이 들어오면·창이 뜨면 시작하는 트리거는 그다음.
 4. **확인 창을 콘솔 방식으로(검토 1 a·b·d)** — 포커스를 뺏지 않고 F7/F8/F9 로 답하게, "이번 실행 내내" 선택, 변수 값 채워 보여 주기, 찾기 동작은 찾은 뒤 묻기.
-5. **실행 기록 → 웹에서 보기** — 로그를 붙여넣으면(또는 공유) 어느 동작에서 몇 번 멈췄는지 표시, 점검 규칙과 연결("이 동작이 10번 중 4번 못 찾았어요 → 이름으로 바꾸기").
-6. **견본 더 늘리기 + 사람이 만든 작업방을 견본으로 저장**(공유 링크와 묶어 파트 공용 견본함).
+5. ~~실행 기록 → 웹에서 보기~~ → 완성(4-3절). 원래 설명: 로그를 붙여넣으면(또는 공유) 어느 동작에서 몇 번 멈췄는지 표시, 점검 규칙과 연결("이 동작이 10번 중 4번 못 찾았어요 → 이름으로 바꾸기").
+6. ~~견본 더 늘리기 + 내 견본~~ → 완성(4-3절). 남은 것: 파트 공용 견본함(공유 링크 묶음).
 7. **`aiask` 를 AHK 에서도** — WinHTTP 로 호출 가능하지만 우선순위 낮음.
 8. **`setType()` 기본값을 `aiStepSpec()` 하나로 합치기**(두 곳 관리 없애기).
 
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-for t in ai_test review_fixes_test share_test; do node apps/macro-studio/_dev/$t.mjs; done
+for t in ai_test review_fixes_test share_test runlog_test flow_test; do node apps/macro-studio/_dev/$t.mjs; done
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs

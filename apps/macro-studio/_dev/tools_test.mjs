@@ -40,6 +40,10 @@ T.TEMPLATES.forEach(t => {
 });
 ok(T.tplHoles(T.tplBuild(T.TEMPLATES[0])) > 0, '견본: 채울 곳(빨간 표시)이 있음');
 const names = G.getState().loops.map(l => l.name);
+// 🩺 10) 없는 변수
+{ const lv = { vars: [{ name: '이름', value: '' }], steps: [{ id: 'q1', type: 'text', text: '{이릅} 님 {이름}' }, { id: 'q2', type: 'setvar', name: '값', from: 'text', value: '1' }, { id: 'q3', type: 'url', url: 'https://x/{값}' }] };
+  const it = T.lintRun(lv).filter(x => x.title.startsWith('없는 변수'));
+  ok(it.length === 1 && it[0].id === 'q1' && it[0].title.includes('{이릅}') && !it[0].title.includes('{이름}'), '점검: 없는 변수만 찾음 ' + JSON.stringify(it.map(x => x.title))); }
 // ⭐ 내 견본
 { const src = G.getState().loops.at(-1); src.vars = [{ name: '비번', value: 'secret-1' }];
   const it = T.tplMineAdd(src, false); ok(it && T.tplMineList().length === 1 && T.tplMineList()[0].vars[0].value === '', '내 견본: 저장(변수 값은 기본으로 뺌)');

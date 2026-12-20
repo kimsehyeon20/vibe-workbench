@@ -72,6 +72,16 @@ function lintRun(l) {
     });
   };
   visit(l.steps || [], false);
+  // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
+  const known = new Set(varNames(l));
+  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], setvar: ['value', 'askText'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'] };
+  walkSteps(l.steps, s => {
+    const miss = new Set();
+    (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
+    if (!miss.size) return;
+    const near = [...miss].map(m => [...known].find(k => k.replace(/\s/g, '') === m.replace(/\s/g, '') || k.includes(m) || m.includes(k))).filter(Boolean);
+    add(s, 'warn', `없는 변수 {${[...miss].join('}, {')}}`, `이 이름의 변수를 어디서도 정하지 않아 실행할 때 글자 그대로 들어가요.${near.length ? ` 혹시 {${near.join('}, {')}} 인가요?` : ''} ${known.size ? `지금 변수: {${[...known].slice(0, 8).join('}, {')}}` : '변수 칸에서 만들거나 📦 변수에 값 저장 동작을 앞에 넣으세요.'}`, null);
+  });
   // 9) 메모가 거의 없는 긴 매크로
   let total = 0, noted = 0; walkSteps(l.steps, s => { total++; if (cleanNote(s.note)) noted++; });
   if (total >= 8 && noted / total < 0.2) out.push({ id: null, level: 'tip', title: '메모를 달아 두세요', why: `동작 ${total}개 중 메모가 ${noted}개예요. 메모(무엇을·왜)가 있으면 나중에 고치기 쉽고, 실행 창·AI 도우미가 그 뜻을 알아요. AI 도우미에 "메모 채우기"를 부탁할 수 있어요.`, fix: null, desc: '작업방 전체' });
