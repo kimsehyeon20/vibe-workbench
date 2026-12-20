@@ -62,7 +62,8 @@ ok(!bad, '파이썬 문법:\n' + bad.split('\n').slice(0, 5).join('\n'));
 const RUN = Math.min(pyFiles.length, Number(process.env.FUZZ_RUN || 40));
 for (let i = 0; i < RUN; i++) {
   const f = pyFiles[i], mode = i % 2 ? '--dry' : '';
-  const r = spawnSync('python3', ['-I', path.join(here, 'fakepc.py'), f, mode], { encoding: 'utf8', timeout: 60000, cwd: out });
+  const env = { ...process.env, ...(i % 3 === 2 ? { FAKE_NOWEB: '1' } : {}) };   // 셋 중 하나는 웹 요소를 못 찾는 길(멈춤·건너뛰기)
+  const r = spawnSync('python3', ['-I', path.join(here, 'fakepc.py'), f, mode], { encoding: 'utf8', timeout: 60000, cwd: out, env });
   const all = (r.stdout || '') + (r.stderr || '');
   const tb = /Traceback/.test(all) && !/SystemExit/.test(all.split('Traceback').pop());
   if (mode && !r.error) { const j = (r.stdout || '').split('<<<JSON>>>').pop().split('\n')[0]; let acts = null; try { acts = JSON.parse(j).acts; } catch { /* */ } ok(Array.isArray(acts) && acts.length === 0, `시험 실행인데 누름 ${path.basename(f)} ${JSON.stringify(acts)}`); }
