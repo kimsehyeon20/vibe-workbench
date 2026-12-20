@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 55개, 시험 19개 스크립트 **1,197개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 56개, 시험 19개 스크립트 **1,197개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -44,7 +44,7 @@
 | `7e6ad09` `cb79ae7` `ab0c1a5` | 🧪 **견본 10개를 가짜 PC 에서 끝까지**(`tpl_dry_test`, 시험·보통 실행 둘 다) → 고침 3건: 파이썬 시험 실행의 엑셀·파일 줄이 기록에 안 남음, 실행 기록 보기가 `=== 시작` 앞 줄로 빈 실행을 만듦, 입력을 못 받는 창에서 AI 키를 물으면 매크로가 죽음(→ 사람에게) |
 | `a80746f` | 📘 **처음부터 따라 하는 안내서**(`guide.html`, 도움말 맨 위에 연결) + 고침: 파이썬 출력이 cp949(파일·파이프)일 때 ✓·이모지로 매크로가 죽던 것 |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `help.js` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` `_dev/guide_test.mjs` `_dev/tpl_dry_test.mjs` `_dev/fuzz_test.mjs` `_dev/fakepc.py` 이 파일.
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `help.js` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` `_dev/guide_test.mjs` `_dev/tpl_dry_test.mjs` `_dev/fuzz_test.mjs` `_dev/fakepc.py` `_dev/run_all.mjs` 이 파일.
 고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 11줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
@@ -252,7 +252,8 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test fuzz_test; do node apps/macro-studio/_dev/$t.mjs; done
+node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,197개, 1분 안쪽)
+for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test fuzz_test; do node apps/macro-studio/_dev/$t.mjs; done   # 하나씩 보려면
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, /tmp/dry-test-*/dry.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
