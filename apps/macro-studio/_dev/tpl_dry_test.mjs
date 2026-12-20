@@ -48,6 +48,30 @@ ua = types.ModuleType('uiautomation')
 ua.GetRootControl = lambda: _C(); ua.GetFocusedControl = lambda: _C(); ua.ControlFromPoint = lambda x, y: _C()
 ua.WalkControl = lambda top, maxDepth=0: iter([(_C(), 1)])
 sys.modules['uiautomation'] = ua
+# 가짜 엑셀: 열린 파일 하나, 시트 이름은 무엇이든 맞음, A2~A4 에 값 (A5 부터 빈칸 → '다 읽음' 길)
+class _Cell:
+    def __init__(s, ws, a): s.ws = ws; s.a = a
+    @property
+    def Value2(s): return s.ws.cells.get(s.a)
+    @Value2.setter
+    def Value2(s, v): s.ws.cells[s.a] = v
+    @property
+    def Text(s): v = s.ws.cells.get(s.a); return '' if v is None else str(v)
+    NumberFormat = 'General'
+    def Find(s, *a): return None
+class _Sheet:
+    def __init__(s): s.Name = AnyStr('Sheet1'); s.cells = {'A1': '이름', 'A2': '가', 'A3': '나', 'A4': '다'}
+    def Range(s, a): return _Cell(s, a)
+class _Book:
+    def __init__(s): s.FullName = AnyStr('D:/x.xlsx'); s.Name = AnyStr('x.xlsx'); s.ReadOnly = False; s.sheets = [_Sheet()]; s.ActiveSheet = s.sheets[0]
+    @property
+    def Worksheets(s): return s.sheets
+    def Save(s): pass
+class _App:
+    def __init__(s): s.Visible = True; s.DisplayAlerts = True; s.ActiveWorkbook = _Book(); s.Workbooks = [s.ActiveWorkbook]
+_APP = _App()
+w32 = types.ModuleType('win32com.client'); w32.GetActiveObject = lambda n: _APP; w32.Dispatch = lambda n: _APP
+pkg = types.ModuleType('win32com'); pkg.client = w32; sys.modules['win32com'] = pkg; sys.modules['win32com.client'] = w32
 import webbrowser; webbrowser.open = lambda u, *a, **k: True
 _n = [0]
 def _sl(s):
