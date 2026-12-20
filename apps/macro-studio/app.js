@@ -2945,7 +2945,7 @@ function genPS1(l, opts = {}) {
   if (needsWeb(l.steps)) P.push(...psWebFuncs());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
-  const healSteps = genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s));
+  const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...psAiFuncs());
   if (healSteps) P.push(...psHealFuncs());
   const need = imgNames(l);
@@ -3750,8 +3750,8 @@ function genPY(l, opts = {}) {
   P.push("    keyboard.add_hotkey('f7', _hk(lambda: _ev.__setitem__('f7', True)), suppress=True)");
   P.push("    keyboard.add_hotkey('f9', _hk(lambda: _stop.__setitem__('v', True)), suppress=True)");
   P.push("    keyboard.add_hotkey('f10', _hk(lambda: _restart.__setitem__('v', True)), suppress=True)");
-  if (needsTextFind(l.steps)) {
-    P.push("    def _on_f6():   # F6 은 글자를 못 찾아 멈췄을 때만 받음 (그 밖엔 앞 프로그램으로 그대로)");
+  if (needsTextFind(l.steps) || hasHealSteps(l)) {
+    P.push("    def _on_f6():   # F6 은 못 찾아 멈췄을 때만 받음(글자 기억·자리 알려 주기) (그 밖엔 앞 프로그램으로 그대로)");
     P.push('        if _ign["v"] or not (_in_err["v"] and _learn_on["v"]): return True');
     P.push('        _ev["f6"] = True; return False');
     P.push("    keyboard.add_hotkey('f6', _on_f6, suppress=True)");
@@ -4098,7 +4098,7 @@ function genPY(l, opts = {}) {
   if (needsWeb(l.steps)) P.push(...pyWebFuncs());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
-  const healSteps = genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s));
+  const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...pyAiFuncs());
   if (healSteps) P.push(...pyHealFuncs());
   P.push('');
@@ -7073,6 +7073,7 @@ function genPYAiAsk(s) {
    사람이 [엔터]로 확인해야 누름. AI 를 못 쓰면(키 없음·회사망·못 찾음) 사람이 5초 안에 마우스로 가리킴.
    고친 자리는 이번 실행에만 쓰고 heal.json·실행 기록에 남김 → 웹에서 그 동작을 고치는 근거(다음엔 토큰 0). */
 let genHeal = 'off';   // 생성 중인 작업방의 설정: off | human | ai
+function hasHealSteps(l) { return genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s)); }   // F6 = 누를 자리 알려 주기를 쓰는 동작이 있나
 function healMode(l) { return l && (l.aiHeal === 'ai' || l.aiHeal === 'human') ? l.aiHeal : 'off'; }
 function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
 function healDesc(s) {

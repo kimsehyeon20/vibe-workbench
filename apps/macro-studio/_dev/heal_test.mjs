@@ -27,6 +27,8 @@ ok(!off.ps.includes('HealAsk') && !off.py.includes('heal_ask') && !off.ps.includ
 const cnt = (s, re) => (s.match(re) || []).length;
 ok(cnt(hu.ps, /\{ HealAsk 'w1'/g) === 1 && cnt(hu.ps, /\{ HealAsk /g) === 2, 'PS: 상신·그림만 F6 (넘어감·찾기만·글자1번째 제외)');
 ok(cnt(hu.py, /heal_ask\("w1"/g) === 1 && cnt(hu.py, /lambda: heal_ask\(/g) === 2, '파이썬: 같은 규칙');
+{ const noText = h => { const m = mk(h); m.loops[0].steps = steps.filter(s => s.type !== 'textclick'); const G = loadApp(m); return G.genPY(G.getState().loops[0]); };
+  ok(noText('human').includes("keyboard.add_hotkey('f6', _on_f6") && !noText(null).includes("add_hotkey('f6'"), '파이썬: 글자 찾기 없어도 고치기 쓰면 F6 등록, 끄면 안 함'); }
 ok(hu.ps.includes('function HealAsk') && !hu.ps.includes('function AiLocate') && !hu.ps.includes('function AiPost'), '사람 모드: AI 코드 안 넣음');
 ok(ai.ps.includes('function AiLocate') && ai.ps.includes('function AiPost') && ai.ps.includes('$key = AiKey'), 'AI 모드: AI 찾기 + 키');
 ok(ai.ps.includes("if($script:HealXY){ $p = $script:HealXY; $script:HealXY = $null; break }"), 'PS: 알려 준 자리를 다음 시도에 씀');

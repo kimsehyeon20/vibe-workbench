@@ -17,8 +17,9 @@
 | `2114e18` | 🔗 **공유 링크** (`share.js`) + AI 도우미 "설명해 줘" |
 | `514dfa1` | 🔒 비밀 값 **가려서 묻기** + START 메뉴 **[실행 기록]** |
 | `f195a3b` | 사용 설명서 맨 위에 새 기능 안내 |
+| `131467a` + 다음 커밋 | 🩹 **못 찾으면 F6 = 누를 자리 알려 주기**(사람 또는 AI, 사람이 엔터로 확인) + START 메뉴 **[매일 자동 실행]/[자동 실행 끄기]** |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` 이 파일.
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` 이 파일.
 고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 5줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
@@ -32,7 +33,7 @@
 | 5) PR1 시험·검토 | 일부 | 검토 5건 반영(6절), 시험 스크립트 5개 |
 | 6) PR2 AI 판단 단계 | **완성** | 3절 `aiask` |
 | 6) PR2 실행 기록 | **완성** | 3절 |
-| 6) PR2 실행 중 AI 고치기 | 설계만 | 8절 제안 1 |
+| 6) PR2 실행 중 AI 고치기 | **완성(1단계)** | 4-2절 (다음 실행에 기록 재사용은 아직) |
 
 ## 2. AI 도우미 (`ai.js`, `ai.css`) — 말로 만들고 고치기
 
@@ -75,6 +76,16 @@
 - **🔒 가려서 묻기**: `setvar from=ask` 에 `secret` — PS `Read-Host -AsSecureString`, 파이썬 `getpass`, AHK `InputBox ... Password`. 가림이면 기본값 안 씀.
 - **사용 설명서**: 열 때 맨 위에 새 기능 안내를 덧붙임(app.js 의 `HELP` 는 그대로).
 
+## 4-2. 🩹 못 찾으면 F6 = 누를 자리 알려 주기 + 매일 자동 실행
+
+- AI 도우미 시트에 작업방 설정 **"PC에서 실행 중 못 찾으면"**: 그대로 멈춤(기본) / + F6 마우스로 가리키기 / + F6 AI 가 화면에서 찾기. 값은 `loop.aiHeal`('human'|'ai', 끄면 없음).
+- 적용 대상(`healOn`): 이름·그림·글자 찾기 중 **못 찾으면 일시정지**이고 찾기만(act=none)이 아닌 것. 글자 찾기 1번째는 원래의 F6 = 그림으로 기억을 그대로 씀.
+- 흐름: `ErrorPause`/`error_pause` 에서 F6 → 검은 창 내림 → (AI 모드) 화면을 1568px 이하로 줄여 Claude 에 보내 `{found,x,y,reason}` 받음 → 화면 좌표로 바꿔 **마우스를 그 자리로 옮겨 보여 줌** → 콘솔에서 "엔터 = 예 / p = 직접 다시 가리키기 / n = 그만". AI 가 못 찾거나 키가 없거나 막히면(회사) **사람이 5초 안에 마우스로 가리키기**로 돌아감. 예 → 그 자리를 다음 시도 한 번에 씀, `heal.json`(동작 id → 방식·좌표·화면 크기·시각)과 실행 기록 `[고침]` 에 남김.
+- **확인 없이 누르지 않음.** AI 모드는 화면 전체를 Anthropic 으로 보낸다고 시트에 적어 둠. 사람 모드엔 AI 코드가 아예 안 들어감.
+- START 메뉴 `$bSched`: `Register-ScheduledTask`(작업 경로 `\MacroStudio\`, 이름 = 작업방 폴더, 매일 시각 입력, `cmd /c RUN.bat`, 내 계정·로그온 상태에서만), `$bUnsched`: `Unregister-ScheduledTask`.
+- 바뀐 곳(`app.js`): 새 묶음 `genHeal` `healMode` `hasHealSteps` `healOn` `healDesc` `HEAL_LABEL` `psHealFuncs` `pyHealFuncs`(파일 끝 근처), `genPS1`/`genPY`(넣을 함수 고르기·`genHeal` 설정), `ErrorPause`/`error_pause`(라벨 인자), `psFindStep`/`pyFindStep`(F6 자리 받기), 파이썬 F6 단축키 등록 조건, 공통 `AiPost`/`ai_post`(aiask 와 같이 씀), `genMenu`. `ai.js`(설정 칸), `templates.js`(설명서 한 줄).
+- 아직 안 한 것: heal.json 을 **다음 실행에서 먼저 시도**하거나 웹에서 [불러오기]로 동작에 반영하기(원래 8절 제안 1의 뒷부분). 기록 좌표 대체는 PR1-b 와 겹쳐서 원래 세션과 정하는 게 좋음.
+
 ## 5. 벤치마킹 (공개 자료 기준)
 
 `_dev/HANDOFF.md` 의 원칙(Skyvern·TinyFish·browser-use workflow-use·Stagehand 캐시 / Playwright getByRole·UiPath Unified Target·Selenium IDE / Playwright auto-wait / UiPath Healing Agent·Power Automate self-healing)을 이어받았어요. **이번 작업 중 각 제품 문서를 새로 열어 확인하진 않았어요**(원래 세션의 조사와 일반 공개 정보에 기댐). 역공학은 하지 않았어요.
@@ -104,7 +115,8 @@
 | `aiask` 동작 | `TYPES`, `varNames`, `stepDesc`, `stepIssue`, `setType` 기본값, `fieldsFor`, `finalizeDraft`, 미리보기 `doStepPreview`, `migrateStep`, `needsAi`, `emitPS`, `emitPY`, `emitAHK`, `ahkUnsupported`, `genPyBat` + 새 묶음(`aiaskFields` `psAiFuncs` `genPSAiAsk` `pyAiFuncs` `genPYAiAsk`, "F12 소스 분석" 바로 위) |
 | 실행 기록 | `psRunLogFns`·`pyRunLogFns`(새), `genPS1`(시작·끝), `ErrorPause`/`error_pause`, `emitPS`/`emitPY`(동작마다), `psConfirmFn`/`pyConfirmFn`, 파이썬 `runBody` |
 | 가려서 묻기 | 칩 처리(`secret` 를 참/거짓 칩에), `fieldsFor` setvar, `stepDesc`, `genPSSetVar`, `genPYSetVar`, `emitAHK`, `finalizeDraft` |
-| START 메뉴 [실행 기록] | `genMenu` |
+| START 메뉴 [실행 기록]·[매일 자동 실행]·[끄기] | `genMenu` |
+| 🩹 F6 자리 알려 주기 | 4-2절 목록 |
 
 `APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
 
@@ -117,22 +129,23 @@
 | `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 5개 생성·py_compile·AI 검사, 점검 규칙·고치기) | **49/49** |
 | `node apps/macro-studio/_dev/share_test.mjs` | **9/9** |
 | `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
+| `node apps/macro-studio/_dev/heal_test.mjs [폴더]` (적용 대상·모드별 코드·py_compile, 파이썬 `heal_ask`·`ai_locate` 를 가짜 pyautogui·SDK·input 으로 실행: 좌표 환산·사람 대체·그만·heal.json, 메뉴) | **17/17** |
 | `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
 | JSON 스키마 ajv(strict), 묶은 SDK 를 가짜 스트림으로 | 통과 (요청 머리·본문 모양 확인) |
 | jsdom 으로 `index.html` 전체 화면 흐름 (AI 시트·적용·되돌리기·오래된 제안 거절·aiask 편집·견본·점검·요청 단추·공유 보내기→다른 창에서 받기·설명서) | 오류 0 (스크립트는 브랜치에 안 넣음) |
 
 ### 확인 못 한 것
-- **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
+- **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
 - **실제 Claude API**: 키가 없어 AI 도우미 스키마(anyOf 10개·칸 이름 enum ~100개)와 `aiask` 요청을 실제로 못 보냄. PS 5.1 `ConvertTo-Json` 이 한 개짜리 배열을 펼치지 않는지도 실제로 확인 필요(`[object[]]` 로 막아 둠).
-- **윈도우 실제 동작**: 확인 창 기본 단추, `_xy`, AHK ExitApp, `Read-Host -AsSecureString`, 실행기록 파일, 메뉴 단추.
+- **윈도우 실제 동작**: F6 자리 알려 주기 전체(PS `HealAsk`·`AiLocate`, 마우스 이동·콘솔 입력·DPI 배율에서 좌표), `Register-ScheduledTask`(회사 PC 에서 일반 계정으로 등록이 막힐 수 있음 → 실패 시 안내만), 확인 창 기본 단추, `_xy`, AHK ExitApp, `Read-Host -AsSecureString`, 실행기록 파일, 메뉴 단추.
 - 폰 화면에서 새 시트·카드 모양.
 - **회사 PC 에서 Claude 사용**: 회사에서 Claude 가 막혀 있다면 `aiask` 의 AI 경로와 AI 도우미 키 방식은 못 쓸 수 있음 → 사람에게 묻기·키 없이 방식으로 동작하게 해 둠. 회사 화면을 밖으로 보내는 것은 보안 규정 확인 필요(편집 시트·설명서에 경고).
 
 ## 8. 다음 제안 (값어치 순, 아직 안 만듦)
 
-1. **실행 중 AI 고치기 (자가 치유)** — 찾기 실패로 `ErrorPause` 에 멈췄을 때 새 키(F5)로 "AI 에게 찾게 하기": 화면 + 동작 설명을 보내 좌표를 받음 → 마우스를 그 자리로 옮겨 보여 주고 **사람이 [예]** 일 때만 누름 → `heal.json`(동작 id → 이름·좌표·화면 크기)에 저장 → 다음엔 토큰 0 으로 그 기록부터 시도. 웹에서 [불러오기] 하면 `atX/atY`·이름으로 반영. 키 처리(`TakeKey` 비트·C# 훅)에 F5 를 더해야 해서 원래 세션과 함께 정하는 게 좋음. 좌표는 Claude 비전 좌표 지침(스케일 맞추기)을 따를 것.
+1. ~~실행 중 AI 고치기~~ → 1단계 완성(4-2절, 키는 F5 대신 기존 F6 을 씀). 남은 것: heal.json 다음 실행 재사용·웹 반영. 원래 설명: 찾기 실패로 `ErrorPause` 에 멈췄을 때 새 키(F5)로 "AI 에게 찾게 하기": 화면 + 동작 설명을 보내 좌표를 받음 → 마우스를 그 자리로 옮겨 보여 주고 **사람이 [예]** 일 때만 누름 → `heal.json`(동작 id → 이름·좌표·화면 크기)에 저장 → 다음엔 토큰 0 으로 그 기록부터 시도. 웹에서 [불러오기] 하면 `atX/atY`·이름으로 반영. 키 처리(`TakeKey` 비트·C# 훅)에 F5 를 더해야 해서 원래 세션과 함께 정하는 게 좋음. 좌표는 Claude 비전 좌표 지침(스케일 맞추기)을 따를 것.
 2. **비밀 변수(검토 3)** — 변수에 `secret` 표시: 값이 생성 파일 시작값·설계도 블록·백업 zip·AI 요청·공유 링크에 절대 안 들어가고, PC 의 `variables.txt` 또는 실행 때 가려서 묻기로만. 녹화기의 `{비밀번호}` 를 비밀 변수로 자동 표시, 번호 붙이기(비밀번호1…), 붙여넣은 뒤 클립보드 지우기.
-3. **예약·트리거** — START 메뉴 [매일 자동 실행]: `schtasks /Create /SC DAILY /TN "매크로설계소\이름" /TR "<RUN.bat>" /ST 시각`(관리자 없이 내 계정), [자동 실행 끄기]. 파일이 들어오면·창이 뜨면 시작하는 트리거는 그다음.
+3. ~~예약~~ → [매일 자동 실행] 완성(4-2절, schtasks 대신 `Register-ScheduledTask`). 남은 것: 파일·창 트리거. 원래 설명: START 메뉴 [매일 자동 실행]: `schtasks /Create /SC DAILY /TN "매크로설계소\이름" /TR "<RUN.bat>" /ST 시각`(관리자 없이 내 계정), [자동 실행 끄기]. 파일이 들어오면·창이 뜨면 시작하는 트리거는 그다음.
 4. **확인 창을 콘솔 방식으로(검토 1 a·b·d)** — 포커스를 뺏지 않고 F7/F8/F9 로 답하게, "이번 실행 내내" 선택, 변수 값 채워 보여 주기, 찾기 동작은 찾은 뒤 묻기.
 5. **실행 기록 → 웹에서 보기** — 로그를 붙여넣으면(또는 공유) 어느 동작에서 몇 번 멈췄는지 표시, 점검 규칙과 연결("이 동작이 10번 중 4번 못 찾았어요 → 이름으로 바꾸기").
 6. **견본 더 늘리기 + 사람이 만든 작업방을 견본으로 저장**(공유 링크와 묶어 파트 공용 견본함).
@@ -143,8 +156,8 @@
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
 for t in ai_test review_fixes_test share_test; do node apps/macro-studio/_dev/$t.mjs; done
-node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools
-node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, 그리고 genMenu()
+node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
+node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
 ```
 문제없으면 `claude/macro-recorder` 에 합치고 `APP_VERSION` 을 올려 주세요. 이 `HANDOFF.md` 는 지우거나 `_dev/` 로 옮겨도 돼요(저장소 맨 위라 배포에는 안 들어가요).
