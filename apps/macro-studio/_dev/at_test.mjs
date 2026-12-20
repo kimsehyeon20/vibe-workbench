@@ -6,11 +6,13 @@
 // - 같은 가짜 화면 요소 나무(fake_uia.py·fake_uia.cs)로 파이썬 web_at_point·find_web, PowerShell WebAtPoint·FindWeb(pwsh 있으면),
 //   녹화기 RecUia.Capture·FindForReplay(mono 있으면)를 실제로 실행:
 //   처음 만나는 누를 수 있는 요소만 봄 · 이름·종류 · 회색(쓸 수 없음)·화면 밖 · 다른 창(뒤 창·앞에 뜬 창)이면 안 누름.
+// - (D1) 대체 길도 녹화한 점이 아니라 그 요소의 지금 가운데를 돌려줌 — 누른 자리 보정(dx·dy)은 뒤에서 더함(offset_test).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { psFn, PS_WEB_FNS } from './uia_harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'at-test-'));
@@ -103,30 +105,30 @@ const NODES = [
   ['g1', 'x1', 'Text', '도움말', 610, 310, 60, 20, ''],
 ];
 const TREE = (focus = 'doc') => ({ nodes: NODES, focus });
-// [이름, 종류, 찾을 창, x, y, 눌러야 하나, 설명, 키보드 있는 요소]
+// [이름, 종류, 찾을 창, x, y, 누를 자리(그 요소의 가운데) 또는 false, 설명, 키보드 있는 요소]
 const CASES = [
-  ['확인', 'button', '', 120, 215, true, '글자 위를 눌러도 감싼 단추(이름·종류 같음)'],
-  ['확인', 'any', '', 120, 215, true, '종류 아무거나'],
+  ['확인', 'button', '', 120, 215, '140,215', '글자 위를 눌러도 감싼 단추(이름·종류 같음)의 가운데'],
+  ['확인', 'any', '', 120, 215, '140,215', '종류 아무거나'],
   ['확인', 'link', '', 120, 215, false, '종류가 다르면 안 누름'],
   ['확인', 'button', '', 320, 215, false, "글자 '확인'이 '취소' 단추 안에 있으면 안 누름 (처음 만나는 누를 수 있는 요소만 봄)"],
-  ['확인', 'link', '', 520, 215, true, '링크'],
+  ['확인', 'link', '', 520, 215, '540,215', '링크'],
   ['확인', 'button', '', 520, 215, false, '링크인데 단추로 찾으면 안 누름'],
   ['보내기', 'button', '', 120, 315, false, '회색(쓸 수 없음) 단추는 안 누름'],
   ['숨김', 'button', '', 120, 415, false, '화면 밖 요소는 안 누름'],
-  ['도움말', 'any', '', 620, 315, true, '누를 수 있는 요소가 없으면 그 요소 이름으로'],
+  ['도움말', 'any', '', 620, 315, '640,320', '누를 수 있는 요소가 없으면 그 요소 이름으로'],
   ['도움말', 'button', '', 620, 315, false, '… 단추로 찾으면 안 누름'],
   ['확인', 'button', '', 20, 620, false, '앞에 뜬 다른 창(팝업)의 같은 이름은 안 누름'],
-  ['확인', 'button', '팝업', 20, 620, true, '찾을 창을 팝업으로 정하면 그 창 것은 누름'],
+  ['확인', 'button', '팝업', 20, 620, '50,625', '찾을 창을 팝업으로 정하면 그 창 것은 누름'],
   ['확인', 'button', '메일', 20, 620, false, '찾을 창(메일)이 아닌 창 것은 안 누름'],
-  [' 확인 ', 'button', '', 120, 215, true, '앞뒤 칸은 무시'],
+  [' 확인 ', 'button', '', 120, 215, '140,215', '앞뒤 칸은 무시'],
   ['확인', 'button', '', 5000, 5000, false, '빈 바탕 화면'],
   ['확인', 'button', '없는창', 120, 215, false, '찾을 창이 없으면 안 누름'],
   ['확인', 'button', '', 120, 215, false, '키보드가 어느 창에도 없으면 안 누름', ''],
 ];
-const expectAt = c => (c[5] ? `${c[3]},${c[4]}` : 'NONE');
+const expectAt = c => c[5] || 'NONE';
 // 이름 찾기 → 하나도 못 찾았을 때만 녹화한 자리 (생성 코드와 같은 순서). [이름, 종류, 창, x, y, 결과, 설명, b1 flags]
 const FLOWS = [
-  ['확인', 'button', '', 120, 215, '120,215 notfound', '이름으로 못 찾음(브라우저가 아직 정보를 안 줌) → 녹화한 자리 확인 후 누름', 'lazy'],
+  ['확인', 'button', '', 120, 215, '140,215 notfound', '이름으로 못 찾음(브라우저가 아직 정보를 안 줌) → 녹화한 자리 요소를 확인하고 그 가운데', 'lazy'],
   ['확인', 'button', '', 120, 215, '140,215 ', '이름으로 찾으면 그 요소 가운데 (녹화한 자리 안 씀)', ''],
   ['확인', 'button', '없는창', 120, 215, 'NONE nowin', '찾을 창이 없으면 녹화한 자리도 안 씀', 'lazy'],
 ];
@@ -174,7 +176,7 @@ if (py) {
 /* ---------- 4-2) PowerShell (pwsh 가 있으면): 생성된 WebTopWindow·WebAtPoint·FindWeb 을 가짜 UIA 로 ---------- */
 const pwsh = [process.env.PWSH, 'pwsh'].filter(Boolean).find(p => { try { return spawnSync(p, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0; } catch { return false; } });
 if (pwsh) {
-  const fn = name => (PS.match(new RegExp('^function ' + name + '\\b[\\s\\S]*?^}', 'm')) || [''])[0];
+  const fn = name => psFn(PS, name);
   const q = s => "'" + String(s).replace(/'/g, "''") + "'";
   const fake = path.join(out, 'fake_uia_own.cs');
   fs.writeFileSync(fake, '#define OWN_GEOM\n' + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'));
@@ -185,7 +187,7 @@ if (pwsh) {
     `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${q(fake)}))`,
     '$script:uiaReady = $true; $script:lastErr = ""',
     'function Pump {}', 'function WaitMs($ms) {}', fmt,
-    fn('WebTopWindow'), fn('WebAtPoint'), fn('FindWeb'),
+    ...PS_WEB_FNS.map(fn),
     ...CASES.map((c, i) => `${tree(NODES, c[7] ?? 'doc')}; 'A${i} ' + (Fmt (WebAtPoint ${q(c[0])} ${q(c[1])} ${q(c[2])} ${c[3]} ${c[4]}))`),
     ...FLOWS.map((f, i) => `${tree(flowNodes(f), 'doc')}; $p = FindWeb ${q(f[0])} 'exact' ${q(f[1])} ${q(f[2])} 1 1 0; $e = $script:lastErr; if($null -eq $p -and $e -eq 'notfound'){ $p = WebAtPoint ${q(f[0])} ${q(f[1])} ${q(f[2])} ${f[3]} ${f[4]} }; 'F${i} ' + (Fmt $p) + ' ' + $e`),
   ].join('\n');
@@ -213,7 +215,7 @@ if (G.REC_CS && has('mcs', ['--version']) && has('mono', ['--version'])) {
     ['cap5', 'Tree(); FakeUia.Add("doc", "b6", "Button", " 저장 ", 700, 500, 80, 30, ""); return T(RecUia.Capture(720, 515));', '저장|button|0|0|padded', '녹화: 이름 앞뒤에 칸 → 세지 않음(count 0)'],
     ['cap6', 'Tree(); return T(RecUia.Capture(620, 315));', '도움말|any|1|1|', '녹화: 누를 수 있는 요소가 없으면 그 요소'],
     ['rep1', 'Tree(); FakeUia.Flags("b1", ""); RecTarget t = RecUia.Capture(120, 215); return P(RecUia.FindForReplay(t, 120, 215));', '140,215', '재생: 이름으로 찾으면 그 요소 가운데'],
-    ['rep2', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', '120,215', '재생: 이름으로 못 찾음 + 하나뿐·첫 번째 → 녹화한 자리 확인 후'],
+    ['rep2', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', '140,215', '재생: 이름으로 못 찾음 + 하나뿐·첫 번째 → 녹화한 자리 요소를 확인하고 그 가운데'],
     ['rep3', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 2, false), 120, 215));', 'NONE', '재생: 녹화 때 같은 이름 2개 → 안 누름'],
     ['rep4', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "button", 2, 2, false), 120, 215)) + " " + P(RecUia.FindForReplay(Mk("확인", "button", 0, 1, false), 120, 215));', 'NONE NONE', '재생: 2번째·셀 수 없던 것 → 안 누름'],
     ['rep5', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, true), 120, 215));', 'NONE', '재생: 이름 앞뒤 칸(포함 찾기) → 안 누름'],
@@ -222,7 +224,7 @@ if (G.REC_CS && has('mcs', ['--version']) && has('mono', ['--version'])) {
     ['rep8', 'Tree(); FakeUia.Flags("b1", "lazy disabled"); string a = P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215)); FakeUia.Flags("b1", "lazy offscreen"); return a + " " + P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', 'NONE NONE', '재생: 회색·화면 밖 → 안 누름'],
     ['rep9', 'Tree(); FakeUia.Rename("bb", "닫기"); FakeUia.SetFocus("bb"); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', 'NONE', '재생: 키보드가 다른 창(팝업)에 있으면 뒤 창 것은 안 누름'],
     ['rep10', 'Tree(); FakeUia.SetFocus(""); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', 'NONE', '재생: 키보드가 어느 창에도 없으면 안 누름'],
-    ['rep11', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "link", 1, 1, false), 520, 215));', '520,215', '재생: 링크도 같은 규칙으로 누름'],
+    ['rep11', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "link", 1, 1, false), 520, 215));', '540,215', '재생: 링크도 같은 규칙으로 누름'],
   ];
   const driver = [
     'using System;',

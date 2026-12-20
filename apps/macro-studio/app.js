@@ -234,6 +234,31 @@ function atStatusHtml(s) {   // 편집 화면: 지금 이 동작에서 녹화한
   const why = atWhyNot(s);
   return why ? `지금: <b>안 씀</b> — ${escapeHtml(why)}` : '지금: <b>씀</b> (이름으로 하나도 못 찾을 때만)';
 }
+/* 누른 자리 보정(dx·dy): 녹화기는 "누른 자리 − 요소 가운데"를 요소 안으로 잘라 dx·dy 와 rec.dx·rec.dy 에 같이 적음.
+   지금 값이 녹화 값 그대로면 실행할 때 찾은 요소 안으로 자름(그 요소가 작아져도 밖을 안 누름). 직접 고친 보정은 요소 밖이어도 그대로(예: 이름표 오른쪽 칸) */
+function recOffset(s) {
+  const r = s && s.rec, fin = v => v !== '' && v != null && Number.isFinite(Number(v));
+  return !!r && typeof r === 'object' && fin(r.dx) && fin(r.dy) && num(r.dx) === num(s.dx) && num(r.dy) === num(s.dy) && (num(s.dx) !== 0 || num(s.dy) !== 0);
+}
+function offStatusHtml(s) {   // 편집 화면: 위치 보정이 녹화한 값인지
+  const r = s && s.rec;
+  if (!r || typeof r !== 'object' || r.dx == null || r.dy == null || r.dx === '' || r.dy === '' || !Number.isFinite(Number(r.dx)) || !Number.isFinite(Number(r.dy))) return '';
+  if (recOffset(s)) return `위치 보정 = 녹화 때 누른 자리(요소 가운데에서 X ${num(r.dx)}, Y ${num(r.dy)}). 그 요소가 작아져도 <b>요소 안까지만</b> 옮겨 눌러요.`;
+  if (num(s.dx) === num(r.dx) && num(s.dy) === num(r.dy)) return '';
+  return `위치 보정을 직접 고쳤어요 — 요소 밖이어도 <b>적은 만큼 그대로</b> 옮겨요 (녹화 때: X ${num(r.dx)}, Y ${num(r.dy)}).`;
+}
+const subNum = v => (v < 0 ? ` + ${-v}` : ` - ${v}`);   // 생성 코드에 "x - 30"·"x + 30" (빼기 음수 대신)
+/* 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작: 녹화한 자리(atX·atY)와 누른 자리 보정(rec.dx·rec.dy)은 그대로 */
+function webFromClick(c) {
+  const r = c.rec || {};
+  return { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
+    act: 'click', button: c.button || 'left', double: !!c.double, dx: num(r.dx), dy: num(r.dy), retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
+    atX: num(c.x), atY: num(c.y), rec: r, ...(c.note ? { note: c.note } : {}), ...(c.confirm ? { confirm: true } : {}) };
+}
+function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
+  const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
+  const ost = body.querySelector('[data-offstat]'); if (ost) ost.innerHTML = offStatusHtml(draft);
+}
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick'; }   // 찾기 동작: 실행 전 확인은 "찾은 뒤, 누르기 전"에 물음
 /* 실행 전 확인에서 건너뛸 때의 뒷정리 (찾기 결과 = 0 은 찾기 코드에서): 지난번 값이 남아 뒤의 조건이 엉뚱하게 가지 않게 */
@@ -1057,12 +1082,12 @@ function areaBlock() {
       : `<p class="hint">지금 <b>화면에 보이는 모습</b>에서 찾아요(뒤에 가려진 창·스크롤 밖은 못 찾아요).</p>`);
 }
 /* 찾은 다음 할 일 */
-function actBlock() {
+function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안내 (웹 요소: 녹화한 보정인지)
   let h = chips('찾으면', 'act', ACT);
   if (draft.act === 'click') h += chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭');
   if (draft.act !== 'none') {
     h += `<div class="two">${inpNeg('위치 보정 X (＋오른쪽)', 'dx')}${inpNeg('위치 보정 Y (＋아래)', 'dy')}</div>
-      <p class="hint">찾은 곳 <b>가운데</b>에서 이만큼 옮겨 누르거나 이동해요. 예: 글자 "이메일" 오른쪽 입력칸 → X에 120</p>`;
+      <p class="hint">찾은 곳 <b>가운데</b>에서 이만큼 옮겨 누르거나 이동해요. 예: 글자 "이메일" 오른쪽 입력칸 → X에 120</p>${extra}`;
   } else {
     h += `<p class="hint"><b>찾기만</b>은 클릭 없이 <b>나타날 때까지 기다리는</b> 용도예요(예: 페이지 로딩이 끝나면 보이는 버튼). 아래 "간격 × 횟수"가 최대로 기다리는 시간이에요.</p>`;
   }
@@ -1224,7 +1249,7 @@ function fieldsFor(type) {
         + `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
         + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
         + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`
-        + actBlock() + retryBlock();
+        + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock();
     case 'readput':
       return `<p class="hint" style="margin-top:0">화면 영역의 글자/숫자를 읽어 <b>지금 커서가 있는 칸에 붙여넣어요</b>(자료수집용). <b>무설치(윈도우)·파이썬</b>에서 동작(베타). .ahk 는 건너뜁니다.</p>`
         + chips('무엇을 읽나요', 'read', { text: '글자', number: '숫자만' })
@@ -1384,7 +1409,7 @@ function bindFields() {
       if (k.includes('.')) { const [a, b] = k.split('.'); (draft[a] = draft[a] || {})[b] = v; }
       else draft[k] = v;
       if (el.tagName === 'SELECT' && RERENDER_KEYS.includes(k)) { captureTarget = null; renderSheetBody(); }
-      const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);   // 녹화한 자리 씀/안 씀 (칸을 다시 그리지 않고)
+      refreshStat(body);   // 녹화한 자리 씀/안 씀·보정 안내 (칸을 다시 그리지 않고)
       // 단축키 칸: 글자를 칠 때마다 해석 결과만 바꿔 보여줌(입력 중 칸이 다시 그려지지 않게)
       if (el.dataset.combo) {
         const pv = body.querySelector(`[data-preview="${k}"]`);
@@ -1408,7 +1433,7 @@ function bindFields() {
       e.preventDefault();
       const k = b.dataset.neg, inp = body.querySelector(`input[data-k="${k}"]`);
       const v = -(Number(getK(k)) || 0);
-      setK(k, v); if (inp) inp.value = String(v);
+      setK(k, v); if (inp) inp.value = String(v); refreshStat(body);
     };
   });
   body.querySelectorAll('[data-clear]').forEach(b => { b.onclick = () => { setK(b.dataset.clear, ''); renderSheetBody(); }; });
@@ -1418,9 +1443,7 @@ function bindFields() {
   const toWeb = body.querySelector('[data-act="to-web"]');
   if (toWeb) toWeb.onclick = () => {   // 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작 (기록 좌표는 대체로 남김)
     const r = draft.rec || {};
-    draft = { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
-      act: 'click', button: draft.button || 'left', double: !!draft.double, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
-      atX: num(draft.x), atY: num(draft.y), rec: r, ...(draft.note ? { note: draft.note } : {}), ...(draft.confirm ? { confirm: true } : {}) };
+    draft = webFromClick(draft);
     renderSheetBody();
     toast(num(r.nth) >= 1 ? '이름으로 찾게 바꿨어요 — [저장]을 누르세요' : '이름으로 찾게 바꿨어요 — 같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]');
   };
@@ -2891,8 +2914,11 @@ function psWebFuncs() {
     '  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
     '  while($true){ $p = $walker.GetParent($cur); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ return $cur }; $cur = $p }',
     '}',
+    '# 요소의 가운데(내림)와 반너비·반높이(−1 = 누른 자리 보정이 요소 밖으로 안 나가는 한계) — 녹화기(C#)·파이썬과 같은 셈',
+    'function WebGeo($r){ return @([int][Math]::Floor($r.X + $r.Width / 2), [int][Math]::Floor($r.Y + $r.Height / 2), [Math]::Max(0, [int][Math]::Floor($r.Width / 2) - 1), [Math]::Max(0, [int][Math]::Floor($r.Height / 2) - 1)) }',
+    'function OffAt($p, $i, $d){ if($p.Count -ge 4){ $m = [int]$p[$i + 2]; if($d -gt $m){ $d = $m } elseif($d -lt -$m){ $d = -$m } }; return [int]$p[$i] + $d }   # 녹화한 보정을 찾은 요소 안으로',
     '# 이름으로 하나도 못 찾을 때(이름 똑같이·첫 번째): 녹화한 자리에서 위로 올라가며 처음 만나는 "누를 수 있는" 이름 있는 요소(녹화기와 같은 규칙)가',
-    '# 이름·종류가 같고, 쓸 수 있고(회색 아님), 찾는 창(맨 앞 창 또는 win) 안이면 그 자리 @(x, y), 아니면 $null (다른 걸 누르지 않게)',
+    '# 이름·종류가 같고, 쓸 수 있고(회색 아님), 찾는 창(맨 앞 창 또는 win) 안이면 그 요소의 지금 가운데 @(x, y, 반너비, 반높이) (FindWeb 과 같은 꼴), 아니면 $null (다른 걸 누르지 않게)',
     'function WebAtPoint($name, $ctype, $win, $x, $y){',
     '  if(-not $script:uiaReady){ return $null }',
     '  $t = ([string]$name).Trim().ToLower(); if($t -eq ""){ return $null }',
@@ -2917,11 +2943,13 @@ function psWebFuncs() {
     '    $root = [System.Windows.Automation.AutomationElement]::RootElement; $pt = $pick',
     '    while($true){ $p = $walker.GetParent($pt); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ break }; $pt = $p }',
     '    if(-not [System.Windows.Automation.Automation]::Compare($pt, $top)){ return $null }   # 뒤 창·떠 있는 다른 창의 같은 이름은 안 누름',
-    '    return @([int]$x, [int]$y)',
+    '    $r = $pick.Current.BoundingRectangle',
+    '    if($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1){ return $null }',
+    '    return (WebGeo $r)   # 녹화한 자리 그 자체가 아니라 그 요소의 가운데 → 뒤에서 더하는 누른 자리 보정(dx·dy)이 두 번 안 들어감',
     '  } catch {}',
     '  return $null',
     '}',
-    '# 찾으면 @(x, y) (가운데), 못 찾으면 $null (+ $script:lastErr = nouia/nowin/notfound)',
+    '# 찾으면 @(x, y, 반너비, 반높이) (x·y = 가운데, 내림), 못 찾으면 $null (+ $script:lastErr = nouia/nowin/notfound)',
     'function FindWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs){',
     '  $script:lastErr = ""',
     '  if(-not $script:uiaReady){ $script:lastErr = "nouia"; return $null }',
@@ -2948,12 +2976,12 @@ function psWebFuncs() {
     '            if($e.Current.IsOffscreen){ continue }',
     '            $r = $e.Current.BoundingRectangle',
     '            if($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1){ continue }',
-    '            $cx = [int]($r.X + $r.Width / 2); $cy = [int]($r.Y + $r.Height / 2)',
-    '            [void]$hits.Add([pscustomobject]@{ X = $cx; Y = $cy; R = [int][Math]::Floor($cy / 12) })',
+    '            $g = WebGeo $r',
+    '            [void]$hits.Add([pscustomobject]@{ X = $g[0]; Y = $g[1]; R = [int][Math]::Floor($g[1] / 12); G = $g })',
     '          } catch {}',
     '        }',
     '        $sorted = @($hits | Sort-Object R, X)',
-    '        if($sorted.Count -ge $nth){ $h = $sorted[$nth - 1]; return @($h.X, $h.Y) }',
+    '        if($sorted.Count -ge $nth){ return $sorted[$nth - 1].G }',
     '      }',
     '    } catch {}',
     '    if($k -lt $retries - 1){ WaitMs $everyMs }',
@@ -2978,7 +3006,12 @@ function pyWebFuncs() {
     '    c = _uia.GetFocusedControl()',
     '    return c.GetTopLevelControl() if c else None',
     "_WEB_ACT = ('ButtonControl', 'HyperlinkControl', 'EditControl', 'MenuItemControl', 'TabItemControl', 'ListItemControl', 'CheckBoxControl', 'RadioButtonControl', 'ComboBoxControl', 'TreeItemControl', 'SplitButtonControl')",
-    'def web_at_point(name, ctype, win, x, y):   # 이름으로 하나도 못 찾을 때: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 자리)',
+    'def _web_geo(r):   # 요소의 가운데(내림)와 반너비·반높이(−1 = 누른 자리 보정이 요소 밖으로 안 나가는 한계) — 녹화기·PS 와 같은 셈',
+    '    return (r.xcenter(), r.ycenter(), max(0, r.width() // 2 - 1), max(0, r.height() // 2 - 1))',
+    'def _off(p, i, d):   # 녹화한 보정을 찾은 요소 안으로 (찾은 결과에 반너비·반높이가 있을 때)',
+    '    if len(p) >= 4: d = max(-p[i + 2], min(p[i + 2], d))',
+    '    return p[i] + d',
+    'def web_at_point(name, ctype, win, x, y):   # 이름으로 하나도 못 찾을 때: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 요소의 가운데)',
     '    if not _uia: return None',
     '    t = str(name).strip().lower()',
     '    if not t: return None',
@@ -2997,10 +3030,12 @@ function pyWebFuncs() {
     '        if not pick.IsEnabled or pick.IsOffscreen: return None',
     '        top = _web_top(win); pt = pick.GetTopLevelControl()',
     '        if not top or not pt or pt.NativeWindowHandle != top.NativeWindowHandle: return None   # 뒤 창·떠 있는 다른 창의 같은 이름은 안 누름',
-    '        return (int(x), int(y))',
+    '        r = pick.BoundingRectangle',
+    '        if r.width() < 1 or r.height() < 1: return None',
+    '        return _web_geo(r)   # 녹화한 자리 그 자체가 아니라 그 요소의 가운데 → 뒤에서 더하는 누른 자리 보정이 두 번 안 들어감',
     '    except Exception:',
     '        return None',
-    'def find_web(name, match, ctype, win, nth, retries, every):   # 화면에 보이는 것만, 위→아래·왼→오른 순 n번째의 가운데 좌표',
+    'def find_web(name, match, ctype, win, nth, retries, every):   # 화면에 보이는 것만, 위→아래·왼→오른 순 n번째의 (가운데 x, y, 반너비, 반높이)',
     '    _last_err[0] = ""',
     '    if not _uia: _last_err[0] = "nouia"; return None',
     '    t = str(name).strip()',
@@ -3021,10 +3056,10 @@ function pyWebFuncs() {
     '                        if c.IsOffscreen: continue',
     '                        r = c.BoundingRectangle',
     '                        if r.width() < 1 or r.height() < 1: continue',
-    '                        cx, cy = r.xcenter(), r.ycenter(); hits.append((cy // 12, cx, cy))',
+    '                        g = _web_geo(r); hits.append((g[1] // 12, g[0], g[1], g))',
     '                    except Exception: continue',
-    '                hits.sort()',
-    '                if len(hits) >= nth: h = hits[nth - 1]; return (h[1], h[2])',
+    '                hits.sort(key=lambda h: h[:3])',
+    '                if len(hits) >= nth: return hits[nth - 1][3]',
     '        except Exception:',
     '            pass',
     '        if k < retries - 1: time.sleep(every)',
@@ -3423,7 +3458,9 @@ function psFindStep(s, conf) {
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
   const src = k => conf ? ` $psrc = '${k}';` : '';   // 확인 뒤 다시 볼지: 이름·그림으로 찾은 것만 다시 찾아 볼 수 있음
-  const L = ['$p = $null', 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ $p = $script:HealXY; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리`] : []), `  $p = ${call}`];
+  const dx = num(s.dx), dy = num(s.dy);
+  const healSet = dx || dy ? `$p = @(($script:HealXY[0]${subNum(dx)}), ($script:HealXY[1]${subNum(dy)}))` : '$p = $script:HealXY';   // 알려 준 자리 = 누를 자리 그 자체 → 뒤에서 더할 보정을 미리 뺌
+  const L = ['$p = $null', 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `  $p = ${call}`];
   const atOn = isWeb && atUsable(s), atCall = atOn ? `WebAtPoint ${psFill(name)} '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${num(s.atX)} ${num(s.atY)}` : '';
   if (atOn) L.push(`  if($null -eq $p -and $script:lastErr -eq 'notfound'){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
   L.push('  if($null -ne $p){ break }');
@@ -3437,7 +3474,8 @@ function psFindStep(s, conf) {
   else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))}) } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
   else L.push("  if((ErrorPause $msg) -eq 'skip'){ break }");
   L.push('}');
-  const pos = `($p[0] + ${num(s.dx)}) ($p[1] + ${num(s.dy)})`;
+  const keep = isWeb && recOffset(s);   // 녹화 때 누른 자리 보정 그대로면 찾은 요소 안으로 자름 (직접 고친 보정은 그대로)
+  const pos = keep ? `(OffAt $p 0 ${dx}) (OffAt $p 1 ${dy})` : `($p[0] + ${dx}) ($p[1] + ${dy})`;
   if (conf) {   // 찾기 → (마우스로 자리 보여 주기) → 묻기 → 그대로인지 다시 보기 를 한 바퀴로
     const show = s.act !== 'move' && s.act !== 'none';   // 옮기기는 옮기는 게 할 일이라 먼저 안 옮김
     L.splice(0, L.length, '$p = $null', 'while($true){   # 찾기 → 확인 → 묻는 동안 그대로인지', "  $psrc = 'find'", ...L.slice(1).map(x => '  ' + x),
@@ -4791,7 +4829,9 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
   const src = k => conf ? ` _psrc = '${k}';` : '';   // 확인 뒤 다시 볼지: 이름·그림으로 찾은 것만 다시 찾아 볼 수 있음
-  const L = ['_p = None', 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: _p = _heal_xy[0]; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리`] : []), `    _p = ${call}`];
+  const dx = num(s.dx), dy = num(s.dy);
+  const healSet = dx || dy ? `_p = (_heal_xy[0][0]${subNum(dx)}, _heal_xy[0][1]${subNum(dy)})` : '_p = _heal_xy[0]';   // PS 와 같게: 알려 준 자리 그대로 누름
+  const L = ['_p = None', 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `    _p = ${call}`];
   const atOn = isWeb && atUsable(s);
   if (atOn) {
     const at = pyAtCall(s, name), say = 'print("   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)")';
@@ -4808,7 +4848,8 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
   else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
   else L.push("    if error_pause(_msg) == 'skip': break");
-  const x = `_p[0] + ${num(s.dx)}`, y = `_p[1] + ${num(s.dy)}`;
+  const keep = isWeb && recOffset(s);   // PS 와 같게: 녹화한 보정이면 찾은 요소 안으로
+  const x = keep ? `_off(_p, 0, ${dx})` : `_p[0] + ${dx}`, y = keep ? `_off(_p, 1, ${dy})` : `_p[1] + ${dy}`;
   if (conf) {   // 찾기 → (마우스로 자리 보여 주기) → 묻기 → 묻는 동안 그대로인지 를 한 바퀴로
     const show = s.act !== 'move' && s.act !== 'none';   // 옮기기는 옮기는 게 할 일이라 먼저 안 옮김
     L.splice(0, L.length, '_p = None', 'while True:   # 찾기 → 확인 → 묻는 동안 그대로인지', "    _psrc = 'find'", ...L.slice(1).map(z => '    ' + z),
@@ -5568,6 +5609,7 @@ public class RecTarget {
   public string CType = "any";
   public int Nth;
   public int Count;   // 녹화 때 그 창에 보이던 같은 이름(·종류) 요소 수 — 1개일 때만 재생에서 "녹화한 자리" 대체를 씀
+  public int DX, DY;   // 누른 자리 − 요소 가운데(내림), 요소 안으로 자름 → 재생은 찾은 가운데 + DX·DY (넓은 요소의 끝을 눌렀어도 그 자리)
   public string App = "";
   public string Title = "";
 }
@@ -5938,7 +5980,7 @@ public class RecCore {
   }
   static string N(double v) { return v.ToString("0.###", CultureInfo.InvariantCulture); }
   static string Rec(RecTarget t) {
-    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
+    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
   }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
@@ -5947,7 +5989,7 @@ public class RecCore {
       case "webclick":
         return "{" + id + "\"type\":\"webclick\",\"name\":" + J(s.Target.Name) + ",\"match\":" + J(s.Target.Padded ? "has" : "exact") + ",\"ctype\":" + J(s.Target.CType)
           + ",\"win\":\"\",\"nth\":" + s.Target.Nth + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false")
-          + ",\"dx\":0,\"dy\":0,\"retries\":" + s.Retries + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\",\"atX\":" + s.X + ",\"atY\":" + s.Y + ",\"rec\":" + Rec(s.Target) + note + "}";
+          + ",\"dx\":" + s.Target.DX + ",\"dy\":" + s.Target.DY + ",\"retries\":" + s.Retries + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\",\"atX\":" + s.X + ",\"atY\":" + s.Y + ",\"rec\":" + Rec(s.Target) + note + "}";
       case "click":
         return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
       case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
@@ -6008,6 +6050,11 @@ public static class RecUia {
     }
     return cur;
   }
+  // 요소의 가운데(내림)와 반너비·반높이(−1 = 누른 자리 보정이 요소 밖으로 안 나가는 한계) — 매크로의 PS WebGeo·파이썬 _web_geo 와 같은 셈
+  public static int[] Geo(System.Windows.Rect r) {
+    return new int[] { (int)Math.Floor(r.X + r.Width / 2), (int)Math.Floor(r.Y + r.Height / 2), Math.Max(0, (int)Math.Floor(r.Width / 2) - 1), Math.Max(0, (int)Math.Floor(r.Height / 2) - 1) };
+  }
+  public static int Clamp(int d, int m) { return d > m ? m : d < -m ? -m : d; }
   // 위→아래(12줄 단위)·왼→오른 순서 (매크로의 웹 요소 찾기와 같은 순서)
   public static List<AutomationElement> Visible(AutomationElement top, string name, string kind, bool has) {
     List<AutomationElement> hits = new List<AutomationElement>();
@@ -6026,7 +6073,7 @@ public static class RecUia {
         if (e.Current.IsOffscreen) continue;
         System.Windows.Rect r = e.Current.BoundingRectangle;
         if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
-        long cx = (long)(r.X + r.Width / 2), cy = (long)(r.Y + r.Height / 2);
+        long cx = (long)Math.Floor(r.X + r.Width / 2), cy = (long)Math.Floor(r.Y + r.Height / 2);
         keyed.Add(new KeyValuePair<long, AutomationElement>((long)Math.Floor(cy / 12.0) * 1000000L + cx + 500000L, e));
       } catch { }
     }
@@ -6051,6 +6098,10 @@ public static class RecUia {
     try { t.Title = top != null ? (top.Current.Name ?? "") : ""; } catch { }
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
     if (pick == null) return t;
+    try {   // 누른 자리 − 가운데 (요소 안으로)
+      System.Windows.Rect pr = pick.Current.BoundingRectangle;
+      if (!pr.IsEmpty && pr.Width >= 1 && pr.Height >= 1) { int[] g = Geo(pr); t.DX = Clamp(x - g[0], g[2]); t.DY = Clamp(y - g[1], g[3]); }
+    } catch { }
     string raw = pick.Current.Name ?? "";
     t.Name = raw.Trim(); t.Padded = raw != t.Name;
     t.CType = KindOf(pick.Current.ControlType);
@@ -6067,7 +6118,8 @@ public static class RecUia {
     return f.Current.IsPassword ? 1 : 0;
   }
   // 재생: 지금 맨 앞 창에서 이름으로 → 하나도 못 찾았고, 녹화 때 같은 이름이 하나뿐인 첫 번째였으면
-  //       녹화한 자리에서 위로 처음 만나는 누를 수 있는 요소(Capture 와 같은 규칙)가 이름·종류가 같고, 쓸 수 있고, 맨 앞 창 안일 때만 그 자리
+  //       녹화한 자리에서 위로 처음 만나는 누를 수 있는 요소(Capture 와 같은 규칙)가 이름·종류가 같고, 쓸 수 있고, 맨 앞 창 안일 때만 그 요소.
+  //       돌려주는 값 = {가운데 x, y, 반너비, 반높이} (누른 자리 보정은 RecPlayer 가 요소 안으로 더함)
   public static int[] FindForReplay(RecTarget t, int ax, int ay) {
     int found = -1; AutomationElement top = null;
     try {
@@ -6076,7 +6128,7 @@ public static class RecUia {
       List<AutomationElement> hits = Visible(top, t.Name, t.CType, t.Padded);
       found = hits.Count;
       int n = Math.Max(1, t.Nth);
-      if (hits.Count >= n) { System.Windows.Rect r = hits[n - 1].Current.BoundingRectangle; return new int[] { (int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2) }; }
+      if (hits.Count >= n) return Geo(hits[n - 1].Current.BoundingRectangle);
     } catch { }
     if (found != 0 || top == null || t.Padded || t.Nth != 1 || t.Count != 1) return null;
     try {
@@ -6093,7 +6145,9 @@ public static class RecUia {
       if (t.CType != "any" && KindOf(pick.Current.ControlType) != t.CType) return null;
       if (!pick.Current.IsEnabled || pick.Current.IsOffscreen) return null;
       if (!Automation.Compare(TopOf(pick), top)) return null;   // 뒤 창·떠 있는 다른 창의 같은 이름은 안 누름
-      return new int[] { ax, ay };
+      System.Windows.Rect pr = pick.Current.BoundingRectangle;
+      if (pr.IsEmpty || pr.Width < 1 || pr.Height < 1) return null;
+      return Geo(pr);   // 녹화한 자리 그 자체가 아니라 그 요소의 가운데
     } catch { }
     return null;
   }
@@ -6327,7 +6381,7 @@ public class RecPlayer {
               if (p == null && !Sleep(700)) { Status = "멈췄어요"; return; }
             }
             if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s); return; }
-            Click(p[0], p[1], s.Button, s.Double);
+            Click(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3]), s.Button, s.Double);   // 찾은 가운데 + 누른 자리 보정(요소 안으로)
             break;
           }
           case "drag":

@@ -1,0 +1,105 @@
+// 개발용(배포와 무관): 가짜 화면 요소 나무(fake_uia.cs·fake_uia.py)에서 생성된 웹 찾기(PowerShell·파이썬)와 녹화기 C# 를 실행하는 공용 도구.
+// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password
+// at_test(녹화한 자리)·offset_test(누른 자리 보정)가 같이 씀. 도구가 없으면 그 언어는 건너뜀(tools() 로 확인).
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+export const here = path.dirname(new URL(import.meta.url).pathname);
+export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebAtPoint', 'FindWeb'];
+
+const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
+export function tools() {
+  return {
+    py: ['python3', 'python'].find(p => runs(p, ['-c', '1'])) || null,
+    pwsh: [process.env.PWSH, 'pwsh'].filter(Boolean).find(p => runs(p, ['-NoProfile', '-Command', '1'])) || null,
+    cs: runs('mcs', ['--version']) && runs('mono', ['--version']),
+  };
+}
+
+/* 생성된 PS 에서 함수 하나: 첫 줄이 "{" 로 끝나면 맨 앞 "}" 줄까지, 아니면 그 한 줄 */
+export function psFn(ps, name) {
+  const lines = ps.split('\n'), i = lines.findIndex(x => x.startsWith('function ' + name + '(') || x.startsWith('function ' + name + ' '));
+  if (i < 0) return '';
+  if (!/\{\s*$/.test(lines[i].replace(/\s+#.*$/, ''))) return lines[i];
+  const j = lines.findIndex((x, k) => k > i && /^}/.test(x));
+  return j < 0 ? '' : lines.slice(i, j + 1).join('\n');
+}
+/* 생성된 파이썬에서 웹 찾기 함수 묶음(_web_top ~ find_web 끝) */
+export function pyWebBlock(py) {
+  const a = py.indexOf('def _web_top(win):'), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
+  const b = py.indexOf('\n', py.indexOf(endMark, a));
+  return a > 0 && b > a ? py.slice(a, b) + '\n' : '';
+}
+
+export const qPs = s => "'" + String(s).replace(/'/g, "''") + "'";
+export const qCs = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+export const psTree = (nodes, focus) => ['[FakeUia]::Reset()', ...nodes.map(n => `[FakeUia]::Add(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`), `[FakeUia]::SetFocus(${qPs(focus)})`].join('; ');
+export const csTree = (nodes, focus) => ['FakeUia.Reset();', ...nodes.map(n => `FakeUia.Add(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qCs(v))).join(', ')});`), `FakeUia.SetFocus(${qCs(focus)});`].join(' ');
+
+/* 파이썬: g = 웹 찾기 함수가 든 이름 공간, build(nodes, focus) = 나무 만들기. code 가 print 한 줄들을 돌려줌 */
+export function runPy(out, py, PY, code, tag = 'py') {
+  const fns = path.join(out, tag + '_fns.py'), run = path.join(out, tag + '_run.py');
+  fs.writeFileSync(fns, pyWebBlock(PY));
+  fs.writeFileSync(run, [
+    'import json, sys, time',
+    'sys.dont_write_bytecode = True   # _dev 에 __pycache__ 를 안 남김',
+    'sys.path.insert(0, sys.argv[1])',
+    'import fake_uia',
+    "g = {'_uia': fake_uia, '_last_err': [''], 'control': lambda: None, 'time': time}",
+    "exec(open(sys.argv[2], encoding='utf-8').read(), g)",
+    "def build(nodes, focus): fake_uia.build({'nodes': nodes, 'focus': focus})",
+    code,
+  ].join('\n'));
+  const r = spawnSync(py, [run, here, fns], { encoding: 'utf8', timeout: 120000 });
+  return { out: r.stdout || '', err: r.stderr || '', status: r.status };
+}
+
+/* PowerShell: 가짜 UIA(Add-Type) + 생성된 웹 찾기 함수 + lines */
+export function runPs(out, pwsh, PS, lines, tag = 'ps') {
+  const fake = path.join(out, 'fake_uia_own.cs');
+  fs.writeFileSync(fake, '#define OWN_GEOM\n' + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'));
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(fake)}))`,
+    '$script:uiaReady = $true; $script:lastErr = ""',
+    'function Pump {}', 'function WaitMs($ms) {}',
+    "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
+    ...PS_WEB_FNS.map(n => psFn(PS, n)),
+    ...lines,
+  ].join('\n');
+  const sp = path.join(out, tag + '.ps1');
+  fs.writeFileSync(sp, '\ufeff' + script);
+  const r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 180000 });
+  return { out: r.stdout || '', err: (r.stderr || '') + (r.status ? ' (끝 코드 ' + r.status + ')' : ''), status: r.status };
+}
+
+/* 녹화기 C#: REC_CS + 가짜 UIA + 시험 클래스(body) 를 C# 5 로 컴파일해 mono 로 실행. cases = [[키, C# 식(문자열을 돌려줌)], ...] */
+export function runCs(out, REC_CS, body, cases, tag = 'cs') {
+  const recCs = path.join(out, tag + '_rec.cs'), drv = path.join(out, tag + '_driver.cs'), exe = path.join(out, tag + '_driver.exe');
+  fs.writeFileSync(recCs, REC_CS);
+  fs.writeFileSync(drv, [
+    'using System;', 'using System.Collections.Generic;',
+    'public static class Drv {',
+    body,
+    ...cases.map(([k, code]) => `  static string C_${k}() { ${code} }`),
+    '  public static void Main() {',
+    '    Console.OutputEncoding = new System.Text.UTF8Encoding(false);',
+    ...cases.map(([k]) => `    try { Console.WriteLine("${k} " + C_${k}()); } catch (Exception e) { Console.WriteLine("${k} ERR " + e.GetType().Name + ": " + e.Message); }`),
+    '  }',
+    '}',
+  ].join('\n'));
+  const c = spawnSync('mcs', ['-langversion:5', '-nowarn:0168,0169,0414,0219,0649', '-out:' + exe, '-r:WindowsBase.dll', '-r:System.Windows.Forms.dll', '-r:System.Drawing.dll',
+    recCs, path.join(here, 'fake_uia.cs'), drv], { encoding: 'utf8', timeout: 180000 });
+  if (c.status !== 0) return { compiled: false, err: (c.stdout + c.stderr).split('\n').filter(x => /error/.test(x)).slice(0, 5).join(' | '), got: {} };
+  const r = spawnSync('mono', [exe], { encoding: 'utf8', timeout: 120000 });
+  const got = {};
+  (r.stdout || '').split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^(\w+) (.*)$/); if (m) got[m[1]] = m[2]; });
+  return { compiled: true, err: r.stderr || '', got };
+}
+/* 출력 줄 "키 값" → {키: 값} */
+export function keyed(text) {
+  const got = {};
+  text.split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^([\w-]+) (.*)$/); if (m) got[m[1]] = m[2]; });
+  return got;
+}
