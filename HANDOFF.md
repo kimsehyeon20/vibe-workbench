@@ -28,9 +28,11 @@
 | `2dee587` | 🧮 **변수 ← 계산** (`{건수} + 1`) |
 | `2dea98e` | AI 도우미 지시문에 새 기능 + 요청 단추 '📗 엑셀 한 줄씩으로' + 🩺 점검 규칙 11 |
 | `5704beb` | 파일 '가장 최근 1개'에 **없으면 넘어가기** + 견본 **'폴더에 새 파일이 들어오면'**(폴더 지켜보기) |
+| `338ba84` | 점검 단추 셋을 한 줄로(`.check-row`), 주소 열기 설명에 파일 경로 |
+| `5bd1239` | 📄 **작업방 설명서 만들기** (`doc.js`) |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` 이 파일.
-고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 8줄·녹화 도우미 단추 1줄).
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` 이 파일.
+고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 9줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
 
@@ -117,6 +119,11 @@
 - **📁 `file.ifNone`** (`pause`|`skip`, '가장 최근 1개'일 때만): skip 이면 멈추지 않고 담을 변수를 빈 값으로 → 조건으로 '새 파일 있음'을 나눔. 새 견본 **'폴더에 새 파일이 들어오면 열어서 처리'**(반복 + 가장 최근 PDF → 처리중 → 열기(주소 열기 동작에 파일 경로) → 사람에게 다 했는지 → 완료 폴더, 없으면 30초 대기). 실제 폴더·가짜 PC 로 끝까지 돌려 봄.
 - **AI 도우미**: 지시문에 엑셀 한 줄씩·계산·파일 정리 쓰는 법, 요청 단추 '📗 엑셀 한 줄씩으로', 칸 정의(`file`, `setvar` excel 칸, `repeat` 번호). **🩺 점검 규칙 11**: 반복 안에서 엑셀 창으로 가서 복사 → 클립보드 변수면 엑셀 칸 읽기를 권함.
 
+## 4-6. 📄 작업방 설명서 (`doc.js`)
+
+- PC로 내보내기 칸 맨 아래 **[📄 설명서 만들기]** → `작업방-설명서.html` 내려받기(기존 `download()` 씀). RPA 의 프로세스 정의서(PDD)를 아주 짧게: 하는 일(묶음은 안쪽 목록, 맞으면/아니면), 동작별 표시(실행 전 확인·AI 가 화면을 보냄·못 찾으면 어떻게·파일 옮김·가려서 물음·엑셀 저장), 사람이 확인하는 곳, AI 화면 경고, 필요한 것(웹 요소·OCR·그림·엑셀·API 키·폴더·F6 AI), 변수 **이름만**(`docBuild(l, {values:true})` 일 때만 값), 돌리는 법. 사용자 글은 모두 이스케이프.
+- 동작 목록 아래 점검 단추 셋(🧪·🩺·📒)은 `flow.js` 가 `.check-row` 한 줄로 모음(폰에선 줄바꿈).
+
 ## 5. 벤치마킹 (공개 자료 기준)
 
 `_dev/HANDOFF.md` 의 원칙(Skyvern·TinyFish·browser-use workflow-use·Stagehand 캐시 / Playwright getByRole·UiPath Unified Target·Selenium IDE / Playwright auto-wait / UiPath Healing Agent·Power Automate self-healing)을 이어받았어요. **이번 작업 중 각 제품 문서를 새로 열어 확인하진 않았어요**(원래 세션의 조사와 일반 공개 정보에 기댐). 역공학은 하지 않았어요.
@@ -135,6 +142,7 @@
 | 디버그(한 단계씩·변수 창) | UiPath Studio 디버그, Power Automate Desktop 변수 창 | 🧪 흐름 따라가 보기 |
 | 엑셀 읽기 + 줄마다 반복 | Power Automate Desktop 'Read from Excel worksheet' + 'For each', UiPath 'Read Range' + 'For Each Row' | 📗 엑셀 칸 값 + 🔁 번호 변수 |
 | 파일·폴더 정리 | Power Automate Desktop 'Move file(s)', UiPath 'Move File' | 📁 파일 옮기기·복사 (지우기 없음) |
+| 프로세스 정의서(PDD) | UiPath·Automation Anywhere 의 PDD 문서 관행 | 📄 작업방 설명서 |
 | 민감 값 가리기 | UiPath AI Trust Layer 류 | ⟦가림N⟧, 가려서 묻기, 키는 파일 밖 |
 
 ## 6. 원래 세션과 겹칠 수 있는 `app.js` 변경
@@ -171,6 +179,7 @@
 | `node apps/macro-studio/_dev/pyrun_test.mjs [폴더]` (생성 파이썬을 가짜 PC 에서 끝까지 실행) | **14/14** |
 | `node apps/macro-studio/_dev/excel_read_test.mjs [폴더]` (가짜 엑셀 COM 으로 한 줄씩 읽고 적기, 읽기 전용, 흐름) | **15/15** |
 | `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때, 견본 '폴더 지켜보기'를 끝까지) | **17/17** |
+| `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |
 | `node apps/macro-studio/_dev/calc_test.mjs [폴더]` (파이썬 calc 와 flowCalc 가 같은 답·같은 거절 20식) | **26/26** |
 | `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
 | JSON 스키마 ajv(strict), 묶은 SDK 를 가짜 스트림으로 | 통과 (요청 머리·본문 모양 확인) |
@@ -198,7 +207,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test; do node apps/macro-studio/_dev/$t.mjs; done
+for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test; do node apps/macro-studio/_dev/$t.mjs; done
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
