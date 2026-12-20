@@ -83,7 +83,7 @@ const ps = chunk(PS, "'"), py = chunk(PY, '")');
   const cs = G.REC_CS || '';
   ok(/Click\(p\[0\] \+ RecUia\.Clamp\(s\.Target\.DX, p\[2\]\), p\[1\] \+ RecUia\.Clamp\(s\.Target\.DY, p\[3\]\)/.test(cs), '녹화기 바로 재생: 찾은 가운데 + 보정(요소 안으로)');
   ok(/\\"dx\\":" \+ s\.Target\.DX \+ ",\\"dy\\":" \+ s\.Target\.DY/.test(cs) && /",\\"count\\":" \+ t\.Count \+ ",\\"dx\\":" \+ t\.DX/.test(cs), '녹화기 JSON: 동작·rec 에 dx·dy');
-  ok(!/\(long\)\(r\.X \+ r\.Width \/ 2\)/.test(cs) && /\(long\)Math\.Floor\(r\.X \+ r\.Width \/ 2\)/.test(cs), '녹화기 몇 번째 셈도 내림 가운데');
+  ok(!/\(long\)\(r\.X \+ r\.Width \/ 2\)/.test(cs) && /int\[\] g = Geo\(r\);\s*items\.Add\(new int\[\] \{ g\[0\], g\[1\],/.test(cs), '녹화기 몇 번째 셈도 내림 가운데(Geo)');   // D3: Visible 이 Geo 로 가운데를 셈
 }
 /* 생성 코드 문법: PS 파서·파이썬 컴파일 */
 if (T.pwsh) {

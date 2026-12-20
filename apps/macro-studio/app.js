@@ -1255,7 +1255,7 @@ function fieldsFor(type) {
         + chips('요소 종류', 'ctype', CTYPE)
         + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
         + inpN('여러 개면 몇 번째', 'nth', 'min="1"')
-        + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다. <b>화면에 보이는 것만</b> 찾아요(스크롤 밖은 앞에 🖲️ 스크롤). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
+        + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것은 빼고</b>). <b>화면에 보이는 것만</b> 찾아요(스크롤 밖은 앞에 🖲️ 스크롤). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
         + `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
         + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
         + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`
@@ -2960,6 +2960,15 @@ function psWebFuncs() {
     '  return $null',
     '}',
     '# 찾으면 @(x, y, 반너비, 반높이) (x·y = 가운데, 내림), 못 찾으면 $null (+ $script:lastErr = nouia/nowin/notfound)',
+    '# 몇 번째 순서(녹화기·파이썬과 같은 규칙): (가운데 y, x) 순으로 줄 만들기 — 줄의 첫 요소의 위 <= y < 아래 면 같은 줄, 아니면 새 줄. 줄 안은 (x, y), 끝까지 같으면 찾은 순서',
+    'function WebOrder($hits){',
+    '  $row = New-Object System.Collections.ArrayList; $a = $null',
+    '  foreach($h in @($hits | Sort-Object Y, X, I)){',
+    '    if($null -ne $a -and $h.Y -ge $a.T -and $h.Y -lt $a.B){ [void]$row.Add($h); continue }',
+    '    @($row | Sort-Object X, Y, I); $row = New-Object System.Collections.ArrayList; [void]$row.Add($h); $a = $h',
+    '  }',
+    '  @($row | Sort-Object X, Y, I)',
+    '}',
     'function FindWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs){',
     '  $script:lastErr = ""',
     '  if(-not $script:uiaReady){ $script:lastErr = "nouia"; return $null }',
@@ -2979,18 +2988,19 @@ function psWebFuncs() {
     "        if($match -ne 'has'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
     '        if($types.ContainsKey([string]$ctype)){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $types[[string]$ctype])) }',
     '        $cond = if($conds.Count -eq 0){ [System.Windows.Automation.Condition]::TrueCondition } elseif($conds.Count -eq 1){ $conds[0] } else { [System.Windows.Automation.AndCondition]::new($conds.ToArray()) }',
-    '        $hits = New-Object System.Collections.ArrayList',
+    '        $hits = New-Object System.Collections.ArrayList; $n = 0',
     '        foreach($e in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)){',
+    '          $n++',
     '          try {',
-    "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLower().Contains($t.ToLower())){ continue }",
+    "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLowerInvariant().Contains($t.ToLowerInvariant())){ continue }",
     '            if($e.Current.IsOffscreen -or -not $e.Current.IsEnabled){ continue }   # 화면 밖·회색(못 누름)은 세지 않음',
     '            $r = $e.Current.BoundingRectangle',
     '            if($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1){ continue }',
     '            $g = WebGeo $r',
-    '            [void]$hits.Add([pscustomobject]@{ X = $g[0]; Y = $g[1]; R = [int][Math]::Floor($g[1] / 12); G = $g })',
+    '            [void]$hits.Add([pscustomobject]@{ X = $g[0]; Y = $g[1]; T = [int][Math]::Floor($r.Y); B = [int][Math]::Floor($r.Y + $r.Height); I = $n; G = $g })',
     '          } catch {}',
     '        }',
-    '        $sorted = @($hits | Sort-Object R, X)',
+    '        $sorted = @(WebOrder $hits)',
     '        if($sorted.Count -ge $nth){ return $sorted[$nth - 1].G }',
     '      }',
     '    } catch {}',
@@ -3045,6 +3055,12 @@ function pyWebFuncs() {
     '        return _web_geo(r)   # 녹화한 자리 그 자체가 아니라 그 요소의 가운데 → 뒤에서 더하는 누른 자리 보정이 두 번 안 들어감',
     '    except Exception:',
     '        return None',
+    'def _web_order(hits):   # 몇 번째 순서(녹화기·PS 와 같은 규칙): (가운데 y, x) 순으로 줄 만들기 — 줄의 첫 요소의 위 <= y < 아래 면 같은 줄, 아니면 새 줄. 줄 안은 (x, y), 끝까지 같으면 찾은 순서',
+    '    rows = []',
+    '    for h in sorted(hits, key=lambda h: (h[1], h[0], h[4])):',
+    '        if rows and rows[-1][0][2] <= h[1] < rows[-1][0][3]: rows[-1].append(h)',
+    '        else: rows.append([h])',
+    '    return [h for row in rows for h in sorted(row, key=lambda h: (h[0], h[1], h[4]))]',
     'def find_web(name, match, ctype, win, nth, retries, every):   # 화면에 보이는 것만, 위→아래·왼→오른 순 n번째의 (가운데 x, y, 반너비, 반높이)',
     '    _last_err[0] = ""',
     '    if not _uia: _last_err[0] = "nouia"; return None',
@@ -3058,18 +3074,18 @@ function pyWebFuncs() {
     '            top = _web_top(win); no_win = top is None',
     '            if top:',
     '                hits = []',
-    '                for c, _d in _uia.WalkControl(top, maxDepth=0xFFFF):',
+    '                for i, (c, _d) in enumerate(_uia.WalkControl(top, maxDepth=0xFFFF)):',
     '                    try:   # 페이지가 바뀌며 요소 하나가 사라져도(COM 오류) 그 요소만 건너뜀',
     '                        nm = c.Name or ""',
-    "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.strip().lower() != t.lower()): continue",
+    "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()): continue   # 똑같이 = 요소 이름 그대로(앞뒤 칸도)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
     '                        if want and c.ControlTypeName != want: continue',
     '                        if c.IsOffscreen or not c.IsEnabled: continue   # 화면 밖·회색(못 누름)은 세지 않음',
     '                        r = c.BoundingRectangle',
     '                        if r.width() < 1 or r.height() < 1: continue',
-    '                        g = _web_geo(r); hits.append((g[1] // 12, g[0], g[1], g))',
+    '                        g = _web_geo(r); hits.append((g[0], g[1], r.top, r.bottom, i, g))',
     '                    except Exception: continue',
-    '                hits.sort(key=lambda h: h[:3])',
-    '                if len(hits) >= nth: return hits[nth - 1][3]',
+    '                hits = _web_order(hits)',
+    '                if len(hits) >= nth: return hits[nth - 1][5]',
     '        except Exception:',
     '            pass',
     '        if k < retries - 1: time.sleep(every)',
@@ -6086,31 +6102,50 @@ public static class RecUia {
     return new int[] { (int)Math.Floor(r.X + r.Width / 2), (int)Math.Floor(r.Y + r.Height / 2), Math.Max(0, (int)Math.Floor(r.Width / 2) - 1), Math.Max(0, (int)Math.Floor(r.Height / 2) - 1) };
   }
   public static int Clamp(int d, int m) { return d > m ? m : d < -m ? -m : d; }
-  // 위→아래(12줄 단위)·왼→오른 순서 (매크로의 웹 요소 찾기와 같은 순서)
+  // 몇 번째를 세는 순서 — 매크로의 PS FindWeb·WebOrder, 파이썬 find_web·_web_order 와 같은 규칙:
+  //   후보 = 화면 안·쓸 수 있음(회색 아님)·가로세로 ≥ 1. '똑같이' = 요소 이름 그대로 == 찾는 이름(앞뒤 칸 뺌), 대소문자 무시. '포함' = 소문자로 들어 있음
+  //   (가운데 y, x) 순으로 줄 만들기: 줄의 첫 요소(기준)의 위 ≤ y < 아래 면 같은 줄, 아니면 새 줄. 줄 안은 (x, y), 끝까지 같으면 찾은 순서
   public static List<AutomationElement> Visible(AutomationElement top, string name, string kind, bool has) {
     List<AutomationElement> hits = new List<AutomationElement>();
-    if (top == null || string.IsNullOrEmpty(name)) return hits;
+    string t = (name ?? "").Trim();
+    if (top == null || t.Length == 0) return hits;
     Condition cond;
     ControlType ct = TypeOf(kind);
     if (has) cond = ct != null ? (Condition)new PropertyCondition(AutomationElement.ControlTypeProperty, ct) : Condition.TrueCondition;
     else {
-      Condition nc = new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase);
+      Condition nc = new PropertyCondition(AutomationElement.NameProperty, t, PropertyConditionFlags.IgnoreCase);
       cond = ct != null ? (Condition)new AndCondition(nc, new PropertyCondition(AutomationElement.ControlTypeProperty, ct)) : nc;
     }
-    List<KeyValuePair<long, AutomationElement>> keyed = new List<KeyValuePair<long, AutomationElement>>();
+    List<int[]> items = new List<int[]>(); List<AutomationElement> els = new List<AutomationElement>();
+    int n = 0;
     foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, cond)) {
+      n++;
       try {
-        if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(name.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue;
+        if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(t.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue;
         if (e.Current.IsOffscreen || !e.Current.IsEnabled) continue;   // 화면 밖·회색(못 누름)은 세지 않음 — 매크로 찾기와 같게
         System.Windows.Rect r = e.Current.BoundingRectangle;
         if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
-        long cx = (long)Math.Floor(r.X + r.Width / 2), cy = (long)Math.Floor(r.Y + r.Height / 2);
-        keyed.Add(new KeyValuePair<long, AutomationElement>((long)Math.Floor(cy / 12.0) * 1000000L + cx + 500000L, e));
+        int[] g = Geo(r);
+        items.Add(new int[] { g[0], g[1], (int)Math.Floor(r.Y), (int)Math.Floor(r.Y + r.Height), n }); els.Add(e);
       } catch { }
     }
-    keyed.Sort(delegate (KeyValuePair<long, AutomationElement> a, KeyValuePair<long, AutomationElement> b) { return a.Key.CompareTo(b.Key); });
-    foreach (KeyValuePair<long, AutomationElement> kv in keyed) hits.Add(kv.Value);
+    foreach (int k in RowOrder(items)) hits.Add(els[k]);
     return hits;
+  }
+  // items[i] = {가운데 x, 가운데 y, 위, 아래, 찾은 순서} → 몇 번째 순서대로 i (Visible 의 줄 만들기)
+  public static List<int> RowOrder(List<int[]> items) {
+    List<int> idx = new List<int>();
+    for (int i = 0; i < items.Count; i++) idx.Add(i);
+    idx.Sort(delegate (int a, int b) { int c = items[a][1].CompareTo(items[b][1]); if (c == 0) c = items[a][0].CompareTo(items[b][0]); return c != 0 ? c : items[a][4].CompareTo(items[b][4]); });
+    Comparison<int> inRow = delegate (int a, int b) { int c = items[a][0].CompareTo(items[b][0]); if (c == 0) c = items[a][1].CompareTo(items[b][1]); return c != 0 ? c : items[a][4].CompareTo(items[b][4]); };
+    List<int> order = new List<int>(), row = new List<int>();
+    int anchor = -1;
+    foreach (int k in idx) {
+      if (anchor >= 0 && items[k][1] >= items[anchor][2] && items[k][1] < items[anchor][3]) { row.Add(k); continue; }
+      row.Sort(inRow); order.AddRange(row); row = new List<int>(); row.Add(k); anchor = k;
+    }
+    row.Sort(inRow); order.AddRange(row);
+    return order;
   }
   // 클릭한 곳의 요소: 누를 수 있는 조상 중 이름 있는 첫째 → 이름·종류·몇 번째
   public static RecTarget Capture(int x, int y) {

@@ -21,6 +21,7 @@ class AnyStr(str):
     def lower(self): return self
     __hash__ = str.__hash__
 class _R:
+    left, top, right, bottom = 920, 530, 1000, 550   # 진짜 uiautomation Rect 처럼 (가로 80·세로 20·가운데 960,540)
     def width(self): return 80
     def height(self): return 20
     def xcenter(self): return 960
