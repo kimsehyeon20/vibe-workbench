@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+const execFileSync = (cmd, args, o) => { const r = spawnSync(cmd, args, { ...o, encoding: 'utf8' }); if (r.error) throw r.error; return (r.stdout || '') + '\n[stderr]\n' + (r.stderr || ''); };   // 표준 오류의 Traceback 도 보려고
 import { loadApp } from './harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -25,6 +26,28 @@ pg.hotkey = lambda *a, **k: calls.append('hotkey')
 sys.modules['pyautogui'] = pg
 pc = types.ModuleType('pyperclip'); pc.copy = lambda s: None; pc.paste = lambda: '12,345'; sys.modules['pyperclip'] = pc
 sys.modules['keyboard'] = None
+# 가짜 웹 요소: 어떤 이름·종류로 찾아도 화면 가운데에 하나 있음 (찾기 다음 길까지 가 보려고)
+class AnyStr(str):
+    def __eq__(self, o): return True
+    def __ne__(self, o): return False
+    def __contains__(self, o): return True
+    def strip(self, *a): return self
+    def lower(self): return self
+    __hash__ = str.__hash__
+class _R:
+    def width(self): return 80
+    def height(self): return 20
+    def xcenter(self): return 960
+    def ycenter(self): return 540
+class _C:
+    Name = AnyStr('x'); ControlTypeName = AnyStr('ButtonControl'); IsOffscreen = False; BoundingRectangle = _R()
+    def GetTopLevelControl(self): return self
+    def GetChildren(self): return [self]
+    def GetParentControl(self): return None
+ua = types.ModuleType('uiautomation')
+ua.GetRootControl = lambda: _C(); ua.GetFocusedControl = lambda: _C(); ua.ControlFromPoint = lambda x, y: _C()
+ua.WalkControl = lambda top, maxDepth=0: iter([(_C(), 1)])
+sys.modules['uiautomation'] = ua
 import webbrowser; webbrowser.open = lambda u, *a, **k: True
 _n = [0]
 def _sl(s):
@@ -47,11 +70,19 @@ const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', 
 for (const t of G.__t.TEMPLATES) {
   const dir = path.join(out, t.id); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const vars = (t.vars || []).map(v => ({ ...v, value: /폴더/.test(v.name) ? dir : (v.value || '1') }));
-  const L = { id: 'T', name: t.name, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars, steps: G.__t.tplBuild(t) };
+  const steps = G.__t.tplBuild(t);
+  // 사람이 채울 빈칸(빨간 표시)을 그럴듯한 값으로 — 사용자가 채운 뒤처럼 끝까지 가 보려고
+  const fillHoles = arr => (arr || []).forEach(st => {
+    for (const [k, v] of Object.entries({ name: '확인', text: '글', title: '창', url: 'https://example.test/', question: '맞나요?', cell: 'A1', col: 'B', value: '1', img: 'pic' })) if (k in st && String(st[k] ?? '').trim() === '') st[k] = v;
+    if (st.type === 'file') { st.from = String(st.from || '').includes('%USERPROFILE%') ? path.join(dir, 'in') : st.from; fs.mkdirSync(path.join(dir, 'in'), { recursive: true }); fs.writeFileSync(path.join(dir, 'in', 'a.pdf'), 'A'); }
+    ['children', 'elseChildren'].forEach(c => fillHoles(st[c]));
+  });
+  fillHoles(steps);
+  const L = { id: 'T', name: t.name, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars, steps };
   const mp = path.join(dir, 'macro.py'); fs.writeFileSync(mp, G.genPY(L));
   try {
     const raw = execFileSync('python3', ['-I', path.join(out, 'fakeall.py'), mp, '--dry'], { encoding: 'utf8', timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
-    const r = JSON.parse(raw.split('<<<JSON>>>').pop());
+    const r = JSON.parse(raw.split('<<<JSON>>>').pop().split('\n')[0]);
     ok(!/Traceback/.test(raw), `${t.id}: 실행 오류 없음\n${raw.split('\n').filter(x => /Error|Traceback|File "/.test(x)).slice(0, 6).join('\n')}`);
     ok(r.acts.length === 0, `${t.id}: 시험 실행인데 실제로 누름 ${JSON.stringify(r.acts.slice(0, 5))}`);
     const logDir = path.join(dir, '실행기록'); const log = fs.existsSync(logDir) ? fs.readdirSync(logDir).map(f => fs.readFileSync(path.join(logDir, f), 'utf8')).join('') : '';
