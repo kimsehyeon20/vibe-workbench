@@ -12,19 +12,17 @@ function tplKey(combo, note) { return { type: 'hotkey', preset: 'custom', combo,
 const TEMPLATES = [
   {
     id: 'excel-to-web', ico: '📗→🌐', name: '엑셀 목록을 웹 양식에 한 줄씩 입력',
-    desc: '엑셀에서 값을 복사해 브라우저 입력칸에 붙이고 저장, 다음 줄로. 칸 이름·줄 수만 채우면 돼요.',
+    desc: '엑셀 A열을 2번째 줄부터 한 칸씩 읽어 브라우저 입력칸에 넣고 저장, 옆 칸에 "완료"를 적어요. 빈 칸을 만나면 끝나요. 파일·입력칸 이름만 채우면 돼요.',
     vars: [],
     steps: () => [
-      { type: 'repeat', alias: '한 줄씩', count: 10, note: '줄 수만큼 반복 — 반복문 횟수를 엑셀 줄 수로 바꾸세요', children: [
-        { type: 'win', title: 'Excel', note: '엑셀 창 앞으로 (제목 일부)' },
-        { type: 'hotkey', preset: 'copy', note: '지금 칸 복사' },
-        { type: 'setvar', name: '값', from: 'clip', note: '복사한 값을 {값} 에 담기' },
+      { type: 'repeat', alias: '한 줄씩', count: 0, indexVar: '줄', indexFrom: 2, note: '{줄} = 2, 3, 4 … (1번째 줄은 머리글)', children: [
+        { type: 'setvar', name: '값', from: 'excel', file: '', sheet: '', cell: 'A{줄}', note: '엑셀 A열 이번 줄 읽기 — 파일을 적거나 엑셀에 열어 두세요' },
+        { type: 'if', alias: '다 읽음', what: 'var', varName: '값', read: 'text', op: 'empty', value: '', src: 'const', children: [{ type: 'break', note: '빈 칸이면 끝' }], elseChildren: [] },
         { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부를 적으세요 (예: 그룹웨어)' },
         tplWeb('', { ctype: 'edit', note: '값을 넣을 입력칸 이름(F12 소스에서 이름 찾기)' }),
         { type: 'text', text: '{값}', note: '값 입력' },
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
-        { type: 'win', title: 'Excel', note: '다시 엑셀로' },
-        tplKey('Down', '다음 줄로'),
+        { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '완료', save: false, note: '옆 칸에 완료 표시 (다시 돌릴 때 어디까지 했는지 보여요)' },
       ] },
     ],
   },
@@ -234,6 +232,7 @@ const HELP_EXTRA = `
 <li><b>📚 견본</b>: 자주 하는 업무 모양(엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기)을 새 작업방으로. <b>빨간 표시</b>만 채우면 돼요.</li>
 <li><b>🤖 AI에게 말로 만들고 고치기</b>: 하고 싶은 일을 적으면 AI 가 동작 순서를 만들어 <b>미리보기</b>로 보여 줘요. [적용] 전엔 아무것도 안 바뀌고, 적용 뒤에도 되돌릴 수 있어요. 키 없이 Claude 앱에 붙여넣는 방식도 돼요.</li>
 <li><b>🤖 AI에게 묻기 (동작)</b>: 실행 중 <b>판단이 필요한 곳에서만</b> AI 에게 묻고 답을 변수에 담아요 → ❓ 조건으로 갈 길을 나눠요. 나머지는 AI 없이(돈 0). AI 를 못 쓰면 <b>실행 창에서 사람에게</b> 물어요. 화면을 보내면 Anthropic 서버로 가니 회사 화면은 보안 규정을 먼저 확인하세요.</li>
+<li><b>📗 엑셀 한 줄씩</b>: 📦 변수 → 값 가져오기 <b>엑셀 칸 값</b>으로 칸을 읽고, 🔁 반복문에 <b>몇 번째인지 담을 변수</b>(예: {줄})를 정해 칸을 <b>A{줄}</b>로 쓰면 줄마다 읽어요. 빈 칸이면 ❓ 조건 "비었음" + ⏏️ 빠져나가기로 끝. 📚 견본 "엑셀 목록을 웹 양식에"가 이 모양이에요.</li>
 <li><b>⭐ 내 견본</b>: 📚 견본 창 맨 아래에서 지금 작업방을 내 견본으로 저장해 두고, 다음에 새 작업방으로 바로 만들어요(이 브라우저에만 저장).</li>
 <li><b>🧪 흐름 따라가 보기</b>: 동작 목록 아래 단추. 마우스는 안 움직이고, 조건·반복·변수가 어떤 길로 가는지 한 단계씩 보여 줘요. 화면에 보이는지·AI 답·물어볼 값은 그 자리에서 골라 주면 돼요. 끝없는 반복·없는 변수도 알려 줘요.</li>
 <li><b>🩺 튼튼하게 점검</b>: 동작 목록 아래 단추. 좌표 클릭·긴 고정 대기·확인 없는 보내기/삭제·비밀번호를 파일에 적은 곳 등을 찾아 <b>한 번에 고쳐요</b>(되돌리기 가능).</li>

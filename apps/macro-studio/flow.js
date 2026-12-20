@@ -57,6 +57,7 @@ function flowRun(l, answers, opts) {
           let k = 0;
           for (; k < cap; k++) {
             put(depth + 1, null, 'round', `${k + 1}번째`);
+            if (cleanVarName(s.indexVar)) setV(depth + 1, s, s.indexVar, String(k + repStart(s)), '몇 번째');
             try { run(s.children, depth + 1, true); } catch (e) { if (e === BREAK) { put(depth + 1, null, 'brk', '반복을 빠져나옴'); break; } throw e; }
           }
           if (!n && k >= cap) { const w = `${FLOW_MAX_LOOP}번 돌아도 안 끝났어요. 빠져나가기(⏏️)나 멈춤(🛑)이 맞는 조건 안에 있는지 확인하세요.`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); throw LIMIT; }
@@ -93,6 +94,7 @@ function flowRun(l, answers, opts) {
           if (from === 'text') { checkUnknown(depth, s, s.value); setV(depth, s, s.name, fill(s.value)); }
           else if (from === 'date') setV(depth, s, s.name, flowDate(s.datePart, s.dateOffset, opts.now), '오늘 기준');
           else if (from === 'ask') setV(depth, s, s.name, s.secret === true ? '••••' : ask({ id: s.id, kind: 'text', label: `실행할 때 물어요: ${s.askText || '값을 입력하세요'}`, placeholder: s.askDefault || '' }), s.secret === true ? '가림(값은 실행할 때만)' : '물어봄');
+          else if (from === 'excel') setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: `엑셀 ${fill(String(s.cell || '').toUpperCase())} 칸의 값 (비었으면 그냥 다음)`, placeholder: '' }), `엑셀 ${fill(String(s.cell || '').toUpperCase())}`);
           else setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: from === 'clip' ? '클립보드에 들어 있을 값' : `화면에서 읽을 ${s.read === 'number' ? '숫자' : '글자'}`, placeholder: '' }), from === 'clip' ? '클립보드' : '화면에서 읽음');
           break;
         }

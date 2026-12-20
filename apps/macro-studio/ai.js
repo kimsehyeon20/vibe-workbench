@@ -93,11 +93,12 @@ function aiStepSpec() {
     clipsave: { img: { t: 'str', d: '복사이미지1', h: '보관할 이름' } },
     imgpaste: { img: { t: 'str', d: '', h: '붙여넣을 이미지 이름' } },
     setvar: {
-      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=오늘 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드' },
+      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=오늘 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell)' },
       value: { t: 'str', d: '', sec: true }, read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
       ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0 },
       askText: { t: 'str', d: '' }, askDefault: { t: 'str', d: '', sec: true }, sharp: { t: 'bool', d: false },
       secret: { t: 'bool', d: false, h: 'from=ask 일 때 입력 글자 가리기(비밀번호·인증번호)' },
+      file: { t: 'str', d: '', h: 'from=excel: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '' }, cell: { t: 'str', d: 'A2', h: 'from=excel: 읽을 칸. 반복 번호 변수로 A{줄} 가능' },
     },
     aiask: {
       who: { t: 'enum', e: ['ai', 'human'], d: 'ai', h: 'ai=실행 중 AI 가 판단(안 되면 사람), human=늘 사람에게' },
@@ -109,7 +110,7 @@ function aiStepSpec() {
       saveTo: { t: 'str', d: 'AI답', h: '답을 담을 변수 → 뒤에 if what=var 로 갈 길을 나눔' },
       model: { t: 'enum', e: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], d: 'claude-opus-5-5' },
     },
-    repeat: { alias: { t: 'str', d: '' }, count: { t: 'int', d: 3, h: '0 = 멈출 때까지' } },
+    repeat: { alias: { t: 'str', d: '' }, count: { t: 'int', d: 3, h: '0 = 멈출 때까지' }, indexVar: { t: 'str', d: '', h: '돌 때마다 몇 번째인지 담을 변수(선택). 엑셀 한 줄씩: count=0, indexVar=줄, indexFrom=2 + setvar from=excel cell=A{줄} + 비었으면 break' }, indexFrom: { t: 'int', d: 1 } },
     if: {
       alias: { t: 'str', d: '' },
       what: { t: 'enum', e: Object.keys(WHAT), d: 'region', h: 'region=화면 영역 글자·숫자, var=변수 값, img=그림이 보이는지, text=글자가 보이는지' },

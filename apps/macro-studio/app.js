@@ -68,7 +68,7 @@ const OPS_SEE = { yes: '보이면', no: '안 보이면' };
 const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)' };
 const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기' };
 /* 변수에 넣을 값 */
-const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)' };
+const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값' };
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
 const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
 /* 각 언어로 "그 조각" 값을 만드는 식 (PS: $dte, PY: _dte, AHK: dte 라는 날짜값을 미리 둠) */
@@ -222,6 +222,7 @@ function varNames(l) {
   walkSteps(l.steps, x => {
     if (x.type === 'setvar' && cleanVarName(x.name)) s.add(cleanVarName(x.name));
     if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
+    if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
   });
   return [...s];
 }
@@ -527,10 +528,11 @@ function stepDesc(s) {
       if (s.from === 'clip') return `{${n}} ← 클립보드(복사한 값)`;
       if (s.from === 'date') { const off = num(s.dateOffset); return `{${n}} ← 오늘 ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}${off ? ` (${off > 0 ? '+' : ''}${off}일)` : ''}`; }
       if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기${s.secret === true ? ' (가림)' : ''}`;
+      if (s.from === 'excel') { const fn = String(s.file || '').trim().split(/[\\/]/).pop() || '열린 파일'; return `{${n}} ← 엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${String(s.cell || '?').toUpperCase()} 칸 값`; }
       return `{${n}} ← "${String(s.value ?? '').slice(0, 20)}"`;
     }
     case 'aiask': return aiaskDesc(s);
-    case 'repeat': { const n = countOf(s.children); return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n}개)`; }
+    case 'repeat': { const n = countOf(s.children), iv = cleanVarName(s.indexVar); return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n}개)${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'stop': return '매크로를 끝내요';
@@ -613,6 +615,8 @@ function stepIssue(s) {
     case 'setvar':
       if (!cleanVarName(s.name)) return '변수 이름을 정하세요';
       if (s.from === 'read' && badR(s.region)) return '읽을 영역을 정하세요';
+      if (s.from === 'excel' && !String(s.cell || '').trim()) return '읽을 칸을 정하세요 (예: A2 또는 A{줄})';
+      if (s.from === 'excel' && !/\{/.test(String(s.cell)) && !/^\s*\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}\s*$/.test(String(s.cell))) return '칸 주소가 이상해요 (예: B3)';
       return null;
     case 'repeat': { if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)'; if (!countOf(s.children)) return '반복할 동작을 넣으세요'; return null; }
     case 'if': {
@@ -1199,6 +1203,11 @@ function fieldsFor(type) {
         h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
           + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
           + `<p class="hint">매크로를 <b>실행할 때</b> 작은 창(또는 검은 창)으로 값을 물어봐요. 값이 <b>매번 바뀔 때</b>나 화면으로 읽기 어려울 때 좋아요.</p>`;
+      } else if (draft.from === 'excel') {
+        if (draft.cell == null) draft.cell = 'A2';
+        h += inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
+          + inpT('읽을 칸', 'cell', '예: A2 또는 A{줄}')
+          + `<p class="hint">엑셀에 <b>보이는 그대로</b>(날짜·쉼표 서식 포함) 읽어요. 칸이 비면 빈 값이에요. 반복문에 <b>번호 변수</b>(예: {줄})를 정하고 칸을 <b>A{줄}</b>로 쓰면 한 줄씩 읽어요 — 다 읽었는지는 ❓ 조건 "변수 → 비었음" + ⏏️ 반복 빠져나가기로. 엑셀을 켜 두지 않아도 열어서 읽어요(읽기 전용 파일도 돼요). 무설치·파이썬 전용.</p>`;
       } else {
         h += inpT('넣을 값', 'value', '예: 홍길동 또는 {다른변수}') + varHint();
       }
@@ -1252,6 +1261,9 @@ function fieldsFor(type) {
         + chips('몇 번', 'loopMode', { count: '정한 횟수만큼', forever: '♾️ 멈출 때까지 (무한)' });
       if (draft.loopMode === 'forever') h += `<p class="hint"><b>계속 반복</b>해요. 끝내려면 ${CTRL_KEYS.stopLabel}(종료), 또는 안에 <b>조건 + ⏏️ 반복 빠져나가기</b>를 넣어 "이럴 때 끝" 을 정하세요. 전체를 계속 돌리려면 모든 동작을 이 반복문 하나에 담으세요.</p>`;
       else h += inpN('반복 횟수', 'count', 'min="1"');
+      h += inpT('몇 번째인지 담을 변수 (선택)', 'indexVar', '예: 줄', 'list="dl-var"');
+      if (cleanVarName(draft.indexVar)) h += inpN('첫 번호', 'indexFrom', 'min="0"')
+        + `<p class="hint">돌 때마다 {${escapeHtml(cleanVarName(draft.indexVar))}} 에 ${repStart(draft)}, ${repStart(draft) + 1}, ${repStart(draft) + 2} … 이 들어가요. 엑셀 칸 <b>A{${escapeHtml(cleanVarName(draft.indexVar))}}</b>, 글자 "{${escapeHtml(cleanVarName(draft.indexVar))}}번째" 처럼 써요. 머리글 줄을 건너뛰려면 첫 번호를 2로.</p>`;
       return h;
     }
     case 'break':
@@ -1369,7 +1381,8 @@ function finalizeDraft(d) {
   if (d.type === 'aiask') { d.question = String(d.question || '').replace(/\r/g, '').slice(0, 1000); d.choices = aiaskChoices(d).join(', '); }
   if (d.varName != null) d.varName = cleanVarName(d.varName);
   if (d.alias != null) d.alias = String(d.alias).replace(/[\r\n]/g, ' ').trim().slice(0, 40);
-  if (d.type === 'repeat') { if (d.loopMode === 'forever') d.count = 0; delete d.loopMode; }   // 화면용 선택값은 저장 안 함
+  if (d.type === 'repeat') { if (d.loopMode === 'forever') d.count = 0; delete d.loopMode; d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d); }   // 화면용 선택값은 저장 안 함
+  if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
   if (d.type === 'hotkey') {
     if (String(d.preset).startsWith('my:')) {
       const mk = myKey(d.preset.slice(3));
@@ -1982,6 +1995,7 @@ function emitAHK(steps, L, pad0, ctx) {
     }
     if (s.type === 'repeat') {
       L.push(pad + (num(s.count) > 0 ? `Loop ${num(s.count)} {` : 'Loop {   ; 무한 반복') + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
+      if (cleanVarName(s.indexVar)) L.push(pad + `    MacroVars["${ahkStr(cleanVarName(s.indexVar))}"] := String(A_Index + ${repStart(s) - 1})   ; 몇 번째`);
       emitAHK(s.children, L, pad + '    ', ctx);
       if (g <= 0) L.push(pad + '    Sleep 10   ; 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       L.push(pad + '}');
@@ -2011,6 +2025,7 @@ function emitAHK(steps, L, pad0, ctx) {
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else if (s.from === 'date') { L.push(pad + `dte := DateAdd(A_Now, ${num(s.dateOffset) || 0}, "Days")`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
       else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
+      else if (s.from === 'excel') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 엑셀 칸 값] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else L.push(pad + `MacroVars[${n}] := ${ahkFill(s.value)}`);
     } else if (s.type === 'aiask') {   // .ahk 는 AI 호출을 안 함 → 늘 사람에게 물어봄
       const n = `"${ahkStr(cleanVarName(s.saveTo) || 'AI답')}"`;
@@ -2367,7 +2382,7 @@ function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick'); }
 function psExcelFuncs() {
   return [
     '# ===== 엑셀 칸에 입력 (실제 Excel 을 열어 COM 으로 넣음) =====',
-    "$script:xlApp = $null; $script:xlMsg = ''; $script:xlPend = $null   # xlPend: 넣기는 됐는데 저장만 실패한 (파일, 칸)",
+    "$script:xlApp = $null; $script:xlMsg = ''; $script:xlPend = $null; $script:xlRead = $false   # xlPend: 넣기는 됐는데 저장만 실패한 (파일, 칸)",
     "$script:xlExt = @('.xlsx', '.xlsm', '.xls', '.xlsb', '.csv')",
     'function XlBusy($er){   # 엑셀이 입력 중이거나 창이 떠서 바쁠 때 나는 오류인지 (PowerShell 이 감싼 안쪽 오류까지 다 봄)',
     '  $x = $null; try { $x = $er.Exception } catch {}',
@@ -2397,6 +2412,7 @@ function psExcelFuncs() {
     '  $script:xlApp = $a; return $a',
     '}',
     'function XlRO($wb){   # 읽기 전용으로 열린 파일이면 멈춤 (넣어도 저장이 안 되니까)',
+    '  if($script:xlRead){ return $wb }   # 읽기만 할 땐 읽기 전용이어도 됨',
     '  $ro = $false; try { $ro = [bool]$wb.ReadOnly } catch {}',
     "  if($ro){ throw ('파일이 읽기 전용으로 열려 있어요 (다른 사람이나 다른 엑셀 창에서 쓰는 중) — 그 창을 닫고 F8: ' + [string]$wb.FullName) }",
     '  return $wb',
@@ -2488,6 +2504,24 @@ function psExcelFuncs() {
     "      if(XlBusy $_){ $script:xlMsg = '엑셀이 지금 바빠요 (칸에 글자를 입력하는 중이거나 엑셀에 창이 떠 있어요) — 엑셀에서 Enter 나 Esc 를 누르거나 창을 닫은 뒤 F8' }",
     '      return $null',
     '    }',
+    '  }',
+    '  return $null',
+    '}',
+    'function ExcelGet($f, $sh, $cell){   # 칸에 보이는 글자(서식 그대로). 실패하면 $null ($script:xlMsg 에 이유)',
+    "  $script:lastErr = ''; $script:xlMsg = ''",
+    '  for($try = 0; $try -lt 3; $try++){',
+    '    try {',
+    '      $script:xlRead = $true',
+    "      $app = XlApp; $wb = XlBook $app $f; $ws = XlSheet $wb $sh; $a = XlAddr $ws 'cell' $cell ''",
+    '      $rng = $ws.Range($a); $t = [string]$rng.Text',
+    "      if($t -match '^#+$'){ $t = [string]$rng.Value2 }   # 열이 좁아 ### 로 보이면 값으로",
+    '      return $t',
+    '    } catch {',
+    '      if((XlBusy $_) -and $try -lt 2){ Start-Sleep -Milliseconds 500; continue }',
+    "      $script:lastErr = 'excel'; $script:xlMsg = $_.Exception.Message",
+    "      if(XlBusy $_){ $script:xlMsg = '엑셀이 지금 바빠요 (칸에 글자를 입력하는 중이거나 엑셀에 창이 떠 있어요) — 엑셀에서 Enter 나 Esc 를 누르거나 창을 닫은 뒤 F8' }",
+    '      return $null',
+    '    } finally { $script:xlRead = $false }',
     '  }',
     '  return $null',
     '}',
@@ -2737,7 +2771,8 @@ function needsOcr(steps) {
     || (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')));
 }
 function needsImg(steps) { return anyStep(steps, s => s.type === 'imgclick' || (s.type === 'if' && s.what === 'img')); }
-function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel'); }
+function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel' || (s.type === 'setvar' && s.from === 'excel')); }
+function repStart(s) { const v = Number(s && s.indexFrom); return Number.isFinite(v) && s.indexFrom !== '' && s.indexFrom != null ? Math.max(0, Math.floor(v)) : 1; }   // 반복 번호 변수의 첫 번호
 function needsTextFind(steps) { return anyStep(steps, s => s.type === 'textclick' || (s.type === 'if' && s.what === 'text')); }   // 글자 찾기(기억한 그림으로 먼저 찾음)
 function needsClipImg(steps) { return anyStep(steps, s => s.type === 'clipsave' || s.type === 'imgpaste'); }
 function needsAi(steps) { return anyStep(steps, s => s.type === 'aiask'); }
@@ -3025,6 +3060,7 @@ function emitPS(steps, P, pad0, ctx) {
       P.push(pad + `$ri${k} = 0`);
       P.push(pad + `while($rc${k} -eq 0 -or $ri${k} -lt $rc${k}){`);
       P.push(pad + '  Pump');
+      if (cleanVarName(s.indexVar)) P.push(pad + `  SetVar ${psStr(cleanVarName(s.indexVar))} ([string]($ri${k} + ${repStart(s)}))   # 몇 번째`);
       emitPS(s.children, P, pad + '  ', ctx);
       P.push(pad + `  $ri${k}++`);
       P.push(pad + '}');
@@ -3058,6 +3094,9 @@ function emitPS(steps, P, pad0, ctx) {
 }
 function genPSSetVar(s) {
   const nm = cleanVarName(s.name), k = psStr(nm);
+  if (s.from === 'excel') return ['while($true){', `  $xv = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ${psFill(s.cell || '')}`,
+    `  if($null -ne $xv){ SetVar ${k} $xv; Write-Host (${psStr('   {' + nm + '} = ')} + $xv); break }`,
+    `  if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg)) -eq 'skip'){ SetVar ${k} ''; break }`, '}'];
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`$dte = (Get-Date).AddDays(${off})`, `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
@@ -4184,8 +4223,12 @@ function emitPY(steps, out0, ctx) {
     const out = s.confirm ? [] : out0;   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
     if (s.type === 'repeat') {
-      out.push(num(s.count) > 0 ? `for _ in range(${num(s.count)}):` : 'while True:   # 무한 반복');
-      const inner = ['control()']; emitPY(s.children, inner, ctx);
+      const iv = cleanVarName(s.indexVar), rk = `_ri${ctx.n++}`;
+      if (iv && !(num(s.count) > 0)) out.push(`${rk} = 0`);
+      out.push(num(s.count) > 0 ? `for ${iv ? rk : '_'} in range(${num(s.count)}):` : 'while True:   # 무한 반복');
+      const inner = ['control()'];
+      if (iv) { inner.push(`V[${pyJ(iv)}] = str(${rk} + ${repStart(s)})   # 몇 번째`); if (!(num(s.count) > 0)) inner.push(`${rk} += 1`); }
+      emitPY(s.children, inner, ctx);
       if (!(g > 0)) inner.push('time.sleep(0.01)   # 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       push('    ', inner);
     } else if (s.type === 'if') {
@@ -4221,6 +4264,10 @@ function emitPY(steps, out0, ctx) {
 }
 function genPYSetVar(s) {
   const nm = cleanVarName(s.name), k = pyJ(nm);
+  if (s.from === 'excel') return ['while True:', `    _xv = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyFill(s.cell || '')})`,
+    `    if _xv is not None: V[${k}] = _xv; print(${pyJ('   {' + nm + '} = ')} + _xv); break`,
+    `    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]`, "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
+    `    if error_pause(_msg) == 'skip': V[${k}] = ''; break`];
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`_dte = datetime.datetime.now() + datetime.timedelta(days=${off})`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
   if (s.from === 'ask' && s.secret === true) return ['focus_console(); import getpass   # 가림: 화면·기록에 안 남음', `V[${k}] = getpass.getpass(${pyJ(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요): ')})`];
@@ -4557,7 +4604,7 @@ function pyExcelFuncs() {
     'except Exception:',
     '    _w32 = None',
     '    print("(엑셀 칸 입력엔  pip install pywin32  필요. 없으면 엑셀 동작에서 오류로 멈춰요)")',
-    '_xl_app = [None]; _xl_msg = [""]; _xl_pend = [None]   # _xl_pend: 넣기는 됐는데 저장만 실패한 (파일, 칸)',
+    '_xl_app = [None]; _xl_msg = [""]; _xl_pend = [None]; _xl_read = [False]   # _xl_pend: 넣기는 됐는데 저장만 실패한 (파일, 칸)',
     '_XL_EXT = (".xlsx", ".xlsm", ".xls", ".xlsb", ".csv")',
     'def _xl_busy(e):   # 엑셀이 입력 중이거나 창이 떠서 바쁠 때 나는 오류인지',
     '    try: return bool(getattr(e, "args", None)) and e.args[0] in (-2147418111, -2147417846)',
@@ -4594,6 +4641,7 @@ function pyExcelFuncs() {
     '    _xl_app[0] = app',
     '    return app',
     'def _xl_ro(wb):   # 읽기 전용으로 열린 파일이면 멈춤 (넣어도 저장이 안 되니까)',
+    '    if _xl_read[0]: return wb   # 읽기만 할 땐 읽기 전용이어도 됨',
     '    try: ro = bool(wb.ReadOnly)',
     '    except Exception: ro = False',
     '    if ro: raise RuntimeError("파일이 읽기 전용으로 열려 있어요 (다른 사람이나 다른 엑셀 창에서 쓰는 중) — 그 창을 닫고 F8: " + str(wb.FullName))',
@@ -4702,6 +4750,24 @@ function pyExcelFuncs() {
     '        except Exception as _e:',
     '            if _xl_busy(_e) and _try < 2: time.sleep(0.5); continue',
     '            _last_err[0] = "excel"; _xl_msg[0] = _xl_err(_e); return None',
+    '    return None',
+    'def excel_get(f, sh, cell):   # 칸에 보이는 글자(서식 그대로). 실패하면 None (_xl_msg 에 이유)',
+    '    _last_err[0] = ""; _xl_msg[0] = ""',
+    '    if not _w32: _last_err[0] = "nowin32"; return None',
+    '    for _try in range(3):',
+    '        try:',
+    '            _xl_read[0] = True',
+    '            app = _xl(); wb = _xl_book(app, f); ws = _xl_sheet(wb, sh)',
+    '            rng, a = _xl_target(ws, "cell", cell, "")',
+    '            t = rng.Text',
+    '            t = "" if t is None else str(t)',
+    '            if re.fullmatch(r"#+", t):   # 열이 좁아 ### 로 보이면 값으로',
+    '                v = rng.Value2; t = "" if v is None else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))',
+    '            return t',
+    '        except Exception as _e:',
+    '            if _xl_busy(_e) and _try < 2: time.sleep(0.5); continue',
+    '            _last_err[0] = "excel"; _xl_msg[0] = _xl_err(_e); return None',
+    '        finally: _xl_read[0] = False',
     '    return None',
   ];
 }
@@ -6387,6 +6453,7 @@ function ahkUnsupported(l) {
     if (s.type === 'textclick') m.add(s.notfound === 'continue' ? '글자 찾아 클릭' : '글자 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
     if (s.type === 'webclick') m.add(s.notfound === 'continue' ? '웹 요소 찾아 클릭' : '웹 요소 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
     if (s.type === 'setvar' && s.from === 'read') m.add('변수 ← 화면 글자 읽기');
+    if (s.type === 'setvar' && s.from === 'excel') m.add('변수 ← 엑셀 칸 값 — 빈 값이 들어가요');
     if (s.type === 'aiask' && s.who !== 'human') m.add('AI에게 묻기 — .ahk 는 AI 대신 사람에게 물어요');
     if (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')) m.add('조건(화면 글자 읽기) — 안에 담은 동작도 실행 안 됨');
     const img = s.type === 'imgclick' || (s.type === 'if' && s.what === 'img');
