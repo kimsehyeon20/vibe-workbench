@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 56개, 시험 19개 스크립트 **1,197개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 57개, 시험 19개 스크립트 **1,197개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
