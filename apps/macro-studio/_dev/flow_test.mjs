@@ -92,5 +92,13 @@ try {
   cases.forEach((c, i) => ok(pyRes[i] === jsRes[i], `비교 규칙이 파이썬과 같음 ${JSON.stringify(c)} py=${pyRes[i]} js=${jsRes[i]}`));
 } catch (e) { ok(false, '파이썬 비교: ' + e.message); }
 
+// 찾기 결과 변수 = 찾으면 1, 못 찾으면 0 (PC 생성 코드와 같게) → 실패 줄 표시 모양
+{ const G2 = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'S', name: '찾음', delay: 0, gap: 0, vars: [], steps: [
+    { id: 'f', type: 'webclick', name: '입력칸', notfound: 'continue', saveTo: '찾음', act: 'click' },
+    ifv('k', '찾음', 'eq', '1', 'text', [{ id: 'y', type: 'text', text: '했음' }], [{ id: 'n', type: 'text', text: '실패' }]) ] }] }, joined);
+  const S = G2.getState().loops[0];
+  const r1 = G2.__t.flowRun(S, ['찾음']), r0 = G2.__t.flowRun(S, ['못 찾음']);
+  ok(r1.vars['찾음'] === '1' && r1.trace.some(t => t.id === 'y') && !r1.trace.some(t => t.id === 'n'), '찾음 → 1 → 맞으면 칸 ' + JSON.stringify(r1.vars));
+  ok(r0.vars['찾음'] === '0' && r0.trace.some(t => t.id === 'n') && !r0.trace.some(t => t.id === 'y'), '못 찾음(넘어가기) → 0 → 아니면 칸 ' + JSON.stringify(r0.vars)); }
 console.log(`흐름 따라가 보기 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

@@ -121,10 +121,11 @@ function flowRun(l, answers, opts) {
         }
         case 'imgclick': case 'textclick': case 'webclick': {
           const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });
-          if (a === '찾음') { put(depth, s, 'step', base); if (s.saveTo && cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, ask({ id: s.id, kind: 'text', label: '찾은 곳의 글자(변수에 담김)', placeholder: '' })); }
-          else if (s.notfound === 'continue') put(depth, s, 'skip', `${base} → 못 찾아 넘어감`);
+          const sv = cleanVarName(s.saveTo);   // 결과 변수 = 찾으면 1, 못 찾으면 0 (PC 의 생성 코드와 같음)
+          if (a === '찾음') { put(depth, s, 'step', base); if (sv) setV(depth, s, sv, '1', '찾음 = 1'); }
+          else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 찾아 넘어감`); if (sv) setV(depth, s, sv, '0', '못 찾음 = 0'); }
           else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 못 찾아 매크로 끝`); throw STOP; }
-          else put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`);
+          else { put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }
           break;
         }
         case 'file': {

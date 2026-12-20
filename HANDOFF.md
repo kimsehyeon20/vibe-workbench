@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,215개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,217개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -146,6 +146,7 @@
 - **📘 안내서**(`guide.html`, 새 파일): 10분 첫 매크로, 안전하게 돌리기(F6~F9·시험 실행·비밀번호·기록·되돌리기), 엑셀 한 줄씩, 파일 정리, AI 는 판단에만(회사 화면 보안), 안 될 때 표, 함께 쓰기, 자주 묻는 것. 인쇄용 스타일. 도움말(`HELP_EXTRA`) 맨 위에 링크. build-site 가 폴더째 복사해서 배포에 들어감.
 - **고침: 파이썬 출력 인코딩** — 생성 `macro.py` 머리에 `sys.stdout/stderr.reconfigure(errors="replace")`. 출력이 파일·파이프로 가서 cp949 가 되면 `print("✓ …")` 에서 `UnicodeEncodeError` 로 매크로가 죽던 것(`enc_test` 가 고치기 전엔 실패, 고친 뒤 통과로 확인). 콘솔 창에 바로 찍을 땐 원래도 괜찮았음.
 - **회사 AI 로 키 없이**(`ai.js`): 단추·안내 문구를 'Claude 앱' → '쓰는 AI(Claude 앱, 회사 Codex·ChatGPT 등)'. `aiParseAnswer` 는 JSON 이 깨졌을 때만 끝 쉼표를 지우고, ASCII 큰따옴표가 하나도 없이 둥근 따옴표(“ ”)만 쓴 답이면 바꿔서 한 번 더 읽음(정상 JSON 안의 둥근 따옴표는 그대로).
+- **고침: 🧪 흐름 따라가 보기의 찾기 결과 변수** — PC 생성 코드는 찾으면 `1`, 못 찾으면 `0` 인데 흐름은 '찾은 곳의 글자'를 묻고 못 찾으면 비워 둬서, 결과 변수로 나누는 조건이 PC 와 다르게 갔음. 이제 1/0 (`flow_test` 2개).
 - **AI 도우미 지시문**(`aiSystemPrompt`): 오래 걸리는 엑셀 목록을 이어서 하기(B열 eq 완료 → 아니면 칸에 할 일)·한 줄 실패해도 계속(notfound=continue + saveTo 1/0) 모양과 빈 값 조건 함정을 한 줄로.
 - **🩺 점검 규칙 12**(`lint.js`): 파일 옮기기인데 무늬가 비었거나 `*`·`*.*` 이고 '모두'면 경고, 고치기 = 복사로. **규칙 13**: 반복 밖에서 AI 에게 묻기가 화면 전체를 보내면 '정한 영역만'을 권함(반복 안은 규칙 8). **규칙 14**: 변수 조건이 '다름'이면, 변수가 빈 값일 때 거짓이 되는 규칙(생성기 `bool(str(_t).strip() and …)`, 화면 못 읽음과 같은 규칙)을 알려 주고 고치기 = '같음' + 칸 바꾸기. 이 규칙 자체(변수의 빈 값도 '못 읽음'으로 볼지)는 원래 세션과 정할 일.
 - **📁 가장 오래된 1개**: `which: 'oldest'`(`fileWhich`·`fileNoneMsg` 새 함수, PS `Sort-Object … -Descending:($which -eq 'newest')`, 파이썬 `reverse=(which == "newest")`), 편집 칩·설명·흐름·점검·AI 스키마. 견본 '폴더에 새 파일이 들어오면' 첫 단계를 oldest 로(쌓인 파일을 차례대로).
@@ -212,7 +213,7 @@
 | `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
 | `node apps/macro-studio/_dev/heal_test.mjs [폴더]` (적용 대상·모드별 코드·py_compile, 파이썬 `heal_ask`·`ai_locate` 를 가짜 pyautogui·SDK·input 으로 실행: 좌표 환산·사람 대체·그만·heal.json, 메뉴) | **17/17** |
 | `node apps/macro-studio/_dev/runlog_test.mjs [폴더]` (#id 생성, 파이썬 `run_log`·`error_pause` 를 실제로 돌린 기록 + 옛 형식을 읽어 집계·고칠 거리, 🧪 시험 표시·PC 가 찍는 순서) | **20/20** |
-| `node apps/macro-studio/_dev/flow_test.mjs [폴더]` (답에 따라 갈림·반복·빠져나가기·확인·끝없는 반복·날짜, 비교 규칙을 생성 파이썬과 대조) | **31/31** |
+| `node apps/macro-studio/_dev/flow_test.mjs [폴더]` (답에 따라 갈림·반복·빠져나가기·확인·끝없는 반복·날짜, 비교 규칙을 생성 파이썬과 대조) | **33/33** |
 | `node apps/macro-studio/_dev/pyrun_test.mjs [폴더]` (생성 파이썬을 가짜 PC 에서 끝까지 실행) | **14/14** |
 | `node apps/macro-studio/_dev/excel_read_test.mjs [폴더]` (가짜 엑셀 COM 으로 한 줄씩 읽고 적기, 읽기 전용, 흐름) | **15/15** |
 | `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때·잠긴 파일 건너뛰기, 견본 '폴더 지켜보기'를 끝까지) | **25/25** |
@@ -254,7 +255,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,215개, 1분 안쪽)
+node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,217개, 1분 안쪽)
 for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test fuzz_test; do node apps/macro-studio/_dev/$t.mjs; done   # 하나씩 보려면
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, /tmp/dry-test-*/dry.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
