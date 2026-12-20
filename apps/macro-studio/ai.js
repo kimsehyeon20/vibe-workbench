@@ -90,6 +90,16 @@ function aiStepSpec() {
       ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0 },
       askText: { t: 'str', d: '' }, askDefault: { t: 'str', d: '', sec: true }, sharp: { t: 'bool', d: false },
     },
+    aiask: {
+      who: { t: 'enum', e: ['ai', 'human'], d: 'ai', h: 'ai=실행 중 AI 가 판단(안 되면 사람), human=늘 사람에게' },
+      question: { t: 'str', d: '', h: '실행 중에 물어볼 판단 하나. {변수} 가능. 예: "화면의 결재 금액이 {한도} 이하인가요?"' },
+      answer: { t: 'enum', e: ['yesno', 'choice', 'text'], d: 'yesno', h: 'yesno → 변수에 "예"/"아니요", choice → choices 중 하나, text → 짧은 글' },
+      choices: { t: 'str', d: '', h: 'answer=choice 일 때 쉼표로 2개 이상' },
+      see: { t: 'enum', e: ['screen', 'region', 'none'], d: 'screen', h: '화면을 같이 보낼지. 회사 화면이면 region 으로 좁히는 게 좋음' },
+      ...aiRegion('region', '', '', '', ''),
+      saveTo: { t: 'str', d: 'AI답', h: '답을 담을 변수 → 뒤에 if what=var 로 갈 길을 나눔' },
+      model: { t: 'enum', e: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], d: 'claude-opus-5-5' },
+    },
     repeat: { alias: { t: 'str', d: '' }, count: { t: 'int', d: 3, h: '0 = 멈출 때까지' } },
     if: {
       alias: { t: 'str', d: '' },
@@ -272,6 +282,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask(실행할 때 물어보기)로 만드세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break 는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
+- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
 
 # 동작 종류와 칸
 ${aiSpecText(spec)}`;
@@ -305,6 +316,7 @@ function aiRiskOf(s) {
   if (s.type === 'text' && AI_RISKY_TEXT.test(String(s.text || ''))) return '명령어처럼 보이는 글자';
   if (s.type === 'excel' && s.save === true) return '엑셀 파일 저장';
   if (s.type === 'excel' && String(s.file || '').trim()) return '엑셀 파일 경로';
+  if (s.type === 'aiask' && s.who !== 'human' && s.see !== 'none') return '실행 중 화면을 AI 서버(Anthropic)로 보냄 — 회사 보안 규정 확인';
   return null;
 }
 
@@ -487,7 +499,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     }
     if (s.type === 'hotkey' && s.preset === 'custom') { const e = parseCombo(s.combo).error; if (e) errs.push(`단축키 "${s.combo}": ${e}`); }
     const r = aiRiskOf(s);
-    if (r) { s.confirm = true; mark.risky.set(s.id, r); }   // AI 가 넣은 위험한 동작은 실행 전 확인을 켜 둠
+    if (r) { if (s.type !== 'aiask') s.confirm = true; mark.risky.set(s.id, r); }   // AI 가 넣은 위험한 동작은 실행 전 확인을 켜 둠 (AI에게 묻기는 표시만)
   });
   if (errs.length) return { errs };
   work.steps.forEach(migrateStep);
@@ -758,7 +770,7 @@ function aiRenderPreview() {
       <p class="hint">새로 ${m.added.size} · 바뀜 ${m.changed.size} · 옮김 ${m.moved.size} · 지움 ${r.deleted.length}${p.usage ? ` · 사용량 입력 ${p.usage.input.toLocaleString()} / 출력 ${p.usage.output.toLocaleString()} 토큰` : ''}${p.model ? ` · ${escapeHtml(p.model)}` : ''}</p>
       ${todo.length ? `<div class="ai-todo"><b>사람이 할 일</b><ul>${todo.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : ''}
       ${issues.length ? `<p class="ai-issue">✎ 아직 빈칸이 있는 동작 ${issues.length}개 — 적용한 뒤 목록에서 빨간 표시를 눌러 채우세요.</p>` : ''}
-      ${m.risky.size ? `<p class="ai-risk">⚠ 확인이 필요한 동작 ${m.risky.size}개 — "실행 전 확인"을 켜 뒀어요.</p>` : ''}
+      ${m.risky.size ? `<p class="ai-risk">⚠ 꼭 확인할 동작 ${m.risky.size}개 — 빨간 표시를 읽어 보세요(되돌릴 수 없는 동작엔 "실행 전 확인"을 켜 뒀어요).</p>` : ''}
       ${r.deleted.length ? `<details><summary>지우는 동작 ${r.deleted.length}개</summary><ul class="ai-del">${r.deleted.map(s => `<li>${escapeHtml((TYPES[s.type] || {}).label || s.type)} — ${escapeHtml(stepDesc(s))}</li>`).join('')}</ul></details>` : ''}
       <ol class="ai-list">${r.work.steps.map(s => row(s, 0)).join('')}</ol>
       <div class="foot-row ai-actions"><button type="button" class="btn secondary" id="ai-discard">버리기</button><button type="button" class="btn" id="ai-apply">적용</button></div>
