@@ -1,0 +1,49 @@
+/* AI 도우미 (ai.js) — style.css 의 색 변수를 그대로 씀 */
+.ai-card { padding: 0; overflow: hidden; }
+.ai-open { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 14px 16px; text-align: left; background: var(--tint); color: var(--text); }
+.ai-open b { font-size: 15px; font-weight: 750; color: var(--accent); }
+.ai-open span { font-size: 12.5px; color: var(--text-2); }
+.ai-open:active { opacity: .75; }
+.ai-sheet .sheet-body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.ai-sheet .field { margin-bottom: 12px; }
+.ai-sheet textarea { font-size: 15px; }
+.ai-tabs { margin: 2px 0 12px; }
+.ai-steps { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
+.ai-key { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+.ai-remember { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--text-2); margin: -4px 0 8px; }
+.ai-remember small { color: var(--text-3); }
+.ai-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.ai-row .btn { flex: 1; }
+.ai-peek { margin: 10px 0; }
+.ai-peek summary, .ai-help summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-2); padding: 4px 0; }
+.ai-peek pre { white-space: pre-wrap; word-break: break-all; font-size: 11.5px; max-height: 220px; overflow: auto; background: var(--surface-2); padding: 10px; border-radius: 10px; }
+.ai-help ul { padding-left: 18px; font-size: 13px; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
+.ai-status { font-size: 13.5px; font-weight: 650; color: var(--text-2); margin: 8px 2px; min-height: 1em; }
+.ai-status.ok { color: var(--accent); }
+.ai-status.warn, .ai-status.err { color: var(--danger); }
+.ai-copybox { width: 100%; font-size: 12px; }
+.ai-box { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: 8px 0 12px; }
+.ai-box.err { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
+.ai-box.err ul { padding-left: 18px; font-size: 13px; color: var(--danger); }
+.ai-summary { font-size: 14.5px; font-weight: 650; margin: 0 0 6px; }
+.ai-box .hint { margin: 0 0 8px; }
+.ai-todo { background: var(--surface-2); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+.ai-todo ul { margin: 4px 0 0; padding-left: 18px; }
+.ai-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ai-row-step { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; margin-left: calc(var(--d, 0) * 14px); border-radius: 10px; background: var(--surface-2); font-size: 13.5px; }
+.ai-row-step.touched { outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.ai-row-step.risky { outline: 1.5px solid var(--danger); }
+.ai-row-step small { color: var(--text-2); }
+.ai-sub { list-style: none; margin-left: calc(var(--d, 0) * 14px); font-size: 11.5px; font-weight: 750; color: var(--text-3); padding-top: 2px; }
+.ai-ico { flex: none; }
+.ai-txt { min-width: 0; word-break: break-word; }
+.ai-badge { font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 7px; margin-left: 4px; }
+.ai-badge.new { background: var(--accent); color: var(--on-accent); }
+.ai-badge.chg { background: var(--tint); color: var(--accent); }
+.ai-badge.mov { background: var(--surface); color: var(--text-2); border: 1px solid var(--line); }
+.ai-risk, .ai-row-step small.ai-risk { color: var(--danger); font-weight: 700; }
+.ai-issue, .ai-row-step small.ai-issue { color: var(--danger); }
+.ai-note { color: var(--text-3) !important; }
+.ai-del { font-size: 12.5px; color: var(--text-2); padding-left: 18px; }
+.ai-actions { display: flex; gap: 10px; margin-top: 10px; }
+.ai-actions .btn { flex: 1; }
