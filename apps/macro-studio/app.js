@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.20-5';
+const APP_VERSION = '2026.12.20-6';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -722,7 +722,7 @@ function stepIssue(s) {
       if (!cleanVarName(s.name)) return '변수 이름을 정하세요';
       if (s.from === 'read' && badR(s.region)) return '읽을 영역을 정하세요';
       if (s.from === 'excel' && !String(s.cell || '').trim()) return '읽을 칸을 정하세요 (예: A2 또는 A{줄})';
-      if (s.from === 'calc') { const e = String(s.value ?? '').trim(); if (!e) return '계산식을 적으세요 (예: {줄} + 1)'; const rest = e.replace(/\{[^{}]+\}/g, '1').replace(/(\d),(?=\d{3})/g, '$1'); if (!/^[0-9+\-*/(). ]+$/.test(rest) || /\*\*|\/\//.test(rest)) return '계산식엔 숫자·{변수}·+ - * / ( ) 만 써요'; }
+      if (s.from === 'calc') { const e = String(s.value ?? '').trim(); if (!e) return '계산식을 적으세요 (예: {줄} + 1)'; const rest = e.replace(/\{[^{}]+\}/g, '1').replace(/(\d),(?=\d{3})/g, '$1'); if (!/^[0-9+\-*/(). ]+$/.test(rest) || /\*\*|\/\//.test(rest)) return '계산식엔 숫자·{변수}·+ - * / ( ) 만 써요'; if ((rest.match(/\d+(?:\.\d+)?/g) || []).some(x => x.split('.')[0].replace(/^0+/, '').length > 15)) return '숫자는 15자리까지예요'; }
       if (s.from === 'excel' && !/\{/.test(String(s.cell)) && !/^\s*\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}\s*$/.test(String(s.cell))) return '칸 주소가 이상해요 (예: B3)';
       return null;
     case 'repeat': { if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)'; if (!countOf(s.children)) return '반복할 동작을 넣으세요'; return null; }
@@ -1298,7 +1298,7 @@ function fieldsFor(type) {
       return `<p class="hint" style="margin-top:0">폴더의 파일을 다른 폴더로 <b>옮기거나 복사</b>해요(지우기는 안 해요). 같은 이름이 있으면 <b>덮어쓰지 않고</b> "이름 (2)"로 둬요. 내려받는 중인 파일(.crdownload·.part)과 엑셀 임시 파일(~$…)은 건너뛰어요.</p>`
         + chips('어떻게', 'fileAct', { move: '옮기기', copy: '복사' })
         + inpT('가져올 폴더', 'from', '예: %USERPROFILE%\\Downloads')
-        + inpT('파일 이름 (* = 아무 글자, ; 로 여러 개)', 'pattern', '예: *.pdf; 보고서*.xlsx')
+        + inpT('파일 이름 (무늬는 * ? 만: * = 아무 글자, ? = 한 글자 · ; 로 여러 개)', 'pattern', '예: *.pdf; 보고서*.xlsx')
         + chips('몇 개', 'which', { all: '맞는 파일 모두', newest: '가장 최근 파일 1개 (방금 내려받은 것)', oldest: '가장 오래된 파일 1개 (들어온 차례대로)' })
         + ((draft.which === 'newest' || draft.which === 'oldest') ? chips('파일이 없으면', 'ifNone', { pause: '멈춤 (F8 다시 보기)', skip: '넘어가기 (변수는 빈 값 — 폴더 지켜보기용)' }) : '')
         + inpT('보낼 폴더 (없으면 만들어요)', 'to', '예: D:\\보고서\\{오늘}')
@@ -1325,7 +1325,7 @@ function fieldsFor(type) {
           + `<p class="hint">매크로를 <b>실행할 때</b> 작은 창(또는 검은 창)으로 값을 물어봐요. 값이 <b>매번 바뀔 때</b>나 화면으로 읽기 어려울 때 좋아요.</p>`;
       } else if (draft.from === 'calc') {
         h += inpT('계산식', 'value', '예: {줄} + 1 또는 {금액} * 1.1') + varHint()
-          + `<p class="hint">숫자·<b>{변수}</b>·<b>+ - * / ( )</b> 로 계산해 담아요. 변수 값의 쉼표(1,250)는 빼고 계산해요. 숫자가 아닌 변수면 멈춰서 알려 줘요. 예) 횟수 세기 {건수} ← {건수} + 1, 합계 {합계} ← {합계} + {금액}. 무설치·파이썬 전용.</p>`;
+          + `<p class="hint">숫자·<b>{변수}</b>·<b>+ - * / ( )</b> 로 계산해 담아요. 변수 값의 쉼표(1,250)는 빼고 계산해요. 숫자가 아닌 변수면 멈춰서 알려 줘요. 숫자와 답은 <b>15자리까지</b>(넘으면 멈춰서 알려 줘요). 예) 횟수 세기 {건수} ← {건수} + 1, 합계 {합계} ← {합계} + {금액}. 무설치·파이썬 전용.</p>`;
       } else if (draft.from === 'excel') {
         if (draft.cell == null) draft.cell = 'A2';
         h += inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
@@ -3283,14 +3283,28 @@ function genPS1(l, opts = {}) {
   P.push("function SetVar($k, $v){ $script:MacroVars[[string]$k] = [string]$v }");
   P.push("function GetVar($k){ if($script:MacroVars.ContainsKey([string]$k)){ return $script:MacroVars[[string]$k] } else { return '' } }");
   P.push("function Fill($s){ $r = [string]$s; foreach($k in @($script:MacroVars.Keys)){ $r = $r.Replace('{' + $k + '}', [string]$script:MacroVars[$k]) }; return $r }   # 글자 속 {변수이름} 을 값으로");
-  P.push("function ReadNumber($txt){ $m=[regex]::Match([string]$txt,'-?\\d[\\d,]*(\\.\\d+)?'); if($m.Success){ return [double]($m.Value -replace ',','') } else { return $null } }");
+  P.push("function NumStr($txt){   # 화면 글자에서 숫자만 뽑아 부호까지 맞춘 문자열 (없으면 '') — 파이썬 num_str·흐름 보기와 같게");
+  P.push("  $t = [string]$txt; foreach($c in @(0x2212, 0x2013, 0x2014, 0x2012)){ $t = $t.Replace([string][char]$c, '-') }   # 유니코드 마이너스/대시 → -");
+  P.push("  $t = [regex]::Replace($t, '-\\s+(?=\\d)', '-')   # OCR 이 '- 5' 처럼 띄워도 음수로");
+  P.push("  $m = [regex]::Match($t, '-?\\d[\\d,]*(\\.\\d+)?'); if(-not $m.Success){ return '' }");
+  P.push("  $s = $m.Value.Replace(',', '')");
+  P.push("  if(-not $s.StartsWith('-') -and $t.Substring(0, $m.Index).Contains('(') -and $t.Substring($m.Index + $m.Length).Contains(')')){ $s = '-' + $s }   # 회계식 (1,200) = 음수");
+  P.push("  return $s");
+  P.push("}");
+  P.push("function ReadNumber($txt){ $s = NumStr $txt; if($s -eq ''){ return $null } else { return [double]$s } }");
   P.push("function Calc($expr){   # 숫자·{변수}·+ - * / ( ) 만. 변수는 숫자로 바꿔 넣음");
-  P.push("  $e = [regex]::Replace([string]$expr, '\\{([^{}]+)\\}', { param($m) $k = $m.Groups[1].Value; $v = ReadNumber (GetVar $k); if($null -eq $v){ throw ('{' + $k + '} 가 숫자가 아니에요: ' + (GetVar $k)) }; '(' + $v.ToString([cultureinfo]::InvariantCulture) + ')' })");
+  P.push("  $bad = @{}   # 숫자가 아닌 첫 변수 (바꾸는 함수 안에서 throw 하면 영어 'Exception calling Replace' 가 앞에 붙어서 밖에서)");
+  P.push("  $e = [regex]::Replace([string]$expr, '\\{([^{}]+)\\}', { param($m) $k = $m.Groups[1].Value; $v = NumStr (GetVar $k); if($v -eq '' -and -not $bad.ContainsKey('k')){ $bad['k'] = $k }; '(' + $v + ')' })");
+  P.push("  if($bad.ContainsKey('k')){ throw ('{' + $bad['k'] + '} 가 숫자가 아니에요: ' + (GetVar $bad['k'])) }");
   P.push("  $e = [regex]::Replace($e, '(?<=\\d),(?=\\d{3})', '')");
   P.push("  if($e -notmatch '^[0-9+\\-*/(). ]+$' -or $e.Contains('**') -or $e.Contains('//')){ throw ('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + $expr) }");
-  P.push("  $r = [double](New-Object System.Data.DataTable).Compute($e, '')");
+  P.push("  foreach($m in [regex]::Matches($e, '(\\d+)(\\.\\d+)?')){ if($m.Groups[1].Value.TrimStart('0').Length -gt 15){ throw ('숫자가 너무 커요(15자리까지): ' + $expr) } }   # 정수 부분 16자리부터 (1e15 이상)");
+  P.push("  $e = [regex]::Replace($e, '(?<![\\d.])(\\d+)(?![\\d.])', '$1.0')   # 정수도 소수(Decimal)로 계산 — 정수(Int32)끼리는 21억을 넘으면 오류였음");
+  P.push("  try { $r = [double](New-Object System.Data.DataTable).Compute($e, '') }");
+  P.push("  catch { $x = $_.Exception; while($x.InnerException){ $x = $x.InnerException }; if($x -is [System.OverflowException]){ throw ('숫자가 너무 커요(15자리까지): ' + $expr) }; if($x -is [System.DivideByZeroException]){ throw ('계산할 수 없어요(0으로 나눔): ' + $expr) }; throw ('계산식이 이상해요: ' + $expr) }");
   P.push("  if([double]::IsInfinity($r) -or [double]::IsNaN($r)){ throw ('계산할 수 없어요(0으로 나눔?): ' + $expr) }");
-  P.push("  if([math]::Floor($r) -eq $r -and [math]::Abs($r) -lt 1e15){ return ([int64]$r).ToString() }");
+  P.push("  if(-not ([math]::Abs($r) -lt 1e15)){ throw ('숫자가 너무 커요(15자리까지): ' + $expr) }   # 답도 15자리까지 (그 너머는 소수 오차로 끝자리가 틀림)");
+  P.push("  if([math]::Floor($r) -eq $r){ return ([int64]$r).ToString() }");
   P.push("  return ([math]::Round($r, 10)).ToString([cultureinfo]::InvariantCulture)");
   P.push('}');
   P.push('function TextCmp($a,$b,$op){ $x=([string]$a).Trim().ToLower(); $y=([string]$b).Trim().ToLower(); if($op -eq "has"){ return $x.Contains($y) } elseif($op -eq "ne"){ return ($x -ne $y) } else { return ($x -eq $y) } }');
@@ -4410,11 +4424,14 @@ function genPY(l, opts = {}) {
   P.push('    e = re.sub(r"\\{([^{}]+)\\}", _v, str(expr))');
   P.push('    e = re.sub(r"(?<=\\d),(?=\\d{3})", "", e)');
   P.push('    if not re.fullmatch(r"[0-9+\\-*/(). ]+", e) or "**" in e or "//" in e: raise ValueError("계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: " + str(expr))');
+  P.push('    if any(len(x.lstrip("0")) > 15 for x in re.findall(r"(\\d+)(?:\\.\\d+)?", e)): raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))   # 정수 부분 16자리부터 (1e15 이상, 300자리면 inf 로 죽던 것)');
   P.push('    e = re.sub(r"\\d+(?:\\.\\d+)?", lambda m: repr(float(m.group(0))), e)   # 007 같은 앞자리 0 도 숫자로');
   P.push('    try: r = float(eval(e, {"__builtins__": {}}, {}))   # 위에서 숫자·연산자만 남겼음');
   P.push('    except ZeroDivisionError: raise ValueError("계산할 수 없어요(0으로 나눔): " + str(expr))');
-  P.push('    except (SyntaxError, TypeError, OverflowError): raise ValueError("계산식이 이상해요: " + str(expr))');
-  P.push('    if r == int(r) and abs(r) < 1e15: return str(int(r))');
+  P.push('    except OverflowError: raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))');
+  P.push('    except (SyntaxError, TypeError): raise ValueError("계산식이 이상해요: " + str(expr))');
+  P.push('    if not abs(r) < 1e15: raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))   # 답도 15자리까지 (inf·nan 도)');
+  P.push('    if r == int(r): return str(int(r))');
   P.push('    return repr(round(r, 10))');
   P.push('def text_cond(a, b, op):');
   P.push('    a = str(a or "").strip().lower(); b = str(b or "").strip().lower()');
@@ -7611,7 +7628,7 @@ function psFileFuncs() {
     '    $src = FilePath $from; $dst = FilePath $to',
     "    if(-not (Test-Path -LiteralPath $src -PathType Container)){ throw ('가져올 폴더가 없어요: ' + $src) }",
     "    if($src.TrimEnd([char]92).ToLower() -eq $dst.TrimEnd([char]92).ToLower()){ throw '보낼 폴더가 가져올 폴더와 같아요' }",
-    "    $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }); if($pats.Count -eq 0){ $pats = @('*') }",
+    "    $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { $_.Replace('`', '``').Replace('[', '`[').Replace(']', '`]') }); if($pats.Count -eq 0){ $pats = @('*') }   # 무늬는 * ? 만 — [ ] ` 는 글자 그대로 (-like 는 [ ] 를 글자 묶음으로 보고 닫히지 않은 [ 에선 오류)",
     "    $files = @(Get-ChildItem -LiteralPath $src -File -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and ($n -notmatch '^(desktop\\.ini|thumbs\\.db)$') -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })   # 숨김·시스템 파일(desktop.ini 등)은 안 건드림",
     "    if($which -eq 'newest' -or $which -eq 'oldest'){ $files = @($files | Sort-Object { if($_.CreationTime -gt $_.LastWriteTime){ $_.CreationTime } else { $_.LastWriteTime } } -Descending:($which -eq 'newest') | Select-Object -First 1) }   # 들어온 때 = 만든 때·고친 때 중 늦은 것 (내려받은 파일은 만든 시각이 새로움)",
     "    if($files.Count -eq 0){ return '' }",
@@ -7662,7 +7679,7 @@ function pyFileFuncs() {
     '        src = file_path(src); dst = file_path(dst)',
     '        if not os.path.isdir(src): raise RuntimeError("가져올 폴더가 없어요: " + src)',
     '        if os.path.normcase(src.rstrip("\\\\/")) == os.path.normcase(dst.rstrip("\\\\/")): raise RuntimeError("보낼 폴더가 가져올 폴더와 같아요")',
-    '        pats = [x.strip().lower() for x in str(pat or "").split(";") if x.strip()] or ["*"]',
+    '        pats = ["".join("[" + c + "]" if c in "[]" else c for c in x.strip().lower()) for x in str(pat or "").split(";") if x.strip()] or ["*"]   # 무늬는 * ? 만 — [ ] 는 글자 그대로(PS 와 같게)',
     '        files = []',
     '        for n in os.listdir(src):',
     '            fp = os.path.join(src, n)',

@@ -21,13 +21,16 @@ function flowCalc(expr, V) {
   let e = String(expr ?? '').replace(/\{([^{}]+)\}/g, (m, k) => { const v = flowNumStr(V[k] ?? ''); if (v === '') throw new Error(`{${k}} 가 숫자가 아니에요: ${V[k] ?? ''}`); return '(' + v + ')'; });
   e = e.replace(/(\d),(?=\d{3})/g, '$1');
   if (!/^[0-9+\-*/(). ]+$/.test(e) || /\*\*|\/\//.test(e)) throw new Error('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + expr);
+  const big = () => { throw new Error('숫자가 너무 커요(15자리까지): ' + expr); };   // 정수 부분 16자리부터·답이 1e15 이상 (PS·파이썬과 같게)
+  if ((e.match(/\d+(?:\.\d+)?/g) || []).some(x => x.split('.')[0].replace(/^0+/, '').length > 15)) big();
   const t = e.match(/\d+(?:\.\d+)?|[-+*/()]/g) || []; let i = 0;
   const bad = () => { throw new Error('계산식이 이상해요: ' + expr); };
   const prim = () => { const x = t[i++]; if (x === '(') { const v = sum(); if (t[i++] !== ')') bad(); return v; } if (x === '-') return -prim(); if (x === '+') return prim(); if (x == null || !/\d/.test(x)) bad(); return Number(x); };
   const prod = () => { let v = prim(); while (t[i] === '*' || t[i] === '/') { const o = t[i++], r = prim(); if (o === '/' && r === 0) throw new Error('계산할 수 없어요(0으로 나눔): ' + expr); v = o === '*' ? v * r : v / r; } return v; };
   const sum = () => { let v = prod(); while (t[i] === '+' || t[i] === '-') { const o = t[i++], r = prod(); v = o === '+' ? v + r : v - r; } return v; };
-  const r = sum(); if (i !== t.length || !Number.isFinite(r)) bad();
-  return Number.isInteger(r) && Math.abs(r) < 1e15 ? String(r) : String(Math.round(r * 1e10) / 1e10);
+  const r = sum(); if (i !== t.length) bad();
+  if (!(Math.abs(r) < 1e15)) big();
+  return Number.isInteger(r) ? String(r) : String(Math.round(r * 1e10) / 1e10);
 }
 function flowNum(txt) { const s = flowNumStr(txt); return s ? Number(s) : null; }
 function flowTextCond(a, b, op) { a = String(a ?? '').trim().toLowerCase(); b = String(b ?? '').trim().toLowerCase(); return op === 'has' ? a.includes(b) : op === 'ne' ? a !== b : a === b; }

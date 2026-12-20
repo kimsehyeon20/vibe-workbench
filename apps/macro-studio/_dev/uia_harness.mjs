@@ -17,9 +17,9 @@ export function tools() {
   };
 }
 
-/* 생성된 PS 에서 함수 하나: 첫 줄이 "{" 로 끝나면 맨 앞 "}" 줄까지, 아니면 그 한 줄 */
+/* 생성된 PS 에서 함수 하나: 첫 줄이 "{" 로 끝나면(뒤 주석 빼고) 맨 앞 "}" 줄까지, 아니면 그 한 줄. 생성 PS 는 줄 끝이 CRLF */
 export function psFn(ps, name) {
-  const lines = ps.split('\n'), i = lines.findIndex(x => x.startsWith('function ' + name + '(') || x.startsWith('function ' + name + ' '));
+  const lines = ps.split(/\r?\n/), i = lines.findIndex(x => x.startsWith('function ' + name + '(') || x.startsWith('function ' + name + ' '));
   if (i < 0) return '';
   if (!/\{\s*$/.test(lines[i].replace(/\s+#.*$/, ''))) return lines[i];
   const j = lines.findIndex((x, k) => k > i && /^}/.test(x));

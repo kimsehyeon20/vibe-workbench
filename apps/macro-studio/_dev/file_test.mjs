@@ -7,6 +7,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
+import { spawnSync } from 'node:child_process';
+import { tools, psFn, qPs } from './uia_harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'file-test-'));
@@ -142,6 +144,7 @@ try {
 // 숨김·시스템 파일(desktop.ini·Thumbs.db)은 '모두'·'*' 여도 안 옮김 (다운로드 폴더 이름·아이콘이 깨지지 않게)
 try {
   const hs = path.join(out, 'hidden-src'), hd = path.join(out, 'hidden-dst');
+  fs.rmSync(hs, { recursive: true, force: true }); fs.rmSync(hd, { recursive: true, force: true });   // 같은 출력 폴더로 다시 돌려도 되게
   fs.mkdirSync(hs, { recursive: true });
   for (const n of ['desktop.ini', 'Thumbs.db', 'a.ini', 'b.db']) fs.writeFileSync(path.join(hs, n), n);
   const hp = `import runpy, sys, types, json\nsys.modules['keyboard'] = None\npg = types.ModuleType('pyautogui'); pg.FAILSAFE_POINTS = []; pg.size = lambda: (1920, 1080); sys.modules['pyautogui'] = pg\n`
@@ -152,5 +155,56 @@ try {
   ok(JSON.stringify(fs.readdirSync(hs).sort()) === '["Thumbs.db","desktop.ini"]' && JSON.stringify(fs.readdirSync(hd).sort()) === '["a.ini","b.db"]', '숨김·시스템 파일은 남김 ' + JSON.stringify(fs.readdirSync(hs)));
   const pf = G.genPS1(L); ok(pf.includes('desktop\\.ini|thumbs\\.db') && !pf.includes('Get-ChildItem -LiteralPath $src -File -Force'), 'PS: 숨김 파일 빼기(-Force 없음·이름 빼기)');
 } catch (e) { ok(false, '숨김 파일: ' + (e.stderr || e.message).toString().slice(0, 800)); }
+// D5: 무늬는 * ? 만 — [ ] ` 는 글자 그대로. 예전: PS -like 와 파이썬 fnmatch 가 [1] 을 '1' 한 글자로 보고(보고서[1].pdf 대신 보고서1.pdf),
+//     PS 는 닫히지 않은 [ 에서 오류로 멈춤. 두 언어를 실제 폴더에서 돌려 같은 파일을 고르는지 봄.
+{
+  const pf = G.genPS1(L);
+  ok(pf.includes(".Replace('`', '``').Replace('[', '`[').Replace(']', '`]')"), 'PS: 무늬의 [ ] ` 는 글자로');
+  ok(py.includes('"".join("[" + c + "]" if c in "[]" else c for c in x.strip().lower())'), '파이썬: 무늬의 [ ] 는 글자로');
+  ok(/파일 이름 \(무늬는 \* \? 만/.test(fs.readFileSync(path.join(here, '../app.js'), 'utf8')), '편집 화면: "무늬는 * ? 만"');
+  const psrc = path.join(out, 'pat-src'), pdst = path.join(out, 'pat-dst');
+  fs.rmSync(psrc, { recursive: true, force: true }); fs.rmSync(pdst, { recursive: true, force: true }); fs.mkdirSync(psrc, { recursive: true });
+  const NAMES = ['보고서[1].pdf', '보고서1.pdf', '보고서a.pdf', '보고서[1]2.pdf', 'a]b.txt', 'x[.txt', 'q`1.txt', 'Q`2.TXT'];
+  NAMES.forEach(n => fs.writeFileSync(path.join(psrc, n), n));
+  const PATS = [
+    ['보고서[1].pdf', ['보고서[1].pdf']],                 // 예전: 보고서1.pdf
+    ['보고서?.pdf', ['보고서1.pdf', '보고서a.pdf']],        // ? = 한 글자
+    ['*[1]*', ['보고서[1].pdf', '보고서[1]2.pdf']],
+    ['x[.txt', ['x[.txt']],                               // 예전 PS: 오류로 멈춤
+    ['a]b.txt', ['a]b.txt']],
+    ['q`1.txt', ['q`1.txt']],                             // PS 의 이스케이프 글자 ` 도 글자 그대로
+    ['*`*', ['Q`2.TXT', 'q`1.txt']],                      // 대소문자 무시(두 언어 같게)
+    ['*.PDF; x*', ['x[.txt', '보고서1.pdf', '보고서[1].pdf', '보고서[1]2.pdf', '보고서a.pdf']],
+  ];
+  const want = PATS.map(p => [...p[1]].sort());
+  // 파이썬
+  const pyRun = path.join(out, 'pat.py');
+  fs.writeFileSync(pyRun, `import runpy, sys, types, json, os\nsys.modules['keyboard'] = None\npg = types.ModuleType('pyautogui'); pg.FAILSAFE_POINTS = []; pg.size = lambda: (1920, 1080); sys.modules['pyautogui'] = pg\n`
+    + `pc = types.ModuleType('pyperclip'); pc.copy = lambda s: None; pc.paste = lambda: ''; sys.modules['pyperclip'] = pc\n`
+    + `g = runpy.run_path(sys.argv[1], run_name='x')\nres = []\nfor i, p in enumerate(json.loads(sys.argv[4])):\n    d = os.path.join(sys.argv[3], 'py%d' % i)\n    r = g['file_move']('copy', sys.argv[2], p, d, 'all')\n`
+    + `    res.append(sorted(os.listdir(d)) if os.path.isdir(d) else ('FAIL ' + g['_file_msg'][0] if r is None else []))\nprint(json.dumps(res, ensure_ascii=False))\n`);
+  try {
+    const got = JSON.parse(execFileSync('python3', ['-I', pyRun, mp, psrc, pdst, JSON.stringify(PATS.map(p => p[0]))], { encoding: 'utf8', timeout: 60000 }).trim().split('\n').pop());
+    PATS.forEach((p, i) => ok(JSON.stringify(got[i]) === JSON.stringify(want[i]), `파이썬 무늬 '${p[0]}' → ${JSON.stringify(got[i])} (기대 ${JSON.stringify(want[i])})`));
+  } catch (e) { ok(false, '파이썬 무늬: ' + (e.stderr || e.message).toString().slice(0, 600)); }
+  // PowerShell (pwsh 가 있으면)
+  const pwsh = tools().pwsh;
+  if (pwsh) {
+    fs.writeFileSync(path.join(out, 'pat_cases.json'), JSON.stringify(PATS.map(p => p[0])));
+    fs.writeFileSync(path.join(out, 'pat.ps1'), '\ufeff' + [
+      "$ErrorActionPreference = 'Stop'", 'function RunLog($m){}', "$script:fileMsg = ''", psFn(pf, 'FilePath'), psFn(pf, 'FileMoveStep'),
+      `$src = ${qPs(psrc)}; $root = ${qPs(pdst)}`,
+      `$cases = @(Get-Content -Raw -Encoding UTF8 ${qPs(path.join(out, 'pat_cases.json'))} | ConvertFrom-Json)`,
+      '$i = 0',
+      "foreach($p in $cases){ $d = Join-Path $root ('ps' + $i); $r = FileMoveStep 'copy' $src $p $d 'all'",
+      "  $names = @(if(Test-Path -LiteralPath $d){ Get-ChildItem -LiteralPath $d -File | ForEach-Object { $_.Name } })",
+      "  'R' + $i + [char]9 + $(if($null -eq $r){ 'FAIL ' + $script:fileMsg } else { $names -join [char]9 }); $i++ }",
+    ].join('\n'));
+    const r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', path.join(out, 'pat.ps1')], { encoding: 'utf8', timeout: 120000 });
+    const got = {};
+    (r.stdout || '').split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^R(\d+)\t(.*)$/); if (m) got[m[1]] = m[2].startsWith('FAIL') ? m[2] : m[2].split('\t').filter(Boolean).sort(); });
+    PATS.forEach((p, i) => ok(JSON.stringify(got[i]) === JSON.stringify(want[i]), `PS 무늬 '${p[0]}' → ${JSON.stringify(got[i])} (기대 ${JSON.stringify(want[i])}) ${got[i] ? '' : (r.stderr || r.stdout || '').slice(-300)}`));
+  } else console.log('   (pwsh 가 없어 PS 무늬 실행은 건너뜀)');
+}
 console.log(`파일 옮기기 점검: ${pass} 통과 / ${fail} 실패  (→ ${out}/file.ps1 은 pwsh ParseFile 로 따로)`);
 process.exit(fail ? 1 : 0);
