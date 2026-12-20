@@ -200,7 +200,7 @@
 | 실행 기록 #id·파이썬 멈춤 결과 기록 | `logTag`(새), `emitPS`/`emitPY` RunLog 줄, 파이썬 `error_pause` → `_error_pause` + 감싸는 `error_pause` |
 | 7차 | `psFileFuncs`·`pyFileFuncs`(파일마다 try), `psDryFns`·`pyDryFns`·`psStepFns`(새), `emitPS`(동작마다 `StepGate` 한 줄), `fileWhich`·`fileNoneMsg`(새), `psFileStep`·`pyFileStep`(oldest), `#del-loop` 확인 문구, `genPS1`(param `-Dry`, RUN 앞 `psDryFns`, `if($Dry){ DryOn }`), `genPY`(`dry_on` 호출, 머리 `reconfigure`), `genRunBat`(`--dry`→`-Dry`), `genMenu`(`$bDry`), README 줄 |
 
-`APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
+`APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). 대신 `index.html` 의 `?v=` 를 올렸어요(`app.js`·`style.css` 가 `2026.10.11-3` 그대로라, 예전에 연 브라우저가 옛 `app.js` 를 캐시에서 쓰고 새 파일들과 섞일 수 있어서): `app.js`·`style.css` → `2026.12.20-t1`, 이 브랜치 파일들 → `2026.12.20-ai2`. `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
 
 ## 7. 시험 결과 (리눅스 클라우드)
 
