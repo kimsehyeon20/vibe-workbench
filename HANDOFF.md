@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 55개, 시험 19개 스크립트 **1,137개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 55개, 시험 19개 스크립트 **1,197개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -44,7 +44,7 @@
 | `7e6ad09` `cb79ae7` `ab0c1a5` | 🧪 **견본 10개를 가짜 PC 에서 끝까지**(`tpl_dry_test`, 시험·보통 실행 둘 다) → 고침 3건: 파이썬 시험 실행의 엑셀·파일 줄이 기록에 안 남음, 실행 기록 보기가 `=== 시작` 앞 줄로 빈 실행을 만듦, 입력을 못 받는 창에서 AI 키를 물으면 매크로가 죽음(→ 사람에게) |
 | `a80746f` | 📘 **처음부터 따라 하는 안내서**(`guide.html`, 도움말 맨 위에 연결) + 고침: 파이썬 출력이 cp949(파일·파이프)일 때 ✓·이모지로 매크로가 죽던 것 |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `help.js` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` `_dev/guide_test.mjs` 이 파일.
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `help.js` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` `_dev/guide_test.mjs` `_dev/tpl_dry_test.mjs` `_dev/fuzz_test.mjs` `_dev/fakepc.py` 이 파일.
 고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 11줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
@@ -152,6 +152,7 @@
 - **📒 실행 기록 보기**가 `[시험 실행]` 실행을 🧪 시험으로 표시(`[시험]` 줄은 동작으로 안 셈). 📄 설명서 '돌리는 법'에 시험 실행.
 - **💡 동작별 도움말**(`help.js`, 새 파일): `renderSheetBody` 를 감싸 종류 칸 아래에 접힌 상자(언제 쓰나·흔한 실수·안내서 해당 절 링크). 22종 모두, `guide_test` 가 빠짐·없는 링크를 막음.
 - **⏯ 한 단계씩(PS)**: `psStepFns()`(새) `StepGate` — 파이썬 `step_gate` 와 같은 키를 이미 걸린 훅 비트로 받음(1=F7, 2=F8, 4=F9, 8=F10). `emitPS` 가 동작마다 `RunLog ▶` 다음 줄에 `StepGate`(실행 전 확인보다 먼저), param `-Step`, RUN.bat `--step`→`-Step`, 메뉴 [한 단계씩] 두 종류 모두.
+- **가짜 PC**(`_dev/fakepc.py`, 새 파일): pyautogui·클립보드·웹 요소·엑셀·브라우저·sleep·input·getpass 를 가짜로 바꿔 생성 `macro.py` 를 돌림(`tpl_dry_test`·`fuzz_test` 가 같이 씀).
 - **견본 끝까지 시험**(`_dev/tpl_dry_test.mjs`): 견본마다 빈칸을 그럴듯한 값으로 채우고, 가짜 pyautogui·클립보드·**가짜 UI Automation**(어떤 이름이든 화면 가운데 하나)·**가짜 엑셀 COM**(A2~A4 값, A5 부터 빈칸)으로 `--dry` 와 보통 실행을 둘 다 돌려 표준 출력·오류의 Traceback, 시험 실행 중 실제 누르기, 기록을 봄. 이 시험이 위 고침 3건을 찾음.
 - 확인만 하고 안 고친 것: 화면 배율(PS·파이썬·AHK 모두 Per-Monitor DPI 를 이미 켬, 원래 세션 코드), 한글 파일 이름(.bat 은 ASCII 만·.ps1 은 BOM·파이썬은 coding 머리, 원래 세션 코드), 엑셀 COM 정리(엑셀을 보이게 두고 붙기만 하므로 매크로 프로세스가 끝나면 COM 참조가 풀림 — 숨은 EXCEL.EXE 가 남지 않음. 새로 켠 엑셀도 보이게 둠).
 
@@ -216,7 +217,7 @@
 | `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기) | **13/13** |
 | `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, PS `-Step` 동작마다, RUN.bat·메뉴) | **39/39** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
-| `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법·PS 짝·AHK — 기본 120개, 씨앗 1~3 으로 300개씩 3번 더 돌려도 실패 0) | **545/545** |
+| `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법·PS 짝·AHK, 앞 40개는 `fakepc.py` 로 실제 실행해 Traceback·시험 실행 중 누르기 — 기본 120개. `FUZZ_RUN=300` 으로 씨앗 1~8 을 200~300개씩 더 돌려도 실패 0) | **605/605** |
 | `node apps/macro-studio/_dev/tpl_dry_test.mjs [폴더]` (견본 10개 × 시험·보통 실행, 가짜 PC) | **41/41** |
 | `node apps/macro-studio/_dev/guide_test.mjs` (차례 링크·오프라인·안내서 단추 이름이 앱에 있음·동작별 도움말 22종과 링크) | **133/133** |
 | `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |

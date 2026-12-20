@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
 
@@ -58,5 +58,15 @@ const chk = `import sys, py_compile\nbad = []\nfor f in sys.argv[1:]:\n    try: 
 fs.writeFileSync(path.join(out, 'chk.py'), chk);
 const bad = execFileSync('python3', [path.join(out, 'chk.py'), ...pyFiles], { encoding: 'utf8' }).trim();
 ok(!bad, '파이썬 문법:\n' + bad.split('\n').slice(0, 5).join('\n'));
+// 앞쪽 일부는 가짜 PC 에서 실제로 돌려 실행 오류(Traceback) 찾기 — 시험 실행·보통 실행 번갈아
+const RUN = Math.min(pyFiles.length, Number(process.env.FUZZ_RUN || 40));
+for (let i = 0; i < RUN; i++) {
+  const f = pyFiles[i], mode = i % 2 ? '--dry' : '';
+  const r = spawnSync('python3', ['-I', path.join(here, 'fakepc.py'), f, mode], { encoding: 'utf8', timeout: 60000, cwd: out });
+  const all = (r.stdout || '') + (r.stderr || '');
+  const tb = /Traceback/.test(all) && !/SystemExit/.test(all.split('Traceback').pop());
+  if (mode && !r.error) { const j = (r.stdout || '').split('<<<JSON>>>').pop().split('\n')[0]; let acts = null; try { acts = JSON.parse(j).acts; } catch { /* */ } ok(Array.isArray(acts) && acts.length === 0, `시험 실행인데 누름 ${path.basename(f)} ${JSON.stringify(acts)}`); }
+  ok(!r.error && !tb, `실행 ${path.basename(f)} ${mode}: ${r.error ? r.error.message : all.split('\n').filter(x => /Error|File "/.test(x)).slice(-4).join(' | ')}`);
+}
 console.log(`무작위 점검: ${pass} 통과 / ${fail} 실패 (작업방 ${N}개, 파이썬 ${pyFiles.length}개 → ${out})`);
 process.exit(fail ? 1 : 0);
