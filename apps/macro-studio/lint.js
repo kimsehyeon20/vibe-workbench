@@ -66,6 +66,11 @@ function lintRun(l) {
             s.text = `{${n}}`;
           });
       }
+      // 6-2) 비밀번호 같은 이름의 변수에 값을 그대로 적어 둠 (매크로 파일·백업·공유 링크에 남음)
+      if (s.type === 'setvar' && (s.from === 'text' || !s.from) && LINT_SECRET.test(cleanVarName(s.name)) && String(s.value ?? '') !== '' && !String(s.value).includes('{')) {
+        add(s, 'warn', '비밀번호를 파일에 적지 마세요', `변수 {${cleanVarName(s.name)}} 에 값을 그대로 적어 뒀어요. 받은 매크로 파일·백업·공유 링크에 그대로 남아요. 실행할 때 가려서 묻게 바꿔요.`,
+          () => { Object.assign(s, { from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true }); });
+      }
       // 7) 끝나지 않는 반복
       if (s.type === 'repeat' && num(s.count) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
         add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);

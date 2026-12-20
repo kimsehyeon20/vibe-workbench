@@ -70,8 +70,20 @@ Check 'drag' ($c.Steps[$c.Steps.Count - 1].Type -eq 'drag' -and $c.Steps[$c.Step
 # 비밀번호 칸
 $c.KeyPress(22000, 0x41, $false, $false, $false, $false, $false, $false, $true); $c.KeyPress(22100, 0x42, $false, $false, $false, $false, $false, $false, $true)
 $last = $c.Steps[$c.Steps.Count - 1]
-Check 'password' ($last.Type -eq 'text' -and $last.Text -eq '{비밀번호}' -and $c.NeedPasswordVar)
+Check 'password' ($last.Type -eq 'text' -and $last.Text -eq '{비밀번호}' -and $last.SecretVar -eq '비밀번호' -and $c.NeedPasswordVar)
 K 22200 0x09
+# 두 번째 비밀번호 칸 → {비밀번호2}. 비밀번호 칸인지 모름(UI Automation 오류·시간 초과) → {입력값} (글자는 기록 안 함)
+$c.KeyPress(22210, 0x43, $false, $false, $false, $false, $false, $false, $true)
+Check 'password 2' ($c.Steps[$c.Steps.Count - 1].Text -eq '{비밀번호2}' -and $c.Steps[$c.Steps.Count - 1].SecretVar -eq '비밀번호2')
+K 22220 0x09
+$c.KeyPress(22230, 0x44, $false, $false, $false, $false, $false, $false, $false, $true); $c.KeyPress(22240, 0x45, $false, $false, $false, $false, $false, $false, $false, $true)
+$c.KeyPress(22245, 0x08, $false, $false, $false, $false, $false, $false, $false, $true)
+$u = $c.Steps[$c.Steps.Count - 1]
+Check 'unknown -> not recorded' ($u.Type -eq 'text' -and $u.Text -eq '{입력값}' -and $u.SecretVar -eq '입력값' -and $u.Note -like '*확인하지 못해*') ($u.Text + ' / ' + $u.Note)
+K 22250 0x09
+$c.KeyPress(22260, 0x46, $false, $false, $false, $false, $false, $false, $false, $false)
+Check 'known not password -> recorded' ($c.Steps[$c.Steps.Count - 1].Text -eq 'f' -and $c.Steps[$c.Steps.Count - 1].SecretVar -eq '')
+K 22270 0x09
 # Alt 만
 $c.LoneModifier(22300, 0x12)
 Check 'lone alt' ($c.Steps[$c.Steps.Count - 1].Combo -eq 'Alt')
@@ -85,7 +97,8 @@ $json = $c.ToJson('녹화 시험', 1920, 1080)
 $o = $json | ConvertFrom-Json
 Check 'json kind' ($o.kind -eq 'macro-studio-design' -and $o.recorded -eq $true -and $o.loop.steps.Count -eq $c.Steps.Count)
 Check 'json webclick' (($o.loop.steps | Where-Object { $_.type -eq 'webclick' } | Select-Object -First 1).atX -eq 500)
-Check 'json vars' ($o.loop.vars[0].name -eq '비밀번호')
+Check 'json vars' (@($o.loop.vars).Count -eq 0 -and @($o.loop.steps | Where-Object { $_.type -eq 'text' -and $_.text -eq '{비밀번호2}' }).Count -eq 1 -and @($o.loop.steps | Where-Object { $_.text -eq '{입력값}' }).Count -eq 1)
+Check 'json no secret letters' ($json -notmatch '"text":"(ab|c|de|d)"') $json
 Check 'json escape' (([RecCore]::J("a`"b\c`n")) -eq '"a\"b\\c\n"')
 $c2 = New-Object RecCore; $tgp = New-Object RecTarget; $tgp.Name = '검색'; $tgp.Padded = $true; $tgp.Nth = 1; $c2.MouseClick(1, 2, 3, 4, 'right', $tgp)
 $o2 = $c2.ToJson('x', 1, 1) | ConvertFrom-Json

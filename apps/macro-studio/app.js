@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.20-3';
+const APP_VERSION = '2026.12.20-4';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -223,6 +223,38 @@ function secretVarNames(l) {
   (l.vars || []).forEach(v => { const k = cleanVarName(v.name); if (k && SECRET_NAME.test(k)) n.add(k); });
   walkSteps(l.steps, x => { const k = x.type === 'setvar' ? cleanVarName(x.name) : ''; if (k && ((x.from === 'ask' && x.secret === true) || SECRET_NAME.test(k))) n.add(k); });
   return [...n];
+}
+/* 입력 글자 속 {변수} 이름 (점검의 "없는 변수"와 같은 규칙). 실행할 때 값이 없으면(정하지 않음) 치지 않고 멈춰 물음 */
+function textRefs(t) { const out = []; for (const m of String(t ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) { if (cleanVarName(m[1]) === m[1] && !out.includes(m[1])) out.push(m[1]); } return out; }
+function textNeeds(l, sec) { let guard = false, secret = false; walkSteps(l.steps, s => { if (s.type !== 'text') return; const r = textRefs(s.text); if (r.length) guard = true; if (r.some(k => sec.has(k))) secret = true; }); return { guard, secret }; }
+/* 녹화기가 비밀번호(또는 비밀번호 칸인지 확인 못 한) 칸의 글자 대신 넣은 자리표시 {비밀번호}·{비밀번호2}·{입력값}… */
+const REC_SECRET = /^(비밀번호|입력값)(\d*)$/;
+/* 녹화한 설계도를 가져올 때: 자리표시마다 "실행할 때 가려서 묻기"를 맨 앞에 넣고(옛 녹화의 빈 변수 {비밀번호}도),
+   지금 작업방에 같은 이름이 있으면(끝에 붙이기) 새 번호로 바꿈. taken = 이미 쓰는 변수 이름 */
+function recSecretPrep(loop, taken) {
+  const steps = Array.isArray(loop.steps) ? loop.steps : [], vars = Array.isArray(loop.vars) ? loop.vars : [];
+  const defined = new Set(), used = [];
+  walkSteps(steps, x => { if (x.type === 'setvar' && cleanVarName(x.name)) defined.add(cleanVarName(x.name)); });
+  vars.forEach(v => { const k = cleanVarName(v && v.name); if (k && String(v.value ?? '') !== '') defined.add(k); });   // 값을 적어 둔 변수는 그대로
+  walkSteps(steps, x => { if (x.type === 'text') textRefs(x.text).forEach(k => { if (REC_SECRET.test(k) && !defined.has(k) && !used.includes(k)) used.push(k); }); });
+  if (!used.length) return 0;
+  const busy = new Set([...(taken || []), ...defined]), map = new Map();
+  used.forEach(k => {
+    const base = k.match(REC_SECRET)[1]; let n = k, i = Number(k.match(REC_SECRET)[2]) || 1;
+    while (busy.has(n)) n = base + (++i);
+    busy.add(n); map.set(k, n);
+  });
+  walkSteps(steps, x => { if (x.type === 'text') x.text = String(x.text ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => map.has(k) ? `{${map.get(k)}}` : m); });
+  loop.vars = vars.filter(v => !used.includes(cleanVarName(v && v.name)));   // 옛 녹화: 빈 {비밀번호} 변수는 묻기로 바뀜
+  const fam = k => k.match(REC_SECRET)[1];
+  const asks = used.map(k => {
+    const pw = fam(k) === '비밀번호', nm = map.get(k), same = used.filter(x => fam(x) === fam(k)), i = same.indexOf(k);
+    return { id: uid(), type: 'setvar', name: nm, from: 'ask', value: '', secret: true, askDefault: '', read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0,
+      askText: pw ? `비밀번호를 입력하세요${same.length > 1 ? ` (녹화한 ${i + 1}번째 비밀번호 칸)` : ''}` : `녹화 때 기록하지 않은 글자를 입력하세요${same.length > 1 ? ` (${i + 1}번째)` : ''}`,
+      note: pw ? '녹화할 때 비밀번호는 기록하지 않았어요 — 실행할 때 가려서 물어요' : '비밀번호 칸인지 확인하지 못해 기록하지 않은 글자 — 비밀번호가 아니면 이 동작을 지우고 입력 동작에 글자를 직접 적으세요' };
+  });
+  steps.unshift(...asks); loop.steps = steps;
+  return asks.length;
 }
 function btnOf(s) { return s && (s.button === 'right' || s.button === 'middle') ? s.button : 'left'; }   // 생성 코드에 넣는 마우스 단추는 이 셋만 (불러온·공유받은 설계도의 다른 글자가 코드로 끼어들지 않게)
 function cleanVarName(v) { return String(v == null ? '' : v).replace(/[{}=\r\n\t`]/g, '').trim().replace(/^#+\s*/, '').slice(0, 40); }   // # 로 시작하면 variables.txt 에서 메모 줄이 돼서 뗌
@@ -1886,6 +1918,7 @@ function zipBytes(files) {
 /* --- AutoHotkey v2 --- */
 function genAHK(l) {
   refreshOrphans(l);
+  genSecrets = new Set(secretVarNames(l));
   const L = [];
   L.push('#Requires AutoHotkey v2.0', '#SingleInstance Force', 'FileEncoding "UTF-8"', 'CoordMode "Mouse", "Screen"',
     'CoordMode "Pixel", "Screen"', 'SetTitleMatchMode 2', 'SetKeyDelay 30', 'SetMouseDelay 30',
@@ -1972,6 +2005,7 @@ function ahkFuncs(l) {
     '        s := StrReplace(s, "{" key "}", SecretVars.Has(key) ? "●●●●" : val, true)',
     '    return s',
     '}',
+    ...(textNeeds(l, genSecrets).guard ? ahkTextGuardFn() : []),
     'NumIn(s) {   ; 글자에서 첫 숫자(1,234.5 포함) 꺼내기, 없으면 ""',
     '    if RegExMatch(s, "-?\\d[\\d,]*(\\.\\d+)?", &m)',
     '        return Number(StrReplace(m[0], ","))',
@@ -2018,6 +2052,52 @@ function ahkFuncs(l) {
 function ahkTol(s) { return Math.min(255, (num(s.tol) || 25) + (100 - Math.min(100, Math.max(50, num(s.sim) || 100))) * 2); }
 function ahkArea(s) { if (s.area === 'region') { const r = s.region || {}; return `${num(r.x1)}, ${num(r.y1)}, ${num(r.x2)}, ${num(r.y2)}`; } return '0, 0, 0, 0'; }
 function ahkFill(s) { const t = String(s == null ? '' : s); return t.includes('{') ? `Fill("${ahkStr(t)}")` : `"${ahkStr(t)}"`; }
+/* 입력 전 확인 (.ahk): PS TextGuard 와 같음 — 다만 실행 창이 없어 맨 위 확인 창(기본 단추 = 건너뛰기)으로 묻고, 닫힌 뒤 원래 창으로 키보드를 돌려줌 */
+function ahkTextGuardFn() {
+  return [
+    'TextGuard(names, secrets) {   ; 입력 전: 정하지 않은 {변수}·빈 비밀 값이면 치지 않고 물음 (true = 입력, false = 건너뛰기)',
+    '    global MacroVars',
+    '    Loop {',
+    '        miss := "", empty := ""',
+    '        for k in names',
+    '            if !MacroVars.Has(k)',
+    '                miss .= (miss = "" ? "" : "}, {") . k',
+    '        for k in secrets',
+    '            if MacroVars.Has(k) && MacroVars[k] = ""',
+    '                empty .= (empty = "" ? "" : "}, {") . k',
+    '        if (miss = "" && empty = "")',
+    '            return true',
+    '        pw := WinExist("A")',
+    '        if (empty != "")',
+    '            r := MsgBox("비밀 값 {" . empty . "} 이(가) 비어 있어 입력하지 않았어요 (빈 비밀번호로 로그인하지 않게).`n`n[예] 지금 입력하기(가려서)   [아니요] 이 입력 건너뛰기   [취소] 매크로 끝내기", "매크로 설계소", "YesNoCancel Icon! Default2 0x40000")',
+    '        else',
+    '            r := MsgBox("입력할 글자의 {" . miss . "} 를 어디서도 정하지 않아 글자 그대로 들어가요.`n`n[예] 그대로 입력   [아니요] 이 입력 건너뛰기   [취소] 매크로 끝내기", "매크로 설계소", "YesNoCancel Icon! Default2 0x40000")',
+    '        if (r = "Cancel")',
+    '            ExitApp',
+    '        if (r = "Yes" && empty != "") {',
+    '            for k in secrets',
+    '                if MacroVars.Has(k) && MacroVars[k] = "" {',
+    '                    ib := InputBox("{" . k . "} 값을 입력하세요 (화면에 안 보여요)", "매크로 설계소", "Password")',
+    '                    if (ib.Result = "OK")',
+    '                        MacroVars[k] := ib.Value',
+    '                }',
+    '        }',
+    '        if pw',
+    '            try WinActivate(pw)',
+    '        Sleep 200',
+    '        if (r = "No")',
+    '            return false',
+    '        if (empty = "")',
+    '            return true',
+    '    }',
+    '}',
+  ];
+}
+function ahkTextStep(s) {
+  const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k)), q = k => `"${ahkStr(k)}"`;
+  if (!refs.length) return [`SendText ${ahkFill(s.text)}`];
+  return [`if TextGuard([${refs.map(q).join(', ')}], [${sec.map(q).join(', ')}]) {`, `    SendText ${ahkFill(s.text)}`, '}'];
+}
 
 /* .ahk 에서 못 하고 건너뛰는 동작 (genAHKStep·emitAHK 의 "건너뜁니다") */
 const AHK_SKIPS = new Set(['textclick', 'webclick', 'readput', 'file', 'excel', 'clipsave', 'imgpaste']);
@@ -2181,7 +2261,7 @@ function genAHKStep(s) {
       parseCombo(rk.combo).chords.forEach((c, i) => { if (i) L.push('Sleep 120'); L.push(`Send "${ahkStr(chordAHK(c))}"`); });
       return L;
     }
-    case 'text': return [`SendText ${ahkFill(s.text)}`];
+    case 'text': return ahkTextStep(s);
     case 'win': return [`if WinExist(${ahkFill(s.title)}) {   ; 창이 없으면 오류로 멈추지 않고 넘어감`, `    try WinActivate ${ahkFill(s.title)}`, `    try WinWaitActive ${ahkFill(s.title)}, , 5`, '}'];
     case 'scroll': return [`Loop ${num(s.amount) || 1} {`, `    Send "{Wheel${s.dir === 'up' ? 'Up' : 'Down'}}"`, '    Sleep 40', '}'];
     case 'wait': return [`Sleep ${Math.round((Number(s.sec) || 0) * 1000)}`];
@@ -2259,6 +2339,7 @@ function batPick(fileName, suffix) {
 /* 찾기 실패 이유별 안내 (파일 없음·이미지 기능 없음·OCR 없음) → $msg 덮어쓰기 */
 let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 만드는 중인지 → 안내 문구가 달라짐
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
+let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
   const L = [];
@@ -2282,6 +2363,63 @@ function psAskTop() {
     '  try { if($def){ return [string][System.Windows.Forms.MessageBox]::Show($o, [string]$text, "매크로 설계소", [System.Windows.Forms.MessageBoxButtons]$btn, [System.Windows.Forms.MessageBoxIcon]::Question, [System.Windows.Forms.MessageBoxDefaultButton]$def) } return [string][System.Windows.Forms.MessageBox]::Show($o, [string]$text, "매크로 설계소", [System.Windows.Forms.MessageBoxButtons]$btn) } finally { $o.Close(); $o.Dispose() }   # $def: Button3 = 세 번째 단추가 기본',
     '}',
   ];
+}
+/* 비밀 값 입력(PS): 클립보드로 붙여넣되(한/영 상태와 상관없이 정확히) 윈도우 클립보드 기록(Win+V)·클라우드 동기화·클립보드 관리 프로그램에
+   안 남게 표시하고, 붙여넣은 뒤 우리가 넣은 그대로면 바로 비움 */
+function psTypeSecretFns() {
+  return [
+    'function TypeSecret($s){   # 비밀 값 입력: 클립보드 기록에 안 남게 붙여넣고 바로 비움',
+    '  if("$s" -eq ""){ return }',
+    '  $ok = $false',
+    '  for($i = 0; $i -lt 5 -and -not $ok; $i++){',
+    '    try {',
+    '      $d = New-Object System.Windows.Forms.DataObject',
+    '      $d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, [string]$s)',
+    "      foreach($f in @('ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore')){ $d.SetData($f, (New-Object System.IO.MemoryStream -ArgumentList @(,[byte[]](0, 0, 0, 0)))) }",
+    '      [System.Windows.Forms.Clipboard]::SetDataObject($d, $true); $ok = $true',
+    '    } catch { Start-Sleep -Milliseconds 150 }',
+    '  }',
+    "  if(-not $ok){ Write-Host '[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요' -ForegroundColor Yellow; return }",
+    "  Start-Sleep -Milliseconds 90; Keys '^v'; Start-Sleep -Milliseconds 400   # 붙여넣기를 다 읽을 때까지",
+    "  try { if([System.Windows.Forms.Clipboard]::ContainsData('ExcludeClipboardContentFromMonitorProcessing')){ [System.Windows.Forms.Clipboard]::Clear() } } catch {}   # 그사이 다른 걸 복사했으면 그대로 둠",
+    '}',
+  ];
+}
+/* 입력 전 확인(PS): 글자의 {변수} 를 어디서도 정하지 않았거나(글자 그대로 들어감) 비밀 값이 비었으면(빈 비밀번호로 로그인 시도)
+   치지 않고 멈춰 물음. F8 = 그대로 입력 / 비밀 값은 지금 가려서 입력, F7 = 이 입력 건너뛰기, F9 = 종료 */
+function psTextGuardFns(secret) {
+  return [
+    'function TextGuard($names, $secrets){   # $true = 입력, $false = 건너뛰기',
+    '  while($true){',
+    '    $miss = @(@($names) | Where-Object { -not $script:MacroVars.ContainsKey([string]$_) })',
+    "    $empty = @(@($secrets) | Where-Object { $script:MacroVars.ContainsKey([string]$_) -and ([string]$script:MacroVars[[string]$_]) -eq '' })",
+    '    if($miss.Count -eq 0 -and $empty.Count -eq 0){ return $true }',
+    '    if($empty.Count -gt 0){',
+    "      $r = ErrorPause ('비밀 값 {' + ($empty -join '}, {') + '} 이(가) 비어 있어 입력하지 않았어요 (빈 비밀번호로 로그인하지 않게)') $null $null 'F8 = 지금 입력하기(가려서) / F7 = 이 입력 건너뛰기 / F9 = 종료'",
+    "      if($r -eq 'skip'){ return $false }",
+    '      foreach($k in $empty){ AskSecretAgain $k }',
+    '    } else {',
+    "      $r = ErrorPause ('입력할 글자의 {' + ($miss -join '}, {') + '} 를 어디서도 정하지 않아 글자 그대로 들어가요') $null $null 'F8 = 그대로 입력 / F7 = 이 입력 건너뛰기 / F9 = 종료'",
+    "      return ($r -ne 'skip')",
+    '    }',
+    '  }',
+    '}',
+    ...(secret ? [
+      'function AskSecretAgain($k){   # 비밀 값을 가려서 다시 물음. 답한 뒤 원래 창으로 키보드를 돌려줌',
+      '  $prev = [U]::ShowCon(); [U]::FrontCon()',
+      '  try {',
+      "    $ss = Read-Host -AsSecureString ('{' + $k + '} 값을 입력하세요 (화면에 안 보여요)')",
+      '    $b = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)',
+      '    try { SetVar $k ([System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($b)) } finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b); $ss = $null }',
+      '  } finally { [U]::HideCon($prev) }',
+      '}',
+    ] : ['function AskSecretAgain($k){}']),
+  ];
+}
+function psTextStep(s) {
+  const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k));
+  const type = `${sec.length ? 'TypeSecret' : 'TypeText'} ${psFill(s.text)}`;
+  return refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){ ${type} }`] : [type];
 }
 /* 실행 전 확인: 알림 창 대신 검은 실행 창에 묻고, 키보드 포커스는 대상 창에 그대로 둠
    → 열린 메뉴·목록이 안 닫히고, 답한 뒤의 입력·단축키가 엉뚱한 창으로 안 감. F9 도 기다리는 동안 바로 먹음.
@@ -2868,6 +3006,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
+  genSecrets = new Set(secretVarNames(l));
   genHeal = healMode(l);
   const P = [];
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -2986,6 +3125,9 @@ function genPS1(l, opts = {}) {
   P.push('function SetClip($s){ for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value $s -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
   P.push('function GetClip(){ for($i=0;$i -lt 5;$i++){ try { return [string](Get-Clipboard -Raw -ErrorAction Stop) } catch { Start-Sleep -Milliseconds 150 } }; return "" }');
   P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v" } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
+  const tneed = textNeeds(l, genSecrets);
+  if (tneed.secret) P.push(...psTypeSecretFns());
+  if (tneed.guard) P.push(...psTextGuardFns(tneed.secret));
   P.push('function AltTab(){ [U]::keybd_event(0x12,0,0,0); Start-Sleep -Milliseconds 40; [U]::keybd_event(0x09,0,0,0); [U]::keybd_event(0x09,0,2,0); Start-Sleep -Milliseconds 250; [U]::keybd_event(0x12,0,2,0); Start-Sleep -Milliseconds 120 }');
   P.push('function KeyCombo($vks){');
   P.push('  $own = @($vks | Where-Object { $_ -ge 0x76 -and $_ -le 0x79 }).Count -gt 0   # F7~F10 을 보낼 땐 잠깐 단축키 등록을 풀어 매크로가 자기 키에 걸리지 않게');
@@ -3002,11 +3144,11 @@ function genPS1(l, opts = {}) {
   P.push('function FocusConsole(){ [U]::FrontCon() }');
   P.push(...psRunLogFns(l));
   P.push('# 찾기 실패 등 오류: 실행 창을 맨 위에 띄우고 멈춤. F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료');
-  P.push('function ErrorPause($msg, $learn = $null, $learnLabel = $null){   # $learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기)');
+  P.push('function ErrorPause($msg, $learn = $null, $learnLabel = $null, $keys = $null){   # $learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), $keys = 찾기가 아닌 멈춤의 키 안내');
   P.push('  RunLog ("[오류] " + $msg)');
   P.push('  Write-Host ""');
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
-  P.push('  Write-Host "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" -ForegroundColor Yellow');
+  P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
   P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
   P.push('  try { [console]::Beep(880, 250) } catch {}');
   P.push('  $prevWin = [U]::ShowCon()');
@@ -3018,7 +3160,7 @@ function genPS1(l, opts = {}) {
   P.push('      Start-Sleep -Milliseconds 80');
   P.push('      if(TakeKey 4){ Write-Host "[] 종료"; exit }');
   P.push('      if((TakeKey 8) -and $script:canRestart){ [U]::HideCon($prevWin); throw "RESTART" }');
-  P.push('      if(TakeKey 2){ Write-Host "> 다시 찾아요"; $r = "retry" }');
+  P.push('      if(TakeKey 2){ Write-Host $(if($keys){ "> 계속해요" } else { "> 다시 찾아요" }); $r = "retry" }');
   P.push('      elseif(TakeKey 1){ Write-Host "> 이 동작은 건너뛰어요"; $r = "skip" }');
   P.push('      elseif($learn -and (TakeKey 16)){');
   P.push('        [U]::FreeLearn(); [U]::HideCon($prevWin)   # 찾을 화면이 보이게 검은 창은 내림');
@@ -3027,7 +3169,7 @@ function genPS1(l, opts = {}) {
   P.push('    }');
   P.push('  } finally { [U]::FreeLearn() }');
   P.push('  [U]::HideCon($prevWin)');
-  P.push('  RunLog ("   → " + $(if($r -eq "skip"){ "건너뜀(F7)" } else { "다시 시도(F8)" }))');
+  P.push('  RunLog ("   → " + $(if($r -eq "skip"){ "건너뜀(F7)" } elseif($keys){ "계속(F8)" } else { "다시 시도(F8)" }))');
   P.push('  return $r');
   P.push('}');
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
@@ -3778,7 +3920,7 @@ function genPSStep(s) {
       if (vks && hotkeyUsesWin(s)) return [`KeyCombo @(${vks.map(hex).join(', ')})`];
       return [`Keys ${psStr(buildHotkey(s).sk)}`];
     }
-    case 'text': return [`TypeText ${psFill(s.text)}`];
+    case 'text': return psTextStep(s);
     case 'win': return [`ActivateWin ${psFill(s.title)}`];
     case 'scroll': return [`Scroll '${s.dir === 'up' ? 'up' : 'down'}' ${num(s.amount) || 1}`];
     case 'wait': return [`WaitMs ${Math.round((Number(s.sec) || 0) * 1000)}`];
@@ -3858,7 +4000,7 @@ function pyConf(s) {
 function genPY(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genHeal = healMode(l);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -4033,6 +4175,9 @@ function genPY(l, opts = {}) {
   P.push('        print("[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요(한글)")');
   P.push('    else:');
   P.push('        pyautogui.write(s, interval=0.02)');
+  const tneedPy = textNeeds(l, genSecrets);
+  if (tneedPy.secret) P.push(...pyTypeSecretFns());
+  if (tneedPy.guard) P.push(...pyTextGuardFns(tneedPy.secret));
   P.push('');
   P.push('# ===== 오류로 멈춤: F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료 =====');
   P.push('def _con():   # 실행(검은) 창. 윈도우 터미널이면 그 바깥 창');
@@ -4076,10 +4221,10 @@ function genPY(l, opts = {}) {
   P.push('        if h: u.ShowWindow(ctypes.c_void_p(h), 9); u.SetForegroundWindow(ctypes.c_void_p(h))');
   P.push('    except Exception: pass');
   P.push(...pyRunLogFns(l));
-  P.push('def _error_pause(msg, learn=None, learn_label=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기)');
+  P.push('def _error_pause(msg, learn=None, learn_label=None, keys=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), keys = 찾기가 아닌 멈춤의 키 안내');
   P.push('    run_log("[오류] " + msg)');
   P.push('    print(); print("[오류] " + msg)');
-  P.push('    print("   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료")');
+  P.push('    print("   -> " + (keys or "화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료"))');
   P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
   P.push('    st = show_console()');
   P.push('    try:');
@@ -4089,21 +4234,21 @@ function genPY(l, opts = {}) {
   P.push('                time.sleep(0.08)');
   P.push('                if _stop["v"]: raise SystemExit("종료")');
   P.push('                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
-  P.push('                if _ev["f8"]: _ev["f8"] = False; print("> 다시 찾아요"); return "retry"');
+  P.push('                if _ev["f8"]: _ev["f8"] = False; print("> 계속해요" if keys else "> 다시 찾아요"); return "retry"');
   P.push('                if _ev["f7"]: _ev["f7"] = False; print("> 이 동작은 건너뛰어요"); return "skip"');
   P.push('                if learn and _ev["f6"]:');
   P.push('                    _ev["f6"] = False; _in_err["v"] = False; hide_console(st)   # 찾을 화면이 보이게 검은 창은 내림');
   P.push('                    if learn(): print("> 알려 준 자리로 해요" if learn_label else "> 그림으로 기억했어요. 다시 찾아요"); return "retry"');
   P.push('                    st = show_console(); _in_err["v"] = True');
-  P.push('        a = input("   엔터 = 다시 찾기, s = 건너뛰기, q = 종료" + ((", g = 자리 알려 주기" if learn_label else ", g = 그림으로 기억") if learn else "") + " : ").strip().lower()');
+  P.push('        a = input(("   엔터 = 계속, s = 건너뛰기, q = 종료" if keys else "   엔터 = 다시 찾기, s = 건너뛰기, q = 종료") + ((", g = 자리 알려 주기" if learn_label else ", g = 그림으로 기억") if learn else "") + " : ").strip().lower()');
   P.push('        if a == "q": raise SystemExit("종료")');
   P.push('        if a == "g" and learn: hide_console(st); learn(); return "retry"');
   P.push('        return "skip" if a == "s" else "retry"');
   P.push('    finally:');
   P.push('        _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
-  P.push('def error_pause(msg, learn=None, learn_label=None):   # 고른 것도 실행 기록에 (웹 [실행 기록 보기]가 셈)');
-  P.push('    r = _error_pause(msg, learn, learn_label)');
-  P.push('    run_log("   → " + ("건너뜀(F7)" if r == "skip" else "다시 시도(F8)"))');
+  P.push('def error_pause(msg, learn=None, learn_label=None, keys=None):   # 고른 것도 실행 기록에 (웹 [실행 기록 보기]가 셈)');
+  P.push('    r = _error_pause(msg, learn, learn_label, keys)');
+  P.push('    run_log("   → " + ("건너뜀(F7)" if r == "skip" else "계속(F8)" if keys else "다시 시도(F8)"))');
   P.push('    return r');
   P.push('');
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
@@ -4450,6 +4595,84 @@ function pyErrMsgs(imgName) {
   L.push(`if _last_err[0] == 'nouia': _msg = "웹 요소 찾기엔 uiautomation 이 필요해요:  pip install uiautomation"`);
   L.push(`if _last_err[0] == 'nowin': _msg = "찾을 창이 없어요 — 앞에 창 활성화로 브라우저를 앞으로 두거나 '찾을 창 제목'을 확인하세요"`);
   return L;
+}
+/* 비밀 값 입력 (파이썬): PS TypeSecret 과 같게 — 클립보드 기록(Win+V)·클라우드 동기화·관리 프로그램에 안 남게 표시해 붙여넣고 바로 비움 */
+function pyTypeSecretFns() {
+  return [
+    'def _clip_secret(s):   # 비밀 값을 클립보드에 (기록·동기화 안 함 표시). 윈도우가 아니면 None',
+    '    try:',
+    '        import ctypes',
+    '        from ctypes import wintypes',
+    '        k32 = ctypes.windll.kernel32; u32 = ctypes.windll.user32',
+    '        k32.GlobalAlloc.restype = ctypes.c_void_p; k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]',
+    '        k32.GlobalLock.restype = ctypes.c_void_p; k32.GlobalLock.argtypes = [ctypes.c_void_p]',
+    '        k32.GlobalUnlock.argtypes = [ctypes.c_void_p]',
+    '        u32.SetClipboardData.restype = ctypes.c_void_p; u32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]',
+    '        u32.RegisterClipboardFormatW.restype = wintypes.UINT; u32.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]',
+    '    except Exception:',
+    '        return None',
+    '    def put(fmt, data):',
+    '        h = k32.GlobalAlloc(0x0002, len(data)); p = k32.GlobalLock(h)',
+    '        ctypes.memmove(p, data, len(data)); k32.GlobalUnlock(h); u32.SetClipboardData(fmt, h)',
+    '    for _ in range(5):',
+    '        if u32.OpenClipboard(None): break',
+    '        time.sleep(0.15)',
+    '    else:',
+    '        return False',
+    '    try:',
+    '        u32.EmptyClipboard(); put(13, (str(s) + "\\0").encode("utf-16-le"))   # 13 = 유니코드 글자',
+    '        for n in ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "Clipboard Viewer Ignore"):',
+    '            put(u32.RegisterClipboardFormatW(n), b"\\0\\0\\0\\0")',
+    '    finally:',
+    '        u32.CloseClipboard()',
+    '    return True',
+    'def _clip_clear_secret():   # 우리가 넣은 비밀 값이 아직 클립보드에 있으면 비움 (그사이 다른 걸 복사했으면 그대로). 윈도우가 아니면 None',
+    '    try:',
+    '        import ctypes; u32 = ctypes.windll.user32',
+    '        u32.RegisterClipboardFormatW.restype = ctypes.c_uint; u32.RegisterClipboardFormatW.argtypes = [ctypes.c_wchar_p]',
+    '        f = u32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")',
+    '    except Exception:',
+    '        return None',
+    '    if u32.IsClipboardFormatAvailable(f) and u32.OpenClipboard(None):',
+    '        try: u32.EmptyClipboard()',
+    '        finally: u32.CloseClipboard()',
+    '    return True',
+    'def type_secret(s):   # 비밀 값 입력: 클립보드 기록에 안 남게 붙여넣고 바로 비움',
+    '    s = str(s)',
+    '    if not s: return',
+    '    r = _clip_secret(s)',
+    '    if r is None: r = set_clip(s)',
+    '    if not r: print("[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요"); return',
+    '    time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); time.sleep(0.4)   # 붙여넣기를 다 읽을 때까지',
+    '    if _clip_clear_secret() is None and get_clip() == s: set_clip("")',
+  ];
+}
+/* 입력 전 확인 (파이썬): PS TextGuard 와 같음 */
+function pyTextGuardFns(secret) {
+  return [
+    'def text_guard(names, secrets):   # True = 입력, False = 건너뛰기',
+    '    while True:',
+    '        miss = [k for k in names if k not in V]',
+    '        empty = [k for k in secrets if k in V and str(V[k]) == ""]',
+    '        if not miss and not empty: return True',
+    '        if empty:',
+    '            if error_pause("비밀 값 {" + "}, {".join(empty) + "} 이(가) 비어 있어 입력하지 않았어요 (빈 비밀번호로 로그인하지 않게)", keys="F8 = 지금 입력하기(가려서) / F7 = 이 입력 건너뛰기 / F9 = 종료") == "skip": return False',
+    '            for k in empty: _ask_secret_again(k)',
+    '        else:',
+    '            return error_pause("입력할 글자의 {" + "}, {".join(miss) + "} 를 어디서도 정하지 않아 글자 그대로 들어가요", keys="F8 = 그대로 입력 / F7 = 이 입력 건너뛰기 / F9 = 종료") != "skip"',
+    ...(secret ? [
+      'def _ask_secret_again(k):   # 비밀 값을 가려서 다시 물음. 답한 뒤 원래 창으로 키보드를 돌려줌',
+      '    import getpass',
+      '    st = show_console(); focus_console()',
+      '    try: V[k] = getpass.getpass("{" + k + "} 값을 입력하세요 (화면에 안 보여요): ")',
+      '    finally: hide_console(st)',
+    ] : ['def _ask_secret_again(k): pass']),
+  ];
+}
+function pyTextStep(s) {
+  const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k));
+  const type = `${sec.length ? 'type_secret' : 'type_text'}(${pyFill(s.text)})`;
+  return refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, `    ${type}`] : [type];
 }
 /* 이미지·글자 찾기 → 못 찾으면 일시정지/멈춤/넘어감 → 클릭/이동/찾기만 → 결과 변수 */
 /* 실행 전 확인 (파이썬): keyboard 가 있으면 PS 와 같게 실행 창에 묻고 키보드 포커스는 대상 창에 그대로
@@ -5208,7 +5431,7 @@ function genPYStep(s) {
       if (own) L.push('time.sleep(0.15); _ign["v"] = False');
       return L;
     }
-    case 'text': return [`type_text(${pyFill(s.text)})`];
+    case 'text': return pyTextStep(s);
     case 'win': return [`activate_window(${pyFill(s.title)})`];
     case 'scroll': return [`pyautogui.scroll(${(s.dir === 'up' ? 1 : -1) * (num(s.amount) || 1) * 120})   # 120 = 휠 한 칸`];
     case 'wait': return [`time.sleep(${Number(s.sec) || 0})`];
@@ -5320,6 +5543,7 @@ public class RecStep {
   public string Note = "";
   public long T0, T1;
   public int KeyVk;
+  public string SecretVar = "";   // 기록하지 않은 글자(비밀번호 칸 또는 칸 종류를 모름) 대신 넣은 {변수} 이름
 }
 
 // 두벌식 자판 → 한글 (윈도우 한국어 입력기와 같게 조합·지우기)
@@ -5409,6 +5633,7 @@ public class RecCore {
   public bool RecordWaits = true, UseNames = true;
   public int DblTimeMs = 500, DblDist = 4;
   public bool NeedPasswordVar;
+  int pwCount, unkCount;   // {비밀번호}, {비밀번호2}… / {입력값}, {입력값2}…
   public int InsertAt = -1;
   int lastIdx = -1;
   long lastEnd = -1;
@@ -5567,10 +5792,12 @@ public class RecCore {
     }
   }
   // 키 하나 (수식키 자체는 넘기지 않음). hangul = 한글 입력 상태, password = 비밀번호 칸
-  public void KeyPress(long t, int vk, bool shift, bool ctrl, bool alt, bool win, bool caps, bool hangul, bool password) {
+  public void KeyPress(long t, int vk, bool shift, bool ctrl, bool alt, bool win, bool caps, bool hangul, bool password) { KeyPress(t, vk, shift, ctrl, alt, win, caps, hangul, password, false); }
+  // unknown = 비밀번호 칸인지 확인하지 못함(UI Automation 오류·시간 초과·포커스 없음) → 안전하게 기록하지 않음
+  public void KeyPress(long t, int vk, bool shift, bool ctrl, bool alt, bool win, bool caps, bool hangul, bool password, bool unknown) {
     lock (Gate) {
       bool printable = !ctrl && !alt && !win && AsciiOf(vk, shift, caps) != '\0';
-      if (printable) { TypeKey(t, vk, shift, caps, hangul, password); return; }
+      if (printable) { TypeKey(t, vk, shift, caps, hangul, password, unknown); return; }
       if (vk == 0x08 && !ctrl && !alt && !win && textStep != null) {   // 글자 구간 안의 지우기
         if (!pwSeg) { han.Backspace(); textStep.Text = han.Text; }
         textStep.T1 = t; lastEnd = t;
@@ -5580,11 +5807,18 @@ public class RecCore {
       Hotkey(t, vk, ctrl, alt, shift, win);
     }
   }
-  void TypeKey(long t, int vk, bool shift, bool caps, bool hangul, bool password) {
+  void TypeKey(long t, int vk, bool shift, bool caps, bool hangul, bool password, bool unknown) {
     if (textStep == null) {
       RecStep s = new RecStep(); s.Type = "text";
-      han = new Hangul(); pwSeg = password;
-      if (password) { s.Text = "{비밀번호}"; s.Note = "비밀번호는 기록하지 않았어요 — 변수 {비밀번호} 에 넣으세요"; NeedPasswordVar = true; }
+      han = new Hangul(); pwSeg = password || unknown;
+      if (password) {
+        pwCount++; s.SecretVar = "비밀번호" + (pwCount > 1 ? pwCount.ToString() : "");
+        s.Note = "비밀번호는 기록하지 않았어요 — 실행할 때 가려서 물어요";
+      } else if (unknown) {
+        unkCount++; s.SecretVar = "입력값" + (unkCount > 1 ? unkCount.ToString() : "");
+        s.Note = "비밀번호 칸인지 확인하지 못해 글자를 기록하지 않았어요 — 실행할 때 가려서 물어요 (비밀번호가 아니면 글자를 직접 적으세요)";
+      }
+      if (pwSeg) { s.Text = "{" + s.SecretVar + "}"; NeedPasswordVar = true; }
       Place(s, t, t); textStep = s;
     }
     textStep.T1 = t; lastEnd = t;
@@ -5609,7 +5843,7 @@ public class RecCore {
 
   // ---------- 목록 고치기 ----------
   public void RemoveAt(int i) { lock (Gate) { EndTextNoLock(); if (i >= 0 && i < Steps.Count) RemoveStepNoLock(Steps[i]); } }
-  public void Clear() { lock (Gate) { textStep = null; han = null; Steps.Clear(); lastIdx = -1; InsertAt = -1; lastEnd = -1; lastX = lastY = int.MinValue; NeedPasswordVar = false; } }
+  public void Clear() { lock (Gate) { textStep = null; han = null; Steps.Clear(); lastIdx = -1; InsertAt = -1; lastEnd = -1; lastX = lastY = int.MinValue; NeedPasswordVar = false; pwCount = unkCount = 0; } }
   public void SetText(int i, string v) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "text") Steps[i].Text = v ?? ""; } }
   public void SetWait(int i, double sec) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "wait") Steps[i].Sec = Math.Max(0, Math.Min(600, sec)); } }
   public void AppendAtEnd() { lock (Gate) { EndTextNoLock(); InsertAt = -1; lastIdx = Steps.Count - 1; lastEnd = -1; } }
@@ -5683,7 +5917,7 @@ public class RecCore {
       EndTextNoLock();
       List<string> parts = new List<string>();
       foreach (RecStep s in Steps) { string j = StepJson(s); if (j.Length > 0) parts.Add(j); }
-      string vars = NeedPasswordVar ? "[{\"name\":\"비밀번호\",\"value\":\"\"}]" : "[]";
+      string vars = "[]";   // 비밀 자리표시({비밀번호}…)는 앱이 가져올 때 "실행할 때 가려서 묻기"로 바꿈
       return "{\"kind\":\"macro-studio-design\",\"v\":1,\"recorded\":true,\"screen\":{\"w\":" + screenW + ",\"h\":" + screenH + "},"
         + "\"loop\":{\"name\":" + J(loopName) + ",\"delay\":3,\"gap\":0.5,\"startAt\":\"\",\"imgDir\":\"images\",\"vars\":" + vars + ",\"steps\":[" + string.Join(",", parts.ToArray()) + "]},\"myKeys\":[]}";
     }
@@ -5778,9 +6012,11 @@ public static class RecUia {
     for (int i = 0; i < hits.Count; i++) { if (Automation.Compare(hits[i], pick)) { t.Nth = i + 1; break; } }
     return t;
   }
-  public static bool FocusIsPassword() {
+  public static bool FocusIsPassword() { return FocusPasswordState() == 1; }
+  public static int FocusPasswordState() {   // 1 = 비밀번호 칸, 0 = 아님, -1 = 모름(포커스 없음)
     AutomationElement f = AutomationElement.FocusedElement;
-    return f != null && f.Current.IsPassword;
+    if (f == null) return -1;
+    return f.Current.IsPassword ? 1 : 0;
   }
   // 재생: 지금 맨 앞 창에서 이름으로 → 못 찾으면 기록한 점의 요소(와 조상 4단계)가 같은 이름인지 확인
   public static int[] FindForReplay(RecTarget t, int ax, int ay) {
@@ -5969,15 +6205,16 @@ public class RecHook {
     if (vk == 0x14) { caps = !caps; return; }
     if (vk == 0x15) { hangul = !hangul; return; }
     if (Ignored(vk)) return;
-    bool pw = false;
+    bool pw = false, pwUnk = false;
     bool printable = !ctrl && !alt && !win && RecCore.AsciiOf(vk, shift, caps) != '\0';
     if (printable && !Core.InText) {   // 글자 구간을 새로 시작: 지금 한/영 상태(남은 한/영 키만큼 뒤집어 보정)와 비밀번호 칸인지 확인
       bool h = QueryHangul(hangul);
       if (PendingHangulToggles() % 2 == 1) h = !h;
       hangul = h;
-      pw = RecUia.Within<bool>(delegate () { return RecUia.FocusIsPassword(); }, 700, false);
+      int st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1);   // 오류·시간 초과 = 모름
+      pw = st == 1; pwUnk = st < 0;
     }
-    Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw);
+    Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
   }
 }
 
@@ -6042,7 +6279,10 @@ public class RecPlayer {
             SetCursorPos(s.X2, s.Y2); Thread.Sleep(150); mouse_event(0x04, 0, 0, 0, 0); break;
           case "move": SetCursorPos(s.X, s.Y); Thread.Sleep(60); break;
           case "scroll": for (int k = 0; k < s.Amount; k++) { mouse_event(0x800, 0, 0, s.Dir == "up" ? 120 : -120, 0); Thread.Sleep(50); } break;
-          case "text": if (!Paste(s.Text)) { Status = "클립보드를 못 써서 멈췄어요"; return; } break;
+          case "text":
+            if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
+            if (!Paste(s.Text)) { Status = "클립보드를 못 써서 멈췄어요"; return; }
+            break;
           case "hotkey": for (int k = 0; k < s.Chords.Count; k++) { if (k > 0) Thread.Sleep(120); Chord(s.Chords[k]); } break;
           case "wait": if (!Sleep((int)(s.Sec * 1000))) { Status = "멈췄어요"; return; } break;
         }
@@ -6055,7 +6295,7 @@ public class RecPlayer {
 }`;
 function genRecorder() {
   return [
-    '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸의 글자는 기록 안 함 · 이 PC 안에만 저장)',
+    '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
     'try {',
     ...psDpiFix(),
     'try { [DpiFix]::Apply() } catch {}',
@@ -6097,7 +6337,7 @@ function genRecorder() {
     '$opt.Controls.AddRange(@($cWait, $cName))',
     '$lb = New-Object System.Windows.Forms.ListBox; $lb.Dock = "Fill"; $lb.IntegralHeight = $false; $lb.HorizontalScrollbar = $true',
     '$hint = New-Object System.Windows.Forms.Label; $hint.Dock = "Bottom"; $hint.AutoSize = $false; $hint.Height = [int](38 * $k); $hint.Padding = New-Object System.Windows.Forms.Padding 8, 2, 8, 2',
-    '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝 (두 키는 다른 프로그램에 안 넘어가요)`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않아요."',
+    '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝 (두 키는 다른 프로그램에 안 넘어가요)`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않고, 실행할 때 가려서 물어요."',
     'function StartRec(){',
     '  if($script:playing){ return }',
     '  $core.RecordWaits = $cWait.Checked; $core.UseNames = $cName.Checked',
@@ -6142,7 +6382,8 @@ function genRecorder() {
     '  if(-not (Test-Path -LiteralPath $dir)){ New-Item -ItemType Directory -Path $dir -Force | Out-Null }',
     '  $file = Join-Path $dir ("녹화-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".json")',
     '  [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))',
-    '  $clip = $false; try { [System.Windows.Forms.Clipboard]::SetText($json); $clip = $true } catch {}',
+    '  $clip = $false   # 클립보드에도: 윈도우 클립보드 기록(Win+V)·클라우드 동기화에는 안 남게 표시 (입력한 글자가 들어 있을 수 있어서)',
+    '  try { $d = New-Object System.Windows.Forms.DataObject; $d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, $json); foreach($f in @(\'ExcludeClipboardContentFromMonitorProcessing\', \'CanIncludeInClipboardHistory\', \'CanUploadToCloudClipboard\', \'Clipboard Viewer Ignore\')){ $d.SetData($f, (New-Object System.IO.MemoryStream -ArgumentList @(,[byte[]](0, 0, 0, 0)))) }; [System.Windows.Forms.Clipboard]::SetDataObject($d, $true); $clip = $true } catch {}',
     '  $script:saved = $true',
     '  Say ("저장했어요" + $(if($clip){ " (내용을 클립보드에도 복사했어요)" } else { "" }) + ":`n" + $file + "`n`n웹 매크로 설계소 → 아래 [불러오기]로 이 파일을 고르거나,`n\'코드·설계도 내용을 붙여넣어 복원\'에 붙여넣으세요.`n지금 작업방 끝에 붙일지, 새 작업방으로 만들지 물어봐요.")',
     '  try { Start-Process explorer.exe -ArgumentList (\'/select,"\' + $file + \'"\') } catch {}',
@@ -7062,18 +7303,21 @@ function importDesignText(text) {
     const cur = activeLoop(), n = o.loop.steps.length;
     if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}" 끝에 붙이기\n[취소] 새 작업방으로 만들기`)) {
       const before = JSON.stringify({ steps: cur.steps, vars: cur.vars });
-      const add = JSON.parse(JSON.stringify(o.loop.steps));
+      const rl = JSON.parse(JSON.stringify(o.loop));
+      const asked = recSecretPrep(rl, varNames(cur));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
+      const add = rl.steps;
       walkSteps(add, x => { x.id = uid(); });
       add.forEach(migrateStep);
       cur.steps.push(...add);
-      (Array.isArray(o.loop.vars) ? o.loop.vars : []).forEach(v => {
+      (Array.isArray(rl.vars) ? rl.vars : []).forEach(v => {
         const nm = cleanVarName(v && v.name);
         if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
       });
       save(); renderAll();
-      toastAction(`녹화한 동작 ${n}개를 끝에 붙였어요`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+      toastAction(`녹화한 동작 ${n}개를 끝에 붙였어요${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 실행할 때 물어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
       return true;
     }
+    recSecretPrep(o.loop, []);   // 새 작업방으로: 아래 일반 불러오기로
   }
   if (o.kind === 'macro-studio-design' && o.loop) {
     const l = JSON.parse(JSON.stringify(o.loop));
@@ -7276,6 +7520,8 @@ function psDryFns() {
     "  function script:Drag($x1,$y1,$x2,$y2){ [U]::SetCursorPos($x1,$y1) | Out-Null; DrySay ('끌어 놓기 ' + $x1 + ', ' + $y1 + ' → ' + $x2 + ', ' + $y2) }",
     "  function script:Keys($s){ DrySay ('키 ' + $s) }",
     "  function script:TypeText($s){ DrySay ('입력 ' + $s) }",
+    "  function script:TypeSecret($s){ DrySay '입력 ●●●● (비밀 값)' }",
+    "  function script:TextGuard($names, $secrets){ $miss = @(@($names) | Where-Object { -not $script:MacroVars.ContainsKey([string]$_) }); $empty = @(@($secrets) | Where-Object { $script:MacroVars.ContainsKey([string]$_) -and ([string]$script:MacroVars[[string]$_]) -eq '' }); if($miss.Count){ DrySay ('정하지 않은 변수 {' + ($miss -join '}, {') + '} — 실제 실행이면 멈춰 물어요') }; if($empty.Count){ DrySay ('비밀 값 {' + ($empty -join '}, {') + '} 이(가) 비었어요 — 실제 실행이면 멈춰 물어요') }; return $true }",
     "  function script:KeyCombo($vks){ DrySay ('단축키 ' + ((@($vks) | ForEach-Object { '0x' + ([int]$_).ToString('X2') }) -join '+')) }",
     "  function script:AltTab(){ DrySay 'Alt+Tab' }",
     "  function script:Scroll($dir,$amt){ DrySay ('스크롤 ' + $dir + ' ' + $amt) }",
@@ -7328,6 +7574,14 @@ function pyDryFns() {
     '        if hasattr(pyautogui, _n): setattr(pyautogui, _n, _say(_w))',
     '    type_text = _say("입력")',
     '    g = globals()',
+    '    if "type_secret" in g: g["type_secret"] = lambda s: _dry_log("   [시험] 입력 ●●●● (비밀 값)")',
+    '    if "text_guard" in g:',
+    '        def _tg(names, secrets):',
+    '            miss = [k for k in names if k not in V]; empty = [k for k in secrets if k in V and str(V[k]) == ""]',
+    '            if miss: _dry_log("   [시험] 정하지 않은 변수 {" + "}, {".join(miss) + "} — 실제 실행이면 멈춰 물어요")',
+    '            if empty: _dry_log("   [시험] 비밀 값 {" + "}, {".join(empty) + "} 이(가) 비었어요 — 실제 실행이면 멈춰 물어요")',
+    '            return True',
+    '        g["text_guard"] = _tg',
     '    if "excel_put" in g:',
     '        g["excel_put"] = lambda f, sh, pos, cell, col, val, save, clip=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + str(cell if pos != "next" else col + "열 다음 칸") + " ← " + str(val)), (cell if pos != "next" else col + "?"))[1]',
     '    if "file_move" in g:',
