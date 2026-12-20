@@ -220,7 +220,7 @@
 | `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기) | **13/13** |
 | `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, PS `-Step` 동작마다, RUN.bat·메뉴) | **39/39** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
-| `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법·PS 짝·AHK, 앞 40개는 `fakepc.py` 로 실제 실행해 Traceback·시험 실행 중 누르기 — 기본 120개. `FUZZ_RUN=300` 으로 씨앗 1~8 을 200~300개씩 더 돌려도 실패 0) | **605/605** |
+| `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법(3.8 문법 포함)·PS 짝·AHK, 앞 40개는 `fakepc.py` 로 실제 실행해 Traceback·시험 실행 중 누르기 — 기본 120개. `FUZZ_RUN=300` 으로 씨앗 1~8 을 200~300개씩 더 돌려도 실패 0) | **605/605** |
 | `node apps/macro-studio/_dev/tpl_dry_test.mjs [폴더]` (견본 11개 × 시험·보통 실행, 가짜 PC, 이어서 하기 견본의 두 길) | **47/47** |
 | `node apps/macro-studio/_dev/guide_test.mjs` (차례 링크·오프라인·안내서 단추 이름이 앱에 있음·동작별 도움말 22종과 링크) | **133/133** |
 | `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |
