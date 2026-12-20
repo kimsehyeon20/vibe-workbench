@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 46개, 시험 17개 스크립트 **546개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 48개, 시험 17개 스크립트 **550개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -40,6 +40,7 @@
 | `f7e5e3f` | 📁 파일 **가장 오래된 1개**(들어온 차례대로), 견본 '폴더 지켜보기'를 이 방식으로 |
 | `5d3217b` `d887e3f` `3be603f` | 🗑 **지운 작업방 되살리기**(한 달) · 📒 실행 기록에 🧪 시험 표시 · 설명서에 시험 실행 |
 | `522b860` | 💡 **동작별 도움말**(언제 쓰나·흔한 실수·안내서 어디, `help.js`) |
+| `a123ba7` | ⏯ **한 단계씩 실행을 무설치에도**(PS `-Step`, F8 다음·F7 끝까지·F9 종료) |
 | `a80746f` | 📘 **처음부터 따라 하는 안내서**(`guide.html`, 도움말 맨 위에 연결) + 고침: 파이썬 출력이 cp949(파일·파이프)일 때 ✓·이모지로 매크로가 죽던 것 |
 
 새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `help.js` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` `_dev/guide_test.mjs` 이 파일.
@@ -149,6 +150,7 @@
 - **🗑 지운 작업방 되살리기**(`history.js`): 판마다 작업방 설정(`cfg`: 시작 지연·폴더·F6 등)도 남기고, 🕘 바꾼 기록 시트 아래 '지운 작업방'(기록은 한 달) → [되살리기] = 같은 id·설정·마지막 모습. 삭제 단추를 누르는 순간(잡기 단계) 한 판 남겨 4초 안에 지워도 마지막 모습이 남음. 삭제 확인 창에 한 줄(app.js `#del-loop`).
 - **📒 실행 기록 보기**가 `[시험 실행]` 실행을 🧪 시험으로 표시(`[시험]` 줄은 동작으로 안 셈). 📄 설명서 '돌리는 법'에 시험 실행.
 - **💡 동작별 도움말**(`help.js`, 새 파일): `renderSheetBody` 를 감싸 종류 칸 아래에 접힌 상자(언제 쓰나·흔한 실수·안내서 해당 절 링크). 22종 모두, `guide_test` 가 빠짐·없는 링크를 막음.
+- **⏯ 한 단계씩(PS)**: `psStepFns()`(새) `StepGate` — 파이썬 `step_gate` 와 같은 키를 이미 걸린 훅 비트로 받음(1=F7, 2=F8, 4=F9, 8=F10). `emitPS` 가 동작마다 `RunLog ▶` 다음 줄에 `StepGate`(실행 전 확인보다 먼저), param `-Step`, RUN.bat `--step`→`-Step`, 메뉴 [한 단계씩] 두 종류 모두.
 - 확인만 하고 안 고친 것: 화면 배율(PS·파이썬·AHK 모두 Per-Monitor DPI 를 이미 켬, 원래 세션 코드), 한글 파일 이름(.bat 은 ASCII 만·.ps1 은 BOM·파이썬은 coding 머리, 원래 세션 코드), 엑셀 COM 정리(엑셀을 보이게 두고 붙기만 하므로 매크로 프로세스가 끝나면 COM 참조가 풀림 — 숨은 EXCEL.EXE 가 남지 않음. 새로 켠 엑셀도 보이게 둠).
 
 ## 5. 벤치마킹 (공개 자료 기준)
@@ -190,7 +192,7 @@
 | 🩹 F6 자리 알려 주기 | 4-2절 목록 |
 | 엑셀 읽기·반복 번호·파일 동작·콘솔 확인 | 4-4절 목록 |
 | 실행 기록 #id·파이썬 멈춤 결과 기록 | `logTag`(새), `emitPS`/`emitPY` RunLog 줄, 파이썬 `error_pause` → `_error_pause` + 감싸는 `error_pause` |
-| 7차 | `psFileFuncs`·`pyFileFuncs`(파일마다 try), `psDryFns`·`pyDryFns`(새), `genPS1`(param `-Dry`, RUN 앞 `psDryFns`, `if($Dry){ DryOn }`), `genPY`(`dry_on` 호출, 머리 `reconfigure`), `genRunBat`(`--dry`→`-Dry`), `genMenu`(`$bDry`), README 줄 |
+| 7차 | `psFileFuncs`·`pyFileFuncs`(파일마다 try), `psDryFns`·`pyDryFns`·`psStepFns`(새), `emitPS`(동작마다 `StepGate` 한 줄), `fileWhich`·`fileNoneMsg`(새), `psFileStep`·`pyFileStep`(oldest), `#del-loop` 확인 문구, `genPS1`(param `-Dry`, RUN 앞 `psDryFns`, `if($Dry){ DryOn }`), `genPY`(`dry_on` 호출, 머리 `reconfigure`), `genRunBat`(`--dry`→`-Dry`), `genMenu`(`$bDry`), README 줄 |
 
 `APP_VERSION` 은 안 올렸어요(합칠 때 올려 주세요). `_dev/HANDOFF.md`·`_dev/harness.mjs`·`check.mjs`·녹화기(`REC_CS`·`genRecorder`)는 안 고침.
 
@@ -210,7 +212,7 @@
 | `node apps/macro-studio/_dev/excel_read_test.mjs [폴더]` (가짜 엑셀 COM 으로 한 줄씩 읽고 적기, 읽기 전용, 흐름) | **15/15** |
 | `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때·잠긴 파일 건너뛰기, 견본 '폴더 지켜보기'를 끝까지) | **25/25** |
 | `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기) | **13/13** |
-| `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, RUN.bat·메뉴) | **35/35** |
+| `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, PS `-Step` 동작마다, RUN.bat·메뉴) | **39/39** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
 | `node apps/macro-studio/_dev/guide_test.mjs` (차례 링크·오프라인·안내서 단추 이름이 앱에 있음·동작별 도움말 22종과 링크) | **133/133** |
 | `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |
@@ -226,7 +228,7 @@
 - **pwsh 구문 검사**: 이 환경엔 PowerShell 이 없고 설치도 막힘 → `check.mjs` 결과물 + `aiask_test.mjs` 의 `aiask.ps1` + `tools_test.mjs` 의 `tpl-*.ps1` + `genMenu()` 를 `Parser::ParseFile` 로 확인 필요. 특히 `Calc`(`[regex]::Replace` 에 스크립트 블록, `DataTable.Compute`)·`ExcelGet`·`FileMoveStep`(`dev-out-*/xl.ps1`·`file.ps1`·`calc.ps1`), `psHealFuncs`·`AiPost`·`genMenu` 의 `$bSched`, `psAiFuncs`(hashtable·`[object[]]`·`ConvertTo-Json -Depth 12`), `RunLog`, `AskTop $def`, `$bLog`.
 - **실제 Claude API**: 키가 없어 AI 도우미 스키마(anyOf 10개·칸 이름 enum ~100개)와 `aiask` 요청을 실제로 못 보냄. PS 5.1 `ConvertTo-Json` 이 한 개짜리 배열을 펼치지 않는지도 실제로 확인 필요(`[object[]]` 로 막아 둠).
 - **윈도우 실제 동작**: 엑셀 칸 읽기(`Range.Text`·읽기 전용 파일·`XlBook` 이 파일을 여는 경우), 파일 옮기기(`-like` 무늬·`%USERPROFILE%`·한글 경로), a11y.js 를 실제 브라우저·화면 읽기 프로그램에서, F6 자리 알려 주기 전체(PS `HealAsk`·`AiLocate`, 마우스 이동·콘솔 입력·DPI 배율에서 좌표), `Register-ScheduledTask`(회사 PC 에서 일반 계정으로 등록이 막힐 수 있음 → 실패 시 안내만), 확인 창 기본 단추, `_xy`, AHK ExitApp, `Read-Host -AsSecureString`, 실행기록 파일, 메뉴 단추.
-- **7차**: PS `-Dry`(`function script:` 로 바꾸기, `Get-Command` 조건) 와 `[System.IO.File]::Move` 를 실제 윈도우 PowerShell 5.1 에서, 파일 '가장 최근'의 CreationTime(복사해 온 파일은 만든 때가 새로 바뀜), 🕘 바꾼 기록이 큰 작업방에서 localStorage 한도(5MB 안팎)에 걸릴 때(한도 넘으면 오래된 판부터 버리게 해 둠).
+- **7차**: PS `-Step`(`ShowCon`/`HideCon` 와 훅 키로 동작마다 멈춤), PS `-Dry`(`function script:` 로 바꾸기, `Get-Command` 조건) 와 `[System.IO.File]::Move` 를 실제 윈도우 PowerShell 5.1 에서, 파일 '가장 최근'의 CreationTime(복사해 온 파일은 만든 때가 새로 바뀜), 🕘 바꾼 기록이 큰 작업방에서 localStorage 한도(5MB 안팎)에 걸릴 때(한도 넘으면 오래된 판부터 버리게 해 둠).
 - 폰 화면에서 새 시트·카드 모양.
 - **회사 PC 에서 Claude 사용**: 회사에서 Claude 가 막혀 있다면 `aiask` 의 AI 경로와 AI 도우미 키 방식은 못 쓸 수 있음 → 사람에게 묻기·키 없이 방식으로 동작하게 해 둠. 회사 화면을 밖으로 보내는 것은 보안 규정 확인 필요(편집 시트·설명서에 경고).
 
