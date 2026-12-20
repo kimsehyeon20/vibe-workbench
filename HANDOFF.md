@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,217개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:50 UTC 기준: `ae2b0ca` 위로 커밋 약 60개(`git log ae2b0ca..` 로 확인), 시험 19개 스크립트 **1,220개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -151,6 +151,7 @@
 - **🩺 점검 규칙 12**(`lint.js`): 파일 옮기기인데 무늬가 비었거나 `*`·`*.*` 이고 '모두'면 경고, 고치기 = 복사로. **규칙 13**: 반복 밖에서 AI 에게 묻기가 화면 전체를 보내면 '정한 영역만'을 권함(반복 안은 규칙 8). **규칙 14**: 변수 조건이 '다름'이면, 변수가 빈 값일 때 거짓이 되는 규칙(생성기 `bool(str(_t).strip() and …)`, 화면 못 읽음과 같은 규칙)을 알려 주고 고치기 = '같음' + 칸 바꾸기. 이 규칙 자체(변수의 빈 값도 '못 읽음'으로 볼지)는 원래 세션과 정할 일.
 - **📁 가장 오래된 1개**: `which: 'oldest'`(`fileWhich`·`fileNoneMsg` 새 함수, PS `Sort-Object … -Descending:($which -eq 'newest')`, 파이썬 `reverse=(which == "newest")`), 편집 칩·설명·흐름·점검·AI 스키마. 견본 '폴더에 새 파일이 들어오면' 첫 단계를 oldest 로(쌓인 파일을 차례대로).
 - **📗 견본 '엑셀 목록 입력 — 한 줄은 건너뛰고, 실패는 표시하고 계속'**(`excel-to-web-resume`, 생성기 변경 없이): B열이 '완료'면 건너뜀(빈칸은 조건이 거짓이 되는 규칙 때문에 '같음 → 아니면' 칸에 일을 둠), 입력칸 찾기는 `notfound: 'continue'` + `saveTo: '찾음'`(1/0) → 찾음=1 이면 입력·저장·완료, 아니면 '실패'. '이번 바퀴 건너뛰기'를 생성기 없이 만든 셈. `tpl_dry_test` 가 가짜 엑셀(`FAKE_CELLS`)·못 찾는 웹 요소(`FAKE_NOWEB`)로 두 길을 확인.
+- **고침: 저장 공간이 모자랄 때 작업방이 먼저** — `app.js` 의 `store.set` 은 저장 실패를 삼켜서, 바꾼 기록(최대 1.5MB)이 공간을 차지하면 작업방 저장이 **조용히 실패**할 수 있었음. 감싼 `save()` 가 저장된 글이 지금 `state` 와 같은지 보고, 다르면 바꾼 기록을 비우고 다시 저장, 그래도 안 되면 한 번 '전체 백업 저장' 안내. 기록 쪽도 쓰기 실패 시 작업방마다 최근 3판만 남기고 다시. `history_test` 가 고치기 전엔 실패함을 확인.
 - **🗑 지운 작업방 되살리기**(`history.js`): 판마다 작업방 설정(`cfg`: 시작 지연·폴더·F6 등)도 남기고, 🕘 바꾼 기록 시트 아래 '지운 작업방'(기록은 한 달) → [되살리기] = 같은 id·설정·마지막 모습. 삭제 단추를 누르는 순간(잡기 단계) 한 판 남겨 4초 안에 지워도 마지막 모습이 남음. 삭제 확인 창에 한 줄(app.js `#del-loop`).
 - **📒 실행 기록 보기**가 `[시험 실행]` 실행을 🧪 시험으로 표시(`[시험]` 줄은 동작으로 안 셈). 📄 설명서 '돌리는 법'에 시험 실행.
 - **💡 동작별 도움말**(`help.js`, 새 파일): `renderSheetBody` 를 감싸 종류 칸 아래에 접힌 상자(언제 쓰나·흔한 실수·안내서 해당 절 링크). 22종 모두, `guide_test` 가 빠짐·없는 링크를 막음.
@@ -217,7 +218,7 @@
 | `node apps/macro-studio/_dev/pyrun_test.mjs [폴더]` (생성 파이썬을 가짜 PC 에서 끝까지 실행) | **14/14** |
 | `node apps/macro-studio/_dev/excel_read_test.mjs [폴더]` (가짜 엑셀 COM 으로 한 줄씩 읽고 적기, 읽기 전용, 흐름) | **15/15** |
 | `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때·잠긴 파일 건너뛰기, 견본 '폴더 지켜보기'를 끝까지) | **25/25** |
-| `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기) | **13/13** |
+| `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기·저장 공간 부족) | **16/16** |
 | `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, PS `-Step` 동작마다, RUN.bat·메뉴) | **39/39** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
 | `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법(3.8 문법 포함)·PS 짝·AHK, 앞 40개는 `fakepc.py` 로 실제 실행해 Traceback·시험 실행 중 누르기 — 기본 120개. `FUZZ_RUN=300` 으로 씨앗 1~8 을 200~300개씩 더 돌려도 실패 0) | **605/605** |
@@ -255,7 +256,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,217개, 1분 안쪽)
+node apps/macro-studio/_dev/run_all.mjs   # 시험 19개를 한 번에 (지금: 실패 0 · 확인 1,220개, 1분 안쪽)
 for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test fuzz_test; do node apps/macro-studio/_dev/$t.mjs; done   # 하나씩 보려면
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, /tmp/dry-test-*/dry.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()

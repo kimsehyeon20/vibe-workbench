@@ -16,7 +16,10 @@ function histSaveAll(h) {
     if (!oldest) break;
     h[oldest].shift(); txt = JSON.stringify(h);
   }
-  try { localStorage.setItem(HIST_KEY, txt); return true; } catch { return false; }
+  try { localStorage.setItem(HIST_KEY, txt); return true; } catch { /* 저장 공간이 모자람 → 아래 */ }
+  // 공간이 모자라면 작업방마다 최근 3판만 남기고 한 번 더 (작업방 저장이 먼저)
+  for (const id of Object.keys(h)) h[id] = h[id].slice(-3);
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); return true; } catch { return false; }
 }
 function histSnap(l) { return JSON.stringify({ name: l.name, steps: l.steps, vars: l.vars || [] }); }
 function histCount(steps) { let n = 0; walkSteps(steps || [], () => n++); return n; }
@@ -75,8 +78,18 @@ function histRestore(loopId, idx) {
 
 /* save() 를 감쌈: 고친 뒤 조용해지면 한 판 */
 const histSave0 = save;
+let histWarned = false;
 save = function () {
   histSave0();
+  // 작업방 저장이 공간 부족으로 조용히 실패했으면(app.js store.set 은 오류를 삼킴) 바꾼 기록을 비우고 다시 — 작업방이 먼저
+  try {
+    const want = JSON.stringify(state);
+    if (localStorage.getItem(KEY) !== want) {
+      localStorage.removeItem(HIST_KEY); histKnown.clear(); histSave0();
+      if (localStorage.getItem(KEY) !== want && !histWarned) { histWarned = true; toast('이 브라우저의 저장 공간이 꽉 차서 저장이 안 돼요 — 전체 백업 저장으로 파일로 남겨 두세요'); }
+      return;
+    }
+  } catch { /* 저장소를 못 쓰는 환경 */ }
   if (!histTimer || state.loops.some(l => !histKnown.has(l.id))) histCapture();   // 고치기 시작·새 작업방(견본·불러오기 포함): 바로 한 판
   clearTimeout(histTimer);
   histTimer = setTimeout(() => { histTimer = null; histCapture(); }, HIST_QUIET);   // 조용해지면 마지막 모습 한 판

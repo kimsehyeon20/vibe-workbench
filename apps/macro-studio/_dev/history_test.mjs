@@ -36,5 +36,17 @@ ok(!T.histRestore('없음', 0) && !T.histRestore('L', 999), '없는 판은 안 �
   const r = T.histRevive('M'); const back = G.getState().loops.find(l => l.id === 'M');
   ok(r && back && back.steps[0].text === '지울 방' && back.delay === 7 && back.aiHeal === 'human' && back.name === '다른 방', '되살림: 동작·설정·이름 ' + JSON.stringify(back && { d: back.delay, h: back.aiHeal, n: back.name }));
   ok(T.histDeleted().length === 0 && T.histRevive('M') === null, '되살린 뒤엔 목록에서 빠지고 두 번 안 됨'); }
+// 저장 공간이 모자랄 때: 작업방 저장이 먼저 (바꾼 기록을 비우고 다시)
+{ const ls = G.localStorage, set0 = ls.setItem; let cap = Infinity;
+  ls.setItem = (k, v) => { const other = k === 'macro-studio' ? (ls.getItem('macro-studio-history') || '') : (ls.getItem('macro-studio') || ''); if (String(v).length + other.length > cap) throw new Error('QuotaExceededError'); set0(k, v); };
+  const st3 = G.getState(), L3 = st3.loops[0];
+  for (let i = 0; i < 6; i++) { L3.steps.push({ id: 'q' + i, type: 'text', text: 'x'.repeat(2000) }); T.histCapture(20000 + i); }
+  const hist0 = (ls.getItem('macro-studio-history') || '').length; ok(hist0 > 10000, '기록이 쌓임 ' + hist0);
+  G.save(); const main0 = (ls.getItem('macro-studio') || '').length;
+  cap = main0 + 3000;   // 지금 작업방 + 조금만 남음 → 작업방이 커지면 기록 때문에 못 씀
+  L3.steps.push({ id: 'big', type: 'text', text: 'y'.repeat(2500) }); G.save();
+  ok(ls.getItem('macro-studio') === JSON.stringify(G.getState()), '작업방은 저장됨(기록을 비우고) — 작업방이 먼저');
+  ok(!ls.getItem('macro-studio-history') || ls.getItem('macro-studio-history').length < hist0, '바꾼 기록은 비우거나 줄임');
+  ls.setItem = set0; }
 console.log(`바꾼 기록 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);
