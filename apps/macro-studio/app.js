@@ -4223,6 +4223,7 @@ function genPY(l, opts = {}) {
   P.push('        except _Restart:');
   P.push('            print("↻ 처음부터 다시 실행"); continue');
   P.push('        break');
+  P.push(...pyDryFns());
   P.push('');
   const runBody = [
     '    try:',
@@ -4250,11 +4251,13 @@ function genPY(l, opts = {}) {
     P.push('        capture_images()');
     P.push('    else:');
     P.push("        if _mode == '--step': _step[\"v\"] = True; print(\"한 단계씩 실행이에요. 동작마다 멈춰요 — F8 로 하나씩 진행 (F7 = 끝까지, F9 = 종료)\")");
+    P.push("        if _mode == '--dry': dry_on()");
     P.push('        ensure_vars_file()   # 처음 실행 때 variables.txt 만들기');
     runBody.forEach(x => P.push('    ' + x));   // 한 단계 더 들여써서 else 안에
     P.push('    try: input("엔터를 누르면 창을 닫아요...")');
     P.push('    except Exception: pass');
   } else {
+    P.push("    if '--dry' in sys.argv[1:]: dry_on()");
     runBody.forEach(x => P.push(x));
     P.push('    finally:   # 더블클릭으로 실행했을 때 창이 바로 닫혀 메시지를 못 보는 일 방지');
     P.push('        try: input("엔터를 누르면 창을 닫아요...")');
@@ -6546,6 +6549,7 @@ function genRunBat() {
     'if /i "%~1"=="--capture" set "A=-Capture"',
     'if /i "%~1"=="--editvars" set "A=-EditVars"',
     'if /i "%~1"=="--step" (echo  [!] Step-by-step runs only in the Python pack. & echo. & pause & exit /b)',
+    'if /i "%~1"=="--dry" (echo  [!] Test run without clicks works only in the Python pack. & echo. & pause & exit /b)',
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0macro.ps1" %A%',
     'if errorlevel 1 echo  [!] Error above? If it says the script was blocked by antivirus, see README.txt (macro-studio folder).',
     'echo.', 'pause', 'exit /b', ...NOEXT_BAT, ''].join('\r\n');
@@ -6672,6 +6676,10 @@ function genMenu() {
     '  $m = Sel; if(-not $m){ return }',
     "  if(IsPy $m){ RunBat $m ' --step' } else { Say '한 단계씩 실행은 파이썬 묶음에서 돼요(내보낼 때 실행파일 종류를 파이썬으로).' }",
     '}',
+    '$bDry = Btn "시험 실행" {   # 찾고 마우스만 옮기고, 누르기·입력·쓰기는 안 함',
+    '  $m = Sel; if(-not $m){ return }',
+    "  if(IsPy $m){ RunBat $m ' --dry' } else { Say '시험 실행(누르지 않고 찾기만)은 파이썬 묶음에서 돼요(내보낼 때 실행파일 종류를 파이썬으로).' }",
+    '}',
     "$bImgMgr = Btn \"이미지 관리\" { RunPs (Join-Path $PSScriptRoot 'images.ps1') '' 'Minimized' }",
     "$bXY = Btn \"좌표 찾기\" { RunPs (Join-Path $PSScriptRoot 'find-xy.ps1') '' 'Minimized' }",
     "$bReg = Btn \"영역 선택\" { RunPs (Join-Path $PSScriptRoot 'pick-region.ps1') '' 'Minimized' }",
@@ -6720,6 +6728,7 @@ function packReadme(list, built) {
     '  START.bat         메뉴 (실행 · 한 단계씩 · 이미지 찍기 · 변수 고치기 · 이미지 관리 · 폴더 열기 · 좌표 찾기 · 영역 선택 · 글자 찾기 시험)',
     '                    [이미지 관리] = 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제',
     '                    [한 단계씩] = (파이썬 묶음) 동작을 하나씩 멈춰 가며 실행 — F8 다음 / F7 끝까지 / F9 종료',
+    '                    [시험 실행] = (파이썬 묶음) 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
     '  images\\           공용 이미지 폴더 — 모든 작업방이 함께 써요. 한 번 찍어 두면 여러 매크로가 같이 찾아요.',
     '  macro-N\\          작업방 하나에 폴더 하나 (아래 표). RUN.bat = 메뉴 없이 바로 실행',
     '     images\\           이 작업방만의 이미지(있으면). 없으면 위 공용 폴더에서 찾아요.',
@@ -7086,6 +7095,33 @@ function pyFileStep(s) {
       : [`    if _fr == "":${nm ? ` V[${pyJ(nm)}] = "";` : ''} print("   옮길 파일이 없어요"); break`]),
     `    if _fr is not None:${nm ? ` V[${pyJ(nm)}] = _fr;` : ''} break`,
     '    if error_pause("파일을 옮기지 못했어요: " + _file_msg[0]) == "skip": break'];
+}
+/* 🧪 시험 실행(--dry, 파이썬): 찾기·창 띄우기·주소 열기는 실제로 하고 마우스도 그 자리로 옮기지만,
+   누르기·글자 입력·단축키·엑셀 쓰기·파일 옮기기는 하지 않고 무엇을 할지만 보여 줌. AI 에게 묻기는 사람에게. */
+function pyDryFns() {
+  return [
+    '_dry = {"v": False}',
+    'def dry_on():',
+    '    global type_text',
+    '    _dry["v"] = True',
+    '    print("🧪 시험 실행이에요: 찾고 마우스를 옮기기만 하고, 누르기·입력·단축키·엑셀 쓰기·파일 옮기기는 하지 않아요.")',
+    '    run_log("[시험 실행] 누르기·입력·쓰기는 하지 않음")',
+    '    def _say(what):',
+    '        def f(*a, **k):',
+    '            t = "   [시험] " + what + (" " + ", ".join(str(x) for x in a) if a else "")',
+    '            print(t); run_log(t.strip())',
+    '        return f',
+    '    for _n, _w in (("click", "클릭"), ("doubleClick", "두 번 클릭"), ("rightClick", "오른쪽 클릭"), ("mouseDown", "누르기"), ("mouseUp", "떼기"), ("dragTo", "끌어 놓기"), ("drag", "끌기"), ("scroll", "스크롤"), ("press", "키"), ("hotkey", "단축키"), ("write", "입력"), ("keyDown", "키 누름"), ("keyUp", "키 뗌"), ("typewrite", "입력")):',
+    '        if hasattr(pyautogui, _n): setattr(pyautogui, _n, _say(_w))',
+    '    type_text = _say("입력")',
+    '    g = globals()',
+    '    if "excel_put" in g:',
+    '        g["excel_put"] = lambda f, sh, pos, cell, col, val, save, clip=False: (print("   [시험] 엑셀 " + str(f or "열린 파일") + " " + str(cell if pos != "next" else col + "열 다음 칸") + " ← " + str(val)), (cell if pos != "next" else col + "?"))[1]',
+    '    if "file_move" in g:',
+    '        g["file_move"] = lambda act, src, pat, dst, which: (print("   [시험] 파일 " + str(pat) + " : " + str(src) + " → " + str(dst) + (" 복사" if act == "copy" else " 옮기기")), os.path.join(str(dst), "(시험)"))[1]',
+    '    if "ai_ask" in g and "human_ask" in g:',
+    '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
+  ];
 }
 function logTag(s) { const id = String((s && s.id) || '').replace(/[^0-9A-Za-z_-]/g, ''); return id ? '  #' + id : ''; }   // 실행 기록 한 줄 끝 표
 function psRunLogFns() {
