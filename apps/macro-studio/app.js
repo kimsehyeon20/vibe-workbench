@@ -3017,7 +3017,7 @@ function emitPS(steps, P, pad0, ctx) {
     if (note) P.push(pad + '# 메모: ' + note);
     P.push(pad + 'Pump');
     P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))}`);
-    P.push(pad + `RunLog ${psStr('▶ ' + stepDesc(s))}`);
+    P.push(pad + `RunLog ${psStr('▶ ' + stepDesc(s) + logTag(s))}`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
     if (s.confirm) { P.push(pad + `if(ConfirmStep ${psStr('▶ ' + stepDesc(s))} ${psStr(note)}){   # 실행 전 확인`); pad = pad0 + '  '; }
     if (s.type === 'repeat') {
       const k = ctx.n++;
@@ -3909,7 +3909,7 @@ function genPY(l, opts = {}) {
   P.push('        if h: u.ShowWindow(ctypes.c_void_p(h), 9); u.SetForegroundWindow(ctypes.c_void_p(h))');
   P.push('    except Exception: pass');
   P.push(...pyRunLogFns(l));
-  P.push('def error_pause(msg, learn=None, learn_label=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기)');
+  P.push('def _error_pause(msg, learn=None, learn_label=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기)');
   P.push('    run_log("[오류] " + msg)');
   P.push('    print(); print("[오류] " + msg)');
   P.push('    print("   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료")');
@@ -3934,6 +3934,10 @@ function genPY(l, opts = {}) {
   P.push('        return "skip" if a == "s" else "retry"');
   P.push('    finally:');
   P.push('        _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
+  P.push('def error_pause(msg, learn=None, learn_label=None):   # 고른 것도 실행 기록에 (웹 [실행 기록 보기]가 셈)');
+  P.push('    r = _error_pause(msg, learn, learn_label)');
+  P.push('    run_log("   → " + ("건너뜀(F7)" if r == "skip" else "다시 시도(F8)"))');
+  P.push('    return r');
   P.push('');
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
   P.push('V = {}');
@@ -4175,7 +4179,7 @@ function emitPY(steps, out0, ctx) {
     if (note) out0.push('# 메모: ' + note);
     out0.push('control()');
     out0.push(`print(${pyJ('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))})`);
-    out0.push(`run_log(${pyJ('▶ ' + stepDesc(s))})`);
+    out0.push(`run_log(${pyJ('▶ ' + stepDesc(s) + logTag(s))})`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
     out0.push('step_gate()   # 한 단계씩이면 여기서 멈춤');
     const out = s.confirm ? [] : out0;   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
@@ -6858,6 +6862,7 @@ function aiaskFields() {
 }
 
 /* ---------- 실행 기록 ---------- */
+function logTag(s) { const id = String((s && s.id) || '').replace(/[^0-9A-Za-z_-]/g, ''); return id ? '  #' + id : ''; }   // 실행 기록 한 줄 끝 표
 function psRunLogFns() {
   return [
     '# 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩 (시작·동작·오류·확인·AI 답). 실패해도 매크로는 계속',

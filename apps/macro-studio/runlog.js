@@ -1,0 +1,158 @@
+'use strict';
+/* ===== 📒 실행 기록 보기: PC 의 실행기록\날짜.log 를 웹에서 읽어 "어디서 자주 멈추나" 보여 주기 =====
+   UiPath Orchestrator 의 작업 기록·Power Automate 의 실행 기록처럼, 돌려 본 결과를 보고 설계를 고치게.
+   파일은 이 브라우저 안에서만 읽어요(어디에도 안 보냄). 로그 한 줄: "HH:mm:ss<TAB>내용", 동작 줄 끝 "  #id".
+   app.js 다음에 읽혀 같은 전역(activeLoop·locate·walkSteps·stepDesc·openStepSheet·showSheet…)을 씀. */
+
+const RL_FIND = new Set(['imgclick', 'textclick', 'webclick']);
+
+/* 로그 글 → 실행(run) 목록. 각 실행: { name, start, end, result: done|stopped|cut, stopReason, steps(실행 순서), stat: Map(key → 동작별 집계) } */
+function rlParse(text) {
+  const runs = []; let cur = null, bad = 0;
+  const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
+  const statOf = (key, desc, id) => {
+    let st = cur.stat.get(key);
+    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '' }; cur.stat.set(key, st); }
+    return st;
+  };
+  String(text || '').replace(/\uFEFF/g, '').split(/\r?\n/).forEach(line => {
+    if (!line.trim()) return;
+    const m = /^(\d{1,2}:\d{2}:\d{2})\t(.*)$/.exec(line);
+    if (!m) { bad++; return; }
+    const t = m[1], msg = m[2].trim();
+    if (msg.startsWith('=== 시작')) { newRun(msg.replace(/^=== 시작:?\s*/, ''), t); return; }
+    if (!cur) newRun('', t);
+    cur.events++;
+    if (msg.startsWith('=== 끝까지')) { cur.result = 'done'; cur.end = t; return; }
+    if (msg.startsWith('=== 멈춤')) { cur.result = 'stopped'; cur.end = t; cur.stopReason = msg.replace(/^=== 멈춤:?\s*/, ''); return; }
+    cur.end = t;
+    if (msg.startsWith('▶')) {
+      const body = msg.replace(/^▶\s*/, ''), im = /\s+#([0-9A-Za-z_-]+)$/.exec(body);
+      const id = im ? im[1] : '', desc = im ? body.slice(0, im.index) : body;
+      const st = statOf(id || 'd:' + desc, desc, id); st.runs++; cur.count++; cur.last = st; return;
+    }
+    const st = cur.last;
+    if (!st) return;
+    if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 160); }
+    else if (msg.startsWith('→ 건너뜀')) st.skip++;
+    else if (msg.startsWith('→ 다시 시도')) st.retry++;
+    else if (msg.startsWith('→ 확인 창에서 건너뜀')) st.cSkip++;
+    else if (msg.startsWith('→ 확인 창에서 끝냄')) { st.cEnd++; cur.result = 'stopped'; cur.stopReason = '확인 창에서 끝냄'; }
+    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); }
+    else if (msg.startsWith('[AI 실패]')) st.aiFail++;
+    else if (msg.startsWith('[AI]')) st.ai++;
+    else if (msg.startsWith('[사람]')) st.human++;
+  });
+  return { runs, bad };
+}
+
+/* 여러 실행을 동작별로 합침 + 지금 작업방의 동작과 맞춤 */
+function rlSummary(parsed, l) {
+  const map = new Map();
+  parsed.runs.forEach(r => r.stat.forEach(st => {
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '', cutHere: 0 };
+    ['runs', 'err', 'retry', 'skip', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd'].forEach(k => { a[k] += st[k]; });
+    a.heal.push(...st.heal); if (st.errMsg) a.errMsg = st.errMsg;
+    map.set(st.key, a);
+  }));
+  parsed.runs.forEach(r => { if (r.result === 'cut' && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
+  // 동작 찾기: #id 로 먼저, 없으면 설명이 하나만 같은 동작
+  const byDesc = new Map();
+  if (l) walkSteps(l.steps, s => { const d = stepDesc(s); byDesc.set(d, byDesc.has(d) ? null : s); });
+  const list = [...map.values()].map(a => {
+    let step = null;
+    if (l && a.id) { const r = locate(a.id, l.steps); if (r) step = r.step; }
+    if (!step && l) step = byDesc.get(a.desc) || null;
+    return Object.assign(a, { step, advice: rlAdvice(a, step, l) });
+  });
+  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.heal.length;
+  list.sort((x, y) => score(y) - score(x));
+  const runs = parsed.runs;
+  return {
+    runs: runs.length, done: runs.filter(r => r.result === 'done').length, stopped: runs.filter(r => r.result === 'stopped').length, cut: runs.filter(r => r.result === 'cut').length,
+    names: [...new Set(runs.map(r => r.name).filter(Boolean))], problems: list.filter(a => score(a) > 0), all: list, bad: parsed.bad,
+    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, count: r.count, last: r.last ? r.last.desc : '' })),
+  };
+}
+
+/* 동작별 고칠 거리 (규칙, AI 없음) */
+function rlAdvice(a, step, l) {
+  const out = [];
+  const find = step && RL_FIND.has(step.type);
+  if (a.err) {
+    if (find) {
+      out.push(`${a.runs}번 중 ${a.err}번 못 찾았어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 이름·그림이 바뀌었으면 다시 지정하세요.`);
+      if (l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
+    } else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}.`);
+  }
+  if (a.heal.length) {
+    const h = a.heal[a.heal.length - 1];
+    out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);
+  }
+  if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, '못 찾으면'을 '넘어감'으로 바꾸는 것도 방법이에요.`);
+  if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9·오류로 멈춤). 이 동작부터 살펴보세요.`);
+  if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
+  if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
+  if (!step) out.push('지금 작업방에서 이 동작을 못 찾았어요(지웠거나 다른 작업방의 기록).');
+  return out;
+}
+
+/* ---------- 화면 ---------- */
+function rlInjectUI() {
+  if (document.getElementById('rl-sheet')) return;
+  const anchor = document.getElementById('lint-open') || document.getElementById('step-warn');
+  if (anchor && anchor.parentNode) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'rl-open'; b.textContent = '📒 실행 기록 보기 — 어디서 자주 멈췄나';
+    anchor.parentNode.insertBefore(b, anchor.nextSibling);
+    b.onclick = rlOpen;
+  }
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'rl-bg'; bg.hidden = true;
+  const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'rl-sheet'; sh.hidden = true;
+  sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-labelledby', 'rl-title');
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span id="rl-title">📒 실행 기록 보기</span><button class="mini ghost" id="rl-close" type="button">닫기</button></div><div class="sheet-body" id="rl-body"></div>`;
+  document.body.append(bg, sh);
+  bg.onclick = rlClose; document.getElementById('rl-close').onclick = rlClose;
+}
+function rlClose() { hideSheet('#rl-sheet', '#rl-bg'); }
+function rlOpen() {
+  const body = document.getElementById('rl-body');
+  body.innerHTML = `<p class="hint" style="margin-top:0">PC 에서 START → <b>[실행 기록]</b> 을 누르면 <code>실행기록</code> 폴더가 열려요. 날짜 파일(<code>2026-12-20.log</code>)을 골라 넣거나 내용을 붙여 넣으세요. <b>이 브라우저 안에서만</b> 읽고 어디에도 보내지 않아요.</p>
+    <label class="field"><span>기록 파일 (여러 개 가능)</span><input type="file" id="rl-file" accept=".log,.txt,text/plain" multiple></label>
+    <label class="field"><span>또는 붙여 넣기</span><textarea id="rl-text" rows="4" placeholder="09:12:03	=== 시작: …"></textarea></label>
+    <button type="button" class="btn" id="rl-go">기록 살펴보기</button>
+    <div id="rl-out" aria-live="polite"></div>`;
+  const go = () => rlShow(document.getElementById('rl-text').value);
+  document.getElementById('rl-go').onclick = go;
+  document.getElementById('rl-file').onchange = async e => {
+    const fs = [...(e.target.files || [])].sort((a, b) => a.name.localeCompare(b.name));
+    const texts = [];
+    for (const f of fs) { if (f.size > 5e6) { toast(`${f.name} 은 너무 커요(5MB 넘음)`); continue; } texts.push(await f.text()); }
+    document.getElementById('rl-text').value = texts.join('\n');
+    go();
+  };
+  showSheet('#rl-sheet', '#rl-bg');
+}
+function rlShow(text) {
+  const out = document.getElementById('rl-out'), l = activeLoop();
+  const p = rlParse(text);
+  if (!p.runs.length) { out.innerHTML = `<p class="lint-ok">읽을 기록이 없어요. 실행기록 폴더의 .log 파일인지 확인해 주세요.</p>`; return; }
+  const s = rlSummary(p, l);
+  const R = { done: '✔ 끝까지', stopped: '■ 멈춤', cut: '… 중간에 끝남' };
+  let h = `<div class="rl-sum"><b>${s.runs}번 실행</b> · 끝까지 ${s.done} · 멈춤 ${s.stopped} · 중간에 끝남 ${s.cut}</div>`;
+  const other = s.names.filter(n => n !== String(l.name || '작업방'));
+  if (other.length) h += `<p class="hint">기록 속 작업방: ${other.map(escapeHtml).join(', ')} — 지금 작업방(${escapeHtml(l.name || '')})과 다르면 동작을 못 찾을 수 있어요.</p>`;
+  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
+  if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
+  else h += `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + s.problems.slice(0, 12).map((a, i) => `<div class="lint-item${a.err || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
+    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `못 찾음·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
+    + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
+    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>` : '') + `</div>`).join('');
+  if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
+  h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 튼튼하게 점검도 해 보기</button>`;
+  out.innerHTML = h;
+  out.querySelectorAll('[data-rl]').forEach(b => { b.onclick = () => { const a = s.problems[Number(b.dataset.rl)]; rlClose(); openStepSheet(a.step.id); }; });
+  const lb = document.getElementById('rl-lint'); if (lb) lb.onclick = () => { rlClose(); if (typeof lintOpen === 'function') lintOpen(); };
+}
+
+rlInjectUI();

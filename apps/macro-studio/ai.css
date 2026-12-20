@@ -66,3 +66,12 @@
 .lint-ok { font-size: 14px; color: var(--accent); font-weight: 700; }
 .ai-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
 .ai-presets .chk { font-size: 12.5px; padding: 6px 10px; }
+
+/* 📒 실행 기록 보기 */
+.rl-sum { font-size: 14px; margin: 12px 0 6px; }
+.rl-runs { font-size: 12.5px; color: var(--text-2); margin-bottom: 10px; }
+.rl-runs ul { margin: 6px 0 0; padding-left: 18px; }
+.rl-h { font-size: 13.5px; margin: 12px 0 8px; }
+.rl-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.rl-chips span { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2, var(--line)); color: var(--text-2); }
+.lint-item ul.lint-why { padding-left: 18px; }
