@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 52개, 시험 18개 스크립트 **592개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 55개, 시험 19개 스크립트 **1,137개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -216,6 +216,7 @@
 | `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기) | **13/13** |
 | `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, PS `-Step` 동작마다, RUN.bat·메뉴) | **39/39** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
+| `node apps/macro-studio/_dev/fuzz_test.mjs [개수] [씨앗]` (무작위 작업방을 AI 도우미 적용 경로로 만들어 설명·점검·흐름·파이썬 문법·PS 짝·AHK — 기본 120개, 씨앗 1~3 으로 300개씩 3번 더 돌려도 실패 0) | **545/545** |
 | `node apps/macro-studio/_dev/tpl_dry_test.mjs [폴더]` (견본 10개 × 시험·보통 실행, 가짜 PC) | **41/41** |
 | `node apps/macro-studio/_dev/guide_test.mjs` (차례 링크·오프라인·안내서 단추 이름이 앱에 있음·동작별 도움말 22종과 링크) | **133/133** |
 | `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |
@@ -250,7 +251,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test; do node apps/macro-studio/_dev/$t.mjs; done
+for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test tpl_dry_test fuzz_test; do node apps/macro-studio/_dev/$t.mjs; done
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, /tmp/dry-test-*/dry.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
