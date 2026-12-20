@@ -66,7 +66,7 @@ ${needs.length ? `<ul>${needs.map(x => `<li>${docEsc(x)}</li>`).join('')}</ul>` 
 <h2>변수</h2>
 ${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>' : ''}</tr>${vars.map(v => `<tr><td>{${docEsc(cleanVarName(v.name))}}</td>${opts.values ? `<td>${docEsc(v.value ?? '')}</td>` : ''}</tr>`).join('')}</table>${opts.values ? '' : '<p class="n">값은 뺐어요. PC 에선 START 메뉴 [변수 고치기]로 바꿔요.</p>'}` : '<p>작업방 변수가 없어요.</p>'}
 <h2>돌리는 법</h2>
-<ol><li>매크로 설계소에서 <b>📦 PC로 받기</b> → 압축을 풀고 <b>START.bat</b></li><li>메뉴에서 이 작업방 → <b>실행</b> (매일 돌리려면 <b>매일 자동 실행</b>)</li>
+<ol><li>매크로 설계소에서 <b>📦 PC로 받기</b> → 압축을 풀고 <b>START.bat</b></li><li>처음이면 메뉴에서 이 작업방 → <b>시험 실행</b> (찾고 마우스만 옮기고 누르기·입력·쓰기는 안 함)</li><li>메뉴에서 이 작업방 → <b>실행</b> (매일 돌리려면 <b>매일 자동 실행</b>)</li>
 <li>도는 중: <b>F8</b> 일시정지·다시 찾기, <b>F7</b> 건너뛰기, <b>F9</b> 끝내기, 급하면 마우스를 화면 왼쪽 위 구석으로</li><li>무슨 일이 있었는지는 작업방 폴더의 <b>실행기록\\날짜.log</b> (웹의 📒 실행 기록 보기로 살펴보기)</li></ol>
 </body></html>`;
 }
