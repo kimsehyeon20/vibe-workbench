@@ -8,7 +8,7 @@
 
 ## 0. 한눈에
 
-2026-12-20 07:20 UTC 기준: `ae2b0ca` 위로 커밋 37개, 시험 16개 스크립트 **395개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
+2026-12-20 07:30 UTC 기준: `ae2b0ca` 위로 커밋 46개, 시험 17개 스크립트 **546개 모두 통과**(리눅스, PowerShell·윈도우·실제 API 는 못 돌림 → 7절 '확인 못 한 것'). `claude/macro-recorder` 는 그대로라 fast-forward 로 합쳐져요.
 
 | 커밋 | 무엇 |
 |---|---|
@@ -35,10 +35,15 @@
 | `e24f47f` | 📁 파일 옮기기 다듬기: 잠긴·권한 없는 파일은 건너뛰고 나머지 옮김, '가장 최근'은 만든 때·고친 때 중 늦은 것 |
 | `e6c335d` | 🕘 **바꾼 기록**(작업방 판 30개, 되돌리기·다시 앞으로, `history.js`) |
 | `68e86a8` `f6d743a` | 🧪 **시험 실행**: 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 함 (파이썬 `--dry`, 무설치 `-Dry`, START 메뉴 [시험 실행]) |
+| `998b755` | 키 없이 AI 도우미를 회사 AI(Codex·ChatGPT)로도: 문구 + 붙여넣은 답의 끝 쉼표·둥근 따옴표 너그럽게 |
+| `607ddd3` `4d9db27` | 안내서 이름을 앱과 맞춤(`guide_test`) · 🩺 점검 규칙 12(폴더의 모든 파일을 옮김 → 복사로) |
+| `f7e5e3f` | 📁 파일 **가장 오래된 1개**(들어온 차례대로), 견본 '폴더 지켜보기'를 이 방식으로 |
+| `5d3217b` `d887e3f` `3be603f` | 🗑 **지운 작업방 되살리기**(한 달) · 📒 실행 기록에 🧪 시험 표시 · 설명서에 시험 실행 |
+| `522b860` | 💡 **동작별 도움말**(언제 쓰나·흔한 실수·안내서 어디, `help.js`) |
 | `a80746f` | 📘 **처음부터 따라 하는 안내서**(`guide.html`, 도움말 맨 위에 연결) + 고침: 파이썬 출력이 cp949(파일·파이프)일 때 ✓·이모지로 매크로가 죽던 것 |
 
-새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` 이 파일.
-고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 10줄·녹화 도우미 단추 1줄).
+새 파일(충돌 없음): `ai.js` `ai.css` `templates.js` `lint.js` `share.js` `vendor/*` `_dev/ai_test.mjs` `_dev/aiask_test.mjs` `_dev/tools_test.mjs` `_dev/share_test.mjs` `_dev/review_fixes_test.mjs` `_dev/heal_test.mjs` `runlog.js` `flow.js` `a11y.js` `_dev/runlog_test.mjs` `_dev/flow_test.mjs` `_dev/pyrun_test.mjs` `_dev/excel_read_test.mjs` `_dev/file_test.mjs` `_dev/calc_test.mjs` `doc.js` `_dev/doc_test.mjs` `_dev/ps_balance.mjs` `history.js` `guide.html` `help.js` `_dev/history_test.mjs` `_dev/dry_test.mjs` `_dev/enc_test.mjs` `_dev/guide_test.mjs` 이 파일.
+고친 파일: `app.js`(6절 함수들), `index.html`(css 1줄·script 11줄·녹화 도우미 단추 1줄).
 
 ## 1. 원래 할 일 목록 기준
 
@@ -138,6 +143,12 @@
 - **🧪 시험 실행**: 파이썬 `pyDryFns()`/`dry_on()`(pyautogui 누르기·키·입력, `type_text`, `excel_put`, `file_move` 를 `[시험]` 기록으로, `ai_ask` 는 AI 대신 사람에게). 무설치 PS `psDryFns()`/`DryOn`(param `-Dry`, `ClickAt`·`Drag`·`Keys`·`TypeText`·`KeyCombo`·`AltTab`·`Scroll` 을 `function script:…` 로 바꾸고, `ExcelPut`·`FileMoveStep`·`AiAsk` 는 있을 때만). 모든 PS 입력이 이 함수들을 거치는지 시험이 확인(RUN 아래 `mouse_event`·`keybd_event`·`SendWait` 없음). 찾기·창 띄우기·주소 열기·엑셀 읽기는 실제로 함. RUN.bat `--dry` → `-Dry`, START 메뉴 [시험 실행]은 두 종류 모두. AHK 는 없음.
 - **📘 안내서**(`guide.html`, 새 파일): 10분 첫 매크로, 안전하게 돌리기(F6~F9·시험 실행·비밀번호·기록·되돌리기), 엑셀 한 줄씩, 파일 정리, AI 는 판단에만(회사 화면 보안), 안 될 때 표, 함께 쓰기, 자주 묻는 것. 인쇄용 스타일. 도움말(`HELP_EXTRA`) 맨 위에 링크. build-site 가 폴더째 복사해서 배포에 들어감.
 - **고침: 파이썬 출력 인코딩** — 생성 `macro.py` 머리에 `sys.stdout/stderr.reconfigure(errors="replace")`. 출력이 파일·파이프로 가서 cp949 가 되면 `print("✓ …")` 에서 `UnicodeEncodeError` 로 매크로가 죽던 것(`enc_test` 가 고치기 전엔 실패, 고친 뒤 통과로 확인). 콘솔 창에 바로 찍을 땐 원래도 괜찮았음.
+- **회사 AI 로 키 없이**(`ai.js`): 단추·안내 문구를 'Claude 앱' → '쓰는 AI(Claude 앱, 회사 Codex·ChatGPT 등)'. `aiParseAnswer` 는 JSON 이 깨졌을 때만 끝 쉼표를 지우고, ASCII 큰따옴표가 하나도 없이 둥근 따옴표(“ ”)만 쓴 답이면 바꿔서 한 번 더 읽음(정상 JSON 안의 둥근 따옴표는 그대로).
+- **🩺 점검 규칙 12**(`lint.js`): 파일 옮기기인데 무늬가 비었거나 `*`·`*.*` 이고 '모두'면 경고, 고치기 = 복사로.
+- **📁 가장 오래된 1개**: `which: 'oldest'`(`fileWhich`·`fileNoneMsg` 새 함수, PS `Sort-Object … -Descending:($which -eq 'newest')`, 파이썬 `reverse=(which == "newest")`), 편집 칩·설명·흐름·점검·AI 스키마. 견본 '폴더에 새 파일이 들어오면' 첫 단계를 oldest 로(쌓인 파일을 차례대로).
+- **🗑 지운 작업방 되살리기**(`history.js`): 판마다 작업방 설정(`cfg`: 시작 지연·폴더·F6 등)도 남기고, 🕘 바꾼 기록 시트 아래 '지운 작업방'(기록은 한 달) → [되살리기] = 같은 id·설정·마지막 모습. 삭제 단추를 누르는 순간(잡기 단계) 한 판 남겨 4초 안에 지워도 마지막 모습이 남음. 삭제 확인 창에 한 줄(app.js `#del-loop`).
+- **📒 실행 기록 보기**가 `[시험 실행]` 실행을 🧪 시험으로 표시(`[시험]` 줄은 동작으로 안 셈). 📄 설명서 '돌리는 법'에 시험 실행.
+- **💡 동작별 도움말**(`help.js`, 새 파일): `renderSheetBody` 를 감싸 종류 칸 아래에 접힌 상자(언제 쓰나·흔한 실수·안내서 해당 절 링크). 22종 모두, `guide_test` 가 빠짐·없는 링크를 막음.
 - 확인만 하고 안 고친 것: 화면 배율(PS·파이썬·AHK 모두 Per-Monitor DPI 를 이미 켬, 원래 세션 코드), 한글 파일 이름(.bat 은 ASCII 만·.ps1 은 BOM·파이썬은 coding 머리, 원래 세션 코드), 엑셀 COM 정리(엑셀을 보이게 두고 붙기만 하므로 매크로 프로세스가 끝나면 COM 참조가 풀림 — 숨은 EXCEL.EXE 가 남지 않음. 새로 켠 엑셀도 보이게 둠).
 
 ## 5. 벤치마킹 (공개 자료 기준)
@@ -187,20 +198,21 @@
 
 | 시험 | 결과 |
 |---|---|
-| `node apps/macro-studio/_dev/ai_test.mjs` | **54/54** |
+| `node apps/macro-studio/_dev/ai_test.mjs` | **58/58** |
 | `node apps/macro-studio/_dev/aiask_test.mjs [폴더]` (PS/파이썬/AHK 생성, 파이썬 AI 부분을 가짜 SDK 로 실행, py_compile) | **22/22** |
-| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 10개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **86/86** |
+| `node apps/macro-studio/_dev/tools_test.mjs [폴더]` (견본 10개 생성·py_compile·AI 검사, 점검 규칙·고치기, 내 견본) | **99/99** |
 | `node apps/macro-studio/_dev/share_test.mjs` | **9/9** |
 | `node apps/macro-studio/_dev/review_fixes_test.mjs` (검토 반영·가려서 묻기·메뉴) | **13/13** |
 | `node apps/macro-studio/_dev/heal_test.mjs [폴더]` (적용 대상·모드별 코드·py_compile, 파이썬 `heal_ask`·`ai_locate` 를 가짜 pyautogui·SDK·input 으로 실행: 좌표 환산·사람 대체·그만·heal.json, 메뉴) | **17/17** |
-| `node apps/macro-studio/_dev/runlog_test.mjs [폴더]` (#id 생성, 파이썬 `run_log`·`error_pause` 를 실제로 돌린 기록 + 옛 형식을 읽어 집계·고칠 거리) | **17/17** |
+| `node apps/macro-studio/_dev/runlog_test.mjs [폴더]` (#id 생성, 파이썬 `run_log`·`error_pause` 를 실제로 돌린 기록 + 옛 형식을 읽어 집계·고칠 거리, 🧪 시험 표시) | **19/19** |
 | `node apps/macro-studio/_dev/flow_test.mjs [폴더]` (답에 따라 갈림·반복·빠져나가기·확인·끝없는 반복·날짜, 비교 규칙을 생성 파이썬과 대조) | **31/31** |
 | `node apps/macro-studio/_dev/pyrun_test.mjs [폴더]` (생성 파이썬을 가짜 PC 에서 끝까지 실행) | **14/14** |
 | `node apps/macro-studio/_dev/excel_read_test.mjs [폴더]` (가짜 엑셀 COM 으로 한 줄씩 읽고 적기, 읽기 전용, 흐름) | **15/15** |
-| `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때·잠긴 파일 건너뛰기, 견본 '폴더 지켜보기'를 끝까지) | **19/19** |
-| `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로) | **10/10** |
+| `node apps/macro-studio/_dev/file_test.mjs [폴더]` (실제 폴더에서 옮기기·복사·덮어쓰기 없음·가장 최근·없을 때·잠긴 파일 건너뛰기, 견본 '폴더 지켜보기'를 끝까지) | **25/25** |
+| `node apps/macro-studio/_dev/history_test.mjs` (판 남기기·빈도·한도·차이·되돌리기·다시 앞으로·지운 작업방 되살리기) | **13/13** |
 | `node apps/macro-studio/_dev/dry_test.mjs [폴더]` (파이썬을 가짜 PC 에서 `--dry`·보통으로 돌려 비교, PS `-Dry` 함수 바꾸기·인자 수·RUN 아래 직접 입력 없음·짝, RUN.bat·메뉴) | **35/35** |
 | `node apps/macro-studio/_dev/enc_test.mjs [폴더]` (출력이 cp949 여도 ✓·이모지로 안 죽음, 한글 폴더) | **4/4** |
+| `node apps/macro-studio/_dev/guide_test.mjs` (차례 링크·오프라인·안내서 단추 이름이 앱에 있음·동작별 도움말 22종과 링크) | **133/133** |
 | `node apps/macro-studio/_dev/doc_test.mjs` (이스케이프·표시·변수 값 빼기·필요한 것) | **8/8** |
 | `node apps/macro-studio/_dev/calc_test.mjs [폴더]` (파이썬 calc 와 flowCalc 가 같은 답·같은 거절 20식) | **26/26** |
 | `check.mjs` → `py_compile macro.py`, `node scripts/build-site.mjs` | 통과 |
@@ -221,7 +233,7 @@
 ## 8. 다음 제안 (값어치 순, 아직 안 만듦)
 
 1. ~~실행 중 AI 고치기~~ → 1단계 완성(4-2절, 키는 F5 대신 기존 F6 을 씀). 남은 것: heal.json 다음 실행 재사용·웹 반영. 원래 설명: 찾기 실패로 `ErrorPause` 에 멈췄을 때 새 키(F5)로 "AI 에게 찾게 하기": 화면 + 동작 설명을 보내 좌표를 받음 → 마우스를 그 자리로 옮겨 보여 주고 **사람이 [예]** 일 때만 누름 → `heal.json`(동작 id → 이름·좌표·화면 크기)에 저장 → 다음엔 토큰 0 으로 그 기록부터 시도. 웹에서 [불러오기] 하면 `atX/atY`·이름으로 반영. 키 처리(`TakeKey` 비트·C# 훅)에 F5 를 더해야 해서 원래 세션과 함께 정하는 게 좋음. 좌표는 Claude 비전 좌표 지침(스케일 맞추기)을 따를 것.
-0. **새로 보인 것(5·6차)**: ① 실패하면 묶음 전체를 다시 하기(UiPath Retry Scope 류) ② 엑셀 표 전체를 읽어 줄 수를 미리 알기 ③ ~~계산 변수~~ 완성 ④ 파일 동작 `which=oldest`·날짜 조건 ⑤ '파일 열기' 전용 동작(지금은 주소 열기에 파일 경로). 모두 app.js 생성기 변경이라 원래 세션과 정하기.
+0. **새로 보인 것(5~7차)**: ① 실패하면 묶음 전체를 다시 하기(UiPath Retry Scope 류) — 7차에 살펴봄: 찾기 실패 처리(`NF`)에 '이번 바퀴 건너뛰기'(엑셀 한 줄이 실패해도 다음 줄로, 실패 줄을 기록)를 더하는 게 값어치가 큼. 다만 `psFindStep`/`pyFindStep` 의 `while` 감싸기 안에서 바깥 반복으로 가야 해(PS 는 이름 붙인 반복 `:rep3 while` + `continue rep3`, 파이썬은 예외나 깃발 + 반복 끝 `$ri++` 를 건너뛰지 않게) PR1-b 와 겹쳐서 손대지 않음 ② 엑셀 표 전체를 읽어 줄 수를 미리 알기 ③ ~~계산 변수~~ 완성 ④ 파일 동작 `which=oldest`·날짜 조건 ⑤ '파일 열기' 전용 동작(지금은 주소 열기에 파일 경로). 모두 app.js 생성기 변경이라 원래 세션과 정하기.
 2. **비밀 변수(검토 3)** — 변수에 `secret` 표시: 값이 생성 파일 시작값·설계도 블록·백업 zip·AI 요청·공유 링크에 절대 안 들어가고, PC 의 `variables.txt` 또는 실행 때 가려서 묻기로만. 녹화기의 `{비밀번호}` 를 비밀 변수로 자동 표시, 번호 붙이기(비밀번호1…), 붙여넣은 뒤 클립보드 지우기.
 3. ~~예약~~ → [매일 자동 실행] 완성(4-2절, schtasks 대신 `Register-ScheduledTask`). 남은 것: 파일·창 트리거. 원래 설명: START 메뉴 [매일 자동 실행]: `schtasks /Create /SC DAILY /TN "매크로설계소\이름" /TR "<RUN.bat>" /ST 시각`(관리자 없이 내 계정), [자동 실행 끄기]. 파일이 들어오면·창이 뜨면 시작하는 트리거는 그다음.
 4. **확인 창을 콘솔 방식으로(검토 1 a·b·d)** — 포커스를 뺏지 않고 F7/F8/F9 로 답하게, "이번 실행 내내" 선택, 변수 값 채워 보여 주기, 찾기 동작은 찾은 뒤 묻기.
@@ -233,7 +245,7 @@
 ## 9. 검증하는 법 (원래 세션용)
 ```
 git fetch origin claude/macro-takeover && git log --oneline claude/macro-recorder..origin/claude/macro-takeover
-for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test; do node apps/macro-studio/_dev/$t.mjs; done
+for t in ai_test review_fixes_test share_test runlog_test flow_test pyrun_test excel_read_test file_test calc_test doc_test history_test dry_test enc_test guide_test; do node apps/macro-studio/_dev/$t.mjs; done
 node apps/macro-studio/_dev/aiask_test.mjs dev-out-aiask && node apps/macro-studio/_dev/tools_test.mjs dev-out-tools && node apps/macro-studio/_dev/heal_test.mjs dev-out-heal
 node apps/macro-studio/_dev/check.mjs dev-out   # → pwsh ParseFile: dev-out/*.ps1, /tmp/dry-test-*/dry.ps1, dev-out-aiask/aiask.ps1, dev-out-tools/tpl-*.ps1, dev-out-heal/heal-*.ps1, 그리고 genMenu()
 node scripts/build-site.mjs
