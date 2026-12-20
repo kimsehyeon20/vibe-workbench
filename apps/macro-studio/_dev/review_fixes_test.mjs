@@ -20,5 +20,15 @@ ok(py.includes('0x00050223') && py.includes('pyautogui.click(*_xy(0, 0))'), '파
 ok(ps.includes("'YesNoCancel' 'Button3'") && ps.includes('MessageBoxDefaultButton'), 'PS: 기본 취소');
 ok(ahk.includes('Default3') && (ahk.match(/MsgBox\("다음 동작을/g) || []).length === 1, 'AHK: 기본 취소, 건너뛸 웹 요소는 묻지 않음');
 ok(/찾기는 \.ahk 에서 안 돼요[\s\S]*?\nExitApp/.test(ahk), 'AHK: 못 하는 찾기(멈춤 설정)에서 끝냄');
+// 가림 물어보기(비밀번호): 화면에 안 보이게 묻고 기본값·값을 파일에 안 적음
+const L3 = { id: 'L', name: 'x', delay: 0, gap: 0.5, vars: [], steps: [{ id: 'd', type: 'setvar', name: '비번', from: 'ask', askText: '비밀번호', askDefault: 'should-not-appear', secret: true, value: '' }] };
+const ps3 = G.genPS1(L3), py3 = G.genPY(L3), ahk3 = G.genAHK(L3);
+ok(ps3.includes('Read-Host -AsSecureString') && !ps3.split('MACRO-STUDIO-DESIGN-BEGIN')[0].includes('should-not-appear'), 'PS: 가려서 묻고 기본값 안 씀');
+ok(py3.includes('getpass.getpass(') && ahk3.includes('"Password"'), '파이썬 getpass · AHK Password');
+const d3 = { type: 'setvar', name: '비번', from: 'ask', secret: true, askDefault: 'x' }; G.finalizeDraft(d3);
+ok(d3.secret === true && d3.askDefault === '', '저장할 때 가림이면 기본값 지움');
+const d4 = { type: 'setvar', name: 'a', from: 'text', secret: true }; G.finalizeDraft(d4);
+ok(!('secret' in d4), '물어보기가 아니면 가림 표시 지움');
+ok(G.genMenu().includes('$bLog = Btn "실행 기록"'), 'START 메뉴에 실행 기록 단추');
 console.log(`검토 반영 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

@@ -526,7 +526,7 @@ function stepDesc(s) {
       if (s.from === 'read') return `{${n}} ← 화면 영역의 ${s.read === 'number' ? '숫자' : '글자'}`;
       if (s.from === 'clip') return `{${n}} ← 클립보드(복사한 값)`;
       if (s.from === 'date') { const off = num(s.dateOffset); return `{${n}} ← 오늘 ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}${off ? ` (${off > 0 ? '+' : ''}${off}일)` : ''}`; }
-      if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기`;
+      if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기${s.secret === true ? ' (가림)' : ''}`;
       return `{${n}} ← "${String(s.value ?? '').slice(0, 20)}"`;
     }
     case 'aiask': return aiaskDesc(s);
@@ -1196,7 +1196,8 @@ function fieldsFor(type) {
         h += selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('며칠 뒤/전 (0=오늘, 1=내일, -1=어제)', 'dateOffset')
           + `<p class="hint">PC 시계의 <b>오늘 날짜·시각</b>을 넣어요. 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
       } else if (draft.from === 'ask') {
-        h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + inpT('기본값 (선택)', 'askDefault', '예: 0')
+        h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
+          + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
           + `<p class="hint">매크로를 <b>실행할 때</b> 작은 창(또는 검은 창)으로 값을 물어봐요. 값이 <b>매번 바뀔 때</b>나 화면으로 읽기 어려울 때 좋아요.</p>`;
       } else {
         h += inpT('넣을 값', 'value', '예: 홍길동 또는 {다른변수}') + varHint();
@@ -1343,7 +1344,7 @@ function bindFields() {
   body.querySelectorAll('.chk').forEach(btn => {
     btn.onclick = () => {
       const g = btn.dataset.group, val = btn.dataset.value;
-      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm') { draft[g] = !draft[g]; }
+      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret') { draft[g] = !draft[g]; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'read') draft.op = (val === 'text' ? 'has' : 'ge');
@@ -1363,7 +1364,7 @@ function finalizeDraft(d) {
     if (e(d.atX) && e(d.atY)) { delete d.atX; delete d.atY; } else if (hasAt(d)) { d.atX = num(d.atX); d.atY = num(d.atY); }
   }
   if (d.img != null) d.img = cleanImgName(d.img);
-  if (d.type === 'setvar') d.name = cleanVarName(d.name);
+  if (d.type === 'setvar') { d.name = cleanVarName(d.name); if (d.secret !== true || d.from !== 'ask') delete d.secret; else d.askDefault = ''; }
   if (d.saveTo != null) d.saveTo = cleanVarName(d.saveTo);
   if (d.type === 'aiask') { d.question = String(d.question || '').replace(/\r/g, '').slice(0, 1000); d.choices = aiaskChoices(d).join(', '); }
   if (d.varName != null) d.varName = cleanVarName(d.varName);
@@ -2009,7 +2010,7 @@ function emitAHK(steps, L, pad0, ctx) {
       if (s.from === 'clip') L.push(pad + `MacroVars[${n}] := A_Clipboard`);
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else if (s.from === 'date') { L.push(pad + `dte := DateAdd(A_Now, ${num(s.dateOffset) || 0}, "Days")`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
-      else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", , "${ahkStr(String(s.askDefault || ''))}").Value`);
+      else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
       else L.push(pad + `MacroVars[${n}] := ${ahkFill(s.value)}`);
     } else if (s.type === 'aiask') {   // .ahk 는 AI 호출을 안 함 → 늘 사람에게 물어봄
       const n = `"${ahkStr(cleanVarName(s.saveTo) || 'AI답')}"`;
@@ -3057,6 +3058,8 @@ function genPSSetVar(s) {
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`$dte = (Get-Date).AddDays(${off})`, `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
+    if (s.secret === true) return ['FocusConsole', `$ss = Read-Host -AsSecureString ${psStr(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요)')}`,   // 가림: 화면·기록에 안 남음
+      '$ans = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss))', `SetVar ${k} $ans`, '$ans = $null; $ss = $null'];
     const def = String(s.askDefault || ''); const label = String(s.askText || '값을 입력하세요') + (def ? ` (기본값 ${def} — 그냥 엔터)` : '');
     return ['FocusConsole', `$ans = Read-Host ${psStr(label)}`, ...(def ? [`if("$ans" -eq ''){ $ans = ${psStr(def)} }`] : []), `SetVar ${k} $ans`];
   }
@@ -4210,6 +4213,7 @@ function genPYSetVar(s) {
   const nm = cleanVarName(s.name), k = pyJ(nm);
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`_dte = datetime.datetime.now() + datetime.timedelta(days=${off})`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
+  if (s.from === 'ask' && s.secret === true) return ['focus_console(); import getpass   # 가림: 화면·기록에 안 남음', `V[${k}] = getpass.getpass(${pyJ(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요): ')})`];
   if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
   if (s.from === 'read') {
     const a = pyRegionArgs(s.mode, s.region || {});
@@ -6500,6 +6504,12 @@ function genMenu() {
     '  $m = Sel; if(-not $m){ return }',
     '  if([int]$m.vars -eq 0){ Say "이 작업방은 변수를 쓰지 않아요."; return }',
     "  if(IsPy $m){ RunBat $m ' --editvars' } else { RunPs (Join-Path (DirOf $m) 'macro.ps1') ' -EditVars' 'Minimized' }",
+    '}',
+    '$bLog = Btn "실행 기록" {   # 매크로가 남긴 실행기록\\날짜.log 중 가장 최근 것을 메모장으로',
+    "  $m = Sel; if(-not $m){ return }; $d = Join-Path (DirOf $m) '실행기록'",
+    "  if(-not (Test-Path -LiteralPath $d)){ Say '아직 실행 기록이 없어요 (한 번 실행하면 생겨요).'; return }",
+    "  $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object LastWriteTime -Descending)[0]",
+    "  if($f){ Start-Process notepad.exe -ArgumentList ('\"' + $f.FullName + '\"') -ErrorAction Stop } else { Start-Process explorer.exe -ArgumentList ('\"' + $d + '\"') -ErrorAction Stop }",
     '}',
     '$bDir = Btn "폴더 열기" { $m = Sel; if($m){ Start-Process explorer.exe -ArgumentList (\'"\' + (DirOf $m) + \'"\') -ErrorAction Stop } }',
     '$bStep = Btn "한 단계씩" {',

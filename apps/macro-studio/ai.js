@@ -97,6 +97,7 @@ function aiStepSpec() {
       value: { t: 'str', d: '', sec: true }, read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
       ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0 },
       askText: { t: 'str', d: '' }, askDefault: { t: 'str', d: '', sec: true }, sharp: { t: 'bool', d: false },
+      secret: { t: 'bool', d: false, h: 'from=ask 일 때 입력 글자 가리기(비밀번호·인증번호)' },
     },
     aiask: {
       who: { t: 'enum', e: ['ai', 'human'], d: 'ai', h: 'ai=실행 중 AI 가 판단(안 되면 사람), human=늘 사람에게' },
@@ -287,7 +288,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 되돌릴 수 없는 동작(보내기·결재·삭제·저장·제출·결제)에는 confirm=true 를 붙이고 note 에 이유를 적으세요.
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
 - ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.
-- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask(실행할 때 물어보기)로 만드세요.
+- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break 는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).

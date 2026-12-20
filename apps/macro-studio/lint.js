@@ -56,7 +56,7 @@ function lintRun(l) {
         add(s, 'warn', '비밀번호를 파일에 적지 마세요', '비밀번호 칸에 글자를 그대로 넣고 있어요. 받은 매크로 파일·백업에 그대로 남아요. 실행할 때 묻게 바꿔요.',
           () => {
             const names = new Set(varNames(l)); let n = '비밀번호', k = 2; while (names.has(n)) n = '비밀번호' + k++;
-            arr.splice(arr.indexOf(s), 0, { id: uid(), type: 'setvar', name: n, from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0, note: '실행할 때 물어봐요(파일에 안 남음)' });
+            arr.splice(arr.indexOf(s), 0, { id: uid(), type: 'setvar', name: n, from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true, read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0, note: '실행할 때 가려서 물어봐요(파일·화면에 안 남음)' });
             s.text = `{${n}}`;
           });
       }

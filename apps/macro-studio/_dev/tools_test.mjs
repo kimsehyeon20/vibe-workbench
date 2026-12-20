@@ -75,7 +75,7 @@ ok(n === f1.filter(x => x.fix).length, '점검: 모두 고치기 개수');
 const s = l.steps;
 ok(s[1].type === 'webclick' && s[1].name === '로그인' && s[1].note === '로그인 누름', '고침: 좌표 → 이름, 메모 유지 (찾기가 기다리므로 대기는 안 넣음)');
 const sv = s.find(x => x.type === 'setvar'), tx = s.find(x => x.type === 'text' && x.text.startsWith('{비밀번호'));
-ok(sv && sv.from === 'ask' && tx && tx.text === `{${sv.name}}` && !JSON.stringify(s).includes('hunter2'), '고침: 비밀번호 → 실행 때 묻기, 파일에 안 남음');
+ok(sv && sv.from === 'ask' && sv.secret === true && tx && tx.text === `{${sv.name}}` && !JSON.stringify(s).includes('hunter2'), '고침: 비밀번호 → 실행 때 묻기, 파일에 안 남음');
 const wt = s.find(x => x.type === 'wait' && x.sec === 0.5), sang = s.find(x => x.name === '상신');
 ok(wt && sang.retries === 8 + Math.ceil(4.5 / 0.7) && sang.confirm === true, '고침: 대기 0.5초 + 찾기 횟수 늘림 + 상신 확인');
 ok(s.find(x => x.name === '검색').notfound === 'pause', '고침: 못 찾으면 멈춤');
