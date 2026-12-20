@@ -51,6 +51,8 @@ for t in file calc excel_read dry; do node apps/macro-studio/_dev/${t}_test.mjs 
 - 작업방 삭제 확인 글에 '바꾼 기록에서 되살리기' 한 줄.
 - 흐름 따라가 보기(내가 만든 `flow.js`)의 찾기 결과 변수: 1/0 으로 PC 와 같게.
 
+**생성 결과가 얼마나 바뀌었나**(`check.mjs` 샘플 작업방을 `ae2b0ca` 와 지금으로 각각 생성해 `diff`): `macro.ps1` 374→443줄(+83 −14), `macro.py` 436→508줄(+89 −17), `menu.ps1` 111→141줄(+31 −1), `record.ps1`·녹화기 C# **변화 없음**. 빠진 줄은 위의 확인 창(`AskTop`·`ConfirmStep`/`confirm_step`), `ErrorPause`/`error_pause`(F6 안내), `param(...)`, 파이썬 클릭(`_xy` 로 감쌈)뿐이고, 나머지 차이는 설계도 블록의 무작위 id. 다시 보려면 `git worktree add /tmp/old ae2b0ca` → 두 곳에서 `node apps/macro-studio/_dev/check.mjs <폴더>` → `diff`.
+
 ### ④ 기능별 묶음 → 파일
 | 기능 | 파일 | 시험 |
 |---|---|---|
