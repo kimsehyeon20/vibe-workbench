@@ -51,17 +51,28 @@ function flowRun(l, answers, opts) {
   const setV = (depth, s, name, val, how) => { const n = cleanVarName(name); if (!n) return; V[n] = String(val ?? ''); put(depth, s, 'var', `{${n}} = "${V[n]}"${how ? ' · ' + how : ''}`); };
   const checkUnknown = (depth, s, txt) => { const u = unknown(txt); if (u.length) { const w = `{${u.join('}, {')}} 라는 변수가 없어요 — 글자 그대로 들어가요`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); } };
   const findSays = { webclick: s => `'${s.name || ''}'`, textclick: s => `글자 '${s.text || ''}'`, imgclick: s => `그림 '${cleanImgName(s.img)}'` };
+  /* 실행 전 확인 — PC 와 같은 키: F8 실행 / F7 건너뛰기 / F6 이번 실행 동안 다시 안 묻기 / F9 끝 (예전 답 글자 '예 (실행)'·'아니요'·'취소'도 그대로 알아들음) */
+  const always = new Set();
+  const CONFIRM_OPTS = ['예 (F8 실행)', '아니요 (F7 건너뛰기)', '예, 이번 실행 동안 다시 안 묻기 (F6)', '취소 (F9 매크로 끝)'];
+  const confirmAsk = (depth, s, base, inLoop) => {   // 돌려줌: true = 실행, false = 건너뛰기 (끝이면 STOP)
+    if (always.has(s.id)) { put(depth, s, 'confirm', '🙋 확인: 이번 실행 동안 다시 안 묻기로 함 → 실행'); return true; }
+    const a = ask({ id: s.id, kind: 'pick', label: `실행 전 확인 (실행 창에서 물어요): ${fill(base)}${inLoop ? ' — 반복 안이라 돌 때마다 물어요' : ''}. 무엇을 누를까요?`, options: CONFIRM_OPTS });
+    if (a.startsWith('취소')) { put(depth, s, 'end', `🙋 확인에서 끝냄: ${base}`); throw STOP; }
+    if (a.startsWith('아니요')) { put(depth, s, 'skip', `🙋 확인에서 건너뜀: ${base}`); return false; }
+    if (a.includes('이번 실행')) { always.add(s.id); put(depth, s, 'confirm', '🙋 확인: [예] + 이번 실행 동안 다시 안 묻기 (F6)'); return true; }
+    put(depth, s, 'confirm', '🙋 확인: [예]');
+    return true;
+  };
+  const skipClean = (depth, s) => {   // 건너뛸 때 뒷정리 (PC 생성 코드와 같게)
+    const v = confirmSkipVar(s);
+    if (v) setV(depth, s, v, '', '건너뛰어 빈 값');
+  };
 
   const run = (steps, depth, inLoop) => {
     for (const s of steps || []) {
       if (++count > FLOW_MAX_STEPS) throw LIMIT;
       const base = stepDesc(s);
-      if (s.confirm) {
-        const a = ask({ id: s.id, kind: 'pick', label: `실행 전 확인 창이 떠요: ${base}. 무엇을 누를까요?`, options: ['예 (실행)', '아니요 (건너뛰기)', '취소 (매크로 끝)'] });
-        if (a.startsWith('취소')) { put(depth, s, 'end', `🙋 확인 창에서 끝냄: ${base}`); throw STOP; }
-        if (a.startsWith('아니요')) { put(depth, s, 'skip', `🙋 확인 창에서 건너뜀: ${base}`); continue; }
-        put(depth, s, 'confirm', '🙋 확인 창에서 [예]');
-      }
+      if (s.confirm && !isFindStep(s) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래)
       switch (s.type) {
         case 'repeat': {
           const n = Number(s.count) > 0 ? Math.floor(Number(s.count)) : 0;
@@ -122,7 +133,8 @@ function flowRun(l, answers, opts) {
         case 'imgclick': case 'textclick': case 'webclick': {
           const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });
           const sv = cleanVarName(s.saveTo);   // 결과 변수 = 찾으면 1, 못 찾으면 0 (PC 의 생성 코드와 같음)
-          if (a === '찾음') { put(depth, s, 'step', base); if (sv) setV(depth, s, sv, '1', '찾음 = 1'); }
+          if (a === '찾음' && s.confirm && !confirmAsk(depth, s, base + (s.act === 'none' || s.act === 'move' ? '' : ' (찾은 자리에 마우스를 먼저 옮겨 보여 줌)'), inLoop)) { if (sv) setV(depth, s, sv, '0', '확인에서 건너뛰면 0'); }
+          else if (a === '찾음') { put(depth, s, 'step', base); if (sv) setV(depth, s, sv, '1', '찾음 = 1'); }
           else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 찾아 넘어감`); if (sv) setV(depth, s, sv, '0', '못 찾음 = 0'); }
           else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 못 찾아 매크로 끝`); throw STOP; }
           else { put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }

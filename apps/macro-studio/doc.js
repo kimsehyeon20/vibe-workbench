@@ -59,7 +59,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;border-bott
 <h2>하는 일 (위에서 아래로)</h2>
 ${docSteps(l.steps, 0) || '<p>(동작이 없어요)</p>'}
 <h2>사람이 확인하는 곳</h2>
-${confirms.length ? `<ul>${confirms.map(s => `<li>🙋 ${docEsc(stepDesc(s))} — 실행 전에 [예/아니요/취소] (기본은 취소)</li>`).join('')}</ul>` : '<p>실행 전 확인이 걸린 동작이 없어요. 보내기·삭제·결재·저장처럼 되돌릴 수 없는 동작이 있으면 확인을 켜 두세요.</p>'}
+${confirms.length ? `<ul>${confirms.map(s => `<li>🙋 ${docEsc(stepDesc(s))} — 실행 직전에 실행 창에서 물어요: F8 실행 · F7 건너뛰기 · F6 이번 실행 동안 다시 안 묻기 · F9 끝 (.ahk 는 예/아니요/취소 창, 기본 = 취소)</li>`).join('')}</ul>` : '<p>실행 전 확인이 걸린 동작이 없어요. 보내기·삭제·결재·저장처럼 되돌릴 수 없는 동작이 있으면 확인을 켜 두세요.</p>'}
 ${aiScreen.length ? `<div class="warn">🤖 화면을 Anthropic(Claude) 으로 보내는 동작이 ${aiScreen.length}개 있어요. 회사 화면이면 보안 규정을 먼저 확인하세요. AI 를 못 쓰면 실행 창에서 사람에게 물어요.</div>` : ''}
 <h2>필요한 것</h2>
 ${needs.length ? `<ul>${needs.map(x => `<li>${docEsc(x)}</li>`).join('')}</ul>` : '<p>윈도우 PC 만 있으면 돼요.</p>'}

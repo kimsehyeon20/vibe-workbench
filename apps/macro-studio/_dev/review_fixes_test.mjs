@@ -18,8 +18,9 @@ ok(back && back.loop && back.loop.steps[0].text === '줄\u2028바꿈\u2029끝', 
 const L2 = { id: 'L', name: 'x', delay: 0, gap: 0.5, vars: [], steps: [{ id: 'b', type: 'click', x: 0, y: 0, button: 'left', double: false, confirm: true }, { id: 'c', type: 'webclick', name: '확인', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', confirm: true }] };
 const py = G.genPY(L2), ps = G.genPS1(L2), ahk = G.genAHK(L2);
 ok(py.includes('0x00050223') && py.includes('pyautogui.click(*_xy(0, 0))'), '파이썬: 기본 취소 + 구석 보정');
-ok(ps.includes("'YesNoCancel' 'Button3'") && ps.includes('MessageBoxDefaultButton'), 'PS: 기본 취소');
-ok(ahk.includes('Default3') && (ahk.match(/MsgBox\("다음 동작을/g) || []).length === 1, 'AHK: 기본 취소, 건너뛸 웹 요소는 묻지 않음');
+const cfn = (ps.match(/function ConfirmStep[\s\S]*?\r?\n}/) || [''])[0];
+ok(cfn && !/AskTop|MessageBox/.test(cfn) && cfn.includes('[U]::ShowCon()') && cfn.includes('TakeKey 2') && !/Read-Host/.test(cfn), 'PS: 확인은 실행 창 + F8 (알림 창·엔터로는 실행 안 됨)');
+ok(ahk.includes('Default3') && (ahk.match(/MsgBox\(FillShow\("다음 동작을/g) || []).length === 1, 'AHK: 기본 취소, 건너뛸 웹 요소는 묻지 않음');
 ok(/찾기는 \.ahk 에서 안 돼요[\s\S]*?\nExitApp/.test(ahk), 'AHK: 못 하는 찾기(멈춤 설정)에서 끝냄');
 // 가림 물어보기(비밀번호): 화면에 안 보이게 묻고 기본값·값을 파일에 안 적음
 const L3 = { id: 'L', name: 'x', delay: 0, gap: 0.5, vars: [], steps: [{ id: 'd', type: 'setvar', name: '비번', from: 'ask', askText: '비밀번호', askDefault: 'should-not-appear', secret: true, value: '' }] };

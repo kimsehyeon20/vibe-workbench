@@ -12,6 +12,7 @@ const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 function lintTargetName(s) { return s.type === 'webclick' ? String(s.name || '') : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
 function lintRun(l) {
   const out = [];
+  let schedTold = false;
   const add = (s, level, title, why, fix) => out.push({ id: s.id, level, title, why, fix, desc: (TYPES[s.type] || {}).label + ' — ' + stepDesc(s) });
   const visit = (arr, inRepeat) => {
     arr.forEach((s, i) => {
@@ -42,8 +43,13 @@ function lintRun(l) {
       const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && LINT_IRREVERSIBLE.test(nm))
         || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
       if (irreversible && !s.confirm) {
-        add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 [예]/[아니요]/[취소]를 물어요(기본은 취소).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요.' : ''}`,
+        add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 실행 창에서 물어요(F8 실행 · F7 건너뛰기 · F9 끝, 엔터로는 실행 안 됨).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요 — 믿을 만하면 그때 F6 으로 "이번 실행 동안 다시 안 묻기".' : ''}`,
           () => { s.confirm = true; });
+      }
+      // 4-2) 예약 시작 + 실행 전 확인 → 자리에 없으면 그 동작에서 계속 기다림 (작업방마다 한 번만)
+      if (s.confirm && !schedTold && typeof hhmmParts === 'function' && hhmmParts(l.startAt)) {
+        schedTold = true;
+        add(s, 'tip', '예약 시작인데 실행 전 확인이 있어요', `${l.startAt}에 혼자 시작해도 이 동작에서 사람이 F8(실행)·F7(건너뛰기)을 누를 때까지 기다려요. START 메뉴의 [매일 자동 실행]도 같아요. 자리에 없을 때 돌릴 거면 믿을 만해진 뒤 확인을 끄세요.`, null);
       }
       // 5) 못 찾으면 넘어감 + 다음이 입력
       if (LINT_FIND.has(s.type) && s.act === 'click' && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
