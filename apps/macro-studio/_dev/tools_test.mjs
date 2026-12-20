@@ -81,6 +81,11 @@ const has = t => f1.some(x => x.title.includes(t));
 ok(has('이름으로 찾게'), '점검: 좌표 클릭 → 이름 (' + titles + ')');
 ok(has('고정 대기'), '점검: 고정 대기');
 ok(T.lintRun({ steps: [W({ type: 'url', url: 'https://b' }), W({ type: 'text', text: 'x' })] }).some(x => x.title.includes('페이지가 뜨기 전')), '점검: 주소 뒤 바로 입력');
+{ const fs1 = (o) => T.lintRun({ steps: [W(Object.assign({ type: 'file', fileAct: 'move', from: 'C:\\in', pattern: '*', which: 'all', to: 'C:\\out' }, o))] }).filter(x => x.title.includes('모든 파일을 옮겨'));
+  const hit = fs1({}); ok(hit.length === 1 && fs1({ pattern: '' }).length === 1 && fs1({ pattern: '*.*' }).length === 1, '점검 12: 모든 파일 옮김');
+  ok(fs1({ pattern: '*.pdf' }).length === 0 && fs1({ fileAct: 'copy' }).length === 0 && fs1({ which: 'newest' }).length === 0, '점검 12: 좁힌 무늬·복사·가장 최근은 괜찮음');
+  const st = { steps: [W({ type: 'file', fileAct: 'move', from: 'a', pattern: '*', which: 'all', to: 'b' })] }; const f = T.lintRun(st).filter(x => x.title.includes('모든 파일')); T.lintFix(st, f);
+  ok(st.steps[0].fileAct === 'copy', '점검 12 고치기 → 복사'); }
 ok(!has('페이지가 뜨기 전'), '점검: 주소 뒤 녹화 클릭은 이름 찾기 하나로');
 ok(has('되돌릴 수 없는'), '점검: 상신에 확인 없음');
 ok(has('못 찾고 넘어가면'), '점검: 넘어간 뒤 입력');
