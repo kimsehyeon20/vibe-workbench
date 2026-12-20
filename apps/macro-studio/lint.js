@@ -134,4 +134,14 @@ function lintOpen() {
   showSheet('#lint-sheet', '#lint-bg');
 }
 
+/* PC 로 받을 때(실행 파일 내려받기) 조심할 곳이 있으면 한 줄로 알려 줌. 내려받기는 그대로 진행 */
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('[data-export="zip"], [data-export="ps"], [data-export="py"], [data-export="ahk"]') : null;
+  if (!b) return;
+  try {
+    const loops = b.dataset.export === 'zip' ? state.loops : [activeLoop()];
+    const n = loops.reduce((a, l) => a + lintRun(l).filter(x => x.level === 'warn').length, 0);
+    if (n) setTimeout(() => toastAction(`⚠ 점검에서 조심할 곳 ${n}개가 보여요 (내려받기는 됐어요)`, '보기', lintOpen), 600);
+  } catch { /* 점검이 실패해도 내려받기는 그대로 */ }
+}, true);
 lintInjectUI();
