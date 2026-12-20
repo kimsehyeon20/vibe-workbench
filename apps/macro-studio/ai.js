@@ -88,6 +88,7 @@ function aiStepSpec() {
       fileAct: { t: 'enum', e: ['move', 'copy'], d: 'move', h: '옮기기 또는 복사 (지우기 없음, 덮어쓰기 없음)' },
       from: { t: 'str', d: '', h: '가져올 폴더. %USERPROFILE%\\Downloads, {변수} 가능' }, pattern: { t: 'str', d: '*.pdf', h: '파일 이름 무늬, ; 로 여러 개' },
       which: { t: 'enum', e: ['all', 'newest'], d: 'all', h: 'newest = 가장 최근 1개(방금 내려받은 파일)' },
+      ifNone: { t: 'enum', e: ['pause', 'skip'], d: 'pause', h: 'which=newest 인데 없을 때. skip = 넘어가고 saveTo 변수는 빈 값(폴더 지켜보기: repeat count=0 + wait)' },
       to: { t: 'str', d: '', h: '보낼 폴더(없으면 만듦). 예: D:\\보고서\\{오늘}' }, saveTo: { t: 'str', d: '', h: '옮긴 파일 전체 경로를 담을 변수(선택)' },
     },
     excel: {

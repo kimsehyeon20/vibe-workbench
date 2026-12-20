@@ -13,7 +13,7 @@ fs.rmSync(path.join(out, 'box'), { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
 const joined = path.join(out, 'app+flow.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('flow.js') + '\n;globalThis.__t = { flowRun };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('flow.js') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '') + '\n;globalThis.__t = { flowRun, TEMPLATES, tplBuild };');
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
@@ -25,6 +25,8 @@ const steps = [
   { id: 't1', type: 'text', text: '{파일}' },
   { id: 'f3', type: 'file', fileAct: 'move', from: src, pattern: '*.zip', which: 'newest', to: keep, saveTo: '' },
   { id: 'f4', type: 'file', fileAct: 'move', from: src, pattern: '*.png', which: 'all', to: keep, saveTo: '' },
+  { id: 'f5', type: 'file', fileAct: 'move', from: src, pattern: '*.gif', which: 'newest', ifNone: 'skip', to: keep, saveTo: '파일' },
+  { id: 't5', type: 'text', text: '[{파일}]' },
 ];
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '파일 정리', delay: 0, gap: 0, steps, vars: [] }] }, joined);
 const L = G.getState().loops[0];
@@ -81,13 +83,30 @@ try {
   ok(JSON.stringify(left) === JSON.stringify(['d.pdf.crdownload', 'memo.doc', 'new.txt', 'old.txt', '~$e.xlsx']), '내려받는 중·임시·다른 파일은 남김, 복사는 원본 그대로 ' + JSON.stringify(left));
   ok(JSON.stringify(fs.readdirSync(path.join(box, 'sub'))) === JSON.stringify(['new.txt']), '가장 최근 1개만 복사 (상대 경로 = 작업방 폴더)');
   const copies = r.calls.filter(c => c[0] === 'copy').map(c => c[1]);
-  ok(copies.length === 1 && copies[0] === path.join(box, 'sub', 'new.txt'), '{파일} 에 옮긴 파일 전체 경로 ' + JSON.stringify(copies));
+  ok(copies.length === 2 && copies[0] === path.join(box, 'sub', 'new.txt'), '{파일} 에 옮긴 파일 전체 경로 ' + JSON.stringify(copies));
+  ok(copies[1] === '[]', '가장 최근 + 없으면 넘어가기 → 멈추지 않고 {파일} 은 빈 값 ' + JSON.stringify(copies[1]));
   ok(r.asked.length >= 1 && fs.existsSync(path.join(box, '실행기록')) && /가장 최근 파일이 없어요/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8')), '가장 최근인데 없으면 멈춤 → s 로 건너뜀');
   ok(/=== 끝까지/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8')), '없는 *.png (모두) 는 넘어가고 끝까지');
 } catch (e) { ok(false, '가짜 PC 실행: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
-const f = G.__t.flowRun(L, []);
-ok(f.end === 'done' && f.trace.some(t => t.id === 'f1' && t.text.includes(keep + path.sep + ymd)) && f.vars['파일'].startsWith('sub'), '흐름 따라가 보기: 폴더에 {오늘} 채움·변수');
+const f = G.__t.flowRun(L, ['있음', '없음', '없음']);
+ok(f.end === 'done' && f.trace.some(t => t.id === 'f1' && t.text.includes(keep + path.sep + ymd)) && f.trace.some(t => t.id === 't1' && t.text.includes('sub')) && f.trace.some(t => t.id === 'f3' && t.kind === 'pause') && f.vars['파일'] === '', '흐름 따라가 보기: {오늘} 폴더·가장 최근 있음/없음(멈춤·넘어가기) ' + JSON.stringify(f.vars));
+
+// 견본 '폴더에 새 파일이 들어오면': 실제 폴더 + 가짜 PC, 30초 대기 3번째에 끝냄
+try {
+  const inbox = path.join(out, 'watch'); fs.rmSync(inbox, { recursive: true, force: true }); fs.mkdirSync(inbox, { recursive: true });
+  fs.writeFileSync(path.join(inbox, '신청서.pdf'), 'P');
+  const W = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'W', name: '지켜보기', delay: 0, gap: 0, vars: [{ name: '받는폴더', value: inbox }], steps: [] }] }, joined);
+  const WL = W.getState().loops[0]; WL.steps = W.__t.tplBuild(W.__t.TEMPLATES.find(t => t.id === 'folder-watch'));
+  const wpy = W.genPY(WL).replace(/\\\\처리중/g, '/처리중').replace(/\\\\완료/g, '/완료');   // 리눅스에서 돌리려고 경로 구분자만 바꿈
+  const wp = path.join(inbox, '..', 'watch-macro.py'); fs.writeFileSync(wp, wpy);
+  const wfake = fs.readFileSync(path.join(out, 'fakefile.py'), 'utf8')
+    .replace("time.sleep = lambda s: None", "_n = [0]\ndef _sl(s):\n    if s >= 30:\n        _n[0] += 1\n        if _n[0] >= 3: raise SystemExit('그만')\ntime.sleep = _sl\nimport webbrowser; webbrowser.open = lambda u, *a, **k: calls.append(['open', u]) or True")
+    .replace("answers = iter(['s', ''])", "answers = iter(['y', ''])");
+  fs.writeFileSync(path.join(out, 'fakewatch.py'), wfake);
+  const r = JSON.parse(execFileSync('python3', ['-I', path.join(out, 'fakewatch.py'), wp], { encoding: 'utf8', timeout: 60000 }).split('<<<JSON>>>').pop());
+  ok(r.calls.some(c => c[0] === 'open' && c[1].endsWith('신청서.pdf')) && fs.existsSync(path.join(inbox, '완료', '신청서.pdf')) && !fs.existsSync(path.join(inbox, '신청서.pdf')), '폴더 지켜보기: 새 파일 → 처리중 → 열기 → 예 → 완료, 없으면 30초씩 기다림 ' + JSON.stringify(r.calls.filter(c => c[0] === 'open')));
+} catch (e) { ok(false, '폴더 지켜보기: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
 console.log(`파일 옮기기 점검: ${pass} 통과 / ${fail} 실패  (→ ${out}/file.ps1 은 pwsh ParseFile 로 따로)`);
 process.exit(fail ? 1 : 0);

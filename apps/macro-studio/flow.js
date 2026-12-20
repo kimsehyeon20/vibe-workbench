@@ -129,6 +129,14 @@ function flowRun(l, answers, opts) {
         }
         case 'file': {
           checkUnknown(depth, s, (s.from || '') + ' ' + (s.to || ''));
+          if (s.which === 'newest') {
+            const a = ask({ id: s.id, kind: 'pick', label: `${fill(s.from)} 에 ${s.pattern || '*'} 파일이 있을까요?`, options: ['있음', '없음'] });
+            if (a === '없음') {
+              if (s.ifNone === 'skip') { put(depth, s, 'skip', `${s.pattern || '*'} 파일 없음 → 넘어감`); if (cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, '', '없어서 빈 값'); }
+              else put(depth, s, 'pause', `${s.pattern || '*'} 파일 없음 → 일시정지 (PC에선 F8 다시 보기·F7 건너뛰기)`);
+              break;
+            }
+          }
           put(depth, s, 'step', `${s.which === 'newest' ? '가장 최근 ' : ''}${s.pattern || '*'} : ${fill(s.from)} → ${fill(s.to)} ${s.fileAct === 'copy' ? '복사' : '옮기기'}`);
           if (cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, fill(s.to).replace(/[\\/]+$/, '') + '\\(옮긴 파일)', '옮긴 파일 경로');
           break;

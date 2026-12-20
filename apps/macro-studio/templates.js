@@ -134,6 +134,23 @@ const TEMPLATES = [
       { type: 'file', fileAct: 'move', from: '%USERPROFILE%\\Downloads', pattern: '*.hwp; *.hwpx; *.docx', which: 'all', to: '{보관폴더}\\{오늘}\\문서', saveTo: '', note: '한글·워드 옮기기' },
     ],
   },
+  {
+    id: 'folder-watch', ico: '👀', name: '폴더에 새 파일이 들어오면 열어서 처리',
+    desc: '정한 폴더를 30초마다 보고, 새 PDF 가 들어오면 "처리중" 폴더로 옮겨 열어 주고 처리했는지 물어요. 다 되면 "완료" 폴더로 옮겨요. 멈추려면 F9.',
+    vars: [{ name: '받는폴더', value: '' }],
+    steps: () => [
+      { type: 'repeat', alias: '지켜보기', count: 0, note: '멈출 때까지 (F9)', children: [
+        { type: 'file', fileAct: 'move', from: '{받는폴더}', pattern: '*.pdf', which: 'newest', ifNone: 'skip', to: '{받는폴더}\\처리중', saveTo: '파일', note: '새 파일이 있으면 처리중으로 옮기고 {파일} 에 경로' },
+        { type: 'if', alias: '새 파일 있음', what: 'var', varName: '파일', read: 'text', op: 'ne', value: '', src: 'const', children: [
+          { type: 'url', url: '{파일}', note: '파일 열기 (기본 프로그램)' },
+          { type: 'aiask', who: 'human', question: '{파일} 처리를 마쳤나요?', answer: 'yesno', choices: '', see: 'none', region: { x1: 0, y1: 0, x2: 800, y2: 600 }, saveTo: '다함', model: 'claude-opus-5-5', note: '사람이 처리하고 답함' },
+          { type: 'if', alias: '다 함', what: 'var', varName: '다함', read: 'text', op: 'eq', value: '예', src: 'const', children: [
+            { type: 'file', fileAct: 'move', from: '{받는폴더}\\처리중', pattern: '*.pdf', which: 'newest', ifNone: 'skip', to: '{받는폴더}\\완료', saveTo: '', note: '완료 폴더로' },
+          ], elseChildren: [] },
+        ], elseChildren: [{ type: 'wait', sec: 30, note: '30초 뒤 다시 보기' }] },
+      ] },
+    ],
+  },
 ];
 
 function tplBuild(t) {
@@ -196,7 +213,7 @@ function tplInjectUI() {
   if (head && head.parentNode) {
     const card = document.createElement('section');
     card.className = 'card ai-card tpl-card';
-    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기, 내려받은 파일 정리 — 빈칸만 채우면 돼요.</span></button>`;
+    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기, 파일 정리·폴더 지켜보기 — 빈칸만 채우면 돼요.</span></button>`;
     head.parentNode.insertBefore(card, head);
     document.getElementById('tpl-open').onclick = tplOpen;
   }

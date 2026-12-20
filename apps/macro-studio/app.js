@@ -935,7 +935,7 @@ function setType(type) {
     webclick: { type, name: '', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
     readput:  { type, read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), after: 'tab' },
     excel:    { type, file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '', save: false },
-    file:     { type, fileAct: 'move', from: '', pattern: '*.pdf', which: 'all', to: '', saveTo: '' },
+    file:     { type, fileAct: 'move', from: '', pattern: '*.pdf', which: 'all', ifNone: 'pause', to: '', saveTo: '' },
     clipsave: { type, img: freeImgName(activeLoop(), '복사이미지') },
     imgpaste: { type, img: clipImgNames(activeLoop()).slice(-1)[0] || '' },
     aiask:    { type, who: 'ai', question: '', answer: 'yesno', choices: '', see: 'screen', region: reg(0, 0, 800, 600), saveTo: 'AI답', model: 'claude-opus-5-5' },
@@ -1197,6 +1197,7 @@ function fieldsFor(type) {
         + inpT('가져올 폴더', 'from', '예: %USERPROFILE%\\Downloads')
         + inpT('파일 이름 (* = 아무 글자, ; 로 여러 개)', 'pattern', '예: *.pdf; 보고서*.xlsx')
         + chips('몇 개', 'which', { all: '맞는 파일 모두', newest: '가장 최근 파일 1개 (방금 내려받은 것)' })
+        + (draft.which === 'newest' ? chips('파일이 없으면', 'ifNone', { pause: '멈춤 (F8 다시 보기)', skip: '넘어가기 (변수는 빈 값 — 폴더 지켜보기용)' }) : '')
         + inpT('보낼 폴더 (없으면 만들어요)', 'to', '예: D:\\보고서\\{오늘}')
         + inpT('옮긴 파일 경로를 담을 변수 (선택)', 'saveTo', '예: 파일', 'list="dl-var"')
         + `<p class="hint">폴더에 <b>{변수}</b>를 쓸 수 있어요(예: 날짜 폴더 <b>{오늘}</b>). %USERPROFILE% 같은 윈도우 경로 이름도 돼요. 상대 경로는 이 작업방 폴더 기준. '가장 최근 1개'인데 파일이 없으면 멈춰서 F8 로 다시 봐요(내려받기가 덜 끝났을 때). .ahk 에선 안 돼요.</p>`;
@@ -7018,11 +7019,12 @@ function psFileFuncs() {
   ];
 }
 function psFileStep(s) {
-  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest';
+  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest' && s.ifNone !== 'skip';   // 가장 최근 1개 + 없으면 멈춤
+  const clear = nm ? `SetVar ${psStr(nm)} ''; ` : '';
   return ['while($true){',
-    `  $fr = FileMoveStep '${s.fileAct === 'copy' ? 'copy' : 'move'}' ${psFill(s.from || '')} ${psFill(s.pattern || '*')} ${psFill(s.to || '')} '${newest ? 'newest' : 'all'}'`,
+    `  $fr = FileMoveStep '${s.fileAct === 'copy' ? 'copy' : 'move'}' ${psFill(s.from || '')} ${psFill(s.pattern || '*')} ${psFill(s.to || '')} '${s.which === 'newest' ? 'newest' : 'all'}'`,
     newest ? "  if($fr -eq ''){ if((ErrorPause '가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기') -eq 'skip'){ break }; continue }"
-      : "  if($fr -eq ''){ Write-Host '   옮길 파일이 없어요'; break }",
+      : `  if($fr -eq ''){ ${clear}Write-Host '   옮길 파일이 없어요'; break }`,
     `  if($null -ne $fr){ ${nm ? `SetVar ${psStr(nm)} $fr; ` : ''}break }`,
     "  if((ErrorPause ('파일을 옮기지 못했어요: ' + $script:fileMsg)) -eq 'skip'){ break }",
     '}'];
@@ -7068,11 +7070,11 @@ function pyFileFuncs() {
   ];
 }
 function pyFileStep(s) {
-  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest';
+  const nm = cleanVarName(s.saveTo), newest = s.which === 'newest' && s.ifNone !== 'skip';   // 가장 최근 1개 + 없으면 멈춤
   return ['while True:',
-    `    _fr = file_move(${pyJ(s.fileAct === 'copy' ? 'copy' : 'move')}, ${pyFill(s.from || '')}, ${pyFill(s.pattern || '*')}, ${pyFill(s.to || '')}, ${pyJ(newest ? 'newest' : 'all')})`,
+    `    _fr = file_move(${pyJ(s.fileAct === 'copy' ? 'copy' : 'move')}, ${pyFill(s.from || '')}, ${pyFill(s.pattern || '*')}, ${pyFill(s.to || '')}, ${pyJ(s.which === 'newest' ? 'newest' : 'all')})`,
     ...(newest ? ['    if _fr == "":', '        if error_pause("가장 최근 파일이 없어요 (내려받기가 덜 끝났나요?) — F8 = 다시 보기 / F7 = 건너뛰기") == "skip": break', '        continue']
-      : ['    if _fr == "": print("   옮길 파일이 없어요"); break']),
+      : [`    if _fr == "":${nm ? ` V[${pyJ(nm)}] = "";` : ''} print("   옮길 파일이 없어요"); break`]),
     `    if _fr is not None:${nm ? ` V[${pyJ(nm)}] = _fr;` : ''} break`,
     '    if error_pause("파일을 옮기지 못했어요: " + _file_msg[0]) == "skip": break'];
 }
