@@ -1,0 +1,183 @@
+'use strict';
+/* ===== 🧪 흐름 따라가 보기: PC 없이 조건·반복·변수를 한 단계씩 따라가 보기 =====
+   UiPath 의 디버그(한 단계씩·변수 값 보기)·Power Automate Desktop 의 "변수 창"처럼, 실제로 돌리기 전에 길을 확인.
+   화면·사람·AI 가 정하는 값(화면에 보이나, 읽은 숫자, 물어본 값, AI 답)은 그 자리에서 내가 골라 줌 → 고른 것을 기억해 처음부터 다시 따라감.
+   변수 비교·{변수} 채우기는 생성 파일(파이썬 PURE 부분)과 같은 규칙. 마우스·키보드는 안 움직임.
+   app.js 다음에 읽혀 같은 전역(activeLoop·stepDesc·cleanVarName·aiaskOpts·DATE_PARTS…)을 씀. */
+
+const FLOW_MAX_STEPS = 400, FLOW_MAX_LOOP = 20;
+
+function flowNumStr(txt) {   // 파이썬 num_str 와 같게
+  let t = String(txt ?? '');
+  t = t.replace(/[\u2212\u2013\u2014\u2012]/g, '-').replace(/-\s+(?=\d)/g, '-');
+  const m = /-?\d[\d,]*(\.\d+)?/.exec(t);
+  if (!m) return '';
+  let s = m[0].replace(/,/g, '');
+  if (!s.startsWith('-') && t.slice(0, m.index).includes('(') && t.slice(m.index + m[0].length).includes(')')) s = '-' + s;
+  return s;
+}
+function flowNum(txt) { const s = flowNumStr(txt); return s ? Number(s) : null; }
+function flowTextCond(a, b, op) { a = String(a ?? '').trim().toLowerCase(); b = String(b ?? '').trim().toLowerCase(); return op === 'has' ? a.includes(b) : op === 'ne' ? a !== b : a === b; }
+function flowDate(part, off, now) {
+  const d = new Date(now || Date.now()); d.setDate(d.getDate() + (Number(off) || 0));
+  const p2 = n => String(n).padStart(2, '0');
+  return ({ yyyy: String(d.getFullYear()), M: String(d.getMonth() + 1), MM: p2(d.getMonth() + 1), d: String(d.getDate()), dd: p2(d.getDate()), date: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`,
+    datek: `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`, HH: p2(d.getHours()), mm: p2(d.getMinutes()), time: `${p2(d.getHours())}:${p2(d.getMinutes())}` })[part] || '';
+}
+
+/* 따라가기. answers = 지금까지 고른 답(순서대로). 돌려줌: { trace, vars, need(더 고를 것 | null), end: done|stop|limit|need, warns } */
+function flowRun(l, answers, opts) {
+  opts = opts || {};
+  const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = String(v.value ?? ''); });
+  const trace = [], warns = []; let ai = 0, count = 0, need = null, end = 'done';
+  const STOP = { stop: 1 }, BREAK = { brk: 1 }, NEED = { need: 1 }, LIMIT = { limit: 1 };
+  const fill = s => { s = String(s ?? ''); for (const [k, v] of Object.entries(V)) s = s.split('{' + k + '}').join(v); return s; };
+  const unknown = s => [...String(s ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)].map(m => m[1]).filter(k => !(k in V));
+  const ask = (q) => { if (ai < (answers || []).length) return answers[ai++]; need = Object.assign({ n: ai }, q); throw NEED; };
+  const put = (depth, s, kind, text, extra) => trace.push(Object.assign({ depth, id: s && s.id, ico: s ? (TYPES[s.type] || {}).ico || '•' : '•', kind, text }, extra || {}));
+  const setV = (depth, s, name, val, how) => { const n = cleanVarName(name); if (!n) return; V[n] = String(val ?? ''); put(depth, s, 'var', `{${n}} = "${V[n]}"${how ? ' · ' + how : ''}`); };
+  const checkUnknown = (depth, s, txt) => { const u = unknown(txt); if (u.length) { const w = `{${u.join('}, {')}} 라는 변수가 없어요 — 글자 그대로 들어가요`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); } };
+  const findSays = { webclick: s => `'${s.name || ''}'`, textclick: s => `글자 '${s.text || ''}'`, imgclick: s => `그림 '${cleanImgName(s.img)}'` };
+
+  const run = (steps, depth, inLoop) => {
+    for (const s of steps || []) {
+      if (++count > FLOW_MAX_STEPS) throw LIMIT;
+      const base = stepDesc(s);
+      if (s.confirm) {
+        const a = ask({ id: s.id, kind: 'pick', label: `실행 전 확인 창이 떠요: ${base}. 무엇을 누를까요?`, options: ['예 (실행)', '아니요 (건너뛰기)', '취소 (매크로 끝)'] });
+        if (a.startsWith('취소')) { put(depth, s, 'end', `🙋 확인 창에서 끝냄: ${base}`); throw STOP; }
+        if (a.startsWith('아니요')) { put(depth, s, 'skip', `🙋 확인 창에서 건너뜀: ${base}`); continue; }
+        put(depth, s, 'confirm', '🙋 확인 창에서 [예]');
+      }
+      switch (s.type) {
+        case 'repeat': {
+          const n = Number(s.count) > 0 ? Math.floor(Number(s.count)) : 0;
+          put(depth, s, 'loop', n ? `반복 ${n}번` : '끝없이 반복 (빠져나가기·멈춤이 있어야 끝나요)');
+          const cap = n || FLOW_MAX_LOOP;
+          let k = 0;
+          for (; k < cap; k++) {
+            put(depth + 1, null, 'round', `${k + 1}번째`);
+            try { run(s.children, depth + 1, true); } catch (e) { if (e === BREAK) { put(depth + 1, null, 'brk', '반복을 빠져나옴'); break; } throw e; }
+          }
+          if (!n && k >= cap) { const w = `${FLOW_MAX_LOOP}번 돌아도 안 끝났어요. 빠져나가기(⏏️)나 멈춤(🛑)이 맞는 조건 안에 있는지 확인하세요.`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); throw LIMIT; }
+          break;
+        }
+        case 'if': {
+          const w = s.what || 'region';
+          let ok, how;
+          if (w === 'var') {
+            const val = V[cleanVarName(s.varName)] ?? '';
+            if (!(cleanVarName(s.varName) in V)) { const ww = `조건의 변수 {${cleanVarName(s.varName) || '?'}} 가 아직 없어요 — 빈 값으로 비교해요`; put(depth, s, 'warn', ww); warns.push({ id: s.id, text: ww }); }
+            ok = flowCond(s, val, fill(s.value)); how = `{${cleanVarName(s.varName)}} = "${val}"`;
+          } else if (w === 'img' || w === 'text') {
+            const a = ask({ id: s.id, kind: 'pick', label: `${w === 'img' ? `그림 '${cleanImgName(s.img)}'` : `글자 '${fill(s.text)}'`} 이(가) 화면에 보일까요?`, options: ['보임', '안 보임'] });
+            ok = (a === '보임') !== (s.op === 'no'); how = a;
+          } else {
+            const two = s.src === 'region2';
+            const a = ask({ id: s.id, kind: 'text', label: `화면 영역에서 읽을 ${s.read === 'number' ? '숫자' : '글자'}를 적어 주세요${two ? ' (영역1)' : ''}`, placeholder: s.read === 'number' ? '예: 1,250' : '예: 승인' });
+            const b = two ? ask({ id: s.id, kind: 'text', label: '영역2에서 읽을 값', placeholder: '' }) : fill(s.value);
+            ok = flowCond(s, a, b, two); how = `읽은 값 "${a}"${two ? ` · 영역2 "${b}"` : ''}`;
+          }
+          put(depth, s, 'cond', `${base} → ${ok ? '맞음' : '아님'}`, { how, ok });
+          const branch = ok ? s.children : s.elseChildren;
+          if (branch && branch.length) run(branch, depth + 1, inLoop);
+          break;
+        }
+        case 'break':
+          if (inLoop) { put(depth, s, 'step', base); throw BREAK; }
+          put(depth, s, 'warn', '반복문 밖의 빠져나가기는 할 일이 없어요'); break;
+        case 'stop': put(depth, s, 'end', base); throw STOP;
+        case 'setvar': {
+          const from = s.from || 'text';
+          put(depth, s, 'step', base);
+          if (from === 'text') { checkUnknown(depth, s, s.value); setV(depth, s, s.name, fill(s.value)); }
+          else if (from === 'date') setV(depth, s, s.name, flowDate(s.datePart, s.dateOffset, opts.now), '오늘 기준');
+          else if (from === 'ask') setV(depth, s, s.name, s.secret === true ? '••••' : ask({ id: s.id, kind: 'text', label: `실행할 때 물어요: ${s.askText || '값을 입력하세요'}`, placeholder: s.askDefault || '' }), s.secret === true ? '가림(값은 실행할 때만)' : '물어봄');
+          else setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: from === 'clip' ? '클립보드에 들어 있을 값' : `화면에서 읽을 ${s.read === 'number' ? '숫자' : '글자'}`, placeholder: '' }), from === 'clip' ? '클립보드' : '화면에서 읽음');
+          break;
+        }
+        case 'aiask': {
+          put(depth, s, 'step', base);
+          const o = aiaskOpts(s);
+          const a = o.length ? ask({ id: s.id, kind: 'pick', label: `${s.who === 'human' ? '사람' : 'AI'} 답: ${fill(s.question || '')}`, options: o }) : ask({ id: s.id, kind: 'text', label: `${s.who === 'human' ? '사람' : 'AI'} 답: ${fill(s.question || '')}`, placeholder: '' });
+          setV(depth, s, s.saveTo, a, s.who === 'human' ? '사람이 답함' : 'AI 답(못 쓰면 사람에게)');
+          break;
+        }
+        case 'imgclick': case 'textclick': case 'webclick': {
+          const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });
+          if (a === '찾음') { put(depth, s, 'step', base); if (s.saveTo && cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, ask({ id: s.id, kind: 'text', label: '찾은 곳의 글자(변수에 담김)', placeholder: '' })); }
+          else if (s.notfound === 'continue') put(depth, s, 'skip', `${base} → 못 찾아 넘어감`);
+          else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 못 찾아 매크로 끝`); throw STOP; }
+          else put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`);
+          break;
+        }
+        case 'text': checkUnknown(depth, s, s.text); put(depth, s, 'step', `"${fill(s.text)}" 입력`); break;
+        case 'url': checkUnknown(depth, s, s.url); put(depth, s, 'step', `${fill(s.url)} 열기`); break;
+        case 'excel': if ((s.src || 'text') === 'text') checkUnknown(depth, s, s.value); put(depth, s, 'step', base + ((s.src || 'text') === 'text' ? ` ← "${fill(s.value)}"` : '')); break;
+        default: put(depth, s, 'step', base);
+      }
+    }
+  };
+  try { run(l.steps, 0, false); }
+  catch (e) { if (e === STOP) end = 'stop'; else if (e === NEED) end = 'need'; else if (e === LIMIT) { end = 'limit'; if (count > FLOW_MAX_STEPS) warns.push({ id: null, text: `동작을 ${FLOW_MAX_STEPS}개 넘게 따라가서 멈췄어요` }); } else throw e; }
+  return { trace, vars: V, need, end, warns, used: ai };
+}
+function flowCond(s, a, b, two) {
+  if (s.read === 'text') {
+    if (s.op === 'empty') return String(a ?? '').trim() === '';
+    if (!String(a ?? '').trim() || (two && !String(b ?? '').trim())) return false;
+    return flowTextCond(a, b, s.op);
+  }
+  const x = flowNum(a);
+  if (s.op === 'empty') return x === null;
+  const y = flowNum(b);
+  if (x === null || y === null) return false;
+  return ({ gt: x > y, lt: x < y, ge: x >= y, le: x <= y, eq: x === y, ne: x !== y })[s.op || 'ge'] ?? x >= y;
+}
+
+/* ---------- 화면 ---------- */
+const flowUi = { answers: [] };
+function flowInjectUI() {
+  if (document.getElementById('flow-sheet')) return;
+  const anchor = document.getElementById('lint-open') || document.getElementById('step-warn');
+  if (anchor && anchor.parentNode) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'flow-open'; b.textContent = '🧪 흐름 따라가 보기 — 조건·반복·변수를 PC 없이';
+    anchor.parentNode.insertBefore(b, anchor);
+    b.onclick = () => { flowUi.answers = []; flowRender(); showSheet('#flow-sheet', '#flow-bg'); };
+  }
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'flow-bg'; bg.hidden = true;
+  const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'flow-sheet'; sh.hidden = true;
+  sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-labelledby', 'flow-title');
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span id="flow-title">🧪 흐름 따라가 보기</span><button class="mini ghost" id="flow-close" type="button">닫기</button></div><div class="sheet-body" id="flow-body"></div>`;
+  document.body.append(bg, sh);
+  const close = () => hideSheet('#flow-sheet', '#flow-bg');
+  bg.onclick = close; document.getElementById('flow-close').onclick = close;
+}
+function flowRender() {
+  const body = document.getElementById('flow-body'), l = activeLoop();
+  const r = flowRun(l, flowUi.answers);
+  const E = { done: '✔ 끝까지 갔어요', stop: '■ 여기서 매크로가 끝나요', limit: '⚠ 너무 길어 멈췄어요', need: '' };
+  let h = `<p class="hint" style="margin-top:0">마우스·키보드는 안 움직여요. 화면·사람·AI 가 정하는 곳에서 <b>답을 골라 주면</b> 그 길로 따라가요. 변수 비교와 <code>{변수}</code> 채우기는 PC 에서와 같은 규칙이에요.</p>`;
+  h += `<ol class="flow-trace">${r.trace.map(t => `<li class="flow-${t.kind}" style="--d:${t.depth}"${t.id ? ` data-fid="${escapeHtml(t.id)}"` : ''}><span class="fi">${t.kind === 'warn' ? '⚠' : t.kind === 'round' ? '↻' : t.ico}</span><span>${escapeHtml(t.text)}${t.how ? `<small> (${escapeHtml(t.how)})</small>` : ''}</span></li>`).join('')}</ol>`;
+  if (r.need) {
+    const q = r.need;
+    h += `<div class="flow-q" role="group" aria-label="고르기"><b>${escapeHtml(q.label)}</b>`;
+    if (q.kind === 'pick') h += `<div class="flow-opts">${q.options.map((o, i) => `<button type="button" class="mini" data-fopt="${i}">${escapeHtml(o)}</button>`).join('')}</div>`;
+    else h += `<div class="flow-opts"><input type="text" id="flow-in" placeholder="${escapeHtml(q.placeholder || '')}" aria-label="${escapeHtml(q.label)}"><button type="button" class="mini" id="flow-ok">다음</button></div>`;
+    h += `</div>`;
+  } else h += `<p class="flow-end">${E[r.end]}</p>`;
+  const vs = Object.entries(r.vars);
+  if (vs.length) h += `<details class="flow-vars"${r.need ? '' : ' open'}><summary>📦 지금 변수 값 ${vs.length}개</summary><table>${vs.map(([k, v]) => `<tr><th>{${escapeHtml(k)}}</th><td>${escapeHtml(v)}</td></tr>`).join('')}</table></details>`;
+  h += `<div class="flow-btns">${flowUi.answers.length ? `<button type="button" class="mini ghost" id="flow-back">↩ 마지막 답 다시 고르기</button>` : ''}<button type="button" class="mini ghost" id="flow-restart">처음부터</button></div>`;
+  body.innerHTML = h;
+  body.querySelectorAll('[data-fopt]').forEach(b => { b.onclick = () => { flowUi.answers.push(r.need.options[Number(b.dataset.fopt)]); flowRender(); }; });
+  const inp = document.getElementById('flow-in'), okb = document.getElementById('flow-ok');
+  if (okb) { const go = () => { flowUi.answers.push(inp.value); flowRender(); }; okb.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => inp.focus(), 0); }
+  const back = document.getElementById('flow-back'); if (back) back.onclick = () => { flowUi.answers.pop(); flowRender(); };
+  document.getElementById('flow-restart').onclick = () => { flowUi.answers = []; flowRender(); };
+  body.querySelectorAll('[data-fid]').forEach(li => { li.title = '눌러서 이 동작 고치기'; li.onclick = () => { if (!locate(li.dataset.fid)) return; hideSheet('#flow-sheet', '#flow-bg'); openStepSheet(li.dataset.fid); }; });
+  const q = body.querySelector('.flow-q, .flow-end'); if (q && q.scrollIntoView) q.scrollIntoView({ block: 'nearest' });
+}
+
+flowInjectUI();
