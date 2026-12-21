@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매크로 연습장</title>
+<!-- 🎯 매크로 연습장 (D11): 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 보는 곳.
+     한 파일(바깥 주소·글꼴·요청 없음) — 파일로 받아 file:// 로 열어도 똑같음. 입력값은 페이지 밖으로 안 나감.
+     EP 흉내: 나타날 때까지 기다리기 · 이름 없는 입력칸(표 왼쪽 글자만) · 고르는 칸 · 브라우저 확인 창 · "처리중…" 덮개 ·
+     안쪽 창(iframe)의 단추 · 알림 창. 채점 기준·코드 계산은 _dev/practice_test.mjs 와 같아야 함. -->
+<style>
+  :root { color-scheme: light dark; --bg: #f3f5f8; --card: #ffffff; --line: #cfd6e0; --ink: #1d2430; --sub: #5a6474; --head: #e8edf4; --acc: #2f6fd6; --ok: #1f7a45; --no: #b83232; --veil: rgba(20, 24, 30, .45); }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14181e; --card: #1d232b; --line: #3a4452; --ink: #e6eaf0; --sub: #a3adbb; --head: #262e39; --acc: #79a8ff; --ok: #5cc98a; --no: #ff8080; --veil: rgba(0, 0, 0, .6); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .act { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
+  .sub, .foot { color: var(--sub); font-size: .88rem; margin: .35rem 0 .6rem; }
+  .foot a { color: var(--acc); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+  .todo summary { cursor: pointer; }
+  .todo ol { margin: .4rem 0 0; padding-left: 1.3rem; }
+  .todo li { margin: .2rem 0; }
+  button { font: inherit; padding: .5rem 1rem; border-radius: 8px; border: 1px solid var(--line); background: var(--head); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  table { border-collapse: collapse; width: 100%; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: middle; }
+  th { background: var(--head); font-weight: 600; width: 6.5rem; white-space: nowrap; }
+  .ep input, .ep select { width: 100%; max-width: 18rem; font: inherit; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); }
+  .list { margin-top: 4px; font-size: .9rem; }
+  .list th { width: auto; }
+  .list td.y { color: var(--ok); font-weight: 600; } .list td.n { color: var(--no); font-weight: 600; }
+  .row { margin: 10px 0; }
+  iframe { width: 300px; max-width: 100%; height: 50px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  #checks { list-style: none; padding: 0; margin: .3rem 0 .6rem; }
+  #checks li { margin: .15rem 0; }
+  #checks .y { color: var(--ok); } #checks .n { color: var(--no); } #checks .w { color: var(--sub); }
+  #result { font-weight: 600; word-break: break-all; }
+  #busy { position: fixed; inset: 0; background: var(--veil); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #busy[hidden] { display: none; }
+  #busy div { background: var(--card); color: var(--ink); border-radius: 10px; padding: 14px 22px; font-weight: 600; }
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); padding: 16px 18px; }
+  dialog::backdrop { background: var(--veil); }
+</style>
+</head>
+<body>
+<main>
+  <!-- 매크로가 누르는 것(연습 시작·양식·저장·확인 칸)은 위쪽에 모음: 화면 밖(스크롤해야 보이는) 요소는 UIA 가 "화면 밖"으로 봐서 이름으로 못 찾음 -->
+  <div class="top"><h1>🎯 매크로 연습장</h1><button id="start" type="button" class="primary">연습 시작</button></div>
+  <p class="sub">회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 보는 곳 · 입력값은 이 페이지 밖으로 안 나가요 · 할 일은 아래에</p>
+
+  <section id="work" hidden>
+    <table class="ep">
+      <tr><th>성명</th><td><input id="nm" autocomplete="off" spellcheck="false"></td></tr>
+      <tr><th>부서</th><td><select id="dp"><option value="">선택</option><option>1 총무팀</option><option>2 인사팀</option><option>3 재무팀</option></select></td></tr>
+      <tr><th>금액</th><td><input id="am" autocomplete="off" inputmode="numeric" spellcheck="false"></td></tr>
+      <tr><th>비고</th><td><input id="memo" autocomplete="off" aria-label="비고" spellcheck="false"></td></tr>
+    </table>
+    <div class="act"><button id="save" type="button" class="primary">저장</button><iframe id="frm" title="확인 칸"></iframe></div>
+    <table class="list">
+      <thead><tr><th>#</th><th>접수번호</th><th>성명</th><th>부서</th><th>금액</th><th>확인</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section class="card" id="score">
+    <b>채점</b>
+    <ul id="checks"></ul>
+    <p id="result"></p>
+    <div class="row"><button id="copy" type="button">결과 복사</button> <button id="reset" type="button">처음부터</button></div>
+    <p class="sub" id="copied" aria-live="polite"></p>
+  </section>
+
+  <details class="card todo" open>
+    <summary><b>할 일</b> — 견본 '🎯 연습장 끝까지'가 이대로 해요. 손으로 해 봐도 돼요.</summary>
+    <ol>
+      <li>[연습 시작]을 누르면 잠시 뒤 신청 양식이 나타나요.</li>
+      <li>3건 저장: 성명 <b>연습1</b>·<b>연습2</b>·<b>연습3</b> · 부서 <b>2 인사팀</b> · 금액 <b>1000</b>·<b>2000</b>·<b>3000</b> (비고는 아무거나)</li>
+      <li>저장을 누르면 브라우저 확인 창 → 확인 → 잠깐 기다림 표시가 사라지면 오른쪽 확인 칸(안쪽 창)의 단추를 눌러요.</li>
+      <li>3건을 마치면 알림 창을 닫고, 결과를 복사해 대화나 AI 도우미에 붙여넣어요.</li>
+    </ol>
+  </details>
+
+  <p class="foot"><a href="practice.html" download="practice.html">이 페이지를 파일로 받기</a> — 회사망에서 이 주소가 막히면 받아서 회사 PC 에 옮기고, 견본의 '주소 열기'를 그 파일 경로(예: C:\연습\practice.html)로 바꾸세요. · <a href="index.html">매크로 설계소로</a></p>
+</main>
+
+<div id="busy" role="status" hidden><div>처리중…</div></div>
+<dialog id="dlg" aria-label="알림"><p>3건 저장과 확인을 마쳤어요.</p><button id="dlgClose" type="button" class="primary">닫기</button></dialog>
+
+<script>
+'use strict';
+/* 시험용 ?fast = 기다림 1/10 */
+const SPEED = new URLSearchParams(location.search).has('fast') ? 10 : 1;
+const DEPT = '2 인사팀';
+const WANT = [1, 2, 3].map(i => ({ nm: '연습' + i, am: String(i * 1000) }));
+const $ = id => document.getElementById(id);
+let S;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const later = (ms, f) => { S.timers.push(setTimeout(f, ms / SPEED)); };
+
+/* 안쪽 창(iframe): 바깥과는 postMessage 로만 — file:// 에서도 됨 */
+const FRAME = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>:root{color-scheme:light dark}body{margin:8px;font:14px/1.5 system-ui,"Malgun Gothic",sans-serif;white-space:nowrap}button{font:inherit;padding:.3rem .8rem;border-radius:8px}span{font-size:13px;opacity:.8}</style></head>'
+  + '<body><button id="ok" type="button" disabled>확인 완료</button> <span id="st">확인할 줄이 없어요</span><script>'
+  + 'const st=document.getElementById("st"),ok=document.getElementById("ok");'
+  + 'addEventListener("message",e=>{if(e.source!==parent)return;const d=e.data||{};if(d.t==="state"){ok.disabled=!d.pending;st.textContent=d.pending?d.pending+" 확인을 기다려요":"확인할 줄이 없어요";}});'
+  + 'ok.onclick=()=>{ok.disabled=true;parent.postMessage({t:"confirm"},"*");};'
+  + 'parent.postMessage({t:"ready"},"*");<\/script></body></html>';
+$('frm').srcdoc = FRAME;
+
+function fresh() { return { started: false, t0: 0, t1: 0, rows: [], busy: false, dlgShown: false, dlgClosed: false, timers: [] }; }
+function tellFrame() {
+  const w = $('frm').contentWindow; if (!w) return;
+  const r = S.rows.find(x => !x.ok);
+  w.postMessage({ t: 'state', pending: r ? (S.rows.indexOf(r) + 1) + '번 줄(' + r.no + ')' : '' }, '*');
+}
+
+$('start').onclick = () => {
+  if (S.started) return;
+  S.started = true; S.t0 = Date.now(); $('start').disabled = true;
+  later(rnd(800, 2000), () => { $('work').hidden = false; $('nm').focus(); render(); });
+  render();
+};
+
+$('save').onclick = () => {
+  if (!S.started || S.busy) return;
+  if (!confirm('저장할까요?')) return;
+  const row = { nm: $('nm').value.trim(), dp: $('dp').value, am: $('am').value.trim(), no: 'P-' + Math.floor(rnd(1000, 10000)), ok: false };
+  S.busy = true; $('save').disabled = true; $('busy').hidden = false;
+  later(rnd(1000, 3000), () => {
+    S.busy = false; $('busy').hidden = true; $('save').disabled = false;
+    S.rows.push(row);
+    $('nm').value = ''; $('am').value = ''; $('memo').value = ''; $('dp').value = '';
+    $('nm').focus(); tellFrame(); render();
+  });
+};
+
+addEventListener('message', e => {
+  if (e.source !== $('frm').contentWindow) return;
+  const d = e.data || {};
+  if (d.t === 'ready') tellFrame();
+  if (d.t === 'confirm') {
+    const r = S.rows.find(x => !x.ok); if (!r) return;
+    r.ok = true; tellFrame();
+    if (!S.dlgShown && S.rows.length >= 3 && S.rows.slice(0, 3).every(x => x.ok)) { S.dlgShown = true; $('dlg').showModal(); $('dlgClose').focus(); }
+    render();
+  }
+});
+$('dlgClose').onclick = () => $('dlg').close();
+$('dlg').addEventListener('close', () => { if (!S.dlgShown) return; S.dlgClosed = true; S.t1 = Date.now(); render(); $('copy').focus(); });
+
+/* 채점: 저장 3건 · 성명 · 부서 · 금액 · 확인·알림 (5개) */
+function checks() {
+  const R = S.rows, three = R.slice(0, 3), full = three.length === 3;
+  return [
+    ['저장 3건', R.length === 3],
+    ['성명', full && three.every((r, i) => r.nm === WANT[i].nm)],
+    ['부서', full && three.every(r => r.dp === DEPT)],
+    ['금액', full && three.every((r, i) => r.am.replace(/[^0-9]/g, '') === WANT[i].am)],
+    ['확인·알림', full && three.every(r => r.ok) && S.dlgClosed],
+  ];
+}
+/* 코드 = 결과 글(코드 앞까지)의 FNV-1a 32비트 위 16비트, 16진수 4자리 — 붙여넣은 결과가 고쳐지지 않았는지 맞춰 보는 용도 */
+function code(s) { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return (h >>> 16).toString(16).toUpperCase().padStart(4, '0'); }
+function resultText() {
+  const c = checks(), n = c.filter(x => x[1]).length;
+  const sec = S.started ? ((S.t1 || Date.now()) - S.t0) / 1000 : 0;
+  const body = '연습장 v1 · 결과' + (S.dlgClosed ? '' : '(중간)') + ' ' + n + '/5 · ' + c.map(x => x[0] + (x[1] ? ' ✔' : ' ✖')).join(' · ') + ' · 저장 ' + S.rows.length + '건 · ' + sec.toFixed(1) + '초';
+  return body + ' · 코드 ' + code(body);
+}
+function render() {
+  const c = checks();
+  $('checks').innerHTML = '';
+  c.forEach(([t, ok]) => { const li = document.createElement('li'); li.className = ok ? 'y' : (S.started ? 'n' : 'w'); li.textContent = (ok ? '✔ ' : (S.started ? '✖ ' : '· ')) + t; $('checks').append(li); });
+  $('result').textContent = S.started ? resultText() : '아직 시작 전이에요.';
+  const tb = $('rows'); tb.innerHTML = '';
+  S.rows.forEach((r, i) => {
+    const w = WANT[i], tr = document.createElement('tr');
+    const cell = (txt, good) => { const td = document.createElement('td'); td.textContent = txt; if (good != null) td.className = good ? 'y' : 'n'; tr.append(td); };
+    cell(String(i + 1)); cell(r.no);
+    cell(r.nm || '(빈칸)', w ? r.nm === w.nm : false); cell(r.dp || '(선택 안 함)', w ? r.dp === DEPT : false);
+    cell(r.am || '(빈칸)', w ? r.am.replace(/[^0-9]/g, '') === w.am : false); cell(r.ok ? '확인됨' : '대기', r.ok);
+    tb.append(tr);
+  });
+}
+
+$('copy').onclick = async () => {
+  const t = resultText(); let done = false;
+  try { await navigator.clipboard.writeText(t); done = true; } catch (e) { /* 아래 예전 방식 */ }
+  if (!done) { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('aria-hidden', 'true'); document.body.append(ta); ta.select(); try { done = document.execCommand('copy'); } catch (e) { /* */ } ta.remove(); }
+  $('copied').textContent = done ? '복사했어요 — 대화나 AI 도우미에 붙여넣으세요.' : '복사하지 못했어요 — 위 결과 글을 직접 골라 복사하세요.';
+};
+$('reset').onclick = () => {
+  S.timers.forEach(clearTimeout);
+  S.dlgShown = false; if ($('dlg').open) $('dlg').close();
+  init();
+};
+function init() {
+  S = fresh();
+  $('start').disabled = false; $('work').hidden = true; $('busy').hidden = true; $('save').disabled = false;
+  $('nm').value = ''; $('am').value = ''; $('memo').value = ''; $('dp').value = ''; $('copied').textContent = '';
+  tellFrame(); render();
+}
+init();
+</script>
+</body>
+</html>

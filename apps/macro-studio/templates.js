@@ -7,6 +7,8 @@
 const TPL_FIND = { match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 10, every: 0.7, notfound: 'pause', saveTo: '' };
 function tplWeb(name, o = {}) { return { type: 'webclick', name, ...TPL_FIND, ...o }; }
 function tplKey(combo, note) { return { type: 'hotkey', preset: 'custom', combo, note }; }
+/* 🎯 연습장 주소: 이 앱과 같은 곳의 practice.html (견본을 부를 때의 주소 기준 — 복사해 간 사이트에서도 맞게). 모르면 빈칸(빨간 표시) */
+function tplPracticeUrl() { try { return /^https?:|^file:/.test(location.href) ? new URL('practice.html', location.href).href : ''; } catch { return ''; } }
 
 /* 견본 목록: steps() 는 부를 때마다 새로 만듦(아이디가 겹치지 않게) */
 const TEMPLATES = [
@@ -170,6 +172,34 @@ const TEMPLATES = [
       ] },
     ],
   },
+  {
+    id: 'practice', ico: '🎯', name: '연습장 끝까지 (회사 PC 시험용)',
+    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸·고르는 칸·확인 창·처리중·안쪽 창·알림)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 끝나면 결과가 클립보드에 있어요.',
+    vars: [],
+    steps: () => [
+      { type: 'url', url: tplPracticeUrl(), note: '연습장 열기 — 회사망에서 막히면 연습장 아래 [파일로 받기]로 옮긴 파일 경로로 바꾸세요' },
+      tplWeb('연습 시작', { ctype: 'button', retries: 30, every: 0.5, note: '페이지가 뜰 때까지 기다렸다가 누름' }),
+      { type: 'repeat', alias: '3건 저장', count: 3, indexVar: '번', indexFrom: 1, note: '{번} = 1, 2, 3', children: [
+        tplWeb('비고', { ctype: 'edit', note: '이름 있는 칸(비고)을 눌러 자리 잡기 — 양식이 나타날 때까지 기다림' }),
+        { type: 'text', text: '매크로 {번}', note: '비고' },
+        tplKey('Shift+Tab', '앞 칸(금액)으로 — 이름 없는 칸은 이름 있는 칸에서 Tab 으로 옮겨 가요'),
+        { type: 'setvar', name: '금액', from: 'calc', value: '{번} * 1000', note: '금액 = 번 × 1000' },
+        { type: 'text', text: '{금액}', note: '금액' },
+        tplKey('Shift+Tab', '앞 칸(부서)으로'),
+        tplKey('2', '부서 "2 인사팀" — 고르는 칸은 붙여넣기가 안 돼서 첫 글자 키로 골라요'),
+        tplKey('Shift+Tab', '앞 칸(성명)으로'),
+        { type: 'text', text: '연습{번}', note: '성명' },
+        tplWeb('저장', { ctype: 'button', note: '저장 → 브라우저 확인 창이 떠요' }),
+        { type: 'wait', sec: 0.5, note: '확인 창이 뜰 틈' },
+        { type: 'hotkey', preset: 'enter', combo: '', note: '확인 창에서 확인 (Enter)' },
+        { type: 'wait', sec: 0.5, note: '처리중 표시가 뜰 틈' },
+        tplWeb('처리중', { match: 'has', act: 'gone', retries: 20, every: 0.5, note: '"처리중…" 이 사라질 때까지 (최대 10초)' }),
+        tplWeb('확인 완료', { ctype: 'button', note: '안쪽 창(iframe)의 단추 — 저장이 끝나야 눌려요(회색이면 기다림)' }),
+      ] },
+      tplWeb('닫기', { ctype: 'button', note: '알림 창 닫기' }),
+      tplWeb('결과 복사', { ctype: 'button', note: '채점 결과를 클립보드로 — 대화나 AI 도우미에 붙여넣기' }),
+    ],
+  },
 ];
 
 function tplBuild(t) {
@@ -222,6 +252,7 @@ function tplInjectUI() {
         <li><b>📚 견본으로 시작</b> — 자주 하는 업무 모양을 고르고 빈칸(빨간 표시)만 채우기</li>
         <li><b>🎥 녹화로 시작</b> — PC에서 START 메뉴 [동작 녹화] → 한 번 해 보이면 동작이 만들어져요 → [불러오기]</li>
         <li><b>🤖 말로 시작</b> — "AI에게 말로 만들고 고치기"에 하고 싶은 일을 적기</li>
+        <li><b>🎯 회사 PC 에서 처음이면</b> — START 메뉴 [PC 점검] → 견본 <b>연습장 끝까지</b>로 먼저 시험 (EP 를 건드리지 않아요)</li>
       </ol>
       <p class="hint">만든 뒤 <b>▶ 미리보기</b>로 순서를 보고, <b>📦 PC로 받기</b> → START.bat → 먼저 <b>[시험 실행]</b>(누르지 않고 찾기만), 괜찮으면 [실행]. 판단이 필요한 곳만 <b>🤖 AI에게 묻기</b> 동작을 넣으면 나머지는 AI 없이(돈 0) 돌아가요.</p>
       <div class="ai-row"><button type="button" class="mini" id="tpl-welcome-open">📚 견본 보기</button> <a class="mini ghost" href="guide.html" target="_blank" rel="noopener">📘 따라 하는 안내서</a></div>`;
@@ -232,7 +263,7 @@ function tplInjectUI() {
   if (head && head.parentNode) {
     const card = document.createElement('section');
     card.className = 'card ai-card tpl-card';
-    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기, 파일 정리·폴더 지켜보기 — 빈칸만 채우면 돼요.</span></button>`;
+    card.innerHTML = `<button class="ai-open" id="tpl-open" type="button"><b>📚 견본에서 새 작업방 만들기</b><span>엑셀→웹 입력, 아침 화면 열기, 숫자 감시, AI 승인·분류, 매일 보고서, 날짜 이름 저장, 신청서 채우기, 파일 정리·폴더 지켜보기, 🎯 연습장 — 빈칸만 채우면 돼요.</span></button>`;
     head.parentNode.insertBefore(card, head);
     document.getElementById('tpl-open').onclick = tplOpen;
   }
