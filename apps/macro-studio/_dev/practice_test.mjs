@@ -1,0 +1,230 @@
+// 개발용: 🎯 연습장(practice.html, D11) 시험.  node apps/macro-studio/_dev/practice_test.mjs [출력폴더]
+// - 모양: 한 파일(바깥 주소·요청·저장·비밀번호 칸 없음), '처리중' 글자는 덮개 한 곳뿐(사라질 때까지 기다리기가 끝나게),
+//   견본 '연습장 끝까지'는 시험 해석기가 아는 동작만.
+// - Playwright(미리 깔린 Chromium)로 file:// 로 열어, 작은 노트북 화면(1000×560)에서:
+//   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 5/5 · 코드 맞음 · 클립보드에 결과
+//      (웹 요소 = 접근성 이름으로 찾기, 회색·화면 밖은 못 찾음 = 매크로 FindWeb 과 같게 · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
+//       저장 뒤 브라우저 확인 창은 Enter 단계가 받음 — 확인 창이 떠 있는데 다른 동작을 하면 실패)
+//   ② 틀린 값·더 저장·확인 빼먹기·확인 창 취소·처리중 동안 저장 → 채점이 맞게 깎임 (빠르게 ?fast)
+//   ③ 접근성 이름: 성명·부서·금액은 이름 없음(왼쪽 칸 글자로 이름이 생기지 않음), 비고·단추는 이름 있음 · 단추 이름은 한 곳씩 · 네트워크 요청 0
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { loadApp } from './harness.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'practice-test-'));
+fs.mkdirSync(out, { recursive: true });
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
+const PAGE = path.join(here, '../practice.html');
+const HTML = fs.readFileSync(PAGE, 'utf8');
+const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
+const joined = path.join(out, 'app+tpl.js');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '')
+  + '\n;globalThis.__t = { TEMPLATES, tplBuild, tplHoles, parseCombo, stepIssue };');
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', delay: 0, gap: 0, steps: [], vars: [] }] }, joined);
+const T = G.__t;
+const tpl = T.TEMPLATES.find(t => t.id === 'practice');
+const steps = tpl ? T.tplBuild(tpl) : [];
+const flat = []; (function walk(a) { (a || []).forEach(s => { flat.push(s); walk(s.children); walk(s.elseChildren); }); })(steps);
+
+/* 채점 코드: practice.html 의 code() 와 같은 계산 (FNV-1a 32비트의 위 16비트, 16진수 4자리) */
+const code = s => { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return (h >>> 16).toString(16).toUpperCase().padStart(4, '0'); };
+const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0-9A-F]{4})$/); return !!m && code(m[1]) === m[2]; };
+
+/* ---------- 1) 모양 ---------- */
+{
+  const body = HTML.replace(/<!--[\s\S]*?-->/g, '');
+  ok(!/(src|href)\s*=\s*["']?(https?:)?\/\//i.test(body) && !/<link\b|@import|url\(/i.test(body), '한 파일: 바깥 주소·글꼴·그림 없음');
+  ok(!/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|document\.cookie|<form\b|type=["']?password/i.test(body), '보내기·저장·비밀번호 칸 없음 (입력값은 페이지 밖으로 안 나감)');
+  const visible = body.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+  ok((visible.match(/처리중/g) || []).length === 1 && /<div id="busy"[^>]*><div>처리중…<\/div><\/div>/.test(visible), "'처리중' 글자는 덮개 한 곳뿐 (다른 데 있으면 사라질 때까지 기다리기가 안 끝남)");
+  ok(!!tpl && tpl.name.startsWith('연습장 끝까지') && /^(\s|.)*$/.test(tpl.desc), '견본 practice 있음');
+  const KNOWN = new Set(['url', 'webclick', 'text', 'hotkey', 'wait', 'setvar', 'repeat']);
+  ok(flat.length > 0 && flat.every(s => KNOWN.has(s.type) && (s.type !== 'setvar' || s.from === 'calc')), '견본: 시험 해석기가 아는 동작만 ' + flat.map(s => s.type).join(','));
+  ok(flat.filter(s => s.type !== 'url').every(s => !T.stepIssue(s)), '견본: 주소 말고는 빨간 표시 없음 ' + flat.filter(s => s.type !== 'url' && T.stepIssue(s)).map(s => s.type + ':' + T.stepIssue(s)).join(' / '));
+  ok(flat.filter(s => s.type === 'webclick').every(s => ['button', 'edit'].includes(s.ctype) || (s.act === 'gone' && s.match === 'has')), '견본: 웹 요소는 단추·입력칸으로 좁혀 찾음 (처리중만 글자 포함·사라질 때까지)');
+  ok(flat.filter(s => s.type === 'text').every(s => !/^\{?[0-9]\}?$/.test(s.text)) && flat.some(s => s.type === 'hotkey' && s.combo === '2'), '견본: 고르는 칸은 붙여넣기 대신 키(2)로');
+}
+
+/* ---------- 2) 브라우저 ---------- */
+const require = createRequire(import.meta.url);
+let pw = null; try { pw = require('playwright'); } catch { /* 없으면 브라우저 시험은 건너뜀 */ }
+const KEYMAP = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', win: 'Meta', tab: 'Tab', enter: 'Enter', esc: 'Escape', space: 'Space', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', home: 'Home', end: 'End', delete: 'Delete', backspace: 'Backspace' };
+const PRESET = { enter: ['Enter'], tab: ['Tab'], esc: ['Escape'] };
+
+/* 견본 해석기: 매크로가 PC 에서 하는 일을 브라우저 안에서 같은 규칙으로 */
+async function runTemplate(page, list, url) {
+  const vars = {}, trace = [];
+  let dialog = null, pending = null;
+  page.on('dialog', d => { dialog = d; });
+  const fill = t => String(t ?? '').replace(/\{([^{}]+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  const vp = page.viewportSize();
+  async function hits(s) {
+    const name = fill(s.name), exact = s.match !== 'has', found = [];
+    for (const fr of page.frames()) {
+      const loc = s.ctype === 'button' ? fr.getByRole('button', { name, exact }) : s.ctype === 'edit' ? fr.getByRole('textbox', { name, exact }) : fr.getByText(name, { exact });
+      const n = await loc.count().catch(() => 0);
+      for (let i = 0; i < n; i++) {
+        const e = loc.nth(i);
+        try {
+          if (!(await e.isVisible()) || !(await e.isEnabled())) continue;   // 회색(못 누름)은 세지 않음 — FindWeb 과 같게
+          const b = await e.boundingBox();
+          if (!b || b.width < 1 || b.height < 1 || b.x + b.width <= 0 || b.y + b.height <= 0 || b.x >= vp.width || b.y >= vp.height) continue;   // 화면 밖(스크롤해야 보임) = UIA IsOffscreen
+          found.push(e);
+        } catch { /* 찾는 사이 사라짐 */ }
+      }
+    }
+    return found;
+  }
+  async function web(s) {
+    const tries = Math.max(1, Number(s.retries) || 8), every = (Number(s.every) || 0.7) * 1000;
+    if (s.act === 'gone') {
+      for (let k = 0; k < tries; k++) { if (!(await hits(s)).length) return; await page.waitForTimeout(every); }
+      throw new Error(`'${s.name}' 이(가) 끝내 안 사라짐`);
+    }
+    for (let k = 0; k < tries; k++) {
+      const h = await hits(s), e = h[Math.max(1, Number(s.nth) || 1) - 1];
+      if (e) {
+        if (s.act === 'none') return;
+        const p = e.click({ timeout: 5000 });
+        const t0 = Date.now();
+        while (Date.now() - t0 < 1500 && !dialog) { const r = await Promise.race([p.then(() => 'done', () => 'err'), page.waitForTimeout(50).then(() => '')]); if (r) { if (r === 'err') await p; return; } }
+        if (dialog) { pending = p; return; }   // 확인 창이 떠서 누르기가 끝나지 않음 — Enter 단계가 받음
+        await p; return;
+      }
+      await page.waitForTimeout(every);
+    }
+    throw new Error(`'${fill(s.name)}'(${s.ctype}) 를 못 찾음`);
+  }
+  async function step(s) {
+    trace.push(s.type + (s.name ? ':' + fill(s.name) : '') + (s.combo ? ':' + s.combo : ''));
+    if (dialog && !(s.type === 'wait' || (s.type === 'hotkey' && s.preset === 'enter'))) throw new Error('확인 창이 떠 있는데 다른 동작: ' + trace.at(-1));
+    switch (s.type) {
+      case 'url': await page.goto(url); break;
+      case 'wait': await page.waitForTimeout(Number(s.sec) * 1000); break;
+      case 'text': await page.keyboard.insertText(fill(s.text)); break;   // 매크로는 클립보드로 붙여넣기
+      case 'hotkey': {
+        if (s.preset === 'enter' && dialog) { const d = dialog; dialog = null; await d.accept(); if (pending) { await pending; pending = null; } break; }
+        const keys = s.preset === 'custom' ? T.parseCombo(s.combo).chords.map(c => [...c.mods, c.key].filter(Boolean).map(k => KEYMAP[k] || k).join('+')) : PRESET[s.preset];
+        if (!keys || !keys.length) throw new Error('모르는 단축키 ' + (s.combo || s.preset));
+        for (const k of keys) await page.keyboard.press(k);
+        break;
+      }
+      case 'setvar': {
+        const e = fill(s.value);
+        if (!/^[\d\s+\-*/().]+$/.test(e)) throw new Error('계산식 ' + e);
+        vars[s.name] = String(Function('return (' + e + ')')());
+        break;
+      }
+      case 'repeat': {
+        const n = Number(s.count), from = Number(s.indexFrom ?? 1);
+        for (let i = 0; i < n; i++) { if (s.indexVar) vars[s.indexVar] = String(from + i); for (const c of s.children || []) await step(c); }
+        break;
+      }
+      case 'webclick': await web(s); break;
+      default: throw new Error('모르는 동작 ' + s.type);
+    }
+  }
+  for (const s of list) await step(s);
+  return { vars, trace };
+}
+
+/* 손으로 한 건 (빠른 시험용) */
+async function save(page, { nm, dp, am, accept = true, confirmRow = true }) {
+  await page.fill('#nm', nm); await page.selectOption('#dp', dp); await page.fill('#am', am); await page.fill('#memo', '손');
+  page.once('dialog', d => (accept ? d.accept() : d.dismiss()));
+  await page.click('#save');
+  if (!accept) return;
+  await page.locator('#busy').waitFor({ state: 'hidden' });
+  if (confirmRow) await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+}
+const result = page => page.locator('#result').textContent();
+/* 알림 창 닫기: close 이벤트는 한 박자 뒤라 결과 글이 바뀔 때까지 기다림 */
+const closeDlg = async page => { await page.getByRole('dialog', { name: '알림' }).getByRole('button', { name: '닫기' }).click(); await page.waitForFunction(() => !document.getElementById('result').textContent.includes('(중간)'), null, { timeout: 3000 }).catch(() => {}); };
+const freshPage = async (ctx, fast = true) => { const p = await ctx.newPage(); await p.goto(pathToFileURL(PAGE).href + (fast ? '?fast' : '')); return p; };
+
+if (pw) {
+  const browser = await pw.chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 560 } });   // 작은 노트북 화면(배율 125%) 정도
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    const reqs = []; ctx.on('request', r => reqs.push(r.url()));
+
+    // ① 견본 그대로 (진짜 속도)
+    {
+      const page = await ctx.newPage(); page.setDefaultTimeout(10000);
+      const t0 = Date.now(); let err = '', run = null;
+      try { run = await runTemplate(page, steps, pathToFileURL(PAGE).href); } catch (e) { err = e.message; }
+      const r = await result(page).catch(() => '');
+      ok(!err && /^연습장 v1 · 결과 5\/5 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 금액 ✔ · 확인·알림 ✔ · 저장 3건 · \d+\.\d초 · 코드 [0-9A-F]{4}$/.test(r), `견본 그대로 끝까지 → 5/5 (${((Date.now() - t0) / 1000).toFixed(1)}초) ${err} | ${r} | ${run ? run.trace.slice(-4).join(' > ') : ''}`);
+      ok(codeOk(r), '결과 코드 = 결과 글의 FNV 16비트 ' + r);
+      const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
+      ok(clip === r, '결과 복사 → 클립보드 = 결과 글 ' + clip);
+      const rows = await page.locator('#rows tr').allTextContents();
+      ok(rows.length === 3 && rows.every((t, i) => t.includes('연습' + (i + 1)) && t.includes('2 인사팀') && t.includes(String((i + 1) * 1000)) && t.includes('확인됨')), '저장 목록 3줄 ' + JSON.stringify(rows));
+      ok(run && run.vars['번'] === '3' && run.vars['금액'] === '3000', '변수: {번} 1→3 · {금액} = 번×1000');
+      await page.close();
+    }
+    // ② 채점이 맞게 깎임 (빠르게)
+    {
+      const page = await freshPage(ctx); page.setDefaultTimeout(8000);
+      const start = async () => { await page.click('#start'); await page.locator('#nm').waitFor({ state: 'visible' }); };
+      const want = i => ({ nm: '연습' + i, dp: '2 인사팀', am: String(i * 1000) });
+      await start();
+      ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'nm', '양식이 나타나면 성명 칸에 커서');
+      // 확인 창 취소 → 저장 안 됨
+      await save(page, { ...want(1), accept: false });
+      ok((await page.locator('#rows tr').count()) === 0 && await page.locator('#busy').isHidden(), '확인 창 취소 → 저장 안 됨');
+      // 처리중 동안 저장 막힘 + 안쪽 단추 회색
+      await page.fill('#nm', '연습1'); await page.selectOption('#dp', '2 인사팀'); await page.fill('#am', '1,000');
+      page.once('dialog', d => d.accept()); await page.click('#save');
+      const busyNow = await page.locator('#busy').isVisible(), saveOff = await page.locator('#save').isDisabled();
+      ok(busyNow && saveOff && !(await page.frames()[1].getByRole('button', { name: '확인 완료' }).isEnabled()), '처리중 동안 저장 막힘 · 안쪽 확인 단추는 저장이 끝나야 눌림');
+      await page.locator('#busy').waitFor({ state: 'hidden' });
+      await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+      ok(/저장 1건/.test(await result(page)) && (await page.locator('#rows tr').first().textContent()).includes('확인됨'), '저장 끝 → 목록 1줄 · 확인됨 (금액 1,000 도 맞음)');
+      await save(page, { ...want(2), nm: '연습2x' });
+      await save(page, { ...want(3), dp: '1 총무팀', confirmRow: false });
+      let r = await result(page);
+      ok(/결과\(중간\) 2\/5 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✖/.test(r) && !(await page.locator('#dlg').isVisible()) && codeOk(r), '틀린 성명·부서·확인 빼먹음 → 2/5 (중간, 알림 창 안 뜸) ' + r);
+      await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+      await closeDlg(page);
+      r = await result(page);
+      ok(/^연습장 v1 · 결과 3\/5 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✔/.test(r), '3건 다 확인 → 알림 → 닫기 → (중간) 표시 없어지고 3/5 ' + r);
+      await save(page, want(3));
+      r = await result(page);
+      ok(/결과 2\/5 · 저장 3건 ✖ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✔ · 저장 4건 · /.test(r), '더 저장 → 저장 3건 ✖ (나머지는 처음 3건으로) ' + r);
+      // 처음부터 → 깨끗
+      await page.click('#reset');
+      ok((await result(page)) === '아직 시작 전이에요.' && (await page.locator('#rows tr').count()) === 0 && await page.locator('#work').isHidden() && await page.locator('#start').isEnabled(), '처음부터 → 시작 전으로');
+      // 손으로 다 맞게 → 5/5
+      await start(); for (const i of [1, 2, 3]) await save(page, want(i));
+      await closeDlg(page);
+      r = await result(page);
+      ok(/^연습장 v1 · 결과 5\/5 /.test(r) && codeOk(r) && (await page.evaluate(() => document.activeElement.id)) === 'copy', '손으로 다 맞게 → 5/5 · 알림 닫으면 결과 복사에 커서(화면 밖이어도 보이게) ' + r);
+      await page.close();
+    }
+    // ③ 접근성 이름 · 단추 한 곳씩 · 화면 안
+    {
+      const page = await freshPage(ctx);
+      await page.click('#start'); await page.locator('#nm').waitFor({ state: 'visible' });
+      const snap = await page.locator('table.ep').ariaSnapshot();
+      const tb = snap.split('\n').filter(x => /^\s*- textbox/.test(x)).map(x => x.trim());
+      ok(JSON.stringify(tb) === JSON.stringify(['- textbox', '- textbox', '- textbox "비고"']) && /^\s*- combobox:$/m.test(snap), '이름 없는 칸: 성명·금액·부서는 이름 없음, 비고만 이름 ' + JSON.stringify(tb));
+      ok((await page.getByRole('textbox', { name: '성명' }).count()) === 0 && (await page.getByRole('textbox', { name: '금액' }).count()) === 0, '왼쪽 칸 글자(성명·금액)로 입력칸 이름이 생기지 않음');
+      const one = async (fr, nm) => (await fr.getByRole('button', { name: nm, exact: true }).count()) === 1;
+      ok(await one(page, '연습 시작') && await one(page, '저장') && await one(page, '결과 복사') && await one(page, '처음부터') && await one(page.frames()[1], '확인 완료') && (await page.getByRole('button', { name: '확인 완료' }).count()) === 0, '단추 이름은 한 곳씩 (확인 완료는 안쪽 창에만)');
+      const inView = async loc => { const b = await loc.boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= 560 && b.x >= 0 && b.x + b.width <= 1000; };
+      ok(await inView(page.getByRole('button', { name: '연습 시작' })) && await inView(page.getByRole('textbox', { name: '비고' })) && await inView(page.locator('#save')) && await inView(page.frames()[1].getByRole('button', { name: '확인 완료' })), '1000×560 화면: 연습 시작·비고·저장·확인 완료가 스크롤 없이 보임');
+      await page.close();
+    }
+    ok(reqs.length > 0 && reqs.every(u => u.startsWith('file:') || u.startsWith('about:') || u.startsWith('data:')), '네트워크 요청 0 (파일 말고 없음) ' + reqs.filter(u => !u.startsWith('file:')).join(' '));
+  } finally { await browser.close(); }
+}
+
+console.log(`연습장 시험: ${pass} 통과 / ${fail} 실패${pw ? '' : '  (Playwright 없음 → 브라우저 시험 건너뜀)'}`);
+process.exit(fail ? 1 : 0);
