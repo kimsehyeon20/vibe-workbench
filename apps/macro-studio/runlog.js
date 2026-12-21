@@ -89,7 +89,7 @@ function rlAdvice(a, step, l) {
     else if (find) {
       out.push(`${a.runs}번 중 ${a.err}번 못 찾았어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 이름·그림이 바뀌었으면 다시 지정하세요.`);
       if (l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
-    } else if (rows) out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`);
+    } else if (rows) { const m = a.errMsg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
     else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}.`);
   }
   if (a.heal.length) {
