@@ -55,7 +55,7 @@ namespace System.Windows.Automation {
       RadioButton = new ControlType("RadioButton"), ComboBox = new ControlType("ComboBox"), TreeItem = new ControlType("TreeItem"),
       SplitButton = new ControlType("SplitButton"), Text = new ControlType("Text"), Document = new ControlType("Document"), Image = new ControlType("Image"),
       DataItem = new ControlType("DataItem"), Custom = new ControlType("Custom"), Pane = new ControlType("Pane"), Window = new ControlType("Window"),
-      Group = new ControlType("Group");
+      Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List");
     public static ControlType FakeByName(string n) {
       foreach (System.Reflection.FieldInfo fi in typeof(ControlType).GetFields())
         if (fi.IsStatic && fi.FieldType == typeof(ControlType) && fi.Name == n) return (ControlType)fi.GetValue(null);
@@ -65,7 +65,7 @@ namespace System.Windows.Automation {
   public struct AutomationElementInformation {
     readonly AutomationElement e;
     public AutomationElementInformation(AutomationElement e) { this.e = e; }
-    public string Name { get { return e.FakeName; } }
+    public string Name { get { if (e.FakeBadName) throw new InvalidOperationException("가짜: 요소가 사라짐"); return e.FakeName; } }
     public ControlType ControlType { get { return e.FakeType; } }
     public bool IsOffscreen { get { return e.FakeOffscreen; } }
     public bool IsEnabled { get { return e.FakeEnabled; } }
@@ -85,7 +85,7 @@ namespace System.Windows.Automation {
     public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty();
     public string FakeId = "", FakeName = "";
     public ControlType FakeType;
-    public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword;   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
+    public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName;   // FakeBadName = 이름을 읽으면 예외(사라진 요소 — PC 점검 시험)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
     public System.Windows.Rect FakeRect;
     public int FakeHandle;
     public AutomationElement FakeParent;
@@ -109,6 +109,14 @@ namespace System.Windows.Automation {
   public sealed class TreeWalker {
     public static readonly TreeWalker ControlViewWalker = new TreeWalker(), RawViewWalker = new TreeWalker();
     public AutomationElement GetParent(AutomationElement e) { return e == null ? null : e.FakeParent; }
+    // 자식·형제 (PC 점검의 요소 요약이 씀) — FindAll 처럼 lazy 는 안 보임
+    public AutomationElement GetFirstChild(AutomationElement e) { if (e == null) return null; foreach (AutomationElement k in e.FakeKids) if (!k.FakeLazy) return k; return null; }
+    public AutomationElement GetNextSibling(AutomationElement e) {
+      if (e == null || e.FakeParent == null) return null;
+      List<AutomationElement> l = e.FakeParent.FakeKids; int i = l.IndexOf(e);
+      for (int j = i + 1; j < l.Count; j++) if (!l[j].FakeLazy) return l[j];
+      return null;
+    }
   }
   public static class Automation { public static bool Compare(AutomationElement a, AutomationElement b) { return a != null && ReferenceEquals(a, b); } }
 }
@@ -142,6 +150,7 @@ public static class FakeUia {
     e.FakeOffscreen = f.IndexOf(" offscreen ", StringComparison.Ordinal) >= 0;
     e.FakeLazy = f.IndexOf(" lazy ", StringComparison.Ordinal) >= 0;
     e.FakePassword = f.IndexOf(" password ", StringComparison.Ordinal) >= 0;
+    e.FakeBadName = f.IndexOf(" badname ", StringComparison.Ordinal) >= 0;
   }
   public static string IdOf(System.Windows.Automation.AutomationElement e) { return e == null ? "" : e.FakeId; }
   static bool Inside(System.Windows.Automation.AutomationElement e, double x, double y) {
