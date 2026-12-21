@@ -46,7 +46,7 @@ function flowRun(l, answers, opts) {
   opts = opts || {};
   const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = String(v.value ?? ''); });
   const trace = [], warns = []; let ai = 0, count = 0, need = null, end = 'done';
-  const STOP = { stop: 1 }, BREAK = { brk: 1 }, NEED = { need: 1 }, LIMIT = { limit: 1 };
+  const STOP = { stop: 1 }, BREAK = { brk: 1 }, NEXT = { next: 1 }, NEED = { need: 1 }, LIMIT = { limit: 1 };
   const fill = s => { s = String(s ?? ''); for (const [k, v] of Object.entries(V)) s = s.split('{' + k + '}').join(v); return s; };
   const unknown = s => [...String(s ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)].map(m => m[1]).filter(k => !(k in V));
   const ask = (q) => { if (ai < (answers || []).length) return answers[ai++]; need = Object.assign({ n: ai }, q); throw NEED; };
@@ -85,7 +85,7 @@ function flowRun(l, answers, opts) {
           for (; k < cap; k++) {
             put(depth + 1, null, 'round', `${k + 1}번째`);
             if (cleanVarName(s.indexVar)) setV(depth + 1, s, s.indexVar, String(k + repStart(s)), '몇 번째');
-            try { run(s.children, depth + 1, true); } catch (e) { if (e === BREAK) { put(depth + 1, null, 'brk', '반복을 빠져나옴'); break; } throw e; }
+            try { run(s.children, depth + 1, true); } catch (e) { if (e === BREAK) { put(depth + 1, null, 'brk', '반복을 빠져나옴'); break; } if (e === NEXT) { put(depth + 1, null, 'skip', '이번 바퀴를 건너뛰고 다음 바퀴로'); continue; } throw e; }
           }
           if (!n && k >= cap) { const w = `${FLOW_MAX_LOOP}번 돌아도 안 끝났어요. 빠져나가기(⏏️)나 멈춤(🛑)이 맞는 조건 안에 있는지 확인하세요.`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); throw LIMIT; }
           break;
@@ -114,6 +114,9 @@ function flowRun(l, answers, opts) {
         case 'break':
           if (inLoop) { put(depth, s, 'step', base); throw BREAK; }
           put(depth, s, 'warn', '반복문 밖의 빠져나가기는 할 일이 없어요'); break;
+        case 'next':
+          if (inLoop) { put(depth, s, 'step', base); throw NEXT; }
+          put(depth, s, 'warn', '반복문 밖의 다음 바퀴로는 할 일이 없어요'); break;
         case 'stop': put(depth, s, 'end', base); throw STOP;
         case 'setvar': {
           const from = s.from || 'text';
@@ -139,6 +142,7 @@ function flowRun(l, answers, opts) {
           if (a === '찾음' && s.confirm && !confirmAsk(depth, s, base + (s.act === 'none' || s.act === 'move' ? '' : ' (찾은 자리에 마우스를 먼저 옮겨 보여 줌)'), inLoop)) { if (sv) setV(depth, s, sv, '0', '확인에서 건너뛰면 0'); }
           else if (a === '찾음') { put(depth, s, 'step', base); if (sv) setV(depth, s, sv, '1', '찾음 = 1'); }
           else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 찾아 넘어감`); if (sv) setV(depth, s, sv, '0', '못 찾음 = 0'); }
+          else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 못 찾아 이번 바퀴 건너뜀 (다음 바퀴로)`); if (sv) setV(depth, s, sv, '0', '못 찾음 = 0'); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
           else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 못 찾아 매크로 끝`); throw STOP; }
           else { put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }
           break;

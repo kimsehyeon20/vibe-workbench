@@ -36,6 +36,7 @@ function aiRegion(p, x1, y1, x2, y2) {
   return { [p + '.x1']: { t: 'num', d: x1 }, [p + '.y1']: { t: 'num', d: y1 }, [p + '.x2']: { t: 'num', d: x2 }, [p + '.y2']: { t: 'num', d: y2 } };
 }
 const AI_BTN = { t: 'enum', e: ['left', 'right', 'middle'], d: 'left' };
+const AI_NF = () => ({ t: 'enum', e: Object.keys(NF), d: 'pause', h: 'pause=멈추고 사람 확인(안전), stop=매크로 끝, continue=넘어감, next=이번 바퀴 건너뛰기(repeat 안에서만 — 엑셀 줄마다 할 때 그 줄만 건너뛰고 다음 줄로)' });   // 이미지·글자·웹 찾기 공통
 function aiFindBase() {
   return {
     area: { t: 'enum', e: ['screen', 'region'], d: 'screen', h: 'screen=화면 전체, region=아래 네모 안만' },
@@ -45,7 +46,7 @@ function aiFindBase() {
     button: AI_BTN, double: { t: 'bool', d: false },
     dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 },
     retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7, h: '몇 초마다 다시 찾기 (every×retries = 최대 기다림)' },
-    notfound: { t: 'enum', e: Object.keys(NF), d: 'pause', h: 'pause=멈추고 사람 확인(안전), stop=매크로 끝, continue=넘어감' },
+    notfound: AI_NF(),
     saveTo: { t: 'str', d: '', h: '찾으면 1, 못 찾으면 0 을 이 변수에 저장(선택)' },
   };
 }
@@ -77,7 +78,7 @@ function aiStepSpec() {
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' },
       nth: { t: 'int', d: 1 }, act: { t: 'enum', e: Object.keys(ACT), d: 'click' }, button: AI_BTN, double: { t: 'bool', d: false },
       dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 }, retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7 },
-      notfound: { t: 'enum', e: Object.keys(NF), d: 'pause' }, saveTo: { t: 'str', d: '' },
+      notfound: AI_NF(), saveTo: { t: 'str', d: '' },
       atX: { t: 'num', d: '', h: '녹화한 자리(모르면 비움)' }, atY: { t: 'num', d: '' },
     },
     readput: {
@@ -132,6 +133,7 @@ function aiStepSpec() {
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false }, sharp: { t: 'bool', d: false },
     },
     break: {},
+    next: {},
     stop: {},
   };
 }
@@ -298,7 +300,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
 - ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
-- 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break 는 repeat 안에서만 씁니다.
+- 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
 - 엑셀 목록을 한 줄씩 처리할 땐 클립보드·창 전환 대신: repeat(count=0, indexVar=줄, indexFrom=2) 안에 setvar(from=excel, cell=A{줄}) → if(what=var, varName=그 변수, read=text, op=empty) 안에 break → 할 일. 결과는 excel(cell=B{줄}) 로 옆 칸에 적을 수 있어요.
 - 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).

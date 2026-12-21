@@ -32,7 +32,8 @@
 - [x] **AI 도우미**(`ai.js`·`ai.css`·`vendor/`), 도움말·📘 안내서(`guide.html`)·따로 받기 단추(`data-export="record"`) — 다른 Claude 가 `claude/macro-takeover` 에서 만들고, 원래 세션이 검증해 합침(아래 "검증"). 그 브랜치의 기록은 `_dev/TAKEOVER.md`.
 - [x] PR2 일부(같은 브랜치): 'AI에게 묻기'(`aiask`) 단계, F6 고치기(사람 확인 → `heal.json` → 다음엔 토큰 0), 실행 기록(`실행기록\날짜.log`), 시험 실행(`-Dry`)·한 단계씩(`-Step`), 예약 실행, 파일 옮기기, 엑셀 읽기, 계산.
 - [x] **실행 안전 검토 남은 것**(아래 "남은 할 일") — D1~D5 로 모두 고침.
-- [ ] **D6 반복 '다음 바퀴로'**(아래 지시서) → 그다음 PR(사용자가 요청할 때만, main 합치기도 그때).
+- [x] **D6 반복 '다음 바퀴로'**(아래 "D6 결과").
+- [ ] 그다음 PR(사용자가 요청할 때만, main 합치기도 그때).
 
 ## 이어받은 브랜치 검증 (2026-12-20, 원래 세션)
 - 합친 방법: `claude/macro-takeover`(`d6f1e7a`)를 `claude/macro-recorder` 로 fast-forward → 그 위에 고침 커밋.
@@ -99,9 +100,9 @@
 | D3 몇 번째 규칙 | ✅ 원래 세션 | 커밋 `macro-studio: D3 몇 번째 규칙 …` (아래 "D3 결과") |
 | D4 녹화 정확도 나머지 | ✅ 원래 세션 | 커밋 `macro-studio: D4 녹화 정확도 나머지 …` (아래 "D4 결과") |
 | D5 사소한 것 | ✅ 원래 세션 | 커밋 `macro-studio: D5 사소한 것 …` (아래 "D5 결과") |
-| D6 반복 '다음 바퀴로' | 🔄 원래 세션 (2026-12-21 시작) | 새 기능. 아래 "D6" 지시서 |
+| D6 반복 '다음 바퀴로' | ✅ 원래 세션 | 커밋 `macro-studio: D6 반복 '다음 바퀴로' …` (아래 "D6 결과") |
 
-**D1~D5 끝, 지금 과제 D6** — 원래 세션이 하는 중. 멈추면 듀엣이 이어서(새 과제가 생기면 원래 세션이 이 표에 더함).
+**D1~D6 모두 끝** — 지금 듀엣이 이어받을 과제는 없음(새 과제가 생기면 원래 세션이 이 표에 더함).
 - 🔄 인 과제를 듀엣이 이어받을 땐: 원래 세션의 마지막 커밋(제목 끝 `(진행 중)`)과 위 메모에서 끝난 번호를 확인하고 남은 번호만. 고친 코드가 시험에 안 맞으면 시험부터 다시 돌려 어디까지 됐는지 확인.
 > 기준: 이 지시서가 들어간 `claude/macro-recorder` 최신 커밋(4차 `94dec25` + 지시서). 먼저 이 파일의 "2차·3차·4차" 절과 `_dev/at_test.mjs`·`_dev/fake_uia.*` 를 읽으세요(가짜 UIA 로 C#·PS·파이썬을 같은 나무에서 돌리는 시험 틀 — D1·D2·D3 시험은 여기에 붙이면 됨).
 > 애매하면 멈추지 말고 **더 안전한 쪽(누르지 않기·멈춰 묻기)** 으로 하고 `_dev/DUET.md` 에 적으세요.
@@ -218,6 +219,19 @@
   3. 끝에 **"못 찾아 건너뛴 바퀴: N번 — 실행 기록을 보세요"** 한 줄(0 이면 없음, 콘솔 + 실행 기록).
   4. 시험 `_dev/next_test.mjs`(run_all 에 추가): 생성 모양 + **PS(pwsh)·파이썬(가짜 PC)으로 실제 실행** — 3바퀴 중 2번째에 next → 뒤 동작 2번만·번호 변수, 중첩(안쪽 next 는 바깥 반복에 영향 없음), 무한 반복 + next + break 로 끝남, 찾기 next(가짜 찾기 실패) → 결과 변수 0·그 바퀴 뒤 동작 안 함·요약 줄, 반복문 밖 next/찾기 next → 재시작 안 함·일시정지. 흐름 보기·미리보기·편집 검사·AI 스펙도. 망가뜨리기 5곳 이상.
 
+#### D6 결과 (원래 세션, 2026-12-21)
+- 고칠 것 1~4 모두.
+- ① **새 동작 `next` ⏭️ "다음 바퀴로 (이번 바퀴 건너뛰기)"**: `break` 가 있는 곳마다 같이(종류 표·기본값·목록 설명·편집 검사·편집 안내·미리보기(이번 바퀴만 끝)·미리보기 배지·흐름 보기·`help.js`·도움말·AI 스펙·안내서). 반복문 밖이면 빨간 표시 + 생성 코드는 주석/`pass` — 판단은 **생성할 때의 실제 반복 깊이**(PS·파이썬 `ctx.loops`, AHK 새 `ctx.rep`)로.
+  - PS 반복문: `while` + 끝 `$ri++` → `for($ri = 0; 조건; $ri++)` (continue 해도 횟수가 오름). 라벨은 안 씀(찾기는 깃발 방식이라 필요 없음).
+  - 다음 바퀴로 = `Start-Sleep -Milliseconds 10; continue`·`time.sleep(0.01); continue`·AHK `Sleep 10` + `continue` — 반복 끝의 "CPU 쉬기" 줄을 continue 가 건너뛰어 빈 바퀴가 CPU 를 잡지 않게.
+- ② **찾기 '끝내 못 찾으면' `next` "이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)"**: 못 찾으면 [주의] 문구 + 실행 기록 `[오류] 문구` → 결과 변수 '0' → `→ 건너뜀: 이번 바퀴(N번째) — 다음 바퀴로` → continue. 찾기 `while` 안에선 깃발(`$nx`/`_nx`, AHK 는 `found`)만, 끝(확인 묶음 뒤)에서 continue. 확인 붙은 찾기도 같음(못 찾은 바퀴는 묻지 않음). 반복문 밖이면 세 언어 모두 일시정지처럼 + 빨간 표시. AHK 글자·웹 찾기는 지금처럼 .ahk 에선 멈춤 창.
+- ③ 끝 요약 "[주의] 못 찾아 건너뛴 바퀴: N번 — 실행 기록을 보세요"(기록엔 `[요약] …`, AHK 는 끝 창에). '다음 바퀴로' 동작은 안 셈. 찾기 next 가 반복 안에 있을 때만 셈 코드를 넣음.
+- **같이 고친 것**: 웹 [실행 기록 보기]가 '이번 바퀴 건너뜀'을 F7 건너뜀과 따로 셈(칩 "바퀴 건너뜀 N", 조언 "실행 기록의 '이번 바퀴(N번째)'로 그 줄만 다시"). 점검(lint) "못 찾고 넘어가면 다음 입력이 엉뚱한 곳에"가 반복 안이면 '이번 바퀴 건너뛰기'도 알려 줌(고치기 단추는 그대로 일시정지). AI 스펙: 이미지·글자·웹 찾기 모두 같은 notfound 설명(`AI_NF`, 전엔 웹 찾기만 설명이 없었음).
+- 시험 `next_test` 82개: 생성 모양(세 언어) + **파이썬(가짜 PC)·PS(pwsh, F10 재실행 루프째로) 실제 실행 7가지**(3바퀴 중 2번째, 중첩, 무한 + 빠져나가기, 찾기 마지막·가운데 바퀴 실패, 확인 붙은 찾기, 반복문 밖) → 입력 글자·클릭 수가 기대값과 같고 **PS = 파이썬**, 처음부터 다시 안 함, 남은 키 없음. 흐름 보기·미리보기·편집 검사(세 찾기)·목록 설명·설명서·AI 스펙·`migrateStep`·실행 기록 보기(파이썬 실제 기록으로).
+- 망가뜨리기: 핵심 25곳(PS for 증가·반복문 밖 continue(PS·파이썬)·AHK 깊이·찾기 깃발·continue·결과 변수 순서·셈·요약·흐름 보기·미리보기·편집 검사 세 찾기·AI 스펙·실행 기록 셈/조언) → 모두 잡음(이미지 찾기 빨간 표시 1곳은 처음에 못 잡아 시험 보강).
+- 확인: `run_all` 시험 28개 실패 0(확인 1,862개+) · 생성 `.ps1` 680개 문법 0(PS7 전용 0) · `.py` 283개 ast 0 · build-site. 앱 버전 `2026.12.21-1`(index.html `?v=` 13곳).
+- **윈도우에서만 확인할 것**: Windows PowerShell 5.1 에서 `for` + `continue`(리눅스 pwsh 7 로만 실행), AHK v2 에서 `continue`·끝 창(리눅스엔 AHK 가 없어 모양만 봄), 실제 화면에서 찾기 실패 → 바퀴 건너뛰기.
+
 ### 원래 세션이 듀엣 작업을 검증하는 방법 (듀엣도 이 기준으로 스스로 점검)
 1. 범위: `git diff origin/claude/macro-recorder...origin/claude/macro-duet --stat`(점 3개 = 듀엣이 바꾼 것만) → `apps/macro-studio/` 밖 변경 0, `HANDOFF.md` 변경 0, 비밀 값·모델 이름 0.
 2. 지시서와 대조: 과제마다 "고칠 것" 번호가 코드에 다 있는지, **세 곳(C#·PS·파이썬)이 같은 규칙인지** 줄 단위로 비교.
@@ -239,7 +253,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 27개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬) 가 PS 실행까지 봄. `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지, `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 28개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로) 가 PS 실행까지 봄. `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지, `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 62/62).

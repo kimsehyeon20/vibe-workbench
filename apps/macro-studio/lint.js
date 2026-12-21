@@ -51,7 +51,7 @@ function lintRun(l) {
       }
       // 5) 못 찾으면 넘어감 + 다음이 입력
       if (LINT_FIND.has(s.type) && s.act === 'click' && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
-        add(s, 'warn', '못 찾고 넘어가면 다음 입력이 엉뚱한 곳에', '찾지 못해도 넘어가게 돼 있는데, 다음 동작이 글자 입력·단축키예요. 못 찾으면 멈추고 사람이 확인하게 바꿔요.',
+        add(s, 'warn', '못 찾고 넘어가면 다음 입력이 엉뚱한 곳에', '찾지 못해도 넘어가게 돼 있는데, 다음 동작이 글자 입력·단축키예요. 못 찾으면 멈추고 사람이 확인하게 바꿔요.' + (inRepeat ? " (사람 없이 돌릴 거면 편집에서 '이번 바퀴 건너뛰기'를 골라도 돼요 — 이 줄만 건너뛰고 다음 바퀴로)" : ''),
           () => { s.notfound = 'pause'; });
       }
       // 6) 비밀번호를 파일에 적음

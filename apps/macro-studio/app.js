@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.20-6';
+const APP_VERSION = '2026.12.21-1';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -33,6 +33,7 @@ const TYPES = {
   repeat:   { ico: '🔁', label: '반복문 (동작을 묶어 반복)' },
   if:       { ico: '❓', label: '조건 (맞으면 동작 실행)' },
   break:    { ico: '⏏️', label: '반복 빠져나가기' },
+  next:     { ico: '⏭️', label: '다음 바퀴로 (이번 바퀴 건너뛰기)' },
   stop:     { ico: '🛑', label: '멈춤 (매크로 끝내기)' },
 };
 
@@ -67,7 +68,7 @@ const OPS_TEXT = { has: '포함', eq: '같음 (=)', ne: '다름 (≠)', empty: '
 const OPS_SEE = { yes: '보이면', no: '안 보이면' };
 /* 이미지·글자 찾기: 찾으면 / 끝내 못 찾으면 */
 const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)' };
-const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기' };
+const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };
 /* 변수에 넣을 값 */
 const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)' };
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
@@ -345,13 +346,25 @@ function clipImgNames(l) {
   walkSteps(l.steps, x => { if (x.type === 'clipsave') { const n = cleanImgName(x.img); if (n) s.add(n); } });
   return [...s];
 }
-/* 반복문 밖에 놓인 "반복 빠져나가기"(갈 곳이 없음) */
+/* 반복문 밖에 놓인 "반복 빠져나가기"·"다음 바퀴로"·찾기의 '이번 바퀴 건너뛰기'(갈 곳이 없음) */
 let ORPHAN = new Set();
+/* 반복문 안의 찾기 동작이 '못 찾으면 이번 바퀴 건너뛰기'인가 — 끝에 "건너뛴 바퀴 N번"을 셀지 */
+function hasNextFind(steps) {
+  let f = false;
+  (function rec(arr, inRep) {
+    (arr || []).forEach(s => {
+      if (isFindStep(s) && s.notfound === 'next' && inRep) f = true;
+      const cl = childListsOf(s);
+      if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
+    });
+  })(steps, false);
+  return f;
+}
 function refreshOrphans(l) {
   ORPHAN = new Set();
   (function rec(steps, inRep) {
     (steps || []).forEach(s => {
-      if (s.type === 'break' && !inRep) ORPHAN.add(s.id);
+      if ((s.type === 'break' || s.type === 'next' || (isFindStep(s) && s.notfound === 'next')) && !inRep) ORPHAN.add(s.id);
       const cl = childListsOf(s);
       if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
     });
@@ -640,6 +653,7 @@ function stepDesc(s) {
     case 'repeat': { const n = countOf(s.children), iv = cleanVarName(s.indexVar); return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n}개)${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
+    case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
     case 'stop': return '매크로를 끝내요';
     default: return '';
   }
@@ -649,7 +663,7 @@ function findDesc(s) {
   const act = s.act === 'none' ? '찾기만' : s.act === 'move' ? '찾아 이동'
     : `찾아 ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭`;
   const nth = num(s.nth) > 1 ? `${num(s.nth)}번째 ` : '';
-  const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : '일시정지';
+  const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
   return `${nth}${act} (못 찾으면 ${nf})`;
 }
 
@@ -676,6 +690,7 @@ function stepIssue(s) {
   const badR = r => { r = r || {}; return bad(r.x1) || bad(r.y1) || bad(r.x2) || bad(r.y2); };
   const badArea = r => badR(r) || Number(r.x2) <= Number(r.x1) || Number(r.y2) <= Number(r.y1);
   const areaIssue = x => (x.area === 'region' && badArea(x.region)) ? '찾을 네모(왼쪽<오른쪽, 위<아래)를 정하세요' : null;
+  const nextOut = x => (x.notfound === 'next' && ORPHAN.has(x.id)) ? "'이번 바퀴 건너뛰기'는 반복문 안에서만 돼요 (밖에선 일시정지처럼 멈춰요)" : null;
   switch (s.type) {
     case 'url': { const u = (s.url || '').trim(); return (!u || u === 'https://' || u === 'http://') ? '주소를 입력하세요' : null; }
     case 'move': case 'click': return (bad(s.x) || bad(s.y)) ? '좌표(X·Y)를 입력하세요' : null;
@@ -689,18 +704,18 @@ function stepIssue(s) {
       if (!cleanImgName(s.img)) return '이미지 이름을 정하세요';
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
-      return areaIssue(s);
+      return areaIssue(s) || nextOut(s);
     case 'webclick':
       if (!String(s.name || '').trim()) return '찾을 요소 이름을 입력하세요';
       if (!hasAt(s) && ((s.atX !== '' && s.atX != null) || (s.atY !== '' && s.atY != null))) return '기록한 자리 X·Y 는 둘 다 적거나 둘 다 비우세요';
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
-      return null;
+      return nextOut(s);
     case 'textclick':
       if (!String(s.text || '').trim()) return '찾을 글자를 입력하세요';
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
-      return areaIssue(s);
+      return areaIssue(s) || nextOut(s);
     case 'readput': return badR(s.region) ? '읽을 영역을 정하세요' : null;
     case 'excel': {
       if (s.pos === 'next') {
@@ -748,7 +763,7 @@ function stepIssue(s) {
       if (s.who !== 'human' && s.see === 'region' && badArea(s.region)) return '보낼 화면 영역(왼쪽<오른쪽, 위<아래)을 정하세요';
       return null;
     }
-    case 'break': return ORPHAN.has(s.id) ? '반복문 안에 넣어야 해요 (밖에선 갈 곳이 없어요)' : null;
+    case 'break': case 'next': return ORPHAN.has(s.id) ? '반복문 안에 넣어야 해요 (밖에선 갈 곳이 없어요)' : null;
     case 'stop': return null;
     default: return null;
   }
@@ -1046,6 +1061,7 @@ function setType(type) {
     if:       { type, alias: '', what: 'region', read: 'number', mode: 'screen', region: reg(100, 100, 300, 150), src: 'const', op: 'ge', value: '', mode2: 'screen', region2: reg(100, 300, 300, 350),
                 varName: '', img: '', text: '', area: 'screen', tol: 25, sim: 100, bright: false, children: [], elseChildren: [] },
     break:    { type },
+    next:     { type },
     stop:     { type },
   };
   // 묶음 동작은 기존 하위 동작·별명을 보존(종류만 바꿀 때)
@@ -1109,6 +1125,7 @@ function retryBlock(extra = '') {
     <p class="hint">간격 × 횟수 = 최대로 찾는 시간.</p>${extra}
     ${selF('끝내 못 찾으면', 'notfound', NF)}
     ${draft.notfound === 'pause' ? `<p class="hint">검은 실행 창에 <b>"화면에서 찾을 수 없어요"</b> 오류가 뜨고 멈춰요. 화면을 맞춘 뒤 <b>${CTRL_KEYS.pauseLabel}</b> = 다시 찾기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료. (엉뚱한 곳을 누르는 대신 멈춰서 확인해요)</p>` : ''}
+    ${draft.notfound === 'next' ? `<p class="hint"><b>반복문 안에서만</b> 돼요: 끝내 못 찾으면 이번 바퀴의 남은 동작을 건너뛰고 <b>다음 바퀴</b>로 가요(엑셀이면 다음 줄). 검은 실행 창과 실행 기록에 "건너뜀"이 남고, 끝에 건너뛴 바퀴 수를 알려 줘요.${ORPHAN.has(draft.id) ? ' <b>지금은 반복문 밖이라 일시정지처럼 멈춰요.</b>' : ''}</p>` : ''}
     ${inpT('결과를 변수에 저장 (선택)', 'saveTo', '예: 찾음', 'list="dl-var"')}
     <p class="hint">적으면 찾았을 때 <code>1</code>, 못 찾았을 때 <code>0</code>이 그 변수에 들어가요. 조건에서 "변수 값"으로 확인할 수 있어요.</p>`;
 }
@@ -1392,6 +1409,8 @@ function fieldsFor(type) {
     }
     case 'break':
       return `<p class="hint" style="margin-top:0">자기를 감싼 <b>가장 가까운 반복문</b>을 그 자리에서 끝내고, 반복문 다음 동작으로 넘어가요. 보통 반복문 안 <b>조건</b>의 "맞으면" 칸에 넣어요.<br>예) 반복문(0=무한) 안: 조건 "이미지 '로딩중'이 안 보이면" → 반복 빠져나가기 / 대기 0.5초 → 로딩이 끝날 때까지 기다림.</p>`;
+    case 'next':
+      return `<p class="hint" style="margin-top:0">자기를 감싼 <b>가장 가까운 반복문</b>에서 이번 바퀴의 <b>남은 동작을 건너뛰고 다음 바퀴</b>로 가요(몇 번째는 그대로 셈). 보통 반복문 안 <b>조건</b>의 "맞으면" 칸에 넣어요.<br>예) 엑셀 줄마다: 조건 "변수 {상태} 가 완료와 같으면" → ⏭️ 다음 바퀴로 (이미 한 줄은 건너뛰기). 찾기 동작의 '끝내 못 찾으면 → 이번 바퀴 건너뛰기'도 같은 일을 해요.</p>`;
     case 'stop':
       return `<p class="hint" style="margin-top:0">이 지점에서 매크로를 <b>완전히 끝내요</b>. 보통 <b>조건</b>의 "맞으면/아니면" 칸 안에 넣어 "어떤 값이면 멈춤"처럼 써요.</p>`;
     default: return '';
@@ -1641,18 +1660,20 @@ function openPreview(only) {
 function closePreview() { prev.cancel = true; prev.playing = false; prev.running = false; hideSheet('#preview', '#prev-bg'); }
 
 /* 묶음(반복문·조건)을 풀어 실제 실행 순서처럼 납작하게 만들기(미리보기용).
-   "반복 빠져나가기"를 만나면 true 를 돌려줘 감싼 반복문을 끝냄 */
+   "반복 빠져나가기"를 만나면 true 를 돌려줘 감싼 반복문을 끝냄, "다음 바퀴로"는 'next' (이번 바퀴만 끝) */
 function flattenPreview(steps, out) {
   for (const s of (steps || [])) {
     if (out.length >= 80) return false;        // 너무 길면 자름
     if (s.type === 'repeat') {
       const n = Number(s.count) > 0 ? Math.min(Number(s.count), 3) : 3;
-      for (let k = 0; k < n; k++) { if (flattenPreview(s.children, out)) break; }
+      for (let k = 0; k < n; k++) { if (flattenPreview(s.children, out) === true) break; }
     } else if (s.type === 'if') {
       out.push(s);                             // 조건을 보여주고
-      if (flattenPreview(s.children, out)) return true;   // 맞다고 가정하고 담긴 동작 재생
+      const r = flattenPreview(s.children, out); if (r) return r;   // 맞다고 가정하고 담긴 동작 재생
     } else if (s.type === 'break') {
       out.push(s); return true;
+    } else if (s.type === 'next') {
+      out.push(s); if (!ORPHAN.has(s.id)) return 'next';   // 반복문 밖이면 할 일 없음
     } else {
       out.push(s);
       if (s.type === 'stop') return false;
@@ -1773,6 +1794,7 @@ async function doStepPreview(s, fast) {
       setCap(condDesc(s) + ' (미리보기는 "맞음"으로 가정)'); const r = await wait(c(1500)); hideRegions(); return r;
     }
     case 'break': badge('⏏️ 반복 빠져나가기'); setCap('감싼 반복문을 끝내고 다음으로'); return wait(c(700));
+    case 'next': badge('⏭️ 다음 바퀴로'); setCap('이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로'); return wait(c(700));
     case 'stop': badge('🛑 멈춤'); setCap('여기서 매크로를 끝내요'); return wait(c(700));
     case 'aiask': badge(s.who === 'human' ? '🙋 사람에게 묻기' : '🤖 AI에게 묻기'); setCap(stepDesc(s)); return wait(c(1200));
     default: return wait(200);
@@ -2014,8 +2036,10 @@ function genAHK(l) {
     L.push('}');
   }
   L.push(`Sleep ${Math.round((l.delay || 0) * 1000)}   ; 시작 전 대기`);
-  emitAHK(l.steps, L, '', { g: gapMs(l), n: 0 });
-  L.push('MsgBox "매크로가 끝났어요.", "매크로 설계소"');
+  const nxF = hasNextFind(l.steps);
+  if (nxF) L.push('SkipRounds := 0   ; 못 찾아 건너뛴 바퀴 수');
+  emitAHK(l.steps, L, '', { g: gapMs(l), n: 0, rep: 0 });
+  L.push(nxF ? 'MsgBox "매크로가 끝났어요." . (SkipRounds ? "`n`n못 찾아 건너뛴 바퀴: " . SkipRounds . "번" : ""), "매크로 설계소"' : 'MsgBox "매크로가 끝났어요.", "매크로 설계소"');
   L.push('ExitApp');
   L.push('');
   L.push('; ↓ 단축키 정의 (불러올 때 등록되어 실행 중 내내 작동)');
@@ -2181,7 +2205,9 @@ function emitAHK(steps, L, pad0, ctx) {
     if (s.type === 'repeat') {
       L.push(pad + (num(s.count) > 0 ? `Loop ${num(s.count)} {` : 'Loop {   ; 무한 반복') + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
       if (cleanVarName(s.indexVar)) L.push(pad + `    MacroVars["${ahkStr(cleanVarName(s.indexVar))}"] := String(A_Index + ${repStart(s) - 1})   ; 몇 번째`);
+      ctx.rep = (ctx.rep || 0) + 1;
       emitAHK(s.children, L, pad + '    ', ctx);
+      ctx.rep--;
       if (g <= 0) L.push(pad + '    Sleep 10   ; 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       L.push(pad + '}');
     } else if (s.type === 'if') {
@@ -2202,6 +2228,9 @@ function emitAHK(steps, L, pad0, ctx) {
       }
     } else if (s.type === 'break') {
       L.push(pad + (ORPHAN.has(s.id) ? '; (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : 'break   ; [반복 빠져나가기]'));
+    } else if (s.type === 'next') {   // 반복문 안인지는 생성할 때의 실제 깊이로 (ORPHAN 이 다른 목록 기준이어도 안전하게)
+      if (ctx.rep) L.push(pad + 'Sleep 10   ; 빈 바퀴가 CPU 를 잡아먹지 않게', pad + 'continue   ; [다음 바퀴로]');
+      else L.push(pad + '; (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
     } else if (s.type === 'stop') {
       L.push(pad + 'ExitApp   ; [멈춤] 매크로 종료');
     } else if (s.type === 'setvar') {
@@ -2217,7 +2246,7 @@ function emitAHK(steps, L, pad0, ctx) {
       const n = `"${ahkStr(cleanVarName(s.saveTo) || 'AI답')}"`;
       L.push(pad + `MacroVars[${n}] := InputBox(${ahkFill('[질문] ' + String(s.question || '') + (s.answer === 'yesno' ? '\n(예 / 아니요)' : s.answer === 'choice' ? '\n(' + aiaskChoices(s).join(' / ') + ')' : ''))}, "매크로 설계소 - 질문").Value   ; [AI에게 묻기] .ahk 는 사람에게 물어요`);
     } else if (s.type === 'imgclick') {
-      ahkFindImg(s).forEach(x => L.push(pad + x));
+      ahkFindImg(s, !!ctx.rep).forEach(x => L.push(pad + x));
     } else if (s.type === 'textclick' || s.type === 'webclick') {
       L.push(pad + `; [${s.type === 'webclick' ? '웹 요소 찾아 클릭' : '글자 찾아 클릭'}] 은 .ahk 에서 안 돼 건너뜁니다 — "무설치(윈도우)"나 파이썬으로 받으세요.`);
       if (cleanVarName(s.saveTo)) L.push(pad + `MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := "0"`);
@@ -2266,7 +2295,8 @@ function ahkCond(s, c) {
   return L;
 }
 /* 이미지 찾기 → (클릭/이동/찾기만) + 못 찾으면 일시정지·멈춤·넘어감 */
-function ahkFindImg(s) {
+function ahkFindImg(s, inRep) {
+  const nf = s.notfound === 'next' && !inRep ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼
   const name = cleanImgName(s.img);
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
   const path = `imgDir "\\${ahkStr(name)}.png"`;
@@ -2278,9 +2308,11 @@ function ahkFindImg(s) {
   L.push('    if found');
   L.push('        break');
   const msg = `(ImgErr = "nofile" ? "이미지 '${ahkStr(name)}' 파일이 없어요 (이미지 캡처 도우미나 PC로 받기 폴더의 START 메뉴 [이미지 찍기] 로 찍어 두세요).\`n" : ImgErr = "bad" ? "이미지 '${ahkStr(name)}' 파일을 읽을 수 없어요.\`n" : "이미지 '${ahkStr(name)}' 을(를) 화면에서 찾을 수 없어요 (${retries}번 시도).\`n") ${path}`;
-  if (s.notfound === 'continue') {
+  if (nf === 'continue') {
     L.push('    break   ; 못 찾으면 그냥 넘어감');
-  } else if (s.notfound === 'stop') {
+  } else if (nf === 'next') {
+    L.push('    break   ; 못 찾으면 이번 바퀴 건너뛰기 (아래에서 다음 바퀴로)');
+  } else if (nf === 'stop') {
     L.push(`    MsgBox(${msg} "\`n\`n매크로를 멈춰요.", "매크로 설계소 - 오류", "Icon! 0x40000")`);
     L.push('    ExitApp');
   } else {
@@ -2299,6 +2331,7 @@ function ahkFindImg(s) {
     L.push('if found', `    Click ${pos}, "${btn}", ${s.double ? 2 : 1}`);
   }
   if (cleanVarName(s.saveTo)) L.push(`MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := found ? "1" : "0"`);
+  if (nf === 'next') L.push('if !found {', '    SkipRounds += 1', '    Sleep 10', '    continue   ; 못 찾아 이번 바퀴 건너뛰기 → 다음 바퀴로', '}');
   return L;
 }
 function genAHKStep(s) {
@@ -3397,10 +3430,13 @@ function genPS1(l, opts = {}) {
   P.push('try {');
   P.push('InitVars');
   if (anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
+  const nxF = hasNextFind(l.steps);
+  if (nxF) P.push('$script:SkipRounds = 0   # 못 찾아 건너뛴 바퀴 수 (F10 으로 다시 하면 새로)');
   emitPS(l.steps, P, '', { g: gapMs(l), n: 0, loops: [] });
   P.push('} catch { if("$($_.Exception.Message)" -eq "RESTART"){ Write-Host "↻ 처음부터 다시 실행"; continue } else { throw } }');
   P.push('break');
   P.push('}');
+  if (nxF) P.push('if($script:SkipRounds -gt 0){ Write-Host ("[주의] 못 찾아 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] 못 찾아 건너뛴 바퀴: " + $script:SkipRounds + "번") }');
   P.push('RunLog "=== 끝까지 실행했어요"');
   P.push('Write-Host "✅ 매크로가 끝났어요."');
   P.push(...designBlock(l, 'ps'));
@@ -3422,14 +3458,12 @@ function emitPS(steps, P, pad0, ctx) {
     if (s.type === 'repeat') {
       const k = ctx.n++;
       P.push(pad + `$rc${k} = ${num(s.count)}   # 0 = 무한`);
-      P.push(pad + `$ri${k} = 0`);
-      P.push(pad + `while($rc${k} -eq 0 -or $ri${k} -lt $rc${k}){`);
+      P.push(pad + `for($ri${k} = 0; $rc${k} -eq 0 -or $ri${k} -lt $rc${k}; $ri${k}++){   # for: 다음 바퀴로(continue)도 횟수를 올림`);
       P.push(pad + '  Pump');
       if (cleanVarName(s.indexVar)) P.push(pad + `  SetVar ${psStr(cleanVarName(s.indexVar))} ([string]($ri${k} + ${repStart(s)}))   # 몇 번째`);
       loops.push(`($ri${k} + 1)`);
       emitPS(s.children, P, pad + '  ', ctx);
       loops.pop();
-      P.push(pad + `  $ri${k}++`);
       P.push(pad + '}');
     } else if (s.type === 'if') {
       const k = ctx.n++;
@@ -3444,6 +3478,8 @@ function emitPS(steps, P, pad0, ctx) {
       }
     } else if (s.type === 'break') {
       P.push(pad + (ORPHAN.has(s.id) ? '# (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : 'break   # 반복 빠져나가기'));
+    } else if (s.type === 'next') {   // 반복문 밖 continue 는 F10 재실행 루프를 다시 돌려 처음부터 시작함 → 생성할 때의 실제 깊이로 판단
+      P.push(pad + (loops.length ? 'Start-Sleep -Milliseconds 10; continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
     } else if (s.type === 'stop') {
       P.push(pad + 'Write-Host "[] 멈춤"; exit');
     } else if (s.type === 'file') {
@@ -3453,7 +3489,7 @@ function emitPS(steps, P, pad0, ctx) {
     } else if (s.type === 'aiask') {
       genPSAiAsk(s).forEach(x => P.push(pad + x));
     } else if (isFindStep(s)) {
-      psFindStep(s, s.confirm ? psConfirmCall(s, ctx) : null).forEach(x => P.push(pad + x));
+      psFindStep(s, s.confirm ? psConfirmCall(s, ctx) : null, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
     } else {
       genPSStep(s).forEach(x => P.push(pad + x));
     }
@@ -3488,7 +3524,8 @@ function genPSSetVar(s) {
 /* 이미지·글자 찾기 → 못 찾으면 일시정지/멈춤/넘어감 → 클릭/이동/찾기만 → 결과 변수.
    conf(실행 전 확인 부르기)가 있으면: 찾은 뒤 → 누를 자리에 마우스를 먼저 옮겨 보여 주고 → 묻고 → 묻는 동안 화면이 그대로인지
    한 번 더 찾아 본 뒤 누름(스크롤 등으로 바뀌었으면 다시 찾고 다시 물음). 건너뛰면 결과 변수 = 0. */
-function psFindStep(s, conf) {
+function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
+  const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼(멈춰 묻기)
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
   const nth = Math.max(1, num(s.nth) || 1);
@@ -3503,7 +3540,8 @@ function psFindStep(s, conf) {
   const src = k => conf ? ` $psrc = '${k}';` : '';   // 확인 뒤 다시 볼지: 이름·그림으로 찾은 것만 다시 찾아 볼 수 있음
   const dx = num(s.dx), dy = num(s.dy);
   const healSet = dx || dy ? `$p = @(($script:HealXY[0]${subNum(dx)}), ($script:HealXY[1]${subNum(dy)}))` : '$p = $script:HealXY';   // 알려 준 자리 = 누를 자리 그 자체 → 뒤에서 더할 보정을 미리 뺌
-  const L = ['$p = $null', 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `  $p = ${call}`];
+  const init = '$p = $null' + (nf === 'next' ? '; $nx = $false' : '');   // $nx = 못 찾아 이번 바퀴 건너뛰기
+  const L = [init, 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `  $p = ${call}`];
   const atOn = isWeb && atUsable(s), atCall = atOn ? `WebAtPoint ${psFill(name)} '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${num(s.atX)} ${num(s.atY)}` : '';
   if (atOn) L.push(`  if($null -eq $p -and $script:lastErr -eq 'notfound'){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
   L.push('  if($null -ne $p){ break }');
@@ -3511,8 +3549,9 @@ function psFindStep(s, conf) {
   L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = "${isWeb ? '웹 요소' : '글자'} '" + ${psFill(name)} + ${psStr("'" + tail)}`);
   psErrMsgs(isImg ? name : null).forEach(x => L.push('  ' + x));
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
-  if (s.notfound === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
-  else if (s.notfound === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else if (s.type === 'textclick' && nth === 1) L.push(`  if((ErrorPause $msg $(if($script:imgReady){ { TextRemember ${psFill(name)} } } else { $null })) -eq 'skip'){ break }   # F6 = 이 글자를 그림으로 기억 (그림 찾기를 쓸 수 있을 때)`);
   else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))})${dx || dy ? ` ${dx} ${dy}` : ''} } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
   else L.push("  if((ErrorPause $msg) -eq 'skip'){ break }");
@@ -3521,7 +3560,7 @@ function psFindStep(s, conf) {
   const pos = keep ? `(OffAt $p 0 ${dx}) (OffAt $p 1 ${dy})` : `($p[0] + ${dx}) ($p[1] + ${dy})`;
   if (conf) {   // 찾기 → (마우스로 자리 보여 주기) → 묻기 → 그대로인지 다시 보기 를 한 바퀴로
     const show = s.act !== 'move' && s.act !== 'none';   // 옮기기는 옮기는 게 할 일이라 먼저 안 옮김
-    L.splice(0, L.length, '$p = $null', 'while($true){   # 찾기 → 확인 → 묻는 동안 그대로인지', "  $psrc = 'find'", ...L.slice(1).map(x => '  ' + x),
+    L.splice(0, L.length, init, 'while($true){   # 찾기 → 확인 → 묻는 동안 그대로인지', "  $psrc = 'find'", ...L.slice(1).map(x => '  ' + x),
       '  if($null -eq $p){ break }',
       `  if($script:ConfirmAll.ContainsKey(${psStr(s.id)})){ break }   # F6: 이번 실행 동안 묻지 않기`,
       ...(show ? ['  $c0 = MousePos', `  MoveMouse ${pos}   # 누를 자리를 마우스로 먼저 보여 줌`] : []),
@@ -3536,6 +3575,7 @@ function psFindStep(s, conf) {
   if (s.act === 'move') L.push(`if($null -ne $p){ MoveMouse ${pos} }`);
   else if (s.act !== 'none') L.push(`if($null -ne $p){ ClickAt ${pos} '${btnOf(s)}' $${s.double ? 'true' : 'false'} }`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($null -ne $p){'1'}else{'0'})`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${rnd} + '번째) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
   return L;
 }
 function psOcrFuncs() {
@@ -4561,6 +4601,7 @@ function genPY(l, opts = {}) {
   if (needsFile(l.steps)) P.push(...pyFileFuncs());
   if (healSteps) P.push(...pyHealFuncs());
   P.push('');
+  if (hasNextFind(l.steps)) P.push('_skip_rounds = [0]   # 못 찾아 건너뛴 바퀴 수 (끝에 알려 줌)');
   P.push('# ==== RUN ====');
   P.push('def run():');
   const p = hhmmParts(l.startAt);
@@ -4580,7 +4621,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : [])];
+  const body = ['init_vars()', ...(anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -4592,6 +4633,7 @@ function genPY(l, opts = {}) {
     '    try:',
     `        run_log(${pyJ('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))})`,
     '        run()',
+    ...(hasNextFind(l.steps) ? ['        if _skip_rounds[0]: print("[주의] 못 찾아 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번 — 실행 기록을 보세요"); run_log("[요약] 못 찾아 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번")'] : []),
     '        run_log("=== 끝까지 실행했어요")',
     '        print("매크로가 끝났어요.")',
     '    except SystemExit as e:',
@@ -4667,6 +4709,8 @@ function emitPY(steps, out0, ctx) {
       }
     } else if (s.type === 'break') {
       out.push(ORPHAN.has(s.id) ? 'pass   # (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : 'break   # 반복 빠져나가기');
+    } else if (s.type === 'next') {   // PS 와 같게: 반복문 밖 continue 는 F10 재실행 루프를 다시 돌림 → 생성할 때의 실제 깊이로
+      out.push(loops.length ? 'time.sleep(0.01); continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : 'pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
     } else if (s.type === 'stop') {
       out.push('raise SystemExit("[멈춤] 매크로 종료")');
     } else if (s.type === 'setvar') {
@@ -4676,7 +4720,7 @@ function emitPY(steps, out0, ctx) {
     } else if (s.type === 'aiask') {
       genPYAiAsk(s).forEach(x => out.push(x));
     } else if (isFindStep(s)) {
-      pyFindStep(s, s.confirm ? pyConfirmCall(s, ctx) : null).forEach(x => out.push(x));
+      pyFindStep(s, s.confirm ? pyConfirmCall(s, ctx) : null, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else {
       genPYStep(s).forEach(x => out.push(x));
     }
@@ -4686,7 +4730,7 @@ function emitPY(steps, out0, ctx) {
       const sk = pyConfirmSkip(s);
       if (sk.length) { out0.push('else:   # 건너뛰면 지난 값이 남지 않게'); sk.forEach(x => out0.push('    ' + x)); }
     }
-    if (g > 0 && s.type !== 'break' && s.type !== 'stop') out0.push(`time.sleep(${g})`);
+    if (g > 0 && s.type !== 'break' && s.type !== 'next' && s.type !== 'stop') out0.push(`time.sleep(${g})`);
   });
 }
 function genPYSetVar(s) {
@@ -4862,7 +4906,7 @@ function pyConfirmSkip(s) {
   const v = confirmSkipVar(s);
   return v ? [`V[${pyJ(v)}] = ""`] : [];
 }
-function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게: 찾고 → 자리 보여 주고 → 묻고 → 그대로인지 다시 보고 누름
+function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null. conf 가 있으면 PS psFindStep 과 같게: 찾고 → 자리 보여 주고 → 묻고 → 그대로인지 다시 보고 누름
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
   const nth = Math.max(1, num(s.nth) || 1);
@@ -4877,7 +4921,9 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   const src = k => conf ? ` _psrc = '${k}';` : '';   // 확인 뒤 다시 볼지: 이름·그림으로 찾은 것만 다시 찾아 볼 수 있음
   const dx = num(s.dx), dy = num(s.dy);
   const healSet = dx || dy ? `_p = (_heal_xy[0][0]${subNum(dx)}, _heal_xy[0][1]${subNum(dy)})` : '_p = _heal_xy[0]';   // PS 와 같게: 알려 준 자리 그대로 누름
-  const L = ['_p = None', 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `    _p = ${call}`];
+  const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // PS 와 같게: 반복문 밖이면 일시정지처럼
+  const init = '_p = None' + (nf === 'next' ? '; _nx = False' : '');   // _nx = 못 찾아 이번 바퀴 건너뛰기
+  const L = [init, 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `    _p = ${call}`];
   const atOn = isWeb && atUsable(s);
   if (atOn) {
     const at = pyAtCall(s, name), say = 'print("   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)")';
@@ -4889,8 +4935,9 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = "${isWeb ? '웹 요소' : '글자'} '" + ${pyFill(name)} + ${pyJ("'" + tail)}`);
   pyErrMsgs(isImg ? name : null).forEach(x => L.push('    ' + x));
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
-  if (s.notfound === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
-  else if (s.notfound === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
   else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})${dx || dy ? `, ${dx}, ${dy}` : ''}), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
   else L.push("    if error_pause(_msg) == 'skip': break");
@@ -4898,7 +4945,7 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   const x = keep ? `_off(_p, 0, ${dx})` : `_p[0] + ${dx}`, y = keep ? `_off(_p, 1, ${dy})` : `_p[1] + ${dy}`;
   if (conf) {   // 찾기 → (마우스로 자리 보여 주기) → 묻기 → 묻는 동안 그대로인지 를 한 바퀴로
     const show = s.act !== 'move' && s.act !== 'none';   // 옮기기는 옮기는 게 할 일이라 먼저 안 옮김
-    L.splice(0, L.length, '_p = None', 'while True:   # 찾기 → 확인 → 묻는 동안 그대로인지', "    _psrc = 'find'", ...L.slice(1).map(z => '    ' + z),
+    L.splice(0, L.length, init, 'while True:   # 찾기 → 확인 → 묻는 동안 그대로인지', "    _psrc = 'find'", ...L.slice(1).map(z => '    ' + z),
       '    if not _p: break',
       `    if ${pyJ(s.id)} in _confirm_all: break   # F6: 이번 실행 동안 묻지 않기`,
       ...(show ? ['    _c0 = pyautogui.position()', `    pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)   # 누를 자리를 마우스로 먼저 보여 줌`] : []),
@@ -4912,6 +4959,7 @@ function pyFindStep(s, conf) {   // conf 가 있으면 PS psFindStep 과 같게:
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
   else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(btnOf(s))}, clicks=${s.double ? 2 : 1})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _p else "0"`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + str(${rnd}) + "번째) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
   return L;
 }
 function pyAtCall(s, name) { return `web_at_point(${pyFill(name)}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${num(s.atX)}, ${num(s.atY)})`; }
@@ -8287,6 +8335,7 @@ const HELP = `
 <li><b>🔁 반복문</b> — 담은 동작을 정한 횟수만큼, 또는 <b>♾️ 멈출 때까지(무한)</b> 반복. 무한 반복은 F9 나 안에 넣은 <b>⏏️ 반복 빠져나가기</b>로 끝내요.</li>
 <li><b>❓ 조건</b> — 화면 글자·숫자 / 변수 값 / 이미지가 보이는지 / 글자가 보이는지를 확인해 <b>맞으면 담은 동작</b>, 아니면 "아니면" 칸 동작을 실행.</li>
 <li><b>⏏️ 반복 빠져나가기</b> — 감싼 반복문을 그 자리에서 끝내고 다음으로. <b>🛑 멈춤</b> — 매크로 전체를 끝내요.</li>
+<li><b>⏭️ 다음 바퀴로</b> — 이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로(엑셀이면 다음 줄). 찾기 동작의 '끝내 못 찾으면 → <b>이번 바퀴 건너뛰기</b>'도 같은 일을 해요 — 한 줄에서 단추를 못 찾아도 멈추지 않고 다음 줄로, 끝에 건너뛴 바퀴 수를 알려 줘요.</li>
 </ul>
 
 <h4>📦 변수 — 값에 이름 붙여 쓰기</h4>

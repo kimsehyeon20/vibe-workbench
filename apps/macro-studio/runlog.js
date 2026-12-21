@@ -12,7 +12,7 @@ function rlParse(text) {
   const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
-    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '' }; cur.stat.set(key, st); }
+    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '' }; cur.stat.set(key, st); }
     return st;
   };
   String(text || '').replace(/\uFEFF/g, '').split(/\r?\n/).forEach(line => {
@@ -38,6 +38,7 @@ function rlParse(text) {
     const st = cur.last;
     if (!st) return;
     if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 160); }
+    else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
     else if (msg.startsWith('→ 확인 창에서 건너뜀')) st.cSkip++;
@@ -54,8 +55,8 @@ function rlParse(text) {
 function rlSummary(parsed, l) {
   const map = new Map();
   parsed.runs.forEach(r => r.stat.forEach(st => {
-    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '', cutHere: 0 };
-    ['runs', 'err', 'retry', 'skip', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd'].forEach(k => { a[k] += st[k]; });
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '', cutHere: 0 };
+    ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd'].forEach(k => { a[k] += st[k] || 0; });
     a.heal.push(...st.heal); if (st.errMsg) a.errMsg = st.errMsg;
     map.set(st.key, a);
   }));
@@ -93,6 +94,7 @@ function rlAdvice(a, step, l) {
     const h = a.heal[a.heal.length - 1];
     out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);
   }
+  if (a.skipRound) out.push(`못 찾아 ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
   if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, '못 찾으면'을 '넘어감'으로 바꾸는 것도 방법이에요.`);
   if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9·오류로 멈춤). 이 동작부터 살펴보세요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
@@ -149,7 +151,7 @@ function rlShow(text) {
   h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + s.problems.slice(0, 12).map((a, i) => `<div class="lint-item${a.err || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
-    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `못 찾음·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
+    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `못 찾음·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
     + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>` : '') + `</div>`).join('');
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
