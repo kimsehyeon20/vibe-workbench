@@ -1,7 +1,8 @@
 // 개발용: 🩺 PC 점검(tools\pc-check.ps1, D10) 시험.  node apps/macro-studio/_dev/pccheck_test.mjs [출력폴더]
 // - 리눅스 pwsh 로 실제 실행(-Quick): 윈도우 전용 항목은 "?"로 끝까지, 보고서 형식, 보고서에 사용자·PC 이름·경로가 없음, 쓰기 시험 파일이 안 남음.
 // - 제한 모드(ConstrainedLanguage)에서도 끝까지 돌고 "제한 모드"를 알려 줌(회사 PC 의 AppLocker·WDAC 대비).
-// - 지금 창 요소 요약은 가짜 UIA 나무(fake_uia.cs)로: 종류별 개수·이름 있는 개수·숨은(lazy) 요소·이름 읽기 예외·최대 개수·시간·이름 목록.
+// - 지금 창 요소 요약은 가짜 UIA 나무(fake_uia.cs)로: 종류별 개수·이름 있는 개수·숨은(lazy) 요소·이름 읽기 예외·도는 중 사라진 요소(형제·자식 예외)·최대 개수·시간·이름 목록.
+//   (속성 읽기 예외는 PowerShell 이 스스로 삼켜 결과로는 안 보여서, 요소를 읽는 줄이 모두 try 안인지 모양으로도 봄)
 // - 해석 줄(PcEnvHints·PcUiaHints)의 규칙과 경계(이름 비율 50%), 가림(PcScrub)·오류 글(PcWhy), 묶음·메뉴·따로 받기·안내서.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,6 +29,8 @@ const fnOf = name => { const ls = PSn.split('\n'), i = ls.findIndex(x => x.start
   const scrub = fnOf('PcScrub');
   ok(scrub && /\$env:USERNAME/.test(scrub) && !/\$env:(USERNAME|COMPUTERNAME|USERPROFILE|USERDOMAIN|HOSTNAME|HOME|USER)\b/.test(PSn.replace(scrub, '')), '개인정보: 사용자·PC 이름·홈 경로 환경변수는 가리는 함수에서만 읽음');
   ok(PS.split('.Current.Name').length - 1 === 1 && fnOf('PcUiaSummary').includes('.Current.Name'), '개인정보: 요소 이름은 요약 함수에서만 읽음(개수·이 PC 파일용) — 창 제목은 안 읽음');
+  const touch = fnOf('PcUiaSummary').split('\n').filter(x => /\.Current\.|\$w\.Get/.test(x));
+  ok(touch.length === 4 && touch.every(x => /^\s*(\$nx = \$null; )?try \{/.test(x)), '요소 요약: 요소를 읽거나 옮겨 가는 줄 4곳이 모두 try 안 (한 요소가 사라져도 안 멈춤) ' + touch.length);
   ok(!/Unblock-File|Set-ExecutionPolicy|-ExecutionPolicy\s+Bypass|LanguageMode\s*=/.test(PS), '정책을 바꾸거나 우회하는 명령이 없음 (읽기만)');
   ok(!/Start-Process|New-Object\s+-ComObject|CreateObject/.test(PS) && PS.includes('GetActiveObject("Excel.Application")'), '엑셀을 새로 띄우지 않음 (이미 열린 것만 봄)');
   ok(PS.includes('-match "WindowsApps"') && PS.includes('u.find_spec(m)'), '파이썬: 스토어 바로가기는 실행 안 함 · 부품은 찾기만(import 안 함)');
@@ -139,6 +142,18 @@ if (pwsh) {
   ok(R.got.HINT.startsWith('브라우저 내용(문서)을 UIA 가 못 봐요') && R3.got.HINT === '', '브라우저인데 문서가 없으면 알림 (브라우저 아니면 없음)');
   R = runFake([psTree([['', 'w', 'Window', '빈 창', 0, 0, 500, 500, '']], 'w'), ...SUM(3000, 10000, 'app')], 'empty');
   ok(R.got.N === '0 False' && R.got.HINT.startsWith('요소를 하나도 못 읽었어요 — 그 창이 관리자 권한으로'), '요소 0개 → 관리자 권한·보안 프로그램 안내');
+  // 도는 중 사라진 요소: 판(첫 자식으로 가면 예외)·단추 하나(다음 형제로 가면 예외) → 그 뒤는 못 세도 끝까지, "일부만" 알림 · 브라우저 문서 알림은 안 함
+  const C_TREE = [
+    ['', 'w', 'Window', '창', 0, 0, 500, 500, ''],
+    ['w', 'p', 'Pane', '판', 0, 0, 500, 100, 'badkids'], ['p', 'x', 'Button', '안 보임', 0, 0, 50, 20, ''],
+    ['w', 'b1', 'Button', '하나', 0, 100, 50, 20, 'badnext'], ['b1', 't1', 'Text', '글', 0, 100, 20, 20, ''],
+    ['w', 'b2', 'Button', '둘', 0, 200, 50, 20, ''],
+  ];
+  R = runFake([psTree(C_TREE, 't1'), ...SUM(3000, 10000, 'msedge')], 'lost');
+  ok(R.got.TOP === 'w' && R.got.N === '3 False' && R.got.KIND === '단추 1 (이름 1) · 글자 1 (이름 1) · 판 1 (이름 1)' && R.got.KEEP === 'Pane\t판 | Button\t하나 | Text\t글', '사라진 요소: 예외 난 곳 뒤만 빼고 끝까지 셈 ' + JSON.stringify(R.got) + ' ' + R.err.slice(0, 300));
+  ok(R.got.HINT === '세는 동안 사라진 요소가 있어 2곳을 못 셌어요 — 화면이 다 뜬 뒤 다시 점검하면 정확해요.', '사라진 요소: 몇 곳 못 셌는지 알림 · 일부만이라 브라우저 문서 알림은 안 함 ' + R.got.HINT);
+  R = runFake([psTree([['', 'w', 'Window', '창', 0, 0, 500, 500, 'badkids'], ['w', 'b', 'Button', '확인', 0, 0, 50, 20, '']], 'w'), ...SUM(3000, 10000, 'chrome')], 'lost0');
+  ok(R.got.N === '0 False' && R.got.HINT === '세는 동안 사라진 요소가 있어 1곳을 못 셌어요 — 화면이 다 뜬 뒤 다시 점검하면 정확해요.', '창 자체가 사라짐 → 0개여도 "관리자 권한" 안내 대신 "다시 점검" ' + JSON.stringify(R.got));
   R = runFake(['[FakeUia]::Reset()', '$top = PcTopWindow; Write-Output ("TOP " + ($null -eq $top))', '$r = PcUiaSummary $null 3000 10000 $null; Write-Output ("N " + $r.n + " " + $r.cut)'], 'nofocus');
   ok(R.got.TOP === 'True' && R.got.N === '0 False', '포커스 없음 → 맨 앞 창 없음 · 요약은 0');
 
