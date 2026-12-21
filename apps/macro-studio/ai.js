@@ -25,7 +25,7 @@ const AI_PRESETS = {
   '📝 메모 채우기': '메모(note)가 없는 동작마다 무엇을·왜 하는지 한 줄 메모를 채워 줘. 동작 자체는 바꾸지 마.',
   '🤖 판단 단계 넣기': '사람이 화면을 보고 판단하던 곳이 있으면 AI에게 묻기(aiask) + 조건(if what=var)으로 바꿔 줘. 정해진 규칙으로 되는 판단은 그대로 둬.',
   '🔁 반복으로 묶기': '같은 동작이 되풀이되는 부분을 반복문(repeat)으로 묶고, 바뀌는 값은 변수로 바꿔 줘.',
-  '📗 엑셀 한 줄씩으로': '엑셀에서 복사(Ctrl+C)해 클립보드로 붙이는 반복이 있으면, 창 전환 없이 엑셀 칸을 직접 읽는 방식(repeat indexVar=줄 + setvar from=excel cell=A{줄} + 비었으면 break)으로 바꿔 줘. 엑셀 열·첫 줄을 모르면 todo 에 적어 줘.',
+  '📗 엑셀 한 줄씩으로': '엑셀에서 복사(Ctrl+C)해 클립보드로 붙이는 반복이나, 멈출 때까지 반복 + 엑셀 칸 읽기 + 비었으면 break 모양이 있으면, 창 전환 없이 엑셀 칸을 직접 읽는 repeat mode=rows(col=A, indexFrom=2, indexVar=줄, rowVar=값 — 빈 칸이면 알아서 끝)로 바꿔 줘. 다른 열은 그 안에서 setvar from=excel cell=B{줄}. 엑셀 열·첫 줄을 모르면 todo 에 적어 줘.',
   '❓ 설명해 줘': '동작은 바꾸지 말고(ops 는 빈 목록) summary 에 이 매크로가 처음부터 끝까지 무엇을 하는지 쉬운 말로 설명하고, todo 에 고치면 좋을 점을 적어 줘.',
 };
 
@@ -123,7 +123,16 @@ function aiStepSpec() {
       saveTo: { t: 'str', d: 'AI답', h: '답을 담을 변수 → 뒤에 if what=var 로 갈 길을 나눔' },
       model: { t: 'enum', e: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], d: 'claude-opus-5-5' },
     },
-    repeat: { alias: { t: 'str', d: '' }, count: { t: 'int', d: 3, h: '0 = 멈출 때까지' }, indexVar: { t: 'str', d: '', h: '돌 때마다 몇 번째인지 담을 변수(선택). 엑셀 한 줄씩: count=0, indexVar=줄, indexFrom=2 + setvar from=excel cell=A{줄} + 비었으면 break' }, indexFrom: { t: 'int', d: 1 } },
+    repeat: {
+      alias: { t: 'str', d: '' },
+      mode: { t: 'enum', e: ['count', 'rows'], d: 'count', h: 'count=횟수만큼(count, 0=멈출 때까지). rows=📗 엑셀 줄마다: col 열 칸을 indexFrom 줄부터 한 줄씩 읽어 빈 칸이면 끝(빈칸 검사 if·break 필요 없음). 돌 때마다 {indexVar}=줄 번호, {rowVar}=그 칸 값' },
+      count: { t: 'int', d: 3, h: 'mode=count 일 때: 0 = 멈출 때까지' },
+      indexVar: { t: 'str', d: '', h: '돌 때마다 몇 번째(rows 면 줄 번호)인지 담을 변수. count 에선 선택, rows 에선 필수(보통 줄)' },
+      indexFrom: { t: 'int', d: '', h: '첫 번호(비우면 1). mode=rows 면 첫 줄(비우면 2 — 1번째 줄은 머리글)' },
+      file: { t: 'str', d: '', sec: true, h: 'mode=rows: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '', h: 'mode=rows: 시트(비우면 앞 시트)' },
+      col: { t: 'str', d: 'A', h: 'mode=rows: 끝을 볼 열(이 열이 빈 칸이면 끝)' },
+      rowVar: { t: 'str', d: '값', h: 'mode=rows: 그 열 값을 담을 변수(비우면 안 씀)' },
+    },
     if: {
       alias: { t: 'str', d: '' },
       what: { t: 'enum', e: Object.keys(WHAT), d: 'region', h: 'region=화면 영역 글자·숫자, var=변수 값, img=그림이 보이는지, text=글자가 보이는지' },
@@ -307,7 +316,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
-- 엑셀 목록을 한 줄씩 처리할 땐 클립보드·창 전환 대신: repeat(count=0, indexVar=줄, indexFrom=2) 안에 setvar(from=excel, cell=A{줄}) → if(what=var, varName=그 변수, read=text, op=empty) 안에 break → 할 일. 결과는 excel(cell=B{줄}) 로 옆 칸에 적을 수 있어요.
+- 엑셀 목록을 한 줄씩이면 repeat mode=rows: 클립보드·창 전환 대신 repeat(mode=rows, col=A, indexFrom=2, indexVar=줄, rowVar=값) 하나로 — A열 칸이 비면 알아서 끝나요(빈칸 검사 if·break 를 따로 넣지 마세요). 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
 - 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).

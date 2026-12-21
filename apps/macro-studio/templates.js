@@ -15,9 +15,7 @@ const TEMPLATES = [
     desc: '엑셀 A열을 2번째 줄부터 한 칸씩 읽어 브라우저 입력칸에 넣고 저장, 옆 칸에 "완료"를 적어요. 빈 칸을 만나면 끝나요. 파일·입력칸 이름만 채우면 돼요.',
     vars: [],
     steps: () => [
-      { type: 'repeat', alias: '한 줄씩', count: 0, indexVar: '줄', indexFrom: 2, note: '{줄} = 2, 3, 4 … (1번째 줄은 머리글)', children: [
-        { type: 'setvar', name: '값', from: 'excel', file: '', sheet: '', cell: 'A{줄}', note: '엑셀 A열 이번 줄 읽기 — 파일을 적거나 엑셀에 열어 두세요' },
-        { type: 'if', alias: '다 읽음', what: 'var', varName: '값', read: 'text', op: 'empty', value: '', src: 'const', children: [{ type: 'break', note: '빈 칸이면 끝' }], elseChildren: [] },
+      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝 — 파일을 적거나 엑셀에 열어 두세요', children: [
         { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부를 적으세요 (예: 그룹웨어)' },
         tplWeb('', { ctype: 'edit', note: '값을 넣을 입력칸 이름(F12 소스에서 이름 찾기)' }),
         { type: 'text', text: '{값}', note: '값 입력' },
@@ -31,9 +29,7 @@ const TEMPLATES = [
     desc: '엑셀 A열을 한 줄씩 웹 양식에 넣어요. B열이 "완료"인 줄은 건너뛰고(다시 돌려도 이어서), 입력칸을 못 찾은 줄은 B열에 "실패"를 적고 다음 줄로 가요. 밤새 돌려도 한 줄 때문에 멈추지 않아요.',
     vars: [],
     steps: () => [
-      { type: 'repeat', alias: '한 줄씩', count: 0, indexVar: '줄', indexFrom: 2, note: '{줄} = 2, 3, 4 … (1번째 줄은 머리글)', children: [
-        { type: 'setvar', name: '값', from: 'excel', file: '', sheet: '', cell: 'A{줄}', note: '엑셀 A열 이번 줄 — 파일을 적거나 엑셀에 열어 두세요' },
-        { type: 'if', alias: '다 읽음', what: 'var', varName: '값', read: 'text', op: 'empty', value: '', src: 'const', children: [{ type: 'break', note: '빈 칸이면 끝' }], elseChildren: [] },
+      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝 — 파일을 적거나 엑셀에 열어 두세요', children: [
         { type: 'setvar', name: '상태', from: 'excel', file: '', sheet: '', cell: 'B{줄}', note: '이 줄을 이미 했는지 (B열)' },
         { type: 'if', alias: '이미 한 줄', what: 'var', varName: '상태', read: 'text', op: 'eq', value: '완료', src: 'const', children: [], elseChildren: [   // 아니면(빈칸·실패) = 아직 안 한 줄
           { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },

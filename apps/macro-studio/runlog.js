@@ -83,20 +83,22 @@ function rlSummary(parsed, l) {
 /* 동작별 고칠 거리 (규칙, AI 없음) */
 function rlAdvice(a, step, l) {
   const out = [];
-  const find = step && RL_FIND.has(step.type), gone = find && step.act === 'gone';   // ⏳ 사라질 때까지 기다리기: '못 찾음'이 아니라 '안 사라짐'
+  const find = step && RL_FIND.has(step.type), gone = find && step.act === 'gone', rows = step && step.type === 'repeat' && step.mode === 'rows';   // 📗 엑셀 줄마다: 오류 = 칸을 못 읽음, F7 = 반복 끝   // ⏳ 사라질 때까지 기다리기: '못 찾음'이 아니라 '안 사라짐'
   if (a.err) {
     if (gone) out.push(`${a.runs}번 중 ${a.err}번 끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
     else if (find) {
       out.push(`${a.runs}번 중 ${a.err}번 못 찾았어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 이름·그림이 바뀌었으면 다시 지정하세요.`);
       if (l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
-    } else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}.`);
+    } else if (rows) out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`);
+    else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}.`);
   }
   if (a.heal.length) {
     const h = a.heal[a.heal.length - 1];
     out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);
   }
   if (a.skipRound) out.push(`${gone ? '안 사라져' : '못 찾아'} ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
-  if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, '못 찾으면'을 '넘어감'으로 바꾸는 것도 방법이에요.`);
+  if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
+  else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, '못 찾으면'을 '넘어감'으로 바꾸는 것도 방법이에요.`);
   if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9·오류로 멈춤). 이 동작부터 살펴보세요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);

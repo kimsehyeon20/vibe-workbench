@@ -98,6 +98,22 @@ function flowRun(l, answers, opts) {
       if (s.confirm && (!isFindStep(s) || isGoneStep(s)) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래) — 사라질 때까지 기다리기는 먼저
       switch (s.type) {
         case 'repeat': {
+          if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): 줄마다 "값이 있나요?"만 물음 — 값은 표시용 글자 (생성 코드: 빈 칸이면 그 줄은 안 돌고 끝)
+            const col = rowsCol(s), first = rowsFrom(s), iv = rowsVar(s), rv = cleanVarName(s.rowVar);
+            put(depth, s, 'loop', `엑셀 ${col}열을 ${first}줄부터 빈 칸까지 한 줄씩`);
+            let k = 0;
+            for (; k < FLOW_MAX_LOOP; k++) {
+              const row = first + k;
+              const a = ask({ id: s.id, kind: 'pick', label: `엑셀 ${col}${row} 칸에 값이 있나요? ({${iv}} = ${row})`, options: ['값 있음', '비었음'] });
+              if (a !== '값 있음') { put(depth + 1, null, 'brk', `${col}${row} 칸이 비어 반복을 끝내요 (${k}줄 했어요)`); break; }
+              put(depth + 1, null, 'round', `${k + 1}번째 (${row}줄)`);
+              setV(depth + 1, s, iv, String(row), '줄 번호');
+              if (rv) setV(depth + 1, s, rv, `(${col}${row} 칸 값)`, `${col}열 값`);
+              try { run(s.children, depth + 1, true); } catch (e) { if (e === BREAK) { put(depth + 1, null, 'brk', '반복을 빠져나옴'); break; } if (e === NEXT) { put(depth + 1, null, 'skip', '이번 줄의 남은 동작을 건너뛰고 다음 줄로'); continue; } throw e; }
+            }
+            if (k >= FLOW_MAX_LOOP) put(depth, s, 'skip', `흐름 보기는 ${FLOW_MAX_LOOP}줄까지만 따라가요 — 다음 줄은 빈 칸으로 보고 반복 뒤로 (PC 에선 빈 칸까지, 많아야 ${ROWS_MAX}줄)`);
+            break;
+          }
           const n = Number(s.count) > 0 ? Math.floor(Number(s.count)) : 0;
           put(depth, s, 'loop', n ? `반복 ${n}번` : '끝없이 반복 (빠져나가기·멈춤이 있어야 끝나요)');
           const cap = n || FLOW_MAX_LOOP;

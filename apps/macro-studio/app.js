@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.21-3';
+const APP_VERSION = '2026.12.21-4';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -365,6 +365,7 @@ function varNames(l) {
     if (x.type === 'setvar' && cleanVarName(x.name)) s.add(cleanVarName(x.name));
     if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
+    if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}
   });
   return [...s];
 }
@@ -498,6 +499,7 @@ function migrateStep(s) {
   if (s.type === 'repeat') {
     if (!Array.isArray(s.children)) s.children = [];
     if (s.count == null || s.count === '') s.count = 1;
+    if ('mode' in s && s.mode !== 'rows') delete s.mode;   // 방식: 없음 = 횟수(멈출 때까지 = count 0), 'rows' = 📗 엑셀 줄마다 (D9). 모르는 값은 횟수 방식으로
   }
   if (s.type === 'hotkey') {
     // 옛 "직접 입력"(수식키 버튼 + 키 하나) → 글로 적는 키 조합 "Ctrl+Shift+N"
@@ -707,7 +709,10 @@ function stepDesc(s) {
       return SECRET_NAME.test(n) && String(s.value ?? '') ? `{${n}} ← ●●●● (가림)` : `{${n}} ← "${String(s.value ?? '').slice(0, 20)}"`;   // 실행 창·실행 기록에 비밀번호가 찍히지 않게
     }
     case 'aiask': return aiaskDesc(s);
-    case 'repeat': { const n = countOf(s.children), iv = cleanVarName(s.indexVar); return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n}개)${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
+    case 'repeat': { const n = countOf(s.children), iv = cleanVarName(s.indexVar);
+      if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
+        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}개) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
+      return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n}개)${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
@@ -809,7 +814,17 @@ function stepIssue(s) {
       }
       if (s.from === 'excel' && !/\{/.test(String(s.cell)) && !/^\s*\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}\s*$/.test(String(s.cell))) return '칸 주소가 이상해요 (예: B3)';
       return null;
-    case 'repeat': { if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)'; if (!countOf(s.children)) return '반복할 동작을 넣으세요'; return null; }
+    case 'repeat': {
+      if (isRowsLoop(s)) {   // 📗 엑셀 줄마다: 열 A~XFD, 첫 줄 1~1048576 정수(비우면 2), 줄 번호 변수 필수
+        const c = String(s.col ?? '').trim();
+        if (c && (!/^[A-Za-z]{1,3}$/.test(c) || [...c.toUpperCase()].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) > 16384)) return '끝을 볼 열 이름이 이상해요 (예: A — 엑셀은 XFD 까지)';
+        if (s.indexFrom !== '' && s.indexFrom != null && !(Number.isInteger(Number(s.indexFrom)) && Number(s.indexFrom) >= 1 && Number(s.indexFrom) <= 1048576)) return '첫 줄은 1 이상의 정수로 적으세요 (예: 2)';
+        if (!cleanVarName(s.indexVar)) return '줄 번호를 담을 변수 이름을 정하세요 (예: 줄)';
+        if (cleanVarName(s.rowVar) && cleanVarName(s.rowVar).toLowerCase() === cleanVarName(s.indexVar).toLowerCase()) return '줄 번호 변수와 값 변수 이름이 같아요';
+      } else if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)';
+      if (!countOf(s.children)) return '반복할 동작을 넣으세요';
+      return null;
+    }
     case 'if': {
       const w = s.what || 'region';
       if (w === 'img') { if (!cleanImgName(s.img)) return '이미지 이름을 정하세요'; const a = areaIssue(s); if (a) return a; }
@@ -1430,7 +1445,7 @@ function fieldsFor(type) {
         if (draft.cell == null) draft.cell = 'A2';
         h += inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
           + inpT('읽을 칸', 'cell', '예: A2 또는 A{줄}')
-          + `<p class="hint">엑셀에 <b>보이는 그대로</b>(날짜·쉼표 서식 포함) 읽어요. 칸이 비면 빈 값이에요. 반복문에 <b>번호 변수</b>(예: {줄})를 정하고 칸을 <b>A{줄}</b>로 쓰면 한 줄씩 읽어요 — 다 읽었는지는 ❓ 조건 "변수 → 비었음" + ⏏️ 반복 빠져나가기로. 엑셀을 켜 두지 않아도 열어서 읽어요(읽기 전용 파일도 돼요). 무설치·파이썬 전용.</p>`;
+          + `<p class="hint">엑셀에 <b>보이는 그대로</b>(날짜·쉼표 서식 포함) 읽어요. 칸이 비면 빈 값이에요. 엑셀 목록을 한 줄씩 하려면 🔁 반복문의 <b>📗 엑셀 줄마다</b>를 쓰세요(빈 칸에서 알아서 끝나요) — 이 동작은 그 안에서 <b>다른 열</b>을 <b>B{줄}</b>처럼 읽을 때 써요. 엑셀을 켜 두지 않아도 열어서 읽어요(읽기 전용 파일도 돼요). 무설치·파이썬 전용.</p>`;
       } else {
         h += inpT('넣을 값', 'value', '예: 홍길동 또는 {다른변수}') + varHint();
       }
@@ -1475,19 +1490,31 @@ function fieldsFor(type) {
       return h + `<p class="hint" style="margin-top:12px">저장한 뒤 목록에서 이 조건 아래 <b>"맞으면 실행할 동작"</b>·<b>"아니면"</b> 칸에 <b>+ 동작 넣기</b>로 담으세요. 멈추려면 그 안에 <b>🛑 멈춤</b>, 반복을 끝내려면 <b>⏏️ 반복 빠져나가기</b>를 넣어요.</p>`;
     }
     case 'repeat': {
-      // 무한 반복은 저장값 count=0. 화면에선 "멈출 때까지" 선택지로 보여줌 (loopMode 는 고르는 동안만 쓰는 값)
-      if (draft.loopMode !== 'count' && draft.loopMode !== 'forever') draft.loopMode = num(draft.count) === 0 && String(draft.count ?? '') !== '' ? 'forever' : 'count';
+      // 방식: 무한 반복은 저장값 count=0("멈출 때까지"), 📗 엑셀 줄마다는 mode:'rows' (loopMode 는 고르는 동안만 쓰는 값)
+      if (!['count', 'forever', 'rows'].includes(draft.loopMode)) draft.loopMode = draft.mode === 'rows' ? 'rows' : num(draft.count) === 0 && String(draft.count ?? '') !== '' ? 'forever' : 'count';
       if (draft.loopMode === 'forever') draft.count = 0;
-      else if (!(num(draft.count) > 0)) draft.count = 3;
+      else if (draft.loopMode === 'count' && !(num(draft.count) > 0)) draft.count = 3;
       let h = inpT('별명 (선택)', 'alias', '예: 메일 10통 보내기')
         + `<p class="hint">안에 담은 동작들을 반복해요. 저장한 뒤 목록에서 <b>+ 동작 넣기</b>로 반복할 동작을 담으세요.</p>`
-        + chips('몇 번', 'loopMode', { count: '정한 횟수만큼', forever: '♾️ 멈출 때까지 (무한)' });
+        + chips('반복 방식', 'loopMode', { count: '🔢 몇 번', forever: '♾️ 멈출 때까지', rows: '📗 엑셀 줄마다' });
+      if (draft.loopMode === 'rows') {   // 📗 엑셀 줄마다 (D9): 빈 칸 검사·빠져나가기 없이 한 동작으로
+        if (!String(draft.col ?? '').trim()) draft.col = 'A';
+        if (!cleanVarName(draft.indexVar)) draft.indexVar = '줄';
+        if (draft.rowVar == null) draft.rowVar = '값';
+        if (draft.indexFrom === '' || draft.indexFrom == null) draft.indexFrom = 2;
+        const iv = escapeHtml(rowsVar(draft)), rv = escapeHtml(cleanVarName(draft.rowVar)), col = escapeHtml(rowsCol(draft)), f1 = rowsFrom(draft);
+        return h + `<p class="hint"><b>엑셀 목록을 한 줄씩</b> 돌아요. 돌 때마다 <b>{${iv}}</b> 에 줄 번호(${f1}, ${f1 + 1}, ${f1 + 2} …)${rv ? `, <b>{${rv}}</b> 에 그 줄 <b>${col}열 칸 값</b>` : ''}이 들어가요. <b>${col}열 칸이 비면 끝</b>나요 — 빈 칸 검사·⏏️ 빠져나가기를 따로 넣지 않아도 돼요.</p>`
+          + inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
+          + inpT('끝을 볼 열 (이 열이 빈 칸이면 끝)', 'col', '예: A') + inpN('첫 줄', 'indexFrom', 'min="1" placeholder="2"')
+          + inpT('줄 번호를 담을 변수', 'indexVar', '예: 줄', 'list="dl-var"') + inpT('그 열의 값을 담을 변수 (비우면 안 씀)', 'rowVar', '예: 값', 'list="dl-var"')
+          + `<p class="hint">1번째 줄이 머리글이면 첫 줄 2. 다른 열은 안에 📦 변수 → <b>엑셀 칸 값</b>(칸 <b>B{${iv}}</b>)으로 읽고, 결과는 📗 <b>엑셀 칸에 입력</b>(칸 <b>C{${iv}}</b>)으로 옆 칸에 적어요. 칸에 <b>보이는 그대로</b> 읽고, 빈칸·줄바꿈만 있는 칸도 빈 칸으로 봐요. 엑셀을 못 읽으면 멈춰 물어요(F8 다시 읽기 · F7 이 반복 끝내기). 안전장치: ${ROWS_MAX}줄에서 끝. 무설치·파이썬 전용(.ahk 는 이 반복을 건너뛰어요).</p>`;
+      }
       if (draft.loopMode === 'forever') h += `<p class="hint"><b>계속 반복</b>해요. 끝내려면 ${CTRL_KEYS.stopLabel}(종료), 또는 안에 <b>조건 + ⏏️ 반복 빠져나가기</b>를 넣어 "이럴 때 끝" 을 정하세요. 전체를 계속 돌리려면 모든 동작을 이 반복문 하나에 담으세요.</p>`;
       else h += inpN('반복 횟수', 'count', 'min="1"');
       const ivn = escapeHtml(cleanVarName(draft.indexVar) || '줄');
-      h += `<details class="step-extra"${cleanVarName(draft.indexVar) ? ' open' : ''}><summary>🔢 몇 번째인지 변수에 담기 (엑셀 한 줄씩 등)</summary>`
+      h += `<details class="step-extra"${cleanVarName(draft.indexVar) ? ' open' : ''}><summary>🔢 몇 번째인지 변수에 담기 (1, 2, 3 …)</summary>`
         + inpT('번호를 담을 변수 (비우면 안 씀)', 'indexVar', '예: 줄', 'list="dl-var"') + inpN('첫 번호', 'indexFrom', 'min="0" placeholder="1"')
-        + `<p class="hint">돌 때마다 {${ivn}} 에 첫 번호부터 1씩 늘어난 값(1, 2, 3 …)이 들어가요. 엑셀 칸 <b>A{${ivn}}</b>, 글자 "{${ivn}}번째" 처럼 써요. 엑셀 머리글 줄을 건너뛰려면 첫 번호를 2로.</p></details>`;
+        + `<p class="hint">돌 때마다 {${ivn}} 에 첫 번호부터 1씩 늘어난 값(1, 2, 3 …)이 들어가요. 글자 "{${ivn}}번째"·파일 이름 "보고서_{${ivn}}" 처럼 써요. 엑셀 목록을 한 줄씩이면 위의 <b>📗 엑셀 줄마다</b>가 더 쉬워요(빈 칸에서 알아서 끝).</p></details>`;
       return h;
     }
     case 'break':
@@ -1606,7 +1633,18 @@ function finalizeDraft(d) {
   if (d.type === 'aiask') { d.question = String(d.question || '').replace(/\r/g, '').slice(0, 1000); d.choices = aiaskChoices(d).join(', '); }
   if (d.varName != null) d.varName = cleanVarName(d.varName);
   if (d.alias != null) d.alias = String(d.alias).replace(/[\r\n]/g, ' ').trim().slice(0, 40);
-  if (d.type === 'repeat') { if (d.loopMode === 'forever') d.count = 0; delete d.loopMode; d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d); }   // 화면용 선택값은 저장 안 함
+  if (d.type === 'repeat') {   // 화면용 선택값(loopMode)은 저장 안 함. AI 가 고친 동작은 loopMode 없이 mode 로 옴
+    const rows = d.loopMode ? d.loopMode === 'rows' : d.mode === 'rows';
+    if (d.loopMode === 'forever') d.count = 0;
+    delete d.loopMode;
+    if (rows) {
+      d.mode = 'rows'; d.col = String(d.col ?? '').trim().toUpperCase() || 'A'; d.indexVar = cleanVarName(d.indexVar) || '줄'; d.indexFrom = rowsFrom(d);
+      d.rowVar = d.rowVar == null ? '값' : cleanVarName(d.rowVar); d.file = String(d.file ?? ''); d.sheet = String(d.sheet ?? '');
+    } else {
+      delete d.mode; delete d.col; delete d.rowVar; delete d.file; delete d.sheet;
+      d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d);
+    }
+  }
   if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
   if (d.type === 'hotkey') {
     if (String(d.preset).startsWith('my:')) {
@@ -1748,7 +1786,7 @@ function flattenPreview(steps, out) {
   for (const s of (steps || [])) {
     if (out.length >= 80) return false;        // 너무 길면 자름
     if (s.type === 'repeat') {
-      const n = Number(s.count) > 0 ? Math.min(Number(s.count), 3) : 3;
+      const n = isRowsLoop(s) ? 1 : Number(s.count) > 0 ? Math.min(Number(s.count), 3) : 3;   // 📗 엑셀 줄마다는 몇 줄일지 몰라 한 바퀴만
       for (let k = 0; k < n; k++) { if (flattenPreview(s.children, out) === true) break; }
     } else if (s.type === 'if') {
       out.push(s);                             // 조건을 보여주고
@@ -2376,7 +2414,11 @@ function emitAHK(steps, L, pad0, ctx) {
       L.push(pad + `if (ok${k} = "Yes") {`);
       pad = pad0 + '    ';
     }
-    if (s.type === 'repeat') {
+    if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): .ahk 는 엑셀을 못 읽어 0번 — 안내 창(10초 뒤 저절로 닫힘) 후 넘어감. 안의 동작을 안 해서 넘어가도 안전
+      const n = countOf(s.children);
+      L.push(pad + `; [📗 엑셀 줄마다 반복] 은 .ahk 에서 엑셀을 못 읽어 0번 돌아요(안에 담은 동작 ${n}개도 안 함) — "무설치(윈도우)"나 파이썬으로 받으세요.` + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
+      L.push(pad + `MsgBox("${ahkStr(`📗 엑셀 줄마다 반복은 .ahk 에서 엑셀을 못 읽어 건너뛰어요 (안에 담은 동작 ${n}개도 안 해요).\n제대로 쓰려면 "무설치(윈도우)"나 파이썬으로 받으세요.`)}", "매크로 설계소 - 안내", "Icon! T10 0x40000")`);
+    } else if (s.type === 'repeat') {
       L.push(pad + (num(s.count) > 0 ? `Loop ${num(s.count)} {` : 'Loop {   ; 무한 반복') + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
       if (cleanVarName(s.indexVar)) L.push(pad + `    MacroVars["${ahkStr(cleanVarName(s.indexVar))}"] := String(A_Index + ${repStart(s) - 1})   ; 몇 번째`);
       ctx.rep = (ctx.rep || 0) + 1;
@@ -2722,10 +2764,10 @@ function psConfirmFn(l) {
     "function FillShow($s){ $r = [string]$s; foreach($k in @($script:MacroVars.Keys)){ $v = $(if($script:SecretVars -contains $k){ '●●●●' } else { [string]$script:MacroVars[$k] }); $r = $r.Replace('{' + $k + '}', $v) }; return $r }",
     'function MousePos(){ $c = [System.Windows.Forms.Cursor]::Position; return @($c.X, $c.Y) }   # 확인 전 마우스 자리 (보여 준 뒤 되돌림)',
     '$script:ConfirmAll = @{}   # F6 으로 "이번 실행 동안 묻지 않기"로 정한 동작',
-    'function ConfirmStep($id, $text, $note, $n){',
+    'function ConfirmStep($id, $text, $note, $n, $row = 0){   # $n = 반복 몇 번째, $row = 엑셀 줄마다면 줄 번호',
     "  if($script:ConfirmAll.ContainsKey([string]$id)){ Write-Host '   (확인: 이번 실행 동안은 묻지 않고 실행)'; return $true }",
     "  Write-Host ''",
-    "  Write-Host ('[확인] 다음 동작을 실행할까요?' + $(if($n -gt 0){ '   (반복 ' + $n + '번째)' } else { '' })) -ForegroundColor Cyan",
+    "  Write-Host ('[확인] 다음 동작을 실행할까요?' + $(if($n -gt 0){ '   (반복 ' + $n + '번째' + $(if($row -gt 0){ ', ' + $row + '줄' } else { '' }) + ')' } else { '' })) -ForegroundColor Cyan",
     "  Write-Host ('   ' + (FillShow $text))",
     "  if(\"$note\" -ne ''){ Write-Host ('   메모: ' + (FillShow $note)) }",
     "  Write-Host '   F8 = 실행 / F7 = 이 동작 건너뛰기 / F6 = 이번 실행 동안 이 동작은 묻지 않고 실행 / F9 = 매크로 끝내기' -ForegroundColor Yellow",
@@ -2748,7 +2790,7 @@ function psConfirmFn(l) {
   ];
 }
 /* 확인 부르기·건너뛸 때 뒷정리 (PS) — ctx.loops 의 맨 안쪽 = 지금 몇 번째 */
-function psConfirmCall(s, ctx) { const lp = (ctx && ctx.loops) || []; return `ConfirmStep ${psStr(s.id)} ${psStr('▶ ' + stepDesc(s))} ${psStr(cleanNote(s.note))} ${lp.length ? lp[lp.length - 1] : 0}`; }
+function psConfirmCall(s, ctx) { const lp = (ctx && ctx.loops) || [], r = lp[lp.length - 1]; return `ConfirmStep ${psStr(s.id)} ${psStr('▶ ' + stepDesc(s))} ${psStr(cleanNote(s.note))} ${!r ? 0 : typeof r === 'object' ? `${r.n} ${r.row}` : r}`; }   // 엑셀 줄마다 안이면 줄 번호도
 function psConfirmSkip(s) {
   if (s.type === 'clipsave' && cleanImgName(s.img)) return [`$script:ClipStale[${psStr(cleanImgName(s.img))}] = $true`];   // 뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게
   const v = confirmSkipVar(s);
@@ -3337,7 +3379,64 @@ function needsOcr(steps) {
 }
 function needsImg(steps) { return anyStep(steps, s => s.type === 'imgclick' || (s.type === 'if' && s.what === 'img')); }
 function needsFile(steps) { return anyStep(steps, s => s.type === 'file'); }
-function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel' || (s.type === 'setvar' && s.from === 'excel')); }
+function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel' || (s.type === 'setvar' && s.from === 'excel') || isRowsLoop(s)); }
+/* 📗 엑셀 줄마다 반복 (D9) — 끝을 볼 열(col)의 칸을 첫 줄부터 한 줄씩 읽어(ExcelGet·excel_get = 칸에 보이는 글자), 빈 칸이면 그 줄은 안 돌고 끝.
+   앞뒤 ' '·탭·CR·LF·U+00A0·U+3000 만 있는 칸도 빈 칸. 못 읽으면 멈춰 묻기: F8 다시 읽기 / F7 반복 끝(빈 줄로 봄 — 넘어가 엉뚱한 줄을 돌지 않게).
+   바퀴 수($riN/_riN)와 줄 번호($rrN/_rrN = 첫 줄 + 바퀴 수)는 따로. PS 는 D6 의 for 모양이라 다음 바퀴로(continue)도 둘 다 올림. .ahk 는 0번(안내 후 넘어감) */
+const ROWS_MAX = 10000;   // 안전장치: 빈 칸이 안 나오면 이만큼 돌고 [주의] 후 끝
+const ROWS_KEYS = '엑셀을 확인한 뒤 F8 = 다시 읽기 / F7 = 이 반복 끝내기 / F9 = 종료';
+function isRowsLoop(s) { return !!s && s.type === 'repeat' && s.mode === 'rows'; }
+function rowsCol(s) { const c = String((s && s.col) ?? '').trim().toUpperCase(); return /^[A-Z]{1,3}$/.test(c) ? c : 'A'; }   // 이상한 열은 편집 검사가 빨갛게, 생성은 A
+function rowsFrom(s) { const v = Number(s && s.indexFrom); return s && s.indexFrom !== '' && s.indexFrom != null && Number.isFinite(v) ? Math.min(1048576, Math.max(1, Math.floor(v))) : 2; }   // 첫 줄 (비우면 2 — 1번째 줄은 머리글)
+function rowsVar(s) { return cleanVarName(s && s.indexVar) || '줄'; }   // 줄 번호 변수 (비우면 편집 검사가 빨갛게, 생성은 '줄')
+function rowsHide(s) { const rv = cleanVarName(s.rowVar); return !!rv && (genSecrets.has(rv) || SECRET_NAME.test(rv)); }   // 값 변수가 비밀번호 같은 이름이면 실행 창에 값 대신 (가림)
+/* 실행 기록 "이번 바퀴(N번째)" — 감싼 반복이 엑셀 줄마다면 줄 번호도 "(N번째, R줄)". r = 바퀴 식(글자) 또는 { n: 바퀴 식, row: 줄 식 } */
+function psRndText(r) { return r && typeof r === 'object' ? `${r.n} + '번째, ' + ${r.row} + '줄` : `${r} + '번째`; }
+function pyRndText(r) { return r && typeof r === 'object' ? `str(${r.n}) + "번째, " + str(${r.row}) + "줄` : `str(${r}) + "번째`; }
+function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + 변수. 뒤에 안의 동작과 '}' 가 붙음
+  const col = rowsCol(s), iv = rowsVar(s), rv = cleanVarName(s.rowVar);
+  const cap = `[주의] 📗 엑셀 줄마다: ${ROWS_MAX}줄을 넘어 반복을 끝내요 — 끝을 볼 열(${col})에 빈 칸이 없나요?`;
+  return [
+    `for($ri${k} = 0; $true; $ri${k}++){   # 📗 엑셀 줄마다 — for 라서 다음 바퀴로(continue)도 줄을 올림`,
+    '  Pump',
+    `  $rr${k} = $ri${k} + ${rowsFrom(s)}   # 이번 줄 번호 (바퀴 수 $ri${k} 와 따로)`,
+    `  if($ri${k} -ge ${ROWS_MAX}){ Write-Host ${psStr(cap)} -ForegroundColor Yellow; RunLog ${psStr(cap)}; break }   # 안전장치`,
+    '  while($true){   # 칸 읽기 — 못 읽으면 멈춰 묻기',
+    `    $rv${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} (${psStr(col)} + $rr${k})`,
+    `    if($null -ne $rv${k}){ break }`,
+    `    RunLog ${psStr('▶ ' + stepDesc(s) + logTag(s))}   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
+    `    if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ break }   # F7 = 반복 끝`,
+    '  }',
+    `  if($null -eq $rv${k}){ $rm = '[주의] 📗 ' + ${psStr(col)} + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rm -ForegroundColor Yellow; RunLog $rm; break }`,
+    `  if(([string]$rv${k}).Trim([char[]](32, 9, 13, 10, 160, 12288)) -eq ''){ $rm = '   📗 ' + ${psStr(col)} + $rr${k} + ' 칸이 비어 반복을 끝내요 (' + $ri${k} + '줄 했어요)'; Write-Host $rm; RunLog $rm; break }   # 빈칸·탭·줄바꿈·NBSP·전각 빈칸만 = 빈 칸`,
+    `  SetVar ${psStr(iv)} ([string]$rr${k})`,
+    ...(rv ? [`  SetVar ${psStr(rv)} $rv${k}`] : []),
+    `  Write-Host ('   📗 ' + $rr${k} + '줄'${rv ? ` + ${rowsHide(s) ? psStr(`  {${rv}} = (가림)`) : `${psStr(`  {${rv}} = `)} + $rv${k}`}` : ''})`,
+    `  RunLog ('   📗 ' + $rr${k} + '줄')`,
+  ];
+}
+function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in range(…) 의 몸 앞부분)
+  const col = rowsCol(s), iv = rowsVar(s), rv = cleanVarName(s.rowVar);
+  const cap = `[주의] 📗 엑셀 줄마다: ${ROWS_MAX}줄을 넘어 반복을 끝내요 — 끝을 볼 열(${col})에 빈 칸이 없나요?`;
+  return [
+    'control()',
+    `_rr${k} = _ri${k} + ${rowsFrom(s)}   # 이번 줄 번호 (바퀴 수 _ri${k} 와 따로)`,
+    `if _ri${k} >= ${ROWS_MAX}: print(${pyJ(cap)}); run_log(${pyJ(cap)}); break   # 안전장치`,
+    'while True:   # 칸 읽기 — 못 읽으면 멈춰 묻기',
+    `    _rv${k} = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(col)} + str(_rr${k}))`,
+    `    if _rv${k} is not None: break`,
+    `    run_log(${pyJ('▶ ' + stepDesc(s) + logTag(s))})   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
+    '    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]',
+    "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
+    `    if error_pause(_msg, keys=${pyJ(ROWS_KEYS)}) == 'skip': break   # F7 = 반복 끝`,
+    `if _rv${k} is None: _rm = "[주의] 📗 " + ${pyJ(col)} + str(_rr${k}) + " 칸을 못 읽어 반복을 끝내요 (F7)"; print(_rm); run_log(_rm); break`,
+    `if _rv${k}.strip(" \\t\\r\\n\\u00a0\\u3000") == "": _rm = "   📗 " + ${pyJ(col)} + str(_rr${k}) + " 칸이 비어 반복을 끝내요 (" + str(_ri${k}) + "줄 했어요)"; print(_rm); run_log(_rm); break   # 빈칸·탭·줄바꿈·NBSP·전각 빈칸만 = 빈 칸`,
+    `V[${pyJ(iv)}] = str(_rr${k})`,
+    ...(rv ? [`V[${pyJ(rv)}] = _rv${k}`] : []),
+    `print("   📗 " + str(_rr${k}) + "줄"${rv ? ` + ${rowsHide(s) ? pyJ(`  {${rv}} = (가림)`) : `${pyJ(`  {${rv}} = `)} + _rv${k}`}` : ''})`,
+    `run_log("   📗 " + str(_rr${k}) + "줄")`,
+  ];
+}
 function repStart(s) { const v = Number(s && s.indexFrom); return Number.isFinite(v) && s.indexFrom !== '' && s.indexFrom != null ? Math.max(0, Math.floor(v)) : 1; }   // 반복 번호 변수의 첫 번호
 function needsTextFind(steps) { return anyStep(steps, s => s.type === 'textclick' || (s.type === 'if' && s.what === 'text')); }   // 글자 찾기(기억한 그림으로 먼저 찾음)
 function needsClipImg(steps) { return anyStep(steps, s => s.type === 'clipsave' || s.type === 'imgpaste'); }
@@ -3659,7 +3758,14 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + 'StepGate   # 한 단계씩이면 여기서 멈춤');
     const cf = s.confirm && (!isFindStep(s) || isGoneStep(s));   // 찾기 동작은 찾은 뒤에 묻기(psFindStep) — 사라질 때까지 기다리기는 누르지 않아 보통 동작처럼 먼저 물음
     if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = pad0 + '  '; }
-    if (s.type === 'repeat') {
+    if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9)
+      const k = ctx.n++;
+      psRowsHead(s, k).forEach(x => P.push(pad + x));
+      loops.push({ n: `($ri${k} + 1)`, row: `$rr${k}` });
+      emitPS(s.children, P, pad + '  ', ctx);
+      loops.pop();
+      P.push(pad + '}');
+    } else if (s.type === 'repeat') {
       const k = ctx.n++;
       P.push(pad + `$rc${k} = ${num(s.count)}   # 0 = 무한`);
       P.push(pad + `for($ri${k} = 0; $rc${k} -eq 0 -or $ri${k} -lt $rc${k}; $ri${k}++){   # for: 다음 바퀴로(continue)도 횟수를 올림`);
@@ -3778,7 +3884,7 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   else L.push("  if((ErrorPause $msg $null $null $(if($null -ne $p){ 'F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료' } else { $null })) -eq 'skip'){ break }   # F8 = 처음부터 다시 기다리기");
   L.push('}');
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($gone){'1'}else{'0'})`);
-  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${rnd} + '번째) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
   return L;
 }
 function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
@@ -3829,7 +3935,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (s.act === 'move') L.push(`if($null -ne $p){ MoveMouse ${pos} }`);
   else if (s.act !== 'none') L.push(`if($null -ne $p){ ClickAt ${pos} '${btnOf(s)}' $${s.double ? 'true' : 'false'} }`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($null -ne $p){'1'}else{'0'})`);
-  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${rnd} + '번째) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
   return L;
 }
 function psOcrFuncs() {
@@ -4939,7 +5045,16 @@ function emitPY(steps, out0, ctx) {
     const cf = s.confirm && (!isFindStep(s) || isGoneStep(s));   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
     const out = cf ? [] : out0;
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
-    if (s.type === 'repeat') {
+    if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): PS 와 같은 규칙
+      const k = ctx.n++;
+      out.push(`for _ri${k} in range(${ROWS_MAX + 1}):   # 📗 엑셀 줄마다 — 줄 = 첫 줄 + 바퀴 수 (다음 바퀴로(continue)도 줄을 올림)`);
+      const inner = pyRowsHead(s, k);
+      loops.push({ n: `_ri${k} + 1`, row: `_rr${k}` });
+      emitPY(s.children, inner, ctx);
+      loops.pop();
+      if (!(g > 0)) inner.push('time.sleep(0.01)   # 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
+      push('    ', inner);
+    } else if (s.type === 'repeat') {
       const iv = cleanVarName(s.indexVar), rk = `_ri${ctx.n++}`, inf = !(num(s.count) > 0);
       if (inf) out.push(`${rk} = 0`);
       out.push(inf ? 'while True:   # 무한 반복' : `for ${rk} in range(${num(s.count)}):`);
@@ -5132,10 +5247,10 @@ function pyConfirmFn(l) {
     '    except Exception:   # 창을 못 띄우면 콘솔로. 창과 같게 엔터 = 끝내기',
     '        a = input(msg + "\\n   y = 실행 / n = 건너뛰기 / a = 이번 실행 동안 묻지 않고 실행 / 엔터·q = 끝내기 : ").strip().lower()',
     '        return "y" if a in ("y", "yes", "예", "ㅛ") else "n" if a in ("n", "s", "no", "아니요", "ㅜ") else "a" if a in ("a", "ㅁ") else "q"',
-    'def confirm_step(sid, text, note="", n=0):   # 실행 전 확인: True = 실행, False = 건너뛰기',
+    'def confirm_step(sid, text, note="", n=0, row=0):   # 실행 전 확인: True = 실행, False = 건너뛰기. n = 반복 몇 번째, row = 엑셀 줄마다면 줄 번호',
     '    _rl = globals().get("run_log", print)',
     '    if sid in _confirm_all: print("   (확인: 이번 실행 동안은 묻지 않고 실행)"); return True',
-    '    head = "[확인] 다음 동작을 실행할까요?" + ("   (반복 %d번째)" % n if n else "")',
+    '    head = "[확인] 다음 동작을 실행할까요?" + (("   (반복 %d번째" % n + (", %d줄" % row if row else "") + ")") if n else "")',
     '    body = fill_show(text) + ("\\n   메모: " + fill_show(note) if note else "")',
     '    if keyboard:   # 실행 창에 묻고 키보드는 대상 창에 그대로 (열린 메뉴·목록이 안 닫히고, 다음 입력이 엉뚱한 창으로 안 감)',
     '        print(); print(head); print("   " + body)',
@@ -5162,7 +5277,7 @@ function pyConfirmFn(l) {
     '    return True',
   ];
 }
-function pyConfirmCall(s, ctx) { const lp = (ctx && ctx.loops) || []; return `confirm_step(${pyJ(s.id)}, ${pyJ('▶ ' + stepDesc(s))}, ${pyJ(cleanNote(s.note))}, ${lp.length ? lp[lp.length - 1] : 0})`; }
+function pyConfirmCall(s, ctx) { const lp = (ctx && ctx.loops) || [], r = lp[lp.length - 1]; return `confirm_step(${pyJ(s.id)}, ${pyJ('▶ ' + stepDesc(s))}, ${pyJ(cleanNote(s.note))}, ${!r ? 0 : typeof r === 'object' ? `${r.n}, row=${r.row}` : r})`; }   // 엑셀 줄마다 안이면 줄 번호도
 function pyConfirmSkip(s) {
   if (s.type === 'clipsave' && cleanImgName(s.img)) return [`_clip_stale.add(${pyJ(cleanImgName(s.img))})`];   // 뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게
   const v = confirmSkipVar(s);
@@ -5206,7 +5321,7 @@ function pyGoneStep(s, rnd) {
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys="F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료" if _p else None) == 'skip': break   # F8 = 처음부터 다시 기다리기`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _gone else "0"`);
-  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + str(${rnd}) + "번째) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
   return L;
 }
 function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null. conf 가 있으면 PS psFindStep 과 같게: 찾고 → 자리 보여 주고 → 묻고 → 그대로인지 다시 보고 누름
@@ -5259,7 +5374,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
   else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(btnOf(s))}, clicks=${s.double ? 2 : 1})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _p else "0"`);
-  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + str(${rnd}) + "번째) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
   return L;
 }
 function pyAtCall(s, name) { return `web_at_point(${pyFill(name)}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${num(s.atX)}, ${num(s.atY)})`; }
@@ -7477,6 +7592,7 @@ function ahkUnsupported(l) {
     if (s.type === 'webclick') m.add(s.notfound === 'continue' ? '웹 요소 찾아 클릭' : '웹 요소 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
     if (s.type === 'setvar' && s.from === 'read') m.add('변수 ← 화면 글자 읽기');
     if (s.type === 'setvar' && s.from === 'excel') m.add('변수 ← 엑셀 칸 값 — 빈 값이 들어가요');
+    if (isRowsLoop(s)) m.add('엑셀 줄마다 반복 — 0번 돌아요(안에 담은 동작도 안 함)');
     if (s.type === 'setvar' && s.from === 'calc') m.add('변수 ← 계산 — 빈 값이 들어가요');
     if (s.type === 'aiask' && s.who !== 'human') m.add('AI에게 묻기 — .ahk 는 AI 대신 사람에게 물어요');
     if (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')) m.add('조건(화면 글자 읽기) — 안에 담은 동작도 실행 안 됨');

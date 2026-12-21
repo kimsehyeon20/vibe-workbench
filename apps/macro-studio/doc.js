@@ -13,6 +13,7 @@ function docFlags(s) {
   if (s.type === 'setvar' && s.from === 'ask' && s.secret === true) f.push('🔒 가려서 물음');
   if (s.type === 'file') f.push(s.fileAct === 'copy' ? '📁 복사(원본 그대로)' : '📁 옮김(지우지 않음)');
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
+  if (isRowsLoop(s)) f.push('📗 빈 칸에서 끝 · 못 읽으면 멈춰 물음(F7 = 반복 끝)');
   return f;
 }
 function docSteps(steps, depth) {

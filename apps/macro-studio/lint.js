@@ -81,9 +81,43 @@ function lintRun(l) {
         add(s, 'warn', '비밀번호를 파일에 적지 마세요', `변수 {${cleanVarName(s.name)}} 에 값을 그대로 적어 뒀어요. 받은 매크로 파일·백업·공유 링크에 그대로 남아요. 실행할 때 가려서 묻게 바꿔요.`,
           () => { Object.assign(s, { from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true }); });
       }
-      // 7) 끝나지 않는 반복
-      if (s.type === 'repeat' && num(s.count) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
+      // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
+      if (s.type === 'repeat' && !isRowsLoop(s) && num(s.count) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
         add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);
+      }
+      // 15) 📗 엑셀 줄마다 반복 안에서 반복이 이미 읽은 칸(끝을 볼 열 + 이번 줄)을 다시 읽음 → 반복의 값 변수를 쓰면 돼요
+      if (isRowsLoop(s)) {
+        const col = rowsCol(s), iv = rowsVar(s), rv = cleanVarName(s.rowVar);
+        const sameBook = x => String(x.file ?? '').trim() === String(s.file ?? '').trim() && String(x.sheet ?? '').trim() === String(s.sheet ?? '').trim();
+        const drop = (list, x) => { const k = list.indexOf(x); if (k >= 0) { list.splice(k, 1); return true; } return list.some(y => (childListsOf(y) || []).some(c => drop(y[c.key] || [], x))); };
+        const scan = list => (list || []).forEach(x => {
+          if (isRowsLoop(x)) return;   // 안쪽의 다른 엑셀 줄마다는 그 반복이 따로 봄
+          const m = x.type === 'setvar' && x.from === 'excel' && sameBook(x) && /^\s*\$?([A-Za-z]{1,3})\$?\{([^{}]+)\}\s*$/.exec(String(x.cell || ''));
+          if (m && m[1].toUpperCase() === col && cleanVarName(m[2]) === iv) {
+            const nm = cleanVarName(x.name);
+            add(x, 'tip', rv ? `{${rv}} 를 쓰세요` : '반복이 읽은 값을 쓰세요', `감싼 📗 엑셀 줄마다 반복이 이미 ${col}{${iv}} 칸을 읽어${rv ? ` {${rv}} 에 담아요` : '요(값 변수만 정하면 돼요)'}. 같은 칸을 또 읽으면 엑셀을 한 번 더 열어 느리고, 못 읽으면 한 번 더 멈춰요.`,
+              () => {
+                if (!rv) { s.rowVar = nm; drop(s.children, x); }   // 반복의 값 변수를 이 이름으로 → 이 동작은 뺌
+                else if (nm === rv) drop(s.children, x);   // 같은 변수에 다시 읽기 = 할 일 없음
+                else { x.from = 'text'; x.value = `{${rv}}`; delete x.file; delete x.sheet; delete x.cell; }   // 다른 이름이면 값만 옮겨 담기 (뒤 동작이 이 이름을 씀)
+              });
+          }
+          (childListsOf(x) || []).forEach(c => scan(x[c.key]));
+        });
+        scan(s.children);
+      }
+      // 16) 예전 모양 "멈출 때까지 + 번호 변수 + 엑셀 칸 읽기 + 비었으면 빠져나가기" → 📗 엑셀 줄마다 한 동작으로 (같은 뜻: F7 로 못 읽은 칸도 빈 칸 → 끝)
+      if (s.type === 'repeat' && !isRowsLoop(s) && num(s.count) === 0 && cleanVarName(s.indexVar)) {
+        const iv = cleanVarName(s.indexVar), [rd, chk] = s.children || [];
+        const m = rd && rd.type === 'setvar' && rd.from === 'excel' && !rd.confirm && cleanVarName(rd.name) && cleanVarName(rd.name) !== iv && /^\s*\$?([A-Za-z]{1,3})\$?\{([^{}]+)\}\s*$/.exec(String(rd.cell || ''));
+        if (m && cleanVarName(m[2]) === iv && chk && chk.type === 'if' && chk.what === 'var' && chk.op === 'empty' && !chk.confirm && cleanVarName(chk.varName) === cleanVarName(rd.name)
+          && countOf(chk.children) === 1 && chk.children[0].type === 'break' && !countOf(chk.elseChildren)) {
+          add(s, 'tip', '"📗 엑셀 줄마다" 한 동작으로', `엑셀 칸 읽기·비었으면 빠져나가기를 반복이 알아서 해요(${m[1].toUpperCase()}열이 빈 칸이면 끝). 동작 2개가 줄고, 빠져나가기를 빼먹어 끝없이 도는 일이 없어요. {${iv}}·{${cleanVarName(rd.name)}} 는 그대로 써요.`,
+            () => {
+              Object.assign(s, { mode: 'rows', col: m[1].toUpperCase(), indexFrom: Math.max(1, repStart(s)), rowVar: cleanVarName(rd.name), file: String(rd.file ?? ''), sheet: String(rd.sheet ?? '') });
+              s.children.splice(0, 2);
+            });
+        }
       }
       // 11) 반복 안에서 엑셀 창으로 가서 복사 → 클립보드 변수: 엑셀 칸 읽기가 더 튼튼
       if (inRepeat && s.type === 'setvar' && s.from === 'clip' && arr.some(x => x.type === 'win' && /excel|엑셀/i.test(String(x.title || ''))) && arr.some(x => x.type === 'hotkey' && x.preset === 'copy')) {
@@ -113,7 +147,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkSteps(l.steps, s => {
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
