@@ -23,8 +23,8 @@ const PAGE = path.join(here, '../practice.html');
 const HTML = fs.readFileSync(PAGE, 'utf8');
 const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
 const joined = path.join(out, 'app+tpl.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '')
-  + '\n;globalThis.__t = { TEMPLATES, tplBuild, tplHoles, parseCombo, stepIssue };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('ai.js') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '')
+  + '\n;' + strip('lint.js').replace(/\nlintInjectUI\(\);[\s\S]*$/, '') + '\n;globalThis.__t = { TEMPLATES, tplBuild, tplHoles, parseCombo, stepIssue, lintRun };');
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', delay: 0, gap: 0, steps: [], vars: [] }] }, joined);
 const T = G.__t;
 const tpl = T.TEMPLATES.find(t => t.id === 'practice');
@@ -48,6 +48,10 @@ const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0
   ok(flat.filter(s => s.type !== 'url').every(s => !T.stepIssue(s)), '견본: 주소 말고는 빨간 표시 없음 ' + flat.filter(s => s.type !== 'url' && T.stepIssue(s)).map(s => s.type + ':' + T.stepIssue(s)).join(' / '));
   ok(flat.filter(s => s.type === 'webclick').every(s => ['button', 'edit'].includes(s.ctype) || (s.act === 'gone' && s.match === 'has')), '견본: 웹 요소는 단추·입력칸으로 좁혀 찾음 (처리중만 글자 포함·사라질 때까지)');
   ok(flat.filter(s => s.type === 'text').every(s => !/^\{?[0-9]\}?$/.test(s.text)) && flat.some(s => s.type === 'hotkey' && s.combo === '2'), '견본: 고르는 칸은 붙여넣기 대신 키(2)로');
+  ok(flat.filter(s => s.confirm).map(s => s.name).join() === '저장', '견본: 저장만 실행 전 확인 (확인 연습)');
+  const lst = JSON.parse(JSON.stringify(steps)); lst[0].url = 'https://example.test/practice.html';
+  const lint = T.lintRun({ id: 'P', name: 'p', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: lst });
+  ok(Array.isArray(lint) && lint.length === 0, '견본: 튼튼하게 점검 경고 0 ' + JSON.stringify((lint || []).map(x => x.title)));
 }
 
 /* ---------- 2) 브라우저 ---------- */
@@ -125,11 +129,17 @@ async function runTemplate(page, list, url) {
         for (let i = 0; i < n; i++) { if (s.indexVar) vars[s.indexVar] = String(from + i); for (const c of s.children || []) await step(c); }
         break;
       }
-      case 'webclick': await web(s); break;
+      case 'webclick': if (s.confirm) trace.push('실행 전 확인 → F8'); await web(s); break;   // 실행 전 확인 = 사람이 F8
       default: throw new Error('모르는 동작 ' + s.type);
     }
   }
-  for (const s of list) await step(s);
+  try { for (const s of list) await step(s); }
+  catch (e) {   // 실패해도 확인 창을 닫아 둠 — 떠 있으면 페이지가 멈춰 다음 확인(결과 읽기 등)이 끝없이 기다림
+    if (dialog) { await dialog.dismiss().catch(() => {}); dialog = null; }
+    if (pending) await pending.catch(() => {});
+    e.message += ' | ' + trace.slice(-3).join(' > ');
+    throw e;
+  }
   return { vars, trace };
 }
 
@@ -162,7 +172,7 @@ if (pw) {
       const r = await result(page).catch(() => '');
       ok(!err && /^연습장 v1 · 결과 5\/5 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 금액 ✔ · 확인·알림 ✔ · 저장 3건 · \d+\.\d초 · 코드 [0-9A-F]{4}$/.test(r), `견본 그대로 끝까지 → 5/5 (${((Date.now() - t0) / 1000).toFixed(1)}초) ${err} | ${r} | ${run ? run.trace.slice(-4).join(' > ') : ''}`);
       ok(codeOk(r), '결과 코드 = 결과 글의 FNV 16비트 ' + r);
-      const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
+      const clip = await Promise.race([page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message), new Promise(r => setTimeout(() => r('ERR 시간 초과'), 5000))]);
       ok(clip === r, '결과 복사 → 클립보드 = 결과 글 ' + clip);
       const rows = await page.locator('#rows tr').allTextContents();
       ok(rows.length === 3 && rows.every((t, i) => t.includes('연습' + (i + 1)) && t.includes('2 인사팀') && t.includes(String((i + 1) * 1000)) && t.includes('확인됨')), '저장 목록 3줄 ' + JSON.stringify(rows));
