@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.21-1';
+const APP_VERSION = '2026.12.21-2';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -70,7 +70,43 @@ const OPS_SEE = { yes: '보이면', no: '안 보이면' };
 const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)' };
 const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };
 /* 변수에 넣을 값 */
-const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)' };
+const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)', textop: '글자 다듬기 (바꾸기·숫자만·사이 글자)' };
+/* ✂️ 글자 다듬기 (변수 ← 글자 다듬기): PS TextOp·파이썬 text_op·AHK TextOp·흐름 보기 flowTextOp 가 같은 규칙
+   — 대소문자 구분, 글자 그대로(정규식 아님), 처음 나온 곳 기준, 못 찾거나 범위 밖이면 빈 값 */
+const TEXTOPS = { replace: '바꾸기 (A → B, 모두)', nospace: '빈칸 모두 지우기', digits: '숫자만 남기기', trim: '앞뒤 빈칸·줄바꿈 지우기', between: 'A 와 B 사이 글자', after: 'A 뒤 글자', before: 'A 앞 글자', left: '앞에서 N글자', right: '뒤에서 N글자', line: 'N번째 줄' };
+const TEXTOP_A = { replace: 'A — 바꿀 글자', between: 'A — 앞 표시 글자 (비우면 처음부터)', after: 'A — 기준 글자', before: 'A — 기준 글자' };
+const TEXTOP_B = { replace: 'B — 새 글자 (비우면 A 를 지워요)', between: 'B — 뒤 표시 글자 (비우면 끝까지)' };
+const TEXTOP_N = { left: 'N — 글자 수', right: 'N — 글자 수', line: 'N — 몇 번째 줄 (1부터)' };
+const TEXTOP_EX = {
+  replace: '예) "2026.12.21" 에서 A = "." , B = "-" → 2026-12-21',
+  nospace: '예) "홍 길 동" → 홍길동 (화면 읽기가 한글 사이에 넣은 빈칸 지우기)',
+  digits: '예) "010-1234-5678" → 01012345678, "12,000원" → 12000',
+  trim: '예) "  완료 " → 완료 (엑셀·화면에서 딸려 온 앞뒤 빈칸·줄바꿈)',
+  between: '예) "결재번호: A-12 (진행중)" 에서 A = "결재번호: ", B = " (" → A-12',
+  after: '예) "금액: 12,000원" 에서 A = ": " → 12,000원',
+  before: '예) "홍길동(영업팀)" 에서 A = "(" → 홍길동',
+  left: '예) "2026-12-21" 의 앞 4글자 → 2026',
+  right: '예) "주문번호 A00123" 의 뒤 6글자 → A00123',
+  line: '예) 화면에서 읽은 여러 줄 가운데 2번째 줄만',
+};
+function isTextOpStep(s) { return s.type === 'setvar' && s.from === 'textop'; }
+function textOpOf(s) { return TEXTOPS[s.op] ? s.op : 'trim'; }
+function textOpN(s) { return Math.max(1, num(s.n) || 1); }   // 생성·흐름 보기 모두 이 값 (1 이상 정수)
+function textOpDesc(s) {
+  const one = x => String(x ?? '').replace(/[\r\n\t]+/g, ' '), q = x => `"${one(x).slice(0, 14)}"`, src = one(s.value).slice(0, 20) || '?', n = textOpN(s);
+  switch (textOpOf(s)) {
+    case 'replace': return `${src} 의 ${q(s.a)} → ${q(s.b)}`;
+    case 'nospace': return `${src} 의 빈칸 지우기`;
+    case 'digits': return `${src} 의 숫자만`;
+    case 'between': return `${src} 의 ${String(s.a ?? '') ? q(s.a) : '처음'} ~ ${String(s.b ?? '') ? q(s.b) : '끝'} 사이`;
+    case 'after': return `${src} 의 ${q(s.a)} 뒤`;
+    case 'before': return `${src} 의 ${q(s.a)} 앞`;
+    case 'left': return `${src} 의 앞 ${n}글자`;
+    case 'right': return `${src} 의 뒤 ${n}글자`;
+    case 'line': return `${src} 의 ${n}번째 줄`;
+    default: return `${src} 의 앞뒤 빈칸 지우기`;
+  }
+}
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
 const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
 /* 각 언어로 "그 조각" 값을 만드는 식 (PS: $dte, PY: _dte, AHK: dte 라는 날짜값을 미리 둠) */
@@ -429,6 +465,11 @@ function migrateStep(s) {
     delete s.onTrue; delete s.onFalse; delete s.skip; delete s.skipElse;
     if (!s.what) s.what = 'region';
   }
+  if (s.type === 'setvar' && s.from === 'textop') {   // ✂️ 글자 다듬기: 모르는 방식은 '앞뒤 빈칸', N 은 1 이상 정수
+    if (!TEXTOPS[s.op]) s.op = 'trim';
+    s.a = String(s.a ?? ''); s.b = String(s.b ?? '');
+    const n = Math.round(Number(s.n)); s.n = Number.isFinite(n) && n >= 1 ? n : 1;
+  }
   if (s.type === 'aiask') {   // (여기선 AIASK_MODELS 를 못 씀: 불러올 때 먼저 불려서)
     if (s.who !== 'human') s.who = 'ai';
     if (!['yesno', 'choice', 'text'].includes(s.answer)) s.answer = 'yesno';
@@ -646,6 +687,7 @@ function stepDesc(s) {
       if (s.from === 'date') { const off = num(s.dateOffset); return `{${n}} ← 오늘 ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}${off ? ` (${off > 0 ? '+' : ''}${off}일)` : ''}`; }
       if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기${s.secret === true ? ' (가림)' : ''}`;
       if (s.from === 'calc') return `{${n}} ← 계산 ${String(s.value ?? '').slice(0, 30)}`;
+      if (s.from === 'textop') return SECRET_NAME.test(n) ? `{${n}} ← 글자 다듬기 (가림)` : `{${n}} ← 다듬기: ${textOpDesc(s)}`;
       if (s.from === 'excel') { const fn = String(s.file || '').trim().split(/[\\/]/).pop() || '열린 파일'; return `{${n}} ← 엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${String(s.cell || '?').toUpperCase()} 칸 값`; }
       return SECRET_NAME.test(n) && String(s.value ?? '') ? `{${n}} ← ●●●● (가림)` : `{${n}} ← "${String(s.value ?? '').slice(0, 20)}"`;   // 실행 창·실행 기록에 비밀번호가 찍히지 않게
     }
@@ -738,6 +780,14 @@ function stepIssue(s) {
       if (s.from === 'read' && badR(s.region)) return '읽을 영역을 정하세요';
       if (s.from === 'excel' && !String(s.cell || '').trim()) return '읽을 칸을 정하세요 (예: A2 또는 A{줄})';
       if (s.from === 'calc') { const e = String(s.value ?? '').trim(); if (!e) return '계산식을 적으세요 (예: {줄} + 1)'; const rest = e.replace(/\{[^{}]+\}/g, '1').replace(/(\d),(?=\d{3})/g, '$1'); if (!/^[0-9+\-*/(). ]+$/.test(rest) || /\*\*|\/\//.test(rest)) return '계산식엔 숫자·{변수}·+ - * / ( ) 만 써요'; if ((rest.match(/\d+(?:\.\d+)?/g) || []).some(x => x.split('.')[0].replace(/^0+/, '').length > 15)) return '숫자는 15자리까지예요'; }
+      if (s.from === 'textop') {
+        const op = textOpOf(s), a = String(s.a ?? ''), b = String(s.b ?? '');
+        if (String(s.value ?? '') === '') return '다듬을 글자를 적으세요 (예: {읽은글})';
+        if (op === 'replace' && a === '') return '바꿀 글자(A)를 적으세요';
+        if ((op === 'after' || op === 'before') && a === '') return '기준 글자(A)를 적으세요';
+        if (op === 'between' && a === '' && b === '') return '앞·뒤 표시 글자(A·B) 중 하나는 적으세요';
+        if (TEXTOP_N[op] && !(Number.isInteger(Number(s.n)) && Number(s.n) >= 1)) return 'N 은 1 이상의 정수로 적으세요';
+      }
       if (s.from === 'excel' && !/\{/.test(String(s.cell)) && !/^\s*\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}\s*$/.test(String(s.cell))) return '칸 주소가 이상해요 (예: B3)';
       return null;
     case 'repeat': { if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)'; if (!countOf(s.children)) return '반복할 동작을 넣으세요'; return null; }
@@ -1343,6 +1393,15 @@ function fieldsFor(type) {
       } else if (draft.from === 'calc') {
         h += inpT('계산식', 'value', '예: {줄} + 1 또는 {금액} * 1.1') + varHint()
           + `<p class="hint">숫자·<b>{변수}</b>·<b>+ - * / ( )</b> 로 계산해 담아요. 변수 값의 쉼표(1,250)는 빼고 계산해요. 숫자가 아닌 변수면 멈춰서 알려 줘요. 숫자와 답은 <b>15자리까지</b>(넘으면 멈춰서 알려 줘요). 예) 횟수 세기 {건수} ← {건수} + 1, 합계 {합계} ← {합계} + {금액}. 무설치·파이썬 전용.</p>`;
+      } else if (draft.from === 'textop') {
+        if (!TEXTOPS[draft.op]) draft.op = 'trim';
+        if (TEXTOP_N[draft.op] && (draft.n == null || draft.n === '')) draft.n = 1;
+        const op = draft.op;
+        h += inpT('다듬을 글자', 'value', '예: {읽은글}') + selF('어떻게', 'op', TEXTOPS)
+          + (TEXTOP_A[op] ? inpT(TEXTOP_A[op], 'a', op === 'replace' ? '예: .' : op === 'before' ? '예: (' : '예: 결재번호: ') : '')
+          + (TEXTOP_B[op] ? inpT(TEXTOP_B[op], 'b', op === 'replace' ? '예: -' : '예: )') : '')
+          + (TEXTOP_N[op] ? inpN(TEXTOP_N[op], 'n') : '') + varHint()
+          + `<p class="hint">${escapeHtml(TEXTOP_EX[op])}<br>대소문자를 가리고 <b>글자 그대로</b>(빈칸도 글자) 찾아요 — 처음 나온 곳 기준. 못 찾거나 범위 밖이면 <b>빈 값</b>이에요(조건 "변수 값 → 비었음"으로 알아낼 수 있어요). AI 없이(토큰 0) <b>무설치·파이썬·.ahk 모두</b> 돼요.</p>`;
       } else if (draft.from === 'excel') {
         if (draft.cell == null) draft.cell = 'A2';
         h += inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
@@ -2127,7 +2186,94 @@ function ahkFuncs(l) {
     '    return false',
     '}',
   );
+  if (anyStep(l.steps, isTextOpStep)) F.push(...ahkTextOpFns());
   return F;
+}
+/* ✂️ 글자 다듬기 (PS TextOp·파이썬 text_op·흐름 보기와 같게). InStr·StrReplace 는 기본이 대소문자 무시 → true. 빈 A 는 부르기 전에 처리 */
+function ahkTextOpFns() {
+  return [
+    'TextOp(s, op, a, b, n) {   ; ✂️ 글자 다듬기 — 대소문자 구분, 글자 그대로, 못 찾으면 빈 값',
+    '    s := String(s), a := String(a), b := String(b), n := Max(1, Integer(n))',
+    '    if (op = "replace")',
+    '        return a = "" ? s : StrReplace(s, a, b, true)',
+    '    if (op = "nospace")',
+    '        return StrReplace(StrReplace(StrReplace(StrReplace(s, " ", "", true), "`t", "", true), Chr(0xA0), "", true), Chr(0x3000), "", true)',
+    '    if (op = "digits")',
+    '        return RegExReplace(s, "[^0-9]")',
+    '    if (op = "trim")',
+    '        return Trim(s, " `t`r`n" . Chr(0xA0) . Chr(0x3000))',
+    '    if (op = "between" || op = "after" || op = "before") {',
+    '        i := a = "" ? 1 : InStr(s, a, true)',
+    '        if !i',
+    '            return ""',
+    '        if (op = "before")',
+    '            return SubStr(s, 1, i - 1)',
+    '        st := i + StrLen(a)',
+    '        if (op = "after" || b = "")',
+    '            return SubStr(s, st)',
+    '        j := InStr(s, b, true, st)',
+    '        return j ? SubStr(s, st, j - st) : ""',
+    '    }',
+    '    if (op = "left")',
+    '        return SubStr(s, 1, n)',
+    '    if (op = "right")',
+    '        return SubStr(s, Max(1, StrLen(s) - n + 1))',
+    '    if (op = "line") {',
+    '        ls := StrSplit(StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n"), "`n")',
+    '        return n <= ls.Length ? ls[n] : ""',
+    '    }',
+    '    return s',
+    '}',
+  ];
+}
+/* 글자 다듬기 결과를 실행 창에 보여 줄 때 가릴지: 변수 이름이나 쓰인 {변수} 가 비밀 */
+function textOpHidden(s) { const nm = cleanVarName(s.name), sec = k => genSecrets.has(k) || SECRET_NAME.test(k); return sec(nm) || [s.value, s.a, s.b].some(t => textRefs(t).some(sec)); }
+function psTextOpFns() {
+  return [
+    "function TextOp([string]$s, [string]$op, [string]$a, [string]$b, [int]$n){   # ✂️ 글자 다듬기 — 파이썬 text_op·AHK TextOp·흐름 보기와 같게 (대소문자 구분, 글자 그대로, 못 찾으면 빈 값)",
+    "  $O = [StringComparison]::Ordinal; if($n -lt 1){ $n = 1 }   # IndexOf 를 그냥 쓰면 문화권 비교라 Ordinal",
+    "  if($op -eq 'replace'){ if($a -eq ''){ return $s }; return $s.Replace($a, $b) }   # .Replace = 글자 그대로·대소문자 구분 (-replace 는 정규식·대소문자 무시)",
+    "  if($op -eq 'nospace'){ foreach($c in @(' ', \"`t\", [string][char]0xA0, [string][char]0x3000)){ $s = $s.Replace($c, '') }; return $s }",
+    "  if($op -eq 'digits'){ return [regex]::Replace($s, '[^0-9]', '') }   # \\d 는 다른 나라 숫자도 맞아서 0-9 만",
+    "  if($op -eq 'trim'){ return $s.Trim([char[]]@(32, 9, 13, 10, 0xA0, 0x3000)) }",
+    "  if($op -eq 'between' -or $op -eq 'after' -or $op -eq 'before'){",
+    "    $i = $s.IndexOf($a, $O); if($i -lt 0){ return '' }",
+    "    if($op -eq 'before'){ return $s.Substring(0, $i) }",
+    "    $st = $i + $a.Length",
+    "    if($op -eq 'after' -or $b -eq ''){ return $s.Substring($st) }",
+    "    $j = $s.IndexOf($b, $st, $O); if($j -lt 0){ return '' }",
+    "    return $s.Substring($st, $j - $st)",
+    "  }",
+    "  if($op -eq 'left'){ return $s.Substring(0, [Math]::Min($n, $s.Length)) }",
+    "  if($op -eq 'right'){ return $s.Substring($s.Length - [Math]::Min($n, $s.Length)) }",
+    "  if($op -eq 'line'){ $ls = @($s.Replace(\"`r`n\", \"`n\").Replace(\"`r\", \"`n\").Split([char]10)); if($n -le $ls.Count){ return $ls[$n - 1] }; return '' }",
+    "  return $s",
+    "}",
+  ];
+}
+function pyTextOpFns() {
+  return [
+    "def text_op(s, op, a='', b='', n=1):   # ✂️ 글자 다듬기 — PS TextOp·AHK TextOp·흐름 보기와 같게 (대소문자 구분, 글자 그대로, 못 찾으면 빈 값)",
+    "    s, a, b, n = str(s), str(a), str(b), max(1, int(n))",
+    "    if op == 'replace': return s.replace(a, b) if a else s",
+    "    if op == 'nospace': return ''.join(c for c in s if c not in ' \\t\\u00a0\\u3000')",
+    "    if op == 'digits': return ''.join(c for c in s if '0' <= c <= '9')",
+    "    if op == 'trim': return s.strip(' \\t\\r\\n\\u00a0\\u3000')",
+    "    if op in ('between', 'after', 'before'):",
+    "        i = s.find(a)",
+    "        if i < 0: return ''",
+    "        if op == 'before': return s[:i]",
+    "        st = i + len(a)",
+    "        if op == 'after' or not b: return s[st:]",
+    "        j = s.find(b, st)",
+    "        return s[st:j] if j >= 0 else ''",
+    "    if op == 'left': return s[:n]",
+    "    if op == 'right': return s[-n:]",
+    "    if op == 'line':",
+    "        ls = s.replace('\\r\\n', '\\n').replace('\\r', '\\n').split('\\n')",
+    "        return ls[n - 1] if n <= len(ls) else ''",
+    "    return s",
+  ];
 }
 /* AHK 이미지 비교: 닮은 정도(%)를 색 허용오차로 근사 */
 function ahkTol(s) { return Math.min(255, (num(s.tol) || 25) + (100 - Math.min(100, Math.max(50, num(s.sim) || 100))) * 2); }
@@ -2239,6 +2385,7 @@ function emitAHK(steps, L, pad0, ctx) {
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else if (s.from === 'date') { L.push(pad + `dte := DateAdd(A_Now, ${num(s.dateOffset) || 0}, "Days")`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
       else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
+      else if (s.from === 'textop') L.push(pad + `MacroVars[${n}] := TextOp(${ahkFill(s.value)}, "${textOpOf(s)}", ${ahkFill(s.a)}, ${ahkFill(s.b)}, ${textOpN(s)})   ; [변수 ← 글자 다듬기]`);
       else if (s.from === 'calc') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 계산] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else if (s.from === 'excel') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 엑셀 칸 값] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
       else L.push(pad + `MacroVars[${n}] := ${ahkFill(s.value)}`);
@@ -3340,6 +3487,7 @@ function genPS1(l, opts = {}) {
   P.push("  if([math]::Floor($r) -eq $r){ return ([int64]$r).ToString() }");
   P.push("  return ([math]::Round($r, 10)).ToString([cultureinfo]::InvariantCulture)");
   P.push('}');
+  if (anyStep(l.steps, isTextOpStep)) P.push(...psTextOpFns());
   P.push('function TextCmp($a,$b,$op){ $x=([string]$a).Trim().ToLower(); $y=([string]$b).Trim().ToLower(); if($op -eq "has"){ return $x.Contains($y) } elseif($op -eq "ne"){ return ($x -ne $y) } else { return ($x -eq $y) } }');
   P.push('# ==== PURE-END ====');
   P.push('function InitVars(){');
@@ -3500,6 +3648,11 @@ function emitPS(steps, P, pad0, ctx) {
 function genPSSetVar(s) {
   const nm = cleanVarName(s.name), k = psStr(nm);
   if (s.from === 'calc') return ['while($true){', `  try { $cv = Calc ${psStr(s.value ?? '')}; SetVar ${k} $cv; Write-Host (${psStr('   {' + nm + '} = ')} + $cv); break }`, `  catch { if((ErrorPause ('계산하지 못했어요: ' + $_.Exception.Message)) -eq 'skip'){ break } }`, '}'];
+  if (s.from === 'textop') return [
+    `$tsrc = ${psFill(s.value)}; $tv = TextOp $tsrc ${psStr(textOpOf(s))} ${psFill(s.a)} ${psFill(s.b)} ${textOpN(s)}`,
+    `SetVar ${k} $tv`,
+    `if($tv -eq '' -and $tsrc -ne ''){ Write-Host ${psStr('[주의] {' + nm + '}: 글자 다듬기 결과가 비었어요 (찾는 글자가 없거나 범위 밖)')} -ForegroundColor Yellow } else { Write-Host ${textOpHidden(s) ? psStr('   {' + nm + '} = (가림)') : `(${psStr('   {' + nm + '} = ')} + $tv)`} }`,
+  ];
   if (s.from === 'excel') return ['while($true){', `  $xv = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ${psFill(s.cell || '')}`,
     `  if($null -ne $xv){ SetVar ${k} $xv; Write-Host (${psStr('   {' + nm + '} = ')} + $xv); break }`,
     `  if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg)) -eq 'skip'){ SetVar ${k} ''; break }`, '}'];
@@ -4473,6 +4626,7 @@ function genPY(l, opts = {}) {
   P.push('    if not abs(r) < 1e15: raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))   # 답도 15자리까지 (inf·nan 도)');
   P.push('    if r == int(r): return str(int(r))');
   P.push('    return repr(round(r, 10))');
+  if (anyStep(l.steps, isTextOpStep)) P.push(...pyTextOpFns());
   P.push('def text_cond(a, b, op):');
   P.push('    a = str(a or "").strip().lower(); b = str(b or "").strip().lower()');
   P.push("    if op == 'has': return b in a");
@@ -4736,6 +4890,11 @@ function emitPY(steps, out0, ctx) {
 function genPYSetVar(s) {
   const nm = cleanVarName(s.name), k = pyJ(nm);
   if (s.from === 'calc') return ['while True:', `    try: V[${k}] = calc(${pyJ(String(s.value ?? ''))}); print(${pyJ('   {' + nm + '} = ')} + V[${k}]); break`, '    except ValueError as _e:', "        if error_pause('계산하지 못했어요: ' + str(_e)) == 'skip': break"];
+  if (s.from === 'textop') return [
+    `_tsrc = ${pyFill(s.value)}; V[${k}] = text_op(_tsrc, ${pyJ(textOpOf(s))}, ${pyFill(s.a)}, ${pyFill(s.b)}, ${textOpN(s)})`,
+    `if V[${k}] == '' and _tsrc != '': print(${pyJ('[주의] {' + nm + '}: 글자 다듬기 결과가 비었어요 (찾는 글자가 없거나 범위 밖)')})`,
+    `else: print(${textOpHidden(s) ? pyJ('   {' + nm + '} = (가림)') : `${pyJ('   {' + nm + '} = ')} + V[${k}]`})`,
+  ];
   if (s.from === 'excel') return ['while True:', `    _xv = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyFill(s.cell || '')})`,
     `    if _xv is not None: V[${k}] = _xv; print(${pyJ('   {' + nm + '} = ')} + _xv); break`,
     `    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]`, "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",

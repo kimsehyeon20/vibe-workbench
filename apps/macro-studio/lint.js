@@ -101,7 +101,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], setvar: ['value', 'askText'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkSteps(l.steps, s => {
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });

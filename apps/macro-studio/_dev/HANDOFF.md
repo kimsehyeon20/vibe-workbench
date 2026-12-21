@@ -33,7 +33,7 @@
 - [x] PR2 일부(같은 브랜치): 'AI에게 묻기'(`aiask`) 단계, F6 고치기(사람 확인 → `heal.json` → 다음엔 토큰 0), 실행 기록(`실행기록\날짜.log`), 시험 실행(`-Dry`)·한 단계씩(`-Step`), 예약 실행, 파일 옮기기, 엑셀 읽기, 계산.
 - [x] **실행 안전 검토 남은 것**(아래 "남은 할 일") — D1~D5 로 모두 고침.
 - [x] **D6 반복 '다음 바퀴로'**(아래 "D6 결과").
-- [ ] **D7 ✂️ 글자 다듬기**(아래 지시서).
+- [x] **D7 ✂️ 글자 다듬기**(아래 "D7 결과").
 - [ ] 그다음 PR(사용자가 요청할 때만, main 합치기도 그때).
 
 ## 이어받은 브랜치 검증 (2026-12-20, 원래 세션)
@@ -102,9 +102,9 @@
 | D4 녹화 정확도 나머지 | ✅ 원래 세션 | 커밋 `macro-studio: D4 녹화 정확도 나머지 …` (아래 "D4 결과") |
 | D5 사소한 것 | ✅ 원래 세션 | 커밋 `macro-studio: D5 사소한 것 …` (아래 "D5 결과") |
 | D6 반복 '다음 바퀴로' | ✅ 원래 세션 | 커밋 `macro-studio: D6 반복 '다음 바퀴로' …` (아래 "D6 결과") |
-| D7 ✂️ 글자 다듬기 | 🔄 원래 세션 (2026-12-21 시작) | 새 기능. 아래 "D7" 지시서 |
+| D7 ✂️ 글자 다듬기 | ✅ 원래 세션 | 커밋 `macro-studio: D7 글자 다듬기 …` (아래 "D7 결과") |
 
-**D1~D6 끝, 지금 과제 D7** — 원래 세션이 하는 중. 멈추면 듀엣이 이어서(새 과제가 생기면 원래 세션이 이 표에 더함).
+**D1~D7 모두 끝** — 지금 듀엣이 이어받을 과제는 없음(새 과제가 생기면 원래 세션이 이 표에 더함).
 - 🔄 인 과제를 듀엣이 이어받을 땐: 원래 세션의 마지막 커밋(제목 끝 `(진행 중)`)과 위 메모에서 끝난 번호를 확인하고 남은 번호만. 고친 코드가 시험에 안 맞으면 시험부터 다시 돌려 어디까지 됐는지 확인.
 > 기준: 이 지시서가 들어간 `claude/macro-recorder` 최신 커밋(4차 `94dec25` + 지시서). 먼저 이 파일의 "2차·3차·4차" 절과 `_dev/at_test.mjs`·`_dev/fake_uia.*` 를 읽으세요(가짜 UIA 로 C#·PS·파이썬을 같은 나무에서 돌리는 시험 틀 — D1·D2·D3 시험은 여기에 붙이면 됨).
 > 애매하면 멈추지 말고 **더 안전한 쪽(누르지 않기·멈춰 묻기)** 으로 하고 `_dev/DUET.md` 에 적으세요.
@@ -254,6 +254,17 @@
   3. **화면·도구**: 편집 시트(출처 칩에 '글자 다듬기' · op 고르기 + op 에 맞는 칸만 A·B·N + op 마다 예시 한 줄), `stepDesc`, `stepIssue`(빈 value · replace/after/before 의 빈 A · between 의 A·B 둘 다 빔 · N 이 1 이상 정수 아님), `migrateStep`(op 모르면 'trim', n 정수), `doc.js`, `ai.js`(setvar 스펙에 op·a·b·n + from 설명에 textop), `lint.js` 없는 변수 검사 `VAR_FIELDS.setvar` 에 `a`·`b`, `help.js`·도움말·안내서(변수 절 예시 한 줄).
   4. **시험 `_dev/textop_test.mjs`**(run_all 이 알아서 찾음): 표(다듬을 글자·op·a·b·n → 기대값) **25줄 이상** — 한글, 못 찾음, 빈 A·B, N 이 길이보다 큼, CRLF·CR 여러 줄, NBSP·U+3000, 대소문자, 정규식 특수 글자 `( . $ \ * [`, 바꿀 글자에 `$&`·`$1`, A·B 에 {변수} — 를 **파이썬(가짜 PC)·PS(pwsh) 실제 실행 + 흐름 보기**로 모두 기대값과 같은지(PS = 파이썬 = 흐름 보기), AHK 는 모양(도우미·`true` 인자·미지원 목록에 없음). 비밀 변수면 실행 창에 값이 안 나오는지. 편집 검사·목록 설명·설명서·AI 스펙·`migrateStep`·점검(없는 변수 a·b). 망가뜨리기 5곳 이상.
 
+#### D7 결과 (원래 세션, 2026-12-21)
+- 고칠 것 1~4 모두, 지시서 그대로(`from: 'textop'` · `TEXTOPS` 10가지 · 칸 value·op·a·b·n).
+- 생성: PS `TextOp`(Ordinal·`.Replace`·`[^0-9]`) · 파이썬 `text_op` · AHK `TextOp`(`true` 인자·빈 A 미리 처리·오른쪽은 `Max(1, …)`) — 쓰는 동작이 있을 때만 넣음. 흐름 보기 `flowTextOp`(바꾸기는 split/join). 편집 칸·검사·설명은 `textOpOf`(모르는 방식 → trim)·`textOpN`(1 이상 정수) 하나로.
+- 실행 창 `   {이름} = 값` · 이름이나 쓰인 변수가 비밀이면 `(가림)`(`textOpHidden`) · 빈 결과면 노란 [주의]. 목록 설명은 한 줄(줄바꿈·탭 → 빈칸: 실행 기록의 `#id` 가 안 깨지게), 비밀 이름이면 "글자 다듬기 (가림)".
+- 화면·도구: 편집 칸(방식별 A·B·N + 예시 — `op` 는 이미 `RERENDER_KEYS` 라 방식을 바꾸면 다시 그림), 편집 검사 5가지, `migrateStep`, 설명서(목록 설명 그대로), AI 스펙(op·a·b·n, a·b 는 가림 대상 `sec`) + 지시 "규칙이 정해진 글자 정리는 aiask 보다 textop(토큰 0)", 점검 없는 변수에 a·b, 흐름 보기도 a·b 의 없는 변수 경고, 도움말·안내서 예시. 무작위 시험(`fuzz_test`)은 AI 스펙에서 동작을 만들어 textop 도 저절로 섞임.
+- 시험 `textop_test` 177개: 표 44줄을 **흐름 보기·파이썬·PS(pwsh) 모두 같은 값**(한글·못 찾음·빈 A/B·N 초과·CRLF/CR·NBSP·U+3000·대소문자·`( . $ \ * [`·`$&`·`$1`) + 생성 모양(세 언어) + **매크로째 실행**(파이썬 가짜 PC·PS: 입력 글자·[주의]·(가림), a·b 의 {변수}) + PS 문법·파이썬 ast + 편집 검사·목록 설명·편집 칸·불러오기·AI·점검·설명서·도움말·안내서.
+- 망가뜨리기 25곳 → 모두 잡음(처음 2곳 못 잡아 보강: A 칸에 {변수}를 쓰는 동작을 시험 설계도에 더함, 망가뜨리기 실행기가 시험 중단(예외)을 '잡음'으로 세게 고침).
+- 확인: `run_all` 시험 29개 실패 0(확인 2,044개) · 생성 `.ps1` 677개 문법 0 · `.py` 280개 ast 0 · build-site. 앱 버전 `2026.12.21-2`.
+- 알려진 차이(시험·안내 안 함): 이모지처럼 UTF-16 두 칸인 글자는 left·right 에서 파이썬과 PS·AHK·웹이 다르게 셈.
+- **윈도우에서만 확인할 것**: Windows PowerShell 5.1 에서 `TextOp`(리눅스 pwsh 7 로만 실행), AHK v2 `TextOp`(AHK 가 없어 모양만 봄).
+
 ### 원래 세션이 듀엣 작업을 검증하는 방법 (듀엣도 이 기준으로 스스로 점검)
 1. 범위: `git diff origin/claude/macro-recorder...origin/claude/macro-duet --stat`(점 3개 = 듀엣이 바꾼 것만) → `apps/macro-studio/` 밖 변경 0, `HANDOFF.md` 변경 0, 비밀 값·모델 이름 0.
 2. 지시서와 대조: 과제마다 "고칠 것" 번호가 코드에 다 있는지, **세 곳(C#·PS·파이썬)이 같은 규칙인지** 줄 단위로 비교.
@@ -275,7 +286,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 28개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로) 가 PS 실행까지 봄. `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지, `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 29개; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기) 가 PS 실행까지 봄. `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지, `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 62/62).

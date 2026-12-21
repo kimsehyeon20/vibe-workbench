@@ -102,12 +102,16 @@ function aiStepSpec() {
     clipsave: { img: { t: 'str', d: '복사이미지1', h: '보관할 이름' } },
     imgpaste: { img: { t: 'str', d: '', h: '붙여넣을 이미지 이름' } },
     setvar: {
-      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=오늘 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell)' },
+      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=오늘 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell), calc=계산(value 에 식), textop=글자 다듬기(value=다듬을 글자, op·a·b·n)' },
       value: { t: 'str', d: '', sec: true }, read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
       ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0 },
       askText: { t: 'str', d: '' }, askDefault: { t: 'str', d: '', sec: true }, sharp: { t: 'bool', d: false },
       secret: { t: 'bool', d: false, h: 'from=ask 일 때 입력 글자 가리기(비밀번호·인증번호)' },
       file: { t: 'str', d: '', h: 'from=excel: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '' }, cell: { t: 'str', d: 'A2', h: 'from=excel: 읽을 칸. 반복 번호 변수로 A{줄} 가능' },
+      op: { t: 'enum', e: Object.keys(TEXTOPS), d: 'trim', h: 'from=textop: replace=a→b 모두, nospace=빈칸 지우기, digits=숫자만, trim=앞뒤 빈칸, between=a 와 b 사이, after=a 뒤, before=a 앞, left·right=앞·뒤 n글자, line=n번째 줄 (대소문자 구분·글자 그대로·처음 나온 곳, 못 찾으면 빈 값)' },
+      a: { t: 'str', d: '', sec: true, h: 'from=textop: replace 의 바꿀 글자, between 의 앞 표시(비우면 처음부터), after·before 의 기준 글자' },
+      b: { t: 'str', d: '', sec: true, h: 'from=textop: replace 의 새 글자(비우면 지우기), between 의 뒤 표시(비우면 끝까지)' },
+      n: { t: 'int', d: 1, h: 'from=textop: left·right 의 글자 수, line 의 몇 번째 줄(1부터)' },
     },
     aiask: {
       who: { t: 'enum', e: ['ai', 'human'], d: 'ai', h: 'ai=실행 중 AI 가 판단(안 되면 사람), human=늘 사람에게' },
@@ -304,6 +308,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
 - 엑셀 목록을 한 줄씩 처리할 땐 클립보드·창 전환 대신: repeat(count=0, indexVar=줄, indexFrom=2) 안에 setvar(from=excel, cell=A{줄}) → if(what=var, varName=그 변수, read=text, op=empty) 안에 break → 할 일. 결과는 excel(cell=B{줄}) 로 옆 칸에 적을 수 있어요.
 - 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).
+- 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
 

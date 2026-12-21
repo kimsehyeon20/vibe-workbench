@@ -34,6 +34,26 @@ function flowCalc(expr, V) {
 }
 function flowNum(txt) { const s = flowNumStr(txt); return s ? Number(s) : null; }
 function flowTextCond(a, b, op) { a = String(a ?? '').trim().toLowerCase(); b = String(b ?? '').trim().toLowerCase(); return op === 'has' ? a.includes(b) : op === 'ne' ? a !== b : a === b; }
+/* ✂️ 글자 다듬기 (생성 PS TextOp·파이썬 text_op·AHK TextOp 와 같게): 대소문자 구분, 글자 그대로, 처음 나온 곳 기준, 못 찾으면 ''.
+   바꾸기는 split/join — String.replace 는 바꿀 글자의 $& · $1 을 특수하게 봐서 */
+function flowTextOp(s, op, a, b, n) {
+  s = String(s ?? ''); a = String(a ?? ''); b = String(b ?? ''); n = Math.max(1, Math.round(Number(n)) || 1);
+  if (op === 'replace') return a ? s.split(a).join(b) : s;
+  if (op === 'nospace') return s.replace(/[ \t\u00a0\u3000]/g, '');
+  if (op === 'digits') return s.replace(/[^0-9]/g, '');
+  if (op === 'trim') return s.replace(/^[ \t\r\n\u00a0\u3000]+|[ \t\r\n\u00a0\u3000]+$/g, '');
+  if (op === 'between' || op === 'after' || op === 'before') {
+    const i = s.indexOf(a); if (i < 0) return '';
+    if (op === 'before') return s.slice(0, i);
+    const st = i + a.length;
+    if (op === 'after' || !b) return s.slice(st);
+    const j = s.indexOf(b, st); return j < 0 ? '' : s.slice(st, j);
+  }
+  if (op === 'left') return s.slice(0, n);
+  if (op === 'right') return s.slice(Math.max(0, s.length - n));
+  if (op === 'line') { const ls = s.replace(/\r\n?/g, '\n').split('\n'); return n <= ls.length ? ls[n - 1] : ''; }
+  return s;
+}
 function flowDate(part, off, now) {
   const d = new Date(now || Date.now()); d.setDate(d.getDate() + (Number(off) || 0));
   const p2 = n => String(n).padStart(2, '0');
@@ -123,6 +143,12 @@ function flowRun(l, answers, opts) {
           put(depth, s, 'step', base);
           if (from === 'text') { checkUnknown(depth, s, s.value); setV(depth, s, s.name, fill(s.value)); }
           else if (from === 'calc') { try { setV(depth, s, s.name, flowCalc(s.value, V), '계산'); } catch (err) { put(depth, s, 'pause', `계산하지 못했어요: ${err.message} (PC에선 멈춤, F7 건너뛰기)`); warns.push({ id: s.id, text: err.message }); } }
+          else if (from === 'textop') {
+            [s.value, s.a, s.b].forEach(t => checkUnknown(depth, s, t));
+            const v = flowTextOp(fill(s.value), textOpOf(s), fill(s.a), fill(s.b), textOpN(s));
+            setV(depth, s, s.name, v, '글자 다듬기');
+            if (v === '' && fill(s.value) !== '') put(depth, s, 'warn', '글자 다듬기 결과가 비었어요 (찾는 글자가 없거나 범위 밖) — PC에선 [주의]만 띄우고 계속');
+          }
           else if (from === 'date') setV(depth, s, s.name, flowDate(s.datePart, s.dateOffset, opts.now), '오늘 기준');
           else if (from === 'ask') setV(depth, s, s.name, s.secret === true ? '••••' : ask({ id: s.id, kind: 'text', label: `실행할 때 물어요: ${s.askText || '값을 입력하세요'}`, placeholder: s.askDefault || '' }), s.secret === true ? '가림(값은 실행할 때만)' : '물어봄');
           else if (from === 'excel') setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: `엑셀 ${fill(String(s.cell || '').toUpperCase())} 칸의 값 (비었으면 그냥 다음)`, placeholder: '' }), `엑셀 ${fill(String(s.cell || '').toUpperCase())}`);
