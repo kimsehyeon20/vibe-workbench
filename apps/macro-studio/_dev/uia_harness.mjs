@@ -46,7 +46,7 @@ export function runPy(out, py, PY, code, tag = 'py') {
     'sys.dont_write_bytecode = True   # _dev 에 __pycache__ 를 안 남김',
     'sys.path.insert(0, sys.argv[1])',
     'import fake_uia',
-    "g = {'_uia': fake_uia, '_last_err': [''], 'control': lambda: None, 'time': time}",
+    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 'control': lambda: None, 'time': time}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
     "exec(open(sys.argv[2], encoding='utf-8').read(), g)",
     "def build(nodes, focus): fake_uia.build({'nodes': nodes, 'focus': focus})",
     code,

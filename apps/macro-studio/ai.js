@@ -42,7 +42,7 @@ function aiFindBase() {
     area: { t: 'enum', e: ['screen', 'region'], d: 'screen', h: 'screen=화면 전체, region=아래 네모 안만' },
     ...aiRegion('region', 0, 0, 800, 600),
     nth: { t: 'int', d: 1, h: '같은 게 여러 개면 몇 번째(위→아래, 왼→오)' },
-    act: { t: 'enum', e: Object.keys(ACT), d: 'click', h: 'click=클릭, move=마우스만 이동, none=나타날 때까지 기다리기만' },
+    act: { t: 'enum', e: Object.keys(ACT), d: 'click', h: 'click=클릭, move=마우스만 이동, none=나타날 때까지 기다리기만, gone=사라질 때까지 기다리기(로딩·처리중 표시가 없어질 때까지, 누르지 않음)' },
     button: AI_BTN, double: { t: 'bool', d: false },
     dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 },
     retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7, h: '몇 초마다 다시 찾기 (every×retries = 최대 기다림)' },
@@ -300,6 +300,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
+- 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 되돌릴 수 없는 동작(보내기·결재·삭제·저장·제출·결제)에는 confirm=true 를 붙이고 note 에 이유를 적으세요.
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
 - ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.

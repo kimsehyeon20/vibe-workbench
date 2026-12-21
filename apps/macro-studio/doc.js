@@ -9,7 +9,7 @@ function docFlags(s) {
   const f = [];
   if (s.confirm) f.push('🙋 실행 전 확인');
   if (s.type === 'aiask') f.push(s.who === 'human' ? '🙋 사람에게 물음' : (s.see === 'none' ? '🤖 AI 판단(화면 안 보냄)' : '🤖 AI 판단 · 화면을 Anthropic 으로 보냄'));
-  if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') f.push(s.notfound === 'continue' ? '못 찾으면 넘어감' : s.notfound === 'stop' ? '못 찾으면 끝' : s.notfound === 'next' ? '못 찾으면 이번 바퀴 건너뜀' : '못 찾으면 멈춤');
+  if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') { const w = s.act === 'gone' ? '안 사라지면' : '못 찾으면'; f.push(s.notfound === 'continue' ? w + ' 넘어감' : s.notfound === 'stop' ? w + ' 끝' : s.notfound === 'next' ? w + ' 이번 바퀴 건너뜀' : w + ' 멈춤'); }
   if (s.type === 'setvar' && s.from === 'ask' && s.secret === true) f.push('🔒 가려서 물음');
   if (s.type === 'file') f.push(s.fileAct === 'copy' ? '📁 복사(원본 그대로)' : '📁 옮김(지우지 않음)');
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');

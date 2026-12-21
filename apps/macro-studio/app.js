@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.21-2';
+const APP_VERSION = '2026.12.21-3';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -67,8 +67,9 @@ const OPS_NUM = { gt: '보다 큼 (>)', lt: '보다 작음 (<)', ge: '크거나 
 const OPS_TEXT = { has: '포함', eq: '같음 (=)', ne: '다름 (≠)', empty: '비었음 (못 읽음)' };
 const OPS_SEE = { yes: '보이면', no: '안 보이면' };
 /* 이미지·글자 찾기: 찾으면 / 끝내 못 찾으면 */
-const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)' };
+const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)', gone: '사라질 때까지 기다리기' };
 const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };
+const NF_GONE = { pause: '일시정지 + 오류 표시 (F8 다시 기다리기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };   // ⏳ 사라질 때까지 기다리기의 "끝내 안 사라지면" (값은 NF 와 같음)
 /* 변수에 넣을 값 */
 const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)', textop: '글자 다듬기 (바꾸기·숫자만·사이 글자)' };
 /* ✂️ 글자 다듬기 (변수 ← 글자 다듬기): PS TextOp·파이썬 text_op·AHK TextOp·흐름 보기 flowTextOp 가 같은 규칙
@@ -308,8 +309,10 @@ function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (�
 }
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick'; }   // 찾기 동작: 실행 전 확인은 "찾은 뒤, 누르기 전"에 물음
+function isGoneStep(s) { return isFindStep(s) && s.act === 'gone'; }   // ⏳ 사라질 때까지 기다리기: 누르지 않음 → 실행 전 확인은 보통 동작처럼 기다리기 전에 물음
 /* 실행 전 확인에서 건너뛸 때의 뒷정리 (찾기 결과 = 0 은 찾기 코드에서): 지난번 값이 남아 뒤의 조건이 엉뚱하게 가지 않게 */
-function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' ? cleanVarName(s.saveTo) : ''; }
+function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' || isGoneStep(s) ? cleanVarName(s.saveTo) : ''; }
+function confirmSkipVal(s) { return isGoneStep(s) ? '0' : ''; }   // 그 변수에 넣는 값: 사라질 때까지 기다리기는 "안 사라짐"과 같게 0 (PS·파이썬·AHK·흐름 보기 같게)
 /* 확인 글자에 {변수} 값을 채울 때 가릴 변수: 가림 물어보기 + 이름이 비밀번호처럼 보이는 변수 */
 const SECRET_NAME = /(비밀\s*번호|비번|암호|password|passwd|pin|인증\s*번호|otp)/i;
 function secretVarNames(l) {
@@ -395,6 +398,18 @@ function hasNextFind(steps) {
     });
   })(steps, false);
   return f;
+}
+/* 끝 요약 "… 건너뛴 바퀴"의 까닭 — 그 바퀴를 건너뛰게 한 찾기가 누르기·찾기만뿐이면 "못 찾아", 사라질 때까지뿐이면 "안 사라져", 섞이면 둘 다 */
+function skipRoundWhy(steps) {
+  let find = false, gone = false;
+  (function rec(arr, inRep) {
+    (arr || []).forEach(s => {
+      if (isFindStep(s) && s.notfound === 'next' && inRep) { if (s.act === 'gone') gone = true; else find = true; }
+      const cl = childListsOf(s);
+      if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
+    });
+  })(steps, false);
+  return gone && find ? '못 찾거나 안 사라져' : gone ? '안 사라져' : '못 찾아';
 }
 function refreshOrphans(l) {
   ORPHAN = new Set();
@@ -702,6 +717,10 @@ function stepDesc(s) {
 }
 function countOf(arr) { return Array.isArray(arr) ? arr.length : 0; }
 function findDesc(s) {
+  if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 (최대 = 횟수 × 간격)
+    const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
+    return `${num(s.nth) > 1 ? `${num(s.nth)}번째 ` : ''}사라질 때까지 기다리기 (최대 ${Math.max(1, num(s.retries) || 8)}번×${Number(s.every) || 0.7}초, 안 사라지면 ${nf})`;
+  }
   const act = s.act === 'none' ? '찾기만' : s.act === 'move' ? '찾아 이동'
     : `찾아 ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭`;
   const nth = num(s.nth) > 1 ? `${num(s.nth)}번째 ` : '';
@@ -1161,7 +1180,10 @@ function areaBlock() {
 function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안내 (웹 요소: 녹화한 보정인지)
   let h = chips('찾으면', 'act', ACT);
   if (draft.act === 'click') h += chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭');
-  if (draft.act !== 'none') {
+  if (draft.act === 'gone') {   // 누르지 않음 → 단추·위치 보정 칸 없음
+    h += `<p class="hint"><b>사라질 때까지 기다리기</b>는 누르지 않고, 아래 간격마다 <b>한 번씩</b> 찾아 보다가 <b>안 보이면</b> 다음 동작으로 가요. 예: 저장·조회 뒤 "처리중…" 글자나 로딩 그림이 없어질 때까지. 그림 파일이 없거나 화면·브라우저를 읽지 못하면 "사라짐"으로 보지 않고 알려요.</p>
+      <p class="hint">누른 <b>바로 뒤</b>엔 표시가 아직 안 떴을 수 있어요(그러면 바로 "사라짐"). 앞에 같은 대상을 <b>찾기만</b>(짧게, 못 찾으면 넘어가기)으로 두면 "뜰 때까지 → 사라질 때까지"가 돼요 — 🩺 점검이 넣어 줘요.</p>`;
+  } else if (draft.act !== 'none') {
     h += `<div class="two">${inpNeg('위치 보정 X (＋오른쪽)', 'dx')}${inpNeg('위치 보정 Y (＋아래)', 'dy')}</div>
       <p class="hint">찾은 곳 <b>가운데</b>에서 이만큼 옮겨 누르거나 이동해요. 예: 글자 "이메일" 오른쪽 입력칸 → X에 120</p>${extra}`;
   } else {
@@ -1171,13 +1193,15 @@ function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안
 }
 /* 다시 찾기·못 찾을 때·결과 저장 */
 function retryBlock(extra = '') {
-  return `<div class="two">${inpN('몇 초마다 다시 찾기', 'every', 'min="0.1" step="0.1"')}${inpN('몇 번까지', 'retries', 'min="1"')}</div>
-    <p class="hint">간격 × 횟수 = 최대로 찾는 시간.</p>${extra}
-    ${selF('끝내 못 찾으면', 'notfound', NF)}
-    ${draft.notfound === 'pause' ? `<p class="hint">검은 실행 창에 <b>"화면에서 찾을 수 없어요"</b> 오류가 뜨고 멈춰요. 화면을 맞춘 뒤 <b>${CTRL_KEYS.pauseLabel}</b> = 다시 찾기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료. (엉뚱한 곳을 누르는 대신 멈춰서 확인해요)</p>` : ''}
-    ${draft.notfound === 'next' ? `<p class="hint"><b>반복문 안에서만</b> 돼요: 끝내 못 찾으면 이번 바퀴의 남은 동작을 건너뛰고 <b>다음 바퀴</b>로 가요(엑셀이면 다음 줄). 검은 실행 창과 실행 기록에 "건너뜀"이 남고, 끝에 건너뛴 바퀴 수를 알려 줘요.${ORPHAN.has(draft.id) ? ' <b>지금은 반복문 밖이라 일시정지처럼 멈춰요.</b>' : ''}</p>` : ''}
-    ${inpT('결과를 변수에 저장 (선택)', 'saveTo', '예: 찾음', 'list="dl-var"')}
-    <p class="hint">적으면 찾았을 때 <code>1</code>, 못 찾았을 때 <code>0</code>이 그 변수에 들어가요. 조건에서 "변수 값"으로 확인할 수 있어요.</p>`;
+  const g = draft.act === 'gone';   // ⏳ 사라질 때까지 기다리기: 같은 칸, 다른 말
+  return `<div class="two">${inpN(g ? '몇 초마다 확인' : '몇 초마다 다시 찾기', 'every', 'min="0.1" step="0.1"')}${inpN('몇 번까지', 'retries', 'min="1"')}</div>
+    <p class="hint">간격 × 횟수 = 최대로 ${g ? '기다리는' : '찾는'} 시간.</p>${g ? '' : extra}
+    ${selF(g ? '끝내 안 사라지면' : '끝내 못 찾으면', 'notfound', g ? NF_GONE : NF)}
+    ${draft.notfound === 'pause' && g ? `<p class="hint">검은 실행 창에 <b>"아직 보여요"</b> 오류가 뜨고 멈춰요. <b>${CTRL_KEYS.pauseLabel}</b> = 다시 기다리기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료. (처리 중인 화면에 입력하는 대신 멈춰서 확인해요)</p>` : ''}
+    ${draft.notfound === 'pause' && !g ? `<p class="hint">검은 실행 창에 <b>"화면에서 찾을 수 없어요"</b> 오류가 뜨고 멈춰요. 화면을 맞춘 뒤 <b>${CTRL_KEYS.pauseLabel}</b> = 다시 찾기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료. (엉뚱한 곳을 누르는 대신 멈춰서 확인해요)</p>` : ''}
+    ${draft.notfound === 'next' ? `<p class="hint"><b>반복문 안에서만</b> 돼요: 끝내 ${g ? '안 사라지면' : '못 찾으면'} 이번 바퀴의 남은 동작을 건너뛰고 <b>다음 바퀴</b>로 가요(엑셀이면 다음 줄). 검은 실행 창과 실행 기록에 "건너뜀"이 남고, 끝에 건너뛴 바퀴 수를 알려 줘요.${ORPHAN.has(draft.id) ? ' <b>지금은 반복문 밖이라 일시정지처럼 멈춰요.</b>' : ''}</p>` : ''}
+    ${inpT('결과를 변수에 저장 (선택)', 'saveTo', g ? '예: 사라짐' : '예: 찾음', 'list="dl-var"')}
+    <p class="hint">적으면 ${g ? '사라졌을 때 <code>1</code>, 끝내 안 사라졌을 때(건너뛰어도) <code>0</code>' : '찾았을 때 <code>1</code>, 못 찾았을 때 <code>0</code>'}이 그 변수에 들어가요. 조건에서 "변수 값"으로 확인할 수 있어요.</p>`;
 }
 /* 이미지 닮은 정도 */
 function likeBlock() {
@@ -1307,7 +1331,7 @@ function fieldsFor(type) {
       return `<p class="hint" style="margin-top:0">화면에 <b>보이는 글자를 읽어(OCR)</b> 그 위치를 눌러요. 글꼴이 바뀌어도 글자만 같으면 찾아요. <b>무설치(윈도우)·파이썬</b> 전용(.ahk 불가, 베타).</p>`
         + inpT('찾을 글자', 'text', '예: 확인') + varHint()
         + `<p class="hint">띄어쓰기·대소문자는 무시해요. 화면을 <b>2배로 키워</b> 읽고, 못 찾으면 다시 찾을 때마다 <b>읽는 방식을 바꿔요</b>(그대로 → 진하게 → 진하고 굵게: 얇은·회색 글씨용 → 색 반전: 어두운 화면용). 똑같은 글자가 없으면 <b>90% 이상 비슷한 글자</b>(10글자에 1글자 틀림까지)를 찾아요. 못 찾으면 화면에서 <b>가장 비슷하게 읽힌 글자</b>를 알려 주니, 그걸 보고 찾을 글자를 고치세요. 작은 글자는 "지정한 네모 안만"으로 좁히면 더 잘 읽어요. PC에서 <b>START 메뉴 [글자 찾기 시험]</b>(또는 아래 "글자 찾기 시험 도우미")으로 그 화면에서 찾아지는지 미리 확인할 수 있어요.</p>`
-        + `<p class="hint"><b>그림으로 기억</b>: '끝내 못 찾으면'이 <b>일시정지</b>일 때, 글자를 못 찾아 멈춘 화면에서 <b>F6</b>을 누르고 그 글자를 감싸게 드래그하면 글자 부분만 그림(<code>글자-…png</code>)으로 기억해, <b>다음부터 그림으로 먼저</b> 찾아요. 점 하나하나가 같아야 찾아서(화면 배율·글꼴·색이 같을 때) 비슷한 다른 단추를 누르지 않아요 — 안 맞으면 글자 읽기로 찾아요. '몇 번째'가 1일 때만 써요. 글자 찾기 시험의 [그림으로 기억]으로 미리 해 둘 수도 있어요. 파이썬은 그림 찾기 부품(opencv)도 같이 설치돼요(ARM64 파이썬엔 opencv 가 없어 그림으로 기억·F6을 못 써요 — 무설치(윈도우)는 돼요).${draft.notfound && draft.notfound !== 'pause' ? ` <b>지금 설정(${NF[draft.notfound] || draft.notfound})에선 F6을 못 써요</b> — 일시정지로 바꾸거나 글자 찾기 시험을 쓰세요.` : ''}</p>`
+        + (draft.act === 'gone' ? '' : `<p class="hint"><b>그림으로 기억</b>: '끝내 못 찾으면'이 <b>일시정지</b>일 때, 글자를 못 찾아 멈춘 화면에서 <b>F6</b>을 누르고 그 글자를 감싸게 드래그하면 글자 부분만 그림(<code>글자-…png</code>)으로 기억해, <b>다음부터 그림으로 먼저</b> 찾아요. 점 하나하나가 같아야 찾아서(화면 배율·글꼴·색이 같을 때) 비슷한 다른 단추를 누르지 않아요 — 안 맞으면 글자 읽기로 찾아요. '몇 번째'가 1일 때만 써요. 글자 찾기 시험의 [그림으로 기억]으로 미리 해 둘 수도 있어요. 파이썬은 그림 찾기 부품(opencv)도 같이 설치돼요(ARM64 파이썬엔 opencv 가 없어 그림으로 기억·F6을 못 써요 — 무설치(윈도우)는 돼요).${draft.notfound && draft.notfound !== 'pause' ? ` <b>지금 설정(${NF[draft.notfound] || draft.notfound})에선 F6을 못 써요</b> — 일시정지로 바꾸거나 글자 찾기 시험을 쓰세요.` : ''}</p>`)   // 사라질 때까지 기다리기는 F6 글자 기억을 안 씀
         + areaBlock()
         + inpN('여러 개면 몇 번째', 'nth', 'min="1"')
         + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다.</p>`
@@ -1323,9 +1347,9 @@ function fieldsFor(type) {
         + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
         + inpN('여러 개면 몇 번째', 'nth', 'min="1"')
         + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것은 빼고</b>). <b>화면에 보이는 것만</b> 찾아요(스크롤 밖은 앞에 🖲️ 스크롤). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
-        + `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
+        + (draft.act === 'gone' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
         + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
-        + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`
+        + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`)   // 사라질 때까지 기다리기는 녹화한 자리를 안 씀
         + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock(`<p class="hint" data-recwait>${recWaitHtml(draft)}</p>`);
     case 'readput':
       return `<p class="hint" style="margin-top:0">화면 영역의 글자/숫자를 읽어 <b>지금 커서가 있는 칸에 붙여넣어요</b>(자료수집용). <b>무설치(윈도우)·파이썬</b>에서 동작(베타). .ahk 는 건너뜁니다.</p>`
@@ -1420,7 +1444,7 @@ function fieldsFor(type) {
       if (w === 'img') {
         if (!OPS_SEE[draft.op]) draft.op = 'yes';
         h += inpT('이미지 이름', 'img', '예: 로딩중', 'list="dl-img"') + chips('조건', 'op', OPS_SEE) + areaBlock() + likeBlock()
-          + `<p class="hint">한 번만 확인해요. "나타날 때까지 기다리기"는 <b>이미지 찾아 클릭 → 찾기만</b>을, "사라질 때까지"는 반복문 + 이 조건 + 반복 빠져나가기를 쓰세요.</p>`;
+          + `<p class="hint">한 번만 확인해요. "나타날 때까지 기다리기"는 <b>이미지 찾아 클릭 → 찾기만</b>을, "사라질 때까지"는 찾기 동작의 <b>찾으면 → 사라질 때까지 기다리기</b>를 쓰세요.</p>`;
       } else if (w === 'text') {
         if (!OPS_SEE[draft.op]) draft.op = 'yes';
         h += inpT('글자', 'text', '예: 완료') + chips('조건', 'op', OPS_SEE) + areaBlock()
@@ -1826,6 +1850,10 @@ async function doStepPreview(s, fast) {
     case 'imgclick': case 'textclick': case 'webclick': {
       hideRegions();
       if (s.area === 'region') drawRegion('prev-region', 'screen', s.region || {}, 'r1');
+      if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 — 미리보기는 "사라짐"으로 가정
+        badge(`⏳ '${s.type === 'imgclick' ? cleanImgName(s.img) : String((s.type === 'webclick' ? s.name : s.text) || '').slice(0, 14)}' 사라질 때까지`); setCap(stepDesc(s) + ' (미리보기는 "사라짐"으로 가정)');
+        const r = await wait(c(900)); hideRegions(); return r;
+      }
       badge(s.type === 'imgclick' ? `🖼️ '${cleanImgName(s.img)}' 찾기` : s.type === 'webclick' ? `🧭 '${String(s.name || '').slice(0, 14)}' 찾기` : `🔤 '${String(s.text || '').slice(0, 14)}' 찾기`); setCap(stepDesc(s) + ' (미리보기는 "찾음"으로 가정)');
       const r0 = s.region || {};
       const cx = s.area === 'region' ? (num(r0.x1) + num(r0.x2)) / 2 : state.screen.w * 0.5;
@@ -2098,7 +2126,7 @@ function genAHK(l) {
   const nxF = hasNextFind(l.steps);
   if (nxF) L.push('SkipRounds := 0   ; 못 찾아 건너뛴 바퀴 수');
   emitAHK(l.steps, L, '', { g: gapMs(l), n: 0, rep: 0 });
-  L.push(nxF ? 'MsgBox "매크로가 끝났어요." . (SkipRounds ? "`n`n못 찾아 건너뛴 바퀴: " . SkipRounds . "번" : ""), "매크로 설계소"' : 'MsgBox "매크로가 끝났어요.", "매크로 설계소"');
+  L.push(nxF ? 'MsgBox "매크로가 끝났어요." . (SkipRounds ? "`n`n' + skipRoundWhy(l.steps) + ' 건너뛴 바퀴: " . SkipRounds . "번" : ""), "매크로 설계소"' : 'MsgBox "매크로가 끝났어요.", "매크로 설계소"');
   L.push('ExitApp');
   L.push('');
   L.push('; ↓ 단축키 정의 (불러올 때 등록되어 실행 중 내내 작동)');
@@ -2408,7 +2436,7 @@ function emitAHK(steps, L, pad0, ctx) {
     if (s.confirm && !ahkSkips) {
       const v = confirmSkipVar(s);
       L.push(pad0 + '}' + (v && s.type !== 'file' ? ' else {   ; 건너뛰면 지난 값이 남지 않게' : ''));
-      if (v && s.type !== 'file') { L.push(pad0 + `    MacroVars["${ahkStr(v)}"] := ""`); L.push(pad0 + '}'); }
+      if (v && s.type !== 'file') { L.push(pad0 + `    MacroVars["${ahkStr(v)}"] := "${confirmSkipVal(s)}"`); L.push(pad0 + '}'); }
     }
     if (g > 0) L.push(pad0 + `Sleep ${g}`);
   });
@@ -2447,6 +2475,8 @@ function ahkFindImg(s, inRep) {
   const name = cleanImgName(s.img);
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
   const path = `imgDir "\\${ahkStr(name)}.png"`;
+  const noFile = `"이미지 '${ahkStr(name)}' 파일이 없어요 (이미지 캡처 도우미나 PC로 받기 폴더의 START 메뉴 [이미지 찍기] 로 찍어 두세요).\`n"`, badFile = `"이미지 '${ahkStr(name)}' 파일을 읽을 수 없어요.\`n"`;
+  if (s.act === 'gone') return ahkGoneImg(s, nf, name, retries, everyMs, path, noFile, badFile);
   const L = [];
   if (num(s.nth) > 1) L.push(`; (.ahk 는 "${num(s.nth)}번째"를 못 골라 첫 번째를 찾아요)`);
   L.push('fx := 0, fy := 0, found := false');
@@ -2454,7 +2484,7 @@ function ahkFindImg(s, inRep) {
   L.push(`    found := FindImage(${path}, ${ahkTol(s)}, ${ahkArea(s)}, ${retries}, ${everyMs}, &fx, &fy)`);
   L.push('    if found');
   L.push('        break');
-  const msg = `(ImgErr = "nofile" ? "이미지 '${ahkStr(name)}' 파일이 없어요 (이미지 캡처 도우미나 PC로 받기 폴더의 START 메뉴 [이미지 찍기] 로 찍어 두세요).\`n" : ImgErr = "bad" ? "이미지 '${ahkStr(name)}' 파일을 읽을 수 없어요.\`n" : "이미지 '${ahkStr(name)}' 을(를) 화면에서 찾을 수 없어요 (${retries}번 시도).\`n") ${path}`;
+  const msg = `(ImgErr = "nofile" ? ${noFile} : ImgErr = "bad" ? ${badFile} : "이미지 '${ahkStr(name)}' 을(를) 화면에서 찾을 수 없어요 (${retries}번 시도).\`n") ${path}`;
   if (nf === 'continue') {
     L.push('    break   ; 못 찾으면 그냥 넘어감');
   } else if (nf === 'next') {
@@ -2479,6 +2509,30 @@ function ahkFindImg(s, inRep) {
   }
   if (cleanVarName(s.saveTo)) L.push(`MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := found ? "1" : "0"`);
   if (nf === 'next') L.push('if !found {', '    SkipRounds += 1', '    Sleep 10', '    continue   ; 못 찾아 이번 바퀴 건너뛰기 → 다음 바퀴로', '}');
+  return L;
+}
+/* ⏳ 이미지가 사라질 때까지 (.ahk, D8): PS psGoneStep 과 같은 규칙 — 한 번씩 보고, 못 찾음(ImgErr 빈 값)만 사라짐. 누르지 않음 */
+function ahkGoneImg(s, nf, name, checks, everyMs, path, noFile, badFile) {
+  const L = [];
+  if (num(s.nth) > 1) L.push(`; (.ahk 는 "${num(s.nth)}번째"를 못 골라, 하나라도 보이면 안 사라진 것으로 봐요)`);
+  L.push('fx := 0, fy := 0, found := false, gone := false');
+  L.push(`Loop {   ; 사라질 때까지: ${everyMs / 1000}초마다 한 번씩 봄 (최대 ${checks}번)`);
+  L.push(`    Loop ${checks} {`);
+  L.push(`        found := FindImage(${path}, ${ahkTol(s)}, ${ahkArea(s)}, 1, 0, &fx, &fy)`);
+  L.push('        if (!found && ImgErr = "") {   ; 못 찾음 = 사라짐 (파일 없음·못 읽음은 사라짐 아님)', '            gone := true', '            break', '        }');
+  L.push('        if !found', '            break');
+  L.push(`        if (A_Index < ${checks})`, `            Sleep ${everyMs}`);
+  L.push('    }');
+  L.push('    if gone', '        break');
+  const msg = `(found ? "이미지 '${ahkStr(name)}' 이(가) 아직 보여요 (${checks}번 확인).\`n" : ImgErr = "nofile" ? ${noFile} : ${badFile}) ${path}`;
+  if (nf === 'continue') L.push('    break   ; 끝내 안 사라지면 그냥 넘어감');
+  else if (nf === 'next') L.push('    break   ; 끝내 안 사라지면 이번 바퀴 건너뛰기 (아래에서 다음 바퀴로)');
+  else if (nf === 'stop') L.push(`    MsgBox(${msg} "\`n\`n매크로를 멈춰요.", "매크로 설계소 - 오류", "Icon! 0x40000")`, '    ExitApp');
+  else L.push(`    r := MsgBox(${msg} "\`n\`n[다시 시도] 다시 기다리기\`n[무시] 이 동작 건너뛰기\`n[중단] 매크로 종료", "매크로 설계소 - 오류", "AbortRetryIgnore Icon! 0x40000")`,
+    '    if (r = "Abort")', '        ExitApp', '    if (r = "Ignore")', '        break');
+  L.push('}');
+  if (cleanVarName(s.saveTo)) L.push(`MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := gone ? "1" : "0"`);
+  if (nf === 'next') L.push('if !gone {', '    SkipRounds += 1', '    Sleep 10', '    continue   ; 끝내 안 사라져 이번 바퀴 건너뛰기 → 다음 바퀴로', '}');
   return L;
 }
 function genAHKStep(s) {
@@ -2698,7 +2752,7 @@ function psConfirmCall(s, ctx) { const lp = (ctx && ctx.loops) || []; return `Co
 function psConfirmSkip(s) {
   if (s.type === 'clipsave' && cleanImgName(s.img)) return [`$script:ClipStale[${psStr(cleanImgName(s.img))}] = $true`];   // 뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게
   const v = confirmSkipVar(s);
-  return v ? [`SetVar ${psStr(v)} ''`] : [];
+  return v ? [`SetVar ${psStr(v)} ${psStr(confirmSkipVal(s))}`] : [];
 }
 function psCaptureFns() {
   return [
@@ -3152,7 +3206,7 @@ function psWebFuncs() {
     'function WebTypes(){ $CT = [System.Windows.Automation.ControlType]; return @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit; menuitem = $CT::MenuItem; tab = $CT::TabItem; listitem = $CT::ListItem; checkbox = $CT::CheckBox; radio = $CT::RadioButton; treeitem = $CT::TreeItem; combobox = $CT::ComboBox } }',
     'function WebKind($ct){ $t = WebTypes; foreach($k in $t.Keys){ if($t[$k] -eq $ct){ return $k } }; return "any" }',
     'function FindWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs){',
-    '  $script:lastErr = ""',
+    '  $script:lastErr = ""; $script:findEx = $false',
     '  if(-not $script:uiaReady){ $script:lastErr = "nouia"; return $null }',
     '  $t = ([string]$name).Trim(); if($t -eq ""){ $script:lastErr = "notfound"; return $null }',
     '  if($nth -lt 1){ $nth = 1 }',
@@ -3162,6 +3216,7 @@ function psWebFuncs() {
     '  $noWin = $false',
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
+    '    $script:findEx = $false',
     '    try {',
     '      $top = WebTopWindow $win',
     '      $noWin = ($null -eq $top)',
@@ -3185,7 +3240,7 @@ function psWebFuncs() {
     '        $sorted = @(WebOrder $hits)',
     '        if($sorted.Count -ge $nth){ return $sorted[$nth - 1].G }',
     '      }',
-    '    } catch {}',
+    '    } catch { $script:findEx = $true }   # 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
     '    if($k -lt $retries - 1){ WaitMs $everyMs }',
     '  }',
     '  $script:lastErr = $(if($noWin){ "nowin" } else { "notfound" }); return $null',
@@ -3245,14 +3300,14 @@ function pyWebFuncs() {
     '        else: rows.append([h])',
     '    return [h for row in rows for h in sorted(row, key=lambda h: (h[0], h[1], h[4]))]',
     'def find_web(name, match, ctype, win, nth, retries, every):   # 화면에 보이는 것만, 위→아래·왼→오른 순 n번째의 (가운데 x, y, 반너비, 반높이)',
-    '    _last_err[0] = ""',
+    '    _last_err[0] = ""; _find_ex[0] = False',
     '    if not _uia: _last_err[0] = "nouia"; return None',
     '    t = str(name).strip()',
     '    if not t: _last_err[0] = "notfound"; return None',
     "    want = _WEB_TYPES.get(ctype)",
     '    no_win = False',
     '    for k in range(retries):',
-    '        control()',
+    '        control(); _find_ex[0] = False',
     '        try:',
     '            top = _web_top(win); no_win = top is None',
     '            if top:',
@@ -3270,7 +3325,7 @@ function pyWebFuncs() {
     '                hits = _web_order(hits)',
     '                if len(hits) >= nth: return hits[nth - 1][5]',
     '        except Exception:',
-    '            pass',
+    '            _find_ex[0] = True   # 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
     '        if k < retries - 1: time.sleep(every)',
     '    _last_err[0] = "nowin" if no_win else "notfound"; return None',
   ];
@@ -3375,6 +3430,7 @@ function genPS1(l, opts = {}) {
   P.push('$script:paused = $false');
   P.push('$script:canRestart = $false');
   P.push('$script:lastErr = ""');
+  P.push('$script:findEx = $false   # 마지막 찾기가 예외(화면 잠김·그림 깨짐·브라우저 응답 없음)였는지 — 사라질 때까지 기다리기가 "사라짐"으로 보지 않게');
   P.push('$script:kq = 0   # 눌린 제어 키 모음 (1=F7, 2=F8, 4=F9, 8=F10)');
   P.push('function KeyDown($vk){ return (([int][U]::GetAsyncKeyState($vk)) -band 0x8000) -ne 0 }');
   P.push('function TakeKey($bit){ $script:kq = $script:kq -bor [U]::Pressed(); if($script:kq -band $bit){ $script:kq = $script:kq -band (-bnot $bit); return $true }; return $false }');
@@ -3584,7 +3640,7 @@ function genPS1(l, opts = {}) {
   P.push('} catch { if("$($_.Exception.Message)" -eq "RESTART"){ Write-Host "↻ 처음부터 다시 실행"; continue } else { throw } }');
   P.push('break');
   P.push('}');
-  if (nxF) P.push('if($script:SkipRounds -gt 0){ Write-Host ("[주의] 못 찾아 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] 못 찾아 건너뛴 바퀴: " + $script:SkipRounds + "번") }');
+  if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
   P.push('RunLog "=== 끝까지 실행했어요"');
   P.push('Write-Host "✅ 매크로가 끝났어요."');
   P.push(...designBlock(l, 'ps'));
@@ -3601,7 +3657,7 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))}`);
     P.push(pad + `RunLog ${psStr('▶ ' + stepDesc(s) + logTag(s))}`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
     P.push(pad + 'StepGate   # 한 단계씩이면 여기서 멈춤');
-    const cf = s.confirm && !isFindStep(s);   // 찾기 동작은 찾은 뒤에 묻기(psFindStep)
+    const cf = s.confirm && (!isFindStep(s) || isGoneStep(s));   // 찾기 동작은 찾은 뒤에 묻기(psFindStep) — 사라질 때까지 기다리기는 누르지 않아 보통 동작처럼 먼저 물음
     if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = pad0 + '  '; }
     if (s.type === 'repeat') {
       const k = ctx.n++;
@@ -3636,6 +3692,8 @@ function emitPS(steps, P, pad0, ctx) {
       genPSSetVar(s).forEach(x => P.push(pad + x));
     } else if (s.type === 'aiask') {
       genPSAiAsk(s).forEach(x => P.push(pad + x));
+    } else if (isGoneStep(s)) {
+      psGoneStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
     } else if (isFindStep(s)) {
       psFindStep(s, s.confirm ? psConfirmCall(s, ctx) : null, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
     } else {
@@ -3677,16 +3735,59 @@ function genPSSetVar(s) {
 /* 이미지·글자 찾기 → 못 찾으면 일시정지/멈춤/넘어감 → 클릭/이동/찾기만 → 결과 변수.
    conf(실행 전 확인 부르기)가 있으면: 찾은 뒤 → 누를 자리에 마우스를 먼저 옮겨 보여 주고 → 묻고 → 묻는 동안 화면이 그대로인지
    한 번 더 찾아 본 뒤 누름(스크롤 등으로 바뀌었으면 다시 찾고 다시 물음). 건너뛰면 결과 변수 = 0. */
+/* 찾기 동작의 PS 찾기 부르기 (r 번, e ms 간격). 찾기만·결과 변수·사라질 때까지는 "있나 없나" 확인이라 비슷한 글자 안 씀 */
+function psFindCall(s, r, e) {
+  const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick', nth = Math.max(1, num(s.nth) || 1);
+  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  return isImg
+    ? `FindImg (ImgPath ${psStr(name)}) ${num(s.tol) || 25} ${Math.min(100, Math.max(50, num(s.sim) || 100))} $${s.bright ? 'true' : 'false'} ${psArea(s)} ${nth} ${r} ${e}`
+    : isWeb ? `FindWeb ${psFill(name)} '${s.match === 'has' ? 'has' : 'exact'}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${nth} ${r} ${e}`
+    : `FindText ${psFill(name)} ${psArea(s)} ${nth} ${r} ${e} $${s.sharp ? 'true' : 'false'}${s.act === 'none' || s.act === 'gone' || cleanVarName(s.saveTo) ? ' $false' : ''}`;
+}
+/* ⏳ 사라질 때까지 기다리기 (찾기 동작 act=gone, D8): every초마다 "한 번씩" 찾아 보고, 못 찾으면 = 사라짐 → 끝(결과 변수 1).
+   "못 찾음"(lastErr notfound + 예외 없음)만 사라짐: 파일 없음·기능 없음·창 없음·이름 빔은 기다려도 안 바뀌어 바로 알리고,
+   화면을 못 찍음·브라우저 응답 없음(예외)은 계속 봄. retries번 봐도 보이면 = 끝내 안 사라짐 → notfound 처리(결과 0).
+   누르지 않음: 단추·보정·녹화한 자리·F6 고치기·글자 기억·비슷한 글자를 안 씀. 파이썬 pyGoneStep·AHK ahkGoneImg·흐름 보기와 같은 규칙 */
+function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
+  const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼
+  const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
+  const checks = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
+  const nth = Math.max(1, num(s.nth) || 1);
+  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const blank = !isImg && (name.includes('{') || !name.trim());   // {변수}가 비면 FindWeb·FindText 는 "못 찾음"을 돌려줌 → 사라짐이 아니라 이름 빔 오류로
+  const lab = t => isImg ? psStr(`이미지 '${name}'` + t) : `"${isWeb ? '웹 요소' : '글자'} '" + ${psFill(name)} + ${psStr("'" + t)}`;
+  const nthT = nth > 1 ? ` (${nth}번째)` : '';
+  const why = isImg ? '그림 파일이 깨졌거나 화면을 못 찍었어요' : isWeb ? '브라우저가 응답하지 않아요' : '화면을 못 찍었어요';   // 예외(찾기 오류 코드 없이 못 봄)의 흔한 까닭
+  const find = psFindCall(s, 1, 0);   // 한 번만 봄
+  const L = ['$p = $null; $gone = $false' + (nf === 'next' ? '; $nx = $false' : ''),
+    `while($true){   # 사라질 때까지: ${everyMs / 1000}초마다 한 번씩 봄 (최대 ${checks}번)`,
+    `  for($gi = 1; $gi -le ${checks}; $gi++){`,
+    blank ? `    if(([string]${psFill(name)}).Trim() -eq ''){ $p = $null; $script:lastErr = 'noname' } else { $p = ${find} }` : `    $p = ${find}`,
+    "    if($null -eq $p -and $script:lastErr -eq 'notfound' -and -not $script:findEx){ $gone = $true; break }   # 못 찾음 = 사라짐",
+    "    if($null -eq $p -and $script:lastErr -ne 'notfound'){ break }   # 파일 없음·기능 없음·창 없음·이름 빔: 기다려도 안 바뀌어 바로 알림",
+    `    if($gi -lt ${checks}){ WaitMs ${everyMs} }   # 아직 보임(또는 화면·브라우저가 잠깐 응답 없음) → 조금 뒤 다시`,
+    '  }',
+    "  if($gone){ Write-Host ('   사라졌어요 (' + $gi + '번째 확인)'); break }",
+    `  $msg = ${lab(`${nthT} 이(가) ${isWeb ? '창에' : '화면에'} 아직 보여요 (${checks}번 확인)`)}`,
+    `  if($null -eq $p){ $msg = ${lab(`${nthT} 이(가) 사라졌는지 확인하지 못했어요 (${why})`)} }`,
+    ...psErrMsgs(isImg ? name : null).map(x => '  ' + x)];
+  if (blank) L.push("  if($script:lastErr -eq 'noname'){ $msg = '찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)' }");
+  if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 넘어가요") -ForegroundColor Yellow; break');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else L.push("  if((ErrorPause $msg $null $null $(if($null -ne $p){ 'F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료' } else { $null })) -eq 'skip'){ break }   # F8 = 처음부터 다시 기다리기");
+  L.push('}');
+  if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($gone){'1'}else{'0'})`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${rnd} + '번째) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  return L;
+}
 function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼(멈춰 묻기)
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
   const nth = Math.max(1, num(s.nth) || 1);
   const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
-  const mk = (r, e) => isImg
-    ? `FindImg (ImgPath ${psStr(name)}) ${num(s.tol) || 25} ${Math.min(100, Math.max(50, num(s.sim) || 100))} $${s.bright ? 'true' : 'false'} ${psArea(s)} ${nth} ${r} ${e}`
-    : isWeb ? `FindWeb ${psFill(name)} '${s.match === 'has' ? 'has' : 'exact'}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${nth} ${r} ${e}`
-    : `FindText ${psFill(name)} ${psArea(s)} ${nth} ${r} ${e} $${s.sharp ? 'true' : 'false'}${s.act === 'none' || cleanVarName(s.saveTo) ? ' $false' : ''}`;   // 찾기만·결과 변수는 "있나 없나" 확인이라 비슷한 글자 안 씀
+  const mk = (r, e) => psFindCall(s, r, e);
   const call = mk(retries, everyMs);
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
@@ -3974,7 +4075,7 @@ function psOcrFuncs() {
     '# 다시 찾을 때마다 읽는 방식을 바꿈. 비슷한 글자(90% 이상, 10글자에 1글자 틀림까지)는 마지막 수단:',
     '#   끝까지 똑같은 글자가 안 보였고 · 몇 번째=1 · 누르는 동작이고($nearOk: 조건·찾기만·결과 변수는 안 씀) · 숫자·불/미/없 같은 글자가 같고 · 후보가 한 곳일 때만',
     'function FindText($target, $x1, $y1, $x2, $y2, $nth, $retries, $everyMs, $sharp, $nearOk = $true){',
-    '  $script:lastErr = ""; $script:ocrBest = @(-1.0, \'\'); $script:ocrSeen = @(0, 0)',
+    '  $script:lastErr = ""; $script:ocrBest = @(-1.0, \'\'); $script:ocrSeen = @(0, 0); $script:findEx = $false',
     '  $t = (([string]$target) -replace "\\s", "").ToLower()',
     '  if($t -eq ""){ $script:lastErr = "notfound"; return $null }',
     '  if($nth -lt 1){ $nth = 1 }',
@@ -3985,7 +4086,7 @@ function psOcrFuncs() {
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
     '    $ir = TextImgFind $target $x1 $y1 $x2 $y2 $nth; if($null -ne $ir){ return $ir }   # 기억한 그림 먼저',
-    '    $cap = $(if($script:ocrReady){ OcrGrab $x1 $y1 $x2 $y2 } else { $null })',
+    '    $cap = $(if($script:ocrReady){ OcrGrab $x1 $y1 $x2 $y2 } else { $null }); $script:findEx = ($script:ocrReady -and $null -eq $cap)   # 화면을 못 찍음(잠김 등) = 못 찾음과 다름',
     '    if($null -ne $cap){',
     '      try {',
     '        $kinds = @(OcrKinds $sharp (OcrDark $cap.B))',
@@ -4206,12 +4307,12 @@ function psImgFuncs() {
     '} catch { $script:imgReady = $false; Write-Host ("[주의] 이미지 찾기 기능을 쓸 수 없어요: " + $_.Exception.Message) -ForegroundColor Yellow }',
     '# 이미지 찾기: 찾으면 @(x, y) (가운데), 못 찾으면 $null (+ $script:lastErr = nofile/notfound)',
     'function FindImg($path, $tol, $sim, $bright, $x1, $y1, $x2, $y2, $nth, $retries, $everyMs){',
-    '  $script:lastErr = ""',
+    '  $script:lastErr = ""; $script:findEx = $false',
     '  if(-not (Test-Path -LiteralPath $path)){ $script:lastErr = "nofile"; return $null }',
     '  if(-not $script:imgReady){ $script:lastErr = "noimg"; return $null }',
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
-    '    try { $r = [Img]::Find([string]$path, [int]$x1, [int]$y1, [int]$x2, [int]$y2, [int]$tol, [int]$sim, [bool]$bright, [int]$nth) } catch { $r = @([int]::MinValue, 0) }',
+    '    $script:findEx = $false; try { $r = [Img]::Find([string]$path, [int]$x1, [int]$y1, [int]$x2, [int]$y2, [int]$tol, [int]$sim, [bool]$bright, [int]$nth) } catch { $r = @([int]::MinValue, 0); $script:findEx = $true }   # 예외(그림 깨짐·화면 잠김) = 못 찾음과 다름',
     '    if($r[0] -ne [int]::MinValue){ return @($r[0], $r[1]) }   # 왼쪽 모니터면 좌표가 음수',
     '    if($k -lt $retries - 1){ WaitMs $everyMs }',
     '  }',
@@ -4359,7 +4460,7 @@ function genPY(l, opts = {}) {
   P.push('    return x, y');
   P.push('pyautogui.PAUSE = 0.1');
   P.push("PASTE_MOD = 'command' if sys.platform == 'darwin' else 'ctrl'");
-  P.push('_paused = {"v": False}; _stop = {"v": False}; _restart = {"v": False}; _can_restart = {"v": False}; _last_err = [""]');
+  P.push('_paused = {"v": False}; _stop = {"v": False}; _restart = {"v": False}; _can_restart = {"v": False}; _last_err = [""]; _find_ex = [False]   # _find_ex = 마지막 찾기가 예외(화면 못 찍음·응답 없음)였는지: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게');
   P.push('_step = {"v": False}   # 한 단계씩 실행(--step): 동작마다 멈춤');
   P.push('_ev = {"f6": False, "f7": False, "f8": False}; _in_err = {"v": False}; _ign = {"v": False}; _learn_on = {"v": False}');
   P.push('class _Restart(Exception): pass');
@@ -4787,7 +4888,7 @@ function genPY(l, opts = {}) {
     '    try:',
     `        run_log(${pyJ('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))})`,
     '        run()',
-    ...(hasNextFind(l.steps) ? ['        if _skip_rounds[0]: print("[주의] 못 찾아 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번 — 실행 기록을 보세요"); run_log("[요약] 못 찾아 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번")'] : []),
+    ...(hasNextFind(l.steps) ? [`        if _skip_rounds[0]: print("[주의] ${skipRoundWhy(l.steps)} 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번 — 실행 기록을 보세요"); run_log("[요약] ${skipRoundWhy(l.steps)} 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번")`] : []),
     '        run_log("=== 끝까지 실행했어요")',
     '        print("매크로가 끝났어요.")',
     '    except SystemExit as e:',
@@ -4835,7 +4936,7 @@ function emitPY(steps, out0, ctx) {
     out0.push(`print(${pyJ('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))})`);
     out0.push(`run_log(${pyJ('▶ ' + stepDesc(s) + logTag(s))})`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
     out0.push('step_gate()   # 한 단계씩이면 여기서 멈춤');
-    const cf = s.confirm && !isFindStep(s);   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep)
+    const cf = s.confirm && (!isFindStep(s) || isGoneStep(s));   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
     const out = cf ? [] : out0;
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
     if (s.type === 'repeat') {
@@ -4873,6 +4974,8 @@ function emitPY(steps, out0, ctx) {
       pyFileStep(s).forEach(x => out.push(x));
     } else if (s.type === 'aiask') {
       genPYAiAsk(s).forEach(x => out.push(x));
+    } else if (isGoneStep(s)) {
+      pyGoneStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else if (isFindStep(s)) {
       pyFindStep(s, s.confirm ? pyConfirmCall(s, ctx) : null, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else {
@@ -5063,17 +5166,55 @@ function pyConfirmCall(s, ctx) { const lp = (ctx && ctx.loops) || []; return `co
 function pyConfirmSkip(s) {
   if (s.type === 'clipsave' && cleanImgName(s.img)) return [`_clip_stale.add(${pyJ(cleanImgName(s.img))})`];   // 뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게
   const v = confirmSkipVar(s);
-  return v ? [`V[${pyJ(v)}] = ""`] : [];
+  return v ? [`V[${pyJ(v)}] = ${pyJ(confirmSkipVal(s))}`] : [];
+}
+/* 찾기 동작의 파이썬 찾기 부르기 (PS psFindCall 과 같게) */
+function pyFindCall(s, r, e) {
+  const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick', nth = Math.max(1, num(s.nth) || 1);
+  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  return isImg
+    ? `find_img(img_path(${pyJ(name)}), ${pyConf(s)}, False, ${pyBox(s)}, ${nth}, ${r}, ${e})`
+    : isWeb ? `find_web(${pyFill(name)}, ${pyJ(s.match === 'has' ? 'has' : 'exact')}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${nth}, ${r}, ${e})`
+    : `find_text(${pyFill(name)}, ${pyBox(s)}, ${nth}, ${r}, ${e}, ${s.sharp ? 'True' : 'False'}${s.act === 'none' || s.act === 'gone' || cleanVarName(s.saveTo) ? ', False' : ''})`;   // 찾기만·결과 변수·사라질 때까지는 "있나 없나" 확인이라 비슷한 글자 안 씀
+}
+/* ⏳ 사라질 때까지 기다리기 (파이썬, D8): PS psGoneStep 과 같은 규칙 */
+function pyGoneStep(s, rnd) {
+  const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // PS 와 같게: 반복문 밖이면 일시정지처럼
+  const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
+  const checks = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
+  const nth = Math.max(1, num(s.nth) || 1);
+  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const blank = !isImg && (name.includes('{') || !name.trim());   // PS 와 같게: {변수}가 비면 이름 빔 오류
+  const lab = t => isImg ? pyJ(`이미지 '${name}'` + t) : `"${isWeb ? '웹 요소' : '글자'} '" + ${pyFill(name)} + ${pyJ("'" + t)}`;
+  const nthT = nth > 1 ? ` (${nth}번째)` : '';
+  const why = isImg ? '화면을 못 찍었거나 그림을 비교하지 못했어요' : isWeb ? '브라우저가 응답하지 않아요' : '화면을 못 찍었어요';   // PS 와 같은 자리 (파이썬은 그림 파일 깨짐을 따로 badfile 로 알림)
+  const find = pyFindCall(s, 1, 0);   // 한 번만 봄
+  const L = ['_p = None; _gone = False' + (nf === 'next' ? '; _nx = False' : ''),
+    `while True:   # 사라질 때까지: ${every}초마다 한 번씩 봄 (최대 ${checks}번)`,
+    `    for _gi in range(1, ${checks + 1}):`,
+    ...(blank ? [`        if not str(${pyFill(name)}).strip(): _p = None; _last_err[0] = 'noname'`, `        else: _p = ${find}`] : [`        _p = ${find}`]),
+    "        if not _p and _last_err[0] == 'notfound' and not _find_ex[0]: _gone = True; break   # 못 찾음 = 사라짐",
+    "        if not _p and _last_err[0] != 'notfound': break   # 파일 없음·기능 없음·창 없음·이름 빔: 기다려도 안 바뀌어 바로 알림",
+    `        if _gi < ${checks}: time.sleep(${every})   # 아직 보임(또는 화면·브라우저가 잠깐 응답 없음) → 조금 뒤 다시`,
+    '    if _gone: print("   사라졌어요 (" + str(_gi) + "번째 확인)"); break',
+    `    _msg = ${lab(`${nthT} 이(가) ${isWeb ? '창에' : '화면에'} 아직 보여요 (${checks}번 확인)`)}`,
+    `    if not _p: _msg = ${lab(`${nthT} 이(가) 사라졌는지 확인하지 못했어요 (${why})`)}`,
+    ...pyErrMsgs(isImg ? name : null).map(x => '    ' + x)];
+  if (blank) L.push(`    if _last_err[0] == 'noname': _msg = "찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)"`);
+  if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 넘어가요"); break');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else L.push(`    if error_pause(_msg, keys="F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료" if _p else None) == 'skip': break   # F8 = 처음부터 다시 기다리기`);
+  if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _gone else "0"`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + str(${rnd}) + "번째) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  return L;
 }
 function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null. conf 가 있으면 PS psFindStep 과 같게: 찾고 → 자리 보여 주고 → 묻고 → 그대로인지 다시 보고 누름
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
   const nth = Math.max(1, num(s.nth) || 1);
   const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
-  const mk = (r, e) => isImg
-    ? `find_img(img_path(${pyJ(name)}), ${pyConf(s)}, False, ${pyBox(s)}, ${nth}, ${r}, ${e})`
-    : isWeb ? `find_web(${pyFill(name)}, ${pyJ(s.match === 'has' ? 'has' : 'exact')}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${nth}, ${r}, ${e})`
-    : `find_text(${pyFill(name)}, ${pyBox(s)}, ${nth}, ${r}, ${e}, ${s.sharp ? 'True' : 'False'}${s.act === 'none' || cleanVarName(s.saveTo) ? ', False' : ''})`;   // 찾기만·결과 변수는 "있나 없나" 확인이라 비슷한 글자 안 씀
+  const mk = (r, e) => pyFindCall(s, r, e);
   const call = mk(retries, every);
   const what = isImg ? `이미지 '${name}'` : `글자 '${name}'`;
   const tail = `${nth > 1 ? ` (${nth}번째)` : ''} 을(를) ${isWeb ? '창에서' : '화면에서'} 찾을 수 없어요 (${retries}번 시도)`;
@@ -5330,7 +5471,7 @@ function pyOcrFuncs() {
     '        except Exception: pass',
     'def find_text(target, bbox, nth, retries, every, sharp=False, near_ok=True):   # 띄어쓰기·대소문자 무시, 위→아래·왼→오른 순 n번째',
     '    t = re.sub(r\'\\s\', \'\', str(target)).lower()',
-    '    _last_err[0] = ""; _ocr_best[0] = -1.0; _ocr_best[1] = ""; _ocr_seen[0] = _ocr_seen[1] = 0',
+    '    _last_err[0] = ""; _ocr_best[0] = -1.0; _ocr_best[1] = ""; _ocr_seen[0] = _ocr_seen[1] = 0; _find_ex[0] = False',
     '    if not t: _last_err[0] = "notfound"; return None',
     '    if not _ocr and (nth > 1 or not globals().get("_imgcv") or not os.path.exists(_txt_img_path(target))): _last_err[0] = "noocr"; return None   # 글자 읽기가 없어도 기억한 그림은 찾음',
     '    # 비슷한 글자(90% 이상, 10글자에 1글자 틀림까지)는 마지막 수단: 몇 번째=1 · 누르는 동작일 때(조건·찾기만·결과 변수는 안 씀) · 숫자·불/미/없 같은 글자가 같을 때 · 후보가 한 곳일 때만',
@@ -5340,7 +5481,7 @@ function pyOcrFuncs() {
     '        control()',
     '        p = _txt_img_find(target, bbox, nth)   # 기억한 그림 먼저',
     '        if p: return p',
-    '        g = _grab(bbox) if _ocr else None',
+    '        g = _grab(bbox) if _ocr else None; _find_ex[0] = bool(_ocr) and not g   # 화면을 못 찍음(잠김 등) = 못 찾음과 다름',
     '        if g:',
     '            kinds = ocr_kinds(sharp, _dark(g[0]))   # 다시 찾을 때마다 읽는 방식을 바꿔 가며 (한 번만 보는 조건은 모두)',
     '            for kind in (kinds if retries == 1 else (kinds[k % len(kinds)],)):',
@@ -5719,7 +5860,7 @@ function pyImgFuncs(textOnly = false) {
     '    _imgcv = False',
     textOnly ? '    print("(opencv 가 없어 글자를 그림으로 기억(F6)은 못 써요 — " + ("글자 읽기로만 찾아요" if globals().get("_ocr") else "글자 읽기(winocr)도 없어 글자 찾기는 실패로 처리돼요") + ". ARM64 파이썬엔 opencv 가 없어요)")' : '    print("(이미지 찾기엔  pip install opencv-python pillow  필요. 없으면 이미지 동작에서 오류로 멈춰요)")',
     'def find_img(path, conf, gray, bbox, nth, retries, every):   # 위→아래·왼→오른 순 n번째의 가운데 좌표',
-    '    _last_err[0] = ""',
+    '    _last_err[0] = ""; _find_ex[0] = False',
     '    if not os.path.exists(path): _last_err[0] = "nofile"; return None',
     '    if not _imgcv: _last_err[0] = "nocv"; return None',
     '    try:   # 그림은 PIL 로 열어 넘김 (opencv 는 한글 경로를 못 열어서)',
@@ -5727,13 +5868,13 @@ function pyImgFuncs(textOnly = false) {
     '    except Exception:',
     '        _last_err[0] = "badfile"; return None',
     '    for k in range(retries):',
-    '        control()',
+    '        control(); _find_ex[0] = False',
     '        try:   # 모니터 여러 대 전체(또는 지정한 네모)를 찍어 그 안에서 찾음',
     '            if bbox: hay = ImageGrab.grab(bbox=bbox, all_screens=True); ox, oy = bbox[0], bbox[1]',
     '            else: hay = ImageGrab.grab(all_screens=True); ox, oy = _vorigin()',
     '            boxes = list(pyautogui.locateAll(needle, hay, confidence=conf, grayscale=gray))',
-    '        except Exception:',
-    '            boxes = []; ox = oy = 0',
+    '        except Exception as _e:',
+    '            boxes = []; ox = oy = 0; _find_ex[0] = type(_e).__name__ != "ImageNotFoundException"   # pyscreeze 는 못 찾으면 예외 — 그 밖의 예외(화면 못 찍음·네모가 그림보다 작음 등)는 못 찾음과 다름',
     '        pts = []',
     '        for b in boxes:',
     '            cx, cy = int(ox + b.left + b.width // 2), int(oy + b.top + b.height // 2)',
@@ -8232,7 +8373,7 @@ function genPYAiAsk(s) {
 let genHeal = 'off';   // 생성 중인 작업방의 설정: off | human | ai
 function hasHealSteps(l) { return genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s)); }   // F6 = 누를 자리 알려 주기를 쓰는 동작이 있나
 function healMode(l) { return l && (l.aiHeal === 'ai' || l.aiHeal === 'human') ? l.aiHeal : 'off'; }
-function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
+function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.act !== 'gone' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
 function healDesc(s) {
   const what = s.type === 'webclick' ? `브라우저의 ${CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '요소'} '${String(s.name || '')}'` : s.type === 'textclick' ? `화면의 글자 '${String(s.text || '')}'` : `미리 찍어 둔 그림 '${cleanImgName(s.img)}' 과 같은 모양`;
   const n = Math.max(1, num(s.nth) || 1), note = cleanNote(s.note);
@@ -8516,7 +8657,7 @@ const HELP = `
 <li><b>여러 개 있으면</b>: <b>위→아래, 왼쪽→오른쪽</b> 순서로 셉니다. "몇 번째"로 고르고, <b>"지정한 네모 안만"</b>으로 범위를 좁히면 엉뚱한 걸 덜 골라요(더 빨라요).</li>
 <li><b>비슷한 것도 찾기</b>: <b>닮은 정도</b>(똑같이 / 거의 / 비슷 / 느슨)와 <b>밝기 차이 무시</b>로 조금 다른 것도 찾아요. 단, <b>내용이 다른 표(값이 바뀌는 엑셀)</b>는 값 부분을 빼고 <b>제목·머리글처럼 안 바뀌는 부분만</b> 찍으세요. <b>사람마다 다르게 찍은 사진</b>(각도·크기·구도가 다름)은 이 방식으로 찾을 수 없어요.</li>
 <li><b>못 찾으면</b>: 정한 횟수만큼 다시 찾다가 기본은 <b>일시정지 + [오류] 표시</b>(검은 창이 앞으로 나와요). 화면을 맞춘 뒤 <b>${CTRL_KEYS.pauseLabel}</b> = 다시 찾기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료. 엉뚱한 곳을 누르는 대신 멈춰서 확인하게 해요.</li>
-<li><b>찾으면</b>: 클릭 / 마우스만 이동 / <b>찾기만</b>(나타날 때까지 기다리기). <b>위치 보정</b>으로 찾은 곳 옆(예: 글자 "이메일" 오른쪽 입력칸)을 누를 수 있어요.</li>
+<li><b>찾으면</b>: 클릭 / 마우스만 이동 / <b>찾기만</b>(나타날 때까지 기다리기) / <b>사라질 때까지 기다리기</b>(누르지 않음). <b>위치 보정</b>으로 찾은 곳 옆(예: 글자 "이메일" 오른쪽 입력칸)을 누를 수 있어요.</li>
 <li>찍을 때와 실행할 때의 <b>해상도·배율(100/125/150%)이 같아야</b> 해요.</li>
 </ul>
 
@@ -8524,7 +8665,7 @@ const HELP = `
 <ul>
 <li>매크로는 브라우저 속 "로딩 중" 상태를 직접 볼 수 없어요. 대신 <b>로딩이 끝나면 보이는 것</b>을 기다려요.</li>
 <li><b>나타날 때까지</b>: 🖼️ 이미지 찾아 클릭(또는 🔤 글자 찾아 클릭)에서 <b>찾으면 → 찾기만</b>, "몇 초마다 × 몇 번"을 최대 대기 시간으로.</li>
-<li><b>사라질 때까지(로딩 아이콘)</b>: 🔁 반복문(0) 안에 ❓조건 "이미지 '로딩중'이 <b>안 보이면</b>" → ⏏️ 반복 빠져나가기, 그 아래 ⏱️ 대기 0.5초.</li>
+<li><b>사라질 때까지(로딩·처리중 표시)</b>: 찾기 동작에서 <b>찾으면 → 사라질 때까지 기다리기</b>. 누르지 않고 간격마다 한 번씩 보다가 안 보이면 다음으로, 끝내 안 사라지면 "끝내 안 사라지면"대로(기본 일시정지 — F8 다시 기다리기·F7 건너뛰기). 그림 파일이 없거나 화면·브라우저를 못 읽으면 "사라짐"으로 보지 않아요. 누른 바로 뒤라면 앞에 같은 대상 <b>찾기만</b>(짧게·못 찾으면 넘어가기)을 두세요.</li>
 </ul>
 
 <h4>❓ 조건 — 베타</h4>

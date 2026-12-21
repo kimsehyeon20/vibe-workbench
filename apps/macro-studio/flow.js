@@ -88,14 +88,14 @@ function flowRun(l, answers, opts) {
   };
   const skipClean = (depth, s) => {   // 건너뛸 때 뒷정리 (PC 생성 코드와 같게)
     const v = confirmSkipVar(s);
-    if (v) setV(depth, s, v, '', '건너뛰어 빈 값');
+    if (v) setV(depth, s, v, confirmSkipVal(s), confirmSkipVal(s) ? '확인에서 건너뛰면 0' : '건너뛰어 빈 값');
   };
 
   const run = (steps, depth, inLoop) => {
     for (const s of steps || []) {
       if (++count > FLOW_MAX_STEPS) throw LIMIT;
       const base = stepDesc(s);
-      if (s.confirm && !isFindStep(s) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래)
+      if (s.confirm && (!isFindStep(s) || isGoneStep(s)) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래) — 사라질 때까지 기다리기는 먼저
       switch (s.type) {
         case 'repeat': {
           const n = Number(s.count) > 0 ? Math.floor(Number(s.count)) : 0;
@@ -163,6 +163,16 @@ function flowRun(l, answers, opts) {
           break;
         }
         case 'imgclick': case 'textclick': case 'webclick': {
+          if (s.act === 'gone') {   // ⏳ 사라질 때까지 기다리기 — PC 생성 코드와 같게: 사라지면 1, 끝내 안 사라지면 "끝내 안 사라지면" 처리(0)
+            const sv = cleanVarName(s.saveTo), most = `${Math.max(1, num(s.retries) || 8)}번 × ${Number(s.every) || 0.7}초`;
+            const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 이(가) 사라졌나요? (최대 ${most} 확인)`, options: ['사라짐', '아직 보임'] });
+            if (a === '사라짐') { put(depth, s, 'step', `${base} → 사라짐`); if (sv) setV(depth, s, sv, '1', '사라짐 = 1'); }
+            else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 끝내 안 사라져 넘어감`); if (sv) setV(depth, s, sv, '0', '안 사라짐 = 0'); }
+            else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 끝내 안 사라져 이번 바퀴 건너뜀 (다음 바퀴로)`); if (sv) setV(depth, s, sv, '0', '안 사라짐 = 0'); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
+            else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 끝내 안 사라져 매크로 끝`); throw STOP; }
+            else { put(depth, s, 'pause', `${base} → 끝내 안 사라져 일시정지 (PC에선 F8 다시 기다리기·F7 건너뛰기)`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }
+            break;
+          }
           const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });
           const sv = cleanVarName(s.saveTo);   // 결과 변수 = 찾으면 1, 못 찾으면 0 (PC 의 생성 코드와 같음)
           if (a === '찾음' && s.confirm && !confirmAsk(depth, s, base + (s.act === 'none' || s.act === 'move' ? '' : ' (찾은 자리에 마우스를 먼저 옮겨 보여 줌)'), inLoop)) { if (sv) setV(depth, s, sv, '0', '확인에서 건너뛰면 0'); }

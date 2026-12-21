@@ -27,7 +27,7 @@ function lintRun(l) {
           });
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
-      if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type)) {
+      if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone') {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간일 수 있어 그대로
         add(s, 'tip', '고정 대기를 "나타날 때까지 찾기"로', `${s.sec}초를 늘 기다려요. 다음 찾기 동작이 나타날 때까지 다시 찾게 하면 빠를 땐 빨리, 느릴 땐 충분히 기다려요.`,
           () => { const ev = Number(next.every) || 0.7; next.retries = Math.max(1, num(next.retries) || 8) + Math.ceil((Number(s.sec) - 0.5) / ev); s.sec = 0.5; });
       }
@@ -38,7 +38,7 @@ function lintRun(l) {
       }
       // 4) 되돌릴 수 없는 동작인데 확인 없음
       const nm = lintTargetName(s) + ' ' + String(s.note || '');
-      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && LINT_IRREVERSIBLE.test(nm))
+      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && LINT_IRREVERSIBLE.test(nm))
         || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
       if (irreversible && !s.confirm) {
         add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 실행 창에서 물어요(F8 실행 · F7 건너뛰기 · F9 끝, 엔터로는 실행 안 됨).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요 — 믿을 만하면 그때 F6 으로 "이번 실행 동안 다시 안 묻기".' : ''}`,
@@ -49,10 +49,22 @@ function lintRun(l) {
         schedTold = true;
         add(s, 'tip', '예약 시작인데 실행 전 확인이 있어요', `${l.startAt}에 혼자 시작해도 이 동작에서 사람이 F8(실행)·F7(건너뛰기)을 누를 때까지 기다려요. START 메뉴의 [매일 자동 실행]도 같아요. 자리에 없을 때 돌릴 거면 믿을 만해진 뒤 확인을 끄세요.`, null);
       }
-      // 5) 못 찾으면 넘어감 + 다음이 입력
-      if (LINT_FIND.has(s.type) && s.act === 'click' && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
-        add(s, 'warn', '못 찾고 넘어가면 다음 입력이 엉뚱한 곳에', '찾지 못해도 넘어가게 돼 있는데, 다음 동작이 글자 입력·단축키예요. 못 찾으면 멈추고 사람이 확인하게 바꿔요.' + (inRepeat ? " (사람 없이 돌릴 거면 편집에서 '이번 바퀴 건너뛰기'를 골라도 돼요 — 이 줄만 건너뛰고 다음 바퀴로)" : ''),
+      // 5) 못 찾으면 넘어감 + 다음이 입력 (사라질 때까지 기다리기: 끝내 안 사라지고 넘어가면 아직 처리 중인 화면에 입력)
+      if (LINT_FIND.has(s.type) && (s.act === 'click' || s.act === 'gone') && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
+        const g = s.act === 'gone';
+        add(s, 'warn', g ? '끝내 안 사라지고 넘어가면 처리 중인 화면에 입력돼요' : '못 찾고 넘어가면 다음 입력이 엉뚱한 곳에',
+          (g ? '사라질 때까지 기다리다 끝내 안 사라져도 넘어가게 돼 있는데, 다음 동작이 글자 입력·단축키예요. 안 사라지면 멈추고 사람이 확인하게 바꿔요.' : '찾지 못해도 넘어가게 돼 있는데, 다음 동작이 글자 입력·단축키예요. 못 찾으면 멈추고 사람이 확인하게 바꿔요.') + (inRepeat ? " (사람 없이 돌릴 거면 편집에서 '이번 바퀴 건너뛰기'를 골라도 돼요 — 이 줄만 건너뛰고 다음 바퀴로)" : ''),
           () => { s.notfound = 'pause'; });
+      }
+      // 5-3) 누른 바로 뒤 사라질 때까지 기다리기 → 처리중 표시가 뜨기 전에 보면 바로 "사라짐": 앞에 같은 대상 '찾기만'(뜰 때까지, 짧게)
+      if (LINT_FIND.has(s.type) && s.act === 'gone' && prev && (['click', 'hotkey', 'text'].includes(prev.type) || (LINT_FIND.has(prev.type) && prev.act === 'click'))) {
+        add(s, 'tip', '처리중 표시가 뜨기 전에 "사라짐"으로 볼 수 있어요', '바로 앞 동작(누르기·입력) 직후엔 표시가 아직 안 떴을 수 있어요. 그러면 기다리지 않고 바로 넘어가요. 앞에 같은 대상을 "찾기만"(최대 2초쯤, 못 찾으면 넘어가기)으로 넣어 "뜰 때까지 → 사라질 때까지"로 만들어요.',
+          () => {
+            const w = JSON.parse(JSON.stringify(s));
+            ['atX', 'atY', 'rec', 'recWait', 'confirm'].forEach(k => delete w[k]);
+            Object.assign(w, { id: uid(), act: 'none', retries: 6, every: 0.3, notfound: 'continue', saveTo: '', note: '처리중 표시가 뜰 때까지 (안 뜨면 넘어감)' });
+            arr.splice(arr.indexOf(s), 0, w);
+          });
       }
       // 6) 비밀번호를 파일에 적음
       if (s.type === 'text' && !String(s.text || '').includes('{') && String(s.text || '') !== ''
