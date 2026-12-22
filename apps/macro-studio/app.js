@@ -271,7 +271,7 @@ function webBy(s) { return s.by === 'id' || s.by === 'near' ? s.by : 'name'; }
 function webSide(s) { return s.side === 'below' || s.side === 'left' ? s.side : 'right'; }
 /* 📖 웹 글자 읽기 (D13, act = 'read'): 누르지 않고 글자만 읽어 변수(readTo)에. ctype = 읽을 것 — 옆 글자로 찾을 때만 '옆 칸'·'같은 줄 글자'가 더 있음.
    읽는 규칙은 C# McNear.ReadText·파이썬 _rd_text 한 곳씩에만 있고 여기는 이름뿐 */
-const READ_KIND = { any: '알아서', cell: '옆 칸 (표·목록)', text: '같은 줄 글자', edit: '입력칸의 값', combobox: '고르는 칸의 값', checkbox: '체크박스 (1·0)', radio: '라디오 (1·0)' };
+const READ_KIND = { any: '알아서', cell: '옆 칸 (표·목록)', text: '같은 줄 글자', table: '📊 표 통째로', edit: '입력칸의 값', combobox: '고르는 칸의 값', checkbox: '체크박스 (1·0)', radio: '라디오 (1·0)' };
 function isReadStep(s) { return s.type === 'webclick' && s.act === 'read'; }
 /* ✍️ 웹 칸에 값 넣기 (D19, act = 'set'): 찾은 칸의 종류대로 value 를 넣음 (글자·날짜 = 바꿔 씀, 체크 = 켜고 끔, 라디오·목록 = 그 이름을 고름). 이미 그 값이면 아무것도 안 함.
    넣는 규칙은 C# McType.Set·파이썬 _ty_set 한 곳씩에만 있고 여기는 이름뿐 */
@@ -288,12 +288,15 @@ const SET_TYPE = { ico: '✍️', label: '웹 칸에 값 넣기' };
 function stepType(s) { return isReadStep(s) ? READ_TYPE : isSetStep(s) ? SET_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
 function sheetKind(s) { return isReadStep(s) ? 'webread' : isSetStep(s) ? 'webset' : s.type; }
 function readName(s) { return cleanVarName(webText(s).replace(/\{[^{}]*\}|\s+/g, '').replace(/^[([][^()[\]]*[)\]](?=[\p{L}\p{Nd}])/u, '').replace(/(.)[([][^()[\]]*[)\]][^\p{L}\p{Nd}]*$/u, '$1').replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{Nd}]+$/gu, '')); }   // 담을 변수를 안 적었을 때: 이름표 그대로 (접수번호 : → 접수번호, 금액(원) → 금액)
-function readKinds(s) { const o = { ...READ_KIND }; if (webBy(s) !== 'near') { delete o.cell; delete o.text; } return o; }
+function readKinds(s) { const o = { ...READ_KIND }; const b = webBy(s); if (b !== 'near') { delete o.cell; delete o.text; } if (b === 'name') delete o.table; return o; }
+function isTableRead(s) { return isReadStep(s) && readKind(s) === 'table'; }   // 📊 표 통째로 (D18): 칸 = 탭, 줄 = 줄바꿈
+function readPass(s) { return isTableRead(s) && s.head === false ? 'body' : readKind(s); }   // 생성 코드에 넘기는 종류: body = 머리글 빼고
 function readKind(s) { return Object.prototype.hasOwnProperty.call(readKinds(s), s.ctype) ? s.ctype : 'any'; }   // ReadWeb·read_web 에 넣는 종류 (단추 같은 못 읽는 종류는 '알아서')
 function webText(s) { const b = webBy(s); return String((b === 'id' ? s.aid : b === 'near' ? s.near : s.name) ?? ''); }   // 찾는 데 쓰는 글자 ({변수}가 들어갈 수 있음)
 function webMatch(s) { const b = webBy(s); return b === 'id' ? 'id' : b === 'near' ? webSide(s) : s.match === 'has' ? 'has' : 'exact'; }   // FindWeb·find_web 의 맞추기: exact·has·id·right·below·left
 function webSay(s) {   // 사람에게 보일 말 [앞, 글자, 뒤] — 가운데만 {변수}가 채워짐
   const b = webBy(s), rd = isReadStep(s), k = rd ? readKind(s) : isSetStep(s) ? setKind(s) : s.ctype, kind = CTYPE[k] && k !== 'any' ? CTYPE[k] : '';
+  if (k === 'table' && rd) return b === 'id' ? ["표 (id '", webText(s), "')"] : ["'", webText(s), "' 이(가) 든 표"];
   if (rd && b === 'near') return ["'", webText(s), `' ${SIDES[webSide(s)]} ${kind || (k === 'cell' ? '칸' : k === 'text' && webSide(s) !== 'below' ? '같은 줄 글자' : k === 'text' ? '줄 글자' : '글자')}`];
   if (rd && b === 'name' && s.match === 'has') return ["'", webText(s), `' 이(가) 든 ${kind || '글자'}`];
   if (b === 'id') return [`${kind || '웹 요소'} (id '`, webText(s), "')"];
@@ -313,10 +316,12 @@ function webTidy(s) {   // 저장할 때·불러올 때: 안 쓰는 방법의 �
   const b = webBy(s), t = v => String(v ?? '').trim().slice(0, 200);
   if (s.alt !== false) delete s.alt;   // 🔁 다른 방법으로도 찾기(D20): 안 적음 = 켬
   if (isReadStep(s)) {   // 📖 글자 읽기 (D13)
-    s.ctype = readKind(s); s.readTo = cleanVarName(s.readTo); s.read = s.read === 'number' ? 'number' : 'text'; s.nthVar = t(s.nthVar).slice(0, 60);
+    s.ctype = readKind(s); s.readTo = cleanVarName(s.readTo); s.read = s.read === 'number' && s.ctype !== 'table' ? 'number' : 'text'; s.nthVar = t(s.nthVar).slice(0, 60);
     if (s.fill !== true) delete s.fill;
+    if (s.fresh !== true) delete s.fresh;
+    if (s.head !== false || s.ctype !== 'table') delete s.head;
     if (!s.nthVar) delete s.nthVar;
-  } else { ['readTo', 'read', 'fill', 'nthVar'].forEach(k => delete s[k]); if (s.ctype === 'cell' || s.ctype === 'text') s.ctype = 'any'; }
+  } else { ['readTo', 'read', 'fill', 'fresh', 'head', 'nthVar'].forEach(k => delete s[k]); if (['cell', 'text', 'table'].includes(s.ctype)) s.ctype = 'any'; }
   if (isSetStep(s)) {   // ✍️ 값 넣기 (D19): 누르는 칸·녹화한 자리는 안 씀, 넣는 방법은 글자를 넣는 칸에만
     s.ctype = setKind(s); s.value = String(s.value ?? '');
     ['dx', 'dy', 'button', 'double', 'atX', 'atY'].concat(['any', 'edit'].includes(s.ctype) && typeHow(s) ? [] : 'how').forEach(k => delete s[k]);
@@ -346,7 +351,7 @@ function readWays(r) {
 function readWayOk(q) {
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   return !!q && typeof q === 'object' && typeof q.t === 'string' && q.t.trim() !== '' && q.t.length <= 200 && !/[{}\n]/.test(q.t) && Number.isInteger(q.nth) && q.nth >= 1 && q.nth <= 99999
-    && own(READ_KIND, q.kind) && (q.by === 'near' || !['cell', 'text'].includes(q.kind)) && (q.match === undefined || (q.match === 'has' && q.by === 'name'))
+    && own(READ_KIND, q.kind) && own(readKinds({ by: q.by }), q.kind) && (q.match === undefined || (q.match === 'has' && q.by === 'name'))
     && (q.by === 'near' ? own(SIDES, q.side) && nearKey(q.t) !== '' : q.by === 'id' ? idOk(q.t) : q.by === 'name');
 }
 function stepWays(s) { return isReadStep(s) ? readWays(s.rec) : recWays(s.rec); }   // 이 동작이 고를 수 있는, 녹화 때 본 방법들
@@ -369,7 +374,7 @@ function wayIs(w, s) {   // 지금 그 방법인가
    돌려줌: [{ w: 방법, s: 그 방법으로 바꾼 동작, sure: 보이는 글자로 찾는 방법인가 }] — 비었으면 안 씀(생성 코드도 예전 그대로) */
 const IRREVERSIBLE = '(보내기|전송|발송|삭제|지우기|결재|상신|승인|반려|제출|결제|송금|이체|확정|등록|저장|send|submit|delete|remove|approve|pay)';   // 되돌릴 수 없는 말 — 점검(lint.js)도 같은 것. JS·.NET·파이썬에서 뜻이 같은 것만
 function altWays(s) {
-  if (s.type !== 'webclick' || s.act === 'none' || s.act === 'gone' || s.alt === false || !['pause', 'stop'].includes(s.notfound || 'pause')) return [];   // 넘어감·이번 바퀴 건너뛰기 = "없을 수도 있다"는 뜻
+  if (s.type !== 'webclick' || s.act === 'none' || s.act === 'gone' || s.alt === false || (isReadStep(s) && s.fresh === true) || !['pause', 'stop'].includes(s.notfound || 'pause')) return [];   // 넘어감·이번 바퀴 건너뛰기 = "없을 수도 있다"는 뜻
   const r = s.rec, rd = isReadStep(s), W = stepWays(s), now = W.find(w => wayIs(w, s));
   if (!now || /[{}]/.test(now.text) || (!rd && (!CTYPE[r.ctype] || r.ctype === 'any' || (CTYPE[s.ctype] && s.ctype !== 'any' && s.ctype !== r.ctype)))) return [];   // 사람이 고쳤으면 녹화한 것과 다른 일
   return W.filter(w => w !== now && (rd || w.one || w.sure)).map(w => ({ w, s: { ...s, by: undefined, aid: undefined, near: undefined, side: undefined, name: '', ...waySet(w, r) }, sure: rd ? w.by === 'name' || (w.by === 'near' && w.side !== 'below') : w.by === 'name' || w.sure === true }));
@@ -1100,7 +1105,7 @@ function stepDesc(s) {
 }
 function countOf(arr) { return Array.isArray(arr) ? arr.length : 0; }
 function kidsText(arr) { const n = countOf(arr), off = n ? arr.filter(isOff).length : 0; return `${n - off}개${off ? ` · 꺼 둠 ${off}개` : ''}`; }   // 묶음 설명 "(동작 2개 · 꺼 둠 1개)"
-function readNth(s) { return !(webBy(s) === 'near' && readKind(s) === 'text'); }   // '같은 줄 글자'는 몇 번째가 없음 (이어진 글자 전부)
+function readNth(s) { return !(webBy(s) === 'near' && ['text', 'table'].includes(readKind(s))); }   // '같은 줄 글자'·표 통째로는 몇 번째가 없음 (이어진 글자 전부 · 그 글자가 든 표)
 function findDesc(s) {
   if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 (최대 = 횟수 × 간격)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
@@ -1108,7 +1113,7 @@ function findDesc(s) {
   }
   if (isReadStep(s)) {   // 📖 글자 읽기 → 변수
     const nf = s.notfound === 'continue' ? '빈 값' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', n = String(s.nthVar ?? '').trim();
-    return `${readNth(s) ? (n || num(s.nth) > 1 ? `${n || num(s.nth)}번째 ` : '') : ''}${s.read === 'number' ? '숫자만 ' : ''}읽기 → {${cleanVarName(s.readTo) || '?'}} (${s.fill === true ? '채워질 때까지, ' : ''}못 읽으면 ${nf})`;
+    return `${readNth(s) ? (n || num(s.nth) > 1 ? `${n || num(s.nth)}번째 ` : '') : ''}${s.read === 'number' ? '숫자만 ' : ''}읽기 → {${cleanVarName(s.readTo) || '?'}} (${isTableRead(s) && s.head === false ? '머리글 빼고, ' : ''}${s.fill === true ? '채워질 때까지, ' : ''}${s.fresh === true ? '달라질 때까지, ' : ''}못 읽으면 ${nf})`;
   }
   if (isSetStep(s)) {   // ✍️ 값 넣기: ← "값" (비밀번호 칸에 그대로 적은 값은 가림 — 이 글이 실행 기록에도 남음)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', k = setKind(s), v = String(s.value ?? ''), on = setOnOff(v);
@@ -4002,6 +4007,7 @@ public static class McNear {
    크로미움(2026-12, 진짜 화면으로 확인): 표의 줄·칸 = DataItem(빈 칸도 있음) · 배치용 표의 칸 = 안의 글자가 이름으로 붙은 Group · 보통 <div> = 이름 없는 Group(비면 안 나옴) · <dt> = ListItem 뒤에 <dd> = Group */
 const READ_HIT_CS = String.raw`public class ReadHit {
   public bool Ok; public string Text = "", Why = "";   // 읽을 곳을 찾음 · 그 글자(비어 있으면 빈 글) · 못 읽은 까닭
+  public bool Bare;                                     // 📊 표: 머리글뿐이고 본문 줄이 없음
   public bool Cell;                                     // 표 칸이나 입력칸에서 읽음 → 숫자만 뽑을 때 (1,200) 은 회계식 음수. 그 밖의 (12) 는 개수
   public AutomationElement Box; public int[] At;        // 읽은 요소 · 그 네모 {왼, 위, 오른, 아래}
   public List<int> From = new List<int>();              // 읽은 조각·칸의 번호들 (녹화기가 가리킨 것과 견줌)
@@ -4018,7 +4024,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
   }
   static Tree Grow(AutomationElement top) {
     CacheRequest q = new CacheRequest();
-    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty); q.Add(AutomationElement.IsEnabledProperty); q.Add(AutomationElement.FrameworkIdProperty); q.Add(AutomationElement.IsPasswordProperty); q.Add(AutomationElement.ClassNameProperty);
+    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty); q.Add(AutomationElement.IsEnabledProperty); q.Add(AutomationElement.FrameworkIdProperty); q.Add(AutomationElement.IsPasswordProperty); q.Add(AutomationElement.ClassNameProperty); q.Add(AutomationElement.AutomationIdProperty);
     q.TreeFilter = Automation.RawViewCondition; q.TreeScope = TreeScope.Subtree;
     Tree t = new Tree(); Put(t, top.GetUpdatedCache(q), -1); return t;
   }
@@ -4223,8 +4229,15 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
   static List<int> Lines(Tree t, int b) {
     List<int> o = new List<int>();
     foreach (int c in Kids(t, b)) { if (Row(t, c)) o.Add(c); else if (t.K[c] == ControlType.Group) foreach (int g in Kids(t, c)) if (Row(t, g)) o.Add(g); }
-    o.RemoveAll(delegate (int i) { return t.R[i][3] - t.R[i][1] < 4; }); return o;
+    o.RemoveAll(delegate (int i) { return Tall(t, i) < 4 && !Spans(t, i); }); return o;
   }
+  // 줄 높이는 0 인데 칸은 보이는 줄: 칸이 모두 아랫줄까지 합쳐진 줄(rowspan). 칸 자리에 아랫줄의 칸이 겹쳐 있으면 접어서 숨긴 줄
+  static bool Spans(Tree t, int i) {
+    int c = Kids(t, i).Find(delegate (int k) { return Tall(t, k) >= 4; }); bool room = false; if (c <= 0) return false;
+    for (int j = t.End[i]; j < t.End[Math.Max(0, t.Up[i])]; j = t.End[j]) if (Lap(t.R[c], t.R[j], 1)) { room = true; if (Kids(t, j).Exists(delegate (int d) { return Lap(t.R[c], t.R[d], 0) && Lap(t.R[c], t.R[d], 1); })) return false; }
+    return room;
+  }
+  static bool Lap(int[] a, int[] b, int v) { return Math.Min(a[v + 2], b[v + 2]) - Math.Max(a[v], b[v]) >= 4; }   // 가로(v = 0)·세로(1)로 겹치나
   static int Match(Tree t, int row, int c) { foreach (int k in Kids(t, row)) if (Math.Abs(t.R[k][0] - t.R[c][0]) <= 6 && Math.Abs(t.R[k][2] - t.R[c][2]) <= 20) return k; return -1; }   // 좌우가 머리글과 맞는 칸 (합쳐진 칸은 안 맞음)
   static int Tall(Tree t, int i) { return t.R[i][3] - t.R[i][1]; }
   // 표 칸 c 아래 n번째 줄의 칸. 머리글 뒤의 줄들을 화면에 놓인 차례로 셈 → 목록이 스크롤돼도(머리글이 고정돼 있어도) 같은 줄. 여러 줄에 걸친 머리글이면 그 줄들은 건너뜀. 줄이 더 없으면 바로 밑에 붙은 본문 표(머리글 표가 따로인 목록)
@@ -4577,7 +4590,91 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     Tree t = Grow(E[k]); if (Array.IndexOf(KIND, kind) >= 0 && (Field(t, 0) < 0 || KIND[Field(t, 0)] != kind)) { r.Why = " — 그 칸 번호(id)는 다른 종류예요"; return r; }
     Take(t, r, 0, Say(t, 0)); return r;
   }
+  // ---- 📊 표 통째로 (D18): 칸 = 탭 · 줄 = 줄바꿈. kind 가 table = 머리글도 · body = 머리글 빼고 ----
+  static string Flat(string s) { return System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); }   // 칸 하나 = 한 줄 (탭·줄바꿈은 칸을 나누는 데 쓰니 빈칸으로)
+  // 표 칸의 글자. cap = 머리글 칸: 체크칸과 정렬 표시(▲)는 빼고, 글자가 단추에 들었으면 그 첫 단추의 글자. 본문 칸: 그 칸을 읽은 글자(비밀번호는 빈칸), 단추뿐이면 단추들의 글자
+  static string Face(Tree t, int c, bool cap) {
+    List<string> s = new List<string>(), b = new List<string>(); List<int[]> r = new List<int[]>(); string v = cap ? "" : Say(t, c); if (v == null) return ""; if (v.Length > 0) return Flat(v);
+    for (int i = c; i < t.End[c]; i++) {
+      if (Field(t, i) >= 0) i = t.End[i] - 1;
+      else if (Press(t.K[i])) { v = Flat(Say(t, i)); if (v.Length == 0) v = Flat(t.S[i]); if (v.Length > 0 && !Mark(v)) b.Add(v); i = t.End[i] - 1; }
+      else if (cap && Leaf(t, i) && !Mark(t.S[i])) { s.Add(t.N[i]); r.Add(t.R[i]); }
+    }
+    return cap ? (s.Count > 0 ? Flat(Join(s, r)) : b.Count > 0 ? b[0] : "").TrimEnd('▲', '▼', '△', '▽', '↑', '↓', '↕', '⇅', ' ') : string.Join(" ", b.ToArray());
+  }
+  static int Tops(Tree t, List<int> L) {   // 맨 앞의 머리글 줄 수 (글자나 입력칸이 있는 칸이 모두 머리글인 줄. 모두 고르는 체크칸만 든 칸은 안 봄)
+    for (int i = 0; i < L.Count; i++) {
+      bool any = false; foreach (int c in Kids(t, L[i])) if (Bits(t, c).Exists(delegate (int[] q) { return q[1] != 2; }) || Face(t, c, true).Length > 0) { any = true; if (!Cap(Sort(t, c))) return i; }
+      if (!any) return i;
+    }
+    return L.Count;
+  }
+  static bool Stuck(Tree t, int up, int down) { return Math.Abs(t.R[up][0] - t.R[down][0]) <= 6 && t.R[down][1] <= t.R[up][3] + 6; }   // 머리글 표 바로 밑에 붙은 본문 표인가 (본문은 굴러가 위로 올라가 있을 수 있음)
+  static int Below(Tree t, int b) { for (int j = t.End[b]; j < t.E.Count && !Leaf(t, j); j++) if ((Grid(t.K[j]) || t.K[j] == ControlType.Group) && Stuck(t, b, j) && Lines(t, j).Count > 0 && Bits(t, j).Count > 0) return j; return -1; }
+  static int Above(Tree t, int b) {   // 바로 위에 붙은, 머리글뿐인 표
+    int q = b - 1; while (q >= 0 && !Leaf(t, q)) q--; int c = q < 0 ? -1 : Cell(t, q); if (c < 0) return -1; int a = Whole(t, t.Up[c]);
+    if (t.End[a] > b || !Stuck(t, a, b)) return -1; List<int> L = Lines(t, a); return L.Count > 0 && Tops(t, L) == L.Count ? a : -1;
+  }
+  // 표 b 를 글로. at = 기준 글자가 든 칸 (-1 = id 로 찾음). 줄 = 머리글 줄들 + 본문 줄들(화면에 놓인 차례 — 줄을 재활용하는 목록은 소스 차례가 뒤죽박죽)
+  static void Sheet(Tree t, ReadHit r, int b, int at, bool all) {
+    List<int> L = Lines(t, b), H, M; int lead = Tops(t, L), row = at < 0 ? -1 : L.IndexOf(t.Up[at]), cut = row + 1, up = lead == 0 ? Above(t, b) : -1;   // cut = 기준 글자가 든 줄까지의 수 (여러 줄에 걸친 칸이면 그 줄들까지)
+    if (row >= 0) for (int more = Tall(t, at) - Tall(t, L[row]); more > 8 && cut < L.Count; cut++) more -= Tall(t, L[cut]);
+    if (up >= 0) { H = Lines(t, up); M = L; }   // 머리글 표가 위에 따로 있음
+    else {
+      if (lead == 0 && row == 0) lead = cut;    // 머리글을 안 알려 주는 표: 기준 글자가 있는 맨 윗줄이 머리글
+      H = L.GetRange(0, lead); M = L.GetRange(lead, L.Count - lead); int down = M.Count == 0 || (cut >= L.Count && cut <= 3) ? Below(t, b) : -1;
+      if (down >= 0) { List<int> D = Lines(t, down); int skip = Tops(t, D); if (skip < D.Count) { up = down; M.AddRange(D.GetRange(skip, D.Count - skip)); } }   // 본문 표가 밑에 따로 있음 (그 안에 숨겨 둔 머리글은 뺌)
+    }
+    Lay(t, M, 1); int head = H.Count; L = new List<int>(H); L.AddRange(M); int from = all ? 0 : row >= 0 ? L.IndexOf(t.Up[at]) + cut - row : head;
+    List<int> x = new List<int>(), edge = new List<int>(); foreach (int l in L) foreach (int c in Kids(t, l)) if (Wide(t, c)) x.Add(t.R[c][0]); x.Sort();
+    foreach (int v in x) if (edge.Count == 0 || v > edge[edge.Count - 1] + 6) edge.Add(v);   // 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
+    List<string[]> g = new List<string[]>(); bool[] used = new bool[edge.Count]; int body = 0;
+    for (int i = 0; i < L.Count; i++) {
+      string[] w = new string[edge.Count]; bool any = false;
+      foreach (int c in Kids(t, L[i])) {
+        if (!Wide(t, c)) continue; int k = edge.Count - 1; while (k > 0 && edge[k] > t.R[c][0]) k--;
+        string v = Face(t, c, i < head); used[k] |= i >= head || v.Length > 0; any |= v.Length > 0; w[k] = string.IsNullOrEmpty(w[k]) ? v : (w[k] + " " + v).Trim();
+      }
+      if (any && i >= head) body++; if (any && i >= from) g.Add(w);   // 빈 줄(굴림 자리를 채운 줄)은 뺌
+    }
+    StringBuilder o = new StringBuilder();
+    for (int i = 0; i < g.Count; i++) {
+      if (i > 0) o.Append('\n'); bool first = true;
+      for (int k = 0; k < edge.Count; k++) { if (up >= 0 && body > 0 && !used[k]) continue; if (!first) o.Append('\t'); first = false; o.Append(g[i][k] ?? ""); }   // 머리글 표에만 있는 빈 칸(스크롤 막대 자리)은 뺌
+    }
+    r.Ok = true; r.Text = o.ToString(); r.Box = t.E[b]; r.At = t.R[b]; r.From.Add(b); r.Bare = body == 0;
+  }
+  static bool Wide(Tree t, int c) { return t.R[c][2] - t.R[c][0] >= 2; }
+  static ReadHit Whole(Tree t, string key, bool all) {   // 옆 글자로: 그 글자가 든 칸의 표. 보이는 것부터, 표가 여럿이면 안 읽음
+    ReadHit r = new ReadHit(); int seen = 0; if (key.Length == 0) { r.Why = " — 기준 글자가 비었거나 기호뿐이에요"; return r; }
+    for (int far = 0; far < 2; far++) {
+      List<int> B = new List<int>(), C = new List<int>(), done = new List<int>();
+      for (int a = 0; a < t.E.Count; a++) {
+        if (Field(t, a) >= 0) { a = t.End[a] - 1; continue; }
+        string k = t.R[a][4] == far && (Leaf(t, a) || Press(t.K[a])) ? Key(t.S[a]) : ""; if (k.Length == 0 || !key.Contains(k)) continue; if (k == key) seen++;
+        int c = Cell(t, a); if (c < 0 || done.Contains(c)) continue; if (!(k == key && Sole(t, c, a)) && Key(Face(t, c, true)) != key) continue;
+        done.Add(c); int b = Whole(t, t.Up[c]); if (!B.Contains(b)) { B.Add(b); C.Add(c); }
+      }
+      if (B.Count == 1) { Sheet(t, r, B[0], C[0], all); return r; }
+      if (B.Count > 1) { r.Why = " — 같은 글자가 든 표가 " + B.Count + "개예요. 그 표에만 있는 글자를 기준으로 쓰거나 칸 번호(id)로 찾으세요"; return r; }
+    }
+    r.Why = seen > 0 ? " — 기준 글자가 표 안에 없어요. 표의 머리글 글자를 기준으로 쓰세요 (표가 아닌 목록이면 읽을 것을 '옆 칸'으로)" : " — 기준 글자가 창에 없어요" + Close(t, key); return r;
+  }
+  static ReadHit Whole(Tree t, string id, int n, bool all) {   // 칸 번호(id)로: 그 요소가 표이거나, 안에 표가 하나뿐이거나, 표 안에 든 요소
+    ReadHit r = new ReadHit(); List<int> at = new List<int>(), G = new List<int>(); List<int[]> R = new List<int[]>();
+    for (int i = 0; i < t.E.Count; i++) if (t.E[i].Cached.AutomationId == id && t.R[i][2] > t.R[i][0]) { at.Add(i); R.Add(t.R[i]); }
+    int k = Nth(R, n); if (k < 0) { r.Why = at.Count > 0 ? Only(R) : " — 그 칸 번호(id)가 창에 없어요"; return r; }
+    int b = at[k]; if (!Grid(t.K[b]) && t.Up[b] >= 0 && Grid(t.K[t.Up[b]]) && t.K[b] == ControlType.Group) b = t.Up[b];   // <tbody id>
+    if (!Grid(t.K[b]) && Lines(t, b).Count == 0) {
+      for (int i = b; i < t.End[b]; i++) if (Grid(t.K[i])) { G.Add(i); i = t.End[i] - 1; }
+      if (G.Count == 2 && Below(t, G[0]) == G[1]) G.RemoveAt(1);   // 머리글 표 + 본문 표
+      if (G.Count > 1) { r.Why = " — 그 칸 번호(id) 안에 표가 " + G.Count + "개예요. 표에 붙은 id 를 쓰거나 표의 머리글 글자로 찾으세요"; return r; }
+      if (G.Count == 1) b = G[0]; else { while (b >= 0 && !Grid(t.K[b])) b = t.Up[b]; if (b < 0) { r.Why = " — 그 칸 번호(id)는 표가 아니에요. 표에 붙은 id 를 쓰거나 표의 머리글 글자로 찾으세요"; return r; } }
+    }
+    Sheet(t, r, b, -1, all); return r;
+  }
   public static ReadHit ReadText(AutomationElement top, string name, string match, string kind, int nth) {
+    if (kind == "table" || kind == "body") return match == "id" ? Whole(Grow(top), name, nth, kind == "table") : Whole(Grow(top), Key(name), kind == "table");
     if (match == "id") return Tagged(top, name, kind, nth);
     Tree t = Grow(top); return match == "exact" || match == "has" ? Named(t, name, match == "has", kind, nth) : Nearby(t, Key(name), match, kind, nth);
   }
@@ -6059,10 +6156,10 @@ def set_web(name, match, ctype, win, nth, retries, every, see, v, how, hide):   
 function psReadFuncs() {
   return [
     '# ---- 📖 웹 글자 읽기 (D13): 누르거나 굴리지 않고 글자만 ----',
-    '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false   # 마지막으로 누르거나 입력한 때 · 읽은 글자 · 표 칸이나 입력칸에서 읽었나',
+    '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:webBare = $false; $script:readOld = @{}   # 마지막으로 누르거나 입력한 때 · 읽은 글자 · 표 칸이나 입력칸에서 읽었나 · 머리글뿐인 표 · 동작마다 지난번에 읽은 글자',
     '# 읽었으면 $true (칸은 찾았는데 비어 있으면 webText = 빈 글), 못 읽으면 $false + $script:lastErr · 까닭 $script:webNear. $fill = 채워질 때까지',
-    'function ReadWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $fill){',
-    '  $script:lastErr = ""; $script:webNear = ""; $script:webText = ""; $script:webCell = $false',
+    'function ReadWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $fill, $old = $null){   # $old = 지난번에 읽은 글자(있으면 달라질 때까지)',
+    '  $script:lastErr = ""; $script:webNear = ""; $script:webText = ""; $script:webCell = $false; $script:webBare = $false',
     '  if(-not $script:nearReady){ $script:lastErr = "nouia"; return $false }',
     '  $script:lastErr = "notfound"; $t = ([string]$name).Trim(); $n = 0',
     '  if($t -eq ""){ $script:webNear = " — 찾을 글자가 비었어요({변수}로 적었으면 그 값을 보세요)"; return $false }',
@@ -6074,9 +6171,10 @@ function psReadFuncs() {
     '      $top = WebTopWindow $win; $script:lastErr = $(if($null -eq $top){ "nowin" } else { "notfound" })',
     '      if($null -ne $top){',
     '        $a = [McNear]::ReadText($top, $t, [string]$match, [string]$ctype, $n); $script:webNear = $a.Why',
-    '        if($a.Ok -and $fill -and $a.Text.Length -eq 0){ $script:webNear = " — 찾았지만 아직 비어 있어요" }',
+    '        if($a.Ok -and $fill -and ($a.Text.Length -eq 0 -or $a.Bare)){ $script:webNear = $(if($a.Bare){ " — 표는 있는데 아직 줄이 없어요" } else { " — 찾았지만 아직 비어 있어요" }) }',
+    '        elseif($a.Ok -and $null -ne $old -and $a.Text.Equals([string]$old)){ $script:webNear = " — 지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)" }',
     '        elseif($a.Ok){',
-    '          if(($a.Text.Length -gt 0 -and -not $fresh) -or ($null -ne $was -and $a.Text.Equals($was)) -or $k -eq $retries){ $script:webText = $a.Text; $script:webCell = $a.Cell; $script:lastErr = ""; return $true }',
+    '          if(($a.Text.Length -gt 0 -and -not $fresh) -or ($null -ne $was -and $a.Text.Equals($was)) -or $k -eq $retries){ $script:webText = $a.Text; $script:webCell = $a.Cell; $script:webBare = $a.Bare; $script:lastErr = ""; return $true }',
     '          $was = $a.Text; $again = $true   # 방금 누른 뒤이거나 비어 있음 → 한 번 더 봐서 같으면',
     '        }',
     '      }',
@@ -6086,11 +6184,19 @@ function psReadFuncs() {
     '  return $false',
     '}',
     '# 읽은 글자를 변수에: $num = 숫자만(표 칸·입력칸이 아니면 괄호 숫자 (12) 는 개수 → 앞에 글자가 있는 것처럼 봐서 음수로 안 만듦). 실행 창엔 값($hide 면 가림), 실행 기록엔 글자 수만',
-    'function ReadPut($to, $ok, $num, $hide){',
+    '# $table = 표 통째로: 실행 창엔 줄·칸 수와 첫 줄, 기록엔 줄·칸 수만',
+    'function ReadPut($to, $ok, $num, $hide, $table){',
     "  $raw = $(if($ok){ [string]$script:webText } else { '' }); $v = $raw",
     "  if($num){ $v = NumStr $(if($script:webCell){ $raw } else { '가' + $raw }) }",
     '  SetVar $to $v',
     '  if(-not $ok){ return }',
+    '  if($table -and $v -ne ""){',
+    "    $l = $v.Split([char]10); $w = $l[0].Split([char]9); $size = '표 ' + $l.Length + '줄 × ' + $w.Length + '칸'; RunLog ('   → {' + $to + '} 읽음 (' + $size + ')')",
+    "    $s = ($w -join ' | '); if($s.Length -gt 80){ $s = $s.Substring(0, 80) + '…' }",
+    "    Write-Host ('   {' + $to + '} = ' + $size + $(if($hide){ ' (가림)' } else { ' — 첫 줄: ' + $s }))",
+    "    if($script:webBare){ Write-Host ('[주의] {' + $to + '}: 표에 머리글만 있고 줄이 없어요') -ForegroundColor Yellow }",
+    '    return',
+    '  }',
     "  RunLog ('   → {' + $to + '} 읽음 (' + $v.Length + '글자)')",
     "  if($v -eq ''){ Write-Host ('[주의] {' + $to + '}: ' + $(if($raw -eq ''){ '찾았지만 비어 있어요' } else { '읽은 글자에 숫자가 없어요' }) + ' (빈 값)') -ForegroundColor Yellow; return }",
     "  $s = [regex]::Replace($raw, '\s*\n\s*', ' / '); if($s.Length -gt 80){ $s = $s.Substring(0, 80) + '…' }",
@@ -6099,6 +6205,7 @@ function psReadFuncs() {
   ];
 }
 function needsRead(steps) { return anyStep(steps, isReadStep); }
+function hasFresh(steps) { return anyStep(steps, s => isReadStep(s) && s.fresh === true); }
 /* 화면을 바꿀 수 있는 동작: 바로 뒤의 글자 읽기는 바뀐 뒤의 글자인지 한 번 더 봄 (D13) */
 const ACT_TYPES = new Set(['url', 'click', 'drag', 'hotkey', 'text', 'win', 'scroll', 'imgpaste', 'readput']);
 function actsPage(s) { return ACT_TYPES.has(s.type) || (isFindStep(s) && !['none', 'gone', 'move', 'read'].includes(s.act)); }
@@ -6543,7 +6650,7 @@ function pyNearFuncs() {
 /* 📖 웹 글자 읽기 (파이썬, D13): C# McNear.ReadText 와 같은 규칙 (read_test 가 무작위 화면으로 견줌) */
 const PY_READ = String.raw`# ---- 📖 웹 글자 읽기 (D13, PS·녹화기의 McNear.ReadText 와 같은 규칙) ----
 # 원칙: 읽을 곳은 기준 글자가 어떤 구조 안에 있나로만 정함(값이 있나 없나로 자리가 바뀌면 빈 칸일 때 다음 이름표를 조용히 읽게 됨). 확실하지 않으면 안 읽고 까닭을 알림
-_rd_why = [""]; _rd_cell = [False]   # 못 읽은 까닭 · 표 칸이나 입력칸에서 읽었나(숫자만 뽑을 때 (1,200) 은 회계식 음수, 그 밖의 (12) 는 개수)
+_rd_why = [""]; _rd_cell = [False]; _rd_bare = [False]; _read_old = {}   # (_rd_bare = 머리글뿐인 표 · _read_old = 동작마다 지난번에 읽은 글자) 못 읽은 까닭 · 표 칸이나 입력칸에서 읽었나(숫자만 뽑을 때 (1,200) 은 회계식 음수, 그 밖의 (12) 는 개수)
 def _rd_clean(s): return str(s or '').replace('\u00a0', ' ').replace('\u200b', '').replace('\ufeff', '').replace('\r\n', '\n').replace('\r', '\n').strip()
 def _rd_big(r): return r[2] - r[0] >= 2 and r[3] - r[1] >= 4   # 눈에 안 보이게 숨겨 둔 1px 짜리가 아님
 def _rd_same(a, b): return _near_over(a[1], a[3], b[1], b[3])   # 같은 줄
@@ -6752,7 +6859,16 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
         for c in self.kids(b):
             if self.row(c): o.append(c)
             elif self.k[c] == 'Group': o += [g for g in self.kids(c) if self.row(g)]
-        return [i for i in o if self.r(i)[3] - self.r(i)[1] >= 4]
+        return [i for i in o if self.r(i)[3] - self.r(i)[1] >= 4 or self.spans(i)]
+    def spans(self, i):   # 줄 높이는 0 인데 칸은 보이는 줄: 칸이 모두 아랫줄까지 합쳐진 줄(rowspan). 칸 자리에 아랫줄의 칸이 겹쳐 있으면 접어서 숨긴 줄
+        c = next((k for k in self.kids(i) if self.r(k)[3] - self.r(k)[1] >= 4), 0); room = False
+        lap = lambda x, v: min(self.r(c)[v + 2], self.r(x)[v + 2]) - max(self.r(c)[v], self.r(x)[v]) >= 4; j = self.end[i] if c else len(self.e)
+        while j < self.end[max(0, self.up[i])]:
+            if lap(j, 1):
+                room = True
+                if any(lap(d, 0) and lap(d, 1) for d in self.kids(j)): return False
+            j = self.end[j]
+        return room
     def match(self, row, c):   # 좌우가 머리글과 맞는 칸 (합쳐진 칸은 안 맞음)
         return next((k for k in self.kids(row) if abs(self.r(k)[0] - self.r(c)[0]) <= 6 and abs(self.r(k)[2] - self.r(c)[2]) <= 20), -1)
     def under(self, c, n):   # 표 칸 c 아래 n번째 줄의 칸. 머리글 뒤의 줄들을 화면에 놓인 차례로 셈(목록이 스크롤돼도, 머리글이 고정돼 있어도 같은 줄). 여러 줄에 걸친 머리글이면 그 줄들은 건너뜀. 줄이 더 없으면 바로 밑에 붙은 본문 표
@@ -7112,12 +7228,121 @@ def _rd_tagged(top, cid, kind, n):   # 칸 번호(id)로: 그 요소의 글자
     t = _Rd(got[k][0])
     if kind in _NEAR_KIND and (t.field(0) < 0 or _NEAR_KIND[t.field(0)] != kind): _rd_why[0] = " — 그 칸 번호(id)는 다른 종류예요"; return None
     return _rd_take(t.say(0), t.item(0) or t.field(0) >= 0)
+# ---- 📊 표 통째로 (D18, C# 과 같은 규칙): 칸 = 탭 · 줄 = 줄바꿈 ----
+def _rd_flat(s): return re.sub(r'\s+', ' ', s or '').strip()   # 칸 하나 = 한 줄
+def _rd_face(t, c, cap):   # 표 칸의 글자. cap = 머리글 칸: 체크칸과 정렬 표시(▲)는 빼고, 글자가 단추에 들었으면 그 첫 단추의 글자. 본문 칸: 그 칸을 읽은 글자(비밀번호는 빈칸), 단추뿐이면 단추들의 글자
+    v = '' if cap else t.say(c)
+    if v is None: return ''
+    if v: return _rd_flat(v)
+    s, b, i = [], [], c
+    while i < t.end[c]:
+        if t.field(i) >= 0: i = t.end[i]; continue
+        if t.press(i):
+            v = _rd_flat(t.say(i)) or _rd_flat(t.s(i)); i = t.end[i]
+            if v and not _rd_mark(v): b.append(v)
+            continue
+        if cap and t.leaf(i) and not _rd_mark(t.s(i)): s.append((t.n(i), t.r(i), False))
+        i += 1
+    return (_rd_flat(_rd_join(s)) if s else b[0] if b else '').rstrip('▲▼△▽↑↓↕⇅ ') if cap else ' '.join(b)
+def _rd_tops(t, L):   # 맨 앞의 머리글 줄 수 (글자나 입력칸이 있는 칸이 모두 머리글인 줄. 모두 고르는 체크칸만 든 칸은 안 봄)
+    for i, l in enumerate(L):
+        some = False
+        for c in t.kids(l):
+            if any(w != 2 for _, w in t.bits(c)) or _rd_face(t, c, True):
+                some = True
+                if not _rd_cap(t.sort(c)): return i
+        if not some: return i
+    return len(L)
+def _rd_stuck(t, up, down): return abs(t.r(up)[0] - t.r(down)[0]) <= 6 and t.r(down)[1] <= t.r(up)[3] + 6   # 머리글 표 바로 밑에 붙은 본문 표인가 (본문은 굴러가 위로 올라가 있을 수 있음)
+def _rd_below(t, b):
+    for j in range(t.end[b], len(t.e)):
+        if t.leaf(j): return -1
+        if (t.grid(j) or t.k[j] == 'Group') and _rd_stuck(t, b, j) and t.lines(j) and any(True for _ in t.bits(j)): return j
+    return -1
+def _rd_above(t, b):   # 바로 위에 붙은, 머리글뿐인 표
+    q = b - 1
+    while q >= 0 and not t.leaf(q): q -= 1
+    c = t.cell(q) if q >= 0 else -1
+    if c < 0: return -1
+    a = t.whole(t.up[c])
+    if t.end[a] > b or not _rd_stuck(t, a, b): return -1
+    L = t.lines(a); return a if L and _rd_tops(t, L) == len(L) else -1
+def _rd_sheet(t, b, at, whole):   # 표 b 를 글로. at = 기준 글자가 든 칸 (-1 = id 로 찾음) → (글, 본문 줄 수)
+    tall = lambda x: t.r(x)[3] - t.r(x)[1]
+    L = t.lines(b); lead = _rd_tops(t, L); row = L.index(t.up[at]) if at >= 0 and t.up[at] in L else -1; cut = row + 1; up = _rd_above(t, b) if lead == 0 else -1
+    if row >= 0:   # cut = 기준 글자가 든 줄까지의 수 (여러 줄에 걸친 칸이면 그 줄들까지)
+        more = tall(at) - tall(L[row])
+        while more > 8 and cut < len(L): more -= tall(L[cut]); cut += 1
+    if up >= 0: H, M = t.lines(up), L   # 머리글 표가 위에 따로 있음
+    else:
+        if lead == 0 and row == 0: lead = cut   # 머리글을 안 알려 주는 표: 기준 글자가 있는 맨 윗줄이 머리글
+        H, M = L[:lead], L[lead:]; down = _rd_below(t, b) if not M or (cut >= len(L) and cut <= 3) else -1
+        if down >= 0:   # 본문 표가 밑에 따로 있음 (그 안에 숨겨 둔 머리글은 뺌)
+            E = t.lines(down); skip = _rd_tops(t, E)
+            if skip < len(E): up = down; M = M + E[skip:]
+    head = len(H); L = H + t.lay(M, 1); start = 0 if whole else L.index(t.up[at]) + cut - row if row >= 0 else head
+    K = [[c for c in t.kids(l) if t.r(c)[2] - t.r(c)[0] >= 2] for l in L]; edge = []
+    for v in sorted(t.r(c)[0] for k in K for c in k):   # 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
+        if not edge or v > edge[-1] + 6: edge.append(v)
+    g, used, body = [], [False] * len(edge), 0
+    for i, cs in enumerate(K):
+        w = [''] * len(edge); some = False
+        for c in cs:
+            k = len(edge) - 1
+            while k > 0 and edge[k] > t.r(c)[0]: k -= 1
+            v = _rd_face(t, c, i < head); used[k] = used[k] or i >= head or bool(v); some = some or bool(v); w[k] = (w[k] + ' ' + v).strip() if w[k] else v
+        if some and i >= head: body += 1
+        if some and i >= start: g.append(w)   # 빈 줄(굴림 자리를 채운 줄)은 뺌
+    drop = up >= 0 and body > 0   # 머리글 표에만 있는 빈 칸(스크롤 막대 자리)은 뺌
+    return '\n'.join('\t'.join(v for k, v in enumerate(w) if used[k] or not drop) for w in g), body
+def _rd_table(top, name, by_id, n, whole):   # 옆 글자(그 글자가 든 칸의 표. 여럿이면 안 읽음) 또는 id(그 요소가 표이거나, 안에 표가 하나뿐이거나, 표 안에 든 요소)로
+    t = _Rd(top)
+    def done(b, at): s, body = _rd_sheet(t, b, at, whole); _rd_bare[0] = body == 0; return s
+    if by_id:
+        at = []
+        for i, c in enumerate(t.e):
+            try:
+                if (c.AutomationId or '') == name and t.r(i)[2] > t.r(i)[0]: at.append(i)
+            except Exception: pass
+        k = _rd_nth([t.r(i) for i in at], n)
+        if k < 0: _rd_why[0] = _rd_only([t.r(i) for i in at]) if at else " — 그 칸 번호(id)가 창에 없어요"; return None
+        b = at[k]
+        if t.k[b] == 'Group' and t.up[b] >= 0 and t.grid(t.up[b]): b = t.up[b]   # <tbody id>
+        if not t.grid(b) and not t.lines(b):
+            G, i = [], b
+            while i < t.end[b]:
+                if t.grid(i): G.append(i); i = t.end[i]
+                else: i += 1
+            if len(G) == 2 and _rd_below(t, G[0]) == G[1]: G.pop()   # 머리글 표 + 본문 표
+            if len(G) > 1: _rd_why[0] = " — 그 칸 번호(id) 안에 표가 " + str(len(G)) + "개예요. 표에 붙은 id 를 쓰거나 표의 머리글 글자로 찾으세요"; return None
+            if G: b = G[0]
+            else:
+                while b >= 0 and not t.grid(b): b = t.up[b]
+                if b < 0: _rd_why[0] = " — 그 칸 번호(id)는 표가 아니에요. 표에 붙은 id 를 쓰거나 표의 머리글 글자로 찾으세요"; return None
+        return done(b, -1)
+    key = _near_key(name); seen = 0
+    if not key: _rd_why[0] = " — 기준 글자가 비었거나 기호뿐이에요"; return None
+    for far in (0, 1):   # 보이는 것부터
+        B, C, did, a = [], [], set(), 0
+        while a < len(t.e):
+            if t.field(a) >= 0: a = t.end[a]; continue
+            k = _near_key(t.s(a)) if (t.leaf(a) or t.press(a)) and t.r(a)[4] == far else ''; a += 1
+            if not k or k not in key: continue
+            if k == key: seen += 1
+            c = t.cell(a - 1)
+            if c < 0 or c in did or not (k == key and t.sole(c, a - 1)) and _near_key(_rd_face(t, c, True)) != key: continue
+            did.add(c); b = t.whole(t.up[c])
+            if b not in B: B.append(b); C.append(c)
+        if len(B) == 1: return done(B[0], C[0])
+        if B: _rd_why[0] = " — 같은 글자가 든 표가 " + str(len(B)) + "개예요. 그 표에만 있는 글자를 기준으로 쓰거나 칸 번호(id)로 찾으세요"; return None
+    _rd_why[0] = " — 기준 글자가 표 안에 없어요. 표의 머리글 글자를 기준으로 쓰세요 (표가 아닌 목록이면 읽을 것을 '옆 칸'으로)" if seen else " — 기준 글자가 창에 없어요" + t.close(key); return None
 def _rd_text(top, name, match, kind, n):   # 찾으면 글자(비어 있으면 빈 글), 못 찾으면 None (까닭은 _rd_why)
-    _rd_why[0] = ""
+    _rd_why[0] = ""; _rd_bare[0] = False
+    if kind in ('table', 'body'): return _rd_table(top, name, match == 'id', n, kind == 'table')
     if match == 'id': return _rd_tagged(top, name, kind, n)
     return _rd_named(top, name, match == 'has', kind, n) if match in ('exact', 'has') else _rd_near(top, _near_key(name), match, kind, n)
 _act_at = [-1e9]   # 마지막으로 누르거나 입력한 때
-def read_web(name, match, ctype, win, nth, retries, every, fill=False):   # PS ReadWeb 과 같은 규칙 → 읽은 글자(칸은 찾았는데 비어 있으면 빈 글) 또는 None(못 읽음: _last_err · 까닭 _web_near)
+def read_web(name, match, ctype, win, nth, retries, every, fill=False, old=None):   # PS ReadWeb 과 같은 규칙. old = 지난번에 읽은 글자(있으면 달라질 때까지) → 읽은 글자(칸은 찾았는데 비어 있으면 빈 글) 또는 None(못 읽음: _last_err · 까닭 _web_near)
     _last_err[0] = ""; _web_near[0] = ""; _rd_cell[0] = False
     if not _uia: _last_err[0] = "nouia"; return None
     _last_err[0] = "notfound"; t = str(name).strip(); n = str(nth).strip()
@@ -7130,18 +7355,24 @@ def read_web(name, match, ctype, win, nth, retries, every, fill=False):   # PS R
             top = _web_top(win); _last_err[0] = "notfound" if top else "nowin"
             if top:
                 v = _rd_text(top, t, match, ctype, int(n)); _web_near[0] = _rd_why[0]
-                if v == "" and fill: _web_near[0] = " — 찾았지만 아직 비어 있어요"
+                if fill and v is not None and (v == "" or _rd_bare[0]): _web_near[0] = " — 표는 있는데 아직 줄이 없어요" if _rd_bare[0] else " — 찾았지만 아직 비어 있어요"
+                elif v is not None and v == old: _web_near[0] = " — 지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)"
                 elif v is not None:
                     if (v and not fresh) or v == was or k == retries: _last_err[0] = ""; return v
                     was = v; again = True   # 방금 누른 뒤이거나 비어 있음 → 한 번 더 봐서 같으면
         except Exception: _web_near[0] = " — 화면이 바뀌는 중이거나 브라우저가 응답하지 않아요"
         if k < retries: time.sleep(max(0.7, every) if again else every)
     _rd_cell[0] = False; return None
-def read_put(to, raw, number=False, hide=False):   # 읽은 글자를 변수에 (PS ReadPut 과 같게). raw = None 이면 빈 값
+def read_put(to, raw, number=False, hide=False, table=False):   # 읽은 글자를 변수에 (PS ReadPut 과 같게). raw = None 이면 빈 값
     v = raw or ""
     if number: v = num_str(v if _rd_cell[0] else "가" + v)   # 표 칸·입력칸이 아니면 괄호 숫자 (12) 는 개수 → 앞에 글자가 있는 것처럼 봐서 음수로 안 만듦
     V[to] = v
     if raw is None: return
+    if table and v:   # 표 통째로: 실행 창엔 줄·칸 수와 첫 줄, 기록엔 줄·칸 수만
+        g = v.split('\n'); w = g[0].split('\t'); size = "표 " + str(len(g)) + "줄 × " + str(len(w)) + "칸"; s = ' | '.join(w); s = s[:80] + "…" if len(s) > 80 else s
+        run_log("   → {" + to + "} 읽음 (" + size + ")"); print("   {" + to + "} = " + size + (" (가림)" if hide else " — 첫 줄: " + s))
+        if _rd_bare[0]: print("[주의] {" + to + "}: 표에 머리글만 있고 줄이 없어요")
+        return
     run_log("   → {" + to + "} 읽음 (" + str(len(v)) + "글자)")
     if not v: print("[주의] {" + to + "}: " + ("읽은 글자에 숫자가 없어요" if raw else "찾았지만 비어 있어요") + " (빈 값)"); return
     s = re.sub(r'\s*\n\s*', ' / ', raw); s = s[:80] + "…" if len(s) > 80 else s
@@ -7152,8 +7383,8 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   const alt = altWays(s).length > 0, altArgs = `${retries}, ${every}, ${s.fill === true ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}`;   // PS 와 같게 (D20)
   const L = [(alt ? pyAltData(s) + '; ' : '') + '_t = None' + (nf === 'next' ? '; _nx = False' : ''), 'while True:',
     ...(alt ? [`    _t = alt_read(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`, '    if _t is not None or _alt_skip[0]: break'] : []),
-    `    _t = read_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(readKind(s))}, ${pyFill(s.win || '')}, ${nth}, ${retries}, ${every}${s.fill === true ? ', True' : ''})`,
-    '    if _t is not None: break',
+    `    _t = read_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(readPass(s))}, ${pyFill(s.win || '')}, ${nth}, ${retries}, ${every}${s.fill === true ? ', True' : ''}${s.fresh === true ? `, old=_read_old.get(${pyJ(s.id)})` : ''})`,
+    s.fresh === true ? `    if _t is not None: _read_old[${pyJ(s.id)}] = _t; break   # 다음에 이 동작은 이 글자와 달라질 때까지 기다림` : '    if _t is not None: break',
     ...(alt ? [`    _t = alt_read(_alt, False, ${altArgs})`, '    if _t is not None or _alt_skip[0]: break'] : []),
     `    _msg = ${readSay(s, pyFill, pyJ, ' + ')}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
@@ -7162,7 +7393,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(READ_KEYS)}) == 'skip': break`);
-  L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'})`);
+  L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}${isTableRead(s) ? ', True' : ''})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "0" if _t is None else "1"`);
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 변수는 위에서 빈 값`);
   return L;
@@ -7705,6 +7936,7 @@ function genPS1(l, opts = {}) {
   P.push('InitVars');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
   if (genAlt) P.push('$script:altKeep = @{}');
+  if (hasFresh(l.steps)) P.push('$script:readOld = @{}   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음');
   const nxF = hasNextFind(l.steps);
   if (nxF) P.push('$script:SkipRounds = 0   # 못 찾아 건너뛴 바퀴 수 (F10 으로 다시 하면 새로)');
   emitPS(l.steps, P, '', { g: gapMs(l), n: 0, loops: [] });
@@ -7882,8 +8114,8 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   const alt = altWays(s).length > 0, altArgs = `${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}`;   // 🔁 녹화 때 본 다른 방법 (D20)
   const L = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), 'while($true){',
     ...(alt ? [`  $ok = AltRead $alt $true ${altArgs}; if($ok -or $script:altSkip){ break }   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`] : []),
-    `  $ok = ReadWeb ${psFill(webText(s))} '${webMatch(s)}' '${readKind(s)}' ${psFill(s.win || '')} ${nth} ${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'}`,
-    '  if($ok){ break }',
+    `  $ok = ReadWeb ${psFill(webText(s))} '${webMatch(s)}' '${readPass(s)}' ${psFill(s.win || '')} ${nth} ${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'}${s.fresh === true ? ` $script:readOld[${psStr(s.id)}]` : ''}`,
+    s.fresh === true ? `  if($ok){ $script:readOld[${psStr(s.id)}] = $script:webText; break }   # 다음에 이 동작은 이 글자와 달라질 때까지 기다림` : '  if($ok){ break }',
     ...(alt ? [`  $ok = AltRead $alt $false ${altArgs}; if($ok -or $script:altSkip){ break }`] : []),
     `  $msg = ${readSay(s, psFill, psStr, ' + ')}`,
     ...psErrMsgs(null).map(x => '  ' + x),
@@ -7892,7 +8124,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(READ_KEYS)}) -eq 'skip'){ break }`);
-  L.push('}', `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}`);
+  L.push('}', `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}${isTableRead(s) ? ' $true' : ''}`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
   if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 변수는 위에서 빈 값`);
   return L;
@@ -9012,7 +9244,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(hasFresh(l.steps) ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
