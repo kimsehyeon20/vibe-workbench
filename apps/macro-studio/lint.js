@@ -14,7 +14,8 @@ function lintRun(l) {
   const out = [];
   let schedTold = false;
   const add = (s, level, title, why, fix) => out.push({ id: s.id, level, title, why, fix, desc: (TYPES[s.type] || {}).label + ' — ' + stepDesc(s) });
-  const visit = (arr, inRepeat) => {
+  const visit = (all, inRepeat) => {
+    const arr = all.filter(x => !isOff(x));   // ⏸ 꺼 둔 동작(묶음이면 안까지)은 안 봄 — 앞뒤 동작도 꺼 둔 것을 빼고 셈 (고치기는 진짜 목록 all 에)
     arr.forEach((s, i) => {
       const next = arr[i + 1], prev = arr[i - 1];
       // 1) 녹화한 좌표 클릭 → 이름으로 찾기
@@ -34,7 +35,7 @@ function lintRun(l) {
       // 3) 주소 연 바로 뒤 클릭·입력
       if (s.type === 'url' && next && ['click', 'text', 'hotkey', 'move', 'drag'].includes(next.type) && !(next.type === 'click' && next.rec && String(next.rec.name || '').trim())) {   // 녹화 클릭은 1번(이름으로 찾기)이 기다림까지 해결
         add(s, 'warn', '페이지가 뜨기 전에 누를 수 있어요', '주소를 연 바로 다음 동작이 기다리지 않아요. 3초 대기를 넣어요(더 좋게는 "찾기만" 동작으로 화면이 뜰 때까지).',
-          () => { arr.splice(arr.indexOf(s) + 1, 0, { id: uid(), type: 'wait', sec: 3, note: '페이지가 뜰 때까지' }); });
+          () => { all.splice(all.indexOf(s) + 1, 0, { id: uid(), type: 'wait', sec: 3, note: '페이지가 뜰 때까지' }); });
       }
       // 4) 되돌릴 수 없는 동작인데 확인 없음
       const nm = lintTargetName(s) + ' ' + String(s.note || '');
@@ -63,7 +64,7 @@ function lintRun(l) {
             const w = JSON.parse(JSON.stringify(s));
             ['atX', 'atY', 'rec', 'recWait', 'confirm'].forEach(k => delete w[k]);
             Object.assign(w, { id: uid(), act: 'none', retries: 6, every: 0.3, notfound: 'continue', saveTo: '', note: '처리중 표시가 뜰 때까지 (안 뜨면 넘어감)' });
-            arr.splice(arr.indexOf(s), 0, w);
+            all.splice(all.indexOf(s), 0, w);
           });
       }
       // 6) 비밀번호를 파일에 적음
@@ -71,8 +72,8 @@ function lintRun(l) {
         && ((prev && LINT_SECRET.test(lintTargetName(prev) + ' ' + String(prev.note || ''))) || LINT_SECRET.test(String(s.note || '')))) {
         add(s, 'warn', '비밀번호를 파일에 적지 마세요', '비밀번호 칸에 글자를 그대로 넣고 있어요. 받은 매크로 파일·백업에 그대로 남아요. 실행할 때 묻게 바꿔요.',
           () => {
-            const names = new Set(varNames(l)); let n = '비밀번호', k = 2; while (names.has(n)) n = '비밀번호' + k++;
-            arr.splice(arr.indexOf(s), 0, { id: uid(), type: 'setvar', name: n, from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true, read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0, note: '실행할 때 가려서 물어봐요(파일·화면에 안 남음)' });
+            const names = new Set(varNames(l, true)); let n = '비밀번호', k = 2;   // 꺼 둔 동작의 이름과도 안 겹치게 while (names.has(n)) n = '비밀번호' + k++;
+            all.splice(all.indexOf(s), 0, { id: uid(), type: 'setvar', name: n, from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true, read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0, note: '실행할 때 가려서 물어봐요(파일·화면에 안 남음)' });
             s.text = `{${n}}`;
           });
       }
@@ -148,7 +149,7 @@ function lintRun(l) {
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
   const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
-  walkSteps(l.steps, s => {
+  walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
     if (!miss.size) return;
@@ -156,7 +157,7 @@ function lintRun(l) {
     add(s, 'warn', `없는 변수 {${[...miss].join('}, {')}}`, `이 이름의 변수를 어디서도 정하지 않아 실행할 때 글자 그대로 들어가요.${near.length ? ` 혹시 {${near.join('}, {')}} 인가요?` : ''} ${known.size ? `지금 변수: {${[...known].slice(0, 8).join('}, {')}}` : '변수 칸에서 만들거나 📦 변수에 값 저장 동작을 앞에 넣으세요.'}`, null);
   });
   // 9) 메모가 거의 없는 긴 매크로
-  let total = 0, noted = 0; walkSteps(l.steps, s => { total++; if (cleanNote(s.note)) noted++; });
+  let total = 0, noted = 0; walkOn(l.steps, s => { total++; if (cleanNote(s.note)) noted++; });
   if (total >= 8 && noted / total < 0.2) out.push({ id: null, level: 'tip', title: '메모를 달아 두세요', why: `동작 ${total}개 중 메모가 ${noted}개예요. 메모(무엇을·왜)가 있으면 나중에 고치기 쉽고, 실행 창·AI 도우미가 그 뜻을 알아요. AI 도우미에 "메모 채우기"를 부탁할 수 있어요.`, fix: null, desc: '작업방 전체' });
   return out;
 }

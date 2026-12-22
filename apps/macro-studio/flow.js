@@ -95,6 +95,7 @@ function flowRun(l, answers, opts) {
     for (const s of steps || []) {
       if (++count > FLOW_MAX_STEPS) throw LIMIT;
       const base = stepDesc(s);
+      if (isOff(s)) { put(depth, s, 'off', `⏸ 꺼 둠 — 건너뜀: ${base}${isContainer(s) ? ' (안의 동작까지)' : ''}`); continue; }   // D12: PC 생성 코드와 같게 안 돎
       if (s.confirm && (!isFindStep(s) || isGoneStep(s)) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래) — 사라질 때까지 기다리기는 먼저
       switch (s.type) {
         case 'repeat': {

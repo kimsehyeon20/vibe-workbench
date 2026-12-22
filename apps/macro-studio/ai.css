@@ -87,6 +87,7 @@
 .flow-cond { font-weight: 600; }
 .flow-warn { color: var(--danger); }
 .flow-skip, .flow-brk { color: var(--text-2); }
+.flow-off { color: var(--text-2); opacity: .6; }
 .flow-end, .flow-pause { font-weight: 600; }
 .flow-q { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin: 8px 0; font-size: 13.5px; }
 .flow-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

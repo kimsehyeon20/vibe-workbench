@@ -52,7 +52,19 @@ function walkSteps(steps, fn) {
     if (cl) cl.forEach(c => walkSteps(s[c.key] || [], fn));
   });
 }
-function anyStep(steps, pred) { let hit = false; walkSteps(steps, s => { if (pred(s)) hit = true; }); return hit; }
+/* ⏸ 꺼 둔 동작 (D12): off === true 면 지우지 않고 건너뜀 — 묶음이면 안의 동작까지 통째로(안의 동작 칸은 안 바꿈).
+   생성(세 언어)은 주석 한 줄만, 점검·변수 목록·필요한 것 찾기는 없는 것처럼. 구조 작업(아이디·복사·옮기기)은 walkSteps 로 전부 */
+function isOff(s) { return !!s && s.off === true; }
+function walkOn(steps, fn) {   // 켜진 동작만 (꺼 둔 묶음은 안까지 건너뜀)
+  (steps || []).forEach(s => {
+    if (isOff(s)) return;
+    fn(s);
+    const cl = childListsOf(s);
+    if (cl) cl.forEach(c => walkOn(s[c.key] || [], fn));
+  });
+}
+function anyStep(steps, pred) { let hit = false; walkOn(steps, s => { if (pred(s)) hit = true; }); return hit; }   // 실행에 쓰이는지 묻는 곳들 → 꺼 둔 동작은 안 봄
+function offLine(s) { return '(꺼 둠) ' + cleanNote(stepDesc(s)); }   // 생성 코드의 주석 한 줄 (cleanNote: 줄바꿈·제어 글자 없이 200자)
 
 /* 이미지 찾기: 색 허용오차 단계 / 닮은 정도(%) */
 const TOLS = { 15: '엄격', 25: '보통', 40: '느슨' };
@@ -357,11 +369,12 @@ function btnOf(s) { return s && (s.button === 'right' || s.button === 'middle') 
 function cleanVarName(v) { return String(v == null ? '' : v).replace(/[{}=\r\n\t`]/g, '').trim().replace(/^#+\s*/, '').slice(0, 40); }   // # 로 시작하면 variables.txt 에서 메모 줄이 돼서 뗌
 function imgDirOf(l) { const d = String((l && l.imgDir) || '').replace(/["'`\r\n\t]/g, '').trim().replace(/[\\/]+$/, ''); return d || 'images'; }
 function isAbsDir(d) { return /^[A-Za-z]:/.test(d) || /^[\\/]/.test(d); }   // C:… · \\서버 · \폴더 (PowerShell 기준 고정 경로)
-/* 이 작업방에서 쓰는 변수·이미지 이름 목록 */
-function varNames(l) {
+/* 이 작업방에서 쓰는 변수·이미지 이름 목록. all = 꺼 둔 동작이 만드는 것까지(이름이 겹치지 않게 새 이름 고를 때) —
+   기본은 켜진 동작만: 꺼 둔 동작이 만드는 변수를 뒤에서 쓰면 "없는 변수"가 맞음 */
+function varNames(l, all) {
   const s = new Set();
   (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) s.add(n); });
-  walkSteps(l.steps, x => {
+  (all ? walkSteps : walkOn)(l.steps, x => {
     if (x.type === 'setvar' && cleanVarName(x.name)) s.add(cleanVarName(x.name));
     if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
@@ -370,20 +383,20 @@ function varNames(l) {
   return [...s];
 }
 /* 아직 안 쓴 기본 이미지 이름 (이미지1, 이미지2 …) */
-function freeImgName(l, base = '이미지') { const used = new Set([...imgNames(l), ...clipImgNames(l)]); let n = 1; while (used.has(`${base}${n}`)) n++; return `${base}${n}`; }
+function freeImgName(l, base = '이미지') { const used = new Set([...imgNames(l, true), ...clipImgNames(l, true)]); let n = 1; while (used.has(`${base}${n}`)) n++; return `${base}${n}`; }
 /* 미리 찍어 둬야 하는 이미지 (찾기용 + 보관 동작이 만들지 않는 붙여넣기용) */
-function imgNames(l) {
-  const s = new Set(), made = new Set(clipImgNames(l));
-  walkSteps(l.steps, x => {
+function imgNames(l, all) {   // all: 꺼 둔 동작 것까지 (varNames 와 같은 규칙)
+  const s = new Set(), made = new Set(clipImgNames(l, all));
+  (all ? walkSteps : walkOn)(l.steps, x => {
     const n = cleanImgName(x.img);
     if (n && (x.type === 'imgclick' || (x.type === 'if' && x.what === 'img') || (x.type === 'imgpaste' && !made.has(n)))) s.add(n);
   });
   return [...s];
 }
 /* 실행 중에 클립보드에서 보관하는 이미지 (미리 찍을 필요 없음) */
-function clipImgNames(l) {
+function clipImgNames(l, all) {
   const s = new Set();
-  walkSteps(l.steps, x => { if (x.type === 'clipsave') { const n = cleanImgName(x.img); if (n) s.add(n); } });
+  (all ? walkSteps : walkOn)(l.steps, x => { if (x.type === 'clipsave') { const n = cleanImgName(x.img); if (n) s.add(n); } });
   return [...s];
 }
 /* 반복문 밖에 놓인 "반복 빠져나가기"·"다음 바퀴로"·찾기의 '이번 바퀴 건너뛰기'(갈 곳이 없음) */
@@ -393,6 +406,7 @@ function hasNextFind(steps) {
   let f = false;
   (function rec(arr, inRep) {
     (arr || []).forEach(s => {
+      if (isOff(s)) return;   // 꺼 둔 동작(묶음이면 안까지)은 안 돎
       if (isFindStep(s) && s.notfound === 'next' && inRep) f = true;
       const cl = childListsOf(s);
       if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
@@ -405,6 +419,7 @@ function skipRoundWhy(steps) {
   let find = false, gone = false;
   (function rec(arr, inRep) {
     (arr || []).forEach(s => {
+      if (isOff(s)) return;
       if (isFindStep(s) && s.notfound === 'next' && inRep) { if (s.act === 'gone') gone = true; else find = true; }
       const cl = childListsOf(s);
       if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
@@ -470,6 +485,7 @@ function migrateStep(s) {
   if (!s.id) s.id = uid();
   if (s.note != null) { s.note = cleanNote(s.note); if (!s.note) delete s.note; }   // 메모는 한 줄 (녹화·AI·불러오기로 들어온 것도)
   if (s.confirm !== true) delete s.confirm;
+  if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
   if (s.button != null && btnOf(s) !== s.button) s.button = 'left';   // 불러온·공유받은 설계도의 이상한 단추 값
   if (s.type === 'if') {
     if (!Array.isArray(s.children)) {
@@ -752,6 +768,7 @@ function condDesc(s) {
 
 /* 입력이 빠졌는지 검사 (빠진 채 내보내면 엉뚱하게 동작) */
 function stepIssue(s) {
+  if (isOff(s)) return null;   // ⏸ 꺼 둔 동작은 안 봄 (묶음 안의 동작은 부르는 쪽이 walkOn 으로 건너뜀)
   const bad = v => v === '' || v == null || !Number.isFinite(Number(v));
   const badR = r => { r = r || {}; return bad(r.x1) || bad(r.y1) || bad(r.x2) || bad(r.y2); };
   const badArea = r => badR(r) || Number(r.x2) <= Number(r.x1) || Number(r.y2) <= Number(r.y1);
@@ -869,7 +886,7 @@ function renderSteps() {
   $('#steps-count').textContent = l.steps.length ? `${l.steps.length}개` : '';
   $('#empty-steps').hidden = l.steps.length > 0;
 
-  let n = 0; walkSteps(l.steps, s => { if (stepIssue(s)) n++; });
+  let n = 0; walkOn(l.steps, s => { if (stepIssue(s)) n++; });   // 꺼 둔 동작은 안 셈
   const w = $('#step-warn');
   if (n) { w.hidden = false; w.textContent = `⚠ 입력이 빠진 동작 ${n}개 — 내보내기 전에 확인하세요`; }
   else w.hidden = true;
@@ -877,21 +894,29 @@ function renderSteps() {
 }
 
 /* 한 목록(배열)을 ol 안에 그리기 — 묶음이면 하위 목록까지 재귀 */
-function renderInto(ol, arr, parentId) {
+/* offUp = 감싼 묶음이 꺼져 있음 → 이 목록의 동작도 안 돎(흐리게, 경고 안 보임) */
+function renderInto(ol, arr, parentId, offUp) {
   ol.innerHTML = '';
   if (!arr.length && parentId != null) {
     const em = document.createElement('li');
     em.className = 'child-empty'; em.textContent = '여기에 동작을 넣으세요 (끌어다 놓아도 돼요)';
     ol.appendChild(em); return;
   }
-  arr.forEach((s, i) => ol.appendChild(stepLi(s, i)));
+  arr.forEach((s, i) => ol.appendChild(stepLi(s, i, offUp)));
+}
+/* 이 동작이나 감싼 묶음 중 하나라도 꺼 뒀나 (⏸ D12) */
+function offAbove(id, steps) {
+  const path = [];
+  const rec = arr => { for (const s of arr || []) { path.push(s); if (s.id === id) return true; const cl = childListsOf(s); if (cl && cl.some(c => rec(s[c.key]))) return true; path.pop(); } return false; };
+  return rec(steps || activeLoop().steps) && path.some(isOff);
 }
 
-function stepLi(s, i) {
+function stepLi(s, i, offUp) {
   const t = TYPES[s.type] || { ico: '•', label: s.type };
-  const issue = stepIssue(s);
+  const off = !!offUp || isOff(s);
+  const issue = off ? null : stepIssue(s);
   const li = document.createElement('li');
-  li.className = 'step' + (issue ? ' warn' : '') + (isContainer(s) ? ' container' : '');
+  li.className = 'step' + (issue ? ' warn' : '') + (isContainer(s) ? ' container' : '') + (off ? ' off' : '');
   li.dataset.id = s.id;
   const title = s.alias
     ? `${escapeHtml(s.alias)}<small class="st-kind">${escapeHtml(t.label.replace(/\s*\(.*\)/, ''))}</small>`
@@ -900,7 +925,7 @@ function stepLi(s, i) {
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       <div class="st-main">
-        <div class="st-type"><span class="st-ico">${t.ico}</span>${title}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}</div>
+        <div class="st-type"><span class="st-ico">${t.ico}</span>${title}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}</div>
         <div class="st-desc">${escapeHtml(stepDesc(s))}</div>
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
@@ -935,7 +960,7 @@ function stepLi(s, i) {
       head.append(lbl, add);
       const sub = document.createElement('ol'); sub.className = 'steps child-list';
       sub.dataset.parent = s.id; sub.dataset.key = c.key;
-      renderInto(sub, kids, s.id);
+      renderInto(sub, kids, s.id, off);
       sec.append(head, sub);
       wrap.appendChild(sec);
     });
@@ -1058,7 +1083,8 @@ function renderPanel() {
     : '';
   const body = $('#panel-body');
   body.innerHTML = '';
-  const issue = stepIssue(s);
+  const offHere = offAbove(s.id), issue = offHere ? null : stepIssue(s);
+  if (offHere) { const w = document.createElement('p'); w.className = 'hint'; w.textContent = '⏸ 꺼 둔 묶음이에요 — 안의 동작도 실행하지 않아요 (켜려면 ' + (isOff(s) ? '이 묶음' : '감싼 묶음') + '을 눌러 "이 동작 끄기"를 해제)'; body.appendChild(w); }
   if (issue) { const w = document.createElement('p'); w.className = 'step-warn'; w.textContent = '⚠ ' + issue; body.appendChild(w); }
   (childListsOf(s) || []).forEach(c => {
     const sec = document.createElement('section'); sec.className = 'panel-sec';
@@ -1069,7 +1095,7 @@ function renderPanel() {
     head.append(lbl, add);
     const ol = document.createElement('ol'); ol.className = 'steps child-list';
     ol.dataset.parent = s.id; ol.dataset.key = c.key;
-    renderInto(ol, s[c.key] || (s[c.key] = []), s.id);
+    renderInto(ol, s[c.key] || (s[c.key] = []), s.id, offHere);
     sec.append(head, ol);
     body.appendChild(sec);
   });
@@ -1077,7 +1103,7 @@ function renderPanel() {
 $('#panel-close').onclick = closePanel;
 $('#panel-back').onclick = () => { panelStack.pop(); if (!panelStack.length) closePanel(); else renderPanel(); };
 $('#panel-edit').onclick = () => { const id = panelStack[panelStack.length - 1]; if (id) openStepSheet(id); };
-$('#panel-play').onclick = () => { const r = locate(panelStack[panelStack.length - 1]); if (r) openPreview([r.step]); };
+$('#panel-play').onclick = () => { const r = locate(panelStack[panelStack.length - 1]); if (r) openPreview([offAbove(r.step.id) ? Object.assign({}, r.step, { off: true }) : r.step]); };   // 꺼 둔 묶음 안이면 꺼 둔 것처럼
 
 /* ===== 동작 추가/편집 시트 ===== */
 let draft = null, editingId = null, addTarget = { parentId: null, key: null }, origDraft = null;
@@ -1104,13 +1130,15 @@ function renderSheetBody() {
   html += '</div>';
   html += fieldsFor(draft.type);
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
-  html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인</summary>`
+  html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm || draft.off ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인 · ⏸ 끄기</summary>`
     + inpT('메모 (무엇을·왜 — 실행 창과 AI 도우미가 읽어요)', 'note', '예: 결재 올리기 단추 누르기', 'maxlength="200"')
     + toggle('confirm', '실행 전에 확인 묻기 (보내기·삭제·결재처럼 되돌릴 수 없는 동작)')
-    + `<p class="hint">켜면 이 동작 직전에 검은 실행 창에서 물어요: <b>F8</b> 실행 · <b>F7</b> 건너뛰기 · <b>F6</b> 이번 실행 동안 다시 안 묻기 · <b>F9</b> 끝내기 (엔터로는 실행 안 됨). 쓰던 창의 키보드는 그대로라 열린 메뉴가 안 닫혀요. 찾기 동작은 찾은 자리에 마우스를 먼저 옮겨 보여 주고 물어요. {변수}는 그때 값으로 보여 줘요(비밀번호는 ●●●●). .ahk 는 [예]/[아니요]/[취소] 창(기본 = 취소).</p></details>`;
+    + `<p class="hint">켜면 이 동작 직전에 검은 실행 창에서 물어요: <b>F8</b> 실행 · <b>F7</b> 건너뛰기 · <b>F6</b> 이번 실행 동안 다시 안 묻기 · <b>F9</b> 끝내기 (엔터로는 실행 안 됨). 쓰던 창의 키보드는 그대로라 열린 메뉴가 안 닫혀요. 찾기 동작은 찾은 자리에 마우스를 먼저 옮겨 보여 주고 물어요. {변수}는 그때 값으로 보여 줘요(비밀번호는 ●●●●). .ahk 는 [예]/[아니요]/[취소] 창(기본 = 취소).</p>`
+    + toggle('off', '⏸ 이 동작 끄기 (지우지 않고 건너뜀)')
+    + `<p class="hint">잠깐 빼 두고 싶을 때. 받은 매크로에는 <code># (꺼 둠) …</code> 주석 한 줄만 남고 실행하지 않아요${isContainer(draft) ? ' — <b>묶음이라 안의 동작까지 통째로</b> 안 해요' : ''}. 점검·"없는 변수" 경고도 이 동작은 안 봐요. 다시 켜면 그대로 돌아와요.</p></details>`;
   // 이름 고르기 목록 (이미 쓰는 변수·이미지 이름)
-  html += `<datalist id="dl-var">${varNames(l).map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
-  html += `<datalist id="dl-img">${[...new Set([...clipImgNames(l), ...imgNames(l)])].map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
+  html += `<datalist id="dl-var">${varNames(l, true).map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
+  html += `<datalist id="dl-img">${[...new Set([...clipImgNames(l, true), ...imgNames(l, true)])].map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
   body.innerHTML = html;
   body.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => setType(b.dataset.type); });
   bindFields();
@@ -1155,6 +1183,7 @@ function setType(type) {
     if (isContainer({ type }) && draft.alias) keep.alias = draft.alias;
     if (draft.note) keep.note = draft.note;          // 메모·실행 전 확인은 종류를 바꿔도 유지
     if (draft.confirm === true) keep.confirm = true;
+    if (draft.off === true) keep.off = true;
   }
   draft = Object.assign(d[type], keep);
   renderSheetBody();
@@ -1608,7 +1637,7 @@ function bindFields() {
   body.querySelectorAll('.chk').forEach(btn => {
     btn.onclick = () => {
       const g = btn.dataset.group, val = btn.dataset.value;
-      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret') { draft[g] = !draft[g]; }
+      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off') { draft[g] = !draft[g]; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'read') draft.op = (val === 'text' ? 'has' : 'ge');
@@ -1623,6 +1652,7 @@ function bindFields() {
 function finalizeDraft(d) {
   if (d.note != null) { d.note = cleanNote(d.note); if (!d.note) delete d.note; }
   if (d.confirm !== true) delete d.confirm;
+  if (d.off !== true) delete d.off;   // ⏸ 꺼 둠 (D12)
   if (d.type === 'webclick') {   // 기록한 자리: 둘 다 비면 지움, 하나만 적었으면 남겨 "둘 다 적으세요" 경고가 보이게
     const e = v => v === '' || v == null;
     if (e(d.atX) && e(d.atY)) { delete d.atX; delete d.atY; } else if (hasAt(d)) { d.atX = num(d.atX); d.atY = num(d.atY); }
@@ -1785,6 +1815,7 @@ function closePreview() { prev.cancel = true; prev.playing = false; prev.running
 function flattenPreview(steps, out) {
   for (const s of (steps || [])) {
     if (out.length >= 80) return false;        // 너무 길면 자름
+    if (isOff(s)) { out.push(s); continue; }   // ⏸ 꺼 둔 동작: 흐린 칸 하나만 (묶음이면 안은 안 풂, 멈춤·빠져나가기도 안 함)
     if (s.type === 'repeat') {
       const n = isRowsLoop(s) ? 1 : Number(s.count) > 0 ? Math.min(Number(s.count), 3) : 3;   // 📗 엑셀 줄마다는 몇 줄일지 몰라 한 바퀴만
       for (let k = 0; k < n; k++) { if (flattenPreview(s.children, out) === true) break; }
@@ -1811,7 +1842,8 @@ function buildPreviewSteps() {
   prev.flat.forEach((s, i) => {
     const t = TYPES[s.type] || { ico: '•' };
     const d = document.createElement('div');
-    d.className = 'pv-chip'; d.dataset.i = i;
+    d.className = 'pv-chip' + (isOff(s) ? ' off' : ''); d.dataset.i = i;
+    if (isOff(s)) d.title = '꺼 둠 — 건너뜀';
     d.innerHTML = `<span>${t.ico}</span>${i + 1}`;
     box.appendChild(d);
   });
@@ -1867,6 +1899,7 @@ const capMs = (ms, fast) => fast ? Math.min(ms, 1400) : ms;
 async function doStepPreview(s, fast) {
   const c = ms => capMs(ms, fast);
   hideBadge();
+  if (isOff(s)) { badge('⏸ 꺼 둠'); setCap(`꺼 둔 동작이라 건너뛰어요: ${stepDesc(s)}${isContainer(s) ? ' (안의 동작까지)' : ''}`); return wait(c(600)); }
   switch (s.type) {
     case 'url': badge(`🌐 ${s.url || ''}`); setCap('주소 열기'); return wait(c(900));
     case 'move': setCap(`마우스 이동 → X${s.x}, Y${s.y}`); moveCursor(s.x, s.y, 400); return wait(c(500));
@@ -1970,7 +2003,7 @@ async function runPreview() {
     highlight(i);
     const s = flat[i];
     if (done(await doStepPreview(s, fast))) return endPreview();
-    if (s.type === 'stop') { stopped = true; break; }
+    if (s.type === 'stop' && !isOff(s)) { stopped = true; break; }
     if (done(await wait(capMs((Number(l.gap) || 0) * 1000, fast)))) return endPreview();
   }
   document.querySelectorAll('.pv-chip').forEach(c => c.classList.remove('on'));
@@ -2398,6 +2431,7 @@ const AHK_SKIPS = new Set(['textclick', 'webclick', 'readput', 'file', 'excel', 
 function emitAHK(steps, L, pad0, ctx) {
   const g = ctx.g;
   (steps || []).forEach(s => {
+    if (isOff(s)) { L.push(pad0 + '; ' + offLine(s)); return; }   // ⏸ 꺼 둠 (D12): PS·파이썬과 같게 주석 한 줄만
     const note = cleanNote(s.note);
     let pad = pad0;
     if (note) L.push(pad + '; 메모: ' + note);
@@ -3749,6 +3783,7 @@ function genPS1(l, opts = {}) {
 function emitPS(steps, P, pad0, ctx) {
   const g = ctx.g, loops = ctx.loops || (ctx.loops = []);
   (steps || []).forEach(s => {
+    if (isOff(s)) { P.push(pad0 + '# ' + offLine(s)); return; }   // ⏸ 꺼 둠 (D12): 주석 한 줄만 — 묶음이면 안의 동작까지 통째로 안 만듦
     const note = cleanNote(s.note);
     let pad = pad0;
     if (note) P.push(pad + '# 메모: ' + note);
@@ -5036,6 +5071,7 @@ function genPY(l, opts = {}) {
 function emitPY(steps, out0, ctx) {
   const g = ctx.g, loops = ctx.loops || (ctx.loops = []);
   (steps || []).forEach(s => {
+    if (isOff(s)) { out0.push('pass   # ' + offLine(s)); return; }   // ⏸ 꺼 둠 (D12): PS 와 같게 한 줄만 — pass 를 붙여 꺼 둔 동작뿐인 묶음(if·for)도 문법이 맞게
     const note = cleanNote(s.note);
     if (note) out0.push('# 메모: ' + note);
     out0.push('control()');
@@ -8280,7 +8316,7 @@ function importDesignText(text) {
     if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}" 끝에 붙이기\n[취소] 새 작업방으로 만들기`)) {
       const before = JSON.stringify({ steps: cur.steps, vars: cur.vars });
       const rl = JSON.parse(JSON.stringify(o.loop));
-      const asked = recSecretPrep(rl, varNames(cur));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
+      const asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
       const add = rl.steps;
       walkSteps(add, x => { x.id = uid(); });
       add.forEach(migrateStep);

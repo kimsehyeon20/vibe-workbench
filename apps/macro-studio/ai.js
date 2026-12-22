@@ -153,6 +153,7 @@ function aiStepSpec() {
 const AI_COMMON = {
   note: { t: 'str', d: '', h: '이 동작을 왜 하는지 한 줄 메모(200자)' },
   confirm: { t: 'bool', d: false, h: 'true 면 실행 직전에 사람에게 "할까요?" 확인' },
+  off: { t: 'bool', d: false, h: 'true 면 꺼 둠: 지우지 않고 실행만 안 함(묶음이면 안의 동작까지). 사용자가 끄기·켜기를 부탁할 때만 바꾸세요' },
 };
 function aiFieldsOf(type, spec = aiStepSpec()) { return spec[type] ? { ...spec[type], ...AI_COMMON } : null; }
 function aiAllKeys(spec = aiStepSpec()) {
@@ -311,6 +312,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 되돌릴 수 없는 동작(보내기·결재·삭제·저장·제출·결제)에는 confirm=true 를 붙이고 note 에 이유를 적으세요.
+- off=true 인 동작은 사용자가 꺼 둔(실행하지 않는) 동작입니다. 지우지 말고, 켜 달라는 요청이 있을 때만 off=false 로 바꾸세요. 잠깐 빼 달라는 요청엔 delete 대신 off=true 를 쓰세요.
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
 - ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
@@ -459,7 +461,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const lost = (childListsOf(old) || []).filter(c => !(childListsOf(s) || []).some(x => x.key === c.key)).reduce((a, c) => a + countOf(old[c.key]), 0);
         if (lost) { errs.push(`${what}: 바꾸면 안에 든 동작 ${lost}개가 사라져요 (먼저 unwrap 하세요)`); return; }
         const given = new Set((o.step.fields || []).map(p => p && p.k));
-        ['note', 'confirm'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인은 유지
+        ['note', 'confirm', 'off'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인·꺼 둠은 유지
         if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
         const p = where(work.steps, old); p.arr[p.idx] = s;
         H.forEach((v, k) => { if (v === old) H.set(k, s); });
@@ -803,21 +805,21 @@ function aiRenderPreview() {
   const m = r.mark;
   const badge = s => m.added.has(s.id) ? '<span class="ai-badge new">새로</span>' : m.changed.has(s.id) ? '<span class="ai-badge chg">바뀜</span>' : m.moved.has(s.id) ? '<span class="ai-badge mov">옮김</span>' : '';
   refreshOrphans({ steps: r.work.steps });
-  const row = (s, depth) => {
-    const issue = stepIssue(s), risk = m.risky.get(s.id);
+  const row = (s, depth, offUp) => {
+    const off = !!offUp || isOff(s), issue = off ? null : stepIssue(s), risk = m.risky.get(s.id);
     const touched = m.added.has(s.id) || m.changed.has(s.id) || m.moved.has(s.id);
     let h = `<li class="ai-row-step${touched ? ' touched' : ''}${risk ? ' risky' : ''}" style="--d:${depth}">
       <span class="ai-ico">${(TYPES[s.type] || {}).ico || '•'}</span>
-      <span class="ai-txt"><b>${escapeHtml((TYPES[s.type] || {}).label || s.type)}</b> ${badge(s)}${s.confirm ? '<span class="st-confirm">실행 전 확인</span>' : ''}<br><small>${escapeHtml(stepDesc(s))}</small>
+      <span class="ai-txt"><b>${escapeHtml((TYPES[s.type] || {}).label || s.type)}</b> ${badge(s)}${isOff(s) ? '<span class="st-off">⏸ 꺼 둠</span>' : ''}${s.confirm ? '<span class="st-confirm">실행 전 확인</span>' : ''}<br><small>${escapeHtml(stepDesc(s))}</small>
       ${s.note ? `<br><small class="ai-note">메모: ${escapeHtml(s.note)}</small>` : ''}
       ${risk ? `<br><small class="ai-risk">⚠ ${escapeHtml(risk)} — 꼭 확인하세요</small>` : ''}
       ${issue ? `<br><small class="ai-issue">✎ ${escapeHtml(issue)}</small>` : ''}</span></li>`;
     (childListsOf(s) || []).forEach(c => {
-      if ((s[c.key] || []).length || c.key === 'children') h += `<li class="ai-sub" style="--d:${depth + 1}">${escapeHtml(c.label)}</li>` + (s[c.key] || []).map(x => row(x, depth + 1)).join('');
+      if ((s[c.key] || []).length || c.key === 'children') h += `<li class="ai-sub" style="--d:${depth + 1}">${escapeHtml(c.label)}</li>` + (s[c.key] || []).map(x => row(x, depth + 1, off)).join('');
     });
     return h;
   };
-  const issues = []; walkSteps(r.work.steps, s => { if ((m.added.has(s.id) || m.changed.has(s.id)) && stepIssue(s)) issues.push(s); });
+  const issues = []; walkOn(r.work.steps, s => { if ((m.added.has(s.id) || m.changed.has(s.id)) && stepIssue(s)) issues.push(s); });   // 꺼 둔 동작의 빈칸은 안 셈
   refreshOrphans(activeLoop());
   const todo = Array.isArray(a.todo) ? a.todo.map(t => String(t)).filter(Boolean) : [];
   pv.innerHTML = `<div class="ai-box">

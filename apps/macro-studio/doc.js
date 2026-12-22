@@ -7,6 +7,7 @@
 function docEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 function docFlags(s) {
   const f = [];
+  if (isOff(s)) { f.push(isContainer(s) ? '⏸ 꺼 둠 — 안의 동작까지 실행 안 함' : '⏸ 꺼 둠 — 실행 안 함'); return f; }   // D12: 꺼 둔 동작은 다른 표시 없이
   if (s.confirm) f.push('🙋 실행 전 확인');
   if (s.type === 'aiask') f.push(s.who === 'human' ? '🙋 사람에게 물음' : (s.see === 'none' ? '🤖 AI 판단(화면 안 보냄)' : '🤖 AI 판단 · 화면을 Anthropic 으로 보냄'));
   if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') { const w = s.act === 'gone' ? '안 사라지면' : '못 찾으면'; f.push(s.notfound === 'continue' ? w + ' 넘어감' : s.notfound === 'stop' ? w + ' 끝' : s.notfound === 'next' ? w + ' 이번 바퀴 건너뜀' : w + ' 멈춤'); }
@@ -16,20 +17,21 @@ function docFlags(s) {
   if (isRowsLoop(s)) f.push('📗 빈 칸에서 끝 · 못 읽으면 멈춰 물음(F7 = 반복 끝)');
   return f;
 }
-function docSteps(steps, depth) {
+function docSteps(steps, depth, offUp) {
   if (!steps || !steps.length) return '';
   return `<ol>${steps.map(s => {
     const t = TYPES[s.type] || { ico: '•', label: s.type };
-    const note = cleanNote(s.note), fl = docFlags(s);
-    let h = `<li><span class="t">${t.ico} ${docEsc(stepDesc(s))}</span>${fl.length ? ` <span class="f">${fl.map(docEsc).join(' · ')}</span>` : ''}${note ? `<div class="n">${docEsc(note)}</div>` : ''}`;
-    if (s.type === 'repeat') h += docSteps(s.children, depth + 1);
-    if (s.type === 'if') { h += `<div class="b">맞으면</div>` + (docSteps(s.children, depth + 1) || '<div class="n">(할 일 없음)</div>'); if ((s.elseChildren || []).length) h += `<div class="b">아니면</div>` + docSteps(s.elseChildren, depth + 1); }
+    const note = cleanNote(s.note), fl = docFlags(s), off = !!offUp || isOff(s);
+    let h = `<li${off ? ' class="off"' : ''}><span class="t">${t.ico} ${docEsc(stepDesc(s))}</span>${fl.length ? ` <span class="f">${fl.map(docEsc).join(' · ')}</span>` : ''}${note ? `<div class="n">${docEsc(note)}</div>` : ''}`;
+    if (s.type === 'repeat') h += docSteps(s.children, depth + 1, off);
+    if (s.type === 'if') { h += `<div class="b">맞으면</div>` + (docSteps(s.children, depth + 1, off) || '<div class="n">(할 일 없음)</div>'); if ((s.elseChildren || []).length) h += `<div class="b">아니면</div>` + docSteps(s.elseChildren, depth + 1, off); }
     return h + '</li>';
   }).join('')}</ol>`;
 }
 /* 설명서 HTML. opts.values = 변수 처음 값도 넣기 */
 function docBuild(l, opts = {}) {
-  const all = []; walkSteps(l.steps, s => all.push(s));
+  const all = []; walkOn(l.steps, s => all.push(s));   // 실제로 도는 동작만 (꺼 둔 동작은 목록에만 흐리게)
+  let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   const name = String(l.name || '작업방');
   const needs = [];
   if (needsWeb(l.steps)) needs.push('웹 요소 이름 찾기: 브라우저(엣지·크롬)가 앞에 떠 있어야 해요');
@@ -53,10 +55,10 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;border-bott
 .meta{color:#666;font-size:12.5px}ol{padding-left:22px;margin:4px 0}li{margin:3px 0}.t{font-weight:500}
 .f{font-size:12px;color:#8a4b00;background:#fff4e0;border-radius:6px;padding:0 6px}.n{color:#555;font-size:12.5px}
 .b{font-size:12px;color:#666;margin-top:2px}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:3px 8px;text-align:left;font-size:13px}
-.warn{background:#fff4f4;border:1px solid #f1c0c0;border-radius:8px;padding:8px 10px}@media print{body{margin:0}}
+.warn{background:#fff4f4;border:1px solid #f1c0c0;border-radius:8px;padding:8px 10px}li.off>.t,li.off>.n{opacity:.55}@media print{body{margin:0}}
 </style></head><body>
 <h1>${docEsc(name)}</h1>
-<div class="meta">매크로 설계소에서 만든 설명서 · ${today.getFullYear()}-${p2(today.getMonth() + 1)}-${p2(today.getDate())} · 동작 ${all.length}개 · 메모 ${notes}개</div>
+<div class="meta">매크로 설계소에서 만든 설명서 · ${today.getFullYear()}-${p2(today.getMonth() + 1)}-${p2(today.getDate())} · 동작 ${all.length}개${offN ? ` (꺼 둔 동작 ${offN}개 빼고)` : ''} · 메모 ${notes}개</div>
 <h2>하는 일 (위에서 아래로)</h2>
 ${docSteps(l.steps, 0) || '<p>(동작이 없어요)</p>'}
 <h2>사람이 확인하는 곳</h2>

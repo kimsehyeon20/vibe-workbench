@@ -119,6 +119,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 /* 메모(무엇을·왜) · 실행 전 확인 표시 */
 .st-note { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-confirm { font-size: 11px; font-weight: 750; color: var(--accent); background: var(--tint); padding: 2px 7px; border-radius: 8px; }
+/* ⏸ 꺼 둔 동작 (D12): 흐리게 + 표시. 묶음 안의 동작은 각자 흐려짐(겹쳐 더 흐려지지 않게 머리줄만) */
+.step.off > .step-head .st-ico, .step.off > .step-head .st-desc, .step.off > .step-head .st-note { opacity: .55; }
+.step.off > .step-head .st-type { color: var(--text-2); }
+.step.off { border-style: dashed; }
+.st-off { font-size: 11px; font-weight: 750; color: var(--text-2); background: var(--surface-2); border: 1px dashed var(--line); padding: 1px 7px; border-radius: 8px; margin-left: 4px; }
+.pv-chip.off { opacity: .45; border-style: dashed; }
 .step-extra { margin: 4px 0 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 .step-extra > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-2); padding: 4px 0 8px; }
 .rec-hint .mini { margin-top: 2px; }

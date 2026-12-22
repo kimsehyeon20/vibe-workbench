@@ -63,7 +63,7 @@ function rlSummary(parsed, l) {
   parsed.runs.forEach(r => { if (r.result === 'cut' && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
   // 동작 찾기: #id 로 먼저, 없으면 설명이 하나만 같은 동작
   const byDesc = new Map();
-  if (l) walkSteps(l.steps, s => { const d = stepDesc(s); byDesc.set(d, byDesc.has(d) ? null : s); });
+  if (l) walkOn(l.steps, s => { const d = stepDesc(s); byDesc.set(d, byDesc.has(d) ? null : s); });   // 꺼 둔 동작은 기록을 안 남김 → 설명으로 짝짓지 않음
   const list = [...map.values()].map(a => {
     let step = null;
     if (l && a.id) { const r = locate(a.id, l.steps); if (r) step = r.step; }
@@ -103,6 +103,7 @@ function rlAdvice(a, step, l) {
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
   if (!step) out.push('지금 작업방에서 이 동작을 못 찾았어요(지웠거나 다른 작업방의 기록).');
+  else if (l && typeof offAbove === 'function' && offAbove(step.id, l.steps)) out.unshift('⏸ 지금은 꺼 둔 동작이에요 — 다음 실행부터는 안 돌아요(이 기록은 끄기 전 것).');
   return out;
 }
 
