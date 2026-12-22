@@ -103,6 +103,7 @@ class Control:
         self._pane = 'pane' in fl
         self._on = 'on' in fl                 # 체크·고름
         self._noval = 'noval' in fl           # 값을 알려 주지 않음
+        self._badval = 'badval' in fl         # 값·고름을 물으면 예외 (요소가 막 사라짐)
         self._val = unquote(next((f[4:] for f in fl if f.startswith('val=')), '') or getattr(self, '_val', ''))   # 입력칸·고르는 칸의 값 (%로 싼 글자)
         self._cls = unquote(next((f[4:] for f in fl if f.startswith('cls=')), '')) or getattr(self, '_cls', '')   # HTML 의 class (%로 싼 글자)
         self._lct = next((f[4:] for f in fl if f.startswith('lct=')), getattr(self, '_lct', ''))   # 종류 이름 (열머리글·행머리글·칸)
@@ -123,6 +124,7 @@ class Control:
     ClassName = property(lambda self: self._get(self._cls))
 
     def GetPattern(self, pid):
+        if self._badval: raise OSError('가짜: 요소가 사라짐(값)')
         if pid == PatternId.ScrollItemPattern and not self._noscroll:
             return _ScrollItem(self)
         if pid == PatternId.ScrollPattern and self._pane:

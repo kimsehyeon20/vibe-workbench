@@ -157,3 +157,38 @@ export const PAGES = [
     ['a', 'id', 'any', 1, '1'], ['b', 'id', 'any', 1, '문자'], ['c', 'id', 'any', 1, '메일'], ['d', 'id', 'any', 1, '1'], ['e', 'id', 'any', 1, '긴급']]],
 ];
 function no4() { return /3개뿐이에요/; }
+
+/* 무작위 화면: 규칙을 모르고 되는대로 만든 요소 나무와 물음 → [{ T 나무, asks [[찾을 글자, 맞추기, 종류, 몇 번째], …] }]. 정답은 모름 — 세 언어의 답이 같은지, 이상한 화면에서도 멈추지 않는지 봄. 씨앗이 같으면 같은 화면 */
+export function makeWild(count, seed0 = 20261222) {
+  let s = seed0 | 0; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, int = (a, b) => a + Math.floor(rnd() * (b - a + 1)), pick = a => a[int(0, a.length - 1)], maybe = p => rnd() < p;
+  const WORD = ['부서', '성명', '구분', '결재', '금액', '상태', '총무팀', '홍길동', '진행 중', '2026-1', '12', '1,200 원', '(3)', '-'], SIGN = ['*', ':', '(필수)', '|', '필수', '?', '：', ' ', '·'], PAIR = ['부서 : 총무팀', '성명: 홍길동 | 구분 : ', '금액 : 1,200\n상태 : 진행', '결재 대기 3건', '상태 :', '과장 | 부서 :', '(선택) 상태', '* 금액', '구분 *', '총무팀\n둘째 줄'];
+  const text = () => { const r = rnd(); return r < 0.62 ? pick(WORD) : r < 0.78 ? pick(SIGN) : pick(PAIR); }, css = () => maybe(0.45) ? '' : pick(['l', 'v', 'l', 'v', 'l first', 'v num', 'k', 'h']), flag = () => (maybe(0.06) ? 'offscreen ' : '') + (maybe(0.05) ? 'disabled ' : '') + (maybe(0.08) ? 'aid=id' + int(1, 3) : '');
+  const field = (x, y) => { const k = pick(['Edit', 'Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'RadioButton', 'Spinner']), nm = maybe(0.6) ? '' : pick(WORD), f = flag() + (maybe(0.05) ? ' password' : '') + (maybe(0.05) ? ' noval' : '');
+    return ['CheckBox', 'RadioButton'].includes(k) ? mark(k, nm, maybe(0.5), x, y, { f }) : E(k, nm, [x, y, int(20, 120), 20], val(maybe(0.25) ? '' : pick(WORD)) + ' ' + f, maybe(0.3) ? [X(pick(WORD), x + 4, y)] : []); };
+  // 조각 하나: 글자·굵은 글자·링크·묶음·단추·칸·그림·빈 것
+  const bit = (x, y, deep) => {
+    const r = rnd(), t = text(), h = maybe(0.15) ? pick([10, 14, 30]) : 20;
+    if (r < 0.3) return X(t, x, y, { h }); if (r < 0.4) return B(t, x, y, { c: css() }); if (r < 0.45) return E('Hyperlink', t, [x, y, wide(t), 20], flag(), X(t, x, y));
+    if (r < 0.66) return L(t, x, y, { c: css(), f: flag(), h, ...(maybe(0.3) ? { bw: int(20, 140) } : {}) }); if (r < 0.7) return btn(pick(['?', '찾기', '삭제']), x, y); if (r < 0.82) return field(x, y);
+    if (r < 0.86) return E('Image', maybe(0.4) ? '' : pick(['승인', '도움말']), [x, y, int(4, 40), 16], flag()); if (r < 0.92) return D(x, y, maybe(0.5) ? 0 : int(5, 90), maybe(0.5) ? 0 : 20, 'aid=id' + int(1, 3) + ' ' + (maybe(0.5) ? cl(css() || 'v') : '')); if (r < 0.94) return E('Text', '', [x, y, 0, 0], cl('v'));
+    return deep > 0 ? line(x, y, deep - 1) : X(t, x, y);
+  };
+  const wrap = (kids, f = '') => { const b = kids.map(k => k.r), x0 = Math.min(...b.map(r => r[0])), y0 = Math.min(...b.map(r => r[1])); return E(pick(['Group', 'Group', 'Group', 'Group', 'ListItem', 'Text', 'Custom']), '', [x0, y0, Math.max(...b.map(r => r[0] + r[2])) - x0, Math.max(...b.map(r => r[1] + r[3])) - y0], f, kids); };
+  function line(x, y, deep) { const kids = []; let cx = x; for (let i = int(1, 6); i > 0; i--) { const k = bit(cx, y + (maybe(0.1) ? int(-6, 12) : 0), deep); kids.push(k); cx = k.r[0] + k.r[2] + pick([0, 0, 4, 4, 8, 12, 30, 90, -5]); } return wrap(kids, maybe(0.5) ? cl(css() || 'row') : maybe(0.2) ? flag() : ''); }
+  const cellOf = () => { const r = rnd(); return r < 0.2 ? '#' + pick(WORD) : r < 0.32 ? '' : r < 0.7 ? text() : { in: (x, y) => (maybe(0.7) ? [bit(x, y, 1)] : [bit(x, y, 1), bit(x + 60, y, 0)]), th: maybe(0.2) }; };
+  function grid(x, y) {
+    const n = int(1, 5), ws = Array.from({ length: n }, () => pick([60, 100, 100, 160])), rows = Array.from({ length: int(1, 5) }, (_, i) => Array.from({ length: maybe(0.1) ? Math.max(1, n - 1) : n }, () => (i === 0 && maybe(0.6) ? '#' + pick(WORD) : cellOf())));
+    if (n > 1 && maybe(0.12)) rows[0] = [{ t: pick(WORD), th: maybe(0.5), span: 2 }, null, ...rows[0].slice(2)];
+    return tbl(x, y, ws, rows, { ...(maybe(0.25) ? { kinds: ['Table', 'Group', 'Group'] } : maybe(0.2) ? { kinds: ['DataGrid', 'DataItem', 'DataItem'] } : {}), ...(maybe(0.2) && rows.length > 1 ? { head: 1 } : {}), ...(maybe(0.1) ? { ys: rows.map((_, i) => y + 30 * (rows.length - 1 - i)) } : {}) });
+  }
+  const terms = (x, y) => { const k = []; for (let i = int(1, 4), cy = y; i > 0; i--, cy += 24) { k.push(E('ListItem', '', [x, cy, 80, 20], '', X(text(), x, cy))); for (let j = int(0, 2); j > 0; j--) k.push(maybe(0.15) ? E('Group', '', [x + 90, cy, 0, 0], '') : D(x + 90, cy, 120, 20, '', bit(x + 90, cy, 0))); } return E('List', '', [x, y, 300, 120], '', k); };
+  const out = [];
+  for (let p = 0; p < count; p++) {
+    const els = []; let y = 100;
+    for (let i = int(1, 5); i > 0; i--) { const x = pick([100, 100, 100, 140, 400]), k = maybe(0.3) ? grid(x, y) : maybe(0.12) ? terms(x, y) : line(x, y, 2); els.push(k); y += pick([0, 20, 22, 30, 60]) + (k.k === 'Group' || k.k === 'ListItem' ? 0 : k.r[3]); }
+    const T = tree(maybe(0.3) ? [wrap(els)] : els), said = [...new Set(T.flatMap(n => String(n[3]).split(/[:：|\n]/).map(z => z.trim())).filter(z => z && z.length < 20))], asks = [];
+    for (let i = 0; i < 14; i++) { const r = rnd(); asks.push(r < 0.8 ? [pick(said.length ? said : WORD), pick(['right', 'right', 'below', 'below', 'left']), pick(['any', 'any', 'any', 'cell', 'cell', 'text', 'edit', 'combobox', 'checkbox', 'radio']), maybe(0.7) ? 1 : int(2, 4)] : r < 0.9 ? [pick(said.length ? said : WORD), pick(['exact', 'has']), pick(['any', 'any', 'edit', 'combobox', 'checkbox', 'radio']), maybe(0.7) ? 1 : 2] : ['id' + int(1, 3), 'id', pick(['any', 'edit', 'checkbox', 'radio']), maybe(0.8) ? 1 : 2]); }
+    out.push({ T, asks });
+  }
+  return out;
+}

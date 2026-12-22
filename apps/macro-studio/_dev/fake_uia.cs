@@ -161,7 +161,7 @@ namespace System.Windows.Automation {
     public AutomationElementInformation Cached { get { if (snap == null) throw new InvalidOperationException("가짜: 한꺼번에 읽은 값이 없음"); return new AutomationElementInformation(this, snap); } }
     public ControlType FakeType;
     public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
-    public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids;   // FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
+    public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids, FakeBadVal;   // FakeBadVal = 값·고름을 물으면 예외 · FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
     public System.Windows.Rect FakeRect;
     public int FakeHandle;
     public AutomationElement FakeParent;
@@ -172,7 +172,7 @@ namespace System.Windows.Automation {
     public static AutomationElement FromHandle(IntPtr h) { return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
-      o = null;
+      o = null; if (FakeBadVal) throw new InvalidOperationException("가짜: 요소가 사라짐(값)");
       if (p == ScrollItemPattern.Pattern && !FakeNoScroll) o = new ScrollItemPattern(this);
       else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern();
       else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
@@ -225,7 +225,7 @@ public static class FakeUia {
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
-  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval (띄어 써서 여러 개)
+  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval badval (띄어 써서 여러 개)
   public static void Add(string parent, string id, string type, string name, double x, double y, double w, double h, string flags) {
     if (Root == null) Reset();
     System.Windows.Automation.AutomationElement p = parent == "" ? Root : byId[parent];
@@ -264,6 +264,7 @@ public static class FakeUia {
     e.FakeBadScroll = f.IndexOf(" badscroll ", StringComparison.Ordinal) >= 0;
     e.FakeDead = f.IndexOf(" dead ", StringComparison.Ordinal) >= 0;
     e.FakeNoVal = f.IndexOf(" noval ", StringComparison.Ordinal) >= 0;
+    e.FakeBadVal = f.IndexOf(" badval ", StringComparison.Ordinal) >= 0;
     e.FakeOn = f.IndexOf(" on ", StringComparison.Ordinal) >= 0;
     int va = f.IndexOf(" val=", StringComparison.Ordinal); if (va >= 0) e.FakeVal = Uri.UnescapeDataString(f.Substring(va + 5, f.IndexOf(' ', va + 5) - va - 5));
     int cl = f.IndexOf(" cls=", StringComparison.Ordinal); if (cl >= 0) e.FakeCls = Uri.UnescapeDataString(f.Substring(cl + 5, f.IndexOf(' ', cl + 5) - cl - 5));

@@ -676,18 +676,19 @@ function hasNextFind(steps) {
   })(steps, false);
   return f;
 }
-/* 끝 요약 "… 건너뛴 바퀴"의 까닭 — 그 바퀴를 건너뛰게 한 찾기가 누르기·찾기만뿐이면 "못 찾아", 사라질 때까지뿐이면 "안 사라져", 섞이면 둘 다 */
+/* 끝 요약 "… 건너뛴 바퀴"의 까닭 — 그 바퀴를 건너뛰게 한 찾기가 누르기·찾기만뿐이면 "못 찾아", 글자 읽기뿐이면 "못 읽어", 사라질 때까지뿐이면 "안 사라져", 섞이면 "못 찾거나 못 읽어"처럼 */
 function skipRoundWhy(steps) {
-  let find = false, gone = false;
+  let find = false, gone = false, read = false;
   (function rec(arr, inRep) {
     (arr || []).forEach(s => {
       if (isOff(s)) return;
-      if (isFindStep(s) && s.notfound === 'next' && inRep) { if (s.act === 'gone') gone = true; else find = true; }
+      if (isFindStep(s) && s.notfound === 'next' && inRep) { if (s.act === 'gone') gone = true; else if (isReadStep(s)) read = true; else find = true; }
       const cl = childListsOf(s);
       if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
     });
   })(steps, false);
-  return gone && find ? '못 찾거나 안 사라져' : gone ? '안 사라져' : '못 찾아';
+  const w = [find && ['못 찾거나', '못 찾아'], read && ['못 읽거나', '못 읽어'], gone && ['안 사라지거나', '안 사라져']].filter(Boolean);
+  return w.length ? w.map((x, i) => x[i === w.length - 1 ? 1 : 0]).join(' ') : '못 찾아';
 }
 function refreshOrphans(l) {
   ORPHAN = new Set();
@@ -5472,7 +5473,7 @@ def read_web(name, match, ctype, win, nth, retries, every, fill=False):   # PS R
                     was = v; again = True   # 방금 누른 뒤이거나 비어 있음 → 한 번 더 봐서 같으면
         except Exception: _web_near[0] = " — 화면이 바뀌는 중이거나 브라우저가 응답하지 않아요"
         if k < retries: time.sleep(max(0.7, every) if again else every)
-    return None
+    _rd_cell[0] = False; return None
 def read_put(to, raw, number=False, hide=False):   # 읽은 글자를 변수에 (PS ReadPut 과 같게). raw = None 이면 빈 값
     v = raw or ""
     if number: v = num_str(v if _rd_cell[0] else "가" + v)   # 표 칸·입력칸이 아니면 괄호 숫자 (12) 는 개수 → 앞에 글자가 있는 것처럼 봐서 음수로 안 만듦
