@@ -35,7 +35,7 @@ function lintRun(l) {
       // 1-2) 이름이 여러 개인데 녹화 때 본 칸 번호(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
       if (s.type === 'webclick' && webBy(s) === 'name' && s.rec) {
         const w = recBest(s.rec), n = recWays(s.rec).find(x => x.by === 'name');
-        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 칸 번호(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 칸 번호 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
+        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 칸 번호(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 ${isReadStep(s) ? '읽어요' : '눌러요'}. 칸 번호 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
           () => { Object.assign(s, waySet(w, s.rec)); webTidy(s); });
       }
       // 1-3) 저절로 붙은 칸 번호(id): 페이지를 새로 열면 바뀜
@@ -45,7 +45,7 @@ function lintRun(l) {
           w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
-      if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone') {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간일 수 있어 그대로
+      if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone' && !isReadStep(next)) {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간, 글자 읽기 앞의 대기는 값이 새로 바뀔 시간일 수 있어 그대로 (예전 값이 이미 보이면 읽기는 안 기다림)
         add(s, 'tip', '고정 대기를 "나타날 때까지 찾기"로', `${s.sec}초를 늘 기다려요. 다음 찾기 동작이 나타날 때까지 다시 찾게 하면 빠를 땐 빨리, 느릴 땐 충분히 기다려요.`,
           () => { const ev = Number(next.every) || 0.7; next.retries = Math.max(1, num(next.retries) || 8) + Math.ceil((Number(s.sec) - 0.5) / ev); s.sec = 0.5; });
       }
@@ -56,7 +56,7 @@ function lintRun(l) {
       }
       // 4) 되돌릴 수 없는 동작인데 확인 없음
       const nm = lintPressName(s) + ' ' + String(s.note || '');
-      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && LINT_IRREVERSIBLE.test(nm))
+      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && LINT_IRREVERSIBLE.test(nm))
         || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
       if (irreversible && !s.confirm) {
         add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 실행 창에서 물어요(F8 실행 · F7 건너뛰기 · F9 끝, 엔터로는 실행 안 됨).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요 — 믿을 만하면 그때 F6 으로 "이번 실행 동안 다시 안 묻기".' : ''}`,
@@ -83,6 +83,23 @@ function lintRun(l) {
             Object.assign(w, { id: uid(), act: 'none', retries: 6, every: 0.3, notfound: 'continue', saveTo: '', note: '처리중 표시가 뜰 때까지 (안 뜨면 넘어감)' });
             all.splice(all.indexOf(s), 0, w);
           });
+      }
+      // 5-4) 📋 못 읽어도 넘어감 + 읽은 값을 확인 없이 씀 → 빈 값이 입력돼요
+      const to = isReadStep(s) ? cleanVarName(s.readTo) : '';
+      if (to && s.notfound === 'continue') {
+        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near'] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
+        const use = arr.slice(i + 1).find(x => (x.type === 'if' && x.what === 'var' && [to, cleanVarName(s.saveTo)].includes(cleanVarName(x.varName))) || has(x));   // 조건으로 확인하는 것이 먼저면 괜찮음
+        if (use && use.type !== 'if') add(s, 'warn', '못 읽으면 빈 값이 그대로 들어가요', `못 읽어도 넘어가게 돼 있는데, 뒤에서 {${to}} 를 확인 없이 써요. 못 읽으면 멈추고 사람이 확인하게 바꿔요.${inRepeat ? " (사람 없이 돌릴 거면 편집 창에서 '이번 바퀴 건너뛰기'도 돼요)" : ''}`,
+          () => { s.notfound = 'pause'; });
+      }
+      // 5-5) 📋 누른 바로 뒤 읽기 → 바뀌기 전 글자를 읽을 수 있음
+      if (to && s.fill !== true && prev && (prev.type === 'click' || prev.type === 'hotkey' || (LINT_FIND.has(prev.type) && prev.act === 'click'))) {
+        add(s, 'tip', '누른 바로 뒤라 바뀌기 전 글자를 읽을 수 있어요', '누르고 나서 값이 채워지는 화면(접수번호 등)이면 "채워질 때까지 기다리기"를 켜요. 누르기 전부터 다른 값이 보이는 화면(다시 조회 등)이면 이 동작 앞에 처리중 표시가 "사라질 때까지 기다리기"를 넣으세요.',
+          () => { s.fill = true; });
+      }
+      // 5-6) 웹 화면을 다루는 매크로에서 화면 글자(OCR)로 변수 읽기 → 웹 글자 읽기가 더 정확
+      if (s.type === 'setvar' && s.from === 'screen' && anyStep(l.steps, x => x.type === 'webclick')) {
+        add(s, 'tip', '브라우저 화면이면 📋 웹 글자 읽기가 더 정확해요', '화면 글자 읽기(OCR)는 창 위치·글꼴·배율이 바뀌면 틀려요. 🧭 웹 요소 동작의 "글자 읽기 → 변수"는 이름표(예: 접수번호) 옆 글자를 그대로 가져와서 오타가 없어요.', null);
       }
       // 6) 비밀번호를 파일에 적음
       if (s.type === 'text' && !String(s.text || '').includes('{') && String(s.text || '') !== ''
@@ -165,7 +182,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });

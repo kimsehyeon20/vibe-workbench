@@ -87,17 +87,14 @@ function flowRun(l, answers, opts) {
     put(depth, s, 'confirm', '🙋 확인: [예]');
     return true;
   };
-  const skipClean = (depth, s) => {   // 건너뛸 때 뒷정리 (PC 생성 코드와 같게)
-    const v = confirmSkipVar(s);
-    if (v) setV(depth, s, v, confirmSkipVal(s), confirmSkipVal(s) ? '확인에서 건너뛰면 0' : '건너뛰어 빈 값');
-  };
+  const skipClean = (depth, s) => skipSets(s).forEach(([v, x]) => setV(depth, s, v, x, x ? '확인에서 건너뛰면 0' : '건너뛰어 빈 값'));   // 건너뛸 때 뒷정리 (PC 생성 코드와 같게)
 
   const run = (steps, depth, inLoop) => {
     for (const s of steps || []) {
       if (++count > FLOW_MAX_STEPS) throw LIMIT;
       const base = stepDesc(s);
       if (isOff(s)) { put(depth, s, 'off', `⏸ 꺼 둠 — 건너뜀: ${base}${isContainer(s) ? ' (안의 동작까지)' : ''}`); continue; }   // D12: PC 생성 코드와 같게 안 돎
-      if (s.confirm && (!isFindStep(s) || isGoneStep(s)) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래) — 사라질 때까지 기다리기는 먼저
+      if (s.confirm && asksFirst(s) && !confirmAsk(depth, s, base, inLoop)) { skipClean(depth, s); continue; }   // 찾기 동작은 찾은 뒤에 물음(아래) — 사라질 때까지 기다리기·글자 읽기는 먼저
       switch (s.type) {
         case 'repeat': {
           if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): 줄마다 "값이 있나요?"만 물음 — 값은 표시용 글자 (생성 코드: 빈 칸이면 그 줄은 안 돌고 끝)
@@ -189,6 +186,21 @@ function flowRun(l, answers, opts) {
             else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 끝내 안 사라져 이번 바퀴 건너뜀 (다음 바퀴로)`); if (sv) setV(depth, s, sv, '0', '안 사라짐 = 0'); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
             else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 끝내 안 사라져 매크로 끝`); throw STOP; }
             else { put(depth, s, 'pause', `${base} → 끝내 안 사라져 일시정지 (PC에선 F8 다시 기다리기·F7 건너뛰기)`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }
+            break;
+          }
+          if (isReadStep(s)) {   // 📋 글자 읽기 — PC 생성 코드와 같게: 못 읽으면 변수는 빈 값, 결과 변수는 0
+            const sv = cleanVarName(s.saveTo), num1 = s.read === 'number', a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — 글자를 읽을 수 있을까요?`, options: ['읽음', '못 읽음'] });
+            const none = how => { setV(depth, s, s.readTo, '', '못 읽어 빈 값'); if (sv) setV(depth, s, sv, '0', how || '못 읽음 = 0'); };
+            if (a === '읽음') {
+              const t = ask({ id: s.id, kind: 'text', label: `읽을 ${num1 ? '글자(숫자만 뽑아요)' : '글자'}를 적어 주세요`, placeholder: num1 ? '예: 1,250원' : '예: 2026-0412' });
+              const v = num1 ? flowNumStr(readKind(s) === 'text' ? '가' + t : t) : String(t).trim();
+              put(depth, s, 'step', base); setV(depth, s, s.readTo, v, num1 && v !== t ? `읽은 글자 "${t}" 에서 숫자만` : '웹에서 읽음'); if (sv) setV(depth, s, sv, '1', '읽음 = 1');
+              if (!v) put(depth, s, 'warn', (num1 && t.trim() ? '읽은 글자에 숫자가 없어요' : '찾았지만 비어 있어요') + ' — PC에선 [주의]만 띄우고 계속');
+            }
+            else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 읽어 넘어감`); none(); }
+            else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 못 읽어 이번 바퀴 건너뜀 (다음 바퀴로)`); none(); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
+            else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 못 읽어 매크로 끝`); throw STOP; }
+            else { put(depth, s, 'pause', `${base} → 못 읽어 일시정지 (PC에선 F8 다시 읽기·F7 건너뛰기)`); none('F7 로 건너뛰면 0'); }
             break;
           }
           const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });

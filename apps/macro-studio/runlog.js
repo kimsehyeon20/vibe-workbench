@@ -85,10 +85,17 @@ function rlSummary(parsed, l) {
 function rlAdvice(a, step, l) {
   const out = [];
   const msg = a.errMsg.slice(0, 160);   // 보여 줄 때는 짧게 (긴 이름 뒤에 붙은 까닭까지 읽으려고 기록은 길게 둠)
-  const find = step && RL_FIND.has(step.type), gone = find && step.act === 'gone', rows = step && step.type === 'repeat' && step.mode === 'rows';   // 📗 엑셀 줄마다: 오류 = 칸을 못 읽음, F7 = 반복 끝   // ⏳ 사라질 때까지 기다리기: '못 찾음'이 아니라 '안 사라짐'
+  const find = step && RL_FIND.has(step.type), gone = find && step.act === 'gone', read = find && isReadStep(step), rows = step && step.type === 'repeat' && step.mode === 'rows';   // 📗 엑셀 줄마다: 오류 = 칸을 못 읽음, F7 = 반복 끝   // ⏳ 사라질 때까지 기다리기: '못 찾음'이 아니라 '안 사라짐'
   if (a.err) {
     if (gone) out.push(`${a.runs}번 중 ${a.err}번 끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
-    else if (find) {
+    else if (read) {   // 📋 글자 읽기: 까닭(매크로가 ' — ' 뒤에 붙임)에 고치는 법까지 적혀 있음 → 그대로 보여 주고, 기다리면 되는 것만 덧붙임
+      const why = a.errMsg.includes(' — ') ? a.errMsg.slice(a.errMsg.lastIndexOf(' — ') + 3).trim() : '';
+      out.push(`${a.runs}번 중 ${a.err}번 못 읽었어요.${why ? ` 마지막 까닭: ${why.slice(0, 200)}.` : ''}`);
+      out.push(/아직 비어 있어요/.test(why) ? "값이 늦게 채워지면 '다시 읽기 횟수'를 늘리고, 비어 있어도 되는 칸이면 '채워질 때까지 기다리기'를 끄세요."
+        : /바뀌는 중|창에 없어요/.test(why) ? "화면이 늦게 뜨는 것이면 '다시 읽기 횟수'를 늘리고, 글자가 바뀌었으면 이 동작을 열어 고치세요."
+        : /비밀번호/.test(why) ? '비밀번호는 읽지 않게 만들었어요. 그 값이 필요하면 📦 변수 → 실행할 때 물어보기(가림)를 쓰세요.'
+        : "PC 의 [동작 녹화] 창에서 🎯 가리키기로 읽을 글자를 집고(F8), 이 동작을 열어 [📋 가리킨 대상 붙여넣기]를 누르면 제대로 읽히는 방법을 골라 줘요.");
+    } else if (find) {
       // 웹 요소: 마지막에 못 찾은 까닭(매크로가 오류 글에 붙임 — WebWhy)에 맞게
       const why = step.type !== 'webclick' ? '' : /보이게 스크롤했어요/.test(a.errMsg) ? 'shown' : /보이지만 회색/.test(a.errMsg) ? 'gray' : /화면 밖에 \d+개 있어요/.test(a.errMsg) ? 'off'
         : /같은 기준 글자가 여러 곳에 있고/.test(a.errMsg) ? 'many' : /기준 글자는 보이는데/.test(a.errMsg) ? 'nocell' : /기준 글자가 창에 안 보여요/.test(a.errMsg) ? 'nolabel' : /기준 글자가 비었거나/.test(a.errMsg) ? 'badlabel' : '';   // 🧷 옆 글자 (NearWhy)
@@ -111,9 +118,9 @@ function rlAdvice(a, step, l) {
     const h = a.heal[a.heal.length - 1];
     out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);
   }
-  if (a.skipRound) out.push(`${gone ? '안 사라져' : '못 찾아'} ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
+  if (a.skipRound) out.push(`${gone ? '안 사라져' : read ? '못 읽어' : '못 찾아'} ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
   if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
-  else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, '못 찾으면'을 '넘어감'으로 바꾸는 것도 방법이에요.`);
+  else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, ${read ? "'끝내 못 읽으면'을 '그냥 넘어가기(빈 값)'로" : "'못 찾으면'을 '넘어감'으로"} 바꾸는 것도 방법이에요.`);
   if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9·오류로 멈춤). 이 동작부터 살펴보세요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
@@ -171,7 +178,7 @@ function rlShow(text) {
   h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + s.problems.slice(0, 12).map((a, i) => `<div class="lint-item${a.err || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
-    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
+    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : a.step && isReadStep(a.step) ? '못 읽음' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
     + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>` : '') + `</div>`).join('');
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
