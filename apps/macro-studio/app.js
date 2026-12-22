@@ -276,7 +276,7 @@ function isReadStep(s) { return s.type === 'webclick' && s.act === 'read'; }
 const READ_TYPE = { ico: '📖', label: '웹 글자 읽기 (→ 변수)' };
 function stepType(s) { return isReadStep(s) ? READ_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
 function sheetKind(s) { return isReadStep(s) ? 'webread' : s.type; }
-function readName(s) { return cleanVarName(webText(s).replace(/\{[^{}]*\}|\s+/g, '').replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{Nd}]+$/gu, '')); }   // 담을 변수를 안 적었을 때: 이름표 그대로 (접수번호 : → 접수번호)
+function readName(s) { return cleanVarName(webText(s).replace(/\{[^{}]*\}|\s+/g, '').replace(/^[([][^()[\]]*[)\]](?=[\p{L}\p{Nd}])/u, '').replace(/(.)[([][^()[\]]*[)\]][^\p{L}\p{Nd}]*$/u, '$1').replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{Nd}]+$/gu, '')); }   // 담을 변수를 안 적었을 때: 이름표 그대로 (접수번호 : → 접수번호, 금액(원) → 금액)
 function readKinds(s) { const o = { ...READ_KIND }; if (webBy(s) !== 'near') { delete o.cell; delete o.text; } return o; }
 function readKind(s) { return Object.prototype.hasOwnProperty.call(readKinds(s), s.ctype) ? s.ctype : 'any'; }   // ReadWeb·read_web 에 넣는 종류 (단추 같은 못 읽는 종류는 '알아서')
 function webText(s) { const b = webBy(s); return String((b === 'id' ? s.aid : b === 'near' ? s.near : s.name) ?? ''); }   // 찾는 데 쓰는 글자 ({변수}가 들어갈 수 있음)
@@ -1110,6 +1110,7 @@ function stepIssue(s) {
         if (!to) return '읽은 글자를 담을 변수 이름을 정하세요';
         if (to.toLowerCase() === cleanVarName(s.saveTo).toLowerCase()) return '읽은 글자를 담을 변수와 결과 변수의 이름이 같아요';
         if (n && !textRefs(n).length && !/^[1-9]\d{0,8}$/.test(n)) return "'몇 번째'를 변수로 적을 땐 {번} 처럼 중괄호로 싸세요";
+        if (!readNth(s) || n) return bad(s.retries) || Number(s.retries) < 1 ? '찾는 횟수를 1 이상으로 정하세요' : nextOut(s);   // 숫자 칸을 안 쓰면 안 봄
       }
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
