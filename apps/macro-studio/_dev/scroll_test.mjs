@@ -4,10 +4,12 @@
 // 규칙(PS FindWeb·파이썬 find_web·녹화기 FindForReplay 가 같게): 보이는 것이 하나도 없고(회색도) 화면 밖에 딱 하나일 때만 스크롤.
 //   see -1 = 있나만 봄 · 0 = 스크롤 안 함 · 1 = 바로 스크롤해서 누름(녹화할 때 그 이름이 하나뿐이었고, 뒤에 X·Y 동작이 없을 때) · 2 = 끝까지 없으면 스크롤해서 보여만 주고 물음
 // 시험: 1) 언제 어떤 see 인지(웹) 2) 생성 코드 모양 3) 같은 가짜 화면(늦게·조금씩 움직임)을 세 언어로 돌려 결과 비교 4) 생성된 동작을 처음부터 끝까지(PS·파이썬)
-//   5) 녹화기: 화면 밖 개수 세기·바로 재생(가짜 user32 로 실제 누른 자리)·기다리는 동안의 F9
+//   5) 녹화기: 화면 밖 개수 세기·바로 재생(가짜 user32 로 실제 누른 자리)·기다리는 동안의 F9  6) 편집 창 안내가 생성 코드와 같은 말을 하는지(+ 진짜 브라우저)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { tools, runCs, runPs, runPy, csTree, psTree, keyed, psFn, qPs, qCs } from './uia_harness.mjs';
@@ -20,6 +22,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } 
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] });
 const T = tools(), notes = [];
+if (process.env.ONLY) { const w = process.env.ONLY.split(','); if (!w.includes('ps')) T.pwsh = null; if (!w.includes('py')) T.py = null; if (!w.includes('cs')) T.cs = false; }   // 한 언어만 (ONLY=ps,py,cs — 빨리 볼 때)
 
 const REC = { name: '상신', ctype: 'button', nth: 1, count: 1, off: 0, dx: 0, dy: 0, app: 'chrome', title: '전자결재 - Chrome' };
 const web = (id, o) => Object.assign({ id, type: 'webclick', name: '상신', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false,
@@ -100,6 +103,42 @@ const LOOP = steps => ({ id: 'L', name: '스크롤', delay: 0, gap: 0, vars: [],
   eq([pa.map(x => x.includes('-not $script:webShown')), ya.map(x => x.includes('not _web_shown[0]'))], [[false, true, true], [false, true, true]], '스크롤해서 보여 준 뒤엔 녹화한 자리로 대신 누르지 않음(물음)');
 }
 
+/* ---------- 6) 편집 창 안내 = 생성 코드 ---------- */
+const SAY = { '-1': /<b>못 찾은 것<\/b>으로 봐요 \("찾기만"은/, 0: /스크롤하지 않고 <b>못 찾은 것<\/b>으로 봐요 — /, 1: /<b>알아서 스크롤해서<\/b> /, 2: /<b>스크롤해서 보여 주고 물어봐요<\/b> \(F8 이면 / };
+{
+  const J = path.join(out, 'app_sheet.js');
+  fs.writeFileSync(J, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;globalThis.__t = { sheet: (d, id, at) => { draft = d; editingId = id; addTarget = at; tgtNote = null; }, fieldsFor };');
+  const A = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, J), T2 = A.__t, NEW = '새것', at0 = { parentId: null, key: null };
+  const rep = (id, ...c) => ({ id, type: 'repeat', mode: 'count', count: 2, children: c }), cond = (id, a, b) => ({ id, type: 'if', what: 'var', varName: 'x', op: 'eq', value: '1', children: a, elseChildren: b });
+  // [자리, 저장한 뒤의 동작들(w = 고치는 동작), 새 동작이면 넣는 목록]
+  const PLACES = [
+    ['혼자', w => [w]], ['뒤에 클릭', w => [w, click('c')]], ['앞에만 클릭', w => [click('c'), w]], ['반복 안(앞에 클릭)', w => [rep('r', click('c'), w)]], ['반복 안', w => [rep('r', w)]],
+    ['반복 안 조건 안', w => [rep('r', cond('i', [], [w]))]], ['조건 안(뒤에 클릭)', w => [cond('i', [w], []), click('c')]], ['꺼 둔 클릭 앞', w => [w, { ...click('c'), off: true }]],
+    ['새 동작 맨 끝', w => [click('c'), w], at0], ['새 동작 반복 안 끝', w => [rep('r', click('c'), w)], { parentId: 'r', key: 'children' }], ['새 동작 아니면 칸', w => [cond('i', [], [w]), click('c')], { parentId: 'i', key: 'elseChildren' }],
+    ['새 동작 빈 맞으면 칸', w => [rep('r', cond('i', [w], [click('c')]), url0())], { parentId: 'i', key: 'children' }],
+  ];
+  function url0() { return { id: 'u', type: 'url', url: 'https://a.b' }; }
+  const KINDS = [['녹화한 것', {}], ['손으로 적은 것', { rec: null }], ['손 + 넘어가기', { rec: null, notfound: 'continue' }], ['손 + 멈춤', { rec: null, notfound: 'stop' }], ['손 + 이번 바퀴 건너뛰기', { rec: null, notfound: 'next' }],
+    ['녹화 + 이번 바퀴 건너뛰기', { notfound: 'next' }], ['녹화 + 넘어가기', { notfound: 'continue' }], ['둘째', { nth: 2 }], ['찾기만', { act: 'none' }], ['마우스만', { act: 'move' }], ['포함', { match: 'has' }]];
+  const seeOf = steps => { const ps = A.genPS1(LOOP(steps)), m = [...ps.slice(ps.search(/^InitVars\r?$/m)).matchAll(/FindWeb '상신' '(?:exact|has)' 'button' '' \d+ 3 700( -?\d)?/g)]; return m.length === 1 ? Number(m[0][1] ?? -1) : NaN; };
+  const bad = [], seen = {}; let n = 0;
+  for (const [pn, put, add] of PLACES) for (const [kn, o] of KINDS) {
+    const d = web(add ? undefined : 'w', o), full = put({ ...d, id: 'w' }), see = seeOf(full);
+    A.getState().loops[0].steps = JSON.parse(JSON.stringify(add ? put(NEW) : put({ id: 'w', type: 'click', x: 1, y: 1 })), (k, v) => (Array.isArray(v) ? v.filter(x => x !== NEW) : v));   // 고치기 전: 종류가 달랐어도(클릭) 지금 모습으로 봐야 함
+    const keep = JSON.stringify(A.getState().loops[0].steps); T2.sheet(d, add ? null : 'w', add || at0);
+    const h = (/<p class="hint" data-seestat>(.*?)<\/p>/.exec(T2.fieldsFor('webclick')) || [])[1] || '';
+    n++; seen[see] = (seen[see] || 0) + 1;
+    if (!SAY[see] || !SAY[see].test(h) || Object.keys(SAY).filter(k => SAY[k].test(h)).length !== 1 || JSON.stringify(A.getState().loops[0].steps) !== keep) bad.push(`${pn} · ${kn}: see ${see} ← ${h}`);
+  }
+  eq(bad.slice(0, 4), [], `편집 창 안내 = 생성 코드 (${n}가지: ${JSON.stringify(seen)})`);
+  ok(Object.keys(SAY).every(k => seen[k] >= 8), '네 가지 경우를 다 시험함 ' + JSON.stringify(seen));
+  const say = (o, steps = w => [w]) => { const d = web('w', o); A.getState().loops[0].steps = steps(d); T2.sheet(d, 'w', at0); return A.seeStatusHtml(d); };
+  ok(/<b>사라진 것<\/b>으로 봐요/.test(say({ act: 'gone' })) && SAY[1].test(say({ off: true })) && SAY[2].test(say({ off: true }, w => [w, click('c')])), "사라질 때까지: 화면 밖도 사라진 것 · 꺼 둔 동작은 켰을 때를 알려 줌");
+  ok(/마우스를 올려요/.test(say({ act: 'move' })) && !/눌러요/.test(say({ act: 'move' })) && /눌러요/.test(say({})), '마우스만 이동이면 누른다고 안 함');
+  ok(/뒤에 화면 자리/.test(say({}, w => [w, click('c')])) && !/가리킨 대상/.test(say({}, w => [w, click('c')])) && /가리킨 대상/.test(say({ rec: null })) && !/뒤에 화면 자리/.test(say({ rec: null })), '묻는 까닭: 뒤에 X·Y 동작 / 가리킨 대상이 없음');
+  ok(/'몇 번째'가 1이 아니라/.test(say({ nth: 2 })) && !/일시정지로 바꾸거나/.test(say({ nth: 2 })) && /일시정지로 바꾸거나/.test(say({ rec: null, notfound: 'stop' })), '스크롤하지 않는 까닭: 몇 번째 / 물어볼 수 없음');
+}
+
 /* ---------- 3) 같은 가짜 화면을 세 언어로 ---------- */
 // 창 0~1600 × 0~900, 페이지(스크롤되는 칸) y 100~900. 단추 80×30. 시간은 가짜 시계(ms)
 const W = ['', 'W', 'Window', '전자결재 - Chrome', 0, 0, 1600, 900, ''], D = ['W', 'D', 'Document', '결재', 0, 100, 1600, 800, 'pane'];
@@ -127,6 +166,7 @@ const SC = [
   ['nopat', [B('b', 700, 2000, 'offscreen noscroll')], { see: 1, scroll: { b: '0:700,500' } }, { p: 'NONE', off: 1 }, '스크롤 기능이 없는 요소'],
   ['stuck', [B('b', 700, 2000, 'offscreen')], { see: 1, tries: 5 }, { p: 'NONE', s: 'b@600,b@4900', off: 1 }, '스크롤해도 안 보이면 두 번까지만'],
   ['late', [B('b', 700, 2000, 'offscreen')], { see: 1, scroll: { b: '300:700,700;800:700,500' } }, { p: HERE, s: 'b@600', off: 1, t: 2000 }, '스크롤이 늦게·두 번에 나눠 알려져도 멈춘 자리를 누름'],
+  ['slow', [B('b', 700, 2000, 'offscreen')], { see: 1, scroll: { b: '900:700,500' } }, { p: HERE, s: 'b@600', off: 1, t: 2100 }, '미끄러지듯 0.9초 걸리는 스크롤: 보이게 된 뒤부터 셈'],
   ['slide', [B('b', 700, 2000, 'offscreen')], { see: 1, plan: { b: '300:700,500' } }, { p: HERE, off: 1, t: 900 }, '저절로 들어오는 중이면 스크롤하지 않고 누름'],
   ['slide2', [B('b', 700, 2000, 'offscreen')], { see: 2, tries: 1, plan: { b: '300:700,500' } }, { p: HERE, off: 1 }, '저절로 들어온 것은 see 2 여도 묻지 않음'],
   ['slideg', [B('b', 700, 2000, 'offscreen')], { see: 1, plan: { b: '300:700,500,disabled' } }, { p: 'NONE', gray: 1 }, '저절로 들어왔지만 회색 → 안 누름'],
@@ -138,6 +178,7 @@ const SC = [
   ['thin', [B('b', 700, 898)], { see: 0 }, { p: '740,913,39,14' }, '보이는 부분이 너무 얇으면 그대로'],
   ['left', [B('b', -60, 500)], { see: 0 }, { p: '10,515,9,14' }, '왼쪽으로 나간 단추'],
   ['up', [B('b', 700, 80)], { see: 0 }, { p: '740,105,39,4' }, '위(브라우저 도구 모음 밑)로 들어간 단추 → 페이지 안의 부분'],
+  ['edge', [B('b', 1570, 500, '', { in: 'W' })], { see: 0 }, { p: '1585,515,14,14' }, '스크롤 칸이 없어도 창 밖으로 나간 부분은 안 누름'],
   ['inner', [P('pane'), B('b', 200, 490, '', { in: 'P', w: 400 })], { see: 0 }, { p: '400,495,199,4' }, '안쪽 스크롤 칸 끝에 걸친 줄'],
   ['innern', [P(''), B('b', 200, 490, '', { in: 'P', w: 400 })], { see: 0 }, { p: '400,505,199,14' }, '스크롤 칸이 아니면 안 자름'],
   ['float', [P('pane'), B('b', 200, 520, '', { in: 'P', w: 400 })], { see: 0 }, { p: '400,535,199,14' }, '스크롤 칸 밖에 떠서 그려진 목록 → 그대로'],
@@ -183,12 +224,14 @@ if (T.pwsh) {
       `$o = (Fmt $r) + '|' + [FakeUia]::Scrolled + '|' + $script:webOff + '|' + $script:webGray + '|' + $script:webShown + '|' + [FakeUia]::Now()`,
       "$w1 = (WebWhy) + '|' + (WebWhy $true)", `$p2 = ${o.again ? `Fmt (${f})` : "''"}`, `'${key} ' + $o + '|' + $p2 + '|' + $w1`);
   }
+  L.push(psTree([W, D, B('b', 700, 885, 'lazy')], 'D'), "'athalf ' + (Fmt (WebAtPoint '상신' 'button' '' 740 890))");
   // 기다리는 동안의 F10(다시 시작)은 찾기 밖으로 나감 · 다른 오류는 못 찾음
   L.push(psTree([W, D, B('b', 700, 2000, 'offscreen')], 'D'), '$script:wn = 0', 'function WaitMs($ms){ $script:wn++; if($script:wn -eq 3){ throw "RESTART" }; [FakeUia]::Pass([int]$ms) }',
     "try { $r = FindWeb '상신' 'exact' 'button' '' 1 2 700 1; 'restart NO ' + (Fmt $r) } catch { 'restart ' + $_ }");
   const r = runPs(out, T.pwsh, PS, L, 'sc'), g = keyed(r.out);
   ok(r.status === 0, 'PowerShell 실행 ' + r.err.slice(0, 600));
   for (const [key, , , want, desc] of SC) judge('PS', key, g[key], want, desc);
+  eq(g.athalf, '740,892,39,6', 'PS: 녹화한 자리로 찾은 것도 보이는 부분의 가운데');
   eq(g.restart, 'RESTART', 'PS: 자리가 멈추길 기다리는 동안의 F10(다시 시작)을 삼키지 않음');
   ok(/화면 밖이라 스크롤함/.test(psFn(PS, 'WebScroll')), 'PS: 스크롤한 것을 실행 기록에');
 } else notes.push('pwsh 가 없어 PowerShell 실행은 건너뜀');
@@ -208,12 +251,13 @@ if (T.py) {
     '    w = [g["web_why"](), g["web_why"](True)]',
     `    p2 = fmt(g["find_web"](*c, ${every / 1000}, o["see"])) if o.get("again") else ""`,
     '    print(key, "|".join(str(v) for v in o1 + [p2] + w))',
+    'build(' + JSON.stringify([W, D, B('b', 700, 885, 'lazy')]) + ', "D"); print("athalf", fmt(g["web_at_point"]("상신", "button", "", 740, 890)))',
     'n = [0]',
     'def ctl():',
     '    n[0] += 1',
     '    if n[0] == 4: raise g["_Restart"]()',
     'g["control"] = ctl',
-    'build(json.loads(sys.argv[3]) if len(sys.argv) > 3 else ' + JSON.stringify([W, D, B('b', 700, 2000, 'offscreen')]) + ', "D")',
+    'build(' + JSON.stringify([W, D, B('b', 700, 2000, 'offscreen')]) + ', "D")',
     'try: print("restart", "NO", fmt(g["find_web"]("상신", "exact", "button", "", 1, 2, 0.7, 1)))',
     'except g["_Restart"]: print("restart RESTART")',
     'print("log", "/".join(LOG[:1]))',
@@ -223,17 +267,18 @@ if (T.py) {
   const r = runPy(out, T.py, PY, code.replace('json.loads(sys.stdin.read())', `json.load(open(${JSON.stringify(data)}, encoding="utf-8"))`), 'sc'), g = keyed(r.out);
   ok(r.status === 0, '파이썬 실행 ' + r.err.slice(-600));
   for (const [key, , , want, desc] of SC) judge('파이썬', key, g[key], want, desc);
+  eq(g.athalf, '740,892,39,6', '파이썬: 녹화한 자리로 찾은 것도 보이는 부분의 가운데');
   eq(g.restart, 'RESTART', '파이썬: 자리가 멈추길 기다리는 동안의 F10(다시 시작)을 삼키지 않음');
   eq(g.log, '   → 화면 밖이라 스크롤함', '파이썬: 스크롤한 것을 실행 기록에');
 }
-{
-  const W1 = k => why['파이썬' + k] || '';
-  ok(/^ — 화면 밖에 하나 있어서 보이게 스크롤했어요\. 이게 맞으면 F8 을 누르세요\(눌러요\)\| — .*F8.*X·Y 로 하는 동작/.test(W1('far2')), '까닭: 스크롤해서 보여 줌 (+ 뒤에 X·Y) ' + W1('far2'));
-  ok(/회색/.test(W1('vgray')) && !/화면 밖/.test(W1('vgray')), '까닭: 회색이 먼저 ' + W1('vgray'));
-  ok(/화면 밖에 2개/.test(W1('two')) && /스크롤 동작/.test(W1('two')), '까닭: 화면 밖에 몇 개 ' + W1('two'));
-  eq([W1('none'), W1('near')], ['|', '|'], '까닭 없음: 아예 없거나 찾았음');
-  if (T.pwsh) { const diff = SC.filter(([k]) => why['PS' + k] !== why['파이썬' + k]).map(x => x[0]); eq(diff, [], '까닭 글이 PS = 파이썬'); }
+for (const L of [T.pwsh && 'PS', T.py && '파이썬'].filter(Boolean)) {
+  const W1 = k => why[L + k] || '';
+  ok(/^ — 화면 밖에 하나 있어서 보이게 스크롤했어요\. 이게 맞으면 F8 을 누르세요\(눌러요\)\| — .*F8.*X·Y 로 하는 동작/.test(W1('far2')), L + ' 까닭: 스크롤해서 보여 줌 (+ 뒤에 X·Y) ' + W1('far2'));
+  ok(/회색/.test(W1('vgray')) && !/화면 밖/.test(W1('vgray')), L + ' 까닭: 회색이 먼저 ' + W1('vgray'));
+  ok(/화면 밖에 2개/.test(W1('two')) && /스크롤 동작/.test(W1('two')), L + ' 까닭: 화면 밖에 몇 개 ' + W1('two'));
+  eq([W1('none'), W1('near')], ['|', '|'], L + ' 까닭 없음: 아예 없거나 찾았음');
 }
+if (T.pwsh && T.py) { const diff = SC.filter(([k]) => why['PS' + k] !== why['파이썬' + k]).map(x => x[0]); eq(diff, [], '까닭 글이 PS = 파이썬'); }
 
 /* ---------- 5) 녹화기 C# ---------- */
 if (T.cs) {
@@ -252,9 +297,12 @@ if (T.cs) {
   ].join('\n');
   const use = SC.filter(([, , o]) => o.see === 0 || o.see === 1);   // 재생은 0·1 만
   const cases = use.map(([key, nodes, o]) => [key, `${csTree([W, D, ...nodes], 'D')} ${Object.entries(o.plan || {}).map(([id, t]) => `FakeUia.Plan(${qCs(id)}, ${qCs(t)});`).join(' ')} ${Object.entries(o.scroll || {}).map(([id, t]) => `FakeUia.OnScroll(${qCs(id)}, ${qCs(t)});`).join(' ')} return Go(${o.nth || 1}, ${o.see === 1}, ${tries(o)}, ${o.ago != null && o.ago < 1500});`]);
+  cases.push(['athalf', `${csTree([W, D, B('b', 700, 885, 'lazy')], 'D')} RecTarget t = new RecTarget(); t.Name = "상신"; t.CType = "button"; t.Nth = 1; t.Count = 1; return P(RecUia.FindForReplay(t, 740, 890));`]);
   const r = runCs(out, fast, body, cases, 'sc');
   ok(r.compiled, '녹화기 C#(C# 5) 컴파일 ' + (r.err || ''));
   for (const [key, , , want, desc] of use) judge('녹화기', key, r.got[key], want.t != null && want.p === 'NONE' ? { ...want, t: want.t + every } : want, desc);
+
+  eq(r.got.athalf, '740,892,39,6', '녹화기: 녹화한 자리로 찾은 것도 보이는 부분의 가운데');
 
   // 5-2) 진짜 시계 + 가짜 user32: 녹화 때 화면 밖 개수 · 재생이 실제로 누른 자리 · 기다리는 동안의 F9
   const so = path.join(out, 'libfakeuser32.so');
@@ -287,9 +335,15 @@ if (T.cs) {
       ['p_alt', `${move} return Play(0, Key(0x12, 0x22), Web(0, 1));`],
       ['p_gray', `${csTree([W, D, B('b', 700, 500, 'disabled')], 'D')} FakeUia.Real = true; return Play(0, Web(0, 1));`],
       ['within', 'int n = 0, t0 = Environment.TickCount; int a = RecUia.Within<int>(delegate () { System.Threading.Thread.Sleep(1500); return 1; }, 5000, -1, delegate () { return ++n >= 3; }); int ta = Environment.TickCount - t0; t0 = Environment.TickCount; int b = RecUia.Within<int>(delegate () { System.Threading.Thread.Sleep(1500); return 1; }, 200, -1, delegate () { return false; }); int tb = Environment.TickCount - t0; return a + "," + (ta < 900) + "," + b + "," + (tb < 900) + "," + RecUia.Within<int>(delegate () { return 7; }, 900, -1, delegate () { return false; }) + "," + RecUia.Within<int>(delegate () { return 8; }, 900, -1) + "," + RecUia.Within<int>(delegate () { throw new Exception("x"); }, 900, -1, delegate () { return false; });'],
+      // 스크롤해도 되는 것: 하나뿐(count·nth 1, off 0)·이름 앞뒤 칸 없음·뒤에 클릭·드래그 없음 — 그 밖엔 안 함
+      ['seeoff', 'string s = ""; for (int i = 0; i < 10; i++) { RecStep w = Web(i == 1 ? 1 : 0, i == 2 ? 2 : 1); if (i == 3) w.Target.Nth = 2; if (i == 4) w.Target.Padded = true; if (i == 5) w.Target = null; s += RecCore.SeeOff(new RecStep[] { Of("click"), w, Of("move"), Of(i == 6 ? "click" : i == 7 ? "drag" : i == 8 ? "scroll" : "text") }, 1) ? "1" : "0"; } return s;'],
       ['page', 'string s = ""; foreach (int[] v in new int[][] { new int[] { 0x20 }, new int[] { 0x21 }, new int[] { 0x22 }, new int[] { 0x11, 0x23 }, new int[] { 0x24 }, new int[] { 0x26 }, new int[] { 0x28 }, new int[] { 0x25 }, new int[] { 0x27 }, new int[] { 0x0D }, new int[] { 0x12, 0x28 }, new int[] { 0x5B, 0x26 }, new int[] { 0x11, 0x41 } }) s += RecCore.MovesPage(v) ? "1" : "0"; return s;'],
     ], 'play');
     ok(r2.compiled, '녹화기 C# + 가짜 user32 컴파일 ' + (r2.err || ''));
+    fs.copyFileSync(path.join(out, 'play_driver.exe.config'), path.join(out, 'play2_driver.exe.config'));
+    ok(fast.split('!Sleep(700)').length === 2, '녹화기 재생이 다시 찾기 전에 쉬는 곳');
+    const r3 = runCs(out, fast.replace('!Sleep(700)', '!Sleep(7)'), body2, [['p_stuck', `${csTree([W, D, B('b', 700, 2000, 'offscreen')], 'D')} RecStep w = Web(0, 1); w.Retries = 5; return Play(0, w) + "|" + FakeUia.Scrolled;`]], 'play2');   // 시계만 빨리
+    ok((/\|(b@\d+,b@\d+,)$/.exec(r3.got.p_stuck || '') || [])[1] && String(r3.got.p_stuck).startsWith('0|'), '재생: 스크롤해도 안 보이면 두 번까지만 ' + (r3.got.p_stuck || r3.err));
     const g = r2.got, cap = String(g.cap || '').split(/\|(.*)/s);
     eq(cap[0], '1,1,2', '녹화: 보이는 것 1개·1번째·화면 밖 2개(회색도)');
     const j = JSON.parse(cap[1] || '{}'), pt = JSON.parse(g.cap0 || '{}');
@@ -308,6 +362,7 @@ if (T.cs) {
     eq(st('p_alt')[0], '1@740,515', '재생: Alt+PageDown 은 굴리는 키가 아니라 바로 누름');
     ok(st('p_gray')[0] === '0' && /보이지만 회색/.test(st('p_gray')[1]), '재생: 회색이면 까닭 ' + g.p_gray);
     eq(g.within, '-1,True,-1,True,7,8,-1', '시간 제한: 멈추라면 바로, 시간이 지나면 기본값, 끝나면 그 값');
+    eq(g.seeoff, '1000000011', '재생에서 스크롤해도 되는 조건 (앞의 클릭·뒤의 마우스 이동·휠·글자는 괜찮음)');
     eq(g.page, '1111111000000', '굴리는 키: Space·PageUp·PageDown·Ctrl+End·Home·↑·↓ (Alt·Win 조합·←·→·엔터는 아님)');
     // 웹 movesPage 와 같은 규칙
     eq(['space', 'pageup', 'pagedown', 'ctrl+end', 'home', 'up', 'down', 'left', 'right', 'enter', 'alt+down', 'win+up', 'ctrl+a'].map(c => (G.movesPage({ type: 'hotkey', preset: 'custom', combo: c }) ? 1 : 0)).join(''), g.page, '굴리는 키: 웹 = 녹화기');
@@ -422,6 +477,30 @@ sys.stdout.write('<<<JSON>>>' + json.dumps(res, ensure_ascii=False))
   ok(!!g, '파이썬: 생성된 매크로 실행 ' + (r.stderr || '').slice(-800));
   check('파이썬', g);
 }
+
+/* ---------- 6-2) 편집 창 (진짜 브라우저 — playwright 가 있을 때만) ---------- */
+let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { }
+if (pw && !process.env.ONLY) {
+  const browser = await pw.chromium.launch(), errs = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); await ctx.route(/^https?:/, r => r.abort());
+    const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(x => localStorage.setItem('macro-studio', x), JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps: [web('w'), web('v', { name: '확인', rec: { ...REC, name: '확인' } }), click('c')], vars: [] }] }));
+    await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+    const stat = () => p.innerText('[data-seestat]'), open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('[data-seestat]'); };
+    await open('w'); const s1 = await stat(); await p.click('#sheet-close');
+    await p.evaluate(() => { state.loops[0].steps.pop(); renderSteps(); }); await open('w'); const s2 = await stat();   // 뒤의 X·Y 클릭을 지움
+    await p.fill('input[data-k="nth"]', '2'); const s3 = await stat(); await p.fill('input[data-k="nth"]', '1');
+    await p.fill('input[data-k="name"]', '승인'); const s4 = await stat(), focus = await p.evaluate(() => document.activeElement.dataset.k);
+    await p.selectOption('select[data-k="notfound"]', 'continue'); const s5 = await stat();
+    ok(/물어봐요.*뒤에 화면 자리/.test(s1) && /알아서 스크롤해서/.test(s2) && /'몇 번째'가 1이 아니라/.test(s3) && /물어봐요.*가리킨 대상/.test(s4) && focus === 'name' && /일시정지로 바꾸거나/.test(s5), '브라우저: 칸을 고치는 대로 안내가 바뀜(치던 칸은 그대로) ' + JSON.stringify([s1, s2, s3, s4, s5].map(x => x.slice(0, 40))));
+    await p.click('[data-group="act"][data-value="gone"]'); ok(/사라진 것/.test(await stat()), '브라우저: 사라질 때까지 기다리기');
+    ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '브라우저: 폰 폭에서 옆으로 안 넘침');
+    await p.click('#sheet-close'); await p.evaluate(() => openStepSheet(null)); await p.click('[data-type="webclick"]'); ok(/물어봐요.*가리킨 대상/.test(await stat()), '브라우저: 새 동작');
+    eq(errs, [], '브라우저: 화면 오류 없음'); notes.push('편집 창: playwright 크로미움');
+  } catch (e) { ok(false, '편집 창 브라우저 실행 실패 ' + e.message.split('\n')[0]); }
+  finally { await browser.close(); }
+} else if (!pw) notes.push('playwright 가 없어 편집 창 실행은 건너뜀');
 
 console.log(`화면 밖 스크롤 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')} → ${out})`);
 process.exit(fail ? 1 : 0);

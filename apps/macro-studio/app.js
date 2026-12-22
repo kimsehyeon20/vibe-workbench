@@ -331,12 +331,30 @@ function movesPage(s) {
   const rk = s.type === 'hotkey' ? resolveHotkey(s) : null;
   return !!rk && (parseCombo(rk.combo).chords || []).some(c => PAGE_KEYS.includes(c.key) && !c.mods.includes('alt') && !c.mods.includes('win'));
 }
-function seeStatusHtml(s) {   // 편집 화면: 화면 밖에 있을 때 지금 이 동작이 어떻게 하는지
-  const xy = xyAfterSet(activeLoop().steps).has(s.id), v = webSee(s, s.notfound === 'next' ? 'pause' : s.notfound, xy);
-  if (v === -1) return s.act === 'gone' ? '' : '화면 밖에 있으면: <b>못 찾은 것</b>으로 봐요 ("찾기만"은 화면에 보이는지를 봐요).';
-  if (v === 1) return '화면 밖에 있으면: <b>알아서 스크롤해서</b> 눌러요 (녹화할 때 이 이름이 하나뿐이었어요).';
-  if (v === 2) return `화면 밖에 있으면: 끝까지 기다린 뒤 <b>스크롤해서 보여 주고 물어봐요</b>(F8 = 누르기). ${webSure(s) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어 저절로 스크롤하지 않아요.' : '🎯 가리킨 대상을 붙여넣으면(그 이름이 하나뿐일 때) 묻지 않고 눌러요.'}`;
-  return `화면 밖에 있으면: <b>안 눌러요</b> — ${Math.max(1, num(s.nth) || 1) !== 1 ? "'몇 번째'가 1이 아니라 어느 것인지 몰라서" : "'끝내 못 찾으면'이 일시정지가 아니라 물어볼 수 없어서"}. 앞에 🖲️ 스크롤 동작을 넣으세요.`;
+/* 편집 창의 동작을 지금 모습 그대로 저장하면 놓일 자리에서 → { xy: 뒤에 화면 자리로 하는 동작이 있나, rep: 반복문 안인가 }. 새 동작은 [＋]를 누른 목록의 맨 끝 */
+function draftPlace(d) {
+  const me = { ...d, id: d.id || '_new', off: false }, add = editingId == null; let rep = false;
+  const put = (list, pid, key, inRep) => {
+    const out = (list || []).map(x => {
+      if (!add && x.id === editingId) { rep = inRep; return me; }
+      const cl = childListsOf(x); if (!cl) return x;
+      const y = { ...x }; cl.forEach(c => { y[c.key] = put(x[c.key], x.id, c.key, inRep || x.type === 'repeat'); });
+      return y;
+    });
+    if (add && pid === addTarget.parentId && key === addTarget.key) { rep = inRep; out.push(me); }
+    return out;
+  };
+  const steps = put(activeLoop().steps, null, null, false);
+  return { xy: xyAfterSet(steps).has(me.id), rep };
+}
+function seeStatusHtml(s) {   // 편집 화면: 그 요소가 화면 밖에 있으면 이 동작이 어떻게 하는지 (생성 코드의 webSee 와 같은 판단)
+  if (s.act === 'gone') return '화면 밖으로 밀려나도 <b>사라진 것</b>으로 봐요 (화면에 보이는지만 봐요).';
+  const at = draftPlace(s), v = webSee(s, s.notfound === 'next' && !at.rep ? 'pause' : s.notfound, at.xy), go = s.act === 'move' ? '마우스를 올려요' : '눌러요';
+  if (v === -1) return '화면 밖에 있으면: <b>못 찾은 것</b>으로 봐요 ("찾기만"은 화면에 보이는지를 봐요).';
+  if (v === 1) return `화면 밖에 있으면: <b>알아서 스크롤해서</b> ${go} (녹화할 때 이 이름이 하나뿐이었어요).`;
+  if (v === 2) return `화면 밖에 있으면: 끝까지 찾아 본 뒤 <b>스크롤해서 보여 주고 물어봐요</b> (${CTRL_KEYS.pauseLabel} 이면 ${go}). `
+    + (webSure(s) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 묻지 않고 스크롤하지는 않아요.' : '🎯 <b>가리킨 대상</b>을 붙여넣으면(그 이름이 하나뿐일 때) 묻지 않고 해요.');
+  return `화면 밖에 있으면: 스크롤하지 않고 <b>못 찾은 것</b>으로 봐요 — ${Math.max(1, num(s.nth) || 1) !== 1 ? "'몇 번째'가 1이 아니라 어느 것인지 몰라서요. " : "'끝내 못 찾으면'이 일시정지가 아니라 물어볼 수 없어서요. 일시정지로 바꾸거나, "}앞에 🖲️ 스크롤 동작을 넣으세요.`;
 }
 /* 누른 자리 보정(dx·dy): 녹화기는 "누른 자리 − 요소 가운데"를 요소 안으로 잘라 dx·dy 와 rec.dx·rec.dy 에 같이 적음.
    지금 값이 녹화 값 그대로면 실행할 때 찾은 요소 안으로 자름(그 요소가 작아져도 밖을 안 누름). 직접 고친 보정은 요소 밖이어도 그대로(예: 이름표 오른쪽 칸) */
@@ -426,6 +444,7 @@ function targetHtml() {   // 웹 요소·클릭 편집 창 맨 위
     + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
 }
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
+  const sst = body.querySelector('[data-seestat]'); if (sst) sst.innerHTML = seeStatusHtml(draft);
   const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
   const ost = body.querySelector('[data-offstat]'); if (ost) ost.innerHTML = offStatusHtml(draft);
   const rws = body.querySelector('[data-recwait]'); if (rws) rws.innerHTML = recWaitHtml(draft);
@@ -1573,7 +1592,8 @@ function fieldsFor(type) {
         + chips('요소 종류', 'ctype', CTYPE)
         + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
         + inpN('여러 개면 몇 번째', 'nth', 'min="1"')
-        + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것은 빼고</b>). <b>화면에 보이는 것만</b> 찾아요(스크롤 밖은 앞에 🖲️ 스크롤). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
+        + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
+        + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
         + (draft.act === 'gone' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
         + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
         + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`)   // 사라질 때까지 기다리기는 녹화한 자리를 안 씀
