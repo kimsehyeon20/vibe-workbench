@@ -23,7 +23,7 @@ for (const t of G.__t.TEMPLATES) {
   const steps = G.__t.tplBuild(t);
   // 사람이 채울 빈칸(빨간 표시)을 그럴듯한 값으로 — 사용자가 채운 뒤처럼 끝까지 가 보려고
   const fillHoles = arr => (arr || []).forEach(st => {
-    for (const [k, v] of Object.entries({ name: '확인', text: '글', title: '창', url: 'https://example.test/', question: '맞나요?', cell: 'A1', col: 'B', value: '1', img: 'pic' })) if (k in st && String(st[k] ?? '').trim() === '') st[k] = v;
+    for (const [k, v] of Object.entries({ near: '이름표', ...(G.webBy(st) === 'near' ? {} : { name: '확인' }), text: '글', title: '창', url: 'https://example.test/', question: '맞나요?', cell: 'A1', col: 'B', value: '1', img: 'pic' })) if (k in st && String(st[k] ?? '').trim() === '') st[k] = v;
     if (st.type === 'file') { st.from = String(st.from || '').includes('%USERPROFILE%') ? path.join(dir, 'in') : st.from; fs.mkdirSync(path.join(dir, 'in'), { recursive: true }); fs.writeFileSync(path.join(dir, 'in', 'a.pdf'), 'A'); }
     ['children', 'elseChildren'].forEach(c => fillHoles(st[c]));
   });

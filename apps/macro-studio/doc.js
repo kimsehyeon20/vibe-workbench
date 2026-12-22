@@ -20,7 +20,7 @@ function docFlags(s) {
 function docSteps(steps, depth, offUp) {
   if (!steps || !steps.length) return '';
   return `<ol>${steps.map(s => {
-    const t = TYPES[s.type] || { ico: '•', label: s.type };
+    const t = stepType(s);
     const note = cleanNote(s.note), fl = docFlags(s), off = !!offUp || isOff(s);
     let h = `<li${off ? ' class="off"' : ''}><span class="t">${t.ico} ${docEsc(stepDesc(s))}</span>${fl.length ? ` <span class="f">${fl.map(docEsc).join(' · ')}</span>` : ''}${note ? `<div class="n">${docEsc(note)}</div>` : ''}`;
     if (s.type === 'repeat') h += docSteps(s.children, depth + 1, off);

@@ -172,6 +172,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .an-item { display: flex; align-items: center; gap: 8px; padding: 9px 11px; background: var(--surface-2); border-radius: 11px; }
 .an-item .an-tag { font-size: 10.5px; font-weight: 800; color: var(--accent); flex: none; width: 46px; }
 .an-item .an-text { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-item.read .an-text { white-space: normal; overflow-wrap: anywhere; }   /* 📖 읽을 글자: 값까지 보여 줌 */
 .an-item .an-add { font-size: 12px; font-weight: 700; color: var(--accent); flex: none; padding: 4px 8px; border-radius: 8px; background: var(--tint); }
 
 /* 아래 고정 버튼 */

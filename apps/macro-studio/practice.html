@@ -7,7 +7,7 @@
 <!-- 🎯 매크로 연습장 (D11): 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 보는 곳.
      한 파일(바깥 주소·글꼴·요청 없음) — 파일로 받아 file:// 로 열어도 똑같음. 입력값은 페이지 밖으로 안 나감.
      EP 흉내: 나타날 때까지 기다리기 · 이름 없는 입력칸(표 왼쪽 글자만) · 고르는 칸 · 브라우저 확인 창 · "처리중…" 덮개 ·
-     안쪽 창(iframe)의 단추 · 알림 창 · 화면 밖(맨 아래) 단추. 채점 기준·코드 계산은 _dev/practice_test.mjs 와 같아야 함. -->
+     저장하면 붙는 접수번호 읽기(표 머리글 아래) · 안쪽 창(iframe)의 단추 · 알림 창 · 화면 밖(맨 아래) 단추. 채점 기준·코드 계산은 _dev/practice_test.mjs 와 같아야 함. -->
 <style>
   :root { color-scheme: light dark; --bg: #f3f5f8; --card: #ffffff; --line: #cfd6e0; --ink: #1d2430; --sub: #5a6474; --head: #e8edf4; --acc: #2f6fd6; --ok: #1f7a45; --no: #b83232; --veil: rgba(20, 24, 30, .45); }
   @media (prefers-color-scheme: dark) { :root { --bg: #14181e; --card: #1d232b; --line: #3a4452; --ink: #e6eaf0; --sub: #a3adbb; --head: #262e39; --acc: #79a8ff; --ok: #5cc98a; --no: #ff8080; --veil: rgba(0, 0, 0, .6); } }
@@ -32,6 +32,7 @@
   .ep input, .ep select { width: 100%; max-width: 18rem; font: inherit; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); }
   .list { margin-top: 4px; font-size: .9rem; }
   .list th { width: auto; }
+  .wide { overflow-x: auto; }   /* 폰처럼 좁으면 이 표만 옆으로 밀어 봄 (페이지는 안 밀림) */
   .list td.y { color: var(--ok); font-weight: 600; } .list td.n { color: var(--no); font-weight: 600; }
   .row { margin: 10px 0; }
   iframe { width: 300px; max-width: 100%; height: 50px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
@@ -62,10 +63,10 @@
       <tr><th>비고</th><td><input id="memo" autocomplete="off" aria-label="비고" spellcheck="false"></td></tr>
     </table>
     <div class="act"><button id="save" type="button" class="primary">저장</button><iframe id="frm" title="확인 칸"></iframe></div>
-    <table class="list">
-      <thead><tr><th>#</th><th>접수번호</th><th>성명</th><th>부서</th><th>금액</th><th>확인</th></tr></thead>
+    <div class="wide"><table class="list">
+      <thead><tr><th>#</th><th>접수번호</th><th>성명</th><th>부서</th><th>금액</th><th>비고</th><th>확인</th></tr></thead>
       <tbody id="rows"></tbody>
-    </table>
+    </table></div>
   </section>
 
   <section class="card" id="score">
@@ -80,7 +81,7 @@
     <summary><b>할 일</b> — 견본 '🎯 연습장 끝까지'가 이대로 해요. 손으로 해 봐도 돼요.</summary>
     <ol>
       <li>[연습 시작]을 누르면 잠시 뒤 신청 양식이 나타나요.</li>
-      <li>3건 저장: 성명 <b>연습1</b>·<b>연습2</b>·<b>연습3</b> · 부서 <b>2 인사팀</b> · 금액 <b>1000</b>·<b>2000</b>·<b>3000</b> (비고는 아무거나)</li>
+      <li>3건 저장: 성명 <b>연습1</b>·<b>연습2</b>·<b>연습3</b> · 부서 <b>2 인사팀</b> · 금액 <b>1000</b>·<b>2000</b>·<b>3000</b> · 비고는 <b>바로 앞 건에 붙은 접수번호</b>(저장 목록에서 읽어 옮겨 적기, 첫 건은 아무거나)</li>
       <li>저장을 누르면 브라우저 확인 창 → 확인 → 잠깐 기다림 표시가 사라지면 오른쪽 확인 칸(안쪽 창)의 단추를 눌러요.</li>
       <li>3건을 마치면 알림 창을 닫고, 페이지 <b>맨 아래</b>까지 내려 [맨 아래 확인]을 눌러요.</li>
       <li>결과를 복사해 대화나 AI 도우미에 붙여넣어요.</li>
@@ -136,7 +137,7 @@ $('start').onclick = () => {
 $('save').onclick = () => {
   if (!S.started || S.busy) return;
   if (!confirm('저장할까요?')) return;
-  const row = { nm: $('nm').value.trim(), dp: $('dp').value, am: $('am').value.trim(), no: 'P-' + Math.floor(rnd(1000, 10000)), ok: false };
+  const row = { nm: $('nm').value.trim(), dp: $('dp').value, am: $('am').value.trim(), memo: $('memo').value.trim(), no: 'P-' + Math.floor(rnd(1000, 10000)), ok: false };
   S.busy = true; $('save').disabled = true; $('busy').hidden = false;
   later(rnd(1000, 3000), () => {
     S.busy = false; $('busy').hidden = true; $('save').disabled = false;
@@ -163,7 +164,8 @@ $('dlg').addEventListener('close', () => { if (!S.dlgShown) return; S.dlgClosed 
 /* 맨 아래(화면 밖) 단추 → 결과가 보이게 위로 돌아감. 걸린 시간은 알림 창 닫기와 이것 중 나중 것까지 */
 $('bottom').onclick = () => { if (!S.started) return; S.far = true; if (S.dlgClosed) S.t1 = Date.now(); render(); $('copy').focus(); };
 
-/* 채점: 저장 3건 · 성명 · 부서 · 금액 · 확인·알림 · 스크롤 (6개) */
+/* 채점: 저장 3건 · 성명 · 부서 · 금액 · 읽기(비고 = 바로 앞 건의 접수번호) · 확인·알림 · 스크롤 (7개) */
+const memoOk = i => i === 0 || (S.rows[i] && S.rows[i - 1] && S.rows[i].memo.includes(S.rows[i - 1].no));
 function checks() {
   const R = S.rows, three = R.slice(0, 3), full = three.length === 3;
   return [
@@ -171,6 +173,7 @@ function checks() {
     ['성명', full && three.every((r, i) => r.nm === WANT[i].nm)],
     ['부서', full && three.every(r => r.dp === DEPT)],
     ['금액', full && three.every((r, i) => r.am.replace(/[^0-9]/g, '') === WANT[i].am)],
+    ['읽기', full && memoOk(1) && memoOk(2)],
     ['확인·알림', full && three.every(r => r.ok) && S.dlgClosed],
     ['스크롤', S.far],
   ];
@@ -180,7 +183,7 @@ function code(s) { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt
 function resultText() {
   const c = checks(), n = c.filter(x => x[1]).length;
   const sec = S.started ? ((S.t1 || Date.now()) - S.t0) / 1000 : 0;
-  const body = '연습장 v2 · 결과' + (S.dlgClosed ? '' : '(중간)') + ' ' + n + '/' + c.length + ' · ' + c.map(x => x[0] + (x[1] ? ' ✔' : ' ✖')).join(' · ') + ' · 저장 ' + S.rows.length + '건 · ' + sec.toFixed(1) + '초';
+  const body = '연습장 v3 · 결과' + (S.dlgClosed ? '' : '(중간)') + ' ' + n + '/' + c.length + ' · ' + c.map(x => x[0] + (x[1] ? ' ✔' : ' ✖')).join(' · ') + ' · 저장 ' + S.rows.length + '건 · ' + sec.toFixed(1) + '초';
   return body + ' · 코드 ' + code(body);
 }
 function render() {
@@ -194,7 +197,7 @@ function render() {
     const cell = (txt, good) => { const td = document.createElement('td'); td.textContent = txt; if (good != null) td.className = good ? 'y' : 'n'; tr.append(td); };
     cell(String(i + 1)); cell(r.no);
     cell(r.nm || '(빈칸)', w ? r.nm === w.nm : false); cell(r.dp || '(선택 안 함)', w ? r.dp === DEPT : false);
-    cell(r.am || '(빈칸)', w ? r.am.replace(/[^0-9]/g, '') === w.am : false); cell(r.ok ? '확인됨' : '대기', r.ok);
+    cell(r.am || '(빈칸)', w ? r.am.replace(/[^0-9]/g, '') === w.am : false); cell(r.memo || '(빈칸)', memoOk(i)); cell(r.ok ? '확인됨' : '대기', r.ok);
     tb.append(tr);
   });
 }

@@ -7,6 +7,7 @@
 const TPL_FIND = { match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 10, every: 0.7, notfound: 'pause', saveTo: '' };
 function tplWeb(name, o = {}) { return { type: 'webclick', name, ...TPL_FIND, ...o }; }
 function tplNear(near, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', ...TPL_FIND, ctype: 'edit', ...o }; }   // 이름 없는 칸: 왼쪽 글자로 (D14)
+function tplRead(near, readTo, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', ...TPL_FIND, act: 'read', readTo, read: 'text', ...o }; }   // 📖 이름표 옆 글자 읽기 → {readTo} (D13)
 function tplKey(combo, note) { return { type: 'hotkey', preset: 'custom', combo, note }; }
 /* 🎯 연습장 주소: 이 앱과 같은 곳의 practice.html (견본을 부를 때의 주소 기준 — 복사해 간 사이트에서도 맞게). 모르면 빈칸(빨간 표시) */
 function tplPracticeUrl() { try { return /^https?:|^file:/.test(location.href) ? new URL('practice.html', location.href).href : ''; } catch { return ''; } }
@@ -45,6 +46,22 @@ const TEMPLATES = [
             { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '실패', save: false, note: '못 한 줄 표시 — 나중에 이 줄만 다시' },
           ] },
         ] },
+      ] },
+    ],
+  },
+  {
+    id: 'web-to-excel', ico: '🌐→📗', name: '웹 목록을 읽어 엑셀에 한 줄씩 옮기기',
+    desc: '결재함·접수 목록 같은 웹 표를 위에서부터 한 줄씩 읽어 엑셀 2번째 줄부터 넣어요. 복사·붙여넣기나 화면 인식 없이 브라우저가 알려 주는 글자 그대로라 오타가 없고, 목록이 끝나면 알아서 끝나요. 표의 머리글 두 개와 창 제목, 엑셀 파일만 채우면 돼요.',
+    vars: [],
+    steps: () => [
+      { type: 'repeat', alias: '한 줄씩', count: 50, indexVar: '번', indexFrom: 1, note: '최대 50줄 — 목록이 더 없으면 빠져나가요', children: [
+        { type: 'win', title: '', note: '목록이 떠 있는 브라우저 창 제목 일부를 적으세요 (예: 그룹웨어)' },
+        tplRead('', '첫값', { side: 'below', nthVar: '{번}', retries: 3, notfound: 'continue', saveTo: '읽음', note: '첫째 열의 머리글 글자 (예: 문서번호) — 그 아래 {번}번째 줄. 더 없으면 {읽음} = 0' }),
+        { type: 'if', alias: '목록 끝', what: 'var', varName: '읽음', read: 'text', op: 'eq', value: '0', src: 'const', children: [{ type: 'break', note: '더 읽을 줄이 없음' }], elseChildren: [] },
+        tplRead('', '둘째값', { side: 'below', nthVar: '{번}', note: '둘째 열의 머리글 글자 (예: 제목)' }),
+        { type: 'setvar', name: '줄', from: 'calc', value: '{번} + 1', note: '엑셀 줄 번호 (1번째 줄은 머리글)' },
+        { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'A{줄}', col: 'A', src: 'text', value: '{첫값}', save: false, note: '엑셀 파일 경로를 적거나 엑셀에 열어 두세요' },
+        { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '{둘째값}', save: true, note: '넣고 저장' },
       ] },
     ],
   },
@@ -175,8 +192,8 @@ const TEMPLATES = [
   },
   {
     id: 'practice', ico: '🎯', name: '연습장 끝까지 (회사 PC 시험용)',
-    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸(옆 글자로 찾기)·고르는 칸·확인 창·처리중·안쪽 창·알림·화면 밖 단추)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 저장 때마다 실행 창이 "실행할까요?" 물으면 F8(F6 = 이번 실행 동안 다시 안 묻기). 끝나면 결과가 클립보드에 있어요.',
-    vars: [],
+    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸(옆 글자로 찾기)·고르는 칸·확인 창·처리중·접수번호 읽기·안쪽 창·알림·화면 밖 단추)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 저장 때마다 실행 창이 "실행할까요?" 물으면 F8(F6 = 이번 실행 동안 다시 안 묻기). 끝나면 결과가 클립보드에 있어요.',
+    vars: [{ name: '접수', value: '첫 신청' }],
     steps: () => [
       { type: 'url', url: tplPracticeUrl(), note: '연습장 열기 — 회사망에서 막히면 연습장 아래 [파일로 받기]로 옮긴 파일 경로로 바꾸세요' },
       tplWeb('연습 시작', { ctype: 'button', retries: 30, every: 0.5, note: '페이지가 뜰 때까지 기다렸다가 누름' }),
@@ -189,12 +206,13 @@ const TEMPLATES = [
         { type: 'setvar', name: '금액', from: 'calc', value: '{번} * 1000', note: '금액 = 번 × 1000' },
         { type: 'text', text: '{금액}', note: '금액' },
         tplWeb('비고', { ctype: 'edit', note: '이름 있는 칸은 이름으로' }),
-        { type: 'text', text: '매크로 {번}', note: '비고' },
+        { type: 'text', text: '{접수}', note: '비고 — 바로 앞 건에서 읽어 둔 접수번호 (첫 건은 "첫 신청")' },
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 → 브라우저 확인 창이 떠요. 실행 전 확인 연습: 실행 창에서 F8 (F6 = 이번 실행 동안 다시 안 묻기)' }),
         { type: 'wait', sec: 0.5, note: '확인 창이 뜰 틈' },
         { type: 'hotkey', preset: 'enter', combo: '', note: '확인 창에서 확인 (Enter)' },
         { type: 'wait', sec: 0.5, note: '처리중 표시가 뜰 틈' },
         tplWeb('처리중', { match: 'has', act: 'gone', retries: 20, every: 0.5, note: '"처리중…" 이 사라질 때까지 (최대 10초)' }),
+        tplRead('접수번호', '접수', { side: 'below', nthVar: '{번}', note: '방금 저장된 줄의 접수번호를 읽어 {접수} 에 — 표의 머리글 아래 {번}번째 줄. 누르지 않고 글자만' }),
         tplWeb('확인 완료', { ctype: 'button', note: '안쪽 창(iframe)의 단추 — 앞 단계가 끝나야 눌려요(회색이면 기다림)' }),
       ] },
       tplWeb('닫기', { ctype: 'button', note: '알림 창 닫기' }),

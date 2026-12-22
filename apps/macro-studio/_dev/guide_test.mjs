@@ -19,13 +19,15 @@ ok((tpl.match(/href="guide\.html"/g) || []).length >= 2, '도움말·첫 안내�
 // 안내서가 <b>로 가리키는 단추·칸 이름 중 앱에 있어야 하는 것
 const must = ['견본에서 새 작업방 만들기', '+ 동작 추가', 'AI에게 말로 만들고 고치기', '흐름 따라가 보기', '튼튼하게 점검', 'PC로 받기', '실행 기록 보기', '바꾼 기록',
   '몇 번째인지 변수에 담기', '엑셀 칸 값', '비었음', '파일 옮기기·복사', '가장 최근 파일 1개', 'AI에게 묻기', '공유 링크', '설명서 만들기', '내 견본', '전체 백업 저장',
-  '실행할 때 물어보기', '입력 글자 가리기', '웹 요소 찾아 클릭', '이미지 찾아 클릭', '실행 전 확인', '멈출 때까지', '계산', '엑셀 줄마다'];
+  '실행할 때 물어보기', '입력 글자 가리기', '웹 요소 찾아 클릭', '이미지 찾아 클릭', '실행 전 확인', '멈출 때까지', '계산', '엑셀 줄마다', '웹 글자 읽기', '가리키기', '가리킨 대상 붙여넣기', '채워질 때까지 기다리기', '사라질 때까지 기다리기', '웹 목록을 읽어 엑셀에 한 줄씩 옮기기'];
 for (const t of must) { ok(g.includes(t), '안내서에 ' + t); ok(app.includes(t.replace(/^[+] /, '')), '앱에 있는 이름: ' + t); }
 // 💡 동작별 도움말(help.js): 모든 동작 종류에 있고, 안내서의 있는 곳을 가리킴
 { const appSrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), helpSrc = fs.readFileSync(path.join(dir, 'help.js'), 'utf8');
   const types = [...appSrc.slice(appSrc.indexOf('const TYPES = {'), appSrc.indexOf('};', appSrc.indexOf('const TYPES = {'))).matchAll(/^\s{2}([a-z]+):\s*\{ ico:/gm)].map(m => m[1]);
   ok(types.length >= 20, '동작 종류 ' + types.length);
   const help = new Function(helpSrc.slice(helpSrc.indexOf('const STEP_HELP ='), helpSrc.indexOf('function stepHelpHtml')) + '; return { STEP_HELP, STEP_HELP_SEC };')();
+  types.push('webread');   // 📖 웹 글자 읽기: 종류는 webclick 이지만 편집 창·도움말에는 따로 있음 (sheetKind)
+  ok(/opt\('webread', READ_TYPE\)/.test(appSrc) && /stepHelpHtml\(sheetKind\(draft\)\)/.test(helpSrc), '웹 글자 읽기: 고르는 칸과 도움말이 이어짐');
   for (const t of types) ok(Array.isArray(help.STEP_HELP[t]) && help.STEP_HELP[t].length === 3, '도움말 있음: ' + t);
   for (const [t, h] of Object.entries(help.STEP_HELP)) { ok(types.includes(t), '없는 종류의 도움말: ' + t); ok(ids.has(h[2]) && help.STEP_HELP_SEC[h[2]], t + ' → 안내서 #' + h[2]); }
   ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').includes('<script src="help.js'), 'index.html 에 help.js'); }

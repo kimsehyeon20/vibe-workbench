@@ -26,7 +26,7 @@ const AI_PRESETS = {
   '🤖 판단 단계 넣기': '사람이 화면을 보고 판단하던 곳이 있으면 AI에게 묻기(aiask) + 조건(if what=var)으로 바꿔 줘. 정해진 규칙으로 되는 판단은 그대로 둬.',
   '🔁 반복으로 묶기': '같은 동작이 되풀이되는 부분을 반복문(repeat)으로 묶고, 바뀌는 값은 변수로 바꿔 줘.',
   '📗 엑셀 한 줄씩으로': '엑셀에서 복사(Ctrl+C)해 클립보드로 붙이는 반복이나, 멈출 때까지 반복 + 엑셀 칸 읽기 + 비었으면 break 모양이 있으면, 창 전환 없이 엑셀 칸을 직접 읽는 repeat mode=rows(col=A, indexFrom=2, indexVar=줄, rowVar=값 — 빈 칸이면 알아서 끝)로 바꿔 줘. 다른 열은 그 안에서 setvar from=excel cell=B{줄}. 엑셀 열·첫 줄을 모르면 todo 에 적어 줘.',
-  '📋 복사 대신 읽기로': '브라우저 화면에서 글자를 복사(Ctrl+C)하거나 화면 글자 읽기(OCR: setvar from=read·readput)로 가져오는 곳을 웹 글자 읽기(webclick act=read, by=near, readTo=변수)로 바꿔 줘. 값 옆의 이름표 글자를 모르면 todo 에 적어 줘.',
+  '📖 복사 대신 읽기로': '브라우저 화면에서 글자를 복사(Ctrl+C)하거나 화면 글자 읽기(OCR: setvar from=read·readput)로 가져오는 곳을 웹 글자 읽기(webclick act=read, by=near, readTo=변수)로 바꿔 줘. 값 옆의 이름표 글자를 모르면 todo 에 적어 줘.',
   '❓ 설명해 줘': '동작은 바꾸지 말고(ops 는 빈 목록) summary 에 이 매크로가 처음부터 끝까지 무엇을 하는지 쉬운 말로 설명하고, todo 에 고치면 좋을 점을 적어 줘.',
 };
 
@@ -417,7 +417,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
-    if (g.has('readTo') && !g.has('act')) s.act = 'read';   // 📋 담을 변수를 적었으면 글자 읽기
+    if (g.has('readTo') && !g.has('act')) s.act = 'read';   // 📖 담을 변수를 적었으면 글자 읽기
   }
   function setFields(s, list, fields, what) {
     if (!Array.isArray(list)) { errs.push(`${what}: 칸 목록(fields/set)이 없어요`); return false; }
@@ -839,8 +839,8 @@ function aiRenderPreview() {
     const off = !!offUp || isOff(s), issue = off ? null : stepIssue(s), risk = m.risky.get(s.id);
     const touched = m.added.has(s.id) || m.changed.has(s.id) || m.moved.has(s.id);
     let h = `<li class="ai-row-step${touched ? ' touched' : ''}${risk ? ' risky' : ''}" style="--d:${depth}">
-      <span class="ai-ico">${(TYPES[s.type] || {}).ico || '•'}</span>
-      <span class="ai-txt"><b>${escapeHtml((TYPES[s.type] || {}).label || s.type)}</b> ${badge(s)}${isOff(s) ? '<span class="st-off">⏸ 꺼 둠</span>' : ''}${s.confirm ? '<span class="st-confirm">실행 전 확인</span>' : ''}<br><small>${escapeHtml(stepDesc(s))}</small>
+      <span class="ai-ico">${stepType(s).ico}</span>
+      <span class="ai-txt"><b>${escapeHtml(stepType(s).label)}</b> ${badge(s)}${isOff(s) ? '<span class="st-off">⏸ 꺼 둠</span>' : ''}${s.confirm ? '<span class="st-confirm">실행 전 확인</span>' : ''}<br><small>${escapeHtml(stepDesc(s))}</small>
       ${s.note ? `<br><small class="ai-note">메모: ${escapeHtml(s.note)}</small>` : ''}
       ${risk ? `<br><small class="ai-risk">⚠ ${escapeHtml(risk)} — 꼭 확인하세요</small>` : ''}
       ${issue ? `<br><small class="ai-issue">✎ ${escapeHtml(issue)}</small>` : ''}</span></li>`;
@@ -858,7 +858,7 @@ function aiRenderPreview() {
       ${todo.length ? `<div class="ai-todo"><b>사람이 할 일</b><ul>${todo.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : ''}
       ${issues.length ? `<p class="ai-issue">✎ 아직 빈칸이 있는 동작 ${issues.length}개 — 적용한 뒤 목록에서 빨간 표시를 눌러 채우세요.</p>` : ''}
       ${m.risky.size ? `<p class="ai-risk">⚠ 꼭 확인할 동작 ${m.risky.size}개 — 빨간 표시를 읽어 보세요(되돌릴 수 없는 동작엔 "실행 전 확인"을 켜 뒀어요).</p>` : ''}
-      ${r.deleted.length ? `<details><summary>지우는 동작 ${r.deleted.length}개</summary><ul class="ai-del">${r.deleted.map(s => `<li>${escapeHtml((TYPES[s.type] || {}).label || s.type)} — ${escapeHtml(stepDesc(s))}</li>`).join('')}</ul></details>` : ''}
+      ${r.deleted.length ? `<details><summary>지우는 동작 ${r.deleted.length}개</summary><ul class="ai-del">${r.deleted.map(s => `<li>${escapeHtml(stepType(s).label)} — ${escapeHtml(stepDesc(s))}</li>`).join('')}</ul></details>` : ''}
       <ol class="ai-list">${r.work.steps.map(s => row(s, 0)).join('')}</ol>
       <div class="foot-row ai-actions"><button type="button" class="btn secondary" id="ai-discard">버리기</button><button type="button" class="btn" id="ai-apply">적용</button></div>
     </div>`;

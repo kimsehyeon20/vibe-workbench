@@ -83,7 +83,7 @@ const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (�
 const WEB_ACT = { ...ACT, read: '글자 읽기 → 변수' };   // 웹 요소에만 (D13)
 const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };
 const NF_GONE = { pause: '일시정지 + 오류 표시 (F8 다시 기다리기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };   // ⏳ 사라질 때까지 기다리기의 "끝내 안 사라지면" (값은 NF 와 같음)
-const NF_READ = { pause: '일시정지 + 오류 표시 (F8 다시 읽기)', stop: '매크로 멈춤', continue: '그냥 넘어가기 (빈 값)', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };   // 📋 글자 읽기의 "끝내 못 읽으면"
+const NF_READ = { pause: '일시정지 + 오류 표시 (F8 다시 읽기)', stop: '매크로 멈춤', continue: '그냥 넘어가기 (빈 값)', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };   // 📖 글자 읽기의 "끝내 못 읽으면"
 /* 변수에 넣을 값 */
 const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)', textop: '글자 다듬기 (바꾸기·숫자만·사이 글자)' };
 /* ✂️ 글자 다듬기 (변수 ← 글자 다듬기): PS TextOp·파이썬 text_op·AHK TextOp·흐름 보기 flowTextOp 가 같은 규칙
@@ -268,10 +268,15 @@ const WEB_BY = { name: '이름', id: '칸 번호(id)', near: '옆 글자' };
 const SIDES = { right: '오른쪽', below: '아래', left: '왼쪽' };   // 칸이 기준 글자의 어느 쪽에 있나. 왼쪽 = ◯ 국내 ◯ 해외 처럼 이름표가 뒤에 오는 라디오·체크박스
 function webBy(s) { return s.by === 'id' || s.by === 'near' ? s.by : 'name'; }
 function webSide(s) { return s.side === 'below' || s.side === 'left' ? s.side : 'right'; }
-/* 📋 웹 글자 읽기 (D13, act = 'read'): 누르지 않고 글자만 읽어 변수(readTo)에. ctype = 읽을 것 — 옆 글자로 찾을 때만 '옆 칸'·'같은 줄 글자'가 더 있음.
+/* 📖 웹 글자 읽기 (D13, act = 'read'): 누르지 않고 글자만 읽어 변수(readTo)에. ctype = 읽을 것 — 옆 글자로 찾을 때만 '옆 칸'·'같은 줄 글자'가 더 있음.
    읽는 규칙은 C# McNear.ReadText·파이썬 _rd_text 한 곳씩에만 있고 여기는 이름뿐 */
 const READ_KIND = { any: '알아서', cell: '옆 칸 (표·목록)', text: '같은 줄 글자', edit: '입력칸의 값', combobox: '고르는 칸의 값', checkbox: '체크박스 (1·0)', radio: '라디오 (1·0)' };
 function isReadStep(s) { return s.type === 'webclick' && s.act === 'read'; }
+/* 목록·편집 창·설명서에 보일 아이콘과 이름. 글자 읽기는 종류(type)가 webclick 그대로지만 사람에게는 따로 보임 (편집 창의 종류 이름은 'webread') */
+const READ_TYPE = { ico: '📖', label: '웹 글자 읽기 (→ 변수)' };
+function stepType(s) { return isReadStep(s) ? READ_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
+function sheetKind(s) { return isReadStep(s) ? 'webread' : s.type; }
+function readName(s) { return cleanVarName(webText(s).replace(/\{[^{}]*\}|\s+/g, '').replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{Nd}]+$/gu, '')); }   // 담을 변수를 안 적었을 때: 이름표 그대로 (접수번호 : → 접수번호)
 function readKinds(s) { const o = { ...READ_KIND }; if (webBy(s) !== 'near') { delete o.cell; delete o.text; } return o; }
 function readKind(s) { return Object.prototype.hasOwnProperty.call(readKinds(s), s.ctype) ? s.ctype : 'any'; }   // ReadWeb·read_web 에 넣는 종류 (단추 같은 못 읽는 종류는 '알아서')
 function webText(s) { const b = webBy(s); return String((b === 'id' ? s.aid : b === 'near' ? s.near : s.name) ?? ''); }   // 찾는 데 쓰는 글자 ({변수}가 들어갈 수 있음)
@@ -291,7 +296,7 @@ function webShort(s, n = 16) {   // 목록·안내에 쓰는 짧은 말: 웹 요
 }
 function webTidy(s) {   // 저장할 때·불러올 때: 안 쓰는 방법의 칸은 지움 (목록·AI·공유 링크에 남아 헷갈리지 않게)
   const b = webBy(s), t = v => String(v ?? '').trim().slice(0, 200);
-  if (isReadStep(s)) {   // 📋 글자 읽기 (D13)
+  if (isReadStep(s)) {   // 📖 글자 읽기 (D13)
     s.ctype = readKind(s); s.readTo = cleanVarName(s.readTo); s.read = s.read === 'number' ? 'number' : 'text'; s.nthVar = t(s.nthVar).slice(0, 60);
     if (s.fill !== true) delete s.fill;
     if (!s.nthVar) delete s.nthVar;
@@ -310,7 +315,7 @@ function recWays(r) {
   recNear({ rec: r }).forEach(x => out.push({ by: 'near', text: x.t, side: x.side, nth: x.nth, one: x.one, sure: x.sure }));
   return out;
 }
-/* 📋 글자 읽기 동작이 쓸 방법들 (D13): 녹화기가 가리킨 글자를 매크로와 같은 규칙으로 다시 읽어 확인한 것(rec.read), 좋은 것부터.
+/* 📖 글자 읽기 동작이 쓸 방법들 (D13): 녹화기가 가리킨 글자를 매크로와 같은 규칙으로 다시 읽어 확인한 것(rec.read), 좋은 것부터.
    read 가 없으면(누른 녹화·옛 녹화기) 칸일 때만 누르는 방법을 그대로 — 글자는 이름이 곧 값이라 못 씀 */
 const READ_FIELDS = ['edit', 'combobox', 'checkbox', 'radio'];
 function readWays(r) {
@@ -524,7 +529,7 @@ function targetSet(s, t) {
   if (s.type !== 'webclick') return { error: '이 동작엔 못 써요 — 웹 요소 찾아 클릭 또는 클릭 동작에서 붙여넣으세요.' };
   // 찾을 창: 녹화처럼 맨 앞 창(비움). 이미 적어 둔 창 제목이 가리킨 창에 들어 있으면(실행할 때와 같은 비교) 그대로 — {변수}가 있거나 제목이 잘려 못 견주면 손대지 않음
   const win = String(s.win || ''), ti = t.rec.title, keep = win.trim() !== '' && (ti === '' || ti.endsWith('…') || win.includes('{') || ti.includes(win)), at = { win: t.win || (keep ? win : ''), dx: t.dx, dy: t.dy, atX: t.atX, atY: t.atY };
-  if (isReadStep(s)) {   // 📋 글자 읽기: 녹화기가 다시 읽어 확인한 첫 방법. 칸이 아니면 이름이 곧 그때의 값이라 안 남김
+  if (isReadStep(s)) {   // 📖 글자 읽기: 녹화기가 다시 읽어 확인한 첫 방법. 칸이 아니면 이름이 곧 그때의 값이라 안 남김
     const w = readWays(t.rec)[0];
     if (!w) return { error: '이 글자를 확실하게 읽을 방법을 못 찾았어요(옆에 이름표가 없거나, 빈 곳·비밀번호 칸이에요). 글자 바로 위에서 다시 가리키거나, 끌어서 복사(Ctrl+C)한 뒤 클립보드로 읽으세요.' };
     return { set: { by: undefined, aid: undefined, near: undefined, side: undefined, wayNth: undefined, nthVar: undefined, name: '', ...waySet(w, t.rec), ...at, rec: READ_FIELDS.includes(t.rec.ctype) ? t.rec : { ...t.rec, name: '' } } };
@@ -556,7 +561,7 @@ function targetHtml() {   // 웹 요소·클릭 편집 창 맨 위
   const n = tgtNote;
   return `<div class="tgt"><button type="button" class="mini" data-act="paste-target">📋 가리킨 대상 붙여넣기</button><span class="hint">PC 의 [동작 녹화] → 🎯 가리키기로 복사한 것. 대상만 바뀌어요.</span></div>
     <div class="tgt-box" data-tgtbox hidden><p class="tgt-err" data-tgterr></p><textarea rows="2" data-tgtin placeholder="여기에 붙여넣기" autocomplete="off" spellcheck="false" aria-label="가리킨 대상 붙여넣을 칸"></textarea></div>`
-    + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
+    + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : isReadStep(draft) ? '담을 변수·숫자만·확인·못 읽으면은' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
 }
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
   const sst = body.querySelector('[data-seestat]'); if (sst) sst.innerHTML = seeStatusHtml(draft);
@@ -575,7 +580,7 @@ function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo)
 function stepSkipVar(s) { return isFindStep(s) ? cleanVarName(s.saveTo) : confirmSkipVar(s); }
 function stepSkipVal(s) { return isFindStep(s) ? '0' : confirmSkipVal(s); }
 function confirmSkipVal(s) { return isGoneStep(s) ? '0' : ''; }   // 그 변수에 넣는 값: 사라질 때까지 기다리기는 "안 사라짐"과 같게 0 (PS·파이썬·AHK·흐름 보기 같게)
-/* 건너뛸 때 뒷정리 [[변수, 값]…] — step = 한 단계씩 F6, 아니면 실행 전 확인에서 [아니요]. 📋 글자 읽기는 둘: 읽은 글자 = 빈 값, 결과 변수 = 0 (PS·파이썬·AHK·흐름 보기가 같이 씀) */
+/* 건너뛸 때 뒷정리 [[변수, 값]…] — step = 한 단계씩 F6, 아니면 실행 전 확인에서 [아니요]. 📖 글자 읽기는 둘: 읽은 글자 = 빈 값, 결과 변수 = 0 (PS·파이썬·AHK·흐름 보기가 같이 씀) */
 function skipSets(s, step) {
   if (isReadStep(s)) return [[cleanVarName(s.readTo), ''], [cleanVarName(s.saveTo), '0']].filter(x => x[0]);
   const v = step ? stepSkipVar(s) : confirmSkipVar(s);
@@ -633,7 +638,7 @@ function varNames(l, all) {
   (all ? walkSteps : walkOn)(l.steps, x => {
     if (x.type === 'setvar' && cleanVarName(x.name)) s.add(cleanVarName(x.name));
     if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
-    if (isReadStep(x) && cleanVarName(x.readTo)) s.add(cleanVarName(x.readTo));   // 📋 웹 글자 읽기 (D13)
+    if (isReadStep(x) && cleanVarName(x.readTo)) s.add(cleanVarName(x.readTo));   // 📖 웹 글자 읽기 (D13)
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
     if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}
   });
@@ -1046,7 +1051,7 @@ function findDesc(s) {
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
     return `${num(s.nth) > 1 ? `${num(s.nth)}번째 ` : ''}사라질 때까지 기다리기 (최대 ${Math.max(1, num(s.retries) || 8)}번×${Number(s.every) || 0.7}초, 안 사라지면 ${nf})`;
   }
-  if (isReadStep(s)) {   // 📋 글자 읽기 → 변수
+  if (isReadStep(s)) {   // 📖 글자 읽기 → 변수
     const nf = s.notfound === 'continue' ? '빈 값' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', n = String(s.nthVar ?? '').trim();
     return `${readNth(s) ? (n || num(s.nth) > 1 ? `${n || num(s.nth)}번째 ` : '') : ''}${s.read === 'number' ? '숫자만 ' : ''}읽기 → {${cleanVarName(s.readTo) || '?'}} (${s.fill === true ? '채워질 때까지, ' : ''}못 읽으면 ${nf})`;
   }
@@ -1099,7 +1104,7 @@ function stepIssue(s) {
       if (!webText(s).trim()) return { name: '찾을 요소 이름을 입력하세요', id: '칸 번호(id)를 입력하세요', near: '기준 글자(칸 옆의 이름표)를 입력하세요' }[webBy(s)];
       if (webBy(s) === 'near' && !webText(s).includes('{') && !nearKey(webText(s))) return "기준 글자로 못 써요 — '*'·'필수' 같은 표시 말고 '성명' 같은 이름표 글자를 적으세요";
       if (webBy(s) === 'name' && !hasAt(s) && ((s.atX !== '' && s.atX != null) || (s.atY !== '' && s.atY != null))) return '기록한 자리 X·Y 는 둘 다 적거나 둘 다 비우세요';
-      if (isReadStep(s)) {   // 📋 글자 읽기 (D13)
+      if (isReadStep(s)) {   // 📖 글자 읽기 (D13)
         const to = cleanVarName(s.readTo), n = String(s.nthVar ?? '').trim();
         if (!to) return '읽은 글자를 담을 변수 이름을 정하세요';
         if (to.toLowerCase() === cleanVarName(s.saveTo).toLowerCase()) return '읽은 글자를 담을 변수와 결과 변수의 이름이 같아요';
@@ -1250,7 +1255,7 @@ function childHead(s, c) {
   return head;
 }
 function stepLi(s, i, offUp) {
-  const t = TYPES[s.type] || { ico: '•', label: s.type };
+  const t = stepType(s);
   const off = !!offUp || isOff(s);
   const issue = off ? null : stepIssue(s);
   const li = document.createElement('li');
@@ -1408,7 +1413,7 @@ function renderPanel() {
   while (panelStack.length && !locate(panelStack[panelStack.length - 1])) panelStack.pop();
   if (!panelStack.length) { closePanel(); return; }
   const s = locate(panelStack[panelStack.length - 1]).step;
-  const t = TYPES[s.type] || { ico: '•', label: s.type };
+  const t = stepType(s);
   $('#panel-title').textContent = `${t.ico} ${s.alias || t.label.replace(/\s*\(.*\)/, '')}`;
   $('#panel-desc').textContent = stepDesc(s);
   $('#panel-back').hidden = panelStack.length < 2;
@@ -1455,9 +1460,8 @@ function renderSheetBody() {
   const body = $('#sheet-body');
   const l = activeLoop();
   let html = '<div class="type-grid">';
-  for (const [k, v] of Object.entries(TYPES)) {
-    html += `<button class="type-opt${draft.type === k ? ' on' : ''}" data-type="${k}"><span class="ti">${v.ico}</span><span class="tl">${v.label}</span></button>`;
-  }
+  const opt = (k, v) => `<button class="type-opt${sheetKind(draft) === k ? ' on' : ''}" data-type="${k}"><span class="ti">${v.ico}</span><span class="tl">${v.label}</span></button>`;
+  for (const [k, v] of Object.entries(TYPES)) html += opt(k, v) + (k === 'webclick' ? opt('webread', READ_TYPE) : '');
   html += '</div>';
   html += fieldsFor(draft.type);
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
@@ -1483,9 +1487,10 @@ function renderSheetBody() {
 }
 
 function setType(type) {
-  if (draft && draft.type === type) return;                         // 같은 종류를 다시 누름 → 그대로
+  if (draft && sheetKind(draft) === type) return;                         // 같은 종류를 다시 누름 → 그대로
   tgtNote = null;
-  if (origDraft && origDraft.type === type) { draft = JSON.parse(JSON.stringify(origDraft)); renderSheetBody(); return; }
+  if (origDraft && sheetKind(origDraft) === type) { draft = JSON.parse(JSON.stringify(origDraft)); renderSheetBody(); return; }
+  if (draft && draft.type === 'webclick' && (type === 'webclick' || type === 'webread') && webText(draft).trim()) { draft.act = type === 'webread' ? 'read' : 'click'; renderSheetBody(); return; }   // 🧭 ↔ 📖: 적어 둔 찾는 곳은 그대로
   const reg = (x1, y1, x2, y2) => ({ x1, y1, x2, y2 });
   const findBase = { area: 'screen', region: reg(0, 0, 800, 600), nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' };
   const d = {
@@ -1501,6 +1506,7 @@ function setType(type) {
     imgclick: { type, img: freeImgName(activeLoop()), tol: 25, sim: 100, bright: false, ...findBase },
     textclick:{ type, text: '', ...findBase },
     webclick: { type, name: '', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
+    webread:  { type: 'webclick', name: '', by: 'near', near: '', side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'read', readTo: '', read: 'text', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
     readput:  { type, read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), after: 'tab' },
     excel:    { type, file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '', save: false },
     file:     { type, fileAct: 'move', from: '', pattern: '*.pdf', which: 'all', ifNone: 'pause', to: '', saveTo: '' },
@@ -1575,13 +1581,14 @@ function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안
   }
   return h;
 }
-/* 📋 웹 글자 읽기 (D13): 누르는 칸 대신 담을 변수·숫자만·채워질 때까지 */
+function toReadHtml(why) { return `<div class="field rec-hint"><span>브라우저 화면이면</span><p class="hint" style="margin:0 0 6px"><b>📖 웹 글자 읽기</b>가 더 정확해요 — ${why}</p><button type="button" class="mini" data-act="to-read">📖 웹 글자 읽기로 바꾸기</button></div>`; }   // 변수 ← 화면 영역·클립보드 편집 창
+/* 📖 웹 글자 읽기 (D13): 누르는 칸 대신 담을 변수·숫자만·채워질 때까지 */
 function readBlock() {
   return chips('찾으면', 'act', WEB_ACT)
     + `<p class="hint"><b>글자 읽기</b>는 누르지 않고 글자만 읽어 변수에 담아요. 화면 글자 인식(OCR)이 아니라 브라우저가 알려 주는 글자라 <b>한 글자도 안 틀리고</b>, 화면 밖에 있어도 읽어요. 방금 누르거나 입력한 바로 뒤면 화면이 바뀔 틈을 두고 두 번 같은 글자일 때 믿어요.</p>`
     + inpT('읽은 글자를 담을 변수', 'readTo', '예: 접수번호', 'list="dl-var"')
     + chips('무엇을 담나요', 'read', { text: '글자 그대로', number: '숫자만' }, draft.read === 'number' ? 'number' : 'text')
-    + `<p class="hint">뒤의 동작에서 <code>{변수이름}</code> 으로 써요 — 다른 칸에 입력, 엑셀 칸에 넣기, 조건 비교. <b>숫자만</b> = 처음 나오는 숫자(쉼표는 뺌): "결재 대기 3건" → 3.</p>`
+    + `<p class="hint">뒤의 동작에서 <code>{변수이름}</code> 으로 써요 — 다른 칸에 입력, 엑셀 칸에 넣기, 조건 비교. 비워 두면 위에 적은 글자를 이름으로 써요(접수번호 → <code>{접수번호}</code>). <b>숫자만</b> = 처음 나오는 숫자(쉼표는 뺌): "결재 대기 3건" → 3.</p>`
     + toggle('fill', '⏳ 채워질 때까지 기다리기 (비어 있으면 못 읽은 것으로)');
 }
 /* 다시 찾기·못 찾을 때·결과 저장 */
@@ -1698,7 +1705,7 @@ function recClickHtml(c) {   // 클릭 편집 창: 녹화할 때 누른 요소 +
 const WAY_RO = { name: '이름으로', id: '칸 번호(id)로', near: '옆 글자로' };
 function webFieldsHtml() {
   const b = webBy(draft), gone = draft.act === 'gone', near = b === 'near', rd = isReadStep(draft), rk = rd ? readKind(draft) : '', nm = rd ? '여러 개면 몇 번째' : '';
-  if (rd) return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등) 화면의 <b>글자를 읽어 변수에</b> 담아요 — 접수번호, 결재 대기 건수, 표의 칸, 입력칸에 든 값. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
+  if (rd) return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등) 화면의 <b>글자를 읽어 변수에</b> 담아요 — 접수번호, 결재 대기 건수, 표의 칸, 입력칸에 든 값. PC 녹화기의 🎯 가리키기로 <b>값(또는 그 이름표) 위</b>에서 F8 을 누르면 읽는 방법까지 골라 줘요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
     + targetHtml()
     + chips('무엇으로 찾나요', 'by', WEB_BY, b)
     + wayHtml(draft)
@@ -1710,7 +1717,7 @@ function webFieldsHtml() {
       + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' })
       + `<p class="hint"><b>똑같이</b> = 그 이름의 입력칸·고르는 칸·체크박스의 값. <b>포함</b> = 그런 칸이 없으면 그 글자가 든 <b>줄 전체</b>(결재 대기 → "결재 대기 3건"). 표의 칸은 위에서 <b>옆 글자</b>로 찾으세요.</p>`)
     + chips('읽을 것', 'ctype', readKinds(draft), rk)
-    + (near ? `<p class="hint">${rk === 'cell' ? '<b>옆 칸</b> = 표의 옆·아래 칸, <code>이름표 / 값</code>으로 놓인 목록의 값 자리. <b>칸이 비어 있어도</b> 그 칸으로 보고 빈 값을 돌려줘요.' : rk === 'text' ? '<b>같은 줄 글자</b> = 기준 글자 바로 뒤에 이어진 글자 — <code>결재번호 : 2026-1234</code>, <code>결재 대기 3건</code>. 아래를 고르면 다음 줄이에요.' : rk === 'any' ? '<b>알아서</b> = 표면 옆 칸, 입력칸이 있으면 그 값, 아니면 같은 줄 글자. 확실하지 않으면 읽지 않고 까닭을 알려요 — 그때 옆 칸이나 같은 줄 글자로 고르세요.' : '그 종류의 칸만 봐요. 체크박스·라디오는 골라져 있으면 1, 아니면 0.'}</p>` : '')
+    + (near ? `<p class="hint">${rk === 'cell' ? '<b>옆 칸</b> = 표의 옆·아래 칸, <code>이름표 / 값</code>으로 놓인 목록의 값 자리. <b>칸이 비어 있어도</b> 그 칸으로 보고 빈 값을 돌려줘요.' : rk === 'text' ? '<b>같은 줄 글자</b> = 기준 글자 바로 뒤에 이어진 글자 — <code>결재번호 : 2026-1234</code>, <code>결재 대기 3건</code>. 아래를 고르면 다음 줄이에요.' : rk === 'any' ? '<b>알아서</b> = 표·목록이면 그 칸, 입력칸이 있으면 그 값, 아니면 같은 줄에 이어진 글자나 바로 옆 묶음. 어느 글자인지(값이 비어 다음 이름표를 집는 건 아닌지) 확실하지 않으면 엉뚱한 글자를 담지 않고 <b>멈춰서 까닭을 알려요</b> — 그때 옆 칸이나 같은 줄 글자로 고르세요.' : '그 종류의 칸만 봐요. 체크박스·라디오는 골라져 있으면 1, 아니면 0.'}</p>` : '')
     + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: 전자결재')
     + (readNth(draft) ? `<div class="two">${inpN(near ? (webSide(draft) === 'below' ? '아래로 몇 번째 줄' : '기준 글자에서 몇 번째 칸') : nm, 'nth', 'min="1"')}${inpT('또는 변수로 (선택)', 'nthVar', '예: {번}')}</div>
       <p class="hint">${near && webSide(draft) === 'below' ? '표를 한 줄씩 읽으려면 반복의 번호 변수를 오른쪽에 적으세요: 1바퀴 = 첫 줄, 2바퀴 = 둘째 줄.' : '오른쪽에 적으면 왼쪽 대신 그 변수의 값을 써요(반복에서 하나씩 읽을 때).'}</p>` : '')
@@ -1728,7 +1735,7 @@ function webFieldsHtml() {
       : inpT('요소 이름', 'name', '예: 가이드, 검색, 로그인') + varHint()
       + `<p class="hint">이름 = F12 소스의 <code>aria-label</code>·<code>title</code>·단추 글자. 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>에 요소를 붙여넣으면 이 동작을 바로 만들어 줘요. 아이콘(svg)만 있는 조각에는 이름이 없으니, 그 아이콘을 감싼 <code>&lt;button&gt;</code>을 복사하세요. <b>이름이 없는 칸</b>이면 위에서 칸 번호(id)나 옆 글자를 고르세요.</p>`
       + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' }))
-    + chips('요소 종류', 'ctype', CTYPE)
+    + chips('요소 종류', 'ctype', CTYPE, CTYPE[draft.ctype] ? draft.ctype : 'any')
     + (near ? '<p class="hint">고른 종류의 칸만 셉니다. 아무거나 = 입력칸·콤보·체크·라디오·단추·링크.</p>' : '')
     + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
     + inpN(near ? '기준 글자에서 몇 번째 칸' : '여러 개면 몇 번째', 'nth', 'min="1"')
@@ -1820,7 +1827,7 @@ function fieldsFor(type) {
         + regionInputs('region', 'mode', '영역')
         + chips('붙여넣은 뒤', 'after', { none: '없음', enter: '엔터(다음 줄)', tab: '탭(다음 칸)' })
         + toggle('sharp', '연한·작은 글씨 또렷하게 (OCR 보정)')
-        + `<p class="hint">반복문과 함께 쓰면 한 줄씩 자동으로 옮겨 적을 수 있어요.</p>`;
+        + `<p class="hint">반복문과 함께 쓰면 한 줄씩 자동으로 옮겨 적을 수 있어요. 읽을 곳이 <b>브라우저 화면</b>이면 <b>📖 웹 글자 읽기</b>로 변수에 담고 ✏️ 글자 입력에 <code>{변수}</code>를 적는 게 더 정확해요(글자 모양을 알아보는 게 아니라 그대로 가져옴).</p>`;
     case 'excel': {
       if (draft.pos !== 'next') draft.pos = 'cell';
       if (draft.src !== 'clip') draft.src = 'text';
@@ -1866,9 +1873,10 @@ function fieldsFor(type) {
       if (draft.from === 'read') {
         h += chips('무엇을 읽나요', 'read', { text: '글자', number: '숫자만' }) + regionInputs('region', 'mode', '읽을 영역')
           + toggle('sharp', '연한·작은 글씨 또렷하게 (OCR 보정)')
-          + `<p class="hint">못 읽으면 <b>빈 값</b>이 들어가고 실행 창에 경고가 떠요. 조건 "변수 값 → 비었음"으로 <b>읽기 오류를 알아낼 수 있어요</b>. 무설치·파이썬 전용.</p>`;
+          + `<p class="hint">못 읽으면 <b>빈 값</b>이 들어가고 실행 창에 경고가 떠요. 조건 "변수 값 → 비었음"으로 <b>읽기 오류를 알아낼 수 있어요</b>. 무설치·파이썬 전용.</p>`
+          + toReadHtml('글자 모양을 알아보는 것(OCR)이 아니라 브라우저가 알려 주는 글자를 이름표 옆에서 그대로 가져와 오타가 없어요.');
       } else if (draft.from === 'clip') {
-        h += `<p class="hint">바로 앞에 <b>단축키 "복사"</b>를 넣으세요. 복사된 글자가 변수에 담겨요(엑셀 칸 값 등).</p>`;
+        h += `<p class="hint">바로 앞에 <b>단축키 "복사"</b>를 넣으세요. 복사된 글자가 변수에 담겨요(엑셀 칸 값 등).</p>` + toReadHtml('끌어서 고르고 복사하지 않아도 이름표 옆 글자를 바로 담아요.');
       } else if (draft.from === 'date') {
         if (!DATE_PARTS[draft.datePart]) draft.datePart = 'yyyy';
         h += selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('며칠 뒤/전 (0=오늘, 1=내일, -1=어제)', 'dateOffset')
@@ -2034,6 +2042,12 @@ function bindFields() {
     renderSheetBody();
     toast(`${WAY_RO[webBy(draft)]} 찾게 바꿨어요 — ` + (known ? '[저장]을 누르세요' : '같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]'));
   };
+  const toRead = body.querySelector('[data-act="to-read"]');
+  if (toRead) toRead.onclick = () => {   // 변수 ← 화면 영역·클립보드 → 📖 웹 글자 읽기 (담을 변수·숫자만은 그대로)
+    const was = draft; setType('webread');
+    if (!cleanVarName(draft.readTo)) { draft.readTo = was.name; draft.read = was.from === 'read' && was.read === 'number' ? 'number' : 'text'; renderSheetBody(); }
+    toast('📖 웹 글자 읽기로 바꿨어요 — 읽을 글자 옆의 이름표를 적고 [저장]을 누르세요');
+  };
   body.querySelectorAll('[data-way]').forEach(b => { b.onclick = () => { const w = stepWays(draft)[Number(b.dataset.way)]; if (w) useWay(w); renderSheetBody(); }; });   // 🧷 녹화 때 본 다른 방법으로
   const pasteT = body.querySelector('[data-act="paste-target"]');   // 🎯 가리킨 대상 (D12)
   if (pasteT) {
@@ -2099,6 +2113,7 @@ function finalizeDraft(d) {
   if (d.type === 'webclick') {   // 기록한 자리: 둘 다 비면 지움, 하나만 적었으면 남겨 "둘 다 적으세요" 경고가 보이게
     const e = v => v === '' || v == null;
     if (e(d.atX) && e(d.atY)) { delete d.atX; delete d.atY; } else if (hasAt(d)) { d.atX = num(d.atX); d.atY = num(d.atY); }
+    if (isReadStep(d) && !cleanVarName(d.readTo)) d.readTo = readName(d);   // 📖 담을 변수를 비워 두면 이름표가 변수 이름
     delete d.wayNth; webTidy(d);   // 🧷 찾는 방법: 안 쓰는 방법의 칸은 지움
   }
   if (d.img != null) d.img = cleanImgName(d.img);
@@ -2284,7 +2299,7 @@ function buildPreviewSteps() {
   prev.flat = [];
   flattenPreview(previewSteps(), prev.flat);
   prev.flat.forEach((s, i) => {
-    const t = TYPES[s.type] || { ico: '•' };
+    const t = stepType(s);
     const d = document.createElement('div');
     d.className = 'pv-chip' + (isOff(s) ? ' off' : ''); d.dataset.i = i;
     if (isOff(s)) d.title = '꺼 둠 — 건너뜀';
@@ -2369,7 +2384,7 @@ async function doStepPreview(s, fast) {
         badge(`⏳ '${s.type === 'imgclick' ? cleanImgName(s.img) : String((s.type === 'webclick' ? webText(s) : s.text) || '').slice(0, 14)}' 사라질 때까지`); setCap(stepDesc(s) + ' (미리보기는 "사라짐"으로 가정)');
         const r = await wait(c(900)); hideRegions(); return r;
       }
-      if (isReadStep(s)) { badge(`📋 {${cleanVarName(s.readTo) || '?'}} ← ${webShort(s, 14)}`); setCap(stepDesc(s) + ' (미리보기는 "읽음"으로 가정)'); const r = await wait(c(900)); hideRegions(); return r; }
+      if (isReadStep(s)) { badge(`📖 {${cleanVarName(s.readTo) || '?'}} ← ${webShort(s, 14)}`); setCap(stepDesc(s) + ' (미리보기는 "읽음"으로 가정)'); const r = await wait(c(900)); hideRegions(); return r; }
       badge(s.type === 'imgclick' ? `🖼️ '${cleanImgName(s.img)}' 찾기` : s.type === 'webclick' ? (webBy(s) === 'name' ? `🧭 '${String(s.name || '').slice(0, 14)}' 찾기` : `🧭 ${webShort(s, 14)} 찾기`) : `🔤 '${String(s.text || '').slice(0, 14)}' 찾기`); setCap(stepDesc(s) + ' (미리보기는 "찾음"으로 가정)');
       const r0 = s.region || {};
       const cx = s.area === 'region' ? (num(r0.x1) + num(r0.x2)) / 2 : state.screen.w * 0.5;
@@ -3871,7 +3886,7 @@ public static class McNear {
     return r;
   }
 }`;
-/* 📋 웹 글자 읽기 (D13): McNear 에 덧붙이는 부분 — 읽는 매크로(PowerShell)와 녹화기가 같이 씀. 파이썬 _rd_* 는 같은 규칙으로 옮긴 것 (read_test 가 견줌).
+/* 📖 웹 글자 읽기 (D13): McNear 에 덧붙이는 부분 — 읽는 매크로(PowerShell)와 녹화기가 같이 씀. 파이썬 _rd_* 는 같은 규칙으로 옮긴 것 (read_test 가 견줌).
    원칙: 읽을 곳은 기준 글자가 어떤 구조 안에 있나로만 정함. 값이 있나 없나로 자리가 바뀌면 빈 칸일 때 다음 이름표를 조용히 읽게 됨 → 확실하지 않으면 안 읽고 까닭을 알림
    크로미움(2026-12, 진짜 화면으로 확인): 표의 줄·칸 = DataItem(빈 칸도 있음) · 배치용 표의 칸 = 안의 글자가 이름으로 붙은 Group · 보통 <div> = 이름 없는 Group(비면 안 나옴) · <dt> = ListItem 뒤에 <dd> = Group */
 const READ_HIT_CS = String.raw`public class ReadHit {
@@ -3881,7 +3896,7 @@ const READ_HIT_CS = String.raw`public class ReadHit {
   public List<int> From = new List<int>();              // 읽은 조각·칸의 번호들 (녹화기가 가리킨 것과 견줌)
 }
 `;
-const READ_CS = String.raw`  // ==== 📋 글자 읽기 (D13) ====
+const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
   // 창의 요소 전체를 한꺼번에 읽은 사본, 부모 → 자식 차례. K 종류 · N 이름 그대로 · S 다듬은 이름 · R {왼, 위, 오른, 아래, 화면 밖} · C class 들 · Up 부모 번호 · End 자손이 끝나는 번호(그 앞까지가 자손)
   class Tree {
     public List<AutomationElement> E = new List<AutomationElement>(); public List<ControlType> K = new List<ControlType>(); public List<string> N = new List<string>(), S = new List<string>();
@@ -4512,7 +4527,7 @@ const PC_NEAR_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  pub
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
 /* 🧷 옆 글자로 찾기(McNear)를 매크로에 넣기: 녹화기와 같은 C# 글자 그대로. 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서) */
-function psNearFuncs(read) {   // read = 📋 글자 읽기(D13)도 있음
+function psNearFuncs(read) {   // read = 📖 글자 읽기(D13)도 있음
   return [
     '# ---- 🧷 이름 없는 칸을 옆 글자로 찾기 (D14, 녹화기와 같은 규칙) ----',
     '$script:nearReady = $false',
@@ -4526,11 +4541,11 @@ function psNearFuncs(read) {   // read = 📋 글자 읽기(D13)도 있음
     '} catch { Write-Host ("[주의] 이 PC에서 옆 글자로 찾기를 쓸 수 없어요: " + $_.Exception.Message) -ForegroundColor Yellow } }',
   ];
 }
-/* 📋 웹 글자 읽기 (D13): 규칙은 C#(McNear.ReadText) 안에 — 여기는 다시 보기·기다리기만. 파이썬 read_web·read_put 이 같은 규칙.
+/* 📖 웹 글자 읽기 (D13): 규칙은 C#(McNear.ReadText) 안에 — 여기는 다시 보기·기다리기만. 파이썬 read_web·read_put 이 같은 규칙.
    방금 누르거나 입력한 뒤(actAt, 3초 안)면 바뀌기 전 글자를 읽을 수 있어 0.7초 넘게 두고 두 번 같을 때만 믿음. 빈 칸도 한 번 더 봄 */
 function psReadFuncs() {
   return [
-    '# ---- 📋 웹 글자 읽기 (D13): 누르거나 굴리지 않고 글자만 ----',
+    '# ---- 📖 웹 글자 읽기 (D13): 누르거나 굴리지 않고 글자만 ----',
     '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false   # 마지막으로 누르거나 입력한 때 · 읽은 글자 · 표 칸이나 입력칸에서 읽었나',
     '# 읽었으면 $true (칸은 찾았는데 비어 있으면 webText = 빈 글), 못 읽으면 $false + $script:lastErr · 까닭 $script:webNear. $fill = 채워질 때까지',
     'function ReadWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $fill){',
@@ -4853,8 +4868,8 @@ function pyNearFuncs() {
     '    return " — 기준 글자가 창에 안 보여요"',
   ];
 }
-/* 📋 웹 글자 읽기 (파이썬, D13): C# McNear.ReadText 와 같은 규칙 (read_test 가 무작위 화면으로 견줌) */
-const PY_READ = String.raw`# ---- 📋 웹 글자 읽기 (D13, PS·녹화기의 McNear.ReadText 와 같은 규칙) ----
+/* 📖 웹 글자 읽기 (파이썬, D13): C# McNear.ReadText 와 같은 규칙 (read_test 가 무작위 화면으로 견줌) */
+const PY_READ = String.raw`# ---- 📖 웹 글자 읽기 (D13, PS·녹화기의 McNear.ReadText 와 같은 규칙) ----
 # 원칙: 읽을 곳은 기준 글자가 어떤 구조 안에 있나로만 정함(값이 있나 없나로 자리가 바뀌면 빈 칸일 때 다음 이름표를 조용히 읽게 됨). 확실하지 않으면 안 읽고 까닭을 알림
 _rd_why = [""]; _rd_cell = [False]   # 못 읽은 까닭 · 표 칸이나 입력칸에서 읽었나(숫자만 뽑을 때 (1,200) 은 회계식 음수, 그 밖의 (12) 는 개수)
 def _rd_clean(s): return str(s or '').replace('\u00a0', ' ').replace('\u200b', '').replace('\ufeff', '').replace('\r\n', '\n').replace('\r', '\n').strip()
@@ -6031,7 +6046,7 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
   return L;
 }
-/* 📋 웹 글자 읽기 (찾기 동작 act=read, D13): ReadWeb 으로 읽어 변수에. 누르지 않음 — 단추·보정·녹화한 자리·스크롤·F6 고치기를 안 씀.
+/* 📖 웹 글자 읽기 (찾기 동작 act=read, D13): ReadWeb 으로 읽어 변수에. 누르지 않음 — 단추·보정·녹화한 자리·스크롤·F6 고치기를 안 씀.
    못 읽거나 건너뛰면 변수 = 빈 값·결과 변수 = 0 (지난 값이 남지 않게). 파이썬 pyReadStep·흐름 보기와 같은 규칙 */
 function readSay(s, fill, str, join) {   // 못 읽었을 때의 말: 찾는 글자·몇 번째의 {변수}만 채움
   const say = webSay(s), n = String(s.nthVar ?? '').trim(), nth = Math.max(1, num(s.nth) || 1), end = ` 을(를) 읽을 수 없어요 (${Math.max(1, num(s.retries) || 8)}번 시도)`;
@@ -8822,7 +8837,7 @@ public class RecPoint {
     if (Target.Name.Length == 0) return "(이름 없음) X " + X + ", Y " + Y;
     return "'" + RecCore.Short(Target.Name, 24) + "'" + RecCore.KindWord(Target.CType) + (Target.Nth < 1 ? "" : Target.Count > 1 ? " · 같은 이름 " + Target.Count + "개 중 " + Target.Nth + "번째" : " · 같은 이름 1개") + (Target.Nth > 0 && Target.Off > 0 ? " (화면 밖에 " + Target.Off + "개 더)" : "");
   }
-  // 📋 웹 글자 읽기 동작에 붙여넣으면 어떻게 무엇을 읽나 ("" = 읽는 방법을 못 찾음). 읽은 글자는 이 창에만 보여 주고 복사하지 않음
+  // 📖 웹 글자 읽기 동작에 붙여넣으면 어떻게 무엇을 읽나 ("" = 읽는 방법을 못 찾음). 읽은 글자는 이 창에만 보여 주고 복사하지 않음
   public string ReadLine() {
     if (Reads.Count == 0) return "";
     ReadWay w = Reads[0]; string t = "'" + RecCore.Short(w.Text, 30) + "'", n = w.Nth > 1 ? w.Nth + "번째 " : "";
@@ -9485,7 +9500,7 @@ function genRecorder() {
     '  $script:point = $false',
     '  for($i = 0; $i -lt 20 -and $hook.Held; $i++){ [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }   # F8 을 뗄 때까지(1초까지): 남은 F8 이 다른 프로그램에 안 넘어가게',
     '  StopPoint',
-    '  $json = $p.Json(); $why = $p.WhyNot(); $what = $p.Text(); $read = $p.ReadLine(); if($read -ne ""){ $read = "`n`n📋 글자 읽기 동작에 붙여넣으면: " + $read }; $title = $(if($p.Target.Title -ne ""){ "`n창: " + [RecCore]::Short($p.Target.Title, 60) } else { "" })',
+    '  $json = $p.Json(); $why = $p.WhyNot(); $what = $p.Text(); $read = $p.ReadLine(); if($read -ne ""){ $read = "`n`n📖 글자 읽기 동작에 붙여넣으면: " + $read }; $title = $(if($p.Target.Title -ne ""){ "`n창: " + [RecCore]::Short($p.Target.Title, 60) } else { "" })',
     '  if(-not (CopyText $json)){ [void][Microsoft.VisualBasic.Interaction]::InputBox("클립보드를 쓸 수 없어요. 아래 글을 모두 복사(Ctrl+A, Ctrl+C)해서 웹의 [📋 가리킨 대상 붙여넣기] 칸에 붙여넣으세요.", "가리킨 대상", $json); return }',
     '  if($why -eq ""){ Say ("복사했어요: " + $what + $title + $read + "`n`n웹 매크로 설계소에서 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요.`n무엇이 바뀌는지 먼저 보여 줘요.") }',
     '  else { Say ($why + " 찾아서 누르는 동작에는 못 써요." + $title + $read + "`n`n자리(X " + $p.X + ", Y " + $p.Y + ")는 복사했어요 — 웹의 \'클릭\' 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르면 X·Y 가 바뀌어요.") }',
@@ -11486,6 +11501,41 @@ function f12Label(el, ct) {
   for (let c = cell.previousElementSibling; c; c = c.previousElementSibling) { if (c.querySelector(FIELD)) return null; const v = text(c, true); if (v) return good(v) ? { near: v, side: 'right', nth } : null; }
   return null;
 }
+/* 📖 읽을 글자 (D13): 소스만 봐도 확실한 것만 — 표의 이름표 옆 칸 · 머리글 아래 칸 · <dl> 의 값 · 뜻 있는 번호(id)가 붙은 글자 → [{ value, way }].
+   값은 알아보라고 보여 주기만 하고 동작에는 안 들어감. 같은 이름표가 또 있는데 값이 다르면 매크로도 못 정하니 뺌 */
+function f12Reads(doc) {
+  const FIELD = 'input:not([type=hidden]), select, textarea, button, [role=button]', GONE = 'script, style, [hidden], [aria-hidden="true"]', got = new Map();
+  const T = x => { const c = x.cloneNode(true); c.querySelectorAll(GONE).forEach(y => y.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+  const put = (label, side, v) => {
+    const k = nearKey(label); if (!k || !/\p{L}/u.test(label) || label.length > 40 || /[{}]/.test(label)) return;
+    const o = got.get(k); if (!o) got.set(k, { value: v, way: { by: 'near', near: label, side, nth: 1 } }); else if (o.value !== v || o.way.side !== side) o.many = true;
+  };
+  doc.querySelectorAll('table').forEach(tb => {
+    if (tb.closest(GONE)) return;
+    const rows = [...tb.rows].filter(r => !r.closest(GONE)), th = rows.some(r => [...r.cells].some(c => c.tagName === 'TH'));
+    rows.forEach((tr, at) => {
+      const C = [...tr.cells];
+      if (C.length > 1 && C.every(c => c.tagName === 'TH')) {   // 머리글 줄 → 그 아래 첫 줄
+        const next = rows.slice(at + 1).find(r => [...r.cells].some(c => c.tagName === 'TD'));
+        if (next && next.cells.length === C.length && !next.querySelector(FIELD)) C.forEach((c, i) => put(T(c), 'below', T(next.cells[i])));
+        return;
+      }
+      for (let i = 0; i + 1 < C.length; i++) {   // 이름표 | 값: <th> 의 옆 칸. 표에 <th> 가 없으면 성명 | 홍길동 | 부서 | 총무팀 처럼 짝으로 된 줄만
+        if (C[i + 1].tagName !== 'TD' || (th ? C[i].tagName !== 'TH' : i % 2 || C.length % 2) || C[i].querySelector(FIELD) || C[i + 1].querySelector(FIELD)) continue;
+        put(T(C[i]), 'right', T(C[i + 1]));
+      }
+    });
+  });
+  doc.querySelectorAll('dt + dd').forEach(dd => { if (!dd.closest(GONE) && !dd.querySelector(FIELD)) put(T(dd.previousElementSibling), 'right', T(dd)); });
+  const out = [...got.values()].filter(o => !o.many);
+  doc.querySelectorAll('[id]').forEach(el => {   // 번호가 붙은 짧은 글자 (이름표로 쓰인 것·단추·칸·큰 묶음은 뺌)
+    const id = el.id.trim(), v = T(el);
+    if (!v || v.length > 60 || !idOk(id) || el.closest(GONE + ', button, a, label, legend, th, dt, option, svg, [role=button], [role=link]') || el.matches(FIELD) || el.querySelector(FIELD + ', a, td, th, li, dt, dd, p, div')
+      || [...doc.querySelectorAll('[aria-labelledby]')].some(x => x.getAttribute('aria-labelledby').split(/\s+/).includes(id))) return;
+    out.push({ value: v, way: { by: 'id', aid: id, nth: 1 } });
+  });
+  return out;
+}
 function f12Kind(el) { const k = F12_KINDS.find(([sel]) => el.matches(sel)); return k ? k[1] : ''; }
 function analyzeHtml(raw) {
   let doc;
@@ -11511,7 +11561,7 @@ function analyzeHtml(raw) {
   if (doc.title) add('창 제목', doc.title, 'win');
   doc.querySelectorAll('h1,h2,h3').forEach(el => { if (!hidden(el)) add('제목 글자', el.textContent, 'text'); });
   const iconOnly = !items.length && !!doc.querySelector('svg, path, img, i, [class*="icon"]');
-  return { items, iconOnly };
+  return { items, iconOnly, doc };
 }
 $('#analyze-btn').onclick = () => {
   const raw = $('#html-input').value.trim();
@@ -11519,12 +11569,13 @@ $('#analyze-btn').onclick = () => {
   if (!raw) { box.innerHTML = '<p class="hint">먼저 소스를 붙여넣어 주세요.</p>'; return; }
   const res = analyzeHtml(raw);
   if (!res) { box.innerHTML = '<p class="hint">분석할 수 없어요.</p>'; return; }
-  if (!res.items.length) {
+  const reads = f12Reads(res.doc);
+  if (!res.items.length && !reads.length) {
     box.innerHTML = res.iconOnly
       ? `<p class="hint"><b>이 조각에는 이름이 없어요</b> — 그림(아이콘)만 있고 <code>aria-hidden="true"</code>라서 이름으로는 찾을 수 없어요.<br>
          ① F12 에서 이 아이콘을 <b>감싼 단추</b>(<code>&lt;button …&gt;</code> 줄)를 우클릭 → <b>Copy → Copy element</b>(요소 복사) 해서 붙여넣으세요. 보통 <code>aria-label="가이드"</code> 같은 이름이 들어 있어요.<br>
          ② 또는 <b>🖼️ 이미지 찾아 클릭</b>으로 이 단추를 찍어 두세요. 화면 <b>어디에 있든</b> 찾아요(같은 테마·크기일 때).</p>`
-      : '<p class="hint">뽑을 이름을 찾지 못했어요. F12 에서 누를 단추·링크 요소를 우클릭 → Copy → Copy element 로 복사해 붙여넣어 보세요.</p>';
+      : '<p class="hint">뽑을 이름을 찾지 못했어요. F12 에서 누를 단추·링크 요소를 우클릭 → Copy → Copy element 로 복사해 붙여넣어 보세요. 표의 글자를 읽으려면 그 줄(<code>&lt;tr&gt;</code>)이나 표(<code>&lt;table&gt;</code>)를 통째로 복사하세요.</p>';
     return;
   }
   box.innerHTML = '';
@@ -11541,6 +11592,20 @@ $('#analyze-btn').onclick = () => {
       activeLoop().steps.push({ id: uid(), ...step });
       save(); renderSteps();
       toast(it.kind === 'web' ? `"🧭 웹 요소 찾아 클릭: ${it.text}" 동작을 추가했어요${it.way && it.way.by === 'near' ? ' — 옆 글자는 소스만 보고 짐작한 거라 자리(오른쪽·아래·왼쪽)를 확인하세요' : ''}` : it.kind === 'win' ? '"창 활성화" 동작을 추가했어요' : '"글자 찾아 클릭" 동작을 추가했어요');
+    };
+    box.appendChild(d);
+  });
+  reads.slice(0, 30).forEach((it, i) => {   // 📖 읽을 글자 (D13)
+    const s = { type: 'webclick', name: '', ...it.way, match: 'exact', ctype: 'any', win: '', act: 'read', readTo: '', read: 'text', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' };
+    s.readTo = readName(s);
+    if (!i) box.insertAdjacentHTML('beforeend', '<p class="hint">📖 읽을 수 있는 글자 — 누르지 않고 변수에 담아요. 보이는 값은 알아보기 쉽게 보여 주기만 해요(동작에는 이름표만 들어가요).</p>');
+    const d = document.createElement('div');
+    d.className = 'an-item read';
+    d.innerHTML = `<span class="an-tag">읽기</span><span class="an-text">${escapeHtml(webShort(s, 40))} → ${it.value ? escapeHtml(it.value.slice(0, 40)) : '(비어 있음)'}</span><button class="an-add">📖 읽기 동작+</button>`;
+    d.querySelector('.an-add').onclick = () => {
+      activeLoop().steps.push({ id: uid(), ...s });
+      save(); renderSteps();
+      toast(`"📖 웹 글자 읽기: ${webShort(s, 40)}" 동작을 추가했어요 — 뒤에서 {${s.readTo}} 로 써요`);
     };
     box.appendChild(d);
   });
@@ -11596,7 +11661,8 @@ const HELP = `
 <li><b>🖼️ 이미지 찾아 클릭</b> — 찍어 둔 그림을 화면에서 찾아 눌러요(아래 "이미지 찾기").</li>
 <li><b>🔤 글자 찾아 클릭</b> — 화면 글자를 읽어(OCR) "확인" 같은 글자를 찾아 눌러요. 글꼴이 달라도 글자만 같으면 돼요. 못 찾아 멈추면 <b>F6</b>으로 그 글자를 <b>그림으로 기억</b>해 다음부터 그림으로 먼저 찾게 할 수 있어요. 무설치·파이썬.</li>
 <li><b>🧭 웹 요소 찾아 클릭 (이름·옆 글자)</b> — 브라우저의 단추·링크·입력칸을 <b>이름(aria-label·title·단추 글자)</b>으로 찾아 눌러요. 화면 배치·위치·테마가 달라도 돼요. 아이콘만 있는 단추도 이름표(aria-label)가 있으면 찾아요. <b>이름이 없는 칸</b>(EP 표의 입력칸 등)은 <b>옆 글자</b>('성명' 오른쪽 칸)나 <b>칸 번호(id)</b>로 찾아요 — 녹화하거나 🎯 가리키면 알아서 골라 줘요. 페이지 아래쪽이라 <b>화면 밖</b>에 있으면 <b>알아서 스크롤</b>해요 — 녹화·🎯 가리키기로 넣은 하나뿐인 이름이면 바로 누르고, 아니면 보여 주고 물어봐요. 아래 "F12 페이지 소스에서 이름 찾기"에 요소를 붙여넣으면 바로 만들어 줘요. 무설치·파이썬(베타).</li>
-<li><b>📋 영역 값 읽어 입력</b> — 영역의 글자/숫자를 읽어 지금 커서 칸에 붙여넣어요(자료수집).</li>
+<li><b>📖 웹 글자 읽기 (→ 변수)</b> — 누르지 않고 <b>글자만 읽어 변수에</b> 담아요: 접수번호, 결재 대기 건수, 표의 칸, 입력칸에 든 값. 값 옆의 <b>이름표</b>와 방향만 적으면 돼요 — <code>접수번호 | 2026-1234</code> 는 오른쪽, 표의 머리글이면 아래(몇 번째 줄까지). 글자 모양을 알아보는 것(OCR)이 아니라 브라우저가 알려 주는 글자라 오타가 없고 화면 밖에 있어도 읽어요. 어느 글자인지 확실하지 않으면 <b>엉뚱한 글자를 담지 않고 멈춰서 까닭을 알려요</b>. PC 녹화기의 🎯 가리키기로 값 위에서 F8 을 누르면 읽는 방법까지 골라 줘요. 무설치·파이썬(베타).</li>
+<li><b>📋 영역 값 읽어 입력</b> — 영역의 글자/숫자를 읽어 지금 커서 칸에 붙여넣어요(자료수집). 브라우저 화면이면 위의 📖 웹 글자 읽기가 더 정확해요.</li>
 <li><b>📗 엑셀 칸에 입력</b> — 엑셀 <b>파일·시트·칸</b>을 정해 값을 넣어요(이미 열려 있으면 그 파일, 아니면 열어서). <b>값만</b> 넣어 그 칸의 원래 서식을 그대로 따르고, <b>"열의 다음 빈 칸"</b>을 고르면 반복할 때마다 한 줄씩 아래로 쌓여요. 클립보드(복사한 값)도 붙일 수 있어요. 무설치(윈도우)·파이썬 전용, PC에 엑셀 필요.</li>
 <li><b>📥 클립보드 이미지 보관 / 📤 이미지 붙여넣기</b> — 복사한 이미지를 이름 붙여 <b>파일로 보관</b>해 두고, 나중에 <b>몇 번이든 붙여넣어요</b>(중간에 글자 입력으로 클립보드가 바뀌어도 그대로). 미리 찍어 둔 이미지(로고·도장)도 붙일 수 있어요. 무설치(윈도우)·파이썬 전용.</li>
 <li><b>📦 변수에 값 저장</b> — 직접 쓴 값 / <b>화면 영역에서 읽은 값</b> / <b>클립보드(복사한 값)</b>를 이름 붙인 변수에 담아요.</li>
@@ -11610,7 +11676,7 @@ const HELP = `
 <ul>
 <li><b>만들기</b>: 작업방 설정의 <b>변수</b>에서 이름·처음 값을 정하거나, 동작 <b>"변수에 값 저장"</b>으로 실행 중에 담아요. 이름은 마음대로(한글 OK).</li>
 <li><b>쓰기</b>: 글자 입력·주소·창 제목·찾을 글자·조건 비교값에 <code>{이름}</code>. 예) <code>{고객명}님 안녕하세요</code></li>
-<li><b>읽은 값 담기</b>: "변수에 값 저장 → 화면 영역 읽기"로 화면 글자를, "클립보드"로 복사한 값을 담아요. 이미지·글자 찾기의 <b>"결과를 변수에 저장"</b>은 찾으면 1, 못 찾으면 0.</li>
+<li><b>읽은 값 담기</b>: 브라우저 화면이면 <b>📖 웹 글자 읽기</b>로, 다른 프로그램이면 "변수에 값 저장 → 화면 영역 읽기"로 화면 글자를, "클립보드"로 복사한 값을 담아요. 이미지·글자 찾기의 <b>"결과를 변수에 저장"</b>은 찾으면 1, 못 찾으면 0.</li>
 <li><b>인식 오류 알아내기</b>: 화면 글자를 못 읽으면 변수가 <b>빈 값</b>이 되고 실행 창에 [주의]가 떠요. 조건 "변수 값 → <b>비었음</b>"으로 오류일 때 다른 동작(멈춤 등)을 하게 할 수 있어요.</li>
 <li><b>PC에서 바꾸기</b>: START 메뉴 <b>[변수 고치기]</b>(작업방 폴더의 <code>variables.txt</code>, 처음 실행할 때 생겨요)에서 <code>이름=값</code>을 고치면 PC에서 <b>고친 값은 그대로</b> 쓰고, 안 고친 값은 웹에서 바꾸면 다음 실행 때 따라 바뀌어요. 다시 받아 덮어도 이 파일은 지워지지 않아요. 웹 값으로 되돌리려면 그 줄을 지우세요.</li>
 <li><b>이름이 겹치면?</b> 변수끼리 같은 이름 = 같은 변수예요(설정 목록에 경고 표시). 변수·이미지·반복문 별명은 <b>서로 다른 곳에 저장</b>돼서 이름이 같아도 섞이지 않아요.</li>

@@ -15,12 +15,13 @@ const STEP_HELP = {
   imgclick: ['이름이 없는 단추·아이콘을 그림으로 찾아 누를 때.', '화면 배율·테마가 바뀌면 못 찾아요 → 못 찾으면 F8 다시 찾기, 자주면 다시 찍기.', 'fix'],
   textclick:['화면에 보이는 글자를 찾아 누를 때 (사내 프로그램 등).', '글자가 작거나 배경이 복잡하면 못 읽어요 → 영역을 좁히세요.', 'fix'],
   webclick: ['웹·윈도우 프로그램의 단추·입력칸을 이름으로 찾아 누를 때 (가장 튼튼). 이름 없는 칸은 옆 글자(성명 오른쪽)나 칸 번호(id)로. 화면 밖이면 스크롤해요.', '이름은 F12 로 보거나 PC 의 동작 녹화로 한 번 해 보이면 들어가요. 회사 PC 면 먼저 START 메뉴 [PC 점검]으로 그 창이 이름으로 찾아지는지 보세요.', 'start'],
-  readput:  ['화면 한 곳의 글자를 읽어 다른 곳에 넣을 때.', '읽은 글자가 틀릴 수 있어요 → 처음엔 실행 전 확인을 켜 두세요.', 'safe'],
+  webread:  ['웹 화면의 글자를 변수에 담을 때: 접수번호, 결재 대기 건수, 표의 칸, 입력칸에 든 값. 누르지 않아요.', '값 옆의 이름표(접수번호)를 적어요. PC 녹화기의 가리키기로 값 위에서 F8 을 누르면 읽는 방법을 골라 줘요. 방금 누른 뒤면 앞에 처리중이 사라질 때까지 기다리기를 두세요.', 'read'],
+  readput:  ['화면 한 곳의 글자를 읽어 다른 곳에 넣을 때 (브라우저가 아닌 프로그램).', '읽은 글자가 틀릴 수 있어요 → 처음엔 실행 전 확인을 켜 두세요. 브라우저 화면이면 웹 글자 읽기가 정확해요.', 'safe'],
   excel:    ['엑셀 칸에 값을 넣고 저장할 때.', '다른 사람이 연 파일(읽기 전용)엔 못 써요. 엑셀에서 입력 중이면 Enter/Esc 뒤 F8.', 'excel'],
   file:     ['내려받은 파일을 날짜 폴더로 옮기는 등 폴더 정리.', '지우지 않고 같은 이름은 "이름 (2)". 무늬를 *.pdf 처럼 좁혀 쓰세요. 쌓인 파일은 가장 오래된 1개 + 반복.', 'files'],
   clipsave: ['복사한 그림(캡처)을 이름 붙여 보관할 때.', '그 전에 그림이 클립보드에 있어야 해요.', 'faq'],
   imgpaste: ['보관한 그림을 메일·문서에 붙여넣을 때.', '붙여넣을 칸을 먼저 눌러 두세요.', 'faq'],
-  setvar:   ['값을 담아 두고 {이름} 으로 여러 곳에 쓸 때: 날짜·엑셀 칸 값·계산·클립보드·물어보기·글자 다듬기(번호만·숫자만·빈칸 빼기).', '이름 오타가 나면 {이름} 이 글자 그대로 들어가요 → 🩺 점검이 찾아 줘요.', 'excel'],
+  setvar:   ['값을 담아 두고 {이름} 으로 여러 곳에 쓸 때: 날짜·엑셀 칸 값·계산·클립보드·물어보기·글자 다듬기(번호만·숫자만·빈칸 빼기). 브라우저 화면의 글자는 웹 글자 읽기로 바로 담아요.', '이름 오타가 나면 {이름} 이 글자 그대로 들어가요 → 🩺 점검이 찾아 줘요.', 'excel'],
   aiask:    ['미리 정할 수 없는 판단 한 곳만 AI 에게 (예/아니요·고르기·숫자).', '반복 안에서 화면을 보내면 매번 돈·시간이 들어요. AI 를 못 쓰면 실행 창에서 사람에게 물어요.', 'ai'],
   repeat:   ['같은 일을 여러 번 — 📗 엑셀 줄마다(빈 칸에서 끝), 정한 횟수, 멈출 때까지(폴더 지켜보기).', '엑셀 목록은 "엑셀 줄마다"가 {줄}·{값}을 넣어 주고 빈 칸에서 알아서 끝나요. 멈출 때까지 반복은 안에 조건 + 반복 빠져나가기를 넣으세요.', 'excel'],
   if:       ['화면에 보이는지·변수 값·AI 답에 따라 갈 길을 나눌 때.', '조건이 안 맞을 때 할 일은 아니면 칸에. 🧪 흐름 따라가 보기로 길을 확인하세요.', 'start'],
@@ -28,9 +29,9 @@ const STEP_HELP = {
   next:     ['이번 바퀴(엑셀 한 줄)만 건너뛰고 다음 바퀴로 갈 때 (이미 한 줄·빈 줄).', '반복문 안에 있어야 해요. 보통 조건 안에 넣어요. 찾기 동작의 "끝내 못 찾으면 → 이번 바퀴 건너뛰기"도 같은 일을 해요.', 'excel'],
   stop:     ['더 할 일이 없거나 위험할 때 매크로를 끝낼 때.', '실행 기록에 멈춤으로 남아요.', 'safe'],
 };
-const STEP_HELP_SEC = { start: '10분 만에 첫 매크로', safe: '안전하게 돌리는 법', excel: '엑셀 목록을 한 줄씩', files: '파일·폴더 정리', ai: 'AI 는 판단이 필요한 곳에만', fix: '안 될 때 고치는 법', faq: '자주 묻는 것' };
+const STEP_HELP_SEC = { start: '10분 만에 첫 매크로', safe: '안전하게 돌리는 법', excel: '엑셀 목록을 한 줄씩', read: '웹 화면의 글자를 읽어 쓰기', files: '파일·폴더 정리', ai: 'AI 는 판단이 필요한 곳에만', fix: '안 될 때 고치는 법', faq: '자주 묻는 것' };
 
-function stepHelpHtml(type) {
+function stepHelpHtml(type) {   // type = 편집 창에서 고른 종류 (📖 웹 글자 읽기는 webread)
   const h = STEP_HELP[type]; if (!h) return '';
   const [when, warn, sec] = h;
   return `<details class="step-help"><summary>💡 언제 쓰나요?</summary><p>${escapeHtml(when)}</p><p class="hint">⚠️ ${escapeHtml(warn)}</p>`
@@ -41,6 +42,6 @@ renderSheetBody = function () {
   _stepHelpRender.apply(this, arguments);
   try {
     const grid = document.querySelector('#sheet-body .type-grid');
-    if (grid && draft && STEP_HELP[draft.type]) grid.insertAdjacentHTML('afterend', stepHelpHtml(draft.type));
+    if (grid && draft && STEP_HELP[sheetKind(draft)]) grid.insertAdjacentHTML('afterend', stepHelpHtml(sheetKind(draft)));
   } catch { /* 도움말은 없어도 됨 */ }
 };

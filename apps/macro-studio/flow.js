@@ -71,7 +71,7 @@ function flowRun(l, answers, opts) {
   const fill = s => { s = String(s ?? ''); for (const [k, v] of Object.entries(V)) s = s.split('{' + k + '}').join(v); return s; };
   const unknown = s => [...String(s ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)].map(m => m[1]).filter(k => !(k in V));
   const ask = (q) => { if (ai < (answers || []).length) return answers[ai++]; need = Object.assign({ n: ai }, q); throw NEED; };
-  const put = (depth, s, kind, text, extra) => trace.push(Object.assign({ depth, id: s && s.id, ico: s ? (TYPES[s.type] || {}).ico || '•' : '•', kind, text }, extra || {}));
+  const put = (depth, s, kind, text, extra) => trace.push(Object.assign({ depth, id: s && s.id, ico: s ? stepType(s).ico : '•', kind, text }, extra || {}));
   const setV = (depth, s, name, val, how) => { const n = cleanVarName(name); if (!n) return; V[n] = String(val ?? ''); put(depth, s, 'var', `{${n}} = "${V[n]}"${how ? ' · ' + how : ''}`); };
   const checkUnknown = (depth, s, txt) => { const u = unknown(txt); if (u.length) { const w = `{${u.join('}, {')}} 라는 변수가 없어요 — 글자 그대로 들어가요`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); } };
   const findSays = { webclick: s => (webBy(s) === 'name' ? `'${s.name || ''}'` : webShort(s, 60)), textclick: s => `글자 '${s.text || ''}'`, imgclick: s => `그림 '${cleanImgName(s.img)}'` };
@@ -188,7 +188,7 @@ function flowRun(l, answers, opts) {
             else { put(depth, s, 'pause', `${base} → 끝내 안 사라져 일시정지 (PC에선 F8 다시 기다리기·F7 건너뛰기)`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }
             break;
           }
-          if (isReadStep(s)) {   // 📋 글자 읽기 — PC 생성 코드와 같게: 못 읽으면 변수는 빈 값, 결과 변수는 0
+          if (isReadStep(s)) {   // 📖 글자 읽기 — PC 생성 코드와 같게: 못 읽으면 변수는 빈 값, 결과 변수는 0
             const sv = cleanVarName(s.saveTo), num1 = s.read === 'number', a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — 글자를 읽을 수 있을까요?`, options: ['읽음', '못 읽음'] });
             const none = how => { setV(depth, s, s.readTo, '', '못 읽어 빈 값'); if (sv) setV(depth, s, sv, '0', how || '못 읽음 = 0'); };
             if (a === '읽음') {

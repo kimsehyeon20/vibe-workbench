@@ -2,7 +2,7 @@
 // - 모양: 한 파일(바깥 주소·요청·저장·비밀번호 칸 없음), '처리중' 글자는 덮개 한 곳뿐(사라질 때까지 기다리기가 끝나게),
 //   견본 '연습장 끝까지'는 시험 해석기가 아는 동작만.
 // - Playwright(미리 깔린 Chromium)로 file:// 로 열어, 작은 노트북 화면(1000×560)에서:
-//   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 6/6 · 코드 맞음 · 클립보드에 결과
+//   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 7/7 · 코드 맞음 · 클립보드에 결과
 //      (웹 요소 = 접근성 이름으로 찾기 · 이름 없는 칸 = 진짜 화면을 요소 나무로 바꿔(dom_nodes) 정답 계산기(near_oracle)로, 회색은 못 찾음, 화면 밖은 앱의 webSee 가 1 이고 딱 하나일 때만 스크롤 = 매크로 FindWeb 과 같게 · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
 //       저장 뒤 브라우저 확인 창은 Enter 단계가 받음 — 확인 창이 떠 있는데 다른 동작을 하면 실패)
 //   ② 틀린 값·더 저장·확인 빼먹기·확인 창 취소·처리중 동안 저장 → 채점이 맞게 깎임 (빠르게 ?fast)
@@ -32,7 +32,7 @@ const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', 
 const T = G.__t;
 const tpl = T.TEMPLATES.find(t => t.id === 'practice');
 const steps = tpl ? T.tplBuild(tpl) : [];
-const { oracle } = nearOracle(G.nearKey), isNear = s => s.type === 'webclick' && G.webBy(s) === 'near';
+const { oracle } = nearOracle(G.nearKey), isRead = s => G.isReadStep(s), isNear = s => s.type === 'webclick' && G.webBy(s) === 'near' && !isRead(s);
 const flat = []; (function walk(a) { (a || []).forEach(s => { flat.push(s); walk(s.children); walk(s.elseChildren); }); })(steps);
 
 /* 채점 코드: practice.html 의 code() 와 같은 계산 (FNV-1a 32비트의 위 16비트, 16진수 4자리) */
@@ -50,7 +50,8 @@ const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0
   const KNOWN = new Set(['url', 'webclick', 'text', 'hotkey', 'wait', 'setvar', 'repeat']);
   ok(flat.length > 0 && flat.every(s => KNOWN.has(s.type) && (s.type !== 'setvar' || s.from === 'calc')), '견본: 시험 해석기가 아는 동작만 ' + flat.map(s => s.type).join(','));
   ok(flat.filter(s => s.type !== 'url').every(s => !T.stepIssue(s)), '견본: 주소 말고는 빨간 표시 없음 ' + flat.filter(s => s.type !== 'url' && T.stepIssue(s)).map(s => s.type + ':' + T.stepIssue(s)).join(' / '));
-  ok(flat.filter(s => s.type === 'webclick').every(s => ['button', 'edit'].includes(s.ctype) || (s.act === 'gone' && s.match === 'has')), '견본: 웹 요소는 단추·입력칸으로 좁혀 찾음 (처리중만 글자 포함·사라질 때까지)');
+  ok(flat.filter(s => s.type === 'webclick').every(s => ['button', 'edit'].includes(s.ctype) || (s.act === 'gone' && s.match === 'has') || isRead(s)), '견본: 웹 요소는 단추·입력칸으로 좁혀 찾음 (처리중만 글자 포함·사라질 때까지, 접수번호는 읽기만)');
+  { const i = flat.findIndex(isRead), rd = flat.filter(isRead); ok(rd.length === 1 && [rd[0].near, rd[0].side, rd[0].nthVar, rd[0].readTo, rd[0].notfound].join() === '접수번호,below,{번},접수,pause' && flat[i - 1].act === 'gone' && flat[i + 1].name === '확인 완료' && tpl.vars.some(v => v.name === '접수' && v.value) && flat.some(s => s.type === 'text' && s.text === '{접수}'), '견본: 처리중이 사라진 뒤 접수번호를 읽어 다음 건의 비고에 (알림 창이 뜨기 전에)'); }
   ok(flat.filter(s => s.type === 'text').every(s => !/^\{?[0-9]\}?$/.test(s.text)) && flat.some(s => s.type === 'hotkey' && s.combo === '2'), '견본: 고르는 칸은 붙여넣기 대신 키(2)로');
   ok(flat.filter(isNear).map(s => `${s.near} ${s.side} ${s.ctype} ${s.nth}`).join() === '성명 right edit 1,금액 right edit 1', '견본: 이름 없는 두 칸(성명·금액)은 왼쪽 글자로 찾음');
   ok(flat.filter(s => s.confirm).map(s => s.name).join() === '저장', '견본: 저장만 실행 전 확인 (확인 연습)');
@@ -67,7 +68,7 @@ const PRESET = { enter: ['Enter'], tab: ['Tab'], esc: ['Escape'] };
 
 /* 견본 해석기: 매크로가 PC 에서 하는 일을 브라우저 안에서 같은 규칙으로 */
 async function runTemplate(page, list, url) {
-  const vars = {}, trace = [];
+  const vars = Object.fromEntries((tpl.vars || []).map(v => [v.name, v.value])), trace = [];
   let dialog = null, pending = null;
   page.on('dialog', d => { dialog = d; });
   const fill = t => String(t ?? '').replace(/\{([^{}]+)\}/g, (m, k) => (k in vars ? vars[k] : m));
@@ -94,6 +95,15 @@ async function runTemplate(page, list, url) {
     }
     return found;
   }
+  async function read(s) {   // 📖 표의 머리글 아래 n번째 줄 — 여기서는 정답만 (진짜 읽는 규칙은 read_test·read_page_test)
+    const n = Number(fill(s.nthVar || String(s.nth || 1)));
+    for (let k = 0; k < Math.max(1, Number(s.retries) || 8); k++) {
+      const v = await page.evaluate(([t, n]) => { for (const th of document.querySelectorAll('thead th')) if (th.textContent.trim() === t) { const tr = th.closest('table').tBodies[0].rows[n - 1]; return tr ? tr.cells[th.cellIndex].textContent.trim() : null; } return null; }, [fill(s.near), n]);
+      if (v != null) { vars[s.readTo] = v; return; }
+      await page.waitForTimeout((Number(s.every) || 0.7) * 1000);
+    }
+    throw new Error(`'${fill(s.near)}' 아래 ${n}번째 줄을 못 읽음`);
+  }
   async function web(s) {
     const tries = Math.max(1, Number(s.retries) || 8), every = (Number(s.every) || 0.7) * 1000;
     if (s.act === 'gone') {
@@ -118,7 +128,7 @@ async function runTemplate(page, list, url) {
     throw new Error(`'${fill(G.webText(s))}'(${s.ctype}) 를 못 찾음`);
   }
   async function step(s) {
-    trace.push(s.type + (isNear(s) ? ':' + fill(s.near) + ' 옆' : s.name ? ':' + fill(s.name) : '') + (s.combo ? ':' + s.combo : ''));
+    trace.push(s.type + (isRead(s) ? ':' + fill(s.near) + ' 읽기' : isNear(s) ? ':' + fill(s.near) + ' 옆' : s.name ? ':' + fill(s.name) : '') + (s.combo ? ':' + s.combo : ''));
     if (dialog && !(s.type === 'wait' || (s.type === 'hotkey' && s.preset === 'enter'))) throw new Error('확인 창이 떠 있는데 다른 동작: ' + trace.at(-1));
     switch (s.type) {
       case 'url': await page.goto(url); break;
@@ -142,7 +152,7 @@ async function runTemplate(page, list, url) {
         for (let i = 0; i < n; i++) { if (s.indexVar) vars[s.indexVar] = String(from + i); for (const c of s.children || []) await step(c); }
         break;
       }
-      case 'webclick': if (s.confirm) trace.push('실행 전 확인 → F8'); await web(s); break;   // 실행 전 확인 = 사람이 F8
+      case 'webclick': if (isRead(s)) { await read(s); break; } if (s.confirm) trace.push('실행 전 확인 → F8'); await web(s); break;   // 실행 전 확인 = 사람이 F8
       default: throw new Error('모르는 동작 ' + s.type);
     }
   }
@@ -163,8 +173,9 @@ async function confirmOne(page) {
   await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
   await page.waitForFunction(n => [...document.querySelectorAll('#rows tr')].filter(t => t.textContent.includes('확인됨')).length > n, n);
 }
-async function save(page, { nm, dp, am, accept = true, confirmRow = true }) {
-  await page.fill('#nm', nm); await page.selectOption('#dp', dp); await page.fill('#am', am); await page.fill('#memo', '손');
+const lastNo = page => page.locator('#rows tr').last().locator('td').nth(1).textContent().catch(() => '');
+async function save(page, { nm, dp, am, memo = '손', accept = true, confirmRow = true }) {
+  await page.fill('#nm', nm); await page.selectOption('#dp', dp); await page.fill('#am', am); await page.fill('#memo', memo);
   page.once('dialog', d => (accept ? d.accept() : d.dismiss()));
   await page.click('#save');
   if (!accept) return;
@@ -189,13 +200,15 @@ if (pw) {
       const t0 = Date.now(); let err = '', run = null;
       try { run = await runTemplate(page, steps, pathToFileURL(PAGE).href); } catch (e) { err = e.message; }
       const r = await result(page).catch(() => '');
-      ok(!err && /^연습장 v2 · 결과 6\/6 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 금액 ✔ · 확인·알림 ✔ · 스크롤 ✔ · 저장 3건 · \d+\.\d초 · 코드 [0-9A-F]{4}$/.test(r), `견본 그대로 끝까지 → 6/6 (${((Date.now() - t0) / 1000).toFixed(1)}초) ${err} | ${r} | ${run ? run.trace.slice(-4).join(' > ') : ''}`);
+      ok(!err && /^연습장 v3 · 결과 7\/7 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 금액 ✔ · 읽기 ✔ · 확인·알림 ✔ · 스크롤 ✔ · 저장 3건 · \d+\.\d초 · 코드 [0-9A-F]{4}$/.test(r), `견본 그대로 끝까지 → 7/7 (${((Date.now() - t0) / 1000).toFixed(1)}초) ${err} | ${r} | ${run ? run.trace.slice(-4).join(' > ') : ''}`);
       ok(codeOk(r), '결과 코드 = 결과 글의 FNV 16비트 ' + r);
       ok(run && run.trace.filter(x => x.startsWith('스크롤:')).join() === '스크롤:맨 아래 확인', '스크롤이 필요한 것은 [맨 아래 확인] 하나뿐 (눌러서 결과로 돌아오니 [결과 복사]는 보임) ' + JSON.stringify(run && run.trace.filter(x => x.startsWith('스크롤:'))));
       const clip = await Promise.race([page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message), new Promise(r => setTimeout(() => r('ERR 시간 초과'), 5000))]);
       ok(clip === r, '결과 복사 → 클립보드 = 결과 글 ' + clip);
       const rows = await page.locator('#rows tr').allTextContents();
       ok(rows.length === 3 && rows.every((t, i) => t.includes('연습' + (i + 1)) && t.includes('2 인사팀') && t.includes(String((i + 1) * 1000)) && t.includes('확인됨')), '저장 목록 3줄 ' + JSON.stringify(rows));
+      const nos = await page.locator('#rows tr').evaluateAll(R => R.map(r => [r.cells[1].textContent, r.cells[5].textContent]));
+      ok(nos.length === 3 && nos[0][1] === '첫 신청' && nos[1][1] === nos[0][0] && nos[2][1] === nos[1][0] && run && run.vars['접수'] === nos[2][0], '읽은 접수번호를 다음 건의 비고에 옮겨 적음 ' + JSON.stringify(nos));
       ok(run && run.vars['번'] === '3' && run.vars['금액'] === '3000', '변수: {번} 1→3 · {금액} = 번×1000');
       ok(run && run.trace.filter(x => / 옆$/.test(x)).join() === Array(3).fill('webclick:성명 옆,webclick:금액 옆').join(), '이름 없는 칸을 옆 글자로 3바퀴 모두 찾음 ' + JSON.stringify(run && run.trace.filter(x => / 옆$/.test(x))));
       await page.close();
@@ -221,25 +234,29 @@ if (pw) {
       await save(page, { ...want(2), nm: '연습2x' });
       await save(page, { ...want(3), dp: '1 총무팀', confirmRow: false });
       let r = await result(page);
-      ok(/결과\(중간\) 2\/6 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✖ · 스크롤 ✖/.test(r) && !(await page.locator('#dlg').isVisible()) && codeOk(r), '틀린 성명·부서·확인 빼먹음 → 2/6 (중간, 알림 창 안 뜸) ' + r);
+      ok(/결과\(중간\) 2\/7 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✖ · 스크롤 ✖/.test(r) && !(await page.locator('#dlg').isVisible()) && codeOk(r), '틀린 성명·부서·접수번호·확인 빼먹음 → 2/7 (중간, 알림 창 안 뜸) ' + r);
       await confirmOne(page);
       await closeDlg(page);
       r = await result(page);
-      ok(/^연습장 v2 · 결과 3\/6 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✔ · 스크롤 ✖/.test(r), '3건 다 확인 → 알림 → 닫기 → (중간) 표시 없어지고 3/6 ' + r);
+      ok(/^연습장 v3 · 결과 3\/7 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✔ · 스크롤 ✖/.test(r), '3건 다 확인 → 알림 → 닫기 → (중간) 표시 없어지고 3/7 ' + r);
       await save(page, want(3));
       r = await result(page);
-      ok(/결과 2\/6 · 저장 3건 ✖ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✔ · 스크롤 ✖ · 저장 4건 · /.test(r), '더 저장 → 저장 3건 ✖ (나머지는 처음 3건으로) ' + r);
+      ok(/결과 2\/7 · 저장 3건 ✖ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✔ · 스크롤 ✖ · 저장 4건 · /.test(r), '더 저장 → 저장 3건 ✖ (나머지는 처음 3건으로) ' + r);
       // 처음부터 → 깨끗
       await page.click('#reset');
       ok((await result(page)) === '아직 시작 전이에요.' && (await page.locator('#rows tr').count()) === 0 && await page.locator('#work').isHidden() && await page.locator('#start').isEnabled(), '처음부터 → 시작 전으로');
       await page.click('#bottom'); ok((await result(page)) === '아직 시작 전이에요.', '시작 전에 누른 [맨 아래 확인]은 안 셈');
-      // 손으로 다 맞게 → 5/6 (맨 아래를 빼먹음) → 6/6
-      await start(); for (const i of [1, 2, 3]) await save(page, want(i));
+      // 접수번호를 하나만 틀리게(셋째에 첫 건의 번호) → 읽기만 ✖
+      await start(); await save(page, want(1)); const no1 = await lastNo(page); await save(page, { ...want(2), memo: '앞 건 ' + no1 }); await save(page, { ...want(3), memo: no1 });
+      ok(/결과\(중간\) 4\/7 .*금액 ✔ · 읽기 ✖ · 확인/.test(await result(page)) && JSON.stringify(await page.locator('#rows tr').evaluateAll(R => R.map(r => r.cells[5].className))) === '["y","y","n"]', '바로 앞 건이 아닌 접수번호 → 읽기만 ✖ · 목록에서 그 줄만 빨강 ' + await result(page));
+      await page.click('#dlgClose'); await page.click('#reset');
+      // 손으로 다 맞게 → 6/7 (맨 아래를 빼먹음) → 7/7
+      await start(); for (const i of [1, 2, 3]) await save(page, { ...want(i), memo: i > 1 ? await lastNo(page) : '' });
       await closeDlg(page);
       r = await result(page);
-      ok(/^연습장 v2 · 결과 5\/6 .*스크롤 ✖/.test(r) && codeOk(r) && (await page.evaluate(() => document.activeElement.id)) === 'copy', '맨 아래를 빼먹음 → 5/6 · 알림 닫으면 결과 복사에 커서(화면 밖이어도 보이게) ' + r);
+      ok(/^연습장 v3 · 결과 6\/7 .*읽기 ✔ .*스크롤 ✖/.test(r) && codeOk(r) && (await page.evaluate(() => document.activeElement.id)) === 'copy', '맨 아래를 빼먹음 → 6/7 · 알림 닫으면 결과 복사에 커서(화면 밖이어도 보이게) ' + r);
       const sec = x => Number((/ · ([\d.]+)초 · 코드/.exec(x) || [])[1]); await page.waitForTimeout(400); await page.click('#bottom'); const r6 = await result(page);
-      ok(/^연습장 v2 · 결과 6\/6 /.test(r6) && codeOk(r6) && sec(r6) >= sec(r) + 0.3, '맨 아래까지 → 6/6 · 걸린 시간에 넣음 ' + r6);
+      ok(/^연습장 v3 · 결과 7\/7 /.test(r6) && codeOk(r6) && sec(r6) >= sec(r) + 0.3, '맨 아래까지 → 7/7 · 걸린 시간에 넣음 ' + r6);
       await page.waitForTimeout(300); await page.evaluate(() => render()); ok((await result(page)) === r6, '끝난 뒤엔 시간이 멈춤');
       await page.click('#reset'); ok((await page.evaluate(() => scrollY)) === 0 && await page.locator('#start').isEnabled(), '처음부터 → 맨 위로');
       await page.close();
@@ -269,7 +286,7 @@ if (pw) {
       const bad = [];
       await Promise.all([[500, 320], [800, 600], [1366, 657], [1920, 1080], [2560, 1440], [1440, 2560], [2160, 3840], [390, 844]].map(async ([w, h]) => {
         const c2 = await browser.newContext({ viewport: { width: w, height: h } }), page = await freshPage(c2); page.setDefaultTimeout(8000);
-        const y = id => page.evaluate(i => { const b = document.getElementById(i).getBoundingClientRect(); return b.bottom <= 0 ? -1 : b.top >= innerHeight ? 1 : b.top >= 0 && b.bottom <= innerHeight ? 0 : 0.5; }, id);   // -1 위로 밖 · 0 다 보임 · 1 아래로 밖
+        const y = id => page.evaluate(i => { const b = document.getElementById(i).getBoundingClientRect(); return b.bottom <= 0 ? -1 : b.top >= innerHeight ? 1 : b.top >= -1 && b.bottom <= innerHeight + 1 ? 0 : 0.5; }, id);   // 1px 까지는 소수점 자리 차이. -1 위로 밖 · 0 다 보임 · 1 아래로 밖
         await page.click('#start'); await page.locator('#nm').waitFor({ state: 'visible' });
         const a = await y('bottom'); await page.evaluate(() => $('copy').focus()); const b = [await y('copy'), await y('bottom')];
         await page.evaluate(() => $('bottom').scrollIntoView({ block: 'center' })); const c = [await y('bottom')]; await page.click('#bottom'); const d = [await y('copy'), await y('bottom')];
