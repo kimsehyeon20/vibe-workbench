@@ -212,7 +212,7 @@ namespace System.Windows.Automation {
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
     public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
-    public static AutomationElement FromPoint(System.Windows.Point p) { if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
+    public static AutomationElement FromPoint(System.Windows.Point p) { FakeUia.Starts++; if (FakeUia.Boom) throw new InvalidOperationException("가짜: 못 물어봄"); if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
     public static AutomationElement FromHandle(IntPtr h) { return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
@@ -271,7 +271,7 @@ public static class FakeUia {
   static Dictionary<string, System.Windows.Automation.AutomationElement> byId = new Dictionary<string, System.Windows.Automation.AutomationElement>();
   static int nextHandle = 1000;
   public static void Reset() {
-    hov = null; soon.Clear(); Asks = 0; Slow = 20;
+    hov = null; soon.Clear(); Asks = Starts = 0; Slow = 20; Boom = false;
     byId.Clear(); nextHandle = 1000; Focus = null; plan.Clear(); onScroll.Clear(); withScroll.Clear(); Scrolled = ""; Clock = 0; realFrom = Environment.TickCount;
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
@@ -401,7 +401,7 @@ public static class FakeUia {
   // 그 점에서 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 나중에 넣은 것 = 위에 그려진 것)
   public static int Lag;   // 느린 PC: 그 자리의 요소를 묻는 데 걸리는 ms
   // 크로미움처럼 (D17): 그 자리를 처음 물으면 겹친 순서를 안 보고(나무에서 뒤에 오는 것) 대충 답하고, 정말 보이는 것은 20ms 쯤 뒤에 알게 됨 → 다음에 그 요소 안을 물으면 그것(그사이 화면이 바뀌었으면 옛 답)
-  public static bool Rough; public static volatile int Asks; public static int Slow = 20;   // Asks = 물은 횟수 · Slow = 바쁜 페이지(정말 보이는 것을 알기까지 ms)
+  public static bool Rough; public static volatile bool Boom; public static volatile int Asks, Starts; public static int Slow = 20;   // Asks = 답한 횟수 · Starts = 묻기 시작한 횟수 · Boom = 물으면 예외 · Slow = 바쁜 페이지(정말 보이는 것을 알기까지 ms)
   static System.Windows.Automation.AutomationElement hov; static readonly List<KeyValuePair<int, System.Windows.Automation.AutomationElement>> soon = new List<KeyValuePair<int, System.Windows.Automation.AutomationElement>>(); static readonly object gate = new object();
   public static System.Windows.Automation.AutomationElement Guess(double x, double y) {
     lock (gate) {

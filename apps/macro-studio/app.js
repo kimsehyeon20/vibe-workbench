@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-9';
+const APP_VERSION = '2026.12.22-10';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -5249,9 +5249,10 @@ public static class McType {
     try { string now, was = null; for (int t0 = Environment.TickCount; ; was = now) { now = Text(b.E) ?? ""; if (now != was) t0 = Environment.TickCount; if (Has(now, s) || Environment.TickCount - t0 >= 600 || Nap(50)) return now; } } catch { return ""; }
   }
   // 그 자리에서 맨 위에 보이는 요소. 크로미움은 첫 물음엔 네모만 보고 대충 답하고(겹친 창이면 밑의 것), 정말 보이는 것은 그다음 물음에 알려 줌 → 두 번 묻고 나중 답 (PS WebAtPoint·파이썬 _ty_at·_web_at 도 같게)
+  public static int Twice = 60;   // 다시 묻기까지 ms (그 자리를 수천 번 묻는 시험만 0)
   public static AutomationElement Hit(double x, double y) {
     System.Windows.Point p = new System.Windows.Point(x, y);
-    AutomationElement.FromPoint(p); System.Threading.Thread.Sleep(60); return AutomationElement.FromPoint(p);
+    AutomationElement.FromPoint(p); System.Threading.Thread.Sleep(Twice); return AutomationElement.FromPoint(p);
   }
   static bool OnTop(TyBox b) { try { return Automation.Compare(Hit(b.At.X + b.At.Width / 2, b.At.Y + b.At.Height / 2), b.E); } catch { return false; } }   // 칸 한가운데를 누르면 정말 그 칸인가 (표·편집기 밑에 숨겨 둔 칸은 아님)
   const string NOPE = "붙여넣기도 키보드도 안 받는 칸이에요 (글자 수 제한이 찼거나 단추로 고르는 칸일 수 있어요)", LOCKED = "읽기 전용 칸이에요 (옆의 달력·찾기 단추로 고르는 칸일 수 있어요)", ABSENT = "목록에 그 이름의 보기가 없어요", DIGITS = "숫자만 받는 칸이에요";
@@ -11155,6 +11156,7 @@ public class RecPoint {
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
+public class RecPress { public AutomationElement E; public object Live; public bool Web; public int T0; }   // 누른 자리의 첫 답
 public static class RecUia {
   static bool Actionable(ControlType ct) {
     return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
@@ -11307,46 +11309,53 @@ public static class RecUia {
     } catch { }
   }
   // 클릭한 곳의 요소: 누를 수 있는 조상 중 이름 있는 첫째 → 이름·종류·몇 번째. 그보다 안쪽에 이름 없는 칸이 있으면 그 칸을 칸 번호(id)나 옆 글자로 (D14)
-  public static RecTarget Capture(int x, int y) { return Capture(x, y, null, false, null); }
+  public static RecTarget Capture(int x, int y) { return Capture(x, y, null, true, null, null); }
   // 정해진 시간 안에: 다 못 끝냈으면 이름으로 정한 것까지만 (id·옆 글자는 덤이라, 느린 화면에서 이름까지 잃지 않게)
-  public static RecTarget CaptureIn(int x, int y, int ms) { return CaptureIn(x, y, ms, false, null); }
-  public static RecTarget CaptureIn(int x, int y, int ms, bool sure, Func<bool> held) {
+  public static RecTarget CaptureIn(int x, int y, int ms) { return CaptureIn(x, y, ms, true, null, null); }
+  public static RecTarget CaptureIn(int x, int y, int ms, bool point, RecPress p, Func<bool> held) {   // point = 가리키기(누르지 않음) · p = 미리 못 물은 자리를 누름 (아래 First)
     RecTarget[] box = new RecTarget[1];
-    return Within<RecTarget>(delegate () { return Capture(x, y, box, sure, held); }, ms, null) ?? box[0];
+    return Within<RecTarget>(delegate () { return Capture(x, y, box, point, p, held); }, ms, null) ?? box[0];
   }
-  // 📋 가리킨 글자를 읽는 방법들 (D13): 창을 읽기만 함. 시간이 다 되면 그때까지 찾은 것
+  // 📋 가리킨 글자를 읽는 방법들 (D13): 창을 읽기만 함. 바로 앞에서 CaptureIn 이 같은 자리를 물었으므로 한 번만 물어도 정말 보이는 것 (D17). 시간이 다 되면 그때까지 찾은 것
   public static List<ReadWay> WaysIn(int x, int y, int ms) {
-    return Within<List<ReadWay>>(delegate () { AutomationElement e = McType.Hit(x, y); return e == null ? new List<ReadWay>() : McNear.Ways(TopOf(e), e, x, y, IdOk, ms - 1000); }, ms, new List<ReadWay>());
+    return Within<List<ReadWay>>(delegate () { AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); return e == null ? new List<ReadWay>() : McNear.Ways(TopOf(e), e, x, y, IdOk, ms - 1000); }, ms, new List<ReadWay>());
   }
-  static RecTarget Capture(int x, int y, RecTarget[] box, bool sure, Func<bool> held) {
-    AutomationElement e = held == null ? McType.Hit(x, y) : Pressed(x, y, sure, held);
-    return e == null ? null : Of(e, x, y, box);
+  static RecTarget Capture(int x, int y, RecTarget[] box, bool point, RecPress p, Func<bool> held) {
+    object live = null; AutomationElement e = point ? McType.Hit(x, y) : p == null ? AutomationElement.FromPoint(new System.Windows.Point(x, y)) : Later(p, x, y, held, out live);
+    return e == null ? null : Of(e, x, y, box, live);
   }
-  // 누른 자리의 요소 (D17). sure = 바로 그 자리를 미리 물어 둠 → 첫 답이 곧 정말 보이는 것. held = 아직 누르고 있나.
+  // 누른 자리의 요소 (D17). 바로 그 자리를 미리 물어 뒀으면 첫 답이 곧 정말 보이는 것(p = null). 아니면 First → 40ms 뒤 Later:
   // 크로미움(Chrome)의 첫 답은 대충(겹친 창이면 밑의 것)이거나 옛것(전에 본 큰 칸 안이면 그 칸)이고, 40ms 뒤의 답은 "처음 물었을 때" 보이던 것 → 손을 뗐어도 나중 답.
-  // 다른 프로그램은 첫 답이 맞고 나중 답은 그때 화면이라, 아직 누르고 있을 때만 나중 답 (예전 크로미움은 자기를 Chrome 이라고 안 함). 처음 것이 사라졌으면(누르자마자 닫힌 목록) 늘 처음 것
-  static AutomationElement Pressed(int x, int y, bool sure, Func<bool> held) {
-    System.Windows.Point p = new System.Windows.Point(x, y); int t0 = Environment.TickCount;
-    AutomationElement a = AutomationElement.FromPoint(p), b;
-    if (a == null || sure) return a;
+  // 다른 프로그램은 첫 답이 맞고 나중 답은 그때 화면이라, 아직 누르고 있을 때만(held) 나중 답 (예전 크로미움은 자기를 Chrome 이라고 안 함). 처음 것이 사라졌으면(누르자마자 닫힌 목록) 늘 처음 것
+  public static RecPress First(int x, int y, int ms) {   // 값은 먼저 읽음: 기다리는 동안 손을 떼면 체크가 바뀜
+    return Within<RecPress>(delegate () {
+      RecPress p = new RecPress(); p.T0 = Environment.TickCount; p.E = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+      try { p.Web = p.E.Current.FrameworkId == "Chrome"; p.Live = LiveOf(p.E, x, y); } catch { }
+      return p;
+    }, ms, null);
+  }
+  static AutomationElement Later(RecPress p, int x, int y, Func<bool> held, out object live) {
+    System.Windows.Point q = new System.Windows.Point(x, y); AutomationElement a = p.E, b; live = p.Live;
+    if (a == null) return null;
     try {
-      bool web = a.Current.FrameworkId == "Chrome";
-      while (Environment.TickCount - t0 < 40) { Thread.Sleep(10); if (!web && !held()) return a; }
-      b = AutomationElement.FromPoint(p);
-      while (web && !Clicky(b) && held() && Environment.TickCount - t0 < 200) { Thread.Sleep(30); b = AutomationElement.FromPoint(p); }   // 바쁜 페이지: 누를 것이 아직 안 나옴
-      return b != null && (web || held()) && !a.Current.IsOffscreen && a.Current.BoundingRectangle.Contains(p) ? b : a;
+      Thread.Sleep(Math.Max(0, 40 - (Environment.TickCount - p.T0)));
+      b = AutomationElement.FromPoint(q);
+      while (p.Web && Clicky(b) == null && held() && Environment.TickCount - p.T0 < 200) { Thread.Sleep(30); b = AutomationElement.FromPoint(q); }   // 바쁜 페이지: 누를 것이 아직 안 나옴
+      if (b == null || !(p.Web || held()) || Automation.Compare(a, b) || a.Current.IsOffscreen || !a.Current.BoundingRectangle.Contains(q)) return a;
+      live = null; return b;
     } catch { return a; }
   }
-  static bool Clicky(AutomationElement e) { for (int d = 0; d < 6 && e != null; d++, e = TreeWalker.ControlViewWalker.GetParent(e)) if (Actionable(e)) return true; return false; }
+  static AutomationElement Clicky(AutomationElement e) { for (int d = 0; d < 6 && e != null; d++, e = TreeWalker.ControlViewWalker.GetParent(e)) if (Actionable(e)) return e; return null; }   // 처음 만나는 누를 수 있는 것
+  static object LiveOf(AutomationElement e, int x, int y) { AutomationElement k = Clicky(e); return (k != null ? McType.Hold(k) : McType.Near(e)) ?? McType.Around(e, x, y); }
   // 마우스가 멈춘 자리를 미리 물어 둠 (답은 버림): 기다리지 않고 바로 돌아감. 끝나면 done(답이 왔나)
   public static void Ask(int x, int y, Action<bool> done) {
     Within<bool>(delegate () { bool ok = false; try { AutomationElement.FromPoint(new System.Windows.Point(x, y)); ok = true; } catch { } done(ok); return ok; }, 0, false);
   }
   // 그 요소를 찾는 방법 (이름표 글자 대신 그 체크박스를 적을 때). at = 가운데 자리. 못 하면 null
   public static RecTarget CaptureOf(AutomationElement e, int[] at, int ms) {
-    return Within<RecTarget>(delegate () { int[] g = Geo(e.Current.BoundingRectangle); at[0] = g[0]; at[1] = g[1]; return Of(e, g[0], g[1], null); }, ms, null);
+    return Within<RecTarget>(delegate () { int[] g = Geo(e.Current.BoundingRectangle); at[0] = g[0]; at[1] = g[1]; return Of(e, g[0], g[1], null, null); }, ms, null);
   }
-  static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box) {
+  static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live) {
     AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
@@ -11354,7 +11363,7 @@ public static class RecUia {
       if (Actionable(cur)) { if (first == null) first = cur; if (nm.Trim().Length > 0) { pick = cur; break; } }
       cur = w.GetParent(cur);
     }
-    object live = first != null ? McType.Hold(first) : McType.Near(e); if (live == null) live = McType.Around(e, x, y);   // 값은 이름을 세기 전에 — 손을 떼면 바뀌므로
+    if (live == null) live = LiveOf(e, x, y);   // 값은 이름을 세기 전에 — 손을 떼면 바뀌므로
     bool blank = first != null && pick == null || pick != null && !Automation.Compare(first, pick);   // 누른 칸 자체는 이름이 없음
     if (pick == null && (e.Current.Name ?? "").Trim().Length > 0) pick = e;
     RecTarget t = new RecTarget(); t.Live = live;
@@ -11629,7 +11638,7 @@ public class RecHook {
     PT p; if (!Active) pressed = false;   // 누른 채 잠깐 멈추면 떼는 것을 못 봄
     if (!Active || !Core.UseNames || pressed || !GetCursorPos(out p)) return;
     int now = Environment.TickCount;
-    if (p.X != restX || p.Y != restY) { restX = p.X; restY = p.Y; restAt = now; gap = 0; return; }
+    if (p.X != restX || p.Y != restY) { restX = p.X; restY = p.Y; restAt = now; gap = 0; }
     if (now - restAt < 40 || asking || (gap > 0 && now - askAt < gap) || Mine(WindowFromPoint(p))) return;   // 앞의 물음에 답이 없으면(멈춘 프로그램) 더 안 물음
     askAt = now; gap = gap == 0 ? 250 : Math.Min(2000, gap * 2); asking = true;   // 가만히 두면 점점 뜸하게
     int n = stirs;
@@ -11652,7 +11661,7 @@ public class RecHook {
     if (left > 0) { if (!end) return; Thread.Sleep(left); }
     Settle();
   }
-  void Pressed(RecTarget t) {   // 새로 누름 (무엇을 눌렀는지는 이미 읽음)
+  void Pressed() {   // 새로 누름 (무엇을 눌렀는지는 이미 읽음)
     if (deal == null) return;
     if (deal.End != null || deal.G.Kind != "combobox") { Settle(); return; }
     deal.Open = Peek(deal.G); deal.Mid = Read(deal.G); deal.MidAt = Environment.TickCount;
@@ -11731,9 +11740,10 @@ public class RecHook {
       down = r;
       int x = r.X, y = r.Y;
       bool sure = Asked(r); Stir();
-      downTarget = Core.UseNames ? RecUia.CaptureIn(x, y, 1500, sure, delegate () { return ups == r.Ups; }) : null;
+      RecPress p = Core.UseNames && !sure ? RecUia.First(x, y, 700) : null; if (p != null) Pressed();   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
+      downTarget = Core.UseNames ? RecUia.CaptureIn(x, y, 1500, false, p, delegate () { return ups == r.Ups; }) : null;
       if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
-      Pressed(downTarget);
+      if (p == null) Pressed();
       soloAlt = soloWin = false;
       return;
     }

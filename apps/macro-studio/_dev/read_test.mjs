@@ -336,7 +336,7 @@ if (T.cs && want('rec')) {
   const pf = path.join(out, 'points.txt'); fs.writeFileSync(pf, PT.map(p => [p.no, p.x, p.y].join('\t')).join('\n') + '\n');
   // 답 한 줄 = 권한 방법마다 [찾기, 글자, 방향, 종류, 맞추기, 몇 번째, 이름표를 가리킴, 읽힌 글자, 그 방법으로 매크로처럼 다시 읽은 답] ␟ … ␞ 녹화기 창의 글 ␞ 복사되는 글
   const r = runCs(out, G.REC_CS, String.raw`  static string Q(string s) { return (s ?? "null").Replace("\\", "\\\\").Replace("\n", "\\n"); }
-  static string Points(string tf, string pf) { FakeUia.Load(tf); int last = -1, i = 0, slow = 0; foreach (string l in System.IO.File.ReadAllLines(pf)) { string[] q = l.Split('\t'); string v = ""; int no = int.Parse(q[0]); if (no != last) { FakeUia.Use(no, "doc"); last = no; }
+  static string Points(string tf, string pf) { McType.Twice = 0; FakeUia.Load(tf); int last = -1, i = 0, slow = 0; foreach (string l in System.IO.File.ReadAllLines(pf)) { string[] q = l.Split('\t'); string v = ""; int no = int.Parse(q[0]); if (no != last) { FakeUia.Use(no, "doc"); last = no; }
     try { int t0 = Environment.TickCount; RecPoint p = new RecPoint(); p.X = int.Parse(q[1]); p.Y = int.Parse(q[2]); p.Target = RecUia.Capture(p.X, p.Y); p.Reads = RecUia.WaysIn(p.X, p.Y, 4000); slow = Math.Max(slow, Environment.TickCount - t0);
       foreach (ReadWay w in p.Reads) { ReadHit h = McNear.ReadText(System.Windows.Automation.AutomationElement.RootElement.FakeKids[0], w.Text, w.By == "near" ? w.Side : w.By == "id" ? "id" : w.Match, w.Kind, w.Nth);
         v += string.Join("\u241f", new string[] { w.By, Q(w.Text), w.Side, w.Kind, w.Match, w.Nth + "", w.Own ? "1" : "", Q(w.Value), h.Ok ? "=" + Q(h.Text) : "!" + h.Why, w.Mark }) + "\u241e"; }

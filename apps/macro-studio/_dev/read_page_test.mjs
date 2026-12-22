@@ -97,7 +97,7 @@ function cs() {   // 1·2 를 읽고, 3 을 가리켜 한 줄을 받음
   static int last = -1; static System.Windows.Automation.AutomationElement On(string no) { int n = int.Parse(no); if (n != last) { FakeUia.Use(n, "doc"); last = n; } return System.Windows.Automation.AutomationElement.RootElement.FakeKids[0]; }
   static string Asks(string tf, string af) { FakeUia.Load(tf); foreach (string l in System.IO.File.ReadAllLines(af)) { string[] q = l.Split('\t'); string v;
     try { ReadHit h = McNear.ReadText(On(q[1]), q[2], q[3], q[4], int.Parse(q[5])); v = h.Ok ? "=" + Q(h.Text) + (h.Cell ? "\t1" : "\t0") : "!" + h.Why; } catch (Exception e) { v = "ERR " + Q(e.ToString()); } Console.WriteLine(q[0] + " " + v); } return "ok"; }
-  static string Points(string pf) { int slow = 0; foreach (string l in System.IO.File.ReadAllLines(pf)) { string[] q = l.Split('\t'); string v;
+  static string Points(string pf) { McType.Twice = 0; int slow = 0; foreach (string l in System.IO.File.ReadAllLines(pf)) { string[] q = l.Split('\t'); string v;
     try { On(q[1]); FakeUia.Ctl = q[4] == "1"; int t0 = Environment.TickCount; RecPoint p = new RecPoint(); p.X = int.Parse(q[2]); p.Y = int.Parse(q[3]); p.Target = RecUia.Capture(p.X, p.Y); if (p.Target != null) p.Reads = RecUia.WaysIn(p.X, p.Y, 4000); slow = Math.Max(slow, Environment.TickCount - t0); v = p.Again ? "again" : p.Json(); } catch (Exception e) { v = "ERR " + Q(e.ToString()); } FakeUia.Ctl = false; Console.WriteLine(q[0] + " " + v); } return slow + ""; }`,
   [['asks', `return Asks(${qCs(tf)}, ${qCs(askFile('ask_cs.txt', ASK))});`], ['points', `return Points(${qCs(pf)});`]]);
   ok(r.compiled && r.got.asks === 'ok', '녹화기 C# 컴파일·실행 ' + (r.err || '').slice(0, 300)); return r.got;

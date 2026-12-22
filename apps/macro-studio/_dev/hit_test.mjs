@@ -55,12 +55,15 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     '  static void Nap(int ms) { System.Threading.Thread.Sleep(ms); }',
     '  static string Fw = "fw=Chrome"; static void Old() { Fw = "fw="; On(); foreach (string k in new string[] { "doc", "no", "ck", "tx", "far" }) FakeUia.Flags(k, Fw); FakeUia.Flags("pop", "z=5 fw="); Fw = "fw=Chrome"; }',   // 자기를 Chrome 이라고 안 하는 프로그램
     '  static RecCore core; static RecHook hook;',
-    '  static void On() { Tree(); core = new RecCore(); hook = new RecHook(core, false); foreach (string k in new string[] { "ok", "bg" }) FakeUia.Flags(k, Fw); FakeCursor(900, 700); if (!hook.Start()) throw new Exception("NOHOOK"); hook.Active = true; Nap(320); FakeUia.Asks = 0; }',
+    '  static void On() { Tree(); core = new RecCore(); hook = new RecHook(core, false); foreach (string k in new string[] { "ok", "bg" }) FakeUia.Flags(k, Fw); FakeCursor(900, 700); if (!hook.Start()) throw new Exception("NOHOOK"); hook.Active = true; for (int i = 0; i < 600 && Ready() == null; i++) Nap(5); FakeUia.Asks = 0; }',
     '  static string Off() { hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) s += (s.Length > 0 ? "|" : "") + (t.Type == "webclick" ? t.Target.Name : t.Type); return s; }',
     '  static void Tap(int x, int y, int hold) { int n = FakeUia.Asks; FakeMouse(0x201, x, y); if (hold > 0) { Asked(n + 1); Nap(hold); } FakeMouse(0x202, x, y); }',
     // 바쁜 PC 에서도 같은 결과가 나오게: 시간 대신 "물었나"·"미리 물은 답이 왔나"를 기다림
     '  static void Asked(int n) { for (int i = 0; i < 300 && FakeUia.Asks < n; i++) Nap(5); }',
     '  static object Ready() { return typeof(RecHook).GetField("ready", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
+    '  static int Age() { object a = Ready(); return a == null ? -1 : Environment.TickCount - (int)a.GetType().GetField("Tick").GetValue(a); }',
+    '  static void Aged(int ms) { for (int i = 0; i < 1500 && Age() < ms; i++) Nap(2); }',
+    '  static void Modal(string name) { FakeUia.Add("doc", "m", "Button", name, 590, 590, 120, 60, "z=9 fw=Chrome"); }',
     '  static void Rest(int x, int y) { FakeCursor(x, y); for (int i = 0; i < 300; i++) { Nap(5); object a = Ready(); if (a != null && (int)a.GetType().GetField("X").GetValue(a) == x) break; } Nap(80); }',
     '  static bool Priv(string n, params object[] a) { return (bool)typeof(McType).GetMethod(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, a); }',
     '  static bool Under(string id, int x, int y) { Tree(); return Priv("Under", FakeUia.At(id), x, y); }',
@@ -71,13 +74,14 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ...AT.map(([k, n, x, y]) => ['at_' + k, `return Play("${n}", ${x}, ${y});`]),
     ['under', 'return Under("ck", 270, 220) + "," + Under("no", 260, 135) + "," + Under("far", 640, 615) + "," + Top("tx") + "," + Top("far");'],
     ['point', 'Tree(); return RecUia.CaptureIn(130, 130, 1500).Name;'],
+    ['read', 'Tree(); FakeUia.Flags("bg", "fw=Chrome"); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); FakeCursor(225, 215); FakeKey(0x77, 1); FakeKey(0x77, 0); for (int i = 0; i < 1200 && h.Pointed == null; i++) Nap(5); RecPoint p = h.Take(); h.StopPoint(); string s = p.Target.Name + ":"; foreach (ReadWay w in p.Reads) s += w.Text + ","; return s;'],
     // 녹화: 멈췄다 톡 누름(누르자마자 뗌) · 지나가다 0.15초 누름 · 멈췄다가 2px 옆을 누름
     ['rest', 'On(); Rest(130, 130); Tap(130, 130, 0); return Off();'],
     ['rest2', 'On(); Rest(130, 130); Tap(132, 131, 0); return Off();'],
     ['quick', 'On(); Tap(130, 130, 0); return Off();'], ['quick2', 'On(); Rest(900, 700); Tap(130, 130, 0); return Off();'],   // 안 멈추고 톡 · 빈 곳(문서)에 멈췄다 재빨리 가서 톡
     ['busy', 'On(); Rest(900, 700); FakeUia.Slow = 120; Tap(130, 130, 300); return Off();'],   // 바쁜 페이지: 누르고 있는 동안 조금 더 기다림
     ['card', 'On(); Rest(900, 700); FakeMouse(0x201, 520, 420); FakeMouse(0x202, 520, 420); Asked(FakeUia.Asks + 1); FakeUia.Add("doc", "m", "Button", "뜬 단추", 500, 400, 120, 60, "z=9 fw=Chrome"); Nap(300); return Off();'],   // 누를 수 있는 것이 아닌 칸을 톡 → 뜬 창의 단추를 적지 않음
-    ['old', 'Old(); Rest(130, 130); Tap(130, 130, 0); return Off();'], ['old2', 'Old(); Tap(130, 130, 300); return Off();'], ['old3', 'Old(); FakeUia.Rough = false; int n = FakeUia.Asks; FakeMouse(0x201, 610, 610); Nap(5); FakeMouse(0x202, 610, 610); Nap(20); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(200); return Off();'],
+    ['old', 'Old(); Rest(130, 130); Tap(130, 130, 0); return Off();'], ['old2', 'Old(); Tap(130, 130, 300); return Off();'], ['old3', 'Old(); FakeUia.Rough = false; int n = FakeUia.Starts; FakeMouse(0x201, 610, 610); while (FakeUia.Starts == n) Nap(1); FakeMouse(0x202, 610, 610); Modal("뜬 단추"); Nap(200); return Off();'],
     ['hold', 'On(); Tap(130, 130, 300); return Off();'],
     ['keep', 'On(); Tap(610, 610, 300); return Off();'],
     // 누르자마자 화면이 바뀜: 누른 단추 위로 새 창이 뜸(떼면 뜨는 것이 보통) / 누른 메뉴가 닫힘 → 누른 것을 적음
@@ -88,6 +92,15 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     // 그 자리에 새 창이 뜬 뒤 마우스를 안 움직이고 또 누름 → 새 창의 단추 (누른 뒤엔 다시 물어 봄)
     ['again', 'On(); Rest(610, 610); Tap(610, 610, 0); Nap(30); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(700); Tap(610, 610, 0); return Off();'],
     ['key', 'On(); Rest(610, 610); FakeKey(0x74, 1); FakeKey(0x74, 0); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(450); Tap(610, 610, 0); string s = Off(); return s.Substring(s.LastIndexOf(\'|\') + 1);'],
+    // 미리 물은 답을 믿는 때: 막 물은 것(정말 보이는 것은 아직 모름)·오래된 것·키를 친 뒤·키를 치기 전에 물은 것의 늦은 답은 안 믿고 다시 물음
+    ['fresh', 'On(); FakeUia.Slow = 40; FakeCursor(130, 130); for (int i = 0; i < 1500; i++) { object a = Ready(); if (a != null && (int)a.GetType().GetField("X").GetValue(a) == 130) break; Nap(1); } Tap(130, 130, 300); return Off();'],
+    ['stale', 'On(); Rest(610, 610); Aged(520); Modal("뜬 단추"); Aged(650); Tap(610, 610, 300); return Off();'],
+    ['key2', 'On(); Rest(610, 610); FakeKey(0x74, 1); FakeKey(0x74, 0); Modal("뜬 단추"); Tap(610, 610, 300); string s = Off(); return s.Substring(s.LastIndexOf(\'|\') + 1);'],
+    ['soon', 'On(); Rest(610, 610); Aged(520); FakeKey(0x74, 1); FakeKey(0x74, 0); Nap(60); int t0 = Environment.TickCount; while (Ready() == null && Environment.TickCount - t0 < 2500) Nap(5); int ms = Environment.TickCount - t0; Off(); return (ms < 450) + "";'],
+    ['late', 'On(); FakeUia.Lag = 400; int n = FakeUia.Starts; FakeCursor(610, 610); while (FakeUia.Starts == n) Nap(2); FakeKey(0x74, 1); FakeKey(0x74, 0); FakeCursor(5010, 10); Nap(700); bool none = Ready() == null; Off(); return none + "";'],
+    ['boom', 'On(); FakeUia.Boom = true; int n = FakeUia.Starts; FakeCursor(130, 130); while (FakeUia.Starts == n) Nap(2); Nap(50); FakeUia.Boom = false; Rest(130, 130); bool some = Ready() != null; Off(); return some + "";'],
+    ['gone', 'On(); FakeMouse(0x201, 610, 610); Asked(1); Modal("밑의 것"); FakeUia.Flags("far", "dead"); Nap(300); FakeMouse(0x202, 610, 610); hook.Stop(); return core.Steps.Count + "," + core.ToJson("r", 1920, 1080).Contains("밑의 것");'],
+    ['oldgone', 'Old(); FakeUia.Rough = false; int n = FakeUia.Starts; FakeMouse(0x201, 610, 610); while (FakeUia.Starts == n) Nap(1); Modal("밑의 것"); FakeUia.Flags("far", "offscreen"); Nap(300); FakeMouse(0x202, 610, 610); hook.Stop(); return core.Steps.Count + "," + core.ToJson("r", 1920, 1080).Contains("밑의 것");'],
     // 묻는 횟수: 2.2초 가만히 = 몇 번뿐 · 움직이는 동안·누르고 있는 동안·녹화기 창 위·잠깐 멈춤·이름 안 쓰는 녹화 = 0
     ['idle', 'On(); FakeCursor(130, 130); Nap(2200); int n = FakeUia.Asks; Off(); return "" + n;'],
     ['move', 'On(); for (int i = 0; i < 40; i++) { FakeCursor(100 + i * 5, 130); Nap(12); } int n = FakeUia.Asks; Off(); return "" + n;'],
@@ -97,12 +110,13 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['noname', 'On(); core.UseNames = false; FakeCursor(130, 130); Nap(300); int n = FakeUia.Asks; Off(); return "" + n;'],
     ['stuck', 'On(); FakeMouse(0x201, 610, 610); hook.Active = false; Nap(300); FakeMouse(0x202, 610, 610); hook.Active = true; int n = FakeUia.Asks; FakeCursor(130, 130); Nap(300); n = FakeUia.Asks - n; Off(); return n > 0 ? "OK" : "0";'],
     // 멈춘 프로그램: 물음 하나만 걸어 두고 기다리지 않음 → 그 뒤의 누름도 좌표로는 적히고, 끝내기도 안 늦음
-    ['hung', 'On(); FakeUia.Lag = 60000; FakeCursor(130, 130); Nap(900); int t0 = Environment.TickCount; FakeKey(0x74, 1); FakeKey(0x74, 0); hook.Stop(); return (Environment.TickCount - t0 < 1000) + "," + core.Steps.Count;'],
+    ['hung', 'On(); FakeUia.Lag = 60000; int n = FakeUia.Starts; FakeCursor(130, 130); Nap(900); n = FakeUia.Starts - n; int t0 = Environment.TickCount; FakeKey(0x74, 1); FakeKey(0x74, 0); hook.Stop(); return (Environment.TickCount - t0 < 1000) + "," + core.Steps.Count + "," + n;'],
   ], 'hit'), g = r.got;
   ok(r.compiled, '녹화기 C#(C# 5) + 가짜 화면 컴파일 ' + (r.err || ''));
   AT.forEach(([k, , , , w, m]) => eq(g['at_' + k], w, `녹화기 재생: ${m}`));
   eq(g.under, 'False,True,True,False,True', '값 넣기: 뜬 창에 가려진 칸은 맨 위가 아님 (엉뚱한 것을 안 누름)');
   eq(g.point, '확인', '🎯 가리키기: 맨 위에 보이는 것');
+  ok(g.read && !/동의|사유/.test(g.read), '🎯 F8: 읽는 방법도 맨 위에 보이는 것으로 ' + g.read);
   eq([g.rest, g.rest2, g.hold, g.keep], ['확인', '확인', '확인', '저장'], '녹화: 멈췄다 톡 · 2px 옆 · 지나가다 누르고 있기 · 안 겹친 단추');
   eq([g.quick, g.quick2, g.busy], ['확인', '확인', '확인'], '녹화: 안 멈추고 톡 · 빈 곳에 멈췄다 재빨리 톡(옛 답에 안 속음) · 바쁜 페이지');
   ok(g.card && !g.card.includes('뜬 단추'), '녹화: 누를 것이 아닌 칸을 톡 눌러 뜬 창 → 그 창의 단추를 적지 않음 ' + g.card);
@@ -111,7 +125,9 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq(g.menu, '1,false'.replace('false', 'False'), '녹화: 누르자마자 닫힌 메뉴 → 밑에 있던 것을 적지 않음');
   ok(+g.idle >= 3 && +g.idle <= 6, `가만히 2.2초: 점점 뜸하게 몇 번만 (${g.idle})`);
   eq([g.move, g.press, g.own, g.pause, g.noname, g.stuck], ['0', '0', '0', '0', '0', 'OK'], '안 물어야 할 때: 움직이는 중·누르고 있는 중·녹화기 창·잠깐 멈춤·이름 안 쓰는 녹화 (누른 채 멈췄다 이어도 다시 물음)');
-  eq(g.hung, 'True,1', '멈춘 프로그램: 기다리지 않음');
+  eq(g.hung, 'True,1,1', '멈춘 프로그램: 하나만 걸어 두고 기다리지 않음');
+  eq([g.fresh, g.stale, g.key2, g.soon, g.late, g.boom], ['확인', '뜬 단추', '뜬 단추', 'True', 'True', 'True'], '미리 물은 답: 막 물은 것·오래된 것·키를 친 뒤엔 안 믿음 · 키를 치면 곧 다시 물음 · 늦은 답은 버림 · 못 물어봤으면 다시');
+  eq([g.gone, g.oldgone], ['1,False', '1,False'], '녹화: 누른 것이 사라졌으면(웹·다른 프로그램) 밑에서 나온 것을 적지 않음');
 } else if (ONLY.includes('cs')) notes.push('mcs·mono·gcc 가 없어 녹화기 건너뜀');
 console.log(`겹친 창 시험: ${pass} 통과 / ${fail} 실패  (${notes.concat('→ ' + out).join(' · ')})`);
 process.exit(fail ? 1 : 0);
