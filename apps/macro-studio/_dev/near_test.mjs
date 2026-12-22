@@ -153,6 +153,10 @@ const FW = [   // [키, 화면, 부르기 { t 글자, m 맞추기, k 종류, n �
   ['second', [X('t', 40, 100), E('e', 120, 96, 'disabled'), E('e2', 400, 96)], { n: 2 }, { p: MID(400, 96) }, '둘째 칸은 회색인 첫 칸도 세서 둘째'],
   ['farhigh', [X('t', 40, 100), E('e', 120, 96), E('e2', 900, 90)], {}, { p: MID(120, 96) }, '멀리 있는 칸이 조금 위에 있어도 가까운 칸이 첫째'],
   ['hidden', [X('t', 40, 100), ['D', 'h', 'Edit', '', 100, 104, 1, 1, ''], E('e', 120, 96)], {}, { p: MID(120, 96) }, '숨겨 둔 1px 칸은 안 셈'],
+  ['hidden3', [X('t', 40, 100), ['D', 'h', 'Edit', '', 100, 104, 3, 3, ''], E('e', 120, 96)], {}, { p: MID(120, 96) }, '3px 짜리 칸도 안 셈'], ['hiddentext', [X('t', 40, 100), ['D', 'h', 'Text', '도움말', 100, 100, 1, 16, 'raw'], E('e', 120, 96)], {}, { p: MID(120, 96) }, '숨겨 둔 1px 글자는 가로막지 않음'],
+  ['touch', [X('t', 120, 84), E('e', 120, 98)], { m: 'below' }, { p: MID(120, 98) }, '2px 겹쳐도 아래'], ['touch3', [X('t', 120, 84), E('e', 120, 97)], { m: 'below' }, { p: 'NONE' }, '3px 겹치면 아래가 아님'], ['rtouch', [X('t', 40, 100), E('e', 88, 96)], {}, { p: MID(88, 96) }, '2px 겹쳐도 오른쪽'], ['rtouch3', [X('t', 40, 100), E('e', 87, 96)], {}, { p: 'NONE' }, '3px 겹치면 오른쪽이 아님'],
+  ['ltouch', [X('t', 298, 100), E('e', 100, 96)], { m: 'left' }, { p: MID(100, 96) }, '2px 겹쳐도 왼쪽'], ['ltouch3', [X('t', 297, 100), E('e', 100, 96)], { m: 'left' }, { p: 'NONE' }, '3px 겹치면 왼쪽이 아님'],
+  ['thin', [['D', 't', 'Text', 'I', 118, 60, 3, 16, 'raw'], E('e', 120, 80)], { t: 'I', m: 'below' }, { p: 'NONE', why: WHY.side('아래') }, '1px 만 겹친 얇은 글자는 그 칸의 위가 아님'], ['thin2', [['D', 't', 'Text', 'I', 119, 60, 3, 16, 'raw'], E('e', 120, 80)], { t: 'I', m: 'below' }, { p: MID(120, 80) }, '2px 겹치면 위'],
   ['far1', [X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen')], { see: 1, scroll: { e: '0:120,496', t: '' } }, { p: 'NONE', s: 'e@600' }, '굴렸는데 기준 글자가 안 보이면(고정된 머리줄에 가림 등) 안 누름'],
   ['far2', [X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen')], { see: 1, plan2: true }, { p: MID(120, 496), s: 'e@600' }, '화면 밖에 하나 → 굴려서 글자와 칸이 다 보이면 누름'],
   ['far0', [X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen')], { see: 0, plan2: true }, { p: 'NONE', s: '', off: 1, why: ' — 화면 밖에 1개' }, 'see 0 → 안 굴리고 까닭'], ['farm', [X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen')], { see: -1, plan2: true }, { p: 'NONE', s: '', off: 1 }, 'see -1 → 안 굴림'],
@@ -246,7 +250,10 @@ const RECPAGE = (() => {   // 녹화할 화면: 이름 없는 칸들 + 이름 �
   c.off = line(12, '제목'); g.add('doc', 'Text', '제목', 40, 2000, 50, 16, 'raw offscreen');   // 같은 글자가 화면 밖에 하나 더 → 하나뿐(one)이 아님
   c.num = line(13, '금액', { k: 'Spinner', f: 'fw=Chrome' }); c.numNm = line(14, '수량표', { k: 'Spinner', n: '수량', f: 'fw=Chrome' });   // 웹의 숫자 칸(type=number)
   c.day = line(15, '적용일', { f: 'fw=Chrome' }); c.dayPart = g.add(c.day, 'Spinner', '월', 190, y(15) + 6, 20, 16, 'fw=Chrome'); c.dayNm = line(16, null, { n: '시작일', f: 'fw=Chrome' }); c.dayPart2 = g.add(c.dayNm, 'Spinner', '월', 190, y(16) + 6, 20, 16, 'fw=Chrome');   // 날짜 칸 안의 조각을 눌러도 날짜 칸
+  c.idOff = line(17, '소속 팀', { f: 'aid=dept' }); g.add('doc', 'Edit', '', 168, 2100, 200, 24, 'aid=dept offscreen');   // 같은 id 가 화면 밖에 하나 더 → 하나뿐인 id 가 아님
+  g.add('doc', 'Text', '단위', 1100, 640, 40, 16); [0, 1].forEach(i => { g.add('doc', 'Text', '연필', 960, 670 + 34 * i, 40, 16); c['unsure' + i] = g.add('doc', 'Edit', '', 1060, 666 + 34 * i, 90, 24); });   // 줄 이름이 겹침 → 비켜 있는 머리글자는 믿지 않음
   // 이름 있는 것
+  c.spin = g.add('doc', 'Spinner', '수량 조절', 960, 780, 20, 24, 'fw=Win32');   // 윈도우 프로그램의 위아래 단추: 입력칸이 아님
   c.one = g.add('doc', 'Button', '상신', 700, 20, 60, 24, 'aid=btnSubmit'); c.two1 = g.add('doc', 'Button', '저장', 780, 20, 60, 24, 'aid=btnSaveTop'); c.two2 = g.add('doc', 'Button', '저장', 860, 20, 60, 24, 'aid=btnSaveBottom');
   c.row1 = g.add('doc', 'Button', '선택', 960, 100, 60, 24, 'aid=row_1_pick'); c.row2 = g.add('doc', 'Button', '선택', 960, 134, 60, 24, 'aid=row_2_pick');
   c.long = g.add('doc', 'Button', LONG, 960, 200, 60, 24, 'aid=btnLong'); c.longNo = g.add('doc', 'Button', LONG + '!', 960, 234, 60, 24); c.padded = g.add('doc', 'Button', ' 닫기 ', 960, 268, 60, 24, 'aid=btnClose');
@@ -262,9 +269,10 @@ const REC_WANT = {   // [무엇으로, 찾는 글자, 몇 번째, 종류, rec �
   auto: ['near', '연락처:', 1, 'edit', null, [N1('연락처:')]],   // 자동으로 붙은 id 는 안 적음
   from: ['near', '기간', 1, 'edit', null, [N1('기간')]], to: ['near', '기간', 2, 'edit', null, [N1('기간', 'right', 2)]],
   dom: ['near', '국내', 1, 'radio', null, [N1('국내', 'left'), N1('구분')]], ovs: ['near', '해외', 1, 'radio', null, [N1('해외', 'left')]],   // 해외의 왼쪽 글자(국내)는 앞 칸의 이름표
-  gray: null, same1: null, same2: null, date: null, brace: null, bare: null, longNo: null,   // 못 정함 → 지금처럼 X·Y
+  gray: null, same1: null, same2: null, date: null, brace: null, bare: null, longNo: null, unsure0: null, unsure1: null,   // 못 정함 → 지금처럼 X·Y
   dupId1: ['id', 'qty', 1, 'edit', ['qty', 2, 1, 0], []], dupId2: ['id', 'qty', 2, 'edit', ['qty', 2, 2, 0], []],
   off: ['near', '제목', 1, 'edit', null, [N1('제목', 'right', 1, false)]],
+  idOff: ['near', '소속 팀', 1, 'edit', ['dept', 1, 1, 1], [N1('소속 팀')]], spin: ['name', '수량 조절', 1, 'any', null, []],
   one: ['name', '상신', 1, 'button', ['btnSubmit'], []],   // 이름이 하나뿐: 이름으로, id 는 적어만 둠(세지 않음)
   two1: ['id', 'btnSaveTop', 1, 'button', ['btnSaveTop', 1, 1, 0], null], two2: ['id', 'btnSaveBottom', 1, 'button', ['btnSaveBottom', 1, 1, 0], null],
   row1: ['name', '선택', 1, 'button', ['row_1_pick', 1, 1, 0], null], row2: ['name', '선택', 2, 'button', ['row_2_pick', 1, 1, 0], null],   // 줄마다 붙은 번호 → '몇 번째' 그대로
@@ -307,6 +315,8 @@ const LABELS = (() => {
   mk('dup2', ['성명/right/1/0/1'], g => { t(g, 'doc', '성명', 40, 100); t(g, 'doc', '성명', 40, 700); return e(g, 'doc', 100, 96); });   // 같은 글자가 또 있지만 옆에 칸이 없음 → 쓰되 하나뿐은 아님
   mk('twice', ['성명/right/1/1/1'], g => { t(g, 'doc', '성명', 40, 100); t(g, 'doc', '성명', 40, 100); return e(g, 'doc', 100, 96); });   // 같은 자리에 겹쳐 쓴 글자
   mk('req', ['성명/right/1/1/1'], g => { t(g, 'doc', '성명', 40, 100); t(g, 'doc', '*', 82, 100, 8); t(g, 'doc', '(필수)', 92, 100, 30); return e(g, 'doc', 130, 96); });
+  mk('offText', ['성명/right/1/1/1'], g => { t(g, 'doc', '성명', 40, 100); t(g, 'doc', '지난 글', 100, 100, 40, 'raw offscreen'); return e(g, 'doc', 160, 96); });   // 굴려서 가려진 글자가 더 가까운 자리에 있어도
+  mk('gridTwin', ['수량/below/1/1/0'], g => grid(g, ['노트북', '노트북', '키보드'])[0][0]);   // 줄 이름이 겹치면 머리글자는 적어만 둠(진짜 이름표라고 안 함)
   mk('offcell', [], g => { t(g, 'doc', '성명', 40, 100); return g.add('doc', 'Edit', '', 100, 96, 80, 24, 'offscreen'); });
   return L;
 })();
@@ -318,6 +328,9 @@ if (T.cs) {
   cases.push(['slow', `T(); FakeUia.RawDelay = 1500; int t0 = Environment.TickCount; RecTarget a = RecUia.CaptureIn(${at.two1[0]}, ${at.two1[1]}, 300), b = RecUia.CaptureIn(${at.near[0]}, ${at.near[1]}, 300); int ms = Environment.TickCount - t0; System.Threading.Thread.Sleep(3200); FakeUia.RawDelay = 0; return a.By + "/" + a.Name + "/" + a.Nth + "/" + b.By + "/" + b.Name.Length + "/" + (ms < 1400) + "/" + a.Aid + a.Near.Count;`]);
   cases.push(['back', `T(); RecTarget t = RecUia.Capture(${at.id[0]}, ${at.id[1]}); t.Back = true; RecCore c = new RecCore(); c.MouseClick(1000, 1010, 173, 109, "left", t); return RecCore.StepJson(c.Steps[0]);`]);
   cases.push(['twice', `T(); RecCore c = new RecCore(); for (int i = 0; i < 2; i++) c.MouseClick(1000 + i * 5000, 1010 + i * 5000, 173, 143, "left", RecUia.Capture(173, 143)); c.MouseClick(11000, 11010, 173, 211, "left", RecUia.Capture(173, 211)); string r = ""; foreach (RecStep s in c.Steps) r += s.Type + (s.Type == "wait" ? s.Sec + "" : ":" + s.Retries) + " "; return r;`]);
+  const FAR = `${csTree([...DOC, X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen')], 'D')} RecTarget t = Nr("성명", true);`, SEEN = 'int[] p = RecUia.FindForReplay(t, 5, 5, see, false); return (p == null ? "-" : p[0] + "," + p[1]) + " " + FakeUia.Scrolled.TrimEnd(new char[] { (char)44 });';
+  cases.push(['farGo', `${FAR} bool see = true; FakeUia.OnScroll("e", ${qCs(PLAN2.e)}); FakeUia.With("e", "t", ${qCs(PLAN2.t)}); ${SEEN}`], ['farHid', `${FAR} bool see = true; FakeUia.OnScroll("e", ${qCs(PLAN2.e)}); FakeUia.OnScroll("t", ""); ${SEEN}`], ['farNo', `${FAR} bool see = false; FakeUia.OnScroll("e", ${qCs(PLAN2.e)}); ${SEEN}`]);
+  cases.push(['seeoff', 'string r = ""; foreach (RecTarget t in new RecTarget[] { Nr("성명", true), Nr("성명", false), Id(1, 1, 0), Id(2, 1, 0), Id(2, 2, 0), Id(1, 1, 1), Id(-1, 0, 0) }) { RecStep s = new RecStep(); s.Type = "webclick"; s.Target = t; r += RecCore.SeeOff(new RecStep[] { s }, 0) ? "1" : "0"; } return r;']);
   Object.keys(at).filter(k => REC_WANT[k]).forEach(k => {   // 바로 재생: 같은 화면에서 그 칸의 가운데 · 화면이 옮겨진 뒤(모두 +37, +53)에도
     const [x, y, n] = at[k], mid = d => `${n[4] + Math.floor(n[6] / 2) + d[0]},${n[5] + Math.floor(n[7] / 2) + d[1]}`;
     cases.push(['p_' + k, `T(); RecTarget t = RecUia.Capture(${x}, ${y}); string a = P(t); Moved(); return a + " " + P(t);`]);
@@ -338,6 +351,8 @@ if (T.cs) {
     `  static void Moved() { ${csTree(RECPAGE.nodes.map(n => (n[0] === '' || n[1] === 'doc' ? n : [...n.slice(0, 4), n[4] + 37, n[5] + 53, ...n.slice(6)])), 'doc')} }`,
     String.raw`  static string Who(int x, int y) { RecTarget t = RecUia.Capture(x, y); return "{" + RecCore.Who(t, x, y) + ",\"_find\":" + (t.Findable ? "true" : "false") + ",\"_say\":" + RecCore.J(t.Findable ? RecCore.What(t, 24) : "") + "}"; }`,
     '  static string P(RecTarget t) { int[] p = RecUia.FindForReplay(t, 5, 5); return p == null ? "-" : p[0] + "," + p[1]; }',
+    '  static RecTarget Nr(string text, bool one) { RecTarget t = new RecTarget(); t.By = "near"; t.CType = "edit"; NearLabel L = new NearLabel(); L.Text = text; L.Nth = 1; L.One = one; L.Sure = true; t.Near.Add(L); return t; }',
+    '  static RecTarget Id(int n, int i, int off) { RecTarget t = new RecTarget(); t.By = "id"; t.CType = "edit"; t.Aid = "empNm"; t.AidN = n; t.AidI = i; t.AidOff = off; return t; }',
   ].join('\n'), cases), got = r.got;
   ok(r.compiled, '녹화기 C# 컴파일(C# 5) ' + (r.err || '').slice(0, 600));
   if (r.compiled) {
@@ -365,11 +380,20 @@ if (T.cs) {
     notes.push(`무작위 화면의 칸 ${cells}개에 기준 글자 (진짜 이름표 ${sure}) ${JSON.stringify(sides)}`);
     eq(got.slow, 'name/저장/1/name/0/True/0', '느린 화면: 시간 안에 못 끝내면 이름으로 정한 것까지 (칸 자체를 잃지 않음)');
     const back = JSON.parse(got.back || '{}'); eq([back.type, back.rec && back.rec.aid, back.rec && back.rec.back], ['click', 'empNm', true], '뒤 창을 누른 이름 없는 칸: 좌표로, 본 것은 rec 에');
+    eq([got.farGo, got.farHid, got.farNo], ['220,508 e@0', '- e@0', '- '], '바로 재생: 옆 글자가 화면 밖 — 굴려서 글자·칸이 다 보이면 누름 · 굴렸는데 글자가 가려지면 안 누름 · 못 굴릴 땐 그대로');
+    eq(got.seeoff, '1010000', '바로 재생: 하나뿐인 기준 글자·하나뿐인 id 만 저절로 스크롤');
     eq(got.twice, 'webclick:8 wait4.5 webclick:8 wait1.5 webclick:10 ', '같은 기준 글자를 이어 누르면 같은 요소로 봄(대기를 다시 찾기로 안 접음), 다른 칸은 접음');
   }
 } else notes.push('mcs·mono 가 없어 녹화기 C# 실행은 건너뜀');
 
 /* ---------- 6) 웹: 녹화기가 준 JSON 을 받아 ---------- */
+{   // 6-0) 적힌 것 가운데 무엇으로 찾나: 이름(여럿이면 하나뿐이고 숫자 없는 id) → 하나뿐인 id → 진짜 이름표 → 여러 개인 id 의 몇 번째
+  const nm = (count, nth = 1) => ({ name: '저장', ctype: 'button', nth, count, off: 0 }), id = (aid, n = 1, i = 1, off = 0) => ({ aid, aidN: n, aidI: i, aidOff: off }), ne = sure => ({ near: [{ t: '성명', side: 'right', nth: 1, one: true, ...(sure ? { sure } : {}) }] });
+  [['이름이 하나뿐', { ...nm(1), ...id('btnSave'), ...ne(true) }, 'name|저장|1'], ['이름이 여럿 + 하나뿐인 id', { ...nm(2, 2), ...id('btnSaveBottom') }, 'id|btnSaveBottom|1'], ['이름이 여럿 + 줄 번호가 붙은 id', { ...nm(2, 2), ...id('row_2_pick') }, 'name|저장|2'], ['이름이 여럿 + 여러 개인 id', { ...nm(2, 2), ...id('btnSave', 2, 2) }, 'name|저장|2'],
+    ['이름이 여럿 + 안 세어 본 id', { ...nm(2, 2), aid: 'btnSave' }, 'name|저장|2'], ['id 하나뿐 + 이름표', { ...id('empNm'), ...ne(true) }, 'id|empNm|1'], ['id 여럿 + 이름표', { ...id('qty', 2, 2), ...ne(true) }, 'near|성명|1'], ['id 가 화면 밖에도 + 이름표', { ...id('qty', 1, 1, 1), ...ne(true) }, 'near|성명|1'], ['id 여럿 + 못 믿을 이름표', { ...id('qty', 2, 2), ...ne(false) }, 'id|qty|2'],
+    ['못 믿을 이름표뿐', ne(false), '-'], ['이름표뿐', ne(true), 'near|성명|1'], ['아무것도 없음', {}, '-'], ['저절로 붙은 id', id('ember12'), '-'], ['안 세어 본 id 뿐', { aid: 'btnSave' }, '-'],
+  ].forEach(([k, r, want]) => { const w = G.recBest(r); eq(w ? [w.by, w.text, w.nth].join('|') : '-', want, `방법 고르기: ${k}`); });
+}
 if (Object.keys(WEB).length) {
   const KEYS6 = ['by', 'aid', 'near', 'side', 'name', 'match', 'ctype', 'nth', 'win', 'dx', 'dy', 'atX', 'atY'], pick = o => Object.fromEntries(KEYS6.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
   const clean = o => { const s = JSON.parse(JSON.stringify(o)); if (s.by) s.name = ''; return s; };   // 저장된 동작: 안 쓰는 이름은 비움

@@ -103,6 +103,8 @@ const NODES = [
   ['doc', 'b4', 'Button', '숨김', 100, 400, 80, 30, 'offscreen'],
   ['doc', 'g1', 'Group', '', 600, 300, 200, 100, ''],
   ['g1', 'x1', 'Text', '도움말', 610, 310, 60, 20, ''],
+  ['doc', 'n1', 'Spinner', '수량', 700, 500, 80, 30, 'lazy fw=Chrome'],
+  ['doc', 'n2', 'Spinner', '조절', 700, 600, 80, 30, 'lazy fw=Win32'],
 ];
 const TREE = (focus = 'doc') => ({ nodes: NODES, focus });
 // [이름, 종류, 찾을 창, x, y, 누를 자리(그 요소의 가운데) 또는 false, 설명, 키보드 있는 요소]
@@ -117,6 +119,9 @@ const CASES = [
   ['숨김', 'button', '', 120, 415, false, '화면 밖 요소는 안 누름'],
   ['도움말', 'any', '', 620, 315, '640,320', '누를 수 있는 요소가 없으면 그 요소 이름으로'],
   ['도움말', 'button', '', 620, 315, false, '… 단추로 찾으면 안 누름'],
+  ['수량', 'edit', '', 720, 515, '740,515', '웹의 숫자 칸(Spinner)은 입력칸'],
+  ['수량', 'button', '', 720, 515, false, '숫자 칸을 단추로 찾으면 안 누름'],
+  ['조절', 'edit', '', 720, 615, false, '윈도우 프로그램의 위아래 단추는 입력칸이 아님'],
   ['확인', 'button', '', 20, 620, false, '앞에 뜬 다른 창(팝업)의 같은 이름은 안 누름'],
   ['확인', 'button', '팝업', 20, 620, '50,625', '찾을 창을 팝업으로 정하면 그 창 것은 누름'],
   ['확인', 'button', '메일', 20, 620, false, '찾을 창(메일)이 아닌 창 것은 안 누름'],
@@ -225,6 +230,7 @@ if (G.REC_CS && has('mcs', ['--version']) && has('mono', ['--version'])) {
     ['rep9', 'Tree(); FakeUia.Rename("bb", "닫기"); FakeUia.SetFocus("bb"); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', 'NONE', '재생: 키보드가 다른 창(팝업)에 있으면 뒤 창 것은 안 누름'],
     ['rep10', 'Tree(); FakeUia.SetFocus(""); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', 'NONE', '재생: 키보드가 어느 창에도 없으면 안 누름'],
     ['rep11', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "link", 1, 1, false), 520, 215));', '540,215', '재생: 링크도 같은 규칙으로 누름'],
+    ['rep12', 'Tree(); return P(RecUia.FindForReplay(Mk("수량", "edit", 1, 1, false), 720, 515)) + " " + P(RecUia.FindForReplay(Mk("조절", "edit", 1, 1, false), 720, 615));', '740,515 NONE', '재생: 웹의 숫자 칸은 입력칸, 위아래 단추는 아님'],
   ];
   const driver = [
     'using System;',

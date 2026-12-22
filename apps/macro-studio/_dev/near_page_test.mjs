@@ -39,6 +39,7 @@ const FORMS = {
     <tr><th>업무 대행자</th><td colspan="3">${c('a14', 'near|업무 대행자|right|1')} ${c('a15', 'near|업무 대행자|right|1', 'style="width:28px;height:28px"', 'button')} <span class="hint">단추를 눌러 고르세요</span></td></tr>
     <tr><th>시작일</th><td>${c('a16', 'near|시작일|right|1', 'type="date"')}</td><th>종료일</th><td>${c('a17', 'near|종료일|right|1', 'type="date"')}</td></tr>
     <tr><th>증빙</th><td colspan="3">${c('a18', 'near|진단서|left|1', 'type="checkbox"')} 진단서 ${c('a19', 'near|영수증|left|1', 'type="checkbox"')} 영수증</td></tr>
+    <tr><th>반환<br>예정일</th><td colspan="3">${c('a22', 'near|예정일|right|1')}</td></tr>
     <tr><th>제목</th><td colspan="3">${c('a20', 'id|txtTitle', 'id="txtTitle"')}</td></tr>
     <tr><th>비고</th><td colspan="3">${c('a21', 'near|비고|right|1', 'id="ext-gen1045"')}</td></tr></table></div>`,
   위: `<style>.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:14px}.f input,.f select,.f textarea{width:100%}.l{font-weight:600;margin-bottom:4px}</style><h2 style="margin:12px 14px 0">구매 요청</h2><div class="g">
@@ -47,7 +48,7 @@ const FORMS = {
     <div class="f"><div class="l">희망일</div>${c('b5', 'near|희망일|below|1')}<div class="hint">예: 2026-12-31</div></div><div class="f"><div class="l">요청 사유</div>${c('b6', 'near|요청 사유|below|1', 'rows="3"', 'textarea')}</div></div>`,
   떠: (() => {   // 웹스퀘어·넥사크로처럼 자리를 직접 준 화면: 소스는 칸이 먼저, 글자가 나중
     const a = (x, y, w, h = 26) => `style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px"`, t = (x, y, s) => `<div style="position:absolute;left:${x}px;top:${y}px;height:26px;line-height:26px;white-space:nowrap"><span>${s}</span></div>`;
-    return `<div style="position:relative;height:420px">${c('c1', 'id|mf_wfm_ibx_empNm', 'id="mf_wfm_ibx_empNm" ' + a(120, 20, 160))}${c('c2', 'near|품의 번호|right|1', 'id="wq_uuid_1204" ' + a(420, 20, 160))}${c('c3', 'near|거래처|right|1', a(120, 56, 160))}${c('c4', 'near|거래처|right|1', a(284, 56, 26), 'button')}
+    return `<div style="position:relative;height:420px"><b>기본 정보</b>${c('c1', 'id|mf_wfm_ibx_empNm', 'id="mf_wfm_ibx_empNm" ' + a(120, 20, 160))}${c('c2', 'near|품의 번호|right|1', 'id="wq_uuid_1204" ' + a(420, 20, 160))}${c('c3', 'near|거래처|right|1', a(120, 56, 160))}${c('c4', 'near|거래처|right|1', a(284, 56, 26), 'button')}
       ${c('c5', 'near|지급일|right|1', a(420, 56, 70))}${c('c6', 'near|지급일|right|2', a(510, 56, 70))}${c('c7', 'near|적요|right|1', a(120, 92, 460, 60), 'textarea')}${c('c8', 'near|과세|left|1', 'type="checkbox" ' + a(120, 170, 16, 16))}${c('c9', 'near|면세|left|1', 'type="checkbox" ' + a(200, 170, 16, 16))}
       ${t(20, 20, '사원명')}${t(320, 20, '품의 번호')}${t(20, 56, '거래처 *')}${t(320, 56, '지급일')}${t(495, 56, '~')}${t(20, 92, '적요')}${t(20, 165, '구분')}${t(140, 165, '과세')}${t(220, 165, '면세')}</div>`;
   })(),
