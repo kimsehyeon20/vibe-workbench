@@ -24,7 +24,7 @@ export async function openLive(chromium, { lang = 'ko', locale = 'ko-KR' } = {})
   return { page, close: async () => { await browser.close(); srv.close(); } };
 }
 
-/* cases = [{ k, html, on, text, js, more }] : on = 키보드를 둘 곳(css, "@x,y" 를 붙이면 그 자리를 누름) · js = 그 뒤 화면에서 돌릴 것 · more = 문제 줄에 덧붙일 것
+/* cases = [{ k, html, on, text, js, more }] : on = 키보드를 둘 곳(css, "@x,y" 를 붙이면 그 자리를 누름) · js = 그 뒤 화면에서 돌릴 것 · more = 문제 줄에 덧붙일 것 · tab = 다 넣은 뒤 사람이 Tab 을 누르는 횟수
    돌려줌: { got: { 이름: { r: 답, v: {칸 id: 값}, ev: 'i:칸=값 c:칸=값 …', act: 키보드가 있는 칸, looks: 요소 나무를 물은 횟수, read: 문제의 read 식의 값, ms } }, out, err } */
 export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeout = 120000 } = {}) {
   const { page } = live, got = {}, out = [], cdp = await page.context().newCDPSession(page); let half = '';
@@ -34,7 +34,7 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
   const shoot = lag ? (async () => { while (!stop) { const t = Date.now(); try { shots.push({ t, line: await tree() }); if (shots.length > 200) shots.splice(0, 100); } catch { } await sleep(15); } })() : null;   // 늦게 보이는 나무: 뒤에서 계속 찍어 두고 lag ms 전 것을 보여 줌 (화면이 바빠도 답은 바로)
   const finish = async () => {
     if (at < 0) return;
-    await queue; await sleep(30);
+    await queue; await sleep(30); for (let i = cases[at].tab || 0; i--; ) await page.keyboard.press('Tab');
     const c = cases[at], s = await page.evaluate(() => ({ v: Object.fromEntries([...document.querySelectorAll('input[id],textarea[id],select[id],[contenteditable][id]')].map(e => [e.id, e.isContentEditable ? e.innerText : e.tagName === 'SELECT' ? (e.selectedOptions[0] || {}).text : e.value])), ev: (window.ev || []).join(' '), act: (document.activeElement || {}).id || '' }));
     got[c.k] = { r: null, ...got[c.k], ...s, looks, ...(c.read ? { read: await page.evaluate(c.read) } : null), ms: Date.now() - t0 };
   };
@@ -53,12 +53,13 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
     switch (line[0]) {
       case 'T': { looks++; if (!lag) { await queue; return tree(); } const old = Date.now() - lag; while (!shots.length) await sleep(5); return (shots.filter(s => s.t <= old).pop() || shots[0]).line; }
       case 'K': { const n = keyName(+a[1]); if (n) later(() => (a[2] === '1' ? page.keyboard.down(n) : page.keyboard.up(n))); return 'ok'; }
-      case 'U': { const one = String.fromCharCode(+a[1]); if (one >= '\ud800' && one <= '\udbff') { if (a[2] === '1') half = one; return 'ok'; }   // 그림 글자(두 조각)는 한 번에: 반쪽은 이 다리(JSON)를 못 건넘
+      case 'U': { if (+a[1] < 32) out.push('[키 오류] 줄바꿈·탭은 유니코드 글자가 아니라 진짜 키로'); const one = String.fromCharCode(+a[1]); if (one >= '\ud800' && one <= '\udbff') { if (a[2] === '1') half = one; return 'ok'; }   // 그림 글자(두 조각)는 한 번에: 반쪽은 이 다리(JSON)를 못 건넘
         const ch = (one >= '\udc00' && one <= '\udfff' ? half : '') + one, key = { windowsVirtualKeyCode: 231, key: ch, code: '' };
         later(async () => { if (a[2] === '1') { await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key }); await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: ch }); } else await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key }); }); return 'ok'; }
       case 'F': { const id = parseInt(a[1].slice(1), 10); (lag ? sleep(lag / 2) : Promise.resolve()).then(() => cdp.send('DOM.focus', { backendNodeId: id })).catch(() => {}); if (!lag) await sleep(1); return 'ok'; }   // 접근성 쪽 통로라 키와 차례가 안 맞을 수 있음 (진짜처럼)
       case 'M': later(() => page.mouse.click(+a[1], +a[2])); return 'ok';
       case 'C': await queue; await page.evaluate(s => document.querySelector(s).focus(), a[1]); return 'ok';   // 사람이 그 칸을 누름
+      case 'J': await queue; await page.evaluate(s => { document.activeElement.value = s; }, decodeURIComponent(line.slice(2))); return 'ok';   // 사람이 손으로 넣음
       case 'P': { const s = decodeURIComponent(line.slice(2)); await queue; await page.evaluate(s => navigator.clipboard.writeText(s), s); return 'ok'; }
       case 'N': return next();
       default: return '';
@@ -84,7 +85,7 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
 }
 
 /* ---------- 프로그램 쪽: 생성된 진짜 코드에서 글자 넣기 부분을 꺼내 돌림. 돌려줌 { cmd, args, env } → runLive 에 ----------
-   문제에 덧붙이는 것(more, 빈칸으로 나눔): keys·paste = 넣는 방법 · f7 = 물으면 F7 · badclip = 클립보드 실패 · notepad = 앞 창이 브라우저가 아님 · f9 = 넣는 동안 F9(녹화기)·F10(매크로) · click = 다시 넣기 전에 사람이 #a 를 누름
+   문제에 덧붙이는 것(more, 빈칸으로 나눔): keys·paste = 넣는 방법 · f7 = 물으면 F7 · badclip = 클립보드 실패 · notepad = 앞 창이 브라우저가 아님 · f9 = 넣는 동안 F9(녹화기)·F10(매크로) · click = 다시 넣기 전에 사람이 #a 를 누름 · hand = 멈춘 동안 사람이 손으로 넣음 · nokeys = 키가 안 들어감
    답: "¦" 로 이은 일들 — E:멈춘 까닭 → 키 안내 · W:화면 글 · L:실행 기록 · 녹화기는 상태 글 */
 const WAITS = { WaitPaste: 1000, WaitKeys: 700, WaitPart: 700, WaitBox: 900 };   // 시험을 빨리: 다리는 진짜보다 빠름 (진짜 시간은 slow 묶음에서)
 const WIRE_CS = `public static class Wire {
@@ -92,13 +93,14 @@ const WIRE_CS = `public static class Wire {
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeOnKey(KeyCb k, HitCb h);
   [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void FakeFront(string name);
   [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void FakeHold(int vk, int down);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void FakeMute(int on);
   static KeyCb k; static HitCb h; public static bool BadClip;
   public static void On() {
     k = delegate (int vk, int ch, int down) { FakeUia.Ask(ch > 0 ? "U " + ch + " " + down : "K " + vk + " " + down); }; h = delegate (int x, int y) { FakeUia.Ask("M " + x + " " + y); };
     FakeOnKey(k, h); FakeUia.Reset(); FakeUia.Live = true;
   }
   public static void Clip(string s) { if (BadClip) throw new Exception("가짜: 클립보드 실패"); FakeUia.Ask("P " + Uri.EscapeDataString(s)); }
-  public static string[] Next() { string l = FakeUia.Ask("N"); if (string.IsNullOrEmpty(l)) return null; string[] q = (l + "\\t\\t").Split('\\t'); q[1] = Uri.UnescapeDataString(q[1]); q[2] = " " + q[2] + " "; BadClip = q[2].Contains(" badclip "); FakeFront(q[2].Contains(" notepad ") ? "Notepad" : "Chrome_WidgetWin_1"); return q; }
+  public static string[] Next() { string l = FakeUia.Ask("N"); if (string.IsNullOrEmpty(l)) return null; string[] q = (l + "\\t\\t").Split('\\t'); q[1] = Uri.UnescapeDataString(q[1]); q[2] = " " + q[2] + " "; BadClip = q[2].Contains(" badclip "); FakeMute(q[2].Contains(" nokeys ") ? 1 : 0); FakeFront(q[2].Contains(" notepad ") ? "Notepad" : "Chrome_WidgetWin_1"); return q; }
   public static void Say(string k, string r) { Console.Out.Write("=" + k + "\\t" + r.Replace("\\n", "\u23CE") + "\\n"); Console.Out.Flush(); }
 }`;
 const blockOf = (text, name) => { const m = new RegExp('\\$' + name + " = @'\\r?\\n([\\s\\S]*?)\\r?\\n'@").exec(text); return m ? m[1].replace(/\r/g, '') : ''; };
@@ -140,10 +142,10 @@ export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => 
     'function Pump { if($script:more -match " f9 " -and ++$script:turn -gt 1){ throw "RESTART" } }', 'function RunLog($m){ $script:say += "L:" + $m }', 'function Write-Host($Object, $ForegroundColor){ $script:say += "W:" + $Object }',
     'function SetClip($s){ try { [Wire]::Clip($s); return $true } catch { return $false } }',
     'function Keys($s){ foreach($k in $(if($s -eq "^v"){ 17, 86 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 1") }; foreach($k in $(if($s -eq "^v"){ 86, 17 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 0") } }',
-    'function ErrorPause($msg, $learn, $learnLabel, $keys){ $script:say += "E:" + $msg + " → " + $keys; if($script:more -match " f7 " -or ++$script:turn -gt 3){ return "skip" }; if($script:more -match " click "){ [void][FakeUia]::Ask("C #a") }; return "retry" }',
+    'function ErrorPause($msg, $learn, $learnLabel, $keys){ $script:say += "E:" + $msg + " → " + $keys; if($script:more -match " f7 " -or ++$script:turn -gt 3){ return "skip" }; if($script:more -match " click "){ [void][FakeUia]::Ask("C #a") }; if($script:more -match " hand "){ [void][FakeUia]::Ask("J " + [Uri]::EscapeDataString($script:put)) }; return "retry" }',
     ...['TypeReady', 'TypeKeys', 'TypeText'].map(n => psFn(PS, n)),
     'while($null -ne ($q = [Wire]::Next())){',
-    '  $script:say = @(); $script:more = $q[2]; $script:turn = 0; $how = $(if($q[2] -match " (keys|paste) "){ $matches[1] })',
+    '  $script:say = @(); $script:more = $q[2]; $script:turn = 0; $script:put = $q[1]; $how = $(if($q[2] -match " (keys|paste) "){ $matches[1] })',
     '  try { $leak = @($(if($how){ TypeText $q[1] $how } else { TypeText $q[1] })); if($leak.Count){ $script:say += "새어 나온 값 " + $leak.Count } } catch { $script:say += "THROW " + $_.Exception.Message }',
     '  [Wire]::Say($q[0], ($script:say -join " ¦ "))',
     '}',
@@ -162,7 +164,7 @@ import fake_uia
 from urllib.parse import quote, unquote
 fake_uia.LIVE[0] = True; ask = fake_uia.ask
 if ${noLib ? 'False' : 'True'}: sys.modules['uiautomation'] = fake_uia
-say = []; st = {'more': '', 'turn': 0}; VK = {'backspace': 8, 'tab': 9, 'enter': 13, 'up': 38, 'down': 40, 'ctrl': 17, 'v': 86, ' ': 32, '-': 189, '.': 190, ',': 188}
+say = []; st = {'more': '', 'turn': 0}; VK = {'backspace': 8, 'delete': 46, 'tab': 9, 'enter': 13, 'up': 38, 'down': 40, 'ctrl': 17, 'v': 86, ' ': 32, '-': 189, '.': 190, ',': 188}
 class _Restart(Exception): pass
 vk = lambda k: VK.get(k) or ord(k.upper())
 def write(c, exact=None, _pause=None):   # keyboard.write(exact=True) = 유니코드 키 (그림 글자는 두 조각을 다 누른 뒤 뗌)
@@ -182,16 +184,18 @@ def error_pause(msg, learn=None, learn_label=None, keys=None):
     say.append('E:' + msg + ' → ' + str(keys)); st['turn'] += 1
     if ' f7 ' in st['more'] or st['turn'] > 3: return 'skip'
     if ' click ' in st['more']: ask('C #a')
+    if ' hand ' in st['more']: ask('J ' + quote(st['put'], safe=''))
     return 'retry'
+kb = types.SimpleNamespace(write=write)
 g = dict(re=re, time=time, _Restart=_Restart, control=control, set_clip=set_clip, error_pause=error_pause, run_log=lambda m: say.append('L:' + m), print=lambda *a: say.append('W:' + ' '.join(map(str, a))), PASTE_MOD='ctrl',
-         keyboard=types.SimpleNamespace(write=write), pyautogui=types.SimpleNamespace(press=press, hotkey=hotkey, write=write, keyDown=lambda k, _pause=True: ask('K %d 1' % vk(k)), keyUp=lambda k, _pause=True: ask('K %d 0' % vk(k)), click=lambda x, y: ask('M %d %d' % (x, y))))
+         keyboard=kb, pyautogui=types.SimpleNamespace(press=press, hotkey=hotkey, write=write, keyDown=lambda k, _pause=True: ask('K %d 1' % vk(k)), keyUp=lambda k, _pause=True: ask('K %d 0' % vk(k)), click=lambda x, y: ask('M %d %d' % (x, y))))
 exec(compile(open(sys.argv[2], encoding='utf-8').read(), 'type_fns', 'exec'), g)
 g['_ty_front'] = lambda: ' notepad ' not in st['more']
 g['_ty_wait'].update(paste=${waits.WaitPaste / 1000}, keys=${waits.WaitKeys / 1000}, part=${waits.WaitPart / 1000}, box=${waits.WaitBox / 1000})
 while True:
     l = ask('N')
     if not l: break
-    q = (l + '\\t\\t').split('\\t'); say.clear(); st['more'] = ' ' + q[2] + ' '; st['turn'] = 0; how = next((h for h in ('keys', 'paste') if ' ' + h + ' ' in st['more']), '')
+    q = (l + '\\t\\t').split('\\t'); say.clear(); st['more'] = ' ' + q[2] + ' '; st['turn'] = 0; st['put'] = unquote(q[1]); g['keyboard'] = None if ' nokeys ' in st['more'] else kb; how = next((h for h in ('keys', 'paste') if ' ' + h + ' ' in st['more']), '')
     try: g['type_text'](unquote(q[1]), how) if how else g['type_text'](unquote(q[1]))
     except _Restart: say.append('THROW RESTART')
     except Exception as e: say.append('ERR %s: %s' % (type(e).__name__, e))

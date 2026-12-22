@@ -4,7 +4,7 @@
 //   2) 날짜·시간 글 읽기: 정해 둔 글 + 무작위(정답을 알고 만듦) — C# = 파이썬 = 정답
 //   4) 편집 창(폰 폭 390): 넣는 방법 고르기·저장·되돌리기, 비밀 값이면 안내만
 //   3) 화면의 칸: 날짜·시간·월·주, 막은 칸, 읽기 전용, 목록, 자동 서식, 느린 화면, 숨긴 칸 … 세 언어 모두 적어 둔 정답과 같나 (든 값 · 한 말 · 사이트가 본 중간 값)
-// 도구(playwright·mcs·pwsh·python3·gcc)가 없으면 그 부분만 건너뜀. ONLY=rec,ps,py 언어 · SET=date,text 묶음 · SHOW=1 결과 모두
+// 도구(playwright·mcs·pwsh·python3·gcc)가 없으면 그 부분만 건너뜀. ONLY=rec,ps,py 언어 · SET=date,text 묶음(code·when·sheet·date·time·text·odd·how·lag·en·real·bare) · CASE=칸 이름 · LIVES=동시에 여는 브라우저 · SHOW=1 결과 모두
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,12 +22,13 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSO
 const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, ''), joined = path.join(out, 'app+ai.js');
 fs.writeFileSync(joined, [strip('app.js'), strip('ai.js'), strip('runlog.js').replace(/\nrlInjectUI\(\);[\s\S]*$/, '')].join('\n;') + '\n;globalThis.__t = { aiStepSpec, aiOutline, aiMasker, aiApplyOps, rlParse, rlSummary, typeHow, TYPE_HOW };');
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined), T = tools(), notes = [];
-const ONLY = (process.env.ONLY || 'rec,ps,py').split(','), SETS = process.env.SET ? process.env.SET.split(',') : null;
+const ONLY = (process.env.ONLY || 'rec,ps,py').split(','), SETS = process.env.SET ? process.env.SET.split(',') : null, CASES = process.env.CASE ? process.env.CASE.split(',') : null, part = n => !SETS || SETS.includes(n);
 const L = (steps, vars = []) => ({ id: 'L', name: '글자', delay: 0, gap: 0, vars, steps }), X = (id, o) => ({ id, type: 'text', text: 'x', ...o }), lf = s => s.replace(/\r/g, '');
 const REC = [].concat(G.genRecorder()).join('\n'), M = L([X('a')]), PS = G.genPS1(M, { pack: true }), PY = G.genPY(M, { pack: true });
+const REAL = Object.fromEntries(/WaitPaste = \d+[^;]*/.exec(PS)[0].split(', ').map(x => x.split(' = ')).map(([k, v]) => [k, Number(v)]));   // 만든 코드에 적힌 진짜 시간
 
 /* ---------- 1) 만든 코드 ---------- */
-if (!process.env.SET) {
+if (part('code')) {
   const body = (steps, vars) => { const l = L(steps, vars), ps = lf(G.genPS1(l, { pack: true })), py = lf(G.genPY(l, { pack: true })); return { l, ps, py, ahk: lf(G.genAHK(l)), run: ps.slice(ps.indexOf('# ==== RUN ====')), main: (py.match(/^ +(type_text|type_secret)\(.*$/gm) || []).map(x => x.trim()) }; };
   const sec = [{ name: '암호', value: '', secret: true }], ask = { id: 'q', type: 'setvar', name: '암호', from: 'ask', askText: '비밀번호', secret: true };
   const a = body([X('a'), X('b', { how: 'keys', text: "it's {이름}" }), X('c', { how: 'paste' }), X('d', { how: 'auto' }), X('e', { how: "x'; Remove-Item C:\\ #" }), { id: 'r', type: 'readput', read: 'text', mode: 'screen', region: { x1: 1, y1: 2, x2: 3, y2: 4 }, after: 'tab', how: 'keys' }], [{ name: '이름', value: '홍' }]);
@@ -40,6 +41,7 @@ if (!process.env.SET) {
     const b = body(steps, vars); ok(!b.ps.includes('$tyCs') && !b.ps.includes('SendInput') && !b.py.includes('_ty_look') && (b.ps.match(/^function TypeText\(/gm) || []).length === 1 && (b.py.match(/^def type_text\(/gm) || []).length === 1, why + ' 확인 도구를 안 넣음');
   }
   const s = body([ask, X('a', { text: '{암호}', how: 'keys' }), X('b')], sec); ok(s.run.includes("TypeSecret (Fill '{암호}')") && !s.run.includes("'{암호}') 'keys'") && JSON.stringify(s.main) === JSON.stringify(['type_secret(fill("{암호}"))', 'type_text("x")']), '비밀 값은 넣는 방법과 상관없이 늘 비밀 값 넣기');
+  eq(Object.values(JSON.parse(/_ty_wait = (\{[^}]*\})/.exec(PY)[1])).map(x => x * 1000), Object.values(REAL), '파이썬과 C# 의 기다리는 시간이 같음');
   // 넣은 글자는 기록에 안 남음: 확인 도구가 만드는 말에 $s·s 자체가 안 들어감
   ok(!/RunLog[^\n]*\$s\b/.test(psFn(PS, 'TypeText')) && !/run_log\([^\n]*\bs\b\s*[+)]/.test(PY.slice(PY.indexOf('def type_text('))), '넣은 글자를 실행 기록에 안 적음');
   ok(/pip install[^\n]*uiautomation/.test(G.genPyBat(a.l, 'x.py')) && !/import [^"]*uiautomation[^"]*" >nul 2>nul && goto run/.test(G.genPyBat(a.l, 'x.py')) && !/uiautomation/.test(G.genPyBat(L([{ id: 'w', type: 'wait', sec: 1 }]), 'x.py')), '파이썬 묶음: 확인 부품은 있으면 좋은 것 (못 깔아도 실행)');
@@ -58,7 +60,7 @@ if (!process.env.SET) {
 }
 
 /* ---------- 2) 날짜·시간 글, 조각의 뜻 ---------- */
-if (!process.env.SET) {
+if (part('when')) {
   const Z = (Y = -1, M = -1, D = -1, h = -1, m = -1, s = -1, W = -1) => [Y, M, D, h, m, s, W], d = (...r) => Z(2026, 12, 22, ...r);
   const say = [   // [글, 정답(null = 날짜·시간이 아님), 월 칸인가]
     ...['2026-12-22', '2026.12.22', '2026.12.22.', '2026. 12. 22.', '2026/12/22', '2026년 12월 22일', '2026년12월22일', '20261222', ' 2026-12-22 ', '2026-12-22 (화)', '2026-12-22(화)', '2026년 12월 22일 화요일', '2026–12–22', '２０２６-１２-２２', '2026\u00a012월 22일'.replace('\u00a0', '년 ')].map(t => [t, d()]),
@@ -78,7 +80,7 @@ if (!process.env.SET) {
   const junk = []; for (let i = 0; i < 3000; i++) { const c = [...say[rnd(say.length)][0]]; for (let j = 1 + rnd(2); j--; ) c.splice(rnd(c.length + 1), rnd(2), pick([...'0123456789-./: 년월일시분초오전후APMTW주(화)가，：'])); junk.push([c.join(''), undefined, rnd(4) === 0]); }   // 망가뜨린 글: 두 언어가 같기만
   const ranges = [['1-275760 1-12 1-31', 'YMD'], ['1-12 1-31 1-275760', 'MDY'], ['1-31 1-12 1-275760', 'DMY'], ['1-9999 1-12 1-31', 'YMD'], ['1-2026 3-10 1-31', 'YMD'], ['1-275760 12-12 1-10', 'YMD'], ['1-10 12-12 1-275760', 'DMY'], ['2026-2026 12-12 5-5', 'YMD'], ['12-12 5-5 2026-2026', ''], ['1-275760 1-12 1-10', ''],
     ['1-275760 1-12', 'YM'], ['1-12 1-275760', 'MY'], ['1-275760 1-53', 'YW'], ['1-53 1-275760', 'WY'], ['1-2 1-12 0-59', 'Ahm'], ['1-12 0-59 1-2', 'hmA'], ['0-23 0-59', 'hm'], ['1-24 0-59', 'hm'], ['1-2 0-11 0-59', 'Ahm'], ['1-2 1-12 0-59 0-59', 'Ahms'], ['1-2 1-12 0-59 0-59 0-999', 'Ahmsf'], ['1-12 0-59 0-59 1-2', 'hmsA'],
-    ['1-275760 1-12 1-31 1-2 1-12 0-59', 'YMDAhm'], ['1-12 1-31 1-275760 1-12 0-59 1-2', 'MDYhmA'], ['1-31 1-12 1-275760 0-23 0-59', 'DMYhm'], ['1-275760 1-12 1-31 0-23 0-59 0-59', 'YMDhms'], ['0-100 0-100', ''], ['1-10 1-10', ''], ['0-59 0-59', ''], ['0-59 0-23', ''], ['0-99 0-59', ''], ['1-1000 1-5000', ''], ['1-275760 0-59', ''], ['1-275760 1-12 1-31 1-31', '']];
+    ['1-275760 1-12 1-31 1-2 1-12 0-59', 'YMDAhm'], ['1-12 1-31 1-275760 1-12 0-59 1-2', 'MDYhmA'], ['1-31 1-12 1-275760 0-23 0-59', 'DMYhm'], ['1-275760 1-12 1-31 0-23 0-59 0-59', 'YMDhms'], ['0-100 0-100', ''], ['1-10 1-10', ''], ['0-59 0-59', ''], ['0-59 0-23', ''], ['0-99 0-59', ''], ['1-1000 1-5000', ''], ['1-275760 0-59', ''], ['1-275760 1-12 1-31 1-31', ''], ['1-275760 1-275760 1-12 1-31', ''], ['0-23 0-59 0-100', '']];
   const q = say.concat(junk), file = path.join(out, 'when.txt'), get = {}; fs.writeFileSync(file, q.map(([t, , mon]) => (mon ? 1 : 0) + encodeURIComponent(t)).join('\n') + '\n#\n' + ranges.map(r => r[0]).join('\n'));
   if (T.cs) {
     const drv = path.join(out, 'when.cs'), exe = path.join(out, 'when.exe'), ty = /\$tyCs = @'\r?\n([\s\S]*?)\r?\n'@/.exec(PS)[1];
@@ -131,6 +133,9 @@ const PAGES = {
     ['month1', I('date', 'min=2026-12-01 max=2026-12-10'), '2026-12-09', { v: '2026-12-09', say: '' }],
     ['max9', I('date', 'max=9999-12-31 value=2020-02-02'), '2026-12-22', { v: '2026-12-22', say: '', mid: 1 }],
     ['ro', I('date', 'readonly value=2020-02-02'), '2026-12-22', { v: '2020-02-02', say: '!숫자를 안 받아요' }],
+    ['rawro', I('date', 'readonly value=2020-02-02'), '2026', { v: '2020-02-02', say: '!숫자를 안 받아요', none: true }],
+    ['snap', I('date', `oninput="if(this.value)this.value='2020-01-01'"`), '2026-12-22', { v: '2020-01-01', say: '!안 남았어요', mid: 9 }],
+    ['tab', I('date') + '<input id=b>', '2026-12-22', { v: '2026-12-22', say: '', mid: 1, act: 'b' }, { tab: 2 }], ['tab2', I('date', 'value=2020-02-02') + '<input id=b>', '2026-02-02', { v: '2026-02-02', say: '', act: 'b' }, { tab: 2 }],
     ['bad', I('date', 'value=2020-02-02'), '내일', { v: '2020-02-02', say: '!읽을 수 없는', none: true }],
     ['bad2', I('date'), '2026-02-30', { v: '', say: '!읽을 수 없는', none: true }],
     ['dt', I('datetime-local'), '2026-12-22 15:05', { v: '2026-12-22T15:05', say: '' }],
@@ -142,13 +147,14 @@ const PAGES = {
   ],
   time: [
     ...Array.from({ length: 12 }, (_, i) => ['m' + (i + 1), I('month'), `2026-${i + 1}`, { v: `2026-${String(i + 1).padStart(2, '0')}`, say: '', mid: i > 9 ? 1 : 0 }]),   // 11·12: 첫 1 이 "10월"을 거침
-    ['mf1', I('month', 'value=2026-12'), '2026년 1월', { v: '2026-01', say: '' }], ['mf2', I('month', 'value=2025-12'), '202601', { v: '2026-01', say: '' }],
+    ['mf1', I('month', 'value=2026-12'), '2026년 1월', { v: '2026-01', say: '' }], ['mf2', I('month', 'value=2025-12'), '202601', { v: '2026-01', say: '' }], ['mf3', I('month', 'value=2026-07'), '2026-01', { v: '2026-01', say: '' }],
     ['t0', I('time'), '00:00', { v: '00:00', say: '' }], ['t12', I('time'), '12:00', { v: '12:00', say: '' }], ['t1', I('time'), '09:30', { v: '09:30', say: '' }],
     ['pm', I('time', 'value=09:30'), '오후 3시 5분', { v: '15:05', say: '' }], ['am', I('time', 'value=15:40'), '오전 9시', { v: '09:00', say: '' }],
     ['sec', I('time', 'step=1'), '09:30:15', { v: '09:30:15', say: '' }], ['sec0', I('time', 'step=1'), '9:30', { v: '09:30:00', say: '' }], ['ms', I('time', 'step=0.001'), '9:30:01', { v: '09:30:01.000', say: '' }],
     ['tlim', I('time', 'min=13:00 max=18:00'), '14:00', { v: '14:00', say: '' }], ['narrow', I('time', 'min=09:00 max=09:30'), '09:10', { v: '', say: '!자리를 알아보지 못했어요', none: true }],
-    ['traw', I('time', 'value=15:40'), '0930', { v: '09:30', say: '' }], ['tsame', I('time', 'value=10:00'), '10:00', { v: '10:00', say: '', none: true }], ['tdate', I('time'), '2026-12-22', { v: '', say: '!시간까지 있어야', none: true }], ['tdate2', I('time', 'value=10:00'), '2026-12-22', { v: '10:00', say: '!맞는 날짜·시간이 아니에요', none: true }], ['dtime', I('date', 'value=2026-12-22'), '09:30', { v: '2026-12-22', say: '!맞는 날짜·시간이 아니에요', none: true }],
+    ['traw', I('time', 'value=15:40'), '0930', { v: '09:30', say: '' }], ['ttab', I('time', 'value=09:30') + '<input id=b>', '21:30', { v: '21:30', say: '', act: 'b' }, { tab: 2 }], ['tsame', I('time', 'value=10:00'), '10:00', { v: '10:00', say: '', none: true }], ['tdate', I('time'), '2026-12-22', { v: '', say: '!시간까지 있어야', none: true }], ['tdate2', I('time', 'value=10:00'), '2026-12-22', { v: '10:00', say: '!맞는 날짜·시간이 아니에요', none: true }], ['dtime', I('date', 'value=2026-12-22'), '09:30', { v: '2026-12-22', say: '!맞는 날짜·시간이 아니에요', none: true }],
     ['pair', `<fieldset><legend>시간</legend>시 ${I('number', 'min=0 max=23')} 분 <input id=b type=number min=0 max=59></fieldset>`, '9', { v: '9', say: '' }],
+    ['pair3', `<fieldset><legend>시간</legend>시 ${I('number', 'min=0 max=23 value=7')} 분 <input id=b type=number min=0 max=59 value=5></fieldset>`, '09:30', { v: '9', say: '', mid: 9 }, { read: 'b.value', want: '30' }],
     ['pair2', `<div>수량 ${I('number')} 단가 <input id=b type=number></div>`, '9', { v: '9', say: '' }],
   ],
   text: [
@@ -158,23 +164,30 @@ const PAGES = {
     ['upper', I('text', 'oninput="this.value=this.value.toUpperCase()"'), 'ab-12 c', { v: 'AB-12 C', say: '' }],
     ['max', I('text', 'maxlength=5'), '1234567', { v: '12345', say: '+넣은 글자 7개, 칸에는 5개' }], ['full', I('text', 'maxlength=5 value=12345'), '67', { v: '12345', say: '!키보드도 안 받는' }],
     ['neg', I('text', `oninput="this.value=this.value.replace(/-/g,'')"`), '-500', { v: '500', say: '+넣은 것과 달라요' }], ['neg2', I('text'), '-500', { v: '-500', say: '' }],
+    ['dec', I('text', `oninput="this.value=this.value.replace(/\\D/g,'')"`), '12.5', { v: '125', say: '+넣은 것과 달라요' }], ['dec2', I('number', 'step=any'), '1,234.5', { v: '1234.5', say: '' }], ['dec3', I('text'), '￦12.5', { v: '￦12.5', say: '' }],
     ['chip', `<div id=c></div><input id=a oninput="c.textContent+='['+this.value+']';this.value=''">`, '홍길동', { v: '', say: '' }],
     ['next', `<input id=a maxlength=3 oninput="if(this.value.length==3)b.focus()"><input id=b>`, '010', { v: '010', say: '', act: 'b' }],
+    ['hop', `<input id=a oninput="if(this.value){this.value='';b.focus()}"><input id=b>`, '홍길동', { v: '', say: '', act: 'b' }], ['crlf', '<textarea id=a></textarea>', '한\r\n둘', { v: '한\n둘', say: '' }],
     ['swap', `<div id=w><input id=a oninput="const v=this.value;w.innerHTML='<input id=a>';a.value=v"></div>`, '홍길동', { v: '홍길동', say: '' }],
     ['pwd', I('password'), 'x1', { v: 'x1', say: '' }], ['mark', I('text'), '— · —', { v: '— · —', say: '' }], ['emoji', I('text'), '확인 😀 끝', { v: '확인 😀 끝', say: '' }],
     ['ro', I('text', 'readonly value=x'), '홍', { v: 'x', say: '!읽기 전용 칸' }], ['has', I('text', 'readonly value=홍길동'), '길동', { v: '홍길동', say: '' }],
     ['dis', I('text', 'disabled'), '홍', { v: '', say: '+화면 바탕에 있었어요' }, { on: '' }], ['body', '<p>글</p>', '홍', { say: '+화면 바탕에 있었어요' }, { on: '' }],
     ['button', '<button id=a>확인</button>', '홍', { say: '+단추나 링크에 있었어요' }], ['later', `${I('text')}<script>setTimeout(()=>a.focus(),500)</script>`, '홍길동', { v: '홍길동', say: '' }, { on: '' }],
     ['ce', '<div id=a contenteditable role=textbox style="width:300px;height:60px"></div>', '안녕', { v: '안녕', say: '' }], ['ce2', '<div id=a contenteditable style="width:300px;height:60px"><p>앞글</p></div>', '안녕', { v: '안녕앞글', say: '' }],
+    ['ce3', `<div id=a contenteditable role=textbox style="width:300px;height:60px" onpaste="event.preventDefault();this.firstChild.textContent+='[첨부]'"><p>앞글</p></div>`, '안녕', { v: '앞글[첨부]', say: '', looks: 1 }],   // 서식 편집 칸은 처음부터 안 봄
+    ['frame2', '<iframe id=f style="width:400px;height:100px" srcdoc="<p>안쪽 글</p>"></iframe>', '안녕', { say: '' }, { on: '', js: 'new Promise(r=>setTimeout(r,150)).then(()=>document.getElementById("f").contentWindow.focus())' }],
+    ['gopaste', '<button id=a>확인</button><input id=b>', '안녕', { say: '', act: 'b' }, { js: 'document.onpaste=()=>b.focus()' }],
     ['frame', '<iframe id=f style="width:400px;height:100px" srcdoc="<input id=z>"></iframe>', '안녕', { say: '' }, { on: '', js: 'new Promise(r=>setTimeout(r,150)).then(()=>{const w=document.getElementById("f").contentWindow;w.focus();w.document.getElementById("z").focus();})', read: 'document.getElementById("f").contentWindow.document.getElementById("z").value', want: '안녕' }],
   ],
   odd: [
     ['block', I('text', NOPASTE), '홍길동 1,234', { v: '홍길동 1,234', say: '?빈 채로예요', rec: { v: '' } }], ['block2', I('text', NOPASTE + ' value=기존'), '추가', { v: '기존추가', say: '+키보드로 쳤어요' }, { js: 'a.setSelectionRange(2,2)' }],
     ['lines', `<textarea id=a ${NOPASTE}></textarea>`, '한 줄\n두 줄', { v: '한 줄\n두 줄', say: '?빈 채로예요', rec: { v: '' } }], ['lines2', `<textarea id=a ${NOPASTE}>앞</textarea>`, '한 줄\n두 줄', { v: '앞한 줄\n두 줄', say: '?그대로예요', rec: { v: '앞' } }, { js: 'a.setSelectionRange(1,1)' }],
-    ['scan', `<input id=a oninput="this.value=''">`, '홍길동', { v: '', say: '!빈 채로예요', rec: { say: '?빈 채로예요' } }, { more: 'f7' }], ['deaf', I('text', `onkeydown="return false" ${NOPASTE} value=7`), '홍길동', { v: '7', say: '!키보드도 안 받는' }],
+    ['scan', `<input id=a oninput="this.value=''">`, '홍길동', { v: '', say: '!빈 채로예요', rec: { say: '?빈 채로예요' } }, { more: 'f7', read: 'ev.filter(e=>e[0]=="i").length', want: 1 }], ['deaf', I('text', `onkeydown="return false" ${NOPASTE} value=7`), '홍길동', { v: '7', say: '!키보드도 안 받는' }],
     ['numblock', I('number', `${NOPASTE} value=7`), '홍길동', { v: '7', say: '!숫자만 받는' }], ['numblock2', I('number', `${NOPASTE} value=7`), '12', { v: '127', say: '+키보드로 쳤어요' }],
     ['sel', SEL, '서산 지점', { v: '서산 지점', say: '' }], ['selpre', SEL, '서산', { v: '서산 지점', say: '' }], ['selin', SEL, '지점', { v: '서울 본사', say: '!보기가 없어요' }], ['selhas', SEL, '본사', { v: '서울 본사', say: '' }], ['selno', SEL, '대구', { v: '서울 본사', say: '!보기가 없어요' }],
+    ['selwrong', SEL, '서초 지점', { say: '!보기가 없어요', rec: { v: '서산 지점' } }], ['sel2', '<select id=a><option>서울 본사<option>부산 지점<option>부천 지점</select>', '부천 지점', { v: '부천 지점', say: '' }],
     ['combo', '<input id=a role=combobox list=l><datalist id=l><option>서울</datalist>', '서울', { v: '서울', say: '' }], ['comboblock', `<input id=a role=combobox ${NOPASTE}>`, '서울', { v: '서울', say: '?빈 채로예요', rec: { v: '' } }],
+    ['freeze', I('text', 'value=기존 onpaste="const t=Date.now();while(Date.now()-t<1300);"'), '홍길동', { v: '기존홍길동', say: '' }, { js: 'a.setSelectionRange(2,2)' }],
     ['grid', `<div style="position:relative;width:300px;height:80px"><input id=a style="opacity:0;width:300px;height:80px" onpaste="event.preventDefault();c.textContent=event.clipboardData.getData('text')"><div id=c role=grid tabindex=0 style="position:absolute;inset:0;background:#eee">표</div></div>`, '홍길동', { v: '', say: '' }],
     ['tiny', `<input id=a style="opacity:0;width:1px;height:1px;border:0;padding:0" onpaste="event.preventDefault()">`, '홍길동', { v: '', say: '' }],
     ['off', `<div style="overflow:hidden;width:0;height:0"><input id=a onpaste="event.preventDefault()"></div>`, '홍길동', { v: '', say: '' }],
@@ -184,6 +197,9 @@ const PAGES = {
     ['f1', I('text', `aria-label=찬칸 value=7 ${NOPASTE}`), '홍길동', { v: '홍길동7', say: '+키보드로 쳤어요' }], ['f2', I('text', `aria-label=찬칸 value=7 ${NOPASTE}`), '두 번째', { v: '두 번째7', say: '' }],   // 한 번 겪은 칸은 바로 키보드로
     ['s1', I('text', `aria-label=넘긴칸 ${NOPASTE}`), '홍', { v: '', say: '!빈 채로예요', rec: { say: '?빈 채로예요' } }, { more: 'f7' }], ['s2', I('text', `aria-label=넘긴칸 ${NOPASTE}`), '홍', { v: '', say: '', rec: { say: '?빈 채로예요' } }],
     ['keys', '<textarea id=a></textarea>', '한 줄\n두\t줄', { v: '한 줄\n두', say: '' }, { more: 'keys', mac: 1 }], ['keys2', I('text', NOPASTE), '홍길동 😀 A1-2.5', { v: '홍길동 😀 A1-2.5', say: '' }, { more: 'keys', mac: 1 }],
+    ['keyscr', '<textarea id=a></textarea>', '한\r\n둘', { v: '한\n둘', say: '' }, { more: 'keys', mac: 1 }], ['dead', I('text'), '홍길동', { v: '', say: '+키보드로' }, { more: 'keys nokeys', mac: 1 }], ['dead2', I('text'), '홍길동', { v: '', say: '+클립보드를 쓸 수 없어', rec: { say: '!클립보드를 쓸 수 없어요' } }, { more: 'badclip nokeys' }],
+    ['hand', I('text', `aria-label=손칸 ${NOPASTE}`), '홍길동', { v: '홍길동', say: '?빈 채로예요', rec: { v: '' } }, { more: 'hand' }],
+    ['keyslong', I('text'), '가나다라마바사아자차'.repeat(6) + '끝', { v: '가나다라마바사아자차'.repeat(6) + '끝', say: '' }, { more: 'keys', mac: 1 }],
     ['keysnum', I('text', `onkeydown="if(event.keyCode<48||event.keyCode>57)event.preventDefault()"`), '01012345678', { v: '01012345678', say: '' }, { more: 'keys', mac: 1 }],
     ['keysfull', I('text', 'maxlength=2'), '12345', { v: '12', say: '+넣은 글자 5개, 칸에는 2개' }, { more: 'keys', mac: 1 }], ['keysdate', I('date'), '2026-12-22', { v: '2026-12-22', say: '' }, { more: 'keys', mac: 1 }], ['keysout', I('text'), '홍길동', { v: '홍길동', say: '', looks: 0 }, { more: 'keys notepad', mac: 1 }],
     ['paste1', I('text', NOPASTE), '홍', { v: '', say: '', looks: 0 }, { more: 'paste', mac: 1 }], ['paste2', I('text'), '홍', { v: '홍', say: '', looks: 0 }, { more: 'paste', mac: 1 }], ['paste3', I('date'), '2026-12-22', { v: '', say: '', looks: 0 }, { more: 'paste', mac: 1 }],
@@ -191,28 +207,31 @@ const PAGES = {
     ['note', I('text', NOPASTE), '홍', { v: '', say: '', looks: 0 }, { more: 'notepad' }], ['note2', I('text'), '홍', { v: '홍', say: '', looks: 0 }, { more: 'notepad' }],
     ['fix', `${I('text')}<input id=b readonly value=x aria-label=딴칸>`, '홍길동', { v: '홍길동', say: '!읽기 전용 칸', rec: { v: '' } }, { on: '#b', more: 'click' }],
     ['empty', I('text'), '', { v: '', say: '', none: true, looks: 0 }, { mac: 1 }],
+    ['f10b', '<p>글</p>', '홍', { say: 'STOP' }, { more: 'f9', on: '', only: 'py' }],
     ['f9', I('text', NOPASTE), '홍길동', { v: '', say: 'STOP' }, { more: 'f9', mac: 0 }], ['f10', I('text'), '가'.repeat(120), { say: 'STOP' }, { more: 'f9 keys', mac: 1 }],
   ],
 };
-// 답이 늦게 보이는 진짜 윈도우처럼 (요소 나무·키가 120ms 늦음) + 영어 브라우저 + 진짜 기다리는 시간의 느린 화면
+// 답이 늦게 보이는 진짜 윈도우처럼 (요소 나무·키가 120ms 늦음, 화면이 바빠도 예전 나무를 바로 답함) + 영어 브라우저 + 진짜 기다리는 시간의 느린 화면
 const pick = (g, ks) => ks.split(' ').map(k => PAGES[g].find(c => c[0] === k));
-PAGES.lag = [...pick('date', 'date0 date1 dtmid same week'), ...pick('time', 'm1 mf1 pm am'), ...pick('text', 'text fmt max next ro num'), ...pick('odd', 'block block2 sel selno')];
+PAGES.lag = [...pick('date', 'date0 date1 dtmid same week'), ...pick('time', 'm1 mf1 pm am'), ...pick('text', 'text fmt max next ro num'), ...pick('odd', 'block block2 sel selno freeze')];
 // 영어 화면은 시 조각이 먼저라 숫자만 치면 손으로 친 것과 같음 (오전/오후는 그대로 — 녹화한 그대로 재생되어야 함)
 PAGES.en = [['date', I('date'), '2026-12-22', { v: '2026-12-22', say: '', mid: 1 }], ['pm', I('time'), '오후 3시 5분', { v: '15:05', say: '' }], ['am12', I('time', 'value=15:40'), '00:10', { v: '00:10', say: '' }], ['traw', I('time', 'value=15:40'), '0930', { v: '21:30', say: '', mid: 2 }], ['traw2', I('time', 'value=09:40'), '1530', { v: '15:30', say: '', mid: 3 }], ['week', I('week'), '2026-W07', { v: '2026-W07', say: '' }], ['jan', I('month', 'value=2026-12'), '2026-01', { v: '2026-01', say: '' }], ['dt', I('datetime-local', 'value=2020-01-01T10:20'), '2026-12-22 23:59', { v: '2026-12-22T23:59', say: '', mid: 1 }]];
+// 확인할 부품이 없는 PC (윈도우 기능이 막혔거나 uiautomation 이 없음): 처음 한 번 알리고 지금까지처럼 붙여넣기만
+PAGES.bare = [['one', I('text'), '홍길동', { v: '홍길동', say: 'W붙여넣기만 해요', looks: 0 }, { mac: 1 }], ['two', I('text', NOPASTE), '홍길동', { v: '', say: '', looks: 0 }, { mac: 1 }], ['three', I('text', NOPASTE), '홍길동', { v: '홍길동', say: '', looks: 0 }, { more: 'keys', mac: 1 }]];
 PAGES.real = [['busy', '<input id=a onpaste="const t=Date.now();while(Date.now()-t<2600);">', '홍길동', { v: '홍길동', say: '' }], ['late', `<input id=a onpaste="event.preventDefault();const s=event.clipboardData.getData('text');setTimeout(()=>{this.value+=s},2300)">`, '홍길동', { v: '홍길동', say: '' }], ['late2', `<input id=a value=기존 onpaste="event.preventDefault();const s=event.clipboardData.getData('text');setTimeout(()=>{this.value+=s},2300)">`, '홍길동', { v: '기존홍길동', say: '' }, { js: 'a.setSelectionRange(2,2)' }]];
-const REAL = { WaitPaste: 3000, WaitKeys: 1500, WaitPart: 1200, WaitBox: 1500 };
-const OPT = { lag: { lag: 120 }, en: { open: { lang: 'en', locale: 'en-US' } }, real: { lag: 40, waits: REAL, tag: '_real' } };
+const OPT = { lag: { lag: 120 }, en: { open: { lang: 'en', locale: 'en-US' } }, real: { lag: 40, waits: REAL, tag: '_real' }, bare: { noUia: true, noLib: true, tag: '_bare' } };
 const NAME = { rec: '녹화기', ps: '무설치', py: '파이썬' };
 
 async function live(pw) {
   const er = fakeUser32(out); if (er) { notes.push('가짜 user32 를 못 만들어 화면 시험 건너뜀'); return; }
   const make = { rec: T.cs && (o => recTyper(out, REC, { ...o, tag: 'rec' + (o.tag || '') })), ps: T.pwsh && (o => psTyper(out, PS, T.pwsh, { ...o, tag: 'ps' + (o.tag || '') })), py: T.py && (o => pyTyper(out, PY, T.py, { ...o, tag: 'py' + (o.tag || '') })) };
   const langs = ONLY.filter(x => { if (!make[x]) notes.push(NAME[x] + ' 도구가 없어 건너뜀'); return make[x]; }), prog = {};
-  for (const x of langs) { prog[x] = make[x]({}); prog[x + '_real'] = make[x](OPT.real); }
-  const names = Object.keys(PAGES).filter(n => !SETS || SETS.includes(n)), jobs = langs.flatMap(x => names.map(n => [x, n]));
+  const names = Object.keys(PAGES).filter(part);
+  for (const x of langs) { prog[x] = make[x]({}); for (const n of ['real', 'bare']) if (names.includes(n)) prog[x + '_' + n] = make[x](OPT[n]); }
+  const jobs = langs.flatMap(x => names.filter(n => x !== 'rec' || n !== 'bare').map(n => [x, n]));
   await Promise.all(Array.from({ length: Number(process.env.LIVES) || 6 }, async () => {
     for (let j; (j = jobs.shift()); ) {
-      const [x, n] = j, o = OPT[n] || {}, mine = PAGES[n].filter(c => (c[4] || {}).mac === undefined || (x === 'rec') === !c[4].mac).map(([k, html, text, want, a = {}]) => ({ k, text, want, a, html: html.replace(/<(input|textarea|select)\b(?![^>]*aria-label)/g, `<$1 aria-label=${n}${k}`), on: a.on ?? '#a', js: a.js, more: a.more, read: a.read }));
+      const [x, n] = j, o = OPT[n] || {}, mine = PAGES[n].filter(c => (!CASES || CASES.includes(c[0])) && ((c[4] || {}).mac === undefined || (x === 'rec') === !c[4].mac) && (!(c[4] || {}).only || c[4].only === x)).map(([k, html, text, want, a = {}]) => ({ k, text, want, a, html: html.replace(/<(input|textarea|select)\b(?![^>]*aria-label)/g, `<$1 aria-label=${n}${k}`), on: a.on ?? '#a', js: a.js, more: a.more, read: a.read, tab: a.tab }));
       const br = await openLive(pw.chromium, o.open), p = prog[x + (o.tag || '')], r = await runLive(br, p.cmd, p.args, mine, { lag: o.lag || 0, env: p.env, timeout: 180000 }); await br.close();
       for (const c of mine) judge(x, n, c, r.got[c.k]);
       ok(!r.out.length && !r.code && !r.err, `${NAME[x]} ${n}: 다른 말 없이 끝남 ${r.out.slice(0, 3).join(' | ')} ${r.err.slice(0, 600)}`);
@@ -240,6 +259,7 @@ function judge(x, n, c, g) {
   }
   const say = r ? r.split(' ¦ ') : [];
   if (!w.say) eq(say, [], id + ' 조용히 됨');
+  else if (kind === 'W') ok(say.length === 1 && say[0].startsWith('W:') && say[0].includes(word), id + ' 화면에만 한 번 알림: ' + r);
   else if (kind === '+') { ok(say.length === 2 && say[0].startsWith('W:[주의] ') && say[0].includes(word) && say[1] === 'L:   → ' + say[0].slice(2), id + ' 알림 한 번(화면·기록): ' + r); }
   else { ok(say[0]?.startsWith('E:글자를 못 넣었어요 — ') && say[0].includes(word), id + ' 까닭을 말하고 멈춤: ' + r); ok(say[0]?.includes(kind === '?' || /빈 채로/.test(word) ? '칸이 비었으면 F8 = 키보드로 쳐서 넣기' : '그 칸을 눌러 둔 뒤 F8 = 다시 넣기') , id + ' 키 안내: ' + say[0]); if (kind === '?') ok(say.length === 2 && say[1].includes("'키보드로 치기'(으)로)"), id + ' F8 = 키보드로 쳐서 넣음 + 다음엔 안 묻는 법: ' + r); }
 }
@@ -264,6 +284,6 @@ async function sheet(pw) {
 }
 
 let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { notes.push('playwright 가 없어 화면 시험 건너뜀'); }
-if (pw) await Promise.all([ONLY[0] && live(pw), !process.env.SET && sheet(pw)]);
+if (pw) await Promise.all([ONLY[0] && live(pw), part('sheet') && sheet(pw)]);
 console.log(`글자가 들어갔는지 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ') || '세 언어 모두'} → ${out})`);
 process.exit(fail ? 1 : 0);

@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-4';
+const APP_VERSION = '2026.12.22-5';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -2114,7 +2114,6 @@ function bindFields() {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'read' && draft.type !== 'webclick') draft.op = (val === 'text' ? 'has' : 'ge');
         if (g === 'src' && val === 'region2') draft.op = 'eq';
-        if (g === 'how' && val === 'auto') delete draft.how;
         if (g === 'what') draft.op = (val === 'img' || val === 'text') ? 'yes' : (draft.read === 'text' ? 'has' : 'ge');
       }
       renderSheetBody();
@@ -4744,7 +4743,7 @@ public static class McType {
   public static int WaitPaste = 3000, WaitKeys = 1500, WaitPart = 1200, WaitBox = 1500;   // ms
   public static Func<bool> Quit;   // 기다리는 동안 그만둘 때 (녹화기의 F9)
   const string HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요";
-  const string DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)";
+  const string DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)", GONE = "넣은 날짜·시간이 칸에 안 남았어요 (사이트가 바꿨거나 고를 수 없는 날일 수 있어요)";
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, int extra);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, int d, int e);
@@ -4891,16 +4890,16 @@ public static class McType {
       if (!Focus(p.E, k > 0)) continue;
       if (Fits(p, want, 0)) return true;
       bool jan = p.K == 'M' && want == 1; if (jan && p.Now > 0) { Tap(8); Fits(p, -1, 500); }   // 월 칸은 달 이름으로 골라서 1 을 치면 "10월"이 됨 → 비운 뒤 ↑ = 첫 달
-      if (k > 0 && p.K != 'A') for (int n = (Text(p.E) ?? "").Length; n > 0; n--) Tap(8);   // 두 번째: 숫자 칸(<input type=number>) 둘로 만든 시·분이면 원래 숫자 뒤에 붙었을 수 있음 → 지우고
+      if (k > 0 && p.K != 'A') for (int n = (Text(p.E) ?? "").Length; n > 0; n--) { Tap(8); Tap(46); }   // 두 번째: 숫자 칸(<input type=number>) 둘로 만든 시·분이면 원래 숫자 앞뒤에 붙었을 수 있음 → 커서 양쪽을 다 지우고
       if (jan || p.K == 'A') Tap(want == 1 ? 0x26 : 0x28); else foreach (char c in want.ToString()) Tap(c);   // 오전/오후: 비었거나 다른 쪽일 때 ↑ = 오전, ↓ = 오후
       if (Fits(p, want, WaitPart)) return true;
       if (Quit != null && Quit()) return false;
     }
     return false;
   }
-  static TyPart Last(List<TyPart> l) {   // 맨 나중에 칠 조각(해는 말고): 한 번에 끝나는 것(오전/오후 · 한 자리 수) → 없으면 맨 뒤. 칸이 다 찬 뒤 한 글자씩 바뀌면 그때마다 사이트가 반응하므로
+  static TyPart Last(List<TyPart> l) {   // 맨 나중에 칠 조각(해는 말고): 한 번에 끝나는 것(한 자리 수, 오전/오후) → 없으면 맨 뒤. 칸이 다 찬 뒤 한 글자씩 바뀌면 그때마다 사이트가 반응하므로
     l = l.FindAll(delegate (TyPart p) { return p.K != 'Y'; });
-    return l.Find(delegate (TyPart p) { return p.K == 'A'; }) ?? l.Find(delegate (TyPart p) { return p.Want < 10; }) ?? (l.Count > 0 ? l[l.Count - 1] : null);
+    return l.Find(delegate (TyPart p) { return p.Want < 10; }) ?? (l.Count > 0 ? l[l.Count - 1] : null);
   }
   static string Digits(List<TyPart> l) { StringBuilder s = new StringBuilder(); foreach (TyPart p in l) { p.Now = Val(p); s.Append(p.Now < 0 ? "-" : p.K == 'A' ? (p.Now == 1 ? "a" : "p") : p.Now.ToString(p.Max >= 1000 ? "D4" : p.Max > 99 ? "D3" : "D2")); } return s.ToString(); }
   public static string Part(TyBox b, string s) {
@@ -4923,23 +4922,26 @@ public static class McType {
       if (p.Want >= 0 && (p.Want < p.Min || p.Want > p.Max)) return "이 칸이 받는 날짜·시간의 범위를 벗어났어요";
     }
     if (!all.Exists(delegate (TyPart p) { return p.Want >= 0; })) return "이 칸에 맞는 날짜·시간이 아니에요" + HOW;
-    List<TyPart> todo = all.FindAll(delegate (TyPart p) { return p.Want >= 0 && p.Want != p.Now; });
+    List<TyPart> todo = all.FindAll(delegate (TyPart p) { return p.Want >= 0 && p.Want != p.Now; }); was = Digits(all);
     TyPart last = Last(todo.FindAll(delegate (TyPart p) { return p.Now < 0; }));   // 아직 빈 조각이 있으면 그것을 맨 나중에: 그때 한 번에 온전한 날짜가 됨
     if (last == null && (todo.Count > 1 || todo.Exists(delegate (TyPart p) { return p.K == 'Y'; }))) {   // 다 찬 칸을 고치는 동안 중간 날짜(0002년·0020년…)가 사이트로 안 가게, 하나를 먼저 비움
       last = Last(todo); if (last == null) { foreach (TyPart p in all) if (p.K != 'Y') p.Want = p.Now; last = Last(all); }
       if (last != null && Focus(last.E, false)) { Tap(8); Fits(last, -1, 500); }
     }
     if (last != null) { todo.Remove(last); todo.Add(last); }
-    foreach (TyPart p in todo) if (!Put(p, p.Want)) return DEAF;
+    foreach (TyPart p in todo) if (!Put(p, p.Want)) return Digits(all) == was ? DEAF : GONE;
     if (todo.Count > 0) { Focus(all[all.Count - 1].E, false); if (Nap(150)) return ""; }   // 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
-    foreach (TyPart p in all) if (p.Want >= 0 && Val(p) != p.Want) return "넣은 날짜·시간을 사이트가 바꿨어요";
+    foreach (TyPart p in all) if (p.Want >= 0 && Val(p) != p.Want) return GONE;
     return "";
   }
 
   // ---- 붙여넣은 뒤 확인 ----
   static string Bare(string s) { StringBuilder b = new StringBuilder(); s = s ?? ""; try { s = s.Normalize(NormalizationForm.FormKC); } catch { } foreach (char c in s) if (char.IsLetterOrDigit(c)) b.Append(char.ToLowerInvariant(c)); return b.ToString(); }   // 견줄 때는 글자·숫자만 (빈칸·쉼표·줄바꿈 같은 서식은 빼고)
   static readonly char[] MINUS = new char[] { '-', '\u2212', '\u25B3', '\u25B2', '(' };
-  public static bool Has(string now, string s) { return Bare(now).IndexOf(Bare(s), StringComparison.Ordinal) >= 0 && !(System.Text.RegularExpressions.Regex.IsMatch(s, "^\\s*[-\\u2212\\u25B3\\u25B2]\\s*[0-9]") && now.IndexOfAny(MINUS) < 0); }   // 빼기 표시가 사라졌으면 안 든 것
+  public static bool Has(string now, string s) { return Bare(now).IndexOf(Bare(s), StringComparison.Ordinal) >= 0 && !Lost(now, s); }
+  static bool Lost(string now, string s) {   // 빼기 표시나 소수점이 사라졌으면 안 든 것 (-500 → 500, 12.5 → 125)
+    return (System.Text.RegularExpressions.Regex.IsMatch(s, "^\\s*[-\\u2212\\u25B3\\u25B2]\\s*[0-9]") && now.IndexOfAny(MINUS) < 0) || (System.Text.RegularExpressions.Regex.IsMatch(s, "^[^0-9.]*[0-9][0-9,]*\\.[0-9]+[^0-9.]*\\z") && now.IndexOf('.') < 0);
+  }
   static int See(TyBox b, string s) {   // 1 = 바뀜(또는 이미 들어 있음) · 0 = 그대로 · -1 = 모름(칸이 움직이거나 사라졌거나 키보드가 다른 데로 감 → 사이트가 받아서 무언가 한 것)
     try {
       string now = Text(b.E); if (now == null) return -1; if (now != b.Was || (s != null && Has(now, s))) return 1;
@@ -4961,12 +4963,11 @@ public static class McType {
   }
   public static string Typed(TyBox b, string s) {   // 키보드로 친 뒤
     if (b.Kind == "none") return Away(b);
-    if (Bare(s).Length == 0 || s.IndexOf('\t') >= 0) return "";   // 탭 = 다음 칸으로 넘어감
+    if (s.IndexOf('\t') >= 0) return "";   // 탭 = 다음 칸으로 넘어감
     int r = Wait(b, s, WaitKeys); return r < 0 ? "" : r > 0 ? Same(b, s, true) : b.Fixed ? LOCKED : b.Combo ? ABSENT : b.Num && !System.Text.RegularExpressions.Regex.IsMatch(s, "[0-9]") ? DIGITS : NOPE;
   }
   public static string After(TyBox b, string s) {   // 붙여넣은 뒤
     if (b.Kind == "none") return Away(b);
-    if (Bare(s).Length == 0) return "";
     bool list = false; int n = 0, r = Wait(b, s, b.Combo || b.Fixed ? WaitPaste / 4 : WaitPaste);
     if (r == 0 && b.Combo) { list = !Writes(b.E); if (!list) r = Wait(b, s, WaitPaste * 3 / 4); }   // list = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐. 글자를 칠 수 있는 콤보(자동 완성)면 마저 기다림
     if (r != 0) return r < 0 ? "" : Same(b, s, false);
@@ -5063,6 +5064,7 @@ _ty_lib = [None, False]; _ty_wait = {"paste": 3.0, "keys": 1.5, "part": 1.2, "bo
 _ty_woke = set(); _ty_ranged = set(); _ty_skip = set(); _ty_typed = set()   # 요소 정보를 켠 브라우저 · 조각의 범위까지 기다려 본 브라우저 · 사람이 "그냥 계속"을 고른 칸(더 안 봄) · "키보드로"를 고른 칸
 _TY_HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요"
 _TY_DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)"
+_TY_GONE = "넣은 날짜·시간이 칸에 안 남았어요 (사이트가 바꿨거나 고를 수 없는 날일 수 있어요)"
 _TY_NOPE = "붙여넣기도 키보드도 안 받는 칸이에요 (글자 수 제한이 찼거나 단추로 고르는 칸일 수 있어요)"
 _TY_LOCKED = "읽기 전용 칸이에요 (옆의 달력·찾기 단추로 고르는 칸일 수 있어요)"
 _TY_ABSENT = "목록에 그 이름의 보기가 없어요"
@@ -5261,16 +5263,16 @@ def _ty_put(p, want):
         if _ty_fits(p, want, 0): return True
         jan = p.k == "M" and want == 1
         if jan and p.now > 0: _ty_tap("backspace"); _ty_fits(p, -1, 0.5)   # 월 칸은 달 이름으로 골라서 1 을 치면 "10월"이 됨 → 비운 뒤 ↑ = 첫 달
-        if k > 0 and p.k != "A":   # 두 번째: 숫자 칸(<input type=number>) 둘로 만든 시·분이면 원래 숫자 뒤에 붙었을 수 있음 → 지우고
-            for _ in _ty_text(p.e) or "": _ty_tap("backspace")
+        if k > 0 and p.k != "A":   # 두 번째: 숫자 칸(<input type=number>) 둘로 만든 시·분이면 원래 숫자 앞뒤에 붙었을 수 있음 → 커서 양쪽을 다 지우고
+            for _ in _ty_text(p.e) or "": _ty_tap("backspace"); _ty_tap("delete")
         if jan or p.k == "A": _ty_tap("up" if want == 1 else "down")   # 오전/오후: 비었거나 다른 쪽일 때 ↑ = 오전, ↓ = 오후
         else:
             for c in str(want): _ty_tap(c)
         if _ty_fits(p, want, _ty_wait["part"]): return True
     return False
-def _ty_last(l):   # 맨 나중에 칠 조각(해는 말고): 한 번에 끝나는 것(오전/오후 · 한 자리 수) → 없으면 맨 뒤. 칸이 다 찬 뒤 한 글자씩 바뀌면 그때마다 사이트가 반응하므로
+def _ty_last(l):   # 맨 나중에 칠 조각(해는 말고): 한 번에 끝나는 것(한 자리 수, 오전/오후) → 없으면 맨 뒤. 칸이 다 찬 뒤 한 글자씩 바뀌면 그때마다 사이트가 반응하므로
     l = [p for p in l if p.k != "Y"]
-    return next((p for p in l if p.k == "A"), None) or next((p for p in l if p.want < 10), None) or (l[-1] if l else None)
+    return next((p for p in l if p.want < 10), None) or (l[-1] if l else None)
 def _ty_digits(l):
     s = ""
     for p in l:
@@ -5298,7 +5300,7 @@ def _ty_part(b, s):
         if p.want < 0 and p.now < 0: return "이 칸은 몇 년 몇 주인지 있어야 해요 — 2026년 52주 처럼 적어 주세요" if p.k == "W" else ("이 칸은 날짜가 있어야 해요" if p.k in "YMD" else "이 칸은 시간까지 있어야 해요") + _TY_HOW
         if p.want >= 0 and not p.min <= p.want <= p.max: return "이 칸이 받는 날짜·시간의 범위를 벗어났어요"
     if all(p.want < 0 for p in every): return "이 칸에 맞는 날짜·시간이 아니에요" + _TY_HOW
-    todo = [p for p in every if p.want >= 0 and p.want != p.now]
+    todo = [p for p in every if p.want >= 0 and p.want != p.now]; was = _ty_digits(every)
     last = _ty_last([p for p in todo if p.now < 0])   # 아직 빈 조각이 있으면 그것을 맨 나중에: 그때 한 번에 온전한 날짜가 됨
     if last is None and (len(todo) > 1 or any(p.k == "Y" for p in todo)):   # 다 찬 칸을 고치는 동안 중간 날짜(0002년·0020년…)가 사이트로 안 가게, 하나를 먼저 비움
         last = _ty_last(todo)
@@ -5309,13 +5311,15 @@ def _ty_part(b, s):
         if last and _ty_focus(last.e, False): _ty_tap("backspace"); _ty_fits(last, -1, 0.5)
     if last: todo = [p for p in todo if p is not last] + [last]
     for p in todo:
-        if not _ty_put(p, p.want): return _TY_DEAF
+        if not _ty_put(p, p.want): return _TY_DEAF if _ty_digits(every) == was else _TY_GONE
     if todo: _ty_focus(every[-1].e, False); _ty_nap(0.15)   # 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
-    return "넣은 날짜·시간을 사이트가 바꿨어요" if any(p.want >= 0 and _ty_val(p) != p.want for p in every) else ""
+    return _TY_GONE if any(p.want >= 0 and _ty_val(p) != p.want for p in every) else ""
 # ---- 붙여넣은 뒤 확인 ----
 def _ty_letter(c): return unicodedata.category(c) in ("Lu", "Ll", "Lt", "Lm", "Lo", "Nd")
 def _ty_bare(s): return "".join(c for c in unicodedata.normalize("NFKC", s or "") if _ty_letter(c)).lower()   # 견줄 때는 글자·숫자만 (빈칸·쉼표·줄바꿈 같은 서식은 빼고)
-def _ty_has(now, s): return _ty_bare(s) in _ty_bare(now) and not (re.match("\\s*[-\u2212\u25B3\u25B2]\\s*[0-9]", s) and not any(c in now for c in "-\u2212\u25B3\u25B2("))   # 빼기 표시가 사라졌으면 안 든 것
+def _ty_has(now, s): return _ty_bare(s) in _ty_bare(now) and not _ty_lost(now, s)
+def _ty_lost(now, s):   # 빼기 표시나 소수점이 사라졌으면 안 든 것 (-500 → 500, 12.5 → 125)
+    return bool(re.match("\\s*[-\u2212\u25B3\u25B2]\\s*[0-9]", s) and not any(c in now for c in "-\u2212\u25B3\u25B2(")) or bool(re.fullmatch("[^0-9.]*[0-9][0-9,]*\\.[0-9]+[^0-9.]*", s) and "." not in now)
 def _ty_see(b, s):   # 1 = 바뀜(또는 이미 들어 있음) · 0 = 그대로 · -1 = 모름(칸이 움직이거나 사라졌거나 키보드가 다른 데로 감 → 사이트가 받아서 무언가 한 것)
     try:
         now = _ty_text(b.e)
@@ -5350,12 +5354,11 @@ def _ty_away(b):   # 글자를 못 받는 곳에 넣은 뒤: 키보드가 아직
     except Exception: return ""
 def _ty_typed_ok(b, s):   # 키보드로 친 뒤
     if b.kind == "none": return _ty_away(b)
-    if not _ty_bare(s) or "\t" in s: return ""   # 탭 = 다음 칸으로 넘어감
+    if "\t" in s: return ""   # 탭 = 다음 칸으로 넘어감
     r = _ty_wait_for(b, s, _ty_wait["keys"])
     return "" if r < 0 else _ty_same(b, s, True) if r else _TY_LOCKED if b.fixed else _TY_ABSENT if b.combo else _TY_DIGITS if b.num and not re.search("[0-9]", s) else _TY_NOPE
 def _ty_after(b, s):   # 붙여넣은 뒤
     if b.kind == "none": return _ty_away(b)
-    if not _ty_bare(s): return ""
     pick = False; r = _ty_wait_for(b, s, _ty_wait["paste"] / 4 if b.combo or b.fixed else _ty_wait["paste"])
     if r == 0 and b.combo:   # pick = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐. 글자를 칠 수 있는 콤보(자동 완성)면 마저 기다림
         try: pick = not _ty_pat(b.e, "TextPattern")

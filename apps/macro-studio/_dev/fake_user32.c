@@ -38,11 +38,14 @@ static char front[64] = "Notepad";
 typedef struct { uint32_t type, pad; union { struct { int32_t x, y; uint32_t data, flags, time, pad; intptr_t extra; } m; struct { uint16_t vk, scan; uint32_t flags, time, pad; intptr_t extra; } k; } u; } INP;
 void mouse_event(uint32_t f, uint32_t dx, uint32_t dy, int d, int e) { acted++; if (f & 0x2A) { clicks++; cx = sx; cy = sy; if (onHit) onHit(sx, sy); } }   /* 왼·오른·가운데 단추를 누름 */
 void keybd_event(uint8_t vk, uint8_t sc, uint32_t f, int e) { acted++; if (onKey) onKey(vk, 0, !(f & 2)); }
+static int mute;
 uint32_t SendInput(uint32_t n, INP *a, int size) {
+  if (mute) return 0;
   if (size != (int)sizeof(INP)) return 0;   /* 크기가 틀리면 진짜도 안 받음 */
   for (uint32_t i = 0; i < n; i++) if (a[i].type == 1 && onKey) onKey(a[i].u.k.flags & 4 ? 0 : a[i].u.k.vk, a[i].u.k.flags & 4 ? a[i].u.k.scan : 0, !(a[i].u.k.flags & 2));
   acted++; return n;
 }
+void FakeMute(int on) { mute = on; }   /* 관리자 창처럼 키를 안 받음 */
 int16_t VkKeyScanW(uint16_t c) { return c >= '0' && c <= '9' ? c : c == ' ' ? 32 : c == '-' ? 0xBD : c == '.' ? 0xBE : c == ',' ? 0xBC : -1; }
 int16_t VkKeyScan(uint16_t c) { return VkKeyScanW(c); }
 int GetClassNameW(intptr_t h, uint16_t *s, int n) { int i = 0; for (; front[i] && i < n - 1; i++) s[i] = (uint16_t)front[i]; s[i] = 0; return i; }
