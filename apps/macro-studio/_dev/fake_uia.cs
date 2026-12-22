@@ -31,6 +31,26 @@ namespace System.Windows.Automation {
   // 스크롤 (D16): 모든 요소가 ScrollItemPattern 을 지원(크로미움처럼, flag noscroll 이면 없음) · flag pane = 스크롤되는 칸(ScrollPattern)
   public class AutomationPattern : AutomationIdentifier { }
   public class BasePattern { }
+  // 값·고름 (D13): 깃발 "val=…"(글자는 %로 싼 것) = 입력칸·고르는 칸의 값, "on" = 체크·고름. 링크·문서의 ValuePattern 은 진짜처럼 주소(URL) → 글자로 읽으면 시험에서 걸림
+  public class ValuePattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    public struct ValuePatternInformation { public string Value { get; set; } }
+    readonly AutomationElement e; public ValuePattern(AutomationElement e) { this.e = e; }
+    public ValuePatternInformation Current { get { ValuePatternInformation i = new ValuePatternInformation(); i.Value = e.FakeType == ControlType.Hyperlink || e.FakeType == ControlType.Document ? "https://fake.example/" + e.FakeId : e.FakeVal; return i; } }
+  }
+  public enum ToggleState { Off, On, Indeterminate }
+  public class TogglePattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    public struct TogglePatternInformation { public ToggleState ToggleState { get; set; } }
+    readonly AutomationElement e; public TogglePattern(AutomationElement e) { this.e = e; }
+    public TogglePatternInformation Current { get { TogglePatternInformation i = new TogglePatternInformation(); i.ToggleState = e.FakeOn ? ToggleState.On : ToggleState.Off; return i; } }
+  }
+  public class SelectionItemPattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    public struct SelectionItemPatternInformation { public bool IsSelected { get; set; } }
+    readonly AutomationElement e; public SelectionItemPattern(AutomationElement e) { this.e = e; }
+    public SelectionItemPatternInformation Current { get { SelectionItemPatternInformation i = new SelectionItemPatternInformation(); i.IsSelected = e.FakeOn; return i; } }
+  }
   public class ScrollPattern : BasePattern { public static readonly AutomationPattern Pattern = new AutomationPattern(); }
   public class ScrollItemPattern : BasePattern {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
@@ -63,7 +83,7 @@ namespace System.Windows.Automation {
   public sealed class CacheRequest {
     static readonly Stack<CacheRequest> stack = new Stack<CacheRequest>();
     readonly List<AutomationProperty> props = new List<AutomationProperty>();
-    public Condition TreeFilter = Automation.ControlViewCondition;
+    public Condition TreeFilter = Automation.ControlViewCondition; public TreeScope TreeScope = TreeScope.Element;
     public static CacheRequest FakeNow { get { return stack.Count > 0 ? stack.Peek() : null; } }
     public static int FakeDepth { get { return stack.Count; } }
     public bool FakeHas(AutomationProperty p) { return props.Contains(p); }
@@ -83,7 +103,8 @@ namespace System.Windows.Automation {
       RadioButton = new ControlType("RadioButton"), ComboBox = new ControlType("ComboBox"), TreeItem = new ControlType("TreeItem"),
       SplitButton = new ControlType("SplitButton"), Text = new ControlType("Text"), Document = new ControlType("Document"), Image = new ControlType("Image"),
       DataItem = new ControlType("DataItem"), Custom = new ControlType("Custom"), Pane = new ControlType("Pane"), Window = new ControlType("Window"),
-      Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List"), Spinner = new ControlType("Spinner");
+      Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List"), Spinner = new ControlType("Spinner"), DataGrid = new ControlType("DataGrid"),
+      HeaderItem = new ControlType("HeaderItem"), StatusBar = new ControlType("StatusBar"), Slider = new ControlType("Slider"), ProgressBar = new ControlType("ProgressBar"), Tree = new ControlType("Tree");
     public static ControlType FakeByName(string n) {
       foreach (System.Reflection.FieldInfo fi in typeof(ControlType).GetFields())
         if (fi.IsStatic && fi.FieldType == typeof(ControlType) && fi.Name == n) return (ControlType)fi.GetValue(null);
@@ -103,12 +124,14 @@ namespace System.Windows.Automation {
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
-    public bool IsPassword { get { return e.FakePassword; } }
+    public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
+    public string LocalizedControlType { get { Alive(); return e.FakeLct != "" ? e.FakeLct : e.FakeType.ProgrammaticName; } }   // 깃발 "lct=열머리글" (크로미움은 열 머리글·행 머리글·칸을 다르게 부름)
     public int NativeWindowHandle { get { return e.FakeHandle; } }
   }
   public class FakeSnap {
-    readonly CacheRequest q; public string Name, Aid, Fw; public ControlType Type; public bool Off, On; public System.Windows.Rect Rect;
-    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Fw = e.FakeFw; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; }
+    readonly CacheRequest q; public string Name, Aid, Fw; public ControlType Type; public bool Off, On, Pass; public System.Windows.Rect Rect;
+    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Fw = e.FakeFw; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; Pass = e.FakePassword; }
+    public bool Kids { get { return (q.TreeScope & (TreeScope.Children | TreeScope.Descendants)) != 0; } } public bool Raw { get { return q.TreeFilter == Automation.RawViewCondition; } }
     public void Need(AutomationProperty p) { if (!q.FakeHas(p)) throw new InvalidOperationException("가짜: 한꺼번에 읽기에 안 적은 값"); }
   }
   public class AutomationElementCollection : IEnumerable {
@@ -120,12 +143,20 @@ namespace System.Windows.Automation {
   }
   public sealed class AutomationElement {
     public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty(), AutomationIdProperty = new AutomationProperty(),
-      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty(), FrameworkIdProperty = new AutomationProperty();
+      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty(), FrameworkIdProperty = new AutomationProperty(), IsPasswordProperty = new AutomationProperty();
     static int nextRid = 1; readonly int rid = nextRid++;
     public int[] GetRuntimeId() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
     public string FakeId = "", FakeName = "", FakeAid = "", FakeFw = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
     public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
+    public string FakeVal = "", FakeLct = ""; public bool FakeOn, FakeNoVal;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
     FakeSnap snap;
+    // 나무 통째로 한 번에 (D13): 진짜는 새 요소들을 돌려주지만 여기선 같은 것에 사본을 붙임. 안 적은 것을 읽으면 예외
+    public AutomationElement GetUpdatedCache(CacheRequest q) { FakeUia.Tick(); FakeUia.Finds++; if (FakeUia.RawDelay > 0) System.Threading.Thread.Sleep(FakeUia.RawDelay); Snap(q); return this; }
+    void Snap(CacheRequest q) { snap = new FakeSnap(q, this); if ((q.TreeScope & TreeScope.Descendants) != 0) foreach (AutomationElement k in FakeKids) k.Snap(q); }
+    public AutomationElementCollection CachedChildren { get {
+      if (snap == null || !snap.Kids) throw new InvalidOperationException("가짜: 자식을 한꺼번에 읽지 않음");
+      List<AutomationElement> r = new List<AutomationElement>(); foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (snap.Raw || !k.FakeRaw)) r.Add(k); return new AutomationElementCollection(r);
+    } }
     public AutomationElementInformation Cached { get { if (snap == null) throw new InvalidOperationException("가짜: 한꺼번에 읽은 값이 없음"); return new AutomationElementInformation(this, snap); } }
     public ControlType FakeType;
     public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
@@ -143,6 +174,9 @@ namespace System.Windows.Automation {
       o = null;
       if (p == ScrollItemPattern.Pattern && !FakeNoScroll) o = new ScrollItemPattern(this);
       else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern();
+      else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
+      else if (p == TogglePattern.Pattern && FakeType == ControlType.CheckBox) o = new TogglePattern(this);
+      else if (p == SelectionItemPattern.Pattern && (FakeType == ControlType.RadioButton || FakeType == ControlType.ListItem || FakeType == ControlType.TabItem || FakeType == ControlType.DataItem)) o = new SelectionItemPattern(this);
       return o != null;
     }
     public AutomationElementCollection FindAll(TreeScope s, Condition c) {
@@ -190,7 +224,7 @@ public static class FakeUia {
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
-  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… (띄어 써서 여러 개)
+  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval (띄어 써서 여러 개)
   public static void Add(string parent, string id, string type, string name, double x, double y, double w, double h, string flags) {
     if (Root == null) Reset();
     System.Windows.Automation.AutomationElement p = parent == "" ? Root : byId[parent];
@@ -228,6 +262,10 @@ public static class FakeUia {
     e.FakePane = f.IndexOf(" pane ", StringComparison.Ordinal) >= 0;
     e.FakeBadScroll = f.IndexOf(" badscroll ", StringComparison.Ordinal) >= 0;
     e.FakeDead = f.IndexOf(" dead ", StringComparison.Ordinal) >= 0;
+    e.FakeNoVal = f.IndexOf(" noval ", StringComparison.Ordinal) >= 0;
+    e.FakeOn = f.IndexOf(" on ", StringComparison.Ordinal) >= 0;
+    int va = f.IndexOf(" val=", StringComparison.Ordinal); if (va >= 0) e.FakeVal = Uri.UnescapeDataString(f.Substring(va + 5, f.IndexOf(' ', va + 5) - va - 5));
+    int lc = f.IndexOf(" lct=", StringComparison.Ordinal); if (lc >= 0) e.FakeLct = f.Substring(lc + 5, f.IndexOf(' ', lc + 5) - lc - 5);
     if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
     int fw = f.IndexOf(" fw=", StringComparison.Ordinal); if (fw >= 0) e.FakeFw = f.Substring(fw + 4, f.IndexOf(' ', fw + 4) - fw - 4);
     int at = f.IndexOf(" aid=", StringComparison.Ordinal); if (at >= 0) e.FakeAid = f.Substring(at + 5, f.IndexOf(' ', at + 5) - at - 5);

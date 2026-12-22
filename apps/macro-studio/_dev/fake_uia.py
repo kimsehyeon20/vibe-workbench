@@ -6,6 +6,7 @@
 # lazy = 나무 훑기(WalkControl)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소) — 점으로 묻기(ControlFromPoint)엔 잡힘
 
 from fractions import Fraction
+from urllib.parse import unquote
 
 
 class Rect:
@@ -23,7 +24,10 @@ class Rect:
 
 
 class PatternId:
+    ValuePattern = 10002
     ScrollPattern = 10004
+    SelectionItemPattern = 10010
+    TogglePattern = 10015
     ScrollItemPattern = 10017
 
 
@@ -37,6 +41,10 @@ class _ScrollItem:
         for other, text in _S['with'].get(self.c.Id, []): plan(other, text)
         clock.sleep(waitTime)
         return True
+
+
+class _Held:   # 값·고름 (D13): .Value · .ToggleState · .IsSelected
+    def __init__(self, **k): self.__dict__.update(k)
 
 
 class _Clock:   # 가짜 time 모듈: sleep 하면 시계가 가고, 때가 된 움직임이 일어남. 분수(ms 단위)라 0.1초를 여섯 번 더하면 꼭 0.6초
@@ -93,6 +101,10 @@ class Control:
         self._lazy = 'lazy' in fl
         self._noscroll = 'noscroll' in fl
         self._pane = 'pane' in fl
+        self._on = 'on' in fl                 # 체크·고름
+        self._noval = 'noval' in fl           # 값을 알려 주지 않음
+        self._val = unquote(next((f[4:] for f in fl if f.startswith('val=')), '') or getattr(self, '_val', ''))   # 입력칸·고르는 칸의 값 (%로 싼 글자)
+        self._lct = next((f[4:] for f in fl if f.startswith('lct=')), getattr(self, '_lct', ''))   # 종류 이름 (열머리글·행머리글·칸)
         self._fw = next((f[3:] for f in fl if f.startswith('fw=')), getattr(self, '_fw', ''))   # 웹 내용이면 Chrome
         self._aid = next((f[4:] for f in fl if f.startswith('aid=')), getattr(self, '_aid', ''))
 
@@ -106,12 +118,19 @@ class Control:
     BoundingRectangle = property(lambda self: self._get(self._rect), lambda self, r: setattr(self, '_rect', r))
     IsEnabled = property(lambda self: self._get(self._enabled))
     IsOffscreen = property(lambda self: self._get(self._offscreen))
+    LocalizedControlType = property(lambda self: self._get(self._lct or self._kind))
 
     def GetPattern(self, pid):
         if pid == PatternId.ScrollItemPattern and not self._noscroll:
             return _ScrollItem(self)
         if pid == PatternId.ScrollPattern and self._pane:
             return object()
+        if pid == PatternId.ValuePattern and not self._noval and self._kind in ('EditControl', 'ComboBoxControl', 'SpinnerControl', 'HyperlinkControl', 'DocumentControl'):
+            return _Held(Value='https://fake.example/' + self.Id if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val)   # 링크·문서는 진짜처럼 주소(URL)
+        if pid == PatternId.TogglePattern and self._kind == 'CheckBoxControl':
+            return _Held(ToggleState=1 if self._on else 0)
+        if pid == PatternId.SelectionItemPattern and self._kind in ('RadioButtonControl', 'ListItemControl', 'TabItemControl', 'DataItemControl'):
+            return _Held(IsSelected=self._on)
         return None
 
     def GetParentControl(self): return self._parent

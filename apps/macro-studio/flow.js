@@ -13,7 +13,8 @@ function flowNumStr(txt) {   // 파이썬 num_str 와 같게
   const m = /-?\d[\d,]*(\.\d+)?/.exec(t);
   if (!m) return '';
   let s = m[0].replace(/,/g, '');
-  if (!s.startsWith('-') && t.slice(0, m.index).includes('(') && t.slice(m.index + m[0].length).includes(')')) s = '-' + s;
+  const b = t.slice(0, m.index), a = t.slice(m.index + m[0].length);
+  if (!s.startsWith('-') && b.includes('(') && a.includes(')') && !/\p{L}/u.test(b + a.slice(0, a.indexOf(')')))) s = '-' + s;   // 회계식 (1,200) = 음수. '대기 (3)'·'(3건)' 은 개수
   return s;
 }
 /* 계산(생성 파이썬 calc 와 같게): {변수} → 숫자, 쉼표 빼기, 숫자·+ - * / ( ) 만. eval 없이 직접 셈 */
