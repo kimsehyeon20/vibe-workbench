@@ -3,7 +3,7 @@
 //   2) 매크로를 통째로: 어느 쪽 동작을 하나, 모르면 멈춰 묻나(F7·F8), 마지막 쪽까지 넘기기
 //   3) 화면: 편집 창(폰 폭 390)·설명·검사·흐름 보기·AI 도우미·점검·AHK 안내·불러오기 정리
 // 규칙: 있으면 바로 · 없음은 0.3초 뒤 한 번 더 같을 때만 · 브라우저가 쪽을 아직 안 보여 줌/응답 없음/어느 칸인지 모름 = 4초까지 다시 보고 그래도면 묻기
-// 도구(pwsh·python3·playwright)가 없으면 그 부분만 건너뜀. ONLY=find,macro,ui · CASE=이름 일부 · SHOW=1
+// 도구(pwsh·python3·playwright)가 없으면 그 부분만 건너뜀. ONLY=find,macro,ui (find 에 진짜 크로미움 화면도) · CASE=이름 일부 · SHOW=1
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
+import { uiaNodes } from './dom_nodes.mjs';
 import { tools, here, runPy, runPs, psFn, psTree, qPs, keyed } from './uia_harness.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'webif-')); fs.mkdirSync(out, { recursive: true });
@@ -81,6 +82,11 @@ const FIND = [
   ['쪽이 1초 뒤에 보임: 있음', [W, HOST, DOC(), NEXT('lazy')], q(), 1, 1200, { plan: [['b', '1000:300,400,fw=Chrome']] }],
   ['쪽이 1초 뒤에 보임: 없음', [W, HOST, DOC(), el('p', 'Button', '이전', 200, 400, 'lazy')], q(), 0, 1500, { plan: [['p', '1000:200,400,fw=Chrome']] }],
   ['틀은 비었고 안쪽 쪽에 내용', [W, HOST, DOC(), DOC('fw=Chrome', 'd2'), el('t', 'Text', '본문', 20, 100, '', 'd2')], q(), 0, 300],
+  ['문서 바로 아래가 보조 묶음뿐이어도 그 안에 내용', [W, HOST, DOC(), ['d', 'g', 'Group', '', 0, 80, 900, 40, 'fw=Chrome raw'], el('t', 'Text', '본문', 20, 100, '', 'g')], q(), 0, 300],
+  ['보조 묶음만 있고 내용이 없음 = 아직 모름', [W, HOST, DOC(), ['d', 'g', 'Group', '', 0, 80, 900, 40, 'fw=Chrome raw']], q(), -1, 4200],
+  ['틀 안의 쪽들이 모두 비었음 = 아직 모름', [W, HOST, DOC(), ['d', 'd2', 'Document', '', 0, 80, 500, 720, 'fw=Chrome'], ['d', 'd3', 'Document', '', 500, 80, 500, 720, 'fw=Chrome']], q(), -1, 4200],
+  ['안쪽 틀 하나에라도 내용', [W, HOST, DOC(), ['d', 'd2', 'Document', '', 0, 80, 500, 720, 'fw=Chrome'], ['d', 'd3', 'Document', '', 500, 80, 500, 720, 'fw=Chrome'], el('t', 'Text', '본문', 520, 100, '', 'd3')], q(), 0, 300],
+  ['브라우저의 단추는 쪽의 내용이 아님', [W, ['w', 'k', 'Button', '새로 고침', 10, 10, 30, 30, ''], HOST, DOC(), ['w', 'k2', 'Button', '닫기', 960, 10, 30, 30, '']], q(), -1, 4200],
   ['알림 창은 쪽이 없어도 정상', [['', 'w', 'Window', '알림', 0, 0, 400, 200, ''], ['w', 'c', 'Button', '확인', 100, 100, 80, 24, '']], q(), 0, 300],
   ['알림 창의 단추', [['', 'w', 'Window', '알림', 0, 0, 400, 200, ''], ['w', 'c', 'Button', '확인', 100, 100, 80, 24, '']], q({ name: '확인' }), 1, 0],
   ['다른 프로그램의 빈 문서는 정상', [W, ['w', 'd', 'Document', '', 0, 80, 1000, 720, 'fw=Gecko']], q(), 0, 300],
@@ -88,7 +94,31 @@ const FIND = [
   ['다 보고 난 뒤에 뜸 = 없음', PAGE(NEXT('lazy')), q(), 0, 300, { plan: [['b', '400:300,400,fw=Chrome']] }],
   ['보는 사이에 켜짐', PAGE(NEXT('disabled')), q(able), 1, 300, { plan: [['b', '200:300,400,fw=Chrome']] }],
 ];
+// 진짜 크로미움이 그린 화면 → 윈도우가 볼 요소 나무 (사이트가 흔히 쓰는 "못 누름"·"안 보임"을 만드는 법마다): [이름, html, 물음, 있나, 누를 수 있나]
+const btn = (o = {}) => q({ ctype: 'button', ...o }), lnk = (o = {}) => q({ ctype: 'link', ...o });
+const REAL = [
+  ['단추', '<button>다음</button>', btn(), 1, 1], ['회색 단추', '<button disabled>다음</button>', btn(), 1, 0], ['회색 묶음 속 단추', '<fieldset disabled><button>다음</button></fieldset>', btn(), 1, 0],
+  ['aria 회색 단추', '<button aria-disabled="true">다음</button>', btn(), 1, 0], ['링크', '<a href="#n">다음</a>', lnk(), 1, 1], ['aria 회색 링크', '<a href="#n" aria-disabled="true">다음</a>', lnk(), 1, 0],
+  ['주소 없는 링크', '<a>다음</a>', lnk(), 0, 0], ['마지막 쪽: 글자만 남음', '<span>다음</span>', lnk(), 0, 0], ['마지막 쪽: 글자만 남음(종류 안 가림)', '<span>다음</span>', q({ ctype: 'any' }), 1, 1],
+  ['겉만 회색인 링크는 켜진 것', '<style>.disabled{color:#aaa;pointer-events:none}</style><a href="#n" class="disabled">다음</a>', lnk(), 1, 1],
+  ['숨김(display)', '<button style="display:none">다음</button>', btn(), 0, 0], ['숨김(visibility)', '<button style="visibility:hidden">다음</button>', btn(), 0, 0], ['숨김(aria-hidden)', '<div aria-hidden="true"><button>다음</button></div>', btn(), 0, 0],
+  ['그림 단추의 이름', '<button aria-label="다음"><svg width="10" height="10"></svg></button>', btn(), 1, 1], ['그림의 이름', '<a href="#n"><img alt="다음" width="10" height="10"></a>', lnk(), 1, 1],
+  ['아래쪽(스크롤해야 보임)', '<div style="height:3000px"></div><button>다음</button>', btn(), 1, 1], ['아래쪽 회색', '<div style="height:3000px"></div><button disabled>다음</button>', btn(), 1, 0],
+  ['뜬 창', '<dialog open><p>저장했습니다</p><button>확인</button></dialog>', btn({ name: '확인' }), 1, 1], ['안 뜬 창', '<dialog><p>저장했습니다</p><button>확인</button></dialog>', btn({ name: '확인' }), 0, 0],
+  ['이름표 옆 칸', '<table><tr><th>의견</th><td><input></td></tr></table>', qn(), 1, 1], ['이름표 옆 회색 칸', '<table><tr><th>의견</th><td><input disabled></td></tr></table>', qn(), 1, 0], ['이름표 옆이 글자뿐', '<table><tr><th>의견</th><td>없음</td></tr></table>', qn(), 0, 0],
+  ['화면 아래 이름표 옆 칸', '<div style="height:3000px"></div><table><tr><th>의견</th><td><input></td></tr></table>', qn(), 1, 1], ['화면 아래 이름표만', '<div style="height:3000px"></div><p>의견</p>', qn(), 0, 0],
+  ['안쪽 틀(iframe)의 단추', '<iframe srcdoc="<button>다음</button>"></iframe>', btn(), 1, 1], ['안쪽 틀의 회색 단추', '<iframe srcdoc="<button disabled>다음</button>"></iframe>', btn(), 1, 0], ['내용이 안쪽 틀에만 있고 단추는 없음', '<iframe srcdoc="<p>본문</p>"></iframe>', btn(), 0, 0],
+  ['빈 쪽(글자 없음)', '', btn(), -1, -1],
+];
+async function realCases() {
+  const list = []; if (!pw) return list;
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 900, height: 700 }, locale: 'ko-KR' })).newPage();
+  for (const [n, html, c, has, can] of REAL) { await p.setContent('<!doctype html><meta charset="utf-8"><title>목록</title><body>' + (html && '<p>결재 목록</p>' + html)); const { nodes } = await uiaNodes(p); for (const [w, a] of [[has, false], [can, true]]) list.push([`진짜 화면 ${n}${a ? ' — 누를 수 있나' : ' — 있나'}`, nodes, { ...c, able: a }, w, w === 1 ? 0 : w === 0 ? 300 : 4200, { focus: nodes[0][1] }]); }
+  await b.close(); return list;
+}
+let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { notes.push('playwright 가 없어 브라우저 시험 건너뜀'); }
 if (ONLY.includes('find')) {
+  FIND.push(...await realCases());
   const l = LOOP([IF({ op: 'able' }), IF(NEAR, undefined, undefined, 'j'), { id: 'g', type: 'webclick', name: '처리중', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'gone', retries: 3, every: 0.5, notfound: 'pause' }]);
   const PS = G.genPS1(l), PY = G.genPY(l), list = FIND.map((c, i) => ['c' + i, ...c]).filter(c => c[1].includes(CASE)), got = {};
   const pyS = s => JSON.stringify(s), arg = (c, b) => [c.name, c.match, c.ctype, c.win].map(b);
@@ -298,7 +328,6 @@ if (ONLY.includes('ui')) {
 }
 
 /* ---------- 4) 편집 창 (폰 폭) ---------- */
-let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { notes.push('playwright 가 없어 편집 창 시험 건너뜀'); }
 if (ONLY.includes('ui') && pw) {
   const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
   try {

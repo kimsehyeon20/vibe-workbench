@@ -6667,7 +6667,7 @@ function psAltFns(read) {
   ];
 }
 /* ❓ "없다"를 믿는 규칙 (D21) — 파이썬 pyLookFns 와 같은 규칙.
-   WebBlind: 막 켠 크롬·엣지는 첫 물음에 쪽(문서) 내용을 안 줌 → 문서가 있는데 속이 비었거나, 쪽을 그리는 자식 창만 있고 문서가 없으면 "아직 모름". 알림 창(alert)처럼 쪽이 원래 없는 창과 다른 프로그램은 아님
+   WebBlind: 막 켠 크롬·엣지는 첫 물음에 쪽(문서) 내용을 안 줌 → 문서가 있는데 그 안에 문서 말고 아무것도 없거나(빈 안쪽 틀은 내용이 아님), 쪽을 그리는 자식 창만 있고 문서가 없으면 "아직 모름". 알림 창(alert)처럼 쪽이 원래 없는 창과 다른 프로그램은 아님
    WebHas: 1 = 있음(able 이면 누를 수 있음) · 0 = 아님 · -1 = 모름. 있으면 바로, 없음은 0.3초 뒤 한 번 더 같을 때만, 모르면 4초까지 다시. 창 제목을 적었는데 그 창이 없으면 = 없음 */
 const FAR_MANY = [' — 화면 밖에 같은 기준 글자가 여러 곳 있고 칸이 서로 달라요(', '개). 하나뿐인 다른 글자를 기준으로 쓰세요'];
 function psLookFns(look, near) {
@@ -6675,11 +6675,11 @@ function psLookFns(look, near) {
     'function WebBlind($top){   # 브라우저 창인데 쪽 내용이 아직 하나도 안 보이나 (막 켰거나 여는 중)',
     '  try {',
     '    $AE = [System.Windows.Automation.AutomationElement]; $in = [System.Windows.Automation.TreeScope]::Descendants',
-    '    $docs = [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)',
+    '    $docs = [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document); $some = [System.Windows.Automation.NotCondition]::new($docs)',
     '    $d = $top.FindFirst($in, $docs)',
     "    if($null -eq $d){ return $null -ne $top.FindFirst($in, [System.Windows.Automation.PropertyCondition]::new($AE::ClassNameProperty, 'Chrome_RenderWidgetHostHWND')) }",
     '    foreach($d in $top.FindAll($in, $docs)){',
-    "      if([string]$d.Current.FrameworkId -ne 'Chrome' -or $null -ne $d.FindFirst([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)){ return $false }",
+    "      if([string]$d.Current.FrameworkId -ne 'Chrome' -or $null -ne $d.FindFirst($in, $some)){ return $false }",
     '    }',
     '    return $true',
     '  } catch { return $true }',
@@ -7751,11 +7751,14 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       ...(look === 'if' ? ['_web_on = [False]; _web_far = [0]   # 마지막 봄에서 화면 밖에 누를 수 있는 것이 하나라도 있었나 · 옆 글자의 화면 밖 칸 수'] : []),
       'def _web_blind(top):   # 브라우저 창인데 쪽 내용이 아직 하나도 안 보이나 (막 켰거나 여는 중). PS WebBlind 와 같은 규칙',
       '    try:',
-      '        host = doc = False',
-      '        for c, _d in _uia.WalkControl(top, maxDepth=0xFFFF):',
+      '        host = doc = False; at = None   # at = 지금 들어와 있는 문서의 깊이',
+      '        for c, d in _uia.WalkControl(top, maxDepth=0xFFFF):',
+      '            if at is not None and d <= at: at = None',
       "            if c.ControlTypeName == 'DocumentControl':",
-      "                if c.FrameworkId != 'Chrome' or c.GetFirstChildControl(): return False",
-      '                doc = True',
+      "                if c.FrameworkId != 'Chrome': return False",
+      '                doc = True; at = d if at is None else at',
+      '            elif at is not None:',
+      '                if c.IsControlElement: return False',
       "            elif c.ClassName == 'Chrome_RenderWidgetHostHWND': host = True",
       '        return doc or host',
       '    except Exception: return True',

@@ -110,6 +110,10 @@ namespace System.Windows.Automation {
       return false;
     }
   }
+  public class NotCondition : Condition {
+    readonly Condition c; public NotCondition(Condition c) { this.c = c; }
+    public override bool FakeMatch(AutomationElement e) { return !c.FakeMatch(e); }
+  }
   public class OrCondition : Condition {
     readonly Condition[] any;
     public OrCondition(params Condition[] c) { any = c; }
