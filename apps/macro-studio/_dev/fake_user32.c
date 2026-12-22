@@ -29,8 +29,24 @@ intptr_t SetThreadDpiAwarenessContext(intptr_t v) { return 1; }
 int GetCursorPos(PT *p) { *p = cur; return 1; }
 int16_t GetAsyncKeyState(int k) { return held[k & 255] ? (int16_t)0x8000 : 0; }
 int SetCursorPos(int x, int y) { acted++; sx = x; sy = y; return 1; }
-void mouse_event(uint32_t f, uint32_t dx, uint32_t dy, int d, int e) { acted++; if (f & 0x2A) { clicks++; cx = sx; cy = sy; } }   /* 왼·오른·가운데 단추를 누름 */
-void keybd_event(uint8_t vk, uint8_t sc, uint32_t f, int e) { acted++; }
+/* 글자 입력 뒤 확인(D19): 친 키와 누른 자리를 시험에 알림 (vk 또는 유니코드 글자) · 맨 앞 창의 종류 이름 (기본은 브라우저가 아님 → 붙여넣기만) */
+typedef void (*KEYCB)(int vk, int ch, int down);
+typedef void (*HITCB)(int x, int y);
+static KEYCB onKey;
+static HITCB onHit;
+static char front[64] = "Notepad";
+typedef struct { uint32_t type, pad; union { struct { int32_t x, y; uint32_t data, flags, time, pad; intptr_t extra; } m; struct { uint16_t vk, scan; uint32_t flags, time, pad; intptr_t extra; } k; } u; } INP;
+void mouse_event(uint32_t f, uint32_t dx, uint32_t dy, int d, int e) { acted++; if (f & 0x2A) { clicks++; cx = sx; cy = sy; if (onHit) onHit(sx, sy); } }   /* 왼·오른·가운데 단추를 누름 */
+void keybd_event(uint8_t vk, uint8_t sc, uint32_t f, int e) { acted++; if (onKey) onKey(vk, 0, !(f & 2)); }
+uint32_t SendInput(uint32_t n, INP *a, int size) {
+  if (size != (int)sizeof(INP)) return 0;   /* 크기가 틀리면 진짜도 안 받음 */
+  for (uint32_t i = 0; i < n; i++) if (a[i].type == 1 && onKey) onKey(a[i].u.k.flags & 4 ? 0 : a[i].u.k.vk, a[i].u.k.flags & 4 ? a[i].u.k.scan : 0, !(a[i].u.k.flags & 2));
+  acted++; return n;
+}
+int GetClassNameW(intptr_t h, uint16_t *s, int n) { int i = 0; for (; front[i] && i < n - 1; i++) s[i] = (uint16_t)front[i]; s[i] = 0; return i; }
+int GetClassName(intptr_t h, uint16_t *s, int n) { return GetClassNameW(h, s, n); }   /* 리눅스의 .NET 은 W 를 안 붙여 봄 */
+void FakeOnKey(KEYCB k, HITCB h) { onKey = k; onHit = h; }
+void FakeFront(char *name) { int i = 0; for (; name[i] && i < 63; i++) front[i] = name[i]; front[i] = 0; }
 /* 시험이 부름. 돌려주는 값 = 훅의 답(1 = 다른 프로그램에 안 넘김, 0 = 넘김, -1 = 훅이 없음) */
 void FakeCursor(int x, int y) { cur.x = x; cur.y = y; }
 int FakeKey(int vk, int down) { KBLL k = { (uint32_t)vk, 0, 0, 0, 0 }; return hKey ? (int)hKey(0, down ? 0x100 : 0x101, (intptr_t)&k) : -1; }

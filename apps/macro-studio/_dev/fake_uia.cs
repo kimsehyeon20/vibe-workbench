@@ -34,9 +34,16 @@ namespace System.Windows.Automation {
   // 값·고름 (D13): 깃발 "val=…"(글자는 %로 싼 것) = 입력칸·고르는 칸의 값, "on" = 체크·고름. 링크·문서의 ValuePattern 은 진짜처럼 주소(URL) → 글자로 읽으면 시험에서 걸림
   public class ValuePattern : BasePattern {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
-    public struct ValuePatternInformation { public string Value { get; set; } }
+    public struct ValuePatternInformation { public string Value { get; set; } public bool IsReadOnly { get; set; } }
     readonly AutomationElement e; public ValuePattern(AutomationElement e) { this.e = e; }
-    public ValuePatternInformation Current { get { ValuePatternInformation i = new ValuePatternInformation(); i.Value = e.FakeType == ControlType.Hyperlink || e.FakeType == ControlType.Document ? "https://fake.example/" + e.FakeId : e.FakeVal; return i; } }
+    public ValuePatternInformation Current { get { FakeUia.Tick(); e.FakeAlive(); ValuePatternInformation i = new ValuePatternInformation(); i.IsReadOnly = e.FakeRo; i.Value = e.FakeType == ControlType.Hyperlink || e.FakeType == ControlType.Document ? "https://fake.example/" + e.FakeId : e.FakeVal; return i; } }
+  }
+  // 범위 (D19): 깃발 "range=최소,최대,지금" — 날짜·시간 칸의 조각. 아직 안 알려 주면(깃발에 없으면) 진짜처럼 0
+  public class RangeValuePattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    public struct RangeValuePatternInformation { public double Minimum { get; set; } public double Maximum { get; set; } public double Value { get; set; } }
+    readonly AutomationElement e; public RangeValuePattern(AutomationElement e) { this.e = e; }
+    public RangeValuePatternInformation Current { get { FakeUia.Tick(); e.FakeAlive(); RangeValuePatternInformation i = new RangeValuePatternInformation(); i.Minimum = e.FakeMin; i.Maximum = e.FakeMax; i.Value = e.FakeNow; return i; } }
   }
   public enum ToggleState { Off, On, Indeterminate }
   public class TogglePattern : BasePattern {
@@ -135,6 +142,7 @@ namespace System.Windows.Automation {
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
+    public bool HasKeyboardFocus { get { Alive(); return FakeUia.Focus == e; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
     public string ClassName { get { if (s != null) { s.Need(AutomationElement.ClassNameProperty); return s.Cls; } Alive(); return e.FakeCls; } }   // 깃발 "cls=…"(글자는 %로 싼 것) = HTML 의 class
     public string LocalizedControlType { get { Alive(); return e.FakeKindName; } }
@@ -179,11 +187,14 @@ namespace System.Windows.Automation {
     public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
     public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids, FakeBadVal;   // FakeBadVal = 값·고름을 물으면 예외 · FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
     public System.Windows.Rect FakeRect;
+    public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo;   // 범위(D19) · 읽기 전용
+    public void FakeAlive() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
+    public void SetFocus() { FakeAlive(); FakeUia.FocusTo(this); }
     public int FakeHandle;
     public AutomationElement FakeParent;
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
-    public static AutomationElement FocusedElement { get { return FakeUia.Focus; } }
+    public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
     public static AutomationElement FromPoint(System.Windows.Point p) { AutomationElement e = FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
     public static AutomationElement FromHandle(IntPtr h) { return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
@@ -193,6 +204,7 @@ namespace System.Windows.Automation {
       else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern();
       else if (p == TablePattern.Pattern && FakeGrid && !FakeNoTable) o = new TablePattern(this);
       else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
+      else if (p == RangeValuePattern.Pattern && FakeRange) o = new RangeValuePattern(this);
       else if (p == TogglePattern.Pattern && FakeType == ControlType.CheckBox) o = new TogglePattern(this);
       else if (p == SelectionItemPattern.Pattern && (FakeType == ControlType.RadioButton || FakeType == ControlType.ListItem || FakeType == ControlType.TabItem || FakeType == ControlType.DataItem)) o = new SelectionItemPattern(this);
       return o != null;
@@ -288,9 +300,34 @@ public static class FakeUia {
     int cl = f.IndexOf(" cls=", StringComparison.Ordinal); if (cl >= 0) e.FakeCls = Uri.UnescapeDataString(f.Substring(cl + 5, f.IndexOf(' ', cl + 5) - cl - 5));
     int lc = f.IndexOf(" lct=", StringComparison.Ordinal); if (lc >= 0) e.FakeLct = f.Substring(lc + 5, f.IndexOf(' ', lc + 5) - lc - 5);
     if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
+    e.FakeRo = f.IndexOf(" ro ", StringComparison.Ordinal) >= 0;
+    int ra = f.IndexOf(" range=", StringComparison.Ordinal); if (ra >= 0) { string[] q = f.Substring(ra + 7, f.IndexOf(' ', ra + 7) - ra - 7).Split(','); e.FakeRange = true; e.FakeMin = double.Parse(q[0]); e.FakeMax = double.Parse(q[1]); e.FakeNow = double.Parse(q[2]); }
     int fw = f.IndexOf(" fw=", StringComparison.Ordinal); if (fw >= 0) e.FakeFw = f.Substring(fw + 4, f.IndexOf(' ', fw + 4) - fw - 4);
     int at = f.IndexOf(" aid=", StringComparison.Ordinal); if (at >= 0) e.FakeAid = f.Substring(at + 5, f.IndexOf(' ', at + 5) - at - 5);
   }
+  // ---- 살아 있는 화면 (D19): 진짜 크로미움(_dev/live_uia.mjs)과 표준 입출력으로 이어, 물을 때마다 지금 화면의 나무로 맞춤. "?T" = 나무, 그 밖(?K 키 · ?U 글자 · ?F 키보드 옮기기 · ?M 누르기 · ?P 클립보드)은 브라우저가 함
+  public static bool Live; static int syncAt = -1000;
+  public static string Ask(string line) { Console.Out.Write("?" + line + "\n"); Console.Out.Flush(); syncAt = -1000; return Console.In.ReadLine(); }
+  public static void FocusTo(System.Windows.Automation.AutomationElement e) { if (Live) Ask("F " + e.FakeId); else Focus = e; }
+  public static void Sync(bool now) {
+    if (!now && Environment.TickCount - syncAt < 25 && syncAt >= 0) return;
+    string line = Ask("T"); syncAt = Environment.TickCount;
+    if (Root == null) Reset();
+    HashSetLike live = new HashSetLike(); Root.FakeKids.Clear(); foreach (System.Windows.Automation.AutomationElement k in byId.Values) k.FakeKids.Clear();
+    Focus = null;
+    foreach (string one in line.Split('\u241E')) {
+      string[] a = one.Split('\t'); if (a.Length < 9) continue;
+      System.Windows.Automation.AutomationElement e;
+      if (byId.TryGetValue(a[1], out e)) {
+        e.FakeParent = a[0] == "" ? Root : byId[a[0]]; e.FakeParent.FakeKids.Add(e); e.FakeName = a[3]; e.FakeRange = false;
+        e.FakeRect = new System.Windows.Rect(double.Parse(a[4]), double.Parse(a[5]), double.Parse(a[6]), double.Parse(a[7])); e.FakeVal = ""; Flags(a[1], a[8]);
+      } else Add(a[0], a[1], a[2], a[3], double.Parse(a[4]), double.Parse(a[5]), double.Parse(a[6]), double.Parse(a[7]), a[8]);
+      live.Add(a[1]); if ((" " + a[8] + " ").IndexOf(" focus ", StringComparison.Ordinal) >= 0) Focus = byId[a[1]];
+    }
+    List<string> gone = new List<string>(); foreach (string id in byId.Keys) if (!live.Has(id)) gone.Add(id);
+    foreach (string id in gone) { byId[id].FakeDead = true; byId.Remove(id); }
+  }
+  class HashSetLike { readonly Dictionary<string, bool> d = new Dictionary<string, bool>(); public void Add(string s) { d[s] = true; } public bool Has(string s) { return d.ContainsKey(s); } }
   // ---- 시간·움직임 (D16): Plan(id, "0:x,y,깃발;500:x,y") = 지금부터 그 ms 뒤에 그 자리·깃발로. OnScroll(id, 같은 글) = ScrollIntoView 를 부르면 그때부터.
   // 시계는 손으로 돌리는 것(Pass — PowerShell 시험의 WaitMs)이 기본, Real = true 면 진짜 시계(녹화기 C# 의 Thread.Sleep). 읽을 때마다 Tick 이 때가 된 것을 옮김
   public static bool Real;
@@ -313,6 +350,7 @@ public static class FakeUia {
   public static void With(string id, string other, string text) { if (!withScroll.ContainsKey(id)) withScroll[id] = new List<string[]>(); withScroll[id].Add(new string[] { other, text }); }   // id 를 굴리면 other 도 같이 옮겨짐
   public static void ScrollTo(System.Windows.Automation.AutomationElement e) { if (e.FakeBadScroll) throw new InvalidOperationException("가짜: 스크롤 못 함"); Scrolled += e.FakeId + "@" + (Now() / 100 * 100) + ","; string t; if (onScroll.TryGetValue(e.FakeId, out t)) Plan(e.FakeId, t); List<string[]> also; if (withScroll.TryGetValue(e.FakeId, out also)) foreach (string[] a in also) Plan(a[0], a[1]); }
   public static void Tick() {
+    if (Live) Sync(false);
     if (plan.Count == 0) return;
     int now = Now();
     List<Ev> due = plan.FindAll(delegate (Ev v) { return v.At <= now; });
