@@ -203,6 +203,17 @@ function flowRun(l, answers, opts) {
             else { put(depth, s, 'pause', `${base} → 못 읽어 일시정지 (PC에선 F8 다시 읽기·F7 건너뛰기)`); none('F7 로 건너뛰면 0'); }
             break;
           }
+          if (isSetStep(s)) {   // ✍️ 값 넣기 — PC 생성 코드와 같게: 넣으면(이미 그 값이어도) 1, 못 넣으면 0
+            const sv = cleanVarName(s.saveTo), v = fill(s.value), miss = how => { if (sv) setV(depth, s, sv, '0', how || '못 넣음 = 0'); };
+            checkUnknown(depth, s, s.value);
+            const a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — 값${v && !textRefs(s.value).some(k => secretVarNames(l).includes(k)) ? ` "${v.slice(0, 40)}"` : ''}을(를) 넣을 수 있을까요?`, options: ['넣음', '못 넣음'] });
+            if (a === '넣음') { put(depth, s, 'step', fill(base)); if (sv) setV(depth, s, sv, '1', '넣음 = 1'); }
+            else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 넣어 넘어감`); miss(); }
+            else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 못 넣어 이번 바퀴 건너뜀 (다음 바퀴로)`); miss(); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
+            else if (s.notfound === 'stop') { put(depth, s, 'end', `${base} → 못 넣어 매크로 끝`); throw STOP; }
+            else { put(depth, s, 'pause', `${base} → 못 넣어 일시정지 (PC에선 F8 다시 넣기·F7 건너뛰기)`); miss('F7 로 건너뛰면 0'); }
+            break;
+          }
           const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });
           const sv = cleanVarName(s.saveTo);   // 결과 변수 = 찾으면 1, 못 찾으면 0 (PC 의 생성 코드와 같음)
           if (a === '찾음' && s.confirm && !confirmAsk(depth, s, base + (s.act === 'none' || s.act === 'move' ? '' : ' (찾은 자리에 마우스를 먼저 옮겨 보여 줌)'), inLoop)) { if (sv) setV(depth, s, sv, '0', '확인에서 건너뛰면 0'); }

@@ -113,5 +113,31 @@ try {
   ok(/\[AI 실패\]/.test(r.log) && /\[사람\] 보낼까\? → 예/.test(r.log), '--dry 없이: AI 를 먼저 시도하고(여기선 막힘) 사람에게');
 } catch (e) { ok(false, '보통 실행: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
+// ✍️ 웹 칸에 값 넣기(D19-2)는 화면의 칸을 직접 바꾸므로(고르기·켜기·지우기) 시험 실행에서는 찾기만 해야 함 — 진짜 넣는 함수가 한 번도 안 불리는지
+{
+  const S = { id: 's', type: 'webclick', act: 'set', by: 'near', near: '성명', side: 'right', name: '', match: 'exact', ctype: 'any', win: '', nth: 1, value: '홍길동', retries: 2, every: 0.7, notfound: 'pause', saveTo: '' };
+  const L2 = { id: 'S', name: '값 넣기', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps: [S] }, plain = { ...L2, steps: [steps[0]] };
+  const p2 = G.genPS1(L2).replace(/\r/g, ''), y2 = G.genPY(L2).replace(/\r/g, '');
+  const arity = (p2.match(/^function SetWeb\(([^)]*)\)/m) || ['', ''])[1].split(',').map(x => x.trim()).join(), over = (p2.match(/function script:SetWeb\(([^)]*)\)/) || ['', ''])[1].split(',').map(x => x.trim()).join();
+  ok(arity.split(',').length === 11 && arity === over, 'PS: 시험 실행의 SetWeb 인자 = 원래 SetWeb 인자 ' + over);
+  const pdef = (y2.match(/^def set_web\(([^)]*)\)/m) || ['', ''])[1], pover = (y2.match(/^ +def _sw\(([^)]*)\)/m) || ['', ''])[1];
+  ok(pdef.split(',').length === 11 && pdef === pover, '파이썬: 시험 실행의 set_web 인자 = 원래 인자 ' + pover);
+  ok(!/^function SetWeb\(/m.test(G.genPS1(plain).replace(/\r/g, '')) && !/^def set_web\(/m.test(G.genPY(plain).replace(/\r/g, '')), '값 넣기가 없는 매크로에는 그 함수도 없음(있을 때만 바꿈)');
+  const want = '[시험] 값 넣기 홍길동|[시험] 값 넣기 ●●●● (비밀 값)|True,True,False|10,20;10,20|0';
+  const cut = (t, a, b) => t.slice(t.indexOf(a), t.indexOf(b, t.indexOf(a)) + b.length);
+  const yf = path.join(out, 'dryset.py');
+  fs.writeFileSync(yf, `import types\nreal=[0]; moved=[]; said=[]; V={}; found=[(10,20)]\npyautogui=types.SimpleNamespace(moveTo=lambda x,y: moved.append(f"{x},{y}"))\ndef print(*a): pass\ndef run_log(t): said.append(t)\ndef find_web(*a): return found[0]\ndef set_web(*a): real[0]+=1; return True\n`
+    + cut(y2, '_dry = {"v": False}', '\ndef dry_on():\n') + y2.slice(y2.indexOf('\ndef dry_on():\n') + 15).split(/\n(?=\S)/)[0]
+    + `\ndry_on(); said.clear()\nr=[set_web('성명','right','field','',1,2,0.7,2,'홍길동','',False), set_web('비번','right','field','',1,2,0.7,2,'S3cret','keys',True)]\nfound[0]=None; r.append(set_web('없음','right','field','',1,2,0.7,2,'x','',False))\nimport sys; sys.stdout.reconfigure(encoding='utf-8'); sys.stdout.write('|'.join(said + [','.join(map(str,r)), ';'.join(moved), str(real[0])]))\n`);
+  try { const r = execFileSync('python3', ['-I', yf], { encoding: 'utf8', timeout: 30000 }); ok(r === want, '파이썬 시험 실행: 칸을 찾아 마우스만 옮기고 값은 그대로, 못 찾으면 못 찾음 ' + r); } catch (e) { ok(false, '파이썬 시험 실행 값 넣기: ' + String(e.stderr || e.message).slice(-500)); }
+  if (process.env.PWSH) {
+    const sf = path.join(out, 'dryset.ps1');
+    fs.writeFileSync(sf, '\ufeff' + `Add-Type -TypeDefinition 'public class U { public static string M = ""; public static bool SetCursorPos(int x, int y){ M += (M == "" ? "" : ";") + x + "," + y; return true; } }'\n$script:said = @(); $script:real = 0; $script:found = @(10, 20); $script:MacroVars = @{}\nfunction RunLog($t){ $script:said += [string]$t }\nfunction FindWeb(){ return $script:found }\nfunction SetWeb(){ $script:real++; return $true }\n`
+      + cut(p2, '$script:DryRun = $false', '\n}\n') + p2.slice(p2.indexOf('\nfunction DryOn(){')).split('\n}\n')[0].replace(/^/, '') + '\n}\n'
+      + `$ErrorActionPreference = 'Stop'\nDryOn 6>$null; $script:said = @()\n$r = @((SetWeb '성명' 'right' 'field' '' 1 2 700 2 '홍길동' '' $false 6>$null), (SetWeb '비번' 'right' 'field' '' 1 2 700 2 'S3cret' 'keys' $true 6>$null))\n$script:found = $null; $r += (SetWeb '없음' 'right' 'field' '' 1 2 700 2 'x' '' $false 6>$null)\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; [Console]::Out.Write((($script:said + @(($r -join ','), [U]::M, $script:real)) -join '|'))\n`);
+    try { const r = execFileSync(process.env.PWSH, ['-NoProfile', '-NonInteractive', '-File', sf], { encoding: 'utf8', timeout: 60000 }); ok(r === want, 'PS 시험 실행: 칸을 찾아 마우스만 옮기고 값은 그대로, 못 찾으면 못 찾음 ' + r.slice(-400)); } catch (e) { ok(false, 'PS 시험 실행 값 넣기: ' + String(e.stderr || e.message).slice(-500)); }
+  }
+}
+
 console.log(`시험 실행 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

@@ -80,9 +80,10 @@ const OPS_TEXT = { has: '포함', eq: '같음 (=)', ne: '다름 (≠)', empty: '
 const OPS_SEE = { yes: '보이면', no: '안 보이면' };
 /* 이미지·글자 찾기: 찾으면 / 끝내 못 찾으면 */
 const ACT = { click: '클릭', move: '마우스만 이동', none: '찾기만 (기다리기)', gone: '사라질 때까지 기다리기' };
-const WEB_ACT = { ...ACT, read: '글자 읽기 → 변수' };   // 웹 요소에만 (D13)
+const WEB_ACT = { ...ACT, read: '글자 읽기 → 변수', set: '값 넣기' };   // 웹 요소에만 (D13·D19)
 const NF = { pause: '일시정지 + 오류 표시 (F8 다시 찾기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };
 const NF_GONE = { pause: '일시정지 + 오류 표시 (F8 다시 기다리기)', stop: '매크로 멈춤', continue: '그냥 넘어가기', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };   // ⏳ 사라질 때까지 기다리기의 "끝내 안 사라지면" (값은 NF 와 같음)
+const NF_SET = { ...NF, pause: '일시정지 + 오류 표시 (F8 다시 넣기)' };   // ✍️ 값 넣기의 "끝내 못 넣으면"
 const NF_READ = { pause: '일시정지 + 오류 표시 (F8 다시 읽기)', stop: '매크로 멈춤', continue: '그냥 넘어가기 (빈 값)', next: '이번 바퀴 건너뛰기 (반복 안: 다음 바퀴로)' };   // 📖 글자 읽기의 "끝내 못 읽으면"
 /* 변수에 넣을 값 */
 const SETFROM = { text: '직접 입력', date: '오늘 날짜/시간', ask: '실행할 때 물어보기', read: '화면 영역 읽기', clip: '클립보드 (복사한 값)', excel: '엑셀 칸 값', calc: '계산 ({변수} + 1)', textop: '글자 다듬기 (바꾸기·숫자만·사이 글자)' };
@@ -275,20 +276,24 @@ function isReadStep(s) { return s.type === 'webclick' && s.act === 'read'; }
 /* ✍️ 웹 칸에 값 넣기 (D19, act = 'set'): 찾은 칸의 종류대로 value 를 넣음 (글자·날짜 = 바꿔 씀, 체크 = 켜고 끔, 라디오·목록 = 그 이름을 고름). 이미 그 값이면 아무것도 안 함.
    넣는 규칙은 C# McType.Set·파이썬 _ty_set 한 곳씩에만 있고 여기는 이름뿐 */
 const SET_KIND = { any: '알아서', edit: '글자·날짜 칸', combobox: '고르는 목록', checkbox: '체크박스', radio: '라디오' };
+/* 체크박스에 넣을 값의 뜻: 1 켜기 · 0 끄기 · -1 모름. C# McType.ONS/OFFS·파이썬 _TY_ON/_TY_OFF 와 같은 말 (put_test 가 견줌) */
+const SET_ON = ['1', '예', '네', '켜기', '켬', '체크', '선택', '참', 'true', 'yes', 'on', 'y', 'o', 'v', '○', '✓', '✔', '☑'], SET_OFF = ['', '0', '아니요', '아니오', '아뇨', '끄기', '끔', '해제', '거짓', 'false', 'no', 'off', 'n', 'x', '✗', '☐'];
+function setOnOff(v) { const t = String(v ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase(); return SET_ON.includes(t) ? 1 : SET_OFF.includes(t) ? 0 : -1; }
 function isSetStep(s) { return s.type === 'webclick' && s.act === 'set'; }
 function setKind(s) { return Object.prototype.hasOwnProperty.call(SET_KIND, s.ctype) ? s.ctype : 'any'; }
 function setFind(s) { const k = setKind(s); return k === 'any' ? 'field' : k === 'edit' && webBy(s) !== 'near' ? 'input' : k; }   // 찾을 때의 종류: field = 값을 담는 칸이면 모두, input = 글자·숫자·날짜·시간 칸 (같은 이름의 이름표 글자는 안 셈)
-/* 목록·편집 창·설명서에 보일 아이콘과 이름. 글자 읽기는 종류(type)가 webclick 그대로지만 사람에게는 따로 보임 (편집 창의 종류 이름은 'webread') */
+/* 목록·편집 창·설명서에 보일 아이콘과 이름. 글자 읽기는 종류(type)가 webclick 그대로지만 사람에게는 따로 보임 (편집 창의 종류 이름은 'webread'), 값 넣기도 (→ 'webset') */
 const READ_TYPE = { ico: '📖', label: '웹 글자 읽기 (→ 변수)' };
-function stepType(s) { return isReadStep(s) ? READ_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
-function sheetKind(s) { return isReadStep(s) ? 'webread' : s.type; }
+const SET_TYPE = { ico: '✍️', label: '웹 칸에 값 넣기' };
+function stepType(s) { return isReadStep(s) ? READ_TYPE : isSetStep(s) ? SET_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
+function sheetKind(s) { return isReadStep(s) ? 'webread' : isSetStep(s) ? 'webset' : s.type; }
 function readName(s) { return cleanVarName(webText(s).replace(/\{[^{}]*\}|\s+/g, '').replace(/^[([][^()[\]]*[)\]](?=[\p{L}\p{Nd}])/u, '').replace(/(.)[([][^()[\]]*[)\]][^\p{L}\p{Nd}]*$/u, '$1').replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{Nd}]+$/gu, '')); }   // 담을 변수를 안 적었을 때: 이름표 그대로 (접수번호 : → 접수번호, 금액(원) → 금액)
 function readKinds(s) { const o = { ...READ_KIND }; if (webBy(s) !== 'near') { delete o.cell; delete o.text; } return o; }
 function readKind(s) { return Object.prototype.hasOwnProperty.call(readKinds(s), s.ctype) ? s.ctype : 'any'; }   // ReadWeb·read_web 에 넣는 종류 (단추 같은 못 읽는 종류는 '알아서')
 function webText(s) { const b = webBy(s); return String((b === 'id' ? s.aid : b === 'near' ? s.near : s.name) ?? ''); }   // 찾는 데 쓰는 글자 ({변수}가 들어갈 수 있음)
 function webMatch(s) { const b = webBy(s); return b === 'id' ? 'id' : b === 'near' ? webSide(s) : s.match === 'has' ? 'has' : 'exact'; }   // FindWeb·find_web 의 맞추기: exact·has·id·right·below·left
 function webSay(s) {   // 사람에게 보일 말 [앞, 글자, 뒤] — 가운데만 {변수}가 채워짐
-  const b = webBy(s), rd = isReadStep(s), k = rd ? readKind(s) : s.ctype, kind = CTYPE[k] && k !== 'any' ? CTYPE[k] : '';
+  const b = webBy(s), rd = isReadStep(s), k = rd ? readKind(s) : isSetStep(s) ? setKind(s) : s.ctype, kind = CTYPE[k] && k !== 'any' ? CTYPE[k] : '';
   if (rd && b === 'near') return ["'", webText(s), `' ${SIDES[webSide(s)]} ${kind || (k === 'cell' ? '칸' : k === 'text' && webSide(s) !== 'below' ? '같은 줄 글자' : k === 'text' ? '줄 글자' : '글자')}`];
   if (rd && b === 'name' && s.match === 'has') return ["'", webText(s), `' 이(가) 든 ${kind || '글자'}`];
   if (b === 'id') return [`${kind || '웹 요소'} (id '`, webText(s), "')"];
@@ -297,8 +302,12 @@ function webSay(s) {   // 사람에게 보일 말 [앞, 글자, 뒤] — 가운�
 }
 function webShort(s, n = 16) {   // 목록·안내에 쓰는 짧은 말: 웹 요소 '저장'(단추) · 입력칸 (id 'empNm') · '성명' 오른쪽 입력칸
   const [a, t, z] = webSay(s);
-  const k = isReadStep(s) ? (s.match === 'has' ? 'any' : readKind(s)) : s.ctype;
+  const k = isReadStep(s) ? (s.match === 'has' ? 'any' : readKind(s)) : isSetStep(s) ? setKind(s) : s.ctype;
   return a + t.slice(0, n) + z + (webBy(s) === 'name' && CTYPE[k] && k !== 'any' ? `(${CTYPE[k]})` : '');
+}
+function webFill(s) {   // '찾으면'을 바꾼 뒤: 그 동작이 쓰는 칸이 없으면 기본값으로 (값 넣기는 누르는 칸을 안 남기므로)
+  if (isSetStep(s)) { if (s.value == null) s.value = ''; } else if (s.type === 'webclick') Object.entries({ button: 'left', double: false, dx: 0, dy: 0 }).forEach(([k, v]) => { if (s[k] == null) s[k] = v; });
+  return s;
 }
 function webTidy(s) {   // 저장할 때·불러올 때: 안 쓰는 방법의 칸은 지움 (목록·AI·공유 링크에 남아 헷갈리지 않게)
   const b = webBy(s), t = v => String(v ?? '').trim().slice(0, 200);
@@ -307,6 +316,10 @@ function webTidy(s) {   // 저장할 때·불러올 때: 안 쓰는 방법의 �
     if (s.fill !== true) delete s.fill;
     if (!s.nthVar) delete s.nthVar;
   } else { ['readTo', 'read', 'fill', 'nthVar'].forEach(k => delete s[k]); if (s.ctype === 'cell' || s.ctype === 'text') s.ctype = 'any'; }
+  if (isSetStep(s)) {   // ✍️ 값 넣기 (D19): 누르는 칸·녹화한 자리는 안 씀, 넣는 방법은 글자를 넣는 칸에만
+    s.ctype = setKind(s); s.value = String(s.value ?? '');
+    ['dx', 'dy', 'button', 'double', 'atX', 'atY'].concat(['any', 'edit'].includes(s.ctype) && typeHow(s) ? [] : 'how').forEach(k => delete s[k]);
+  } else { delete s.value; delete s.how; }
   if (b === 'name') { delete s.by; delete s.aid; delete s.near; delete s.side; return; }
   s.name = ''; s.match = 'exact';
   if (b === 'id') { s.aid = t(s.aid); delete s.near; delete s.side; } else { s.near = t(s.near); s.side = webSide(s); delete s.aid; }
@@ -371,6 +384,7 @@ function hasAt(s) { return s.type === 'webclick' && s.atX !== '' && s.atY !== ''
 function atWhyNot(s) {
   if (!hasAt(s)) return '자리가 비어 있어서';
   if (isReadStep(s)) return '글자만 읽는 동작이라';
+  if (isSetStep(s)) return '값만 넣는 동작이라';
   if (webBy(s) !== 'name') return '이름으로 찾는 동작이 아니라서';
   if (s.match === 'has') return "이름 맞추기가 '포함'이라";
   if (Math.max(1, num(s.nth) || 1) !== 1) return "'몇 번째'가 1이 아니라";
@@ -463,13 +477,13 @@ function draftPlace(d) {
 function seeStatusHtml(s) {   // 편집 화면: 그 요소가 화면 밖에 있으면 이 동작이 어떻게 하는지 (생성 코드의 webSee 와 같은 판단)
   if (s.act === 'gone') return '화면 밖으로 밀려나도 <b>사라진 것</b>으로 봐요 (화면에 보이는지만 봐요).';
   if (s.act === 'read') return '화면 밖에 있어도 <b>스크롤하지 않고 읽어요</b> (화면에 보이는 것부터 보고, 없으면 화면 밖의 것). 회색 칸도 읽어요.';
-  const at = draftPlace(s), v = webSee(s, s.notfound === 'next' && !at.rep ? 'pause' : s.notfound, at.xy), go = s.act === 'move' ? '마우스를 올려요' : '눌러요';
+  const at = draftPlace(s), v = webSee(s, s.notfound === 'next' && !at.rep ? 'pause' : s.notfound, at.xy), go = s.act === 'move' ? '마우스를 올려요' : isSetStep(s) ? '값을 넣어요' : '눌러요';
   if (v === -1) return '화면 밖에 있으면: <b>못 찾은 것</b>으로 봐요 ("찾기만"은 화면에 보이는지를 봐요).';
   const it = { name: '이름', id: '칸 번호', near: '기준 글자' }[webBy(s)];   // 이·그 + 이름/칸 번호/기준 글자
   if (v === 1) return `화면 밖에 있으면: <b>알아서 스크롤해서</b> ${go} (녹화할 때 이 ${it}${it === '이름' ? '이' : '가'} 하나뿐이었어요).`;
   if (v === 2) return `화면 밖에 있으면: 끝까지 찾아 본 뒤 <b>스크롤해서 보여 주고 물어봐요</b> (${CTRL_KEYS.pauseLabel} 이면 ${go}). `
     + (webSure(s) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 묻지 않고 스크롤하지는 않아요.' : '🎯 <b>가리킨 대상</b>을 붙여넣으면(그 ' + it + (it === '이름' ? '이' : '가') + ' 하나뿐일 때) 묻지 않고 해요.');
-  return `화면 밖에 있으면: 스크롤하지 않고 <b>못 찾은 것</b>으로 봐요 — ${Math.max(1, num(s.nth) || 1) !== 1 ? "'몇 번째'가 1이 아니라 어느 것인지 몰라서요. " : "'끝내 못 찾으면'이 일시정지가 아니라 물어볼 수 없어서요. 일시정지로 바꾸거나, "}앞에 🖲️ 스크롤 동작을 넣으세요.`;
+  return `화면 밖에 있으면: 스크롤하지 않고 <b>못 찾은 것</b>으로 봐요 — ${Math.max(1, num(s.nth) || 1) !== 1 ? "'몇 번째'가 1이 아니라 어느 것인지 몰라서요. " : `'끝내 못 ${isSetStep(s) ? '넣으' : '찾으'}면'이 일시정지가 아니라 물어볼 수 없어서요. 일시정지로 바꾸거나, `}앞에 🖲️ 스크롤 동작을 넣으세요.`;
 }
 /* 누른 자리 보정(dx·dy): 녹화기는 "누른 자리 − 요소 가운데"를 요소 안으로 잘라 dx·dy 와 rec.dx·rec.dy 에 같이 적음.
    지금 값이 녹화 값 그대로면 실행할 때 찾은 요소 안으로 자름(그 요소가 작아져도 밖을 안 누름). 직접 고친 보정은 요소 밖이어도 그대로(예: 이름표 오른쪽 칸) */
@@ -507,7 +521,7 @@ const TYPE_HOW = { auto: '알아서 (권장)', keys: '키보드로 치기', past
 function typeHow(s) { return s.how === 'keys' || s.how === 'paste' ? s.how : ''; }
 function typeHowDesc(s) { return typeHow(s) ? ` (${TYPE_HOW[s.how]})` : ''; }
 function typeHowBlock(say) {
-  if (draft.type === 'text' && textRefs(draft.text).some(k => secretVarNames(activeLoop()).includes(k))) return '<p class="hint">가린 변수(비밀번호)가 들어 있어 클립보드 기록에 안 남게 붙여넣고 바로 비워요.</p>';
+  if ((draft.type === 'text' || isSetStep(draft)) && textRefs(isSetStep(draft) ? draft.value : draft.text).some(k => secretVarNames(activeLoop()).includes(k))) return '<p class="hint">가린 변수(비밀번호)가 들어 있어 클립보드 기록에 안 남게 붙여넣고 바로 비워요.</p>';
   const h = typeHow(draft);
   return chips('넣는 방법', 'how', TYPE_HOW, h || 'auto')
     + `<p class="hint">${h === 'keys' ? '<b>한 글자씩 키로</b> 쳐요. 붙여넣기를 막은 칸에 쓰세요. 줄바꿈은 <kbd>Enter</kbd>, 탭은 <kbd>Tab</kbd> 키로 쳐요.'
@@ -552,14 +566,17 @@ function targetSet(s, t) {
     if (!w) return { error: '이 글자를 확실하게 읽을 방법을 못 찾았어요(옆에 이름표가 없거나, 빈 곳·비밀번호 칸이에요). 글자 바로 위에서 다시 가리키거나, 끌어서 복사(Ctrl+C)한 뒤 클립보드로 읽으세요.' };
     return { set: { by: undefined, aid: undefined, near: undefined, side: undefined, wayNth: undefined, nthVar: undefined, name: '', ...waySet(w, t.rec), ...at, rec: READ_FIELDS.includes(t.rec.ctype) ? t.rec : { ...t.rec, name: '' } } };
   }
+  const set = isSetStep(s);   // ✍️ 값 넣기: 칸을 찾는 것만 (누른 자리·녹화한 자리는 안 씀)
+  if (set && ['link', 'menuitem', 'tab', 'listitem', 'treeitem'].includes(t.rec.ctype)) return { error: `값을 넣을 칸이 아니에요(${CTYPE[t.rec.ctype]}) — 입력칸·목록·체크박스·라디오 위에서 다시 가리키세요.` };
   const why = t.by ? (t.nth < 1 ? '몇 번째인지 못 센 자리예요(회색 등)' : '') : t.name === '' ? '이름이 없는 자리예요' : t.name.length > 60 ? '이름이 너무 길어요(60자 넘음)' : t.match === 'has' ? '이름 앞뒤에 빈칸이 있어 정확히 못 맞춰요' : t.nth < 1 ? '몇 번째인지 못 센 자리예요(회색 단추 등)' : '';
   if (why) return { error: `${why} — 찾아서 누르는 동작엔 못 써요. 이름 있는 것을 다시 가리키거나, '클릭' 동작에 붙여넣으면 X·Y 로 눌러요.` };
-  return { set: { by: t.by, aid: t.aid, near: t.near, side: t.side, wayNth: undefined, name: t.by ? '' : t.name, match: 'exact', ctype: t.ctype, nth: t.nth, ...at, rec: t.rec } };
+  return { set: { by: t.by, aid: t.aid, near: t.near, side: t.side, wayNth: undefined, name: t.by ? '' : t.name, match: 'exact', ctype: set ? setKind(t) : t.ctype, nth: t.nth, ...(set ? { win: at.win, ...(['checkbox', 'radio'].includes(t.ctype) && String(s.value ?? '') === '' ? { value: '1' } : {}) } : at), rec: t.rec } };
 }
 function targetLook(s) {   // 바뀐 칸을 견줄 때 보이는 글
   const none = '(없음)', r = s.rec && String(s.rec.name || '').trim(), w = s.rec && recBest(s.rec), b = webBy(s);
   if (s.type === 'click') return { '누를 자리': `X ${num(s.x)}, Y ${num(s.y)}`, '그 자리의 요소': r ? `${r}${CTYPE[s.rec.ctype] && s.rec.ctype !== 'any' ? ` (${CTYPE[s.rec.ctype]})` : ''}` : w ? webShort(waySet(w, s.rec), 60) : none };
-  const o = { ...(b === 'id' ? { '칸 번호(id)': webText(s) || none } : b === 'near' ? { '옆 글자': `'${webText(s)}' ${SIDES[webSide(s)]}` } : { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이' }), ...(isReadStep(s) ? { '읽을 것': READ_KIND[readKind(s)] } : { '종류': CTYPE[s.ctype] || CTYPE.any }), '몇 번째': (isReadStep(s) && String(s.nthVar || '').trim()) || String(Math.max(1, num(s.nth) || 1)), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
+  const o = { ...(b === 'id' ? { '칸 번호(id)': webText(s) || none } : b === 'near' ? { '옆 글자': `'${webText(s)}' ${SIDES[webSide(s)]}` } : { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이' }), ...(isReadStep(s) ? { '읽을 것': READ_KIND[readKind(s)] } : isSetStep(s) ? { '칸 종류': SET_KIND[setKind(s)], '넣을 값': String(s.value ?? '') || none } : { '종류': CTYPE[s.ctype] || CTYPE.any }), '몇 번째': (isReadStep(s) && String(s.nthVar || '').trim()) || String(Math.max(1, num(s.nth) || 1)), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
+  if (isSetStep(s)) return o;
   if (s.act !== 'none' && s.act !== 'gone' && s.act !== 'read') o['위치 보정'] = `X ${num(s.dx)}, Y ${num(s.dy)}`;
   if (s.act !== 'gone' && s.act !== 'read') o['녹화한 자리'] = hasAt(s) ? `X ${num(s.atX)}, Y ${num(s.atY)} (${atUsable(s) ? '이름으로 못 찾을 때 씀' : '안 씀'})` : none;
   return o;
@@ -624,7 +641,8 @@ function recSecretPrep(loop, taken) {
   const defined = new Set(), used = [];
   walkSteps(steps, x => { if (x.type === 'setvar' && cleanVarName(x.name)) defined.add(cleanVarName(x.name)); });
   vars.forEach(v => { const k = cleanVarName(v && v.name); if (k && String(v.value ?? '') !== '') defined.add(k); });   // 값을 적어 둔 변수는 그대로
-  walkSteps(steps, x => { if (x.type === 'text') textRefs(x.text).forEach(k => { if (REC_SECRET.test(k) && !defined.has(k) && !used.includes(k)) used.push(k); }); });
+  const key = x => (x.type === 'text' ? 'text' : isSetStep(x) ? 'value' : '');
+  walkSteps(steps, x => { if (key(x)) textRefs(x[key(x)]).forEach(k => { if (REC_SECRET.test(k) && !defined.has(k) && !used.includes(k)) used.push(k); }); });
   if (!used.length) return 0;
   const busy = new Set([...(taken || []), ...defined]), map = new Map();
   used.forEach(k => {
@@ -632,7 +650,7 @@ function recSecretPrep(loop, taken) {
     while (busy.has(n)) n = base + (++i);
     busy.add(n); map.set(k, n);
   });
-  walkSteps(steps, x => { if (x.type === 'text') x.text = String(x.text ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => map.has(k) ? `{${map.get(k)}}` : m); });
+  walkSteps(steps, x => { if (key(x)) x[key(x)] = String(x[key(x)] ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => map.has(k) ? `{${map.get(k)}}` : m); });
   loop.vars = vars.filter(v => !used.includes(cleanVarName(v && v.name)));   // 옛 녹화: 빈 {비밀번호} 변수는 묻기로 바뀜
   const fam = k => k.match(REC_SECRET)[1];
   const asks = used.map(k => {
@@ -696,16 +714,16 @@ function hasNextFind(steps) {
 }
 /* 끝 요약 "… 건너뛴 바퀴"의 까닭 — 그 바퀴를 건너뛰게 한 찾기가 누르기·찾기만뿐이면 "못 찾아", 글자 읽기뿐이면 "못 읽어", 사라질 때까지뿐이면 "안 사라져", 섞이면 "못 찾거나 못 읽어"처럼 */
 function skipRoundWhy(steps) {
-  let find = false, gone = false, read = false;
+  let find = false, gone = false, read = false, put = false;
   (function rec(arr, inRep) {
     (arr || []).forEach(s => {
       if (isOff(s)) return;
-      if (isFindStep(s) && s.notfound === 'next' && inRep) { if (s.act === 'gone') gone = true; else if (isReadStep(s)) read = true; else find = true; }
+      if (isFindStep(s) && s.notfound === 'next' && inRep) { if (s.act === 'gone') gone = true; else if (isReadStep(s)) read = true; else if (isSetStep(s)) put = true; else find = true; }
       const cl = childListsOf(s);
       if (cl) cl.forEach(c => rec(s[c.key], inRep || s.type === 'repeat'));
     });
   })(steps, false);
-  const w = [find && ['못 찾거나', '못 찾아'], read && ['못 읽거나', '못 읽어'], gone && ['안 사라지거나', '안 사라져']].filter(Boolean);
+  const w = [find && ['못 찾거나', '못 찾아'], read && ['못 읽거나', '못 읽어'], put && ['못 넣거나', '못 넣어'], gone && ['안 사라지거나', '안 사라져']].filter(Boolean);
   return w.length ? w.map((x, i) => x[i === w.length - 1 ? 1 : 0]).join(' ') : '못 찾아';
 }
 function refreshOrphans(l) {
@@ -810,7 +828,7 @@ function migrateStep(s) {
     delete s.slot; delete s.skipN;
     if (s.notfound === 'skip') s.notfound = 'continue';
     if (!NF[s.notfound]) s.notfound = 'pause';
-    if (!ACT[s.act]) s.act = s.act === 'read' ? 'none' : 'click';   // 읽기는 웹 요소에만 (D13) — 누르는 것으로 바뀌지 않게
+    if (!ACT[s.act]) s.act = s.act === 'read' || s.act === 'set' ? 'none' : 'click';   // 읽기는 웹 요소에만 (D13) — 누르는 것으로 바뀌지 않게
     if (s.sim == null) s.sim = 100;
     if (s.tol == null) s.tol = 25;
     if (s.nth == null) s.nth = 1;
@@ -825,7 +843,7 @@ function migrateStep(s) {
     delete s.skipN;
     if (s.notfound === 'skip') s.notfound = 'continue';
     if (!NF[s.notfound]) s.notfound = 'pause';
-    if (s.type === 'textclick' && s.act === 'read') s.act = 'none';
+    if (s.type === 'textclick' && (s.act === 'read' || s.act === 'set')) s.act = 'none';
     if (s.type === 'webclick') webTidy(s);   // 🧷 찾는 방법 (D14)
   }
   const cl = childListsOf(s);
@@ -1074,6 +1092,11 @@ function findDesc(s) {
     const nf = s.notfound === 'continue' ? '빈 값' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', n = String(s.nthVar ?? '').trim();
     return `${readNth(s) ? (n || num(s.nth) > 1 ? `${n || num(s.nth)}번째 ` : '') : ''}${s.read === 'number' ? '숫자만 ' : ''}읽기 → {${cleanVarName(s.readTo) || '?'}} (${s.fill === true ? '채워질 때까지, ' : ''}못 읽으면 ${nf})`;
   }
+  if (isSetStep(s)) {   // ✍️ 값 넣기: ← "값" (비밀번호 칸에 그대로 적은 값은 가림 — 이 글이 실행 기록에도 남음)
+    const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', k = setKind(s), v = String(s.value ?? ''), on = setOnOff(v);
+    const say = v !== '' && !textRefs(v).length && SECRET_NAME.test(webText(s) + ' ' + String((s.rec || {}).name || '')) ? '●●●● (가림)' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v === '' ? '비우기' : `"${v.length > 40 ? v.slice(0, 40) + '…' : v}"`;
+    return `${num(s.nth) > 1 ? `${num(s.nth)}번째 ` : ''}← ${say}${typeHowDesc(s)} (못 넣으면 ${nf})`;
+  }
   const act = s.act === 'none' ? '찾기만' : s.act === 'move' ? '찾아 이동'
     : `찾아 ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭`;
   const nth = num(s.nth) > 1 ? `${num(s.nth)}번째 ` : '';
@@ -1129,6 +1152,11 @@ function stepIssue(s) {
         if (to.toLowerCase() === cleanVarName(s.saveTo).toLowerCase()) return '읽은 글자를 담을 변수와 결과 변수의 이름이 같아요';
         if (n && !textRefs(n).length && !/^[1-9]\d{0,8}$/.test(n)) return "'몇 번째'를 변수로 적을 땐 {번} 처럼 중괄호로 싸세요";
         if (!readNth(s) || n) return bad(s.retries) || Number(s.retries) < 1 ? '찾는 횟수를 1 이상으로 정하세요' : nextOut(s);   // 숫자 칸을 안 쓰면 안 봄
+      }
+      if (isSetStep(s)) {   // ✍️ 값 넣기 (D19)
+        const k = setKind(s), v = String(s.value ?? '');
+        if ((k === 'combobox' || k === 'radio') && !v.trim()) return `고를 ${k === 'radio' ? '라디오' : '보기'}의 이름을 적으세요`;
+        if (k === 'checkbox' && !textRefs(v).length && setOnOff(v) < 0) return '체크박스에는 1(켜기)이나 0(끄기)만 넣을 수 있어요';
       }
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
@@ -1481,7 +1509,7 @@ function renderSheetBody() {
   const l = activeLoop();
   let html = '<div class="type-grid">';
   const opt = (k, v) => `<button class="type-opt${sheetKind(draft) === k ? ' on' : ''}" data-type="${k}"><span class="ti">${v.ico}</span><span class="tl">${v.label}</span></button>`;
-  for (const [k, v] of Object.entries(TYPES)) html += opt(k, v) + (k === 'webclick' ? opt('webread', READ_TYPE) : '');
+  for (const [k, v] of Object.entries(TYPES)) html += opt(k, v) + (k === 'webclick' ? opt('webset', SET_TYPE) + opt('webread', READ_TYPE) : '');
   html += '</div>';
   html += fieldsFor(draft.type);
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
@@ -1510,7 +1538,7 @@ function setType(type) {
   if (draft && sheetKind(draft) === type) return;                         // 같은 종류를 다시 누름 → 그대로
   tgtNote = null;
   if (origDraft && sheetKind(origDraft) === type) { draft = JSON.parse(JSON.stringify(origDraft)); renderSheetBody(); return; }
-  if (draft && draft.type === 'webclick' && (type === 'webclick' || type === 'webread') && webText(draft).trim()) { draft.act = type === 'webread' ? 'read' : 'click'; renderSheetBody(); return; }   // 🧭 ↔ 📖: 적어 둔 찾는 곳은 그대로
+  if (draft && draft.type === 'webclick' && ['webclick', 'webread', 'webset'].includes(type) && webText(draft).trim()) { draft.act = { webread: 'read', webset: 'set' }[type] || 'click'; webFill(draft); renderSheetBody(); return; }   // 🧭 ↔ ✍️ ↔ 📖: 적어 둔 찾는 곳은 그대로
   const reg = (x1, y1, x2, y2) => ({ x1, y1, x2, y2 });
   const findBase = { area: 'screen', region: reg(0, 0, 800, 600), nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' };
   const d = {
@@ -1519,13 +1547,14 @@ function setType(type) {
     click:    { type, x: 100, y: 100, button: 'left', double: false },
     drag:     { type, x1: 100, y1: 100, x2: 300, y2: 300 },
     hotkey:   { type, preset: 'copy', combo: '' },
-    text:     { type, text: '' },
+    text:     { type, text: draft && isSetStep(draft) ? String(draft.value ?? '') : '' },
     win:      { type, title: '' },
     scroll:   { type, dir: 'down', amount: 3 },
     wait:     { type, sec: 1 },
     imgclick: { type, img: freeImgName(activeLoop()), tol: 25, sim: 100, bright: false, ...findBase },
     textclick:{ type, text: '', ...findBase },
     webclick: { type, name: '', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
+    webset:   { type: 'webclick', name: '', by: 'near', near: '', side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'set', value: draft && draft.type === 'text' ? String(draft.text ?? '') : '', ...(draft && draft.type === 'text' && typeHow(draft) ? { how: draft.how } : {}), retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },   // ⌨ ↔ ✍️: 적어 둔 글자는 그대로
     webread:  { type: 'webclick', name: '', by: 'near', near: '', side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'read', readTo: '', read: 'text', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
     readput:  { type, read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), after: 'tab' },
     excel:    { type, file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '', save: false },
@@ -1560,7 +1589,7 @@ function inpT(lbl, k, ph, extra) { return `<label class="field"><span>${lbl}</sp
 function inpN(lbl, k, extra) { return `<label class="field"><span>${lbl}</span><input type="number" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" inputmode="decimal" ${extra || ''}></label>`; }
 /* 음수가 될 수 있는 좌표 칸: ± 단추로 부호 바꾸기 (아이폰 숫자 자판엔 − 키가 없어서) */
 function inpNeg(lbl, k) { return `<label class="field"><span>${lbl}</span><span class="neg-row"><input type="number" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" inputmode="decimal"><button type="button" class="chip-btn pm" data-neg="${k}" aria-label="부호 바꾸기">±</button></span></label>`; }
-function chips(lbl, group, opts, now) { return `<div class="field">${lbl ? `<span>${lbl}</span>` : ''}<div class="chk-row" data-group="${group}">${Object.entries(opts).map(([v, t]) => chk(group, v, t, now === undefined ? undefined : v === now)).join('')}</div></div>`; }
+function chips(lbl, group, opts, now) { return `<div class="field">${lbl ? `<span>${lbl}</span>` : ''}<div class="chk-row" data-group="${group}">${(Array.isArray(opts) ? opts : Object.entries(opts)).map(([v, t]) => chk(group, v, t, now === undefined ? undefined : v === now)).join('')}</div></div>`; }
 function toggle(group, label) { return `<div class="field"><div class="chk-row" data-group="${group}">${chk(group, true, label, draft[group] === true)}</div></div>`; }
 function selF(lbl, k, opts) { return `<label class="field"><span>${lbl}</span><select data-k="${k}">${Object.entries(opts).map(([v, t]) => `<option value="${v}"${String(draft[k]) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; }
 function varHint() {
@@ -1588,6 +1617,7 @@ function areaBlock() {
 /* 찾은 다음 할 일 */
 function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안내 (웹 요소: 녹화한 보정인지)
   if (isReadStep(draft)) return readBlock();
+  if (isSetStep(draft)) return setBlock();
   let h = chips('찾으면', 'act', draft.type === 'webclick' ? WEB_ACT : ACT);
   if (draft.act === 'click') h += chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭');
   if (draft.act === 'gone') {   // 누르지 않음 → 단추·위치 보정 칸 없음
@@ -1602,6 +1632,21 @@ function actBlock(extra = '') {   // extra = 위치 보정 칸 밑에 붙일 안
   return h;
 }
 function toReadHtml(why) { return `<div class="field rec-hint"><span>브라우저 화면이면</span><p class="hint" style="margin:0 0 6px"><b>📖 웹 글자 읽기</b>가 더 정확해요 — ${why}</p><button type="button" class="mini" data-act="to-read">📖 웹 글자 읽기로 바꾸기</button></div>`; }   // 변수 ← 화면 영역·클립보드 편집 창
+/* ✍️ 웹 칸에 값 넣기 (D19): 칸 종류마다 적는 것이 다름 */
+function setBlock() {
+  const k = setKind(draft), v = String(draft.value ?? ''), on = setOnOff(v), text = k === 'any' || k === 'edit';
+  const say = {
+    any: '칸의 종류를 보고 알아서 넣어요 — <b>글자·날짜 칸</b>은 바꿔 쓰고, <b>목록·라디오</b>는 그 이름을 고르고, <b>체크박스</b>는 1이면 켜고 0이면 꺼요.',
+    edit: '원래 있던 글자를 지우고 바꿔 써요.', combobox: '목록을 펼쳐 그 이름을 골라요. 똑같은 이름이 없으면 그 글자가 든 보기가 <b>하나뿐일 때만</b> 골라요.',
+    checkbox: '지금 켜져 있는지 보고 <b>다를 때만</b> 눌러요. 두 번 돌려도 뒤집히지 않아요.', radio: '같은 묶음의 라디오 중에서 그 이름을 골라요. 위에서 찾은 라디오 자체를 고르려면 <code>1</code>.',
+  }[k];
+  return chips('찾으면', 'act', WEB_ACT)
+    + (k === 'checkbox' ? chips('넣을 값', 'value', [['1', '켜기'], ['0', '끄기']], on < 0 ? v : String(on)) + inpT('또는 변수로 (선택)', 'value', '예: {동의}')
+      : inpT({ combobox: '고를 보기의 이름', radio: '고를 라디오의 이름' }[k] || '넣을 값', 'value', { combobox: '예: 서울 본사', radio: '예: 긴급' }[k] || '예: {성명}, 2026-12-22, 서울 본사')) + varHint()
+    + `<p class="hint">${say} <b>이미 그 값이면 아무것도 안 해요.</b> 넣은 뒤에는 정말 들어갔는지 다시 봐요.</p>`
+    + (text ? `<p class="hint">날짜 칸엔 <code>2026-12-22</code>, 시간 칸엔 <code>09:30</code>처럼 적어요. ${v === '' ? '<b>지금처럼 비워 두면 그 칸을 비워요.</b>' : '값을 비워 두면 그 칸을 비워요.'}</p>` + typeHowBlock() : '');
+}
+function toSetHtml() { return '<div class="field rec-hint"><span>브라우저 화면의 칸이면</span><p class="hint" style="margin:0 0 6px"><b>✍️ 웹 칸에 값 넣기</b>가 더 튼튼해요 — 칸을 찾아 누르고, 원래 글자를 지우고, 들어갔는지 보는 것까지 한 동작이에요. 목록·체크박스·라디오도 돼요.</p><button type="button" class="mini" data-act="to-set">✍️ 웹 칸에 값 넣기로 바꾸기</button></div>'; }   // 글자 입력 편집 창
 /* 📖 웹 글자 읽기 (D13): 누르는 칸 대신 담을 변수·숫자만·채워질 때까지 */
 function readBlock() {
   return chips('찾으면', 'act', WEB_ACT)
@@ -1621,6 +1666,13 @@ function retryBlock(extra = '') {
     ${draft.notfound === 'next' ? `<p class="hint"><b>반복문 안에서만</b> 돼요: 끝내 못 읽으면 이번 바퀴의 남은 동작을 건너뛰고 <b>다음 바퀴</b>로 가요(엑셀이면 다음 줄).${ORPHAN.has(draft.id) ? ' <b>지금은 반복문 밖이라 일시정지처럼 멈춰요.</b>' : ''}</p>` : ''}
     ${inpT('읽었는지를 변수에 저장 (선택)', 'saveTo', '예: 읽음', 'list="dl-var"')}
     <p class="hint">적으면 읽었을 때 <code>1</code>(칸이 비어 있어도), 못 읽었을 때 <code>0</code>이 그 변수에 들어가요.</p>`;
+  if (isSetStep(draft)) return `<div class="two">${inpN('몇 초마다 다시 찾기', 'every', 'min="0.1" step="0.1"')}${inpN('몇 번까지', 'retries', 'min="1"')}</div>
+    <p class="hint">간격 × 횟수 = 칸을 찾는 데 최대로 기다리는 시간.</p>${extra}
+    ${selF('끝내 못 넣으면', 'notfound', NF_SET)}
+    ${draft.notfound === 'pause' ? `<p class="hint">칸을 못 찾았거나 값이 안 들어갔으면 검은 실행 창에 까닭과 함께 오류가 뜨고 멈춰요. <b>${CTRL_KEYS.pauseLabel}</b> = 다시 넣기, <b>${CTRL_KEYS.startNowLabel}</b> = 이 동작 건너뛰기, <b>${CTRL_KEYS.stopLabel}</b> = 종료.</p>` : ''}
+    ${draft.notfound === 'next' ? `<p class="hint"><b>반복문 안에서만</b> 돼요: 끝내 못 넣으면 이번 바퀴의 남은 동작을 건너뛰고 <b>다음 바퀴</b>로 가요(엑셀이면 다음 줄).${ORPHAN.has(draft.id) ? ' <b>지금은 반복문 밖이라 일시정지처럼 멈춰요.</b>' : ''}</p>` : ''}
+    ${inpT('넣었는지를 변수에 저장 (선택)', 'saveTo', '예: 넣음', 'list="dl-var"')}
+    <p class="hint">적으면 넣었을 때(이미 그 값일 때도) <code>1</code>, 못 넣었을 때 <code>0</code>이 그 변수에 들어가요.</p>`;
   const g = draft.act === 'gone';   // ⏳ 사라질 때까지 기다리기: 같은 칸, 다른 말
   return `<div class="two">${inpN(g ? '몇 초마다 확인' : '몇 초마다 다시 찾기', 'every', 'min="0.1" step="0.1"')}${inpN('몇 번까지', 'retries', 'min="1"')}</div>
     <p class="hint">간격 × 횟수 = 최대로 ${g ? '기다리는' : '찾는'} 시간.</p>${g ? '' : extra}
@@ -1743,7 +1795,9 @@ function webFieldsHtml() {
       <p class="hint">${near && webSide(draft) === 'below' ? '표를 한 줄씩 읽으려면 반복의 번호 변수를 오른쪽에 적으세요: 1바퀴 = 첫 줄, 2바퀴 = 둘째 줄.' : '오른쪽에 적으면 왼쪽 대신 그 변수의 값을 써요(반복에서 하나씩 읽을 때).'}</p>` : '')
     + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
     + actBlock() + retryBlock();
-  return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등)의 <b>단추·링크·입력칸</b>을 찾아 눌러요. 화면 배치·위치·테마가 달라도 찾아요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
+  const st = isSetStep(draft);
+  return (st ? '<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등) 양식의 <b>칸을 찾아 값을 넣어요</b> — 글자·날짜·고르는 목록·체크박스·라디오. 앞에 "누르기" 동작이 없어도 돼요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>'
+    : `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등)의 <b>단추·링크·입력칸</b>을 찾아 눌러요. 화면 배치·위치·테마가 달라도 찾아요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`)
     + targetHtml()
     + chips('무엇으로 찾나요', 'by', WEB_BY, b)
     + wayHtml(draft)
@@ -1751,18 +1805,18 @@ function webFieldsHtml() {
       + `<p class="hint" data-idstat>${idStatHtml(draft)}</p><p class="hint">페이지를 만든 사람이 칸마다 붙인 번호(<code>&lt;input id="empNm"&gt;</code> 의 empNm)예요. <b>이름이 없는 칸</b>에 좋아요. 대소문자까지 똑같이 적으세요. PC 녹화기의 🎯 가리키기나 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>가 알려 줘요.</p>`
       : near ? inpT('기준 글자 (칸 옆의 이름표)', 'near', '예: 성명, 사번, 금액') + varHint()
       + chips('찾을 칸이 그 글자의', 'side', SIDES, webSide(draft))
-      + `<p class="hint"><b>이름이 없는 칸</b>을 옆에 보이는 글자로 찾아요. <code>성명 [ 칸 ]</code> = 오른쪽 · 글자가 칸 위에 있으면 아래 · <code>◯ 국내 ◯ 해외</code> 처럼 글자가 뒤에 오면 왼쪽. 띄어쓰기·대소문자와 앞뒤의 <code>*</code>·<code>:</code> 는 무시하고, 나머지 글자는 똑같아야 해요. 같은 글자가 여러 곳에 있어 칸이 갈리면 <b>누르지 않고</b> 못 찾은 것으로 봐요 — 하나뿐인 글자를 쓰세요.</p>`
+      + `<p class="hint"><b>이름이 없는 칸</b>을 옆에 보이는 글자로 찾아요. <code>성명 [ 칸 ]</code> = 오른쪽 · 글자가 칸 위에 있으면 아래 · <code>◯ 국내 ◯ 해외</code> 처럼 글자가 뒤에 오면 왼쪽. 띄어쓰기·대소문자와 앞뒤의 <code>*</code>·<code>:</code> 는 무시하고, 나머지 글자는 똑같아야 해요. 같은 글자가 여러 곳에 있어 칸이 갈리면 <b>${st ? '넣지' : '누르지'} 않고</b> 못 찾은 것으로 봐요 — 하나뿐인 글자를 쓰세요.</p>`
       : inpT('요소 이름', 'name', '예: 가이드, 검색, 로그인') + varHint()
       + `<p class="hint">이름 = F12 소스의 <code>aria-label</code>·<code>title</code>·단추 글자. 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>에 요소를 붙여넣으면 이 동작을 바로 만들어 줘요. 아이콘(svg)만 있는 조각에는 이름이 없으니, 그 아이콘을 감싼 <code>&lt;button&gt;</code>을 복사하세요. <b>이름이 없는 칸</b>이면 위에서 칸 번호(id)나 옆 글자를 고르세요.</p>`
       + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' }))
-    + chips('요소 종류', 'ctype', CTYPE, CTYPE[draft.ctype] ? draft.ctype : 'any')
-    + (near ? '<p class="hint">고른 종류의 칸만 셉니다. 아무거나 = 입력칸·콤보·체크·라디오·단추·링크.</p>' : '')
+    + (st ? chips('칸 종류', 'ctype', SET_KIND, setKind(draft)) : chips('요소 종류', 'ctype', CTYPE, CTYPE[draft.ctype] ? draft.ctype : 'any'))
+    + (near && !st ? '<p class="hint">고른 종류의 칸만 셉니다. 아무거나 = 입력칸·콤보·체크·라디오·단추·링크.</p>' : '')
     + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
     + inpN(near ? '기준 글자에서 몇 번째 칸' : '여러 개면 몇 번째', 'nth', 'min="1"')
     + (near ? '<p class="hint"><b>가까운 것부터</b> 셉니다. 예: <code>전화 [010]-[1234]-[5678]</code> 의 가운데 칸 = 2. 회색 칸도 셉니다. 사이에 다른 글자가 끼면(다음 이름표) 거기까지만 봐요.</p>'
       : '<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>')
     + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
-    + (gone || b !== 'name' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div><div class="two">${inpNeg('X', 'atX')}${inpNeg('Y', 'atY')}</div>`
+    + (gone || st || b !== 'name' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div><div class="two">${inpNeg('X', 'atX')}${inpNeg('Y', 'atY')}</div>`
       + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
       + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`)   // 사라질 때까지 기다리기·칸 번호·옆 글자는 녹화한 자리를 안 씀
     + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock(`<p class="hint" data-recwait>${recWaitHtml(draft)}</p>`);
@@ -1810,7 +1864,7 @@ function fieldsFor(type) {
     }
     case 'text':
       return inpT('입력할 글자', 'text', '예: 안녕하세요 {이름}님') + varHint()
-        + typeHowBlock('<p class="hint">날짜 칸엔 <code>2026-12-22</code>, 시간 칸엔 <code>09:30</code>, 둘 다면 <code>2026-12-22 09:30</code>, 월 칸엔 <code>2026-12</code>처럼 적어요. 목록 칸엔 고를 보기의 이름을 적어요. (.ahk 는 확인 없이 키보드로만 쳐서 날짜 칸엔 맞지 않아요)</p>');
+        + typeHowBlock('<p class="hint">날짜 칸엔 <code>2026-12-22</code>, 시간 칸엔 <code>09:30</code>, 둘 다면 <code>2026-12-22 09:30</code>, 월 칸엔 <code>2026-12</code>처럼 적어요. 목록 칸엔 고를 보기의 이름을 적어요. (.ahk 는 확인 없이 키보드로만 쳐서 날짜 칸엔 맞지 않아요)</p>') + toSetHtml();
     case 'win':
       return inpT('창 제목의 일부', 'title', '예: 받은편지함')
         + `<p class="hint">제목에 이 글자가 든 창을 찾아 앞으로 가져와요. 아래 "F12 소스 분석"으로 제목을 뽑을 수 있어요.</p>`;
@@ -2063,6 +2117,8 @@ function bindFields() {
     renderSheetBody();
     toast(`${WAY_RO[webBy(draft)]} 찾게 바꿨어요 — ` + (known ? '[저장]을 누르세요' : '같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]'));
   };
+  const toSet = body.querySelector('[data-act="to-set"]');
+  if (toSet) toSet.onclick = () => { setType('webset'); toast('✍️ 웹 칸에 값 넣기로 바꿨어요 — 칸 옆의 이름표를 적고 [저장]. 앞에 그 칸을 누르는 동작이 있으면 지워도 돼요'); };
   const toRead = body.querySelector('[data-act="to-read"]');
   if (toRead) toRead.onclick = () => {   // 변수 ← 화면 영역·클립보드 → 📖 웹 글자 읽기 (담을 변수·숫자만은 그대로)
     const was = draft; setType('webread');
@@ -2118,6 +2174,8 @@ function bindFields() {
       else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off' || g === 'fill') { draft[g] = !draft[g]; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
+        if (g === 'act') webFill(draft);
+        if (g === 'ctype' && val === 'checkbox' && isSetStep(draft) && String(draft.value ?? '') === '') draft.value = '1';
         if (g === 'read' && draft.type !== 'webclick') draft.op = (val === 'text' ? 'has' : 'ge');
         if (g === 'src' && val === 'region2') draft.op = 'eq';
         if (g === 'what') draft.op = (val === 'img' || val === 'text') ? 'yes' : (draft.read === 'text' ? 'has' : 'ge');
@@ -2407,6 +2465,7 @@ async function doStepPreview(s, fast) {
         const r = await wait(c(900)); hideRegions(); return r;
       }
       if (isReadStep(s)) { badge(`📖 {${cleanVarName(s.readTo) || '?'}} ← ${webShort(s, 14)}`); setCap(stepDesc(s) + ' (미리보기는 "읽음"으로 가정)'); const r = await wait(c(900)); hideRegions(); return r; }
+      if (isSetStep(s)) { badge(`✍️ ${webShort(s, 14)}`); setCap(stepDesc(s) + ' (미리보기는 "넣음"으로 가정)'); const r = await wait(c(900)); hideRegions(); return r; }
       badge(s.type === 'imgclick' ? `🖼️ '${cleanImgName(s.img)}' 찾기` : s.type === 'webclick' ? (webBy(s) === 'name' ? `🧭 '${String(s.name || '').slice(0, 14)}' 찾기` : `🧭 ${webShort(s, 14)} 찾기`) : `🔤 '${String(s.text || '').slice(0, 14)}' 찾기`); setCap(stepDesc(s) + ' (미리보기는 "찾음"으로 가정)');
       const r0 = s.region || {};
       const cx = s.area === 'region' ? (num(r0.x1) + num(r0.x2)) / 2 : state.screen.w * 0.5;
@@ -2981,12 +3040,12 @@ function emitAHK(steps, L, pad0, ctx) {
     } else if (s.type === 'imgclick') {
       ahkFindImg(s, !!ctx.rep).forEach(x => L.push(pad + x));
     } else if (s.type === 'textclick' || s.type === 'webclick') {
-      L.push(pad + `; [${isReadStep(s) ? '웹 글자 읽기' : s.type === 'webclick' ? '웹 요소 찾아 클릭' : '글자 찾아 클릭'}] 은 .ahk 에서 안 돼 건너뜁니다 — "무설치(윈도우)"나 파이썬으로 받으세요.`);
+      L.push(pad + `; [${isReadStep(s) ? '웹 글자 읽기' : isSetStep(s) ? '웹 칸에 값 넣기' : s.type === 'webclick' ? '웹 요소 찾아 클릭' : '글자 찾아 클릭'}] 은 .ahk 에서 안 돼 건너뜁니다 — "무설치(윈도우)"나 파이썬으로 받으세요.`);
       if (isReadStep(s) && cleanVarName(s.readTo)) L.push(pad + `MacroVars["${ahkStr(cleanVarName(s.readTo))}"] := ""`);
       if (cleanVarName(s.saveTo)) L.push(pad + `MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := "0"`);
       if (s.notfound !== 'continue') {   // 못 찾으면 멈추게 한 동작 → 그냥 넘어가면 뒤의 글자 입력·단축키가 엉뚱한 창에 들어감
         const what = s.type === 'webclick' ? webSay(s).map((x, i) => (i === 1 ? x.slice(0, 30) : x)).join('') : `글자 '${String(s.text || '').slice(0, 30)}'`;
-        L.push(pad + `MsgBox("${ahkStr(what + (isReadStep(s) ? ' 읽기는' : ' 찾기는') + ' .ahk 에서 안 돼요.\n뒤의 입력이 엉뚱한 창에 들어가지 않게 여기서 멈춰요.\n\n"무설치(윈도우)"나 파이썬으로 받아 실행하세요.')}", "매크로 설계소 - 멈춤", "Icon! 0x40000")`);
+        L.push(pad + `MsgBox("${ahkStr(what + (isReadStep(s) ? ' 읽기는' : isSetStep(s) ? '에 값 넣기는' : ' 찾기는') + ' .ahk 에서 안 돼요.\n뒤의 입력이 엉뚱한 창에 들어가지 않게 여기서 멈춰요.\n\n"무설치(윈도우)"나 파이썬으로 받아 실행하세요.')}", "매크로 설계소 - 멈춤", "Icon! 0x40000")`);
         L.push(pad + 'ExitApp');
       }
     } else {
@@ -5257,7 +5316,7 @@ function psSetFns() {
 const SET_KEYS = 'F8 = 다시 찾아 넣기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
 function setSay(s, fill, str, join, tail) { const w = webSay(s), nth = Math.max(1, num(s.nth) || 1); return [str(w[0]), fill(webText(s)), str(w[2] + (nth > 1 && webBy(s) !== 'near' ? ` (${nth}번째)` : '') + tail)].join(join); }   // 넣을 값은 안 적음 (실행 기록에 남으므로)
 function setLost(s) { return ` 을(를) 창에서 찾을 수 없어요 (${Math.max(1, num(s.retries) || 8)}번 시도)`; }
-const SET_FAIL = ' 에 값을 못 넣었어요 — ';
+const SET_FAIL = '에 값을 못 넣었어요 — ';
 function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k));
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000), xy = genXy.has(s.id);
@@ -5269,7 +5328,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
     `  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${xy ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
     `  if($script:lastErr -eq 'set'){ $msg = ${setSay(s, psFill, psStr, ' + ', SET_FAIL)} + $script:setWhy }`];
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
-  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(SET_KEYS)}) -eq 'skip'){ break }`);
   L.push('}');
@@ -5288,7 +5347,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
     `    if _last_err[0] == 'notfound': _msg += web_why(${xy ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
     `    if _last_err[0] == 'set': _msg = ${setSay(s, pyFill, pyJ, ' + ', SET_FAIL)} + _set_why[0]`];
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
-  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(SET_KEYS)}) == 'skip': break`);
   const out = ['_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
@@ -6837,7 +6896,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
     ...pyErrMsgs(null).map(x => '    ' + x),
     "    if _last_err[0] == 'notfound': _msg += _web_near[0]   # 까닭"];
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 빈 값으로 두고 넘어가요"); break');
-  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(READ_KEYS)}) == 'skip': break`);
   L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'})`);
@@ -7536,7 +7595,7 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
     ...psErrMsgs(isImg ? name : null).map(x => '  ' + x)];
   if (blank) L.push("  if($script:lastErr -eq 'noname'){ $msg = '찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)' }");
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 넘어가요") -ForegroundColor Yellow; break');
-  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push("  if((ErrorPause $msg $null $null $(if($null -ne $p){ 'F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료' } else { $null })) -eq 'skip'){ break }   # F8 = 처음부터 다시 기다리기");
   L.push('}');
@@ -7561,7 +7620,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
     ...psErrMsgs(null).map(x => '  ' + x),
     "  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear }   # 까닭"];
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 빈 값으로 두고 넘어가요") -ForegroundColor Yellow; break');
-  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(READ_KEYS)}) -eq 'skip'){ break }`);
   L.push('}', `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}`);
@@ -7595,7 +7654,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (isWeb) L.push(`  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${genXy.has(s.id) ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
-  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else if (s.type === 'textclick' && nth === 1) L.push(`  if((ErrorPause $msg $(if($script:imgReady){ { TextRemember ${psFill(name)} } } else { $null })) -eq 'skip'){ break }   # F6 = 이 글자를 그림으로 기억 (그림 찾기를 쓸 수 있을 때)`);
   else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))})${dx || dy ? ` ${dx} ${dy}` : ''} } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
@@ -9032,7 +9091,7 @@ function pyGoneStep(s, rnd) {
     ...pyErrMsgs(isImg ? name : null).map(x => '    ' + x)];
   if (blank) L.push(`    if _last_err[0] == 'noname': _msg = "찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)"`);
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 넘어가요"); break');
-  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys="F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료" if _p else None) == 'skip': break   # F8 = 처음부터 다시 기다리기`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _gone else "0"`);
@@ -9069,7 +9128,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   if (isWeb) L.push(`    if _last_err[0] == 'notfound': _msg += web_why(${genXy.has(s.id) ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
-  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
   else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})${dx || dy ? `, ${dx}, ${dy}` : ''}), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
@@ -12539,6 +12598,7 @@ function psDryFns() {
     "  function script:TypeText($s, $how){ DrySay ('입력 ' + $s) }",
     "  function script:TypeSecret($s){ DrySay '입력 ●●●● (비밀 값)' }",
     "  function script:TextGuard($names, $secrets){ $miss = @(@($names) | Where-Object { -not $script:MacroVars.ContainsKey([string]$_) }); $empty = @(@($secrets) | Where-Object { $script:MacroVars.ContainsKey([string]$_) -and ([string]$script:MacroVars[[string]$_]) -eq '' }); if($miss.Count){ DrySay ('정하지 않은 변수 {' + ($miss -join '}, {') + '} — 실제 실행이면 멈춰 물어요') }; if($empty.Count){ DrySay ('비밀 값 {' + ($empty -join '}, {') + '} 이(가) 비었어요 — 실제 실행이면 멈춰 물어요') }; return $true }",
+    "  if(Get-Command SetWeb -CommandType Function -ErrorAction SilentlyContinue){ function script:SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide){ $p = FindWeb $name $match $ctype $win $nth $retries $everyMs $see; if($null -eq $p){ return $false }; [U]::SetCursorPos([int]$p[0], [int]$p[1]) | Out-Null; DrySay ('값 넣기 ' + $(if($hide){ '●●●● (비밀 값)' } else { [string]$v })); return $true } }   # 찾기만 — 값은 그대로",
     "  function script:KeyCombo($vks){ DrySay ('단축키 ' + ((@($vks) | ForEach-Object { '0x' + ([int]$_).ToString('X2') }) -join '+')) }",
     "  function script:AltTab(){ DrySay 'Alt+Tab' }",
     "  function script:Scroll($dir,$amt){ DrySay ('스크롤 ' + $dir + ' ' + $amt) }",
@@ -12595,6 +12655,12 @@ function pyDryFns() {
     '    type_text = lambda s, how="": _dry_log("   [시험] 입력 " + str(s))',
     '    g = globals()',
     '    if "type_secret" in g: g["type_secret"] = lambda s: _dry_log("   [시험] 입력 ●●●● (비밀 값)")',
+    '    if "set_web" in g:',
+    '        def _sw(name, match, ctype, win, nth, retries, every, see, v, how, hide):   # 찾기만 — 값은 그대로',
+    '            p = find_web(name, match, ctype, win, nth, retries, every, see)',
+    '            if not p: return False',
+    '            pyautogui.moveTo(p[0], p[1]); _dry_log("   [시험] 값 넣기 " + ("●●●● (비밀 값)" if hide else str(v))); return True',
+    '        g["set_web"] = _sw',
     '    if "text_guard" in g:',
     '        def _tg(names, secrets):',
     '            miss = [k for k in names if k not in V]; empty = [k for k in secrets if k in V and str(V[k]) == ""]',

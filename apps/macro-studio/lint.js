@@ -56,7 +56,7 @@ function lintRun(l) {
       }
       // 4) 되돌릴 수 없는 동작인데 확인 없음
       const nm = lintPressName(s) + ' ' + String(s.note || '');
-      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && LINT_IRREVERSIBLE.test(nm))
+      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(nm))
         || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
       if (irreversible && !s.confirm) {
         add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 실행 창에서 물어요(F8 실행 · F7 건너뛰기 · F9 끝, 엔터로는 실행 안 됨).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요 — 믿을 만하면 그때 F6 으로 "이번 실행 동안 다시 안 묻기".' : ''}`,
@@ -87,7 +87,7 @@ function lintRun(l) {
       // 5-4) 📖 못 읽어도 넘어감 + 읽은 값을 확인 없이 씀 → 빈 값이 입력돼요
       const to = isReadStep(s) ? cleanVarName(s.readTo) : '';
       if (to && s.notfound === 'continue') {
-        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near'] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
+        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near', ...(isSetStep(x) ? ['value'] : [])] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
         const use = arr.slice(i + 1).find(x => (x.type === 'if' && x.what === 'var' && [to, cleanVarName(s.saveTo)].includes(cleanVarName(x.varName))) || has(x));   // 조건으로 확인하는 것이 먼저면 괜찮음
         if (use && use.type !== 'if') add(s, 'warn', '못 읽으면 빈 값이 그대로 들어가요', `못 읽어도 넘어가게 돼 있는데, 뒤에서 {${to}} 를 확인 없이 써요. 못 읽으면 멈추고 사람이 확인하게 바꿔요.${inRepeat ? " (사람 없이 돌릴 거면 편집 창에서 '이번 바퀴 건너뛰기'도 돼요)" : ''}`,
           () => { s.notfound = 'pause'; });
@@ -101,15 +101,34 @@ function lintRun(l) {
       if (s.type === 'setvar' && s.from === 'read' && anyStep(l.steps, x => x.type === 'webclick')) {
         add(s, 'tip', '브라우저 화면이면 📖 웹 글자 읽기가 더 정확해요', '화면 글자 읽기(OCR)는 창 위치·글꼴·배율이 바뀌면 틀려요. 📖 웹 글자 읽기는 이름표(예: 접수번호) 옆 글자를 그대로 가져와서 오타가 없어요. 이 동작을 열어 "웹 글자 읽기로 바꾸기"를 누르세요.', null);
       }
+      // 5-7) ✍️ 입력칸을 누르고 글자를 침 → 한 동작으로 (원래 글자에 덧붙지 않고, 칸이 화면을 다시 그려도 됨). 뒤가 키·글자면 커서 자리에 기대는 것이라 그대로
+      if (s.type === 'webclick' && s.act === 'click' && (s.button || 'left') === 'left' && !s.double && next && next.type === 'text' && String(next.text ?? '') !== '' && !(arr[i + 2] && ['text', 'hotkey', 'imgpaste', 'readput'].includes(arr[i + 2].type))
+        && (['edit', 'combobox'].includes(s.ctype) || ((s.ctype || 'any') === 'any' && READ_FIELDS.includes((s.rec || {}).ctype)))) {
+        add(s, 'tip', '✍️ 웹 칸에 값 넣기 한 동작으로', '칸을 누르고 글자를 치는 두 동작을 하나로 합쳐요. 원래 있던 글자 뒤에 덧붙지 않고 바꿔 쓰고, 들어갔는지 확인하고, 이미 그 값이면 그대로 둬요.',
+          () => {
+            const at = all.indexOf(next); if (at < 0) return;   // 그사이 다른 고치기로 없어졌으면 그대로
+            Object.assign(s, { act: 'set', value: String(next.text) }, typeHow(next) ? { how: next.how } : {}, next.confirm === true ? { confirm: true } : {});
+            const n = [cleanNote(s.note), cleanNote(next.note)].filter(Boolean); if (n.length) s.note = cleanNote(n.join(' · '));
+            webTidy(s); all.splice(at, 1);
+          });
+      }
+      // 5-8) ☑ 체크박스를 누르기 → 켜져 있으면 꺼짐
+      if (s.type === 'webclick' && s.act === 'click' && s.ctype === 'checkbox') {
+        add(s, 'tip', '체크박스는 누를 때마다 뒤집혀요', '이미 켜져 있으면 눌러서 꺼져요. "켜기"로 바꾸면 꺼져 있을 때만 눌러요. (끄려던 것이면 바꾼 뒤 열어서 끄기를 고르세요)',
+          () => { Object.assign(s, { act: 'set', value: '1' }); webTidy(s); });
+      }
+      // 5-9) ✍️ 넣을 값이 빔 = 칸을 비움 — 깜빡한 것일 수 있음
+      if (isSetStep(s) && String(s.value ?? '') === '' && setKind(s) !== 'checkbox') add(s, 'tip', '넣을 값이 비어 있어 그 칸을 비워요', '칸을 비우려는 것이면 그대로 두세요. 아니면 이 동작을 열어 넣을 값을 적으세요.', null);
       // 6) 비밀번호를 파일에 적음
-      if (s.type === 'text' && !String(s.text || '').includes('{') && String(s.text || '') !== ''
-        && ((prev && LINT_SECRET.test(lintTargetName(prev) + ' ' + String(prev.note || ''))) || LINT_SECRET.test(String(s.note || '')))) {
+      const lit = s.type === 'text' ? String(s.text || '') : isSetStep(s) ? String(s.value ?? '') : '';
+      if (lit !== '' && !lit.includes('{')
+        && ((s.type !== 'text' && LINT_SECRET.test(lintTargetName(s) + ' ' + String((s.rec || {}).name || ''))) || (prev && s.type === 'text' && LINT_SECRET.test(lintTargetName(prev) + ' ' + String(prev.note || ''))) || LINT_SECRET.test(String(s.note || '')))) {
         add(s, 'warn', '비밀번호를 파일에 적지 마세요', '비밀번호 칸에 글자를 그대로 넣고 있어요. 받은 매크로 파일·백업에 그대로 남아요. 실행할 때 묻게 바꿔요.',
           () => {
             const names = new Set(varNames(l, true)); let n = '비밀번호', k = 2;
             while (names.has(n)) n = '비밀번호' + k++;   // 꺼 둔 동작의 이름과도 안 겹치게
             all.splice(all.indexOf(s), 0, { id: uid(), type: 'setvar', name: n, from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true, read: 'text', mode: 'screen', region: { x1: 100, y1: 100, x2: 300, y2: 150 }, datePart: 'yyyy', dateOffset: 0, note: '실행할 때 가려서 물어봐요(파일·화면에 안 남음)' });
-            s.text = `{${n}}`;
+            s[s.type === 'text' ? 'text' : 'value'] = `{${n}}`;
           });
       }
       // 6-2) 비밀번호 같은 이름의 변수에 값을 그대로 적어 둠 (매크로 파일·백업·공유 링크에 남음)
@@ -183,7 +202,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
@@ -218,7 +237,8 @@ function lintClose() { hideSheet('#lint-sheet', '#lint-bg'); }
 function lintFix(l, items) {
   const before = JSON.stringify({ steps: l.steps, vars: l.vars });
   let n = 0;
-  items.forEach(it => { if (!it.fix) return; it.fix(); n++; });   // 각 고치기는 아직 살아 있는 동작 객체를 직접 고침
+  const first = it => (it.level === 'warn' ? 0 : 1);   // 경고부터: 비밀번호를 변수로 바꾼 뒤에 두 동작을 하나로 합쳐야 적어 둔 비밀번호가 따라가지 않음
+  items.slice().sort((a, b) => first(a) - first(b)).forEach(it => { if (!it.fix) return; it.fix(); n++; });   // 각 고치기는 아직 살아 있는 동작 객체를 직접 고침
   walkSteps(l.steps, migrateStep);
   save(); renderAll();
   toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); });

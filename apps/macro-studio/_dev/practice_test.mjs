@@ -3,7 +3,7 @@
 //   견본 '연습장 끝까지'는 시험 해석기가 아는 동작만.
 // - Playwright(미리 깔린 Chromium)로 file:// 로 열어, 작은 노트북 화면(1000×560)에서:
 //   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 7/7 · 코드 맞음 · 클립보드에 결과
-//      (웹 요소 = 접근성 이름으로 찾기 · 이름 없는 칸 = 진짜 화면을 요소 나무로 바꿔(dom_nodes) 정답 계산기(near_oracle)로, 회색은 못 찾음, 화면 밖은 앱의 webSee 가 1 이고 딱 하나일 때만 스크롤 = 매크로 FindWeb 과 같게 · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
+//      (웹 요소 = 접근성 이름으로 찾기 · 이름 없는 칸 = 진짜 화면을 요소 나무로 바꿔(dom_nodes) 정답 계산기(near_oracle)로, 회색은 못 찾음, 화면 밖은 앱의 webSee 가 1 이고 딱 하나일 때만 스크롤 = 매크로 FindWeb 과 같게 · 값 넣기 = 누르고 모두 골라 바꿔 쓰기·목록 고르기(진짜 넣는 코드는 put_test) · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
 //       저장 뒤 브라우저 확인 창은 Enter 단계가 받음 — 확인 창이 떠 있는데 다른 동작을 하면 실패)
 //   ② 틀린 값·더 저장·확인 빼먹기·확인 창 취소·처리중 동안 저장 → 채점이 맞게 깎임 (빠르게 ?fast)
 //   ③ 접근성 이름: 성명·부서·금액은 이름 없음(왼쪽 칸 글자로 이름이 생기지 않음), 비고·단추는 이름 있음 · 단추 이름은 한 곳씩 · 네트워크 요청 0
@@ -32,7 +32,7 @@ const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', 
 const T = G.__t;
 const tpl = T.TEMPLATES.find(t => t.id === 'practice');
 const steps = tpl ? T.tplBuild(tpl) : [];
-const { oracle } = nearOracle(G.nearKey), isRead = s => G.isReadStep(s), isNear = s => s.type === 'webclick' && G.webBy(s) === 'near' && !isRead(s);
+const { oracle } = nearOracle(G.nearKey), isRead = s => G.isReadStep(s), isSet = s => G.isSetStep(s), kindOf = s => (isSet(s) ? G.setFind(s) : s.ctype), isNear = s => s.type === 'webclick' && G.webBy(s) === 'near' && !isRead(s);
 const flat = []; (function walk(a) { (a || []).forEach(s => { flat.push(s); walk(s.children); walk(s.elseChildren); }); })(steps);
 
 /* 채점 코드: practice.html 의 code() 와 같은 계산 (FNV-1a 32비트의 위 16비트, 16진수 4자리) */
@@ -50,10 +50,9 @@ const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0
   const KNOWN = new Set(['url', 'webclick', 'text', 'hotkey', 'wait', 'setvar', 'repeat']);
   ok(flat.length > 0 && flat.every(s => KNOWN.has(s.type) && (s.type !== 'setvar' || s.from === 'calc')), '견본: 시험 해석기가 아는 동작만 ' + flat.map(s => s.type).join(','));
   ok(flat.filter(s => s.type !== 'url').every(s => !T.stepIssue(s)), '견본: 주소 말고는 빨간 표시 없음 ' + flat.filter(s => s.type !== 'url' && T.stepIssue(s)).map(s => s.type + ':' + T.stepIssue(s)).join(' / '));
-  ok(flat.filter(s => s.type === 'webclick').every(s => ['button', 'edit'].includes(s.ctype) || (s.act === 'gone' && s.match === 'has') || isRead(s)), '견본: 웹 요소는 단추·입력칸으로 좁혀 찾음 (처리중만 글자 포함·사라질 때까지, 접수번호는 읽기만)');
-  { const i = flat.findIndex(isRead), rd = flat.filter(isRead); ok(rd.length === 1 && [rd[0].near, rd[0].side, rd[0].nthVar, rd[0].readTo, rd[0].notfound].join() === '접수번호,below,{번},접수,pause' && flat[i - 1].act === 'gone' && flat[i + 1].name === '확인 완료' && tpl.vars.some(v => v.name === '접수' && v.value) && flat.some(s => s.type === 'text' && s.text === '{접수}'), '견본: 처리중이 사라진 뒤 접수번호를 읽어 다음 건의 비고에 (알림 창이 뜨기 전에)'); }
-  ok(flat.filter(s => s.type === 'text').every(s => !/^\{?[0-9]\}?$/.test(s.text)) && flat.some(s => s.type === 'hotkey' && s.combo === '2'), '견본: 고르는 칸은 붙여넣기 대신 키(2)로');
-  ok(flat.filter(isNear).map(s => `${s.near} ${s.side} ${s.ctype} ${s.nth}`).join() === '성명 right edit 1,금액 right edit 1', '견본: 이름 없는 두 칸(성명·금액)은 왼쪽 글자로 찾음');
+  ok(flat.filter(s => s.type === 'webclick').every(s => s.ctype === 'button' || isSet(s) || (s.act === 'gone' && s.match === 'has') || isRead(s)), '견본: 누르는 것은 단추로 좁혀 찾고, 칸에는 값 넣기로 (처리중만 글자 포함·사라질 때까지, 접수번호는 읽기만)');
+  { const i = flat.findIndex(isRead), rd = flat.filter(isRead); ok(rd.length === 1 && [rd[0].near, rd[0].side, rd[0].nthVar, rd[0].readTo, rd[0].notfound].join() === '접수번호,below,{번},접수,pause' && flat[i - 1].act === 'gone' && flat[i + 1].name === '확인 완료' && tpl.vars.some(v => v.name === '접수' && v.value) && flat.some(s => isSet(s) && s.name === '비고' && s.value === '{접수}'), '견본: 처리중이 사라진 뒤 접수번호를 읽어 다음 건의 비고에 (알림 창이 뜨기 전에)'); }
+  ok(flat.filter(isNear).map(s => `${s.near} ${s.side} ${s.ctype} ${s.nth} ${s.value}`).join() === '성명 right any 1 연습{번},부서 right combobox 1 2 인사팀,금액 right any 1 {금액}' && flat.filter(isSet).length === 4 && !flat.some(s => s.type === 'text'), '견본: 이름 없는 세 칸(성명·부서·금액)은 왼쪽 글자로 찾아 값 넣기, 비고는 이름으로');
   ok(flat.filter(s => s.confirm).map(s => s.name).join() === '저장', '견본: 저장만 실행 전 확인 (확인 연습)');
   const lst = JSON.parse(JSON.stringify(steps)); lst[0].url = 'https://example.test/practice.html';
   const lint = T.lintRun({ id: 'P', name: 'p', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: lst });
@@ -76,7 +75,7 @@ async function runTemplate(page, list, url) {
   async function hits(s) {   // → 보이는 것들. 화면 밖(스크롤해야 보임 = UIA IsOffscreen)은 found.off 에
     const name = fill(s.name), exact = s.match !== 'has', found = []; found.off = [];
     if (isNear(s)) {   // 이름 없는 칸: 답은 많아야 하나
-      const r = await uiaNodes(page), [hit, one] = oracle(r.nodes, fill(s.near), G.webSide(s), s.ctype, Math.max(1, Number(s.nth) || 1)).split(' ');
+      const r = await uiaNodes(page), [hit, one] = oracle(r.nodes, fill(s.near), G.webSide(s), kindOf(s), Math.max(1, Number(s.nth) || 1)).split(' ');
       if (hit !== '-') found.push(await nodeHandle(page, r.back, hit)); else if (one !== '-') found.off.push(await nodeHandle(page, r.back, one));
       return found;
     }
@@ -117,6 +116,10 @@ async function runTemplate(page, list, url) {
       const e = h[isNear(s) ? 0 : Math.max(1, Number(s.nth) || 1) - 1];
       if (e) {
         if (s.act === 'none') return;
+        if (isSet(s)) {
+          const v = fill(s.value); if (await e.evaluate(n => n.tagName === 'SELECT')) await e.selectOption({ label: v }); else { await e.click({ timeout: 5000 }); await page.keyboard.press('Control+A'); await page.keyboard.insertText(v); }
+          const now = await e.evaluate(n => (n.tagName === 'SELECT' ? n.selectedOptions[0].text : n.value)); if (now !== v) throw new Error(`'${fill(G.webText(s))}' 칸에 '${v}' 대신 '${now}'`); return;
+        }
         const p = e.click({ timeout: 5000 });
         const t0 = Date.now();
         while (Date.now() - t0 < 1500 && !dialog) { const r = await Promise.race([p.then(() => 'done', () => 'err'), page.waitForTimeout(50).then(() => '')]); if (r) { if (r === 'err') await p; return; } }
@@ -210,7 +213,7 @@ if (pw) {
       const nos = await page.locator('#rows tr').evaluateAll(R => R.map(r => [r.cells[1].textContent, r.cells[5].textContent]));
       ok(nos.length === 3 && nos[0][1] === '첫 신청' && nos[1][1] === nos[0][0] && nos[2][1] === nos[1][0] && run && run.vars['접수'] === nos[2][0], '읽은 접수번호를 다음 건의 비고에 옮겨 적음 ' + JSON.stringify(nos));
       ok(run && run.vars['번'] === '3' && run.vars['금액'] === '3000', '변수: {번} 1→3 · {금액} = 번×1000');
-      ok(run && run.trace.filter(x => / 옆$/.test(x)).join() === Array(3).fill('webclick:성명 옆,webclick:금액 옆').join(), '이름 없는 칸을 옆 글자로 3바퀴 모두 찾음 ' + JSON.stringify(run && run.trace.filter(x => / 옆$/.test(x))));
+      ok(run && run.trace.filter(x => / 옆$/.test(x)).join() === Array(3).fill('webclick:성명 옆,webclick:부서 옆,webclick:금액 옆').join(), '이름 없는 칸을 옆 글자로 3바퀴 모두 찾음 ' + JSON.stringify(run && run.trace.filter(x => / 옆$/.test(x))));
       await page.close();
     }
     // ② 채점이 맞게 깎임 (빠르게)

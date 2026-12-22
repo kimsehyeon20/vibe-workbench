@@ -6,8 +6,8 @@
 
 const TPL_FIND = { match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 10, every: 0.7, notfound: 'pause', saveTo: '' };
 function tplWeb(name, o = {}) { return { type: 'webclick', name, ...TPL_FIND, ...o }; }
-function tplNear(near, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', ...TPL_FIND, ctype: 'edit', ...o }; }   // 이름 없는 칸: 왼쪽 글자로 (D14)
 function tplRead(near, readTo, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', ...TPL_FIND, act: 'read', readTo, read: 'text', ...o }; }   // 📖 이름표 옆 글자 읽기 → {readTo} (D13)
+function tplSet(near, value, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'set', value, retries: 10, every: 0.7, notfound: 'pause', saveTo: '', ...o }; }   // ✍️ 이름표 옆 칸에 값 넣기 (D19)
 function tplKey(combo, note) { return { type: 'hotkey', preset: 'custom', combo, note }; }
 /* 🎯 연습장 주소: 이 앱과 같은 곳의 practice.html (견본을 부를 때의 주소 기준 — 복사해 간 사이트에서도 맞게). 모르면 빈칸(빨간 표시) */
 function tplPracticeUrl() { try { return /^https?:|^file:/.test(location.href) ? new URL('practice.html', location.href).href : ''; } catch { return ''; } }
@@ -16,13 +16,12 @@ function tplPracticeUrl() { try { return /^https?:|^file:/.test(location.href) ?
 const TEMPLATES = [
   {
     id: 'excel-to-web', ico: '📗→🌐', name: '엑셀 목록을 웹 양식에 한 줄씩 입력',
-    desc: '엑셀 A열을 2번째 줄부터 한 칸씩 읽어 브라우저 입력칸에 넣고 저장, 옆 칸에 "완료"를 적어요. 빈 칸을 만나면 끝나요. 파일·입력칸 이름만 채우면 돼요.',
+    desc: '엑셀 A열을 2번째 줄부터 한 칸씩 읽어 브라우저 입력칸에 넣고 저장, 옆 칸에 "완료"를 적어요. 빈 칸을 만나면 끝나요. 파일·칸 옆의 이름표만 채우면 돼요.',
     vars: [],
     steps: () => [
       { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝 — 파일을 적거나 엑셀에 열어 두세요', children: [
         { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부를 적으세요 (예: 그룹웨어)' },
-        tplWeb('', { ctype: 'edit', note: '값을 넣을 입력칸 이름(F12 소스에서 이름 찾기)' }),
-        { type: 'text', text: '{값}', note: '값 입력' },
+        tplSet('', '{값}', { note: '값을 넣을 칸 옆의 이름표 (예: 성명). 글자·날짜·고르는 목록·체크박스 다 돼요 — 원래 있던 글자는 바꿔 써요' }),
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
         { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '완료', save: false, note: '옆 칸에 완료 표시 (다시 돌릴 때 어디까지 했는지 보여요)' },
       ] },
@@ -30,16 +29,15 @@ const TEMPLATES = [
   },
   {
     id: 'excel-to-web-resume', ico: '📗→🌐✔', name: '엑셀 목록 입력 — 한 줄은 건너뛰고, 실패는 표시하고 계속',
-    desc: '엑셀 A열을 한 줄씩 웹 양식에 넣어요. B열이 "완료"인 줄은 건너뛰고(다시 돌려도 이어서), 입력칸을 못 찾은 줄은 B열에 "실패"를 적고 다음 줄로 가요. 밤새 돌려도 한 줄 때문에 멈추지 않아요.',
+    desc: '엑셀 A열을 한 줄씩 웹 양식에 넣어요. B열이 "완료"인 줄은 건너뛰고(다시 돌려도 이어서), 값을 못 넣은 줄은 B열에 "실패"를 적고 다음 줄로 가요. 밤새 돌려도 한 줄 때문에 멈추지 않아요.',
     vars: [],
     steps: () => [
       { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝 — 파일을 적거나 엑셀에 열어 두세요', children: [
         { type: 'setvar', name: '상태', from: 'excel', file: '', sheet: '', cell: 'B{줄}', note: '이 줄을 이미 했는지 (B열)' },
         { type: 'if', alias: '이미 한 줄', what: 'var', varName: '상태', read: 'text', op: 'eq', value: '완료', src: 'const', children: [], elseChildren: [   // 아니면(빈칸·실패) = 아직 안 한 줄
           { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },
-          tplWeb('', { ctype: 'edit', notfound: 'continue', saveTo: '찾음', retries: 10, note: '값을 넣을 입력칸 이름 — 못 찾으면 멈추지 않고 {찾음} = 0' }),
-          { type: 'if', alias: '입력칸 찾음', what: 'var', varName: '찾음', read: 'text', op: 'eq', value: '1', src: 'const', children: [
-            { type: 'text', text: '{값}', note: '값 입력' },
+          tplSet('', '{값}', { notfound: 'continue', saveTo: '넣음', note: '값을 넣을 칸 옆의 이름표 (예: 성명) — 못 넣으면 멈추지 않고 {넣음} = 0' }),
+          { type: 'if', alias: '값을 넣음', what: 'var', varName: '넣음', read: 'text', op: 'eq', value: '1', src: 'const', children: [
             tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
             { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '완료', save: false, note: '완료 표시' },
           ], elseChildren: [
@@ -137,10 +135,8 @@ const TEMPLATES = [
       { type: 'setvar', name: '날짜', from: 'ask', askText: '날짜 (예: 2026-12-24)', askDefault: '', note: '실행할 때 물어봐요' },
       { type: 'setvar', name: '사유', from: 'ask', askText: '사유', askDefault: '', note: '실행할 때 물어봐요' },
       { type: 'url', url: 'https://', note: '신청서 페이지 주소' },
-      tplWeb('', { ctype: 'edit', retries: 20, note: '날짜 입력칸 이름 (페이지가 뜰 때까지 기다려 찾음)' }),
-      { type: 'text', text: '{날짜}', note: '날짜 넣기' },
-      tplWeb('', { ctype: 'edit', note: '사유 입력칸 이름' }),
-      { type: 'text', text: '{사유}', note: '사유 넣기' },
+      tplSet('', '{날짜}', { retries: 20, note: '날짜 칸 옆의 이름표 (예: 휴가일). 페이지가 뜰 때까지 기다려 찾아요 — 달력이 달린 날짜 칸도 돼요' }),
+      tplSet('', '{사유}', { note: '사유 칸 옆의 이름표 (예: 사유)' }),
       tplWeb('제출', { ctype: 'button', confirm: true, note: '제출 — 확인 창에서 내용을 보고 [예]' }),
     ],
   },
@@ -192,21 +188,17 @@ const TEMPLATES = [
   },
   {
     id: 'practice', ico: '🎯', name: '연습장 끝까지 (회사 PC 시험용)',
-    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸(옆 글자로 찾기)·고르는 칸·확인 창·처리중·접수번호 읽기·안쪽 창·알림·화면 밖 단추)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 저장 때마다 실행 창이 "실행할까요?" 물으면 F8(F6 = 이번 실행 동안 다시 안 묻기). 끝나면 결과가 클립보드에 있어요.',
+    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸(옆 글자로 찾아 값 넣기)·고르는 칸·확인 창·처리중·접수번호 읽기·안쪽 창·알림·화면 밖 단추)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 저장 때마다 실행 창이 "실행할까요?" 물으면 F8(F6 = 이번 실행 동안 다시 안 묻기). 끝나면 결과가 클립보드에 있어요.',
     vars: [{ name: '접수', value: '첫 신청' }],
     steps: () => [
       { type: 'url', url: tplPracticeUrl(), note: '연습장 열기 — 회사망에서 막히면 연습장 아래 [파일로 받기]로 옮긴 파일 경로로 바꾸세요' },
       tplWeb('연습 시작', { ctype: 'button', retries: 30, every: 0.5, note: '페이지가 뜰 때까지 기다렸다가 누름' }),
       { type: 'repeat', alias: '3건 저장', count: 3, indexVar: '번', indexFrom: 1, note: '{번} = 1, 2, 3', children: [
-        tplNear('성명', { note: '이름 없는 칸을 왼쪽 글자(성명)로 찾아 누름 — 양식이 나타날 때까지 기다림' }),
-        { type: 'text', text: '연습{번}', note: '성명' },
-        tplKey('Tab', '다음 칸(부서)으로 — 칸에서 칸으로는 Tab 으로도 옮겨 가요'),
-        tplKey('2', '부서 "2 인사팀" — 고르는 칸은 붙여넣기가 안 돼서 첫 글자 키로 골라요'),
-        tplNear('금액', { note: '금액 칸도 이름이 없어 왼쪽 글자(금액)로' }),
+        tplSet('성명', '연습{번}', { note: '이름 없는 칸을 왼쪽 글자(성명)로 찾아 값을 넣음 — 양식이 나타날 때까지 기다림' }),
+        tplSet('부서', '2 인사팀', { ctype: 'combobox', note: '고르는 목록 — 화면에 보이는 이름 그대로 적으면 펼쳐서 골라요' }),
         { type: 'setvar', name: '금액', from: 'calc', value: '{번} * 1000', note: '금액 = 번 × 1000' },
-        { type: 'text', text: '{금액}', note: '금액' },
-        tplWeb('비고', { ctype: 'edit', note: '이름 있는 칸은 이름으로' }),
-        { type: 'text', text: '{접수}', note: '비고 — 바로 앞 건에서 읽어 둔 접수번호 (첫 건은 "첫 신청")' },
+        tplSet('금액', '{금액}', { note: '금액 칸도 이름이 없어 왼쪽 글자(금액)로' }),
+        tplSet('', '{접수}', { by: 'name', name: '비고', ctype: 'edit', note: '이름 있는 칸은 이름으로. 값은 바로 앞 건에서 읽어 둔 접수번호 (첫 건은 "첫 신청")' }),
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 → 브라우저 확인 창이 떠요. 실행 전 확인 연습: 실행 창에서 F8 (F6 = 이번 실행 동안 다시 안 묻기)' }),
         { type: 'wait', sec: 0.5, note: '확인 창이 뜰 틈' },
         { type: 'hotkey', preset: 'enter', combo: '', note: '확인 창에서 확인 (Enter)' },

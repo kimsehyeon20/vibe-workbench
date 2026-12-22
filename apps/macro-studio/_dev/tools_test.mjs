@@ -105,8 +105,8 @@ const s = l.steps;
 ok(s[1].type === 'webclick' && s[1].name === '로그인' && s[1].note === '로그인 누름', '고침: 좌표 → 이름, 메모 유지 (찾기가 기다리므로 대기는 안 넣음)');
 ok(s[1].button === 'right' && s[1].double === true && s[1].atX === 10 && s[1].atY === 20 && s[1].dx === 4 && s[1].dy === -2 && s[1].rec.count === 1 && G.recOffset(s[1]),
   '고침: 누른 단추·두 번 클릭·녹화한 자리·누른 자리 보정 그대로 (편집 화면의 바꾸기와 같게) ' + JSON.stringify(s[1]));
-const sv = s.find(x => x.type === 'setvar'), tx = s.find(x => x.type === 'text' && x.text.startsWith('{비밀번호'));
-ok(sv && sv.from === 'ask' && sv.secret === true && tx && tx.text === `{${sv.name}}` && !JSON.stringify(s).includes('hunter2'), '고침: 비밀번호 → 실행 때 묻기, 파일에 안 남음');
+const sv = s.find(x => x.type === 'setvar'), tx = s.find(x => G.isSetStep(x) && x.value.startsWith('{비밀번호'));   // 비밀번호를 변수로 바꾼 다음 누르기·글자 두 동작을 ✍️ 하나로 합침
+ok(sv && sv.from === 'ask' && sv.secret === true && tx && tx.name === '비밀번호' && tx.value === `{${sv.name}}` && !JSON.stringify(s).includes('hunter2'), '고침: 비밀번호 → 실행 때 묻기, 파일에 안 남음');
 const wt = s.find(x => x.type === 'wait' && x.sec === 0.5), sang = s.find(x => x.name === '상신');
 ok(wt && sang.retries === 8 + Math.ceil(4.5 / 0.7) && sang.confirm === true, '고침: 대기 0.5초 + 찾기 횟수 늘림 + 상신 확인');
 ok(s.find(x => x.name === '검색').notfound === 'pause', '고침: 못 찾으면 멈춤');

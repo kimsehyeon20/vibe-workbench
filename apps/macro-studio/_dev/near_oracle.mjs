@@ -2,7 +2,7 @@
 // 나무 = uia_harness 의 [[부모, id, 종류, 이름, x, y, w, h, flags], ...]. nearKey(글자 열쇠)는 app.js 것을 받아 씀 (열쇠 자체는 near_test 의 표가 따로 확인)
 /* 모든 방향을 "글자 오른쪽"으로 바꿔서 셈: 아래 = 가로세로를 바꿈, 왼쪽 = 좌우를 뒤집음 */
 export const CELLS = { Edit: 'edit', ComboBox: 'combobox', CheckBox: 'checkbox', RadioButton: 'radio', Button: 'button', SplitButton: '', Hyperlink: 'link', MenuItem: 'menuitem', TabItem: 'tab', ListItem: 'listitem', TreeItem: 'treeitem' };
-const ANY = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButton', 'Hyperlink'], SOLID = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButton', 'MenuItem', 'TabItem'];
+const FIELD = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton'], ANY = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButton', 'Hyperlink'], SOLID = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButton', 'MenuItem', 'TabItem'];
 export function nearOracle(nearKey) {
   function world(nodes) {   // 창 안의 칸·글자만 (눈에 안 보일 만큼 작은 것·안 잡히는 것 뺌)
     const by = Object.fromEntries(nodes.map(n => [n[1], n])), hidden = n => { for (let p = n; p; p = by[p[0]]) if (/\blazy\b/.test(p[8])) return true; return false; };
@@ -30,7 +30,7 @@ export function nearOracle(nearKey) {
   function answers(w, key, side, kind, nth, whole) {
     const texts = w.texts.filter(t => whole || !t.off), found = new Set();
     texts.filter(t => t.key === key).forEach(a => {
-      const A = turn(a, side), good = w.cells.filter(c => (whole || !c.off) && (kind === 'any' ? ANY.includes(c.kind) : CELLS[c.kind] === kind)).filter(c => {
+      const A = turn(a, side), good = w.cells.filter(c => (whole || !c.off) && (kind === 'any' ? ANY.includes(c.kind) : kind === 'field' ? FIELD.includes(c.kind) : CELLS[c.kind] === kind)).filter(c => {
         const C = turn(c, side); if (!(C.x[0] >= A.x[1] - 2 && share(A.y, C.y))) return false;
         return !texts.some(b => { if (b === a) return false; const B = turn(b, side); return B.x[0] >= A.x[1] - 2 && B.x[1] <= C.x[0] + 2 && share(B.y, C.y); });
       });

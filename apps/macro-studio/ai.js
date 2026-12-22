@@ -20,7 +20,7 @@ const AI_MODELS = {
 const AI_FALLBACK_OK = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);   // 서버 쪽 거절 대비(fallbacks) 를 받는 모델
 const AI_MAX_OPS = 200;
 const AI_PRESETS = {
-  '🛡 더 튼튼하게': '좌표 클릭은 이름으로 찾기(webclick·textclick)로, 긴 고정 대기는 "나타날 때까지 찾기"(act=none)로 바꿔 더 튼튼하게 고쳐 줘. 이름을 모르는 곳은 todo 에 적어 줘.',
+  '🛡 더 튼튼하게': '좌표 클릭은 이름으로 찾기(webclick·textclick)로, 입력칸 클릭 + 글자 입력은 webclick act=set 하나로, 긴 고정 대기는 "나타날 때까지 찾기"(act=none)로 바꿔 더 튼튼하게 고쳐 줘. 이름을 모르는 곳은 todo 에 적어 줘.',
   '🙋 확인 붙이기': '보내기·삭제·결재·저장·제출처럼 되돌릴 수 없는 동작에 실행 전 확인(confirm=true)을 붙이고 note 에 이유를 적어 줘. 다른 건 바꾸지 마.',
   '📝 메모 채우기': '메모(note)가 없는 동작마다 무엇을·왜 하는지 한 줄 메모를 채워 줘. 동작 자체는 바꾸지 마.',
   '🤖 판단 단계 넣기': '사람이 화면을 보고 판단하던 곳이 있으면 AI에게 묻기(aiask) + 조건(if what=var)으로 바꿔 줘. 정해진 규칙으로 되는 판단은 그대로 둬.',
@@ -80,9 +80,10 @@ function aiStepSpec() {
       near: { t: 'str', d: '', h: 'by=near: 칸 옆의 이름표 글자(예: 성명). 화면에 하나뿐인 글자' },
       side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
-      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · edit·combobox=그 칸의 값 · checkbox·radio=1/0' },
+      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' },
-      nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
+      nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
+      value: { t: 'str', d: '', sec: true, h: 'act=set: 넣을 값. 글자·날짜(2026-12-22)=바꿔 씀, 목록·라디오=고를 이름, 체크박스=1/0, 비우면 칸을 비움' }, how: AI_HOW,
       readTo: { t: 'str', d: '', h: 'act=read: 읽은 글자를 담을 변수(꼭)' }, read: { t: 'enum', e: ['text', 'number'], d: 'text', h: 'act=read: number=숫자만(쉼표 뺌)' },
       fill: { t: 'bool', d: false, h: 'act=read: 비어 있으면 채워질 때까지 다시 읽기' }, nthVar: { t: 'str', d: '', h: 'act=read: 몇 번째 줄·칸을 변수로 — "{번}" 처럼(비우면 nth)' },
       dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 }, retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7 },
@@ -320,6 +321,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
 - 이름이 없는 입력칸은 Tab 으로 옮겨 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. HTML id 를 알 때만 by=id(지어내지 마세요). "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
+- 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.
@@ -419,6 +421,8 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
     if (g.has('readTo') && !g.has('act')) s.act = 'read';   // 📖 담을 변수를 적었으면 글자 읽기
+    if (g.has('value') && !g.has('act')) s.act = 'set';     // ✍️ 넣을 값을 적었으면 값 넣기
+    webFill(s);
   }
   function setFields(s, list, fields, what) {
     if (!Array.isArray(list)) { errs.push(`${what}: 칸 목록(fields/set)이 없어요`); return false; }

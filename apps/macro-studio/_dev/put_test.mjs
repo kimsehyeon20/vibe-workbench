@@ -2,7 +2,8 @@
 // 만든 매크로의 진짜 코드(PowerShell SetWeb + C# McType.Set, 파이썬 set_web)가 진짜 크로미움의 칸을 찾아(FindWeb·find_web) 값을 넣음 (다리 = live_uia.mjs)
 //   칸 [이름, 화면, 값, 기대, 더]: 기대 = v { 칸 id: 든 값 } · say '' 조용히 됨 / '+글' 알림 하나 / '!글' 못 넣은 까닭 · ev 사이트가 본 일(없으면 안 봄) · none 사이트가 아무것도 안 봄 · read 식의 값 want
 //   더 = n 찾을 글자(기본 '값') · m 맞추기 · k 종류(기본 field) · i 몇 번째 · js 화면에서 먼저 돌릴 것 · more 넣는 방법 등 · hide 비밀 값 · only 언어
-// ONLY=ps,py · SET=묶음 이름 · CASE=칸 이름 · LIVES=동시에 여는 브라우저 · SHOW=1 = 답을 다 보여 줌
+//   그 밖에 code = 목록 글·검사·정리·생성 코드·AI·점검·흐름·기록 조언·공유 (브라우저 없이) · sheet = 폰 폭 편집 창
+// ONLY=ps,py · SET=묶음 이름(또는 code·sheet) · CASE=칸 이름 · LIVES=동시에 여는 브라우저 · SHOW=1 = 답을 다 보여 줌
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,11 +12,15 @@ import { loadApp } from './harness.mjs';
 import { tools } from './uia_harness.mjs';
 import { openLive, runLive, psTyper, pyTyper, fakeUser32 } from './live_uia.mjs';
 
-const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'put-')); fs.mkdirSync(out, { recursive: true });
+const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'put-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const notes = [], T = tools();
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
-const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] });
+const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, ''), joined = path.join(out, 'app+put.js');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('flow.js') + '\n;' + strip('lint.js').replace(/\nlintInjectUI\(\);\s*$/, '') + '\n;' + strip('runlog.js') + '\n;' + strip('doc.js') + '\n;' + strip('ai.js') + '\n;' + strip('share.js')
+  + '\n;globalThis.__t = { flowRun, lintRun, rlParse, rlSummary, docBuild, aiStepSpec, aiSystemPrompt, aiOutline, aiMasker, aiApplyOps, shareDesign, normalize, SET_ON, SET_OFF, setDraft: d => { draft = d; } };');
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined), J = G.__t;
 const ONLY = (process.env.ONLY || 'ps,py').split(','), SETS = process.env.SET && process.env.SET.split(','), CASES = process.env.CASE && process.env.CASE.split(',');
+const part = n => !SETS || SETS.includes(n);
 const S = (id, o) => ({ id, type: 'webclick', act: 'set', name: '값', match: 'exact', ctype: 'any', win: '', nth: 1, value: '1', retries: 3, every: 0.5, notfound: 'pause', saveTo: '', ...o });
 const M = { id: 'L', name: '값', delay: 0, gap: 0, vars: [], steps: [S('a'), S('b', { by: 'near', near: '이름', name: '', side: 'right' })] }, PS = G.genPS1(M, { pack: true }), PY = G.genPY(M, { pack: true });
 
@@ -108,7 +113,84 @@ async function live(pw) {
     }
   }));
 }
+/* ---------- 브라우저 없이: 목록 글·검사·정리·생성 코드·AI·점검·흐름·기록 조언·공유 ---------- */
+const N = o => S('a', { by: 'near', near: '성명', name: '', side: 'right', value: '홍길동', retries: 8, every: 0.7, ...o }), LOOP = (steps, vars = []) => ({ id: 'L', name: '값', delay: 0, gap: 0, vars, steps }), CK = o => ({ id: 'c', type: 'webclick', act: 'click', name: '성명', match: 'exact', ctype: 'edit', win: '', nth: 1, button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', ...o }), TX = (text, o) => ({ id: 't', type: 'text', text, ...o });
+const copy = o => JSON.parse(JSON.stringify(o)), keys = (o, ...k) => Object.fromEntries(k.map(x => [x, x in o ? o[x] : null]));
+function code() {
+  const P = ' (못 넣으면 일시정지)', F = "'성명' 오른쪽 칸";
+  // 목록에 보이는 말 (이 글이 실행 기록에도 남으므로 비밀번호 칸에 그대로 적은 값은 가림)
+  [[{}, `${F} ← "홍길동"${P}`], [{ value: '' }, `${F} ← 비우기${P}`], [{ value: '가'.repeat(41) }, `${F} ← "${'가'.repeat(40)}…"${P}`], [{ nth: 3 }, `${F} 3번째 ← "홍길동"${P}`], [{ ctype: 'checkbox', value: '1' }, `'성명' 오른쪽 체크박스 ← 켜기${P}`], [{ ctype: 'checkbox', value: '' }, `'성명' 오른쪽 체크박스 ← 끄기${P}`], [{ ctype: 'checkbox', value: '{동의}' }, `'성명' 오른쪽 체크박스 ← "{동의}"${P}`],
+    [{ ctype: 'radio', value: '1' }, `'성명' 오른쪽 라디오 ← 고르기${P}`], [{ ctype: 'radio', value: '긴급' }, `'성명' 오른쪽 라디오 ← "긴급"${P}`], [{ ctype: 'combobox', value: '서울 본사', notfound: 'next' }, `'성명' 오른쪽 콤보 상자 ← "서울 본사" (못 넣으면 이번 바퀴 건너뜀)`], [{ how: 'keys', notfound: 'stop' }, `${F} ← "홍길동" (키보드로 치기) (못 넣으면 멈춤)`], [{ how: 'paste', notfound: 'continue' }, `${F} ← "홍길동" (붙여넣기만) (못 넣으면 넘어감)`],
+    [{ by: 'id', aid: 'empNm' }, `웹 요소 (id 'empNm') ← "홍길동"${P}`], [{ by: 'name', name: '성명', ctype: 'edit' }, `웹 요소 '성명'(입력칸) ← "홍길동"${P}`], [{ ctype: 'button' }, `${F} ← "홍길동"${P}`],
+    [{ near: '비밀번호', value: 'S3cret' }, `'비밀번호' 오른쪽 칸 ← ●●●● (가림)${P}`], [{ rec: { name: '새 비밀번호' }, value: 'S3cret' }, `${F} ← ●●●● (가림)${P}`], [{ near: '비밀번호', value: '{비밀번호}' }, `'비밀번호' 오른쪽 칸 ← "{비밀번호}"${P}`], [{ near: '비밀번호', value: '' }, `'비밀번호' 오른쪽 칸 ← 비우기${P}`]].forEach(([o, w]) => eq(G.stepDesc(N(o)), w, '목록 글 ' + JSON.stringify(o).slice(0, 60)));
+  eq([G.stepType(N()).ico, G.sheetKind(N()), G.sheetKind(CK()), G.asksFirst(N()), G.actsPage(N())], ['✍️', 'webset', 'webclick', true, true], '아이콘·편집 창 종류·확인을 먼저 묻나·화면을 바꾸는 동작');
+  // 고칠 것 (빨간 표시)
+  [[{}, null], [{ value: '' }, null], [{ near: '' }, '기준 글자(칸 옆의 이름표)를 입력하세요'], [{ by: 'id', aid: '' }, '칸 번호(id)를 입력하세요'], [{ retries: 0 }, '찾는 횟수를 1 이상으로 정하세요'], [{ nth: 0 }, '몇 번째인지 1 이상으로 정하세요'], [{ ctype: 'combobox', value: ' ' }, '고를 보기의 이름을 적으세요'], [{ ctype: 'radio', value: '' }, '고를 라디오의 이름을 적으세요'], [{ ctype: 'checkbox', value: '켜' }, '체크박스에는 1(켜기)이나 0(끄기)만 넣을 수 있어요'], [{ ctype: 'checkbox', value: ' 켜기 ' }, null], [{ ctype: 'checkbox', value: '{동의}' }, null], [{ off: true, near: '' }, null]].forEach(([o, w]) => eq(G.stepIssue(N(o)), w, '고칠 것 ' + JSON.stringify(o)));
+  // 저장·불러오기 정리: 누르는 칸은 안 남고, 넣는 방법은 글자 칸에만
+  const mig = o => { const s = N(o); G.migrateStep(s); return s; }, gone = ['dx', 'dy', 'button', 'double', 'atX', 'atY'];
+  { const m = mig({ ctype: 'button', value: 5, how: 'bad', dx: 1, dy: 2, button: 'left', double: true, atX: 1, atY: 2 }); eq([m.ctype, m.value, m.how, gone.some(k => k in m)], ['any', '5', undefined, false], '이상한 값은 기본으로, 누르는 칸은 지움'); }
+  eq([mig({ how: 'keys' }).how, mig({ ctype: 'edit', how: 'paste' }).how, mig({ ctype: 'combobox', how: 'keys' }).how, mig({ value: undefined }).value, mig({ ctype: 'constructor' }).ctype], ['keys', 'paste', undefined, '', 'any'], '넣는 방법·빈 값');
+  eq(keys(mig({ act: 'click', how: 'keys' }), 'value', 'how'), { value: null, how: null }, '누르기로 바꾸면 넣을 값은 지움');
+  { const s = { id: 'i', type: 'imgclick', img: '저장', act: 'set', notfound: 'pause' }, t = { id: 'i', type: 'textclick', text: '저장', act: 'set', notfound: 'pause' }; G.migrateStep(s); G.migrateStep(t); eq([s.act, t.act], ['none', 'none'], '값 넣기는 웹 요소에만 (누르는 것으로 안 바뀜)'); }
+  // 켜기·끄기로 읽는 말: 웹·C#·파이썬이 같은 목록
+  const list = t => [...t.matchAll(/"([^"]*)"/g)].map(m => m[1]), cs = PS.match(/ONS = \{([^}]*)\}, OFFS = \{([^}]*)\}/), py = PY.match(/^_TY_ON = \(([^)]*)\); _TY_OFF = \(([^)]*)\)/m);
+  eq([list(cs[1]), list(cs[2]), list(py[1]), list(py[2])], [copy(J.SET_ON), copy(J.SET_OFF), copy(J.SET_ON), copy(J.SET_OFF)], '켜기·끄기 말 목록이 세 언어에서 같음'); eq(['1', ' 예 ', 'TRUE', '１', '0', '', 'No', '2', '켜', '1.0'].map(G.setOnOff), [1, 1, 1, 1, 0, 0, 0, -1, -1, -1], '켜기·끄기 읽기');
+  // 생성 코드: 쓸 때만 들어가고, 값은 부르는 줄에만
+  const gen = l => [G.genPS1(l), G.genPY(l, { pack: true }), G.genAHK(l)].map(t => t.replace(/\r/g, '')), [p1, y1, a1] = gen(LOOP([N({ value: '{성명}', saveTo: '넣음' })], [{ name: '성명', value: '홍' }])), [p0, y0] = gen(LOOP([CK()]));
+  ok(p1.includes("$ok = SetWeb '성명' 'right' 'field' '' 1 8 700 2 (Fill '{성명}') '' $false") && y1.includes('_ok = set_web("성명", "right", "field", "", 1, 8, 0.7, 2, fill("{성명}"), "", False)'), '생성: 부르는 줄'); ok(!/function SetWeb|SetWeb '/.test(p0) && !/def set_web|set_web\(/.test(y0), '생성: 안 쓰면 안 들어감'); ok(/\[웹 칸에 값 넣기\] 은 \.ahk 에서 안 돼/.test(a1) && a1.includes("'성명' 오른쪽 칸에 값 넣기는 .ahk 에서 안 돼요"), '생성(.ahk): 안 된다고 알리고 멈춤');
+  { const [p, y] = gen(LOOP([{ id: 'q', type: 'setvar', name: '암호', from: 'ask', askText: '?', secret: true }, N({ near: '비밀번호', value: '{암호}' })])); ok(/SetWeb '비밀번호' .* \(Fill '\{암호\}'\) '' \$true/.test(p) && /set_web\("비밀번호", .*fill\("\{암호\}"\), "", True\)/.test(y), '생성: 가린 변수면 비밀 값 길로'); }
+  { const [p, y] = gen(LOOP([N({ near: '비밀번호', value: 'S3cret!' })])), logs = [...p.split('\n').filter(x => /RunLog|Write-Host/.test(x)), ...y.split('\n').filter(x => /run_log|print\(/.test(x))].filter(x => x.includes('S3cret!')); eq(logs, [], '생성: 비밀번호 칸에 적은 값이 실행 창·기록 줄에 없음'); }
+  // 가리킨 대상 붙여넣기
+  const tgt = (o, r) => ({ name: '성명', match: 'exact', ctype: 'edit', nth: 1, win: '', dx: 3, dy: 4, atX: 7, atY: 8, rec: { name: '성명', ctype: 'edit', nth: 1, count: 1, app: 'msedge', title: '신청서', ...r }, ...o }), put = (s, t) => { const r = G.targetSet(s, t); return r.error || keys(r.set, 'by', 'near', 'side', 'aid', 'name', 'ctype', 'nth', 'value', 'atX', 'dx'); }, set0 = { by: undefined, near: undefined, side: undefined, aid: undefined, name: '성명', ctype: 'edit', nth: 1, value: null, atX: null, dx: null };
+  eq(put(N(), tgt()), set0, '붙여넣기: 칸만 바꾸고 누른 자리는 안 씀'); eq(put(N(), tgt({ by: 'near', near: '부서', side: 'below', name: '', ctype: 'combobox', nth: 2 })), { ...set0, by: 'near', near: '부서', side: 'below', name: '', ctype: 'combobox', nth: 2 }, '붙여넣기: 옆 글자');
+  eq([put(N({ value: '' }), tgt({ ctype: 'checkbox' }, { ctype: 'checkbox' })).value, put(N({ value: '0' }), tgt({ ctype: 'checkbox' }, { ctype: 'checkbox' })).value, put(N({ value: '' }), tgt()).value, put(N(), tgt({ ctype: 'button' }, { ctype: 'button' })).ctype], ['1', null, null, 'any'], '붙여넣기: 체크박스에 값이 없으면 켜기'); ok(/값을 넣을 칸이 아니에요\(링크\)/.test(put(N(), tgt({ ctype: 'link' }, { ctype: 'link' }))), '붙여넣기: 링크는 거절');
+  // 녹화한 비밀번호 자리표시
+  { const l = LOOP([N({ value: '{비밀번호}' })]); eq([G.recSecretPrep(l, ['비밀번호']), l.steps.map(s => s.type), l.steps[0].secret, l.steps[1].value === `{${l.steps[0].name}}`, l.steps[0].name !== '비밀번호'], [1, ['setvar', 'webclick'], true, true, true], '녹화한 비밀번호 칸: 맨 앞에 가려서 묻기, 이름이 겹치면 새 이름'); }
+  // 🩺 점검
+  const LT = l => J.lintRun(l), tt = l => LT(l).map(x => x.title), ONE = '✍️ 웹 칸에 값 넣기 한 동작으로', FLIP = '체크박스는 누를 때마다 뒤집혀요', VOID = '넣을 값이 비어 있어 그 칸을 비워요', PWD = '비밀번호를 파일에 적지 마세요', HK = { id: 'h', type: 'hotkey', key: 'enter', mods: [] };
+  [['누르고 글자', [CK(), TX('홍')], 1], ['목록 칸도', [CK({ ctype: 'combobox' }), TX('홍')], 1], ['종류는 몰라도 녹화 때 입력칸', [CK({ ctype: 'any', rec: { name: '성명', ctype: 'edit' } }), TX('홍')], 1], ['종류를 모르면 그대로', [CK({ ctype: 'any' }), TX('홍')], 0], ['단추면 그대로', [CK({ ctype: 'button' }), TX('홍')], 0], ['두 번 누르기면 그대로', [CK({ double: true }), TX('홍')], 0], ['오른쪽 단추면 그대로', [CK({ button: 'right' }), TX('홍')], 0], ['뒤에 키가 오면 그대로', [CK(), TX('홍'), HK], 0], ['뒤에 글자가 이어지면 그대로', [CK(), TX('홍'), TX('길동', { id: 'u' })], 0], ['뒤에 누르기가 오면 권함', [CK(), TX('홍'), CK({ id: 'd', name: '저장', ctype: 'button' })], 1], ['사이에 다른 동작', [CK(), HK, TX('홍')], 0], ['빈 글자', [CK(), TX('')], 0]].forEach(([n, st, w]) => eq(tt(LOOP(st)).filter(t => t === ONE).length, w, '점검(한 동작으로) ' + n));
+  eq([tt(LOOP([CK({ ctype: 'checkbox' })])).includes(FLIP), tt(LOOP([N({ ctype: 'checkbox', value: '1' })])).includes(FLIP), tt(LOOP([CK({ ctype: 'checkbox', act: 'none' })])).includes(FLIP), tt(LOOP([N({ value: '' })])).includes(VOID), tt(LOOP([N({ ctype: 'checkbox', value: '' })])).includes(VOID), tt(LOOP([N()])), tt(LOOP([N({ near: '최종 승인' })]))], [true, false, false, true, false, [], []], '점검: 뒤집히는 체크박스·비우는 칸·되돌릴 수 없는 동작이 아님');
+  const fixed = (steps, t) => { const l = LOOP(copy(steps)), x = LT(l).find(y => y.title === t); x.fix(); return [l, tt(l).includes(t)]; };
+  { const [l, again] = fixed([CK({ note: '이름 칸', atX: 5, atY: 6 }), TX('{성명}', { how: 'keys', confirm: true, note: '입력' })], ONE), s = l.steps[0]; eq([l.steps.length, again, keys(s, 'act', 'value', 'how', 'confirm', 'note', 'name', 'ctype', 'atX', 'button')], [1, false, { act: 'set', value: '{성명}', how: 'keys', confirm: true, note: '이름 칸 · 입력', name: '성명', ctype: 'edit', atX: null, button: null }], '점검 고치기: 한 동작으로'); }
+  { const [l, again] = fixed([CK({ ctype: 'checkbox', name: '동의' })], FLIP); eq([again, keys(l.steps[0], 'act', 'value', 'ctype', 'name')], [false, { act: 'set', value: '1', ctype: 'checkbox', name: '동의' }], '점검 고치기: 켜기로'); }
+  { const [l, again] = fixed([N({ near: '비밀번호', value: 'S3cret!' })], PWD), i = l.steps.findIndex(s => s.type === 'setvar'), s = l.steps[i], w = l.steps.find(x => x.type === 'webclick'); eq([again, i, s.from, s.secret, w.value === `{${s.name}}`, JSON.stringify(l).includes('S3cret!')], [false, 0, 'ask', true, true, false], '점검 고치기: 비밀번호는 실행할 때 물음'); }
+  eq([tt(LOOP([N({ near: '비밀번호', value: '{암호}' })])).includes(PWD), tt(LOOP([N({ value: '{없는변수}' })])).some(t => t.includes('없는변수'))], [false, true], '점검: 변수면 괜찮고, 없는 변수는 알려 줌');
+  // 흐름 보기·기록 보기·설명서·공유
+  const fr = (o, a) => J.flowRun(LOOP([N({ saveTo: '넣음', ...o }), { id: 'z', type: 'text', text: '끝' }], [{ name: '넣음', value: '' }]), a), has = (f, k, t) => f.trace.some(x => x.kind === k && x.text.includes(t));
+  { const q = fr({}, []), a = fr({}, ['넣음']), b = fr({}, ['못 넣음']), c = fr({ notfound: 'continue' }, ['못 넣음']), d = fr({ notfound: 'stop' }, ['못 넣음']); eq([q.need.options, a.vars['넣음'], b.vars['넣음'], c.vars['넣음'], d.trace.some(x => x.id === 'z')], [['넣음', '못 넣음'], '1', '0', '0', false], '흐름 보기: 넣음 1 / 못 넣음 0 / 멈춤'); ok(q.need.label.includes('"홍길동"') && has(b, 'pause', 'F8 다시 넣기') && has(c, 'skip', '못 넣어 넘어감') && has(d, 'end', '못 넣어 매크로 끝'), '흐름 보기의 말'); }
+  const LOG = why => [`10:00:00\t=== 시작: 값`, `10:00:00\t▶ ${F} ← "홍길동"${P}  #a`, `10:00:09\t[오류] ${F}에 값을 못 넣었어요 — ${why}`, '10:00:09\t   → 건너뜀(F7)', '10:00:20\t=== 끝까지 실행했어요'].join('\n'), adv = why => { const a = J.rlSummary(J.rlParse(LOG(why)), LOOP([N()])).all.find(x => x.id === 'a'); return a ? JSON.stringify(a) : '(없음)'; };
+  [['읽기 전용이에요', '달력·찾기 단추'], ["보기가 없어요: '서울'", '화면에 보이는 이름을 그대로'], ['회색이라 못 넣어요', '빠뜨린 입력'], ['다른 것이 덮고 있어요', '안내 창을 닫는']].forEach(([w, t]) => { const g = adv(w); ok(g.includes('값을 못 넣었어요') && g.includes(t), `기록 조언(${w}): ${g.slice(0, 300)}`); });
+  ok(/못 넣으면/.test(JSON.stringify(J.docBuild(LOOP([N({ notfound: 'stop' })])))), '설명서: 못 넣으면');
+  { const mk = opt => J.normalize({ screen: { w: 1920, h: 1080 }, loops: [copy(J.shareDesign(LOOP([N({ ctype: 'edit', how: 'keys' })]), opt)).loop] }).loops[0].steps[0], w = { act: 'set', value: '홍길동', how: 'keys', near: '성명', ctype: 'edit' }; eq([keys(mk({}), ...Object.keys(w)), keys(mk({ dropValues: true }), ...Object.keys(w))], [w, { ...w, value: '' }], '공유했다 받아도 그대로 · 값 빼고 공유하면 넣을 값은 비움'); }
+  // AI 도우미
+  const sp = J.aiStepSpec().webclick, sys = J.aiSystemPrompt(); eq([sp.value.sec, sp.how === J.aiStepSpec().text.how, sp.act.e.includes('set')], [true, true, true], 'AI 가 아는 칸'); ok(sys.length < 20000 && sys.includes('act=set'), `AI 안내 글 길이 ${sys.length}`);
+  { const l = LOOP([N({ value: '비밀메모 123' })]), m = J.aiMasker(), o = J.aiOutline(l, m); ok(!JSON.stringify(o.data).includes('비밀메모') && /가림1/.test(JSON.stringify(o.data)), 'AI 에 보내는 설계도: 넣을 값은 가림'); }
+}
+
+/* ---------- 폰 폭 편집 창 ---------- */
+async function sheet(pw) {
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message));
+  try {
+    const seed = { screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '양식', delay: 0, gap: 0, vars: [{ name: '성명', value: '홍' }], steps: [TX('{성명}', { id: 't1', how: 'keys' }), CK({ id: 'w1', name: '부서', ctype: 'combobox' })] }] };
+    await p.route(/^https?:/, r => r.abort()); await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify(seed)); await p.goto('file://' + path.join(here, '../index.html'));
+    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); }, saved = i => p.evaluate(i => state.loops[0].steps.at(i), i), pick = (g, v) => p.click(`[data-group="${g}"] [data-value="${v}"]`), D = () => p.evaluate(() => draft), body = () => p.innerText('#sheet-body');
+    const flat = async m => { ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '편집 창: 옆으로 안 넘침 — ' + m); if (process.env.SHOT) await p.screenshot({ path: path.join(out, `sheet-${m}.png`), fullPage: true }); }, on = async () => (await p.$$eval('.type-opt.on', L => L.map(x => x.dataset.type)));
+    // 새 동작
+    await p.click('#add-step'); await p.click('[data-type="webset"]'); eq(await on(), ['webset'], '편집 창: ✍️ 만 골라진 것으로 보임'); await flat('새 동작'); eq(await p.$$eval('[data-group="ctype"] [data-value]', L => L.map(x => x.dataset.value)), ['any', 'edit', 'combobox', 'checkbox', 'radio'], '편집 창: 칸 종류'); eq([await p.locator('[data-group="button"]').count(), await p.locator('[data-k="dx"]').count(), await p.locator('[data-k="atX"]').count()], [0, 0, 0], '편집 창: 누르는 칸은 없음');
+    await p.fill('[data-k="near"]', '성명'); await p.fill('[data-k="value"]', '홍길동'); await keep(); const n = await saved(-1); eq(keys(n, 'type', 'act', 'by', 'near', 'side', 'ctype', 'value', 'notfound', 'button', 'dx', 'how'), { type: 'webclick', act: 'set', by: 'near', near: '성명', side: 'right', ctype: 'any', value: '홍길동', notfound: 'pause', button: null, dx: null, how: null }, '편집 창: 저장'); { const t = (await p.innerText(`#steps .step[data-id="${n.id}"]`)).replace(/\s+/g, ' '); ok(t.includes('✍️') && t.includes("'성명' 오른쪽 칸 ← \"홍길동\""), '목록에 보임 ' + t); }
+    // 칸 종류마다 적는 것이 다름
+    await open(n.id); await pick('how', 'keys'); eq((await D()).how, 'keys', '편집 창: 넣는 방법'); await p.fill('[data-k="value"]', ''); await pick('ctype', 'checkbox'); eq([(await D()).value, await p.$$eval('[data-group="value"] .on', L => L.map(x => x.dataset.value)), await p.locator('[data-group="how"]').count()], ['1', ['1'], 0], '편집 창: 체크박스면 켜기부터, 넣는 방법은 없음'); eq(await p.$$eval('[data-group="value"] [data-value]', L => L.map(x => x.textContent.trim())), ['켜기', '끄기'], '편집 창: 켜기가 앞'); await flat('체크박스'); await pick('value', '0'); eq((await D()).value, '0', '편집 창: 끄기'); await p.fill('[data-k="value"]', '{동의}'); await keep(); eq(keys(await saved(-1), 'ctype', 'value', 'how'), { ctype: 'checkbox', value: '{동의}', how: null }, '편집 창: 체크박스에 변수');
+    await open(n.id); await pick('ctype', 'radio'); ok(/같은 묶음의 라디오/.test(await body()), '편집 창: 라디오 안내'); await flat('라디오'); await pick('ctype', 'combobox'); ok(/목록을 펼쳐/.test(await body()), '편집 창: 목록 안내'); await p.fill('[data-k="value"]', '서울 본사'); await flat('목록'); await pick('by', 'id'); await p.fill('[data-k="aid"]', 'deptCd'); await flat('id'); await p.selectOption('[data-k="notfound"]', 'next'); ok(/반복문 밖이라/.test(await body()) || /반복문 안에서만/.test(await body()), '편집 창: 이번 바퀴 건너뛰기 안내'); await p.selectOption('[data-k="notfound"]', 'continue'); await p.fill('[data-k="saveTo"]', '넣음'); await keep(); eq(keys(await saved(-1), 'by', 'aid', 'ctype', 'value', 'notfound', 'saveTo', 'near'), { by: 'id', aid: 'deptCd', ctype: 'combobox', value: '서울 본사', notfound: 'continue', saveTo: '넣음', near: null }, '편집 창: 목록·id·결과 변수');
+    // ⌨ 글자 입력 → ✍️ (적은 글자와 넣는 방법은 그대로) → 도로 ⌨
+    await open('t1'); await p.click('[data-act="to-set"]'); eq([await on(), keys(await D(), 'type', 'act', 'value', 'how')], [['webset'], { type: 'webclick', act: 'set', value: '{성명}', how: 'keys' }], '편집 창: 글자 입력에서 바꾸기'); await p.click('[data-type="text"]'); eq([await on(), (await D()).text], [['text'], '{성명}'], '편집 창: 도로 글자 입력'); await p.click('[data-type="webset"]'); await p.fill('[data-k="near"]', '성명'); await keep(); eq(keys(await saved(0), 'id', 'type', 'act', 'near', 'value', 'text'), { id: 't1', type: 'webclick', act: 'set', near: '성명', value: '{성명}', text: null }, '편집 창: 바꾼 채로 저장');
+    // 🧭 ↔ ✍️ ↔ 📖: 찾는 곳은 그대로
+    await open('w1'); await p.click('[data-type="webset"]'); eq(keys(await D(), 'act', 'name', 'ctype', 'value'), { act: 'set', name: '부서', ctype: 'combobox', value: '' }, '편집 창: 누르기 → 값 넣기'); await p.click('[data-type="webread"]'); eq((await D()).name, '부서', '편집 창: 값 넣기 → 읽기'); await p.click('[data-type="webclick"]'); eq(keys(await D(), 'act', 'name', 'button', 'double'), { act: 'click', name: '부서', button: 'left', double: false }, '편집 창: 도로 누르기'); await pick('act', 'set'); eq([await on(), (await D()).act], [['webset'], 'set'], "편집 창: '찾으면'에서 골라도 같음"); await pick('act', 'click'); await keep(); eq(keys(await saved(1), 'act', 'button', 'value', 'dx'), { act: 'click', button: 'left', value: null, dx: 0 }, '편집 창: 누르기로 저장하면 넣을 값은 안 남음');
+    eq(errs, [], '편집 창: 화면 오류 없음');
+  } catch (e) { ok(false, '편집 창 실행 실패 ' + e.message.split('\n').slice(0, 4).join(' ')); }
+  await b.close();
+}
 let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { notes.push('playwright 가 없어 화면 시험 건너뜀'); }
-if (pw && ONLY[0]) await live(pw);
+if (part('code')) code();
+if (pw) await Promise.all([ONLY[0] && live(pw), part('sheet') && sheet(pw)]);
 console.log(`웹 칸에 값 넣기 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ') || '두 언어 모두'} → ${out})`);
 process.exit(fail ? 1 : 0);
