@@ -1,12 +1,12 @@
 // 개발용(배포와 무관): 가짜 화면 요소 나무(fake_uia.cs·fake_uia.py)에서 생성된 웹 찾기(PowerShell·파이썬)와 녹화기 C# 를 실행하는 공용 도구.
-// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=…
+// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… fw=Chrome
 // at_test(녹화한 자리)·offset_test(누른 자리 보정)가 같이 씀. 도구가 없으면 그 언어는 건너뜀(tools() 로 확인).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'FindWeb'];
+export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'FindWeb'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {

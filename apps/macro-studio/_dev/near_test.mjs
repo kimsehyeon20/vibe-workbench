@@ -65,6 +65,10 @@ const FORM = (() => {   // EP 신청서: 이름표 칸 | 값 칸 | 이름표 칸
   th(g, tb, '직급', 480, row(1), 120, 32); c.rank = g.add(box(600, 1), 'ComboBox', '', 608, row(1) + 4, 200, 24);
   th(g, tb, '기간', 40, row(2), 120, 32); const p = box(160, 2); c.from = g.add(p, 'Edit', '', 168, row(2) + 4, 90, 24); g.add(p, 'Text', '~', 264, row(2) + 8, 8, 16, 'raw'); c.to = g.add(p, 'Edit', '', 278, row(2) + 4, 90, 24);
   th(g, tb, '구분', 480, row(2), 120, 32); const q = box(600, 2); c.dom = g.add(q, 'RadioButton', '', 608, row(2) + 8, 14, 14); g.add(q, 'Text', '국내', 626, row(2) + 8, 26, 16, 'raw'); c.ovs = g.add(q, 'RadioButton', '', 664, row(2) + 8, 14, 14); g.add(q, 'Text', '해외', 682, row(2) + 8, 26, 16, 'raw');
+  th(g, tb, '금액', 40, row(4), 120, 32); c.amt = g.add(box(160, 4), 'Spinner', '', 168, row(4) + 4, 200, 24, 'fw=Chrome');   // 웹의 숫자 칸
+  th(g, tb, '적용일', 480, row(4), 120, 32); const dq = box(600, 4), dp = (x, id) => { const e = g.add(dq, 'Edit', '', x, row(4) + 4, 90, 24, 'fw=Chrome'); [0, 1, 2].forEach(i => g.add(e, 'Spinner', ['년', '월', '일'][i], x + 4 + 24 * i, row(4) + 8, 20, 16, 'fw=Chrome')); return e; };
+  c.day1 = dp(608); c.day2 = dp(704);   // 날짜 칸 둘 (안에 년·월·일 조각이 Spinner 로)
+  th(g, tb, '부수', 40, row(5), 120, 32); const nb = box(160, 5); c.cnt = g.add(nb, 'Edit', '', 168, row(5) + 4, 60, 24); g.add(nb, 'Spinner', '', 228, row(5) + 4, 16, 24); c.cnt2 = g.add(nb, 'Edit', '', 260, row(5) + 4, 60, 24);   // 윈도우 프로그램의 위아래 단추는 칸이 아님
   th(g, tb, '비고(선택)', 40, row(3), 120, 32); const m = box(160, 3, 700); c.memo = g.add(m, 'Edit', '', 168, row(3) + 4, 500, 24); c.btn = g.add(m, 'Button', '찾기', 680, row(3) + 4, 60, 24); g.add(c.btn, 'Text', '찾기', 696, row(3) + 8, 28, 16, 'raw');
   return { nodes: g.nodes, c };
 })();
@@ -74,6 +78,8 @@ const F = FORM.c, FIXED = [   // [까닭, 기준 글자, 쪽, 종류, 몇 번째
   ['~ 는 안 막음: 첫째', '기간', 'right', 'edit', 1, F.from], ['~ 는 안 막음: 둘째', '기간', 'right', 'edit', 2, F.to], ['셋째는 없음', '기간', 'right', 'edit', 3, '-'],
   ['라디오: 이름표 뒤 → 바로 옆', '구분', 'right', 'radio', 1, F.dom], ['라디오: 이름표 뒤 둘째는 국내 글자가 막음', '구분', 'right', 'radio', 2, '-'], ['라디오 왼쪽: 국내', '국내', 'left', 'radio', 1, F.dom], ['라디오 왼쪽: 해외', '해외', 'left', 'radio', 1, F.ovs], ['해외의 왼쪽 둘째는 없음(국내가 막음)', '해외', 'left', 'radio', 2, '-'],
   ['비고(선택)', '비고(선택)', 'right', 'edit', 1, F.memo], ['아무거나 둘째 = 단추', '비고(선택)', 'right', 'any', 2, F.btn], ['단추 안 글자는 기준이 못 됨', '찾기', 'left', 'edit', 1, '-'],
+  ['웹의 숫자 칸 = 입력칸', '금액', 'right', 'edit', 1, F.amt], ['숫자 칸도 아무거나에', '금액', 'right', 'any', 1, F.amt], ['날짜 칸 안의 조각은 안 셈: 첫째', '적용일', 'right', 'edit', 1, F.day1], ['날짜 칸 안의 조각은 안 셈: 둘째', '적용일', 'right', 'edit', 2, F.day2], ['셋째는 없음', '적용일', 'right', 'edit', 3, '-'],
+  ['위아래 단추는 안 셈: 첫째', '부수', 'right', 'edit', 1, F.cnt], ['위아래 단추는 안 셈: 둘째', '부수', 'right', 'edit', 2, F.cnt2], ['위아래 단추는 아무거나로도 안 셈', '부수', 'right', 'any', 2, F.cnt2],
   ['아래: 이름표 바로 아래는 이름표 칸(글자)이 막음', '성명', 'below', 'edit', 1, '-'], ['없는 글자', '전화', 'right', 'edit', 1, '-'], ['대소문자·별표만 다른 기준', '* 성명', 'right', 'edit', 1, F.name],
 ];
 
@@ -89,7 +95,11 @@ function randomPage() {
     const tall = maybe(0.1) ? 2 : 1;
     if (!maybe(0.08)) { const lc = g.add(tb, 'DataItem', '', x, y, lw, rh * tall), t = pick(DECO)(lab); g.add(lc, 'Text', t, x + int(2, 10), y + int(2, 8), Math.max(3, Math.min(lw - 4, t.length * 11)), int(12, 18), 'raw' + off + f(0.03)); if (maybe(0.1)) g.add(lc, 'Text', pick(['*', '(필수)', '?', '선택']), x + lw - 14, y + 4, 10, 14, 'raw' + off); }
     const vx = above ? x : x + lw + int(-2, 4), vy = above ? y + rh + int(-1, 3) : y, vc = g.add(tb, 'DataItem', '', vx, vy, vw, rh), en = () => (maybe(0.25) ? ' disabled' : '') + off + f();
-    const h = Math.max(6, rh - int(4, 10)), one = (k, px, w) => g.add(vc, k, '', px, vy + int(1, 5), w, h, en());
+    const h = Math.max(6, rh - int(4, 10)), one = (k, px, w) => {
+      const num = k === 'Edit' && maybe(0.2), py = vy + int(1, 5), fl = en(), id = g.add(vc, num ? 'Spinner' : k, '', px, py, w, h, fl + (num && maybe(0.8) ? ' fw=Chrome' : ''));   // 가끔 숫자 칸(웹) · 위아래 단추(윈도우 프로그램)
+      if (k === 'Edit' && !num && maybe(0.12)) for (let i = 0; i < 3; i++) g.add(id, 'Spinner', '', px + 2 + i * 12, py + 2, 11, Math.max(4, h - 4), 'fw=Chrome' + off + f(0.02));   // 날짜 칸 안의 년·월·일 조각
+      return id;
+    };
     switch (int(0, 9)) {
       case 0: case 1: case 2: one('Edit', vx + 4, vw - 12); break;
       case 3: one('ComboBox', vx + 4, vw - 12); break;
@@ -128,7 +138,7 @@ const ASK = [...FIXED.map((f, i) => ['f' + i, FORM.nodes, f.slice(1, 5)]), ...RA
 
 /* ---------- 4) FindWeb·find_web: 스크롤·사라질 때까지·까닭·id ---------- */
 const DOC = [['', 'W', 'Window', '인사 - Edge', 0, 0, 1200, 900, ''], ['W', 'D', 'Document', '인사', 0, 0, 1200, 900, 'pane']];
-const X = (id, x, y, f = '', t = '성명') => ['D', id, 'Text', t, x, y, 50, 16, 'raw ' + f], E = (id, x, y, f = '', k = 'Edit') => ['D', id, k, '', x, y, 200, 24, f];
+const X = (id, x, y, f = '', t = '성명') => ['D', id, 'Text', t, x, y, 50, 16, 'raw ' + f], E = (id, x, y, f = '', k = 'Edit') => ['D', id, k, '', x, y, 200, 24, f], NUM = (id, name, x, y, f = '') => ['D', id, 'Spinner', name, x, y, 200, 24, ('fw=Chrome ' + f).trim()];
 const MID = (x, y) => `${x + 100},${y + 12},99,11`, WHY = { side: w => ` — 기준 글자는 보이는데 ${w}에 그런 칸이 없어요(사이에 다른 글자가 있어도 없는 것으로 봐요)`, none: ' — 기준 글자가 창에 안 보여요', many: (w, n) => ` — 같은 기준 글자가 여러 곳에 있고 ${w} 칸이 서로 달라요(${n}개). 하나뿐인 다른 글자를 기준으로 쓰세요`, empty: ' — 기준 글자가 비었거나 기호뿐이에요' };
 const FW = [   // [키, 화면, 부르기 { t 글자, m 맞추기, k 종류, n 몇 번째, see, r 다시 보기, scroll }, 기대 { p 자리, s 스크롤, why 까닭 앞부분, ex 예외였나, off, gray, shown, p2 }, 설명]
   ['hit', [X('t', 40, 100), E('e', 120, 96)], {}, { p: MID(120, 96), s: '' }, '보이는 칸은 바로'],
@@ -150,6 +160,11 @@ const FW = [   // [키, 화면, 부르기 { t 글자, m 맞추기, k 종류, n �
   ['farsame', [X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen'), X('t2', 40, 1800, 'offscreen'), E('e2', 120, 1796, 'offscreen')], { see: 1 }, { p: 'NONE', s: '', off: 2 }, '화면 밖에 둘 → 안 굴림'],
   ['fargray', [X('t', 40, 1500, 'offscreen'), E('e', 120, 1496, 'offscreen disabled')], { see: 1 }, { p: 'NONE', s: '', off: 1 }, '화면 밖 것이 회색 → 안 굴림'],
   ['farcell', [X('t', 40, 880), E('e', 120, 876, 'offscreen')], { see: 1, scroll: { e: '0:120,476' } }, { p: 'NONE', s: 'e@600' }, '글자는 보이고 칸만 화면 밖: 굴린 뒤 다시 봐서 안 맞으면 안 누름'],
+  // 웹의 숫자 칸(Spinner, FrameworkId Chrome)은 이름·id 로도 입력칸. 날짜 칸 안의 조각과 윈도우 프로그램의 위아래 단추는 아님
+  ['num', [NUM('e', '수량', 120, 96)], { t: '수량', m: 'exact' }, { p: MID(120, 96) }, '숫자 칸: 이름 + 입력칸'], ['numhas', [NUM('e', '수량(개)', 120, 96)], { t: '수량', m: 'has' }, { p: MID(120, 96) }, '숫자 칸: 이름 포함 + 입력칸'], ['numid', [NUM('e', '', 120, 96, 'aid=qty')], { t: 'qty', m: 'id' }, { p: MID(120, 96) }, '숫자 칸: id + 입력칸'], ['numany', [NUM('e', '수량', 120, 96)], { t: '수량', m: 'exact', k: 'any' }, { p: MID(120, 96) }, '숫자 칸: 아무거나'],
+  ['numbtn', [NUM('e', '수량', 120, 96)], { t: '수량', m: 'exact', k: 'button' }, { p: 'NONE' }, '숫자 칸은 단추가 아님'], ['numwin', [['D', 'e', 'Spinner', '수량', 120, 96, 200, 24, 'fw=Win32']], { t: '수량', m: 'exact' }, { p: 'NONE', off: 0, gray: 0 }, '윈도우 프로그램의 위아래 단추는 입력칸이 아님'],
+  ['numorder', [NUM('e', '수량', 120, 96), ['D', 'e2', 'Edit', '수량', 120, 196, 200, 24, 'fw=Chrome']], { t: '수량', m: 'exact', n: 2 }, { p: MID(120, 196) }, '숫자 칸과 입력칸을 같이 셈'], ['numgray', [NUM('e', '수량', 120, 96, 'disabled')], { t: '수량', m: 'exact' }, { p: 'NONE', gray: 1 }, '숫자 칸: 회색'],
+  ['daypart', [['D', 'e', 'Edit', '시작일', 120, 96, 200, 24, 'fw=Chrome'], ['e', 'g', 'Group', '', 122, 98, 190, 20, 'fw=Chrome'], ['g', 'm', 'Spinner', '월', 150, 100, 20, 16, 'fw=Chrome']], { t: '월', m: 'exact' }, { p: 'NONE', off: 0, gray: 0 }, '날짜 칸 안의 월 조각은 입력칸으로 안 셈'],
   ['id', [E('e', 120, 96, 'aid=empNm'), E('e2', 400, 96, 'aid=empNo')], { t: 'empNm', m: 'id' }, { p: MID(120, 96) }, 'id 로'], ['idcase', [E('e', 120, 96, 'aid=empNm')], { t: 'empnm', m: 'id' }, { p: 'NONE', why: '' }, 'id 는 대소문자까지 같아야'],
   ['idpart', [E('e', 120, 96, 'aid=empNm1')], { t: 'empNm', m: 'id' }, { p: 'NONE' }, 'id 는 일부만 같으면 아님'], ['idkind', [E('e', 120, 96, 'aid=empNm', 'Button')], { t: 'empNm', m: 'id' }, { p: 'NONE' }, 'id 가 같아도 종류가 다르면 아님'],
   ['id2', [E('e', 120, 96, 'aid=qty'), E('e2', 120, 196, 'aid=qty')], { t: 'qty', m: 'id', n: 2 }, { p: MID(120, 196) }, '같은 id 가 여럿이면 몇 번째'], ['idgray', [E('e', 120, 96, 'aid=q disabled')], { t: 'q', m: 'id' }, { p: 'NONE', gray: 1 }, 'id: 회색'],
@@ -229,6 +244,8 @@ const RECPAGE = (() => {   // 녹화할 화면: 이름 없는 칸들 + 이름 �
   c.date = line(10, '2026-12-22');   // 날짜뿐인 글자 → 기준으로 안 씀
   c.brace = line(11, '값{n}');
   c.off = line(12, '제목'); g.add('doc', 'Text', '제목', 40, 2000, 50, 16, 'raw offscreen');   // 같은 글자가 화면 밖에 하나 더 → 하나뿐(one)이 아님
+  c.num = line(13, '금액', { k: 'Spinner', f: 'fw=Chrome' }); c.numNm = line(14, '수량표', { k: 'Spinner', n: '수량', f: 'fw=Chrome' });   // 웹의 숫자 칸(type=number)
+  c.day = line(15, '적용일', { f: 'fw=Chrome' }); c.dayPart = g.add(c.day, 'Spinner', '월', 190, y(15) + 6, 20, 16, 'fw=Chrome'); c.dayNm = line(16, null, { n: '시작일', f: 'fw=Chrome' }); c.dayPart2 = g.add(c.dayNm, 'Spinner', '월', 190, y(16) + 6, 20, 16, 'fw=Chrome');   // 날짜 칸 안의 조각을 눌러도 날짜 칸
   // 이름 있는 것
   c.one = g.add('doc', 'Button', '상신', 700, 20, 60, 24, 'aid=btnSubmit'); c.two1 = g.add('doc', 'Button', '저장', 780, 20, 60, 24, 'aid=btnSaveTop'); c.two2 = g.add('doc', 'Button', '저장', 860, 20, 60, 24, 'aid=btnSaveBottom');
   c.row1 = g.add('doc', 'Button', '선택', 960, 100, 60, 24, 'aid=row_1_pick'); c.row2 = g.add('doc', 'Button', '선택', 960, 134, 60, 24, 'aid=row_2_pick');
@@ -254,6 +271,8 @@ const REC_WANT = {   // [무엇으로, 찾는 글자, 몇 번째, 종류, rec �
   long: ['id', 'btnLong', 1, 'button', ['btnLong', 1, 1, 0], null], padded: ['id', 'btnClose', 1, 'button', ['btnClose', 1, 1, 0], null],
   inList: ['id', 'memo', 1, 'edit', ['memo', 1, 1, 0], null], inList2: ['name', '둘째 줄', 1, 'listitem', null, null],   // 칸을 못 정하면 이름 있는 바깥 요소로 (전과 같음)
   under: ['near', '아래 이름표', 1, 'edit', null, [N1('아래 이름표', 'below')]],
+  num: ['near', '금액', 1, 'edit', null, [N1('금액')]], numNm: ['name', '수량', 1, 'edit', null, []],
+  day: ['near', '적용일', 1, 'edit', null, [N1('적용일')]], dayPart: ['near', '적용일', 1, 'edit', null, [N1('적용일')]], dayNm: ['name', '시작일', 1, 'edit', null, []], dayPart2: ['name', '시작일', 1, 'edit', null, []],
 };
 /* 이름표 고르기만 따로: 여러 모양의 화면 → 고른 기준 글자들 "글자/쪽/몇번째/하나뿐/진짜" */
 const LABELS = (() => {
@@ -270,6 +289,10 @@ const LABELS = (() => {
   mk('gridSame', [], g => grid(g, ['노트북', '노트북', '키보드'])[1][0]);   // 줄 이름이 겹치면 다른 글자를 대신 믿지 않음
   mk('stack', ['제목/below/1/1/1', '공지사항/right/1/1/0'], g => { const a = g.add('doc', 'Group', '', 300, 100, 400, 60); t(g, 'doc', '공지사항', 40, 126); t(g, a, '제목', 300, 100); return e(g, a, 300, 122, 300); });   // 왼쪽 메뉴 글자보다 같은 묶음의 위 이름표 (메뉴 글자는 적어만 둠)
   mk('stackFlat', ['제목/below/1/1/1'], g => { t(g, 'doc', '제목', 300, 100); return e(g, 'doc', 300, 122, 300); });
+  mk('hintLeft', ['요청 사유/below/1/1/1', '예: 연말까지/right/1/1/0'], g => { t(g, 'doc', '희망일', 20, 100); e(g, 'doc', 20, 119, 300); t(g, 'doc', '예: 연말까지', 20, 146, 80); t(g, 'doc', '요청 사유', 340, 100, 60); return g.add('doc', 'Edit', '', 340, 119, 300, 70); });   // 이름표가 위에 오는 양식: 옆 칸의 안내글이 아니라 바로 위 이름표
+  mk('hintAbove', ['부서/right/1/1/1', '예: 홍길동/below/1/1/0'], g => { t(g, 'doc', '성명', 20, 100); e(g, 'doc', 120, 96, 300); t(g, 'doc', '예: 홍길동', 120, 121, 70); t(g, 'doc', '부서', 20, 150); return e(g, 'doc', 120, 144, 300); });   // 이름표가 왼쪽인 양식: 위 칸의 안내글은 이름표가 아님
+  mk('aboveNear', ['지급일/right/1/1/1', '적용/below/1/1/0'], g => { t(g, 'doc', '적용', 300, 60); t(g, 'doc', '지급일', 20, 90); return e(g, 'doc', 120, 86, 400); });   // 위 글자가 가까워도 왼쪽 끝이 안 맞으면 다른 것의 이름표
+  mk('aboveStar', ['제목/below/1/1/1', '공지사항/right/1/1/0'], g => { t(g, 'doc', '공지사항', 40, 126); t(g, 'doc', '*', 300, 100, 8); t(g, 'doc', '제목', 312, 100); return e(g, 'doc', 300, 122, 300); });   // 별표가 앞에 와서 조금 밀린 이름표 · 왼쪽 메뉴
   mk('sameBox', ['제목/right/1/1/1', '기본 정보/below/1/1/0'], g => { t(g, 'doc', '기본 정보', 380, 60, 60); t(g, 'doc', '제목', 300, 100); return e(g, 'doc', 370, 96, 300); });   // 같은 묶음이면 왼쪽 먼저
   mk('before', ['국내/right/1/1/1'], g => { t(g, 'doc', '국내', 100, 100, 26); const r = g.add('doc', 'RadioButton', '', 130, 101, 14, 14); t(g, 'doc', '해외', 170, 100, 26); g.add('doc', 'RadioButton', '', 200, 101, 14, 14); return r; });   // 글자가 앞에 오는 라디오
   mk('after', ['해외/left/1/1/1'], g => { g.add('doc', 'RadioButton', '', 100, 101, 14, 14); t(g, 'doc', '국내', 118, 100, 26); const r = g.add('doc', 'RadioButton', '', 160, 101, 14, 14); t(g, 'doc', '해외', 178, 100, 26); return r; });
@@ -300,6 +323,7 @@ if (T.cs) {
     cases.push(['p_' + k, `T(); RecTarget t = RecUia.Capture(${x}, ${y}); string a = P(t); Moved(); return a + " " + P(t);`]);
     REC_WANT[k].play = `${mid([0, 0])} ${mid([37, 53])}`;
   });
+  ['dayPart', 'dayPart2'].forEach(k => { const n = at[k === 'dayPart' ? 'day' : 'dayNm'][2], p = d => `${n[4] + 100 + d[0]},${n[5] + 12 + d[1]}`; REC_WANT[k].play = `${p([0, 0])} ${p([37, 53])}`; });   // 조각이 아니라 날짜 칸의 가운데
   REC_WANT.inList2.play = (n => `${n[4] + 100},${n[5] + 15} ${n[4] + 137},${n[5] + 68}`)(RECPAGE.nodes.find(n => n[3] === '둘째 줄'));
   const SCALE = [1, 1.25, 1.5, 2], big = (nodes, k) => nodes.map(n => [...n.slice(0, 4), ...n.slice(4, 8).map(v => Math.round(v * k)), n[8]]);
   Object.entries(LABELS).forEach(([k, l]) => SCALE.forEach((z, i) => cases.push([`l_${k}_${i}`, `${csTree(big(l.nodes, z), 'doc')} return L(FakeUia.At(${qCs(l.id)}));`])));

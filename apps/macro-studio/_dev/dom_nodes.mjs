@@ -1,0 +1,67 @@
+// 개발용(배포와 무관): 진짜 크로미움 페이지 → "윈도우가 볼 화면 요소 나무"(uia_harness 의 nodes 꼴). 손으로 흉내 낸 배치가 아니라 브라우저가 계산한 것으로 이름 없는 칸 찾기(D14)를 시험하려고 씀.
+// - 역할·이름·회색 = CDP 접근성 나무(Accessibility.getFullAXTree), 자리 = CDP 배치 사진(DOMSnapshot). 안쪽 창(iframe)도 이어 붙임
+// - 역할 → UIA 종류는 크로미움 ui/accessibility/platform/ax_platform_node_win.cc 의 표(2026-12 main)를 옮긴 것. 표에 없는 것은 Group (찾기에 안 쓰이는 종류)
+// - 자리 = 화면 픽셀: 창 왼쪽 위 (dx, dy) + 브라우저 위쪽 띠(bar) + CSS px × scale(화면 배율). 창 밖이면 offscreen
+const ROLE = {
+  textbox: 'Edit', searchbox: 'Edit', Date: 'Edit', DateTime: 'Edit', spinbutton: 'Spinner', combobox: 'ComboBox', checkbox: 'CheckBox', radio: 'RadioButton', button: 'Button', switch: 'Button', DisclosureTriangle: 'Button', ColorWell: 'Button', link: 'Hyperlink',
+  StaticText: 'Text', heading: 'Text', strong: 'Text', emphasis: 'Text', code: 'Text', caption: 'Text', mark: 'Text', time: 'Text', subscript: 'Text', superscript: 'Text', ListMarker: 'Text',
+  cell: 'DataItem', gridcell: 'DataItem', rowheader: 'DataItem', columnheader: 'DataItem', table: 'Table', grid: 'Table', listitem: 'ListItem', option: 'ListItem', term: 'ListItem', list: 'List', listbox: 'List',
+  tab: 'TabItem', menuitem: 'MenuItem', treeitem: 'TreeItem', image: 'Image', img: 'Image', RootWebArea: 'Document',
+};
+const SKIP = new Set(['InlineTextBox', 'none', 'LineBreak']);   // UIA 에 따로 안 나오는 것 (글자 묶음 안의 줄 조각 등)
+const LEAF = new Set(['textbox', 'searchbox', 'spinbutton', 'slider', 'combobox', 'StaticText', 'progressbar', 'meter', 'scrollbar']);   // 안의 것을 안 내보냄 (ax_node.cc IsLeaf: 글자 칸·숫자 칸 … · 윈도우에선 접힌 고르는 칸도)
+
+/* 돌려주는 것 = { nodes, keys } — keys: data-k 를 적어 둔 요소 → 나무의 id */
+export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, title = '시험 - Edge' } = {}) {
+  const vp = page.viewportSize(), px = v => Math.round(v * scale), nodes = [], keys = {}, back = {};
+  nodes.push(['', 'W', 'Window', title, dx, dy, px(vp.width), px(vp.height) + bar, '']);
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Accessibility.enable');
+    const snap = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: ['border-left-width', 'border-top-width', 'padding-left', 'padding-top'] }), str = i => (i >= 0 ? snap.strings[i] : '');
+    let seq = 0;
+    async function doc(di, parent, ox, oy, clip) {   // ox·oy = 이 문서의 왼쪽 위(CSS px, 보이는 창 기준), clip = 보이는 네모
+      const d = snap.documents[di], at = new Map(), css = new Map();
+      d.layout.nodeIndex.forEach((ni, j) => { at.set(ni, d.layout.bounds[j]); css.set(ni, (d.layout.styles[j] || []).map(i => parseFloat(str(i)) || 0)); });
+      const ofBack = new Map(d.nodes.backendNodeId.map((b, i) => [b, i])), attr = ni => { const a = d.nodes.attributes[ni] || [], o = {}; for (let i = 0; i < a.length; i += 2) o[str(a[i])] = str(a[i + 1]); return o; };
+      const x0 = ox - (d.scrollOffsetX || 0), y0 = oy - (d.scrollOffsetY || 0);
+      const inner = new Map((d.nodes.contentDocumentIndex ? d.nodes.contentDocumentIndex.index : []).map((ni, i) => [ni, d.nodes.contentDocumentIndex.value[i]]));
+      const ax = (await cdp.send('Accessibility.getFullAXTree', { frameId: str(d.frameId) })).nodes, by = new Map(ax.map(n => [n.nodeId, n])), made = new Map(), inside = new Set();   // inside = 안의 것을 안 내보내는 요소의 자손
+      for (const n of ax) {
+        const role = n.role ? n.role.value : '', q = by.get(n.parentId); if (q && (inside.has(q.nodeId) || (!q.ignored && LEAF.has(q.role && q.role.value)))) { inside.add(n.nodeId); continue; }
+        if (n.ignored || SKIP.has(role)) continue;
+        let p = q; while (p && !made.has(p.nodeId)) p = by.get(p.parentId);
+        const up = p ? made.get(p.nodeId) : parent, ni = ofBack.get(n.backendDOMNodeId), a = ni === undefined ? {} : attr(ni);
+        let b = role === 'RootWebArea' ? [clip[0] - x0, clip[1] - y0, clip[2] - clip[0], clip[3] - clip[1]] : at.get(ni);
+        if (!b && n.backendDOMNodeId) {   // 날짜 칸 안의 조각처럼 브라우저가 만든 것: 배치 사진에 없어서 따로 물음
+          const r = await cdp.send('DOM.getContentQuads', { backendNodeId: n.backendDOMNodeId }).catch(() => null), Q = r ? r.quads.flat() : []; if (!Q.length) continue;
+          const xs = Q.filter((_, i) => i % 2 === 0), ys = Q.filter((_, i) => i % 2), l = Math.min(...xs), t = Math.min(...ys); b = [l - x0, t - y0, Math.max(...xs) - l, Math.max(...ys) - t];
+        }
+        if (!b) continue;
+        const kind = ROLE[role] || 'Group', X = b[0] + x0, Y = b[1] + y0, off = X + b[2] <= clip[0] || Y + b[3] <= clip[1] || X >= clip[2] || Y >= clip[3];
+        const gray = (n.properties || []).some(q => q.name === 'disabled' && q.value.value === true), inCell = kind === 'Text' && nodes.some(m => m[1] === up && /^(DataItem|Button|Hyperlink|ListItem|TabItem|MenuItem|TreeItem)$/.test(m[2]));
+        const id = role === 'RootWebArea' ? 'doc' + (di || '') : 'n' + (++seq); made.set(n.nodeId, id);
+        if (a['data-k']) keys[a['data-k']] = id;
+        if (n.backendDOMNodeId) back[id] = n.backendDOMNodeId;
+        nodes.push([up, id, kind, String(n.name && n.name.value || '').replace(/\s+/g, ' '), dx + px(X), dy + bar + px(Y), Math.max(0, px(b[2])), Math.max(0, px(b[3])),
+          ['fw=Chrome', role === 'RootWebArea' ? 'pane' : '', off ? 'offscreen' : '', gray ? 'disabled' : '', inCell ? 'raw' : '', a.id && !/\s/.test(a.id) ? 'aid=' + a.id : ''].filter(Boolean).join(' ')]);
+        if (inner.has(ni)) {
+          const [bl, bt, pl, pt] = css.get(ni), ix = X + bl + pl, iy = Y + bt + pt, w = b[2] - 2 * (bl + pl), h = b[3] - 2 * (bt + pt);
+          await doc(inner.get(ni), id, ix, iy, [Math.max(clip[0], ix), Math.max(clip[1], iy), Math.min(clip[2], ix + w), Math.min(clip[3], iy + h)]);
+        }
+      }
+    }
+    await doc(0, 'W', 0, 0, [0, 0, vp.width, vp.height]);
+    return { nodes, keys, back };
+  } finally { await cdp.detach().catch(() => {}); }
+}
+/* 나무의 id → 브라우저 요소 (누르기용) */
+export async function nodeHandle(page, back, id) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: back[id] });
+    await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { (this.ownerDocument.defaultView || window).__pick = this; }' });
+  } finally { await cdp.detach().catch(() => {}); }
+  for (const f of page.frames()) { const h = await f.evaluateHandle(() => { const e = window.__pick; delete window.__pick; return e; }); if (h.asElement()) return h.asElement(); }
+  return null;
+}

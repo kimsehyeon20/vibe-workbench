@@ -83,7 +83,7 @@ namespace System.Windows.Automation {
       RadioButton = new ControlType("RadioButton"), ComboBox = new ControlType("ComboBox"), TreeItem = new ControlType("TreeItem"),
       SplitButton = new ControlType("SplitButton"), Text = new ControlType("Text"), Document = new ControlType("Document"), Image = new ControlType("Image"),
       DataItem = new ControlType("DataItem"), Custom = new ControlType("Custom"), Pane = new ControlType("Pane"), Window = new ControlType("Window"),
-      Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List");
+      Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List"), Spinner = new ControlType("Spinner");
     public static ControlType FakeByName(string n) {
       foreach (System.Reflection.FieldInfo fi in typeof(ControlType).GetFields())
         if (fi.IsStatic && fi.FieldType == typeof(ControlType) && fi.Name == n) return (ControlType)fi.GetValue(null);
@@ -101,13 +101,14 @@ namespace System.Windows.Automation {
     public bool IsOffscreen { get { if (s != null) { s.Need(AutomationElement.IsOffscreenProperty); return s.Off; } Alive(); return e.FakeOffscreen; } }
     public bool IsEnabled { get { if (s != null) { s.Need(AutomationElement.IsEnabledProperty); return s.On; } Alive(); return e.FakeEnabled; } }
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
+    public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool IsPassword { get { return e.FakePassword; } }
     public int NativeWindowHandle { get { return e.FakeHandle; } }
   }
   public class FakeSnap {
-    readonly CacheRequest q; public string Name, Aid; public ControlType Type; public bool Off, On; public System.Windows.Rect Rect;
-    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; }
+    readonly CacheRequest q; public string Name, Aid, Fw; public ControlType Type; public bool Off, On; public System.Windows.Rect Rect;
+    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Fw = e.FakeFw; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; }
     public void Need(AutomationProperty p) { if (!q.FakeHas(p)) throw new InvalidOperationException("가짜: 한꺼번에 읽기에 안 적은 값"); }
   }
   public class AutomationElementCollection : IEnumerable {
@@ -119,10 +120,10 @@ namespace System.Windows.Automation {
   }
   public sealed class AutomationElement {
     public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty(), AutomationIdProperty = new AutomationProperty(),
-      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty();
+      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty(), FrameworkIdProperty = new AutomationProperty();
     static int nextRid = 1; readonly int rid = nextRid++;
     public int[] GetRuntimeId() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
-    public string FakeId = "", FakeName = "", FakeAid = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
+    public string FakeId = "", FakeName = "", FakeAid = "", FakeFw = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
     public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
     FakeSnap snap;
     public AutomationElementInformation Cached { get { if (snap == null) throw new InvalidOperationException("가짜: 한꺼번에 읽은 값이 없음"); return new AutomationElementInformation(this, snap); } }
@@ -228,6 +229,7 @@ public static class FakeUia {
     e.FakeBadScroll = f.IndexOf(" badscroll ", StringComparison.Ordinal) >= 0;
     e.FakeDead = f.IndexOf(" dead ", StringComparison.Ordinal) >= 0;
     if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
+    int fw = f.IndexOf(" fw=", StringComparison.Ordinal); if (fw >= 0) e.FakeFw = f.Substring(fw + 4, f.IndexOf(' ', fw + 4) - fw - 4);
     int at = f.IndexOf(" aid=", StringComparison.Ordinal); if (at >= 0) e.FakeAid = f.Substring(at + 5, f.IndexOf(' ', at + 5) - at - 5);
   }
   // ---- 시간·움직임 (D16): Plan(id, "0:x,y,깃발;500:x,y") = 지금부터 그 ms 뒤에 그 자리·깃발로. OnScroll(id, 같은 글) = ScrollIntoView 를 부르면 그때부터.

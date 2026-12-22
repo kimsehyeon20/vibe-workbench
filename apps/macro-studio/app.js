@@ -3576,10 +3576,10 @@ public class NearLabel { public string Text = ""; public string Side = "right"; 
 public static class McNear {
   // 칸이 될 수 있는 종류. 앞의 7개 = "아무거나"일 때 보는 것. 링크·목록·트리 말고는 그 안의 글자를 기준으로 안 봄(단추 글자·입력한 값)
   static readonly ControlType[] CELL = { ControlType.Edit, ControlType.ComboBox, ControlType.CheckBox, ControlType.RadioButton, ControlType.Button, ControlType.SplitButton, ControlType.Hyperlink,
-    ControlType.MenuItem, ControlType.TabItem, ControlType.ListItem, ControlType.TreeItem };
+    ControlType.MenuItem, ControlType.TabItem, ControlType.ListItem, ControlType.TreeItem, ControlType.Spinner };   // Spinner = 웹의 숫자 칸 → 읽으면서 Edit 으로 바꿔 둠
   static readonly string[] KIND = { "edit", "combobox", "checkbox", "radio", "button", "", "link", "menuitem", "tab", "listitem", "treeitem" };
   static readonly string[] SIDE = { "right", "below", "left" };   // 방향 번호 d = 0·1·2. left = 칸이 글자의 왼쪽 (◯ 국내 ◯ 해외 처럼 이름표가 뒤에 오는 라디오·체크박스)
-  const int ANY = 7, LINK = 6, LIST = 9, CHECK = 2, RADIO = 3;
+  const int ANY = 7, LINK = 6, LIST = 9, CHECK = 2, RADIO = 3, SPIN = 11;
   class Scan {
     public List<AutomationElement> CE = new List<AutomationElement>(); public List<int[]> C = new List<int[]>();   // 칸: 요소 · {왼, 위, 오른, 아래, 화면 밖, 종류 번호, 쓸 수 있음}
     public List<AutomationElement> TE = new List<AutomationElement>(); public List<int[]> T = new List<int[]>();   // 글자: 요소 · {왼, 위, 오른, 아래, 화면 밖}
@@ -3596,6 +3596,13 @@ public static class McNear {
     if (k == "필수" || k == "필수입력" || k == "필수항목" || k == "required") return "";
     return i > 0 && (b[0] == '(' || b[0] == '[') && (k == "선택" || k == "선택입력" || k == "선택항목" || k == "optional") ? "" : k;
   }
+  // 웹의 숫자 칸(<input type="number">)은 종류가 Edit 이 아니라 Spinner → 입력칸으로 봄. 날짜 칸(Edit) 안의 년·월·일 조각과 윈도우 프로그램의 위아래 단추는 아님 (PS WebNum·파이썬 _web_num 과 같은 규칙)
+  public static bool Num(AutomationElement e) {
+    if (e.Current.ControlType != ControlType.Spinner || e.Current.FrameworkId != "Chrome") return false;
+    AutomationElement p = e;
+    for (int i = 0; i < 4; i++) { p = TreeWalker.ControlViewWalker.GetParent(p); if (p == null) break; if (p.Current.ControlType == ControlType.Edit) return false; }
+    return true;
+  }
   static bool Over(int a1, int a2, int b1, int b2) { int o = Math.Min(a2, b2) - Math.Max(a1, b1); return o >= 2 && o * 3 >= Math.Min(a2 - a1, b2 - b1); }   // 겹친 길이가 2px 이상이고 작은 쪽의 1/3 이상
   // 글자 a 의 그쪽(d)에 칸 c 가 있나
   static bool Beyond(int[] a, int[] c, int d) {
@@ -3610,7 +3617,7 @@ public static class McNear {
   static bool Fits(int k, string kind) { return kind == "any" ? k < ANY : KIND[k] == kind; }
   static Scan Read(AutomationElement top) {
     CacheRequest q = new CacheRequest();
-    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty); q.Add(AutomationElement.IsEnabledProperty);
+    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty); q.Add(AutomationElement.IsEnabledProperty); q.Add(AutomationElement.FrameworkIdProperty);
     q.TreeFilter = Automation.RawViewCondition;
     Condition[] or = new Condition[CELL.Length + 1];
     for (int i = 0; i < CELL.Length; i++) or[i] = new PropertyCondition(AutomationElement.ControlTypeProperty, CELL[i]);
@@ -3624,18 +3631,25 @@ public static class McNear {
         if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
         int x1 = (int)Math.Floor(r.X), y1 = (int)Math.Floor(r.Y), x2 = (int)Math.Floor(r.X + r.Width), y2 = (int)Math.Floor(r.Y + r.Height), off = i.IsOffscreen ? 1 : 0;
         int k = Array.IndexOf(CELL, i.ControlType);
+        if (k == SPIN && i.FrameworkId != "Chrome") continue;
         if (y2 - y1 < 4 || x2 - x1 < (k < 0 ? 2 : 4)) continue;   // 눈에 안 보이게 숨겨 둔 1px 짜리 칸·글자
         if (k < 0) { texts.Add(new int[] { x1, y1, x2, y2, off }); raws.Add(i.Name ?? ""); els.Add(e); }
         else { s.CE.Add(e); s.C.Add(new int[] { x1, y1, x2, y2, off, k, i.IsEnabled ? 1 : 0 }); }
       } catch { }
     }
+    for (int c = s.C.Count - 1; c >= 0; c--) if (s.C[c][5] == SPIN && In(s, s.C[c], true)) { s.C.RemoveAt(c); s.CE.RemoveAt(c); }   // 날짜 칸 안의 년·월·일 조각
+    foreach (int[] c in s.C) if (c[5] == SPIN) c[5] = 0;
     for (int t = 0; t < texts.Count; t++) {
-      string key = Key(raws[t]); if (key.Length == 0) continue;
-      int[] a = texts[t]; int cx = (a[0] + a[2]) / 2, cy = (a[1] + a[3]) / 2; bool inside = false;
-      foreach (int[] c in s.C) if (c[5] != LINK && c[5] < LIST && c[4] == a[4] && cx >= c[0] && cx < c[2] && cy >= c[1] && cy < c[3]) { inside = true; break; }
-      if (!inside) { s.TE.Add(els[t]); s.T.Add(a); s.Key.Add(key); s.Raw.Add(raws[t]); }
+      string key = Key(raws[t]);
+      if (key.Length > 0 && !In(s, texts[t], false)) { s.TE.Add(els[t]); s.T.Add(texts[t]); s.Key.Add(key); s.Raw.Add(raws[t]); }
     }
     return s;
+  }
+  // a 의 가운데가 입력칸(edit) 안 · 단추나 칸(링크·목록·트리 말고) 안인가
+  static bool In(Scan s, int[] a, bool edit) {
+    int cx = (a[0] + a[2]) / 2, cy = (a[1] + a[3]) / 2;
+    foreach (int[] c in s.C) if ((edit ? c[5] == 0 : c[5] != LINK && c[5] < LIST) && c[4] == a[4] && cx >= c[0] && cx < c[2] && cy >= c[1] && cy < c[3]) return true;
+    return false;
   }
   // items[i] = {가운데 x, 가운데 y, 위, 아래, 찾은 순서} → 몇 번째 순서대로 i: (가운데 y, x) 순으로 줄 만들기 — 줄의 첫 요소의 위 ≤ y < 아래 면 같은 줄. 줄 안은 (x, y), 끝까지 같으면 찾은 순서
   public static List<int> RowOrder(List<int[]> items) {
@@ -3714,8 +3728,15 @@ public static class McNear {
     }
     return true;
   }
+  // 칸 바로 위에 붙은 이름표인가 (이름표가 칸 위에 오는 양식): 왼쪽 끝이 맞고, 한 줄 남짓 안이고, 위에 있는 다른 칸보다 이 칸에 더 가까움(위 칸의 안내글이 아님)
+  static bool Atop(Scan s, int a, int[] C) {
+    int[] A = s.T[a]; int h = A[3] - A[1], g = Gap(A, C, 1);
+    if (g * 5 > h * 6 || Math.Abs(A[0] - C[0]) > h) return false;
+    foreach (int[] c in s.C) if (c[4] == 0 && c[3] <= A[1] + 2 && Over(c[0], c[2], A[0], A[2]) && A[1] - c[3] <= g) return false;
+    return true;
+  }
   // 이 칸의 기준 글자들 (녹화기): 왼쪽 글자·위 글자, 라디오·체크박스는 오른쪽 글자까지 — 같은 규칙으로 다시 찾아 이 칸이 나오는 것만.
-  // 나무에서 가장 가까운 것(같으면 왼쪽 먼저, 라디오·체크박스는 붙어 있는 쪽 먼저)이 진짜 이름표(Sure). 진짜 이름표가 겹쳐서 못 쓰면 다른 글자를 대신 믿지 않음 — 뒤에 적어만 둠(웹에서 고르게)
+  // 나무에서 가장 가까운 것(같으면 왼쪽 먼저 — 바로 위에 붙은 이름표면 위, 라디오·체크박스는 붙어 있는 쪽 먼저)이 진짜 이름표(Sure). 진짜 이름표가 겹쳐서 못 쓰면 다른 글자를 대신 믿지 않음 — 뒤에 적어만 둠(웹에서 고르게)
   public static List<NearLabel> Labels(AutomationElement top, AutomationElement e) {
     List<NearLabel> r = new List<NearLabel>(); if (top == null || e == null) return r;
     Scan s = Read(top); int me = -1;
@@ -3729,7 +3750,7 @@ public static class McNear {
       List<int> row = Beside(s, a, d, kind, false); int n = row.IndexOf(me) + 1;
       if (n < 1 || !Close(s, a, row, n, d)) continue;
       at[d] = a; nth[d] = n; far[d] = Near(up, s.TE[a]);
-      if (real < 0 || far[d] < far[real] || (far[d] == far[real] && d == 0 && real == 2 && Gap(s.T[a], C, 0) < Gap(s.T[at[2]], C, 2))) real = d;
+      if (real < 0 || far[d] < far[real] || (far[d] == far[real] && (d == 0 && real == 2 && Gap(s.T[a], C, 0) < Gap(s.T[at[2]], C, 2) || d == 1 && real == 0 && !mark && Atop(s, a, C)))) real = d;
     }
     if (real < 0) return r;
     if (mark && real != 1 && at[2 - real] >= 0 && far[2 - real] == far[real]) at[2 - real] = -1;   // ◯ 국내 ◯ 해외: 해외의 왼쪽 글자(국내)는 앞 칸의 이름표
@@ -3853,12 +3874,13 @@ function psWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음 (�
     '    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
     '    $cur = $e; $pick = $null',
     '    for($d = 0; $d -lt 6 -and $null -ne $cur; $d++){',
-    '      if(($act -contains $cur.Current.ControlType) -and ([string]$cur.Current.Name).Trim() -ne ""){ $pick = $cur; break }',
+    '      if((($act -contains $cur.Current.ControlType) -or (WebNum $cur)) -and ([string]$cur.Current.Name).Trim() -ne ""){ $pick = $cur; break }',
     '      $cur = $walker.GetParent($cur)',
     '    }',
     '    if($null -eq $pick -and ([string]$e.Current.Name).Trim() -ne ""){ $pick = $e }',
     '    if($null -eq $pick -or ([string]$pick.Current.Name).Trim().ToLower() -ne $t){ return $null }',
     '    $kind = WebKind $pick.Current.ControlType',
+    "    if(WebNum $pick){ $kind = 'edit' }",
     "    if([string]$ctype -ne 'any' -and $kind -ne [string]$ctype){ return $null }",
     '    if(-not $pick.Current.IsEnabled -or $pick.Current.IsOffscreen){ return $null }',
     '    $top = WebTopWindow $win; if($null -eq $top){ return $null }',
@@ -3882,6 +3904,14 @@ function psWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음 (�
     '# 요소 종류(앱의 CTYPE·녹화기 KindOf·파이썬 _WEB_TYPES 와 같은 이름) ↔ UI Automation 종류',
     'function WebTypes(){ $CT = [System.Windows.Automation.ControlType]; return @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit; menuitem = $CT::MenuItem; tab = $CT::TabItem; listitem = $CT::ListItem; checkbox = $CT::CheckBox; radio = $CT::RadioButton; treeitem = $CT::TreeItem; combobox = $CT::ComboBox } }',
     'function WebKind($ct){ $t = WebTypes; foreach($k in $t.Keys){ if($t[$k] -eq $ct){ return $k } }; return "any" }',
+    '# 웹의 숫자 칸(<input type="number">)은 종류가 Edit 이 아니라 Spinner → 입력칸으로 봄. 날짜 칸(Edit) 안의 년·월·일 조각과 윈도우 프로그램의 위아래 단추는 아님 (녹화기 McNear.Num·파이썬 _web_num 과 같은 규칙)',
+    'function WebNum($e){',
+    '  $CT = [System.Windows.Automation.ControlType]',
+    '  if($e.Current.ControlType -ne $CT::Spinner -or [string]$e.Current.FrameworkId -ne "Chrome"){ return $false }',
+    '  $w = [System.Windows.Automation.TreeWalker]::ControlViewWalker; $p = $e',
+    '  for($i = 0; $i -lt 4; $i++){ $p = $w.GetParent($p); if($null -eq $p){ break }; if($p.Current.ControlType -eq $CT::Edit){ return $false } }',
+    '  return $true',
+    '}',
     '# 옆 글자로 못 찾은 까닭 (찾았으면 빈 글)',
     'function NearWhy($a, $match){',
     '  if($null -ne $a.Hit){ return "" }',
@@ -3916,7 +3946,8 @@ function psWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음 (�
     "        $conds = New-Object 'System.Collections.Generic.List[System.Windows.Automation.Condition]'",
     "        if($match -eq 'id'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $t)) }",
     "        elseif($match -ne 'has'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
-    '        if($types.ContainsKey([string]$ctype)){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $types[[string]$ctype])) }',
+    "        if($ctype -eq 'edit'){ $conds.Add([System.Windows.Automation.OrCondition]::new([System.Windows.Automation.Condition[]]@([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $CT::Edit), [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $CT::Spinner)))) }   # 숫자 칸(Spinner)은 아래에서 WebNum 으로 거름",
+    '        elseif($types.ContainsKey([string]$ctype)){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $types[[string]$ctype])) }',
     '        $cond = if($conds.Count -eq 0){ [System.Windows.Automation.Condition]::TrueCondition } elseif($conds.Count -eq 1){ $conds[0] } else { [System.Windows.Automation.AndCondition]::new($conds.ToArray()) }',
     '        $hits = New-Object System.Collections.ArrayList; $n = 0; $one = $null',
     '        if($near){   # 🧷 규칙은 C#(McNear.Look) 안에 — 녹화기와 같은 것',
@@ -3927,6 +3958,7 @@ function psWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음 (�
     '          $n++',
     '          try {',
     "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLowerInvariant().Contains($t.ToLowerInvariant())){ continue }",
+    "            if($ctype -eq 'edit' -and $e.Current.ControlType -eq $CT::Spinner -and -not (WebNum $e)){ continue }",
     '            $en = [bool]$e.Current.IsEnabled   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
     '            if($e.Current.IsOffscreen){ $script:webOff++; $one = $(if($en){ $e } else { $null }); continue }',
     '            $r = $e.Current.BoundingRectangle',
@@ -3960,7 +3992,7 @@ function pyNearFuncs() {
   return [
     '# ---- 🧷 이름 없는 칸을 옆 글자로 찾기 (D14, 녹화기·PS 의 McNear 와 같은 규칙) ----',
     'import unicodedata as _ud',
-    "_NEAR_CELL = ('EditControl', 'ComboBoxControl', 'CheckBoxControl', 'RadioButtonControl', 'ButtonControl', 'SplitButtonControl', 'HyperlinkControl', 'MenuItemControl', 'TabItemControl', 'ListItemControl', 'TreeItemControl')   # 앞의 7개 = \"아무거나\"일 때 보는 것",
+    "_NEAR_CELL = ('EditControl', 'ComboBoxControl', 'CheckBoxControl', 'RadioButtonControl', 'ButtonControl', 'SplitButtonControl', 'HyperlinkControl', 'MenuItemControl', 'TabItemControl', 'ListItemControl', 'TreeItemControl', 'SpinnerControl')   # 앞의 7개 = \"아무거나\"일 때 보는 것 · 맨 끝 = 웹의 숫자 칸 → 읽으면서 입력칸(0)으로 바꿔 둠",
     "_NEAR_KIND = ('edit', 'combobox', 'checkbox', 'radio', 'button', '', 'link', 'menuitem', 'tab', 'listitem', 'treeitem')",
     'def _near_key(s):   # 글자 열쇠: 띄어쓰기를 모두 빼고, 앞뒤의 글자·숫자 아닌 것을 떼고, 소문자로. 필수·(선택) 같은 표시만이면 빈 것',
     "    c = [x for x in str(s or '') if x not in '\\t\\n\\x0b\\x0c\\r\\x85' and _ud.category(x) not in ('Zs', 'Zl', 'Zp', 'Cf')]",
@@ -3983,7 +4015,7 @@ function pyNearFuncs() {
     '    for e, _d in _uia.WalkControl(top, maxDepth=0xFFFF):',
     '        try:',
     '            t = e.ControlTypeName',
-    "            if t != 'TextControl' and t not in _NEAR_CELL: continue",
+    "            if t != 'TextControl' and t not in _NEAR_CELL or t == 'SpinnerControl' and e.FrameworkId != 'Chrome': continue",
     '            r = e.BoundingRectangle; off = 1 if e.IsOffscreen else 0; x1, y1, x2, y2 = r.left, r.top, r.right, r.bottom',
     "            if y2 - y1 < 4 or x2 - x1 < (2 if t == 'TextControl' else 4): continue   # 눈에 안 보이게 숨겨 둔 1px 짜리 칸·글자",
     "            if t == 'TextControl':",
@@ -3991,9 +4023,11 @@ function pyNearFuncs() {
     '                if k: texts.append((x1, y1, x2, y2, off, k))',
     '            else: cells.append((x1, y1, x2, y2, off, _NEAR_CELL.index(t), bool(e.IsEnabled), e))',
     '        except Exception: continue',
-    '    def inside(a):   # 단추·입력칸·고르는 칸 안의 글자는 뺌 (링크·목록·트리 안의 글자는 씀)',
+    '    def inside(a, edit=False):   # 단추·입력칸·고르는 칸 안의 글자는 뺌 (링크·목록·트리 안의 글자는 씀). edit = 입력칸 안인가',
     '        cx, cy = (a[0] + a[2]) // 2, (a[1] + a[3]) // 2',
-    '        return any(c[5] != 6 and c[5] < 9 and c[4] == a[4] and c[0] <= cx < c[2] and c[1] <= cy < c[3] for c in cells)',
+    '        return any((c[5] == 0 if edit else c[5] != 6 and c[5] < 9) and c[4] == a[4] and c[0] <= cx < c[2] and c[1] <= cy < c[3] for c in cells)',
+    '    cells = [c for c in cells if c[5] != 11 or not inside(c, True)]   # 날짜 칸 안의 년·월·일 조각은 뺌',
+    '    cells = [c[:5] + (0,) + c[6:] if c[5] == 11 else c for c in cells]',
     '    return cells, [a for a in texts if not inside(a)]',
     'def _near_beside(cells, texts, a, side, kind, whole):   # 글자 a 의 그쪽에 있고 사이에 다른 글자가 없는 칸들을 가까운 것부터 (회색도 셈). whole = 화면 밖까지. 아래 = 줄 순서, 오른쪽·왼쪽 = 그것을 옆으로 눕힌 것',
     '    r = []',
@@ -4094,6 +4128,14 @@ function pyWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음
     '    if _web_gray[0]: return " — 보이지만 회색(아직 못 누름)이에요. 빠뜨린 입력이 없는지 보세요"',
     '    if _web_off[0]: return " — 화면 밖에 " + str(_web_off[0]) + "개 있어요. 이 동작 앞에 스크롤 동작(창이 최소화돼 있으면 창 활성화)을 넣어 보이게 하세요"',
     '    return _web_near[0]',
+    'def _web_num(c):   # 웹의 숫자 칸(<input type="number">)은 종류가 Edit 이 아니라 Spinner → 입력칸으로 봄. 날짜 칸(Edit) 안의 년·월·일 조각과 윈도우 프로그램의 위아래 단추는 아님 (PS WebNum 과 같은 규칙)',
+    "    if c.ControlTypeName != 'SpinnerControl' or c.FrameworkId != 'Chrome': return False",
+    '    p = c',
+    '    for _ in range(4):',
+    '        p = p.GetParentControl()',
+    '        if not p: break',
+    "        if p.ControlTypeName == 'EditControl': return False",
+    '    return True',
     'def web_at_point(name, ctype, win, x, y):   # 이름으로 하나도 못 찾을 때: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 요소의 가운데)',
     '    if not _uia: return None',
     '    t = str(name).strip().lower()',
@@ -4104,11 +4146,11 @@ function pyWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음
     '        cur, pick = e, None',
     '        for _ in range(6):',
     '            if not cur: break',
-    '            if cur.ControlTypeName in _WEB_ACT and (cur.Name or "").strip(): pick = cur; break',
+    '            if (cur.ControlTypeName in _WEB_ACT or _web_num(cur)) and (cur.Name or "").strip(): pick = cur; break',
     '            cur = cur.GetParentControl()',
     '        if not pick and (e.Name or "").strip(): pick = e',
     '        if not pick or (pick.Name or "").strip().lower() != t: return None',
-    "        kind = next((k for k, v in _WEB_TYPES.items() if v == pick.ControlTypeName), 'any')",
+    "        kind = 'edit' if _web_num(pick) else next((k for k, v in _WEB_TYPES.items() if v == pick.ControlTypeName), 'any')",
     "        if ctype != 'any' and kind != ctype: return None",
     '        if not pick.IsEnabled or pick.IsOffscreen: return None',
     '        top = _web_top(win); pt = pick.GetTopLevelControl()',
@@ -4154,7 +4196,7 @@ function pyWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음
     "                        nm = (c.AutomationId if match == 'id' else c.Name) or \"\"",
     "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()): continue   # 똑같이 = 요소 이름 그대로(앞뒤 칸도)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
     "                        if match == 'id' and nm != t: continue   # 칸 번호는 대소문자까지",
-    '                        if want and c.ControlTypeName != want: continue',
+    "                        if want and c.ControlTypeName != want and not (ctype == 'edit' and _web_num(c)): continue",
     '                        en = bool(c.IsEnabled)   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
     '                        if c.IsOffscreen: _web_off[0] += 1; one = c if en else None; continue',
     '                        r = c.BoundingRectangle',
@@ -7475,6 +7517,7 @@ public static class RecUia {
       || ct == ControlType.ListItem || ct == ControlType.CheckBox || ct == ControlType.RadioButton || ct == ControlType.ComboBox || ct == ControlType.TreeItem
       || ct == ControlType.SplitButton;
   }
+  static bool Actionable(AutomationElement e) { return Actionable(e.Current.ControlType) || McNear.Num(e); }   // 웹의 숫자 칸도
   // 요소 종류 이름 (앱의 CTYPE·PS WebTypes·파이썬 _WEB_TYPES 와 같게). 그 밖(SplitButton 등) = any
   static readonly string[] KINDS = { "button", "link", "edit", "menuitem", "tab", "listitem", "checkbox", "radio", "treeitem", "combobox" };
   static readonly ControlType[] KIND_TYPES = { ControlType.Button, ControlType.Hyperlink, ControlType.Edit, ControlType.MenuItem, ControlType.TabItem, ControlType.ListItem, ControlType.CheckBox, ControlType.RadioButton, ControlType.TreeItem, ControlType.ComboBox };
@@ -7482,6 +7525,7 @@ public static class RecUia {
     for (int i = 0; i < KINDS.Length; i++) if (ct == KIND_TYPES[i]) return KINDS[i];
     return "any";
   }
+  static string KindOf(AutomationElement e) { return McNear.Num(e) ? "edit" : KindOf(e.Current.ControlType); }
   static ControlType TypeOf(string kind) {
     for (int i = 0; i < KINDS.Length; i++) if (kind == KINDS[i]) return KIND_TYPES[i];
     return null;
@@ -7530,10 +7574,12 @@ public static class RecUia {
     if (top == null || t.Length == 0) return seen;
     Condition cond;
     ControlType ct = TypeOf(kind);
-    if (has) cond = ct != null ? (Condition)new PropertyCondition(AutomationElement.ControlTypeProperty, ct) : Condition.TrueCondition;
+    Condition tc = ct == null ? null : new PropertyCondition(AutomationElement.ControlTypeProperty, ct);
+    if (kind == "edit") tc = new OrCondition(tc, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner));   // 숫자 칸(Spinner)은 아래에서 Num 으로 거름
+    if (has) cond = tc ?? Condition.TrueCondition;
     else {
       Condition nc = id ? new PropertyCondition(AutomationElement.AutomationIdProperty, t) : new PropertyCondition(AutomationElement.NameProperty, t, PropertyConditionFlags.IgnoreCase);
-      cond = ct != null ? (Condition)new AndCondition(nc, new PropertyCondition(AutomationElement.ControlTypeProperty, ct)) : nc;
+      cond = tc != null ? new AndCondition(nc, tc) : nc;
     }
     List<int[]> items = new List<int[]>(); List<AutomationElement> els = new List<AutomationElement>();
     int n = 0;
@@ -7541,6 +7587,7 @@ public static class RecUia {
       n++;
       try {
         if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(t.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue;
+        if (kind == "edit" && e.Current.ControlType == ControlType.Spinner && !McNear.Num(e)) continue;
         bool en = e.Current.IsEnabled;   // 화면 밖·회색(못 누름)은 세지 않음 — 매크로 찾기와 같게
         if (e.Current.IsOffscreen) { seen.Off++; seen.One = en ? e : null; continue; }
         System.Windows.Rect r = e.Current.BoundingRectangle;
@@ -7628,7 +7675,7 @@ public static class RecUia {
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
       string nm = cur.Current.Name ?? "";
-      if (Actionable(cur.Current.ControlType)) { if (first == null) first = cur; if (nm.Trim().Length > 0) { pick = cur; break; } }
+      if (Actionable(cur)) { if (first == null) first = cur; if (nm.Trim().Length > 0) { pick = cur; break; } }
       cur = w.GetParent(cur);
     }
     bool blank = first != null && pick == null || pick != null && !Automation.Compare(first, pick);   // 누른 칸 자체는 이름이 없음
@@ -7641,7 +7688,7 @@ public static class RecUia {
       Offset(t, pick, x, y);
       string raw = pick.Current.Name ?? "";
       t.Name = raw.Trim(); t.Padded = raw != t.Name;
-      t.CType = KindOf(pick.Current.ControlType);
+      t.CType = KindOf(pick);
       if (t.Name.Length > 0 && t.Name.Length <= 60 && !t.Padded) {   // 아니면 몇 번째를 셀 수 없어 좌표로
         Seen seen = Look(top, t.Name, t.CType, false);
         List<AutomationElement> hits = seen.Hits;
@@ -7658,7 +7705,7 @@ public static class RecUia {
   static RecTarget Other(RecTarget t, AutomationElement e, bool blank, AutomationElement top, int x, int y) {
     if (!e.Current.IsEnabled || e.Current.IsOffscreen) return t;
     RecTarget u = t;
-    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.CType = KindOf(e.Current.ControlType); Offset(u, e, x, y); }
+    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.CType = KindOf(e); Offset(u, e, x, y); }
     else u = t.Copy();   // 시간이 모자라 t 가 이미 쓰이고 있을 수 있어 따로
     string id = (e.Current.AutomationId ?? "").Trim();
     if (IdOk(id)) { u.Aid = id; u.AidN = -1; }
@@ -7717,12 +7764,12 @@ public static class RecUia {
       TreeWalker w = TreeWalker.ControlViewWalker;
       AutomationElement cur = e, pick = null;
       for (int d = 0; d < 6 && cur != null; d++) {
-        if (Actionable(cur.Current.ControlType) && (cur.Current.Name ?? "").Trim().Length > 0) { pick = cur; break; }
+        if (Actionable(cur) && (cur.Current.Name ?? "").Trim().Length > 0) { pick = cur; break; }
         cur = w.GetParent(cur);
       }
       if (pick == null && (e.Current.Name ?? "").Trim().Length > 0) pick = e;
       if (pick == null || (pick.Current.Name ?? "").Trim().ToLowerInvariant() != t.Name.ToLowerInvariant()) return null;
-      if (t.CType != "any" && KindOf(pick.Current.ControlType) != t.CType) return null;
+      if (t.CType != "any" && KindOf(pick) != t.CType) return null;
       if (!pick.Current.IsEnabled || pick.Current.IsOffscreen) return null;
       if (!Automation.Compare(TopOf(pick), top)) return null;   // 뒤 창·떠 있는 다른 창의 같은 이름은 안 누름
       return Spot(pick, top);   // 녹화한 자리 그 자체가 아니라 그 요소의 가운데
@@ -8275,7 +8322,7 @@ function genPcCheck() {
     '  return $h',
     '}',
     '# 요소 종류 이름 (보고서 순서)',
-    'try { $script:KIND = [ordered]@{ Button = "단추"; SplitButton = "나뉜 단추"; Edit = "입력칸"; ComboBox = "콤보"; CheckBox = "체크"; RadioButton = "라디오"; Hyperlink = "링크"; MenuItem = "메뉴"; TabItem = "탭"; ListItem = "목록 항목"; TreeItem = "나무 항목"; DataItem = "표 칸"; Table = "표"; DataGrid = "표(격자)"; List = "목록"; Image = "그림"; Text = "글자"; Document = "문서"; Group = "묶음"; Pane = "판"; Custom = "사용자 정의" } } catch { $script:KIND = @{} }   # 제한 모드 대비(요약은 FullLanguage 에서만)',
+    'try { $script:KIND = [ordered]@{ Button = "단추"; SplitButton = "나뉜 단추"; Edit = "입력칸"; Spinner = "숫자 칸"; ComboBox = "콤보"; CheckBox = "체크"; RadioButton = "라디오"; Hyperlink = "링크"; MenuItem = "메뉴"; TabItem = "탭"; ListItem = "목록 항목"; TreeItem = "나무 항목"; DataItem = "표 칸"; Table = "표"; DataGrid = "표(격자)"; List = "목록"; Image = "그림"; Text = "글자"; Document = "문서"; Group = "묶음"; Pane = "판"; Custom = "사용자 정의" } } catch { $script:KIND = @{} }   # 제한 모드 대비(요약은 FullLanguage 에서만)',
     'function PcKindLine($r){',
     '  $parts = @(); $rest = 0',
     '  foreach($k in $script:KIND.Keys){ if($r.cnt.ContainsKey($k)){ $parts += ($script:KIND[$k] + " " + [int]$r.cnt[$k] + " (이름 " + [int]$r.named[$k] + ")") } }',
@@ -10063,24 +10110,33 @@ const F12_KINDS = [
   ['[role=option]', 'listitem', accName],
   ['[role=treeitem]', 'treeitem', el => { const c = el.cloneNode(true); c.querySelectorAll('[role=group], ul, ol').forEach(x => x.remove()); return accName(c); }],
 ];
-/* 이름 없는 칸의 이름표 짐작 (소스엔 자리가 없어 차례로만): 라디오·체크박스는 바로 뒤 글자(왼쪽 = 칸이 글자의 왼쪽), 나머지는 같은 칸 안의 바로 앞 글자, 표면 같은 줄의 앞 칸 */
+/* 이름 없는 칸의 이름표 짐작 (소스엔 자리가 없어 차례로만): 라디오·체크박스는 바로 뒤 글자(왼쪽 = 칸이 글자의 왼쪽), 나머지는 같은 칸 안의 바로 앞 글자, 표면 같은 줄의 앞 칸.
+   앞 글자가 줄을 통째로 쓰는 상자(div·p …)에 들어 있으면 칸 위에 있는 이름표(아래). 자리를 직접 준 화면(position:absolute)은 차례가 자리와 상관없어서 짐작하지 않음 */
 function f12Label(el, ct) {
   const FIELD = 'input:not([type=hidden]), select, textarea, button, [role=button]', good = t => /\p{L}/u.test(t) && nearKey(t) !== '' && t.length <= 40 && !/[{}]/.test(t);
-  const text = n => String(n.nodeType === 3 ? n.nodeValue : n.nodeType === 1 && !n.matches('script, style, [hidden], [aria-hidden="true"]') ? n.textContent : '').replace(/\s+/g, ' ').trim();
-  const walk = (n, dir) => {   // 같은 부모 안에서 앞(또는 뒤)으로: 다른 칸을 만나기 전의 첫 글자
-    for (let x = n[dir]; x; x = x[dir]) { if (x.nodeType === 1 && (x.matches(FIELD) || x.querySelector(FIELD))) return ''; const t = text(x); if (t) return good(t) ? t : ''; }
-    return '';
+  const text = (n, last) => {   // 칸에 가장 가까운 글자 묶음 하나 (화면에서도 <b>·<br> 로 나뉜 글자는 따로 보임). '*'·(선택) 같은 표시는 건너뜀
+    if (n.nodeType === 1 && n.closest('script, style, [hidden], [aria-hidden="true"]')) return '';
+    const L = [], go = x => { if (x.nodeType === 3) { const t = String(x.nodeValue).replace(/\s+/g, ' ').trim(); if (nearKey(t)) L.push(t); } else if (x.nodeType === 1 && !x.matches('script, style, [hidden], [aria-hidden="true"]')) x.childNodes.forEach(go); };
+    go(n); return (last ? L[L.length - 1] : L[0]) || '';
   };
-  if (ct === 'radio' || ct === 'checkbox') { const t = walk(el, 'nextSibling'); if (t) return { near: t, side: 'left', nth: 1 }; }
-  const t = walk(el, 'previousSibling'); if (t) return { near: t, side: 'right', nth: 1 };
+  const css = x => (x && x.nodeType === 1 ? String(x.getAttribute('style') || '').toLowerCase().replace(/\s+/g, '') : ''), free = x => /position:(absolute|fixed)/.test(css(x));
+  const above = x => x.nodeType === 1 && /^(DIV|P|H[1-6]|DT|LEGEND|UL|OL|TABLE)$/.test(x.tagName) && !/float:|display:(inline|table-cell)/.test(css(x)) && !/display:(inline-)?(flex|grid)/.test(css(x.parentNode));
+  const walk = (n, dir) => {   // 같은 부모 안에서 앞(또는 뒤)으로: 다른 칸을 만나기 전의 첫 글자 → [글자, 그 글자가 든 것]
+    for (let x = n[dir]; x; x = x[dir]) { if (free(x) || (x.nodeType === 1 && (x.matches(FIELD) || x.querySelector(FIELD)))) return null; const t = text(x, dir === 'previousSibling'); if (t) return good(t) ? [t, x] : null; }
+    return null;
+  };
+  if (free(el)) return null;
+  if (ct === 'radio' || ct === 'checkbox') { const w = walk(el, 'nextSibling'); if (w && !above(w[1])) return { near: w[0], side: 'left', nth: 1 }; }
+  const w = walk(el, 'previousSibling'); if (w) return { near: w[0], side: above(w[1]) ? 'below' : 'right', nth: 1 };
   const cell = el.closest('td, th'); if (!cell) return null;
   let nth = 1; for (const q of cell.querySelectorAll(FIELD)) { if (q === el) break; if (f12Kind(q) === ct) nth++; }   // 한 칸에 입력칸이 여럿이면 몇 번째
-  for (let c = cell.previousElementSibling; c; c = c.previousElementSibling) { if (c.querySelector(FIELD)) return null; const v = text(c); if (v) return good(v) ? { near: v, side: 'right', nth } : null; }
+  for (let c = cell.previousElementSibling; c; c = c.previousElementSibling) { if (c.querySelector(FIELD)) return null; const v = text(c, true); if (v) return good(v) ? { near: v, side: 'right', nth } : null; }
   return null;
 }
 function f12Kind(el) { const k = F12_KINDS.find(([sel]) => el.matches(sel)); return k ? k[1] : ''; }
 function analyzeHtml(raw) {
   let doc;
+  if (/^\s*<(tr|t[dh]|thead|tbody|tfoot)\b/i.test(raw)) raw = `<table>${raw}</table>`;   // 표의 한 줄·한 칸만 복사한 것: 표 밖에선 <tr>·<td> 가 버려져 칸 구분이 사라짐
   try { doc = new DOMParser().parseFromString(raw, 'text/html'); } catch { return null; }
   const items = [];
   const hidden = el => !!el.closest('[aria-hidden="true"], [hidden]');
@@ -10090,11 +10146,11 @@ function analyzeHtml(raw) {
   };
   F12_KINDS.forEach(([sel, ct, nameOf]) => doc.querySelectorAll(sel).forEach(el => {
     if (hidden(el)) return;
-    const nm = nameOf(el);
-    if (nm) { add(CTYPE[ct], nm, 'web', ct); return; }
+    const nm = nameOf(el), kt = el.matches('input[type=time]') ? 'any' : ct;   // 시간 칸은 묶음(Group)으로 보여서 종류를 안 가림 (안의 시·분 조각이 입력칸)
+    if (nm) { add(CTYPE[ct], nm, 'web', kt); return; }
     const id = String(el.id || '').trim(), L = f12Label(el, ct);   // 🧷 이름 없는 칸 (D14): 칸 번호(id) · 옆 글자
-    if (idOk(id)) add(CTYPE[ct], `id ${id}${L ? ` ('${L.near}' 옆)` : ''}`, 'web', ct, { by: 'id', aid: id });
-    if (L) add(CTYPE[ct], `'${L.near}' ${SIDES[L.side]}`, 'web', ct, { by: 'near', ...L });
+    if (idOk(id)) add(CTYPE[ct], `id ${id}${L ? ` ('${L.near}' 옆)` : ''}`, 'web', kt, { by: 'id', aid: id });
+    if (L) add(CTYPE[ct], `'${L.near}' ${SIDES[L.side]}${L.nth > 1 ? ` ${L.nth}번째` : ''}`, 'web', ct, { by: 'near', ...L });
   }));
   doc.querySelectorAll('[aria-label]').forEach(el => { if (!hidden(el)) add('이름표', el.getAttribute('aria-label'), 'web', 'any'); });
   doc.querySelectorAll('[title]').forEach(el => { if (!hidden(el) && el.tagName !== 'TITLE') add('설명', el.getAttribute('title'), 'web', 'any'); });

@@ -6,9 +6,11 @@ const ANY = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButt
 export function nearOracle(nearKey) {
   function world(nodes) {   // 창 안의 칸·글자만 (눈에 안 보일 만큼 작은 것·안 잡히는 것 뺌)
     const by = Object.fromEntries(nodes.map(n => [n[1], n])), hidden = n => { for (let p = n; p; p = by[p[0]]) if (/\blazy\b/.test(p[8])) return true; return false; };
-    const all = nodes.filter(n => n[0] !== '' && !hidden(n)).map(n => ({ id: n[1], kind: n[2], name: n[3], x: [n[4], n[4] + n[6]], y: [n[5], n[5] + n[7]], off: /\boffscreen\b/.test(n[8]), on: !/\bdisabled\b/.test(n[8]) }));
-    const cells = all.filter(e => e.kind in CELLS && e.x[1] - e.x[0] >= 4 && e.y[1] - e.y[0] >= 4);
+    const all = nodes.filter(n => n[0] !== '' && !hidden(n)).map(n => ({ id: n[1], kind: n[2], name: n[3], x: [n[4], n[4] + n[6]], y: [n[5], n[5] + n[7]], off: /\boffscreen\b/.test(n[8]), on: !/\bdisabled\b/.test(n[8]), web: /\bfw=Chrome\b/.test(n[8]) }));
     const mid = r => Math.floor((r[0] + r[1]) / 2), holds = (c, t) => mid(t.x) >= c.x[0] && mid(t.x) < c.x[1] && mid(t.y) >= c.y[0] && mid(t.y) < c.y[1];
+    const edits = all.filter(e => e.kind === 'Edit' && e.x[1] - e.x[0] >= 4 && e.y[1] - e.y[0] >= 4);   // 웹의 숫자 칸(Spinner) = 입력칸. 날짜 칸 안의 조각·윈도우 프로그램의 위아래 단추는 아님
+    all.filter(e => e.kind === 'Spinner' && e.web && !edits.some(c => c.off === e.off && holds(c, e))).forEach(e => { e.kind = 'Edit'; });
+    const cells = all.filter(e => e.kind in CELLS && e.x[1] - e.x[0] >= 4 && e.y[1] - e.y[0] >= 4);
     const texts = all.filter(e => e.kind === 'Text' && e.x[1] - e.x[0] >= 2 && e.y[1] - e.y[0] >= 4).map(e => ({ ...e, key: nearKey(e.name) })).filter(e => e.key !== '')
       .filter(t => !cells.some(c => SOLID.includes(c.kind) && c.off === t.off && holds(c, t)));
     return { cells, texts };

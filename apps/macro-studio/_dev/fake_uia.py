@@ -1,6 +1,6 @@
 # 개발용(배포와 무관): 시험용 가짜 uiautomation (pip 패키지와 이름·형태만 같게, 우리 코드가 쓰는 것만).
 # fake_uia.cs(PowerShell·녹화기용)와 같은 나무를 만듦: build({"nodes": [[부모, id, 종류, 이름, x, y, w, h, flags], ...], "focus": id})
-# 창 = 부모 "" (먼저 넣은 창이 맨 위). 종류 = Button·Hyperlink·Edit·Text·Window… flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… (띄어 써서)
+# 창 = 부모 "" (먼저 넣은 창이 맨 위). 종류 = Button·Hyperlink·Edit·Text·Window… flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… fw=Chrome (띄어 써서)
 # aid=empNm → AutomationId (웹에선 HTML id). raw = 보통 보기에 안 나옴(진짜 패키지는 원래 전체 보기로 걸어서 여기선 뜻 없음)
 # 스크롤(D16): 모든 요소가 ScrollItemPattern 을 지원(noscroll 이면 없음), pane = 스크롤되는 칸(ScrollPattern). 시간은 clock(가짜 time 모듈) — sleep 하면 plan·on_scroll 에 적은 움직임이 일어남
 # lazy = 나무 훑기(WalkControl)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소) — 점으로 묻기(ControlFromPoint)엔 잡힘
@@ -93,6 +93,7 @@ class Control:
         self._lazy = 'lazy' in fl
         self._noscroll = 'noscroll' in fl
         self._pane = 'pane' in fl
+        self._fw = next((f[3:] for f in fl if f.startswith('fw=')), getattr(self, '_fw', ''))   # 웹 내용이면 Chrome
         self._aid = next((f[4:] for f in fl if f.startswith('aid=')), getattr(self, '_aid', ''))
 
     def _get(self, v):
@@ -101,6 +102,7 @@ class Control:
     ControlTypeName = property(lambda self: self._get(self._kind))
     Name = property(lambda self: self._get(self._nm))
     AutomationId = property(lambda self: self._get(self._aid))
+    FrameworkId = property(lambda self: self._get(self._fw))
     BoundingRectangle = property(lambda self: self._get(self._rect), lambda self, r: setattr(self, '_rect', r))
     IsEnabled = property(lambda self: self._get(self._enabled))
     IsOffscreen = property(lambda self: self._get(self._offscreen))

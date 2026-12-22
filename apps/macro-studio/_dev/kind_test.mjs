@@ -52,7 +52,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
     && /static ControlType TypeOf\(string kind\) \{\s*for \(int i = 0; i < KINDS\.Length; i\+\+\) if \(kind == KINDS\[i\]\) return KIND_TYPES\[i\];\s*return null;/.test(CS), '녹화기 KindOf·TypeOf 는 그 표로(표 밖 = any)');
   ok(Object.entries(LABEL).filter(([k]) => k !== 'any').every(([k, v]) => CS.includes(`case "${k}": return " ${v}";`)), '녹화기 목록 글(Describe): 종류 이름이 앱과 같음');
   ok(PS.includes('    $kind = WebKind $pick.Current.ControlType') && PS.includes('  $types = WebTypes'), 'PS WebAtPoint·FindWeb 이 그 표를 씀');
-  ok(PY.includes("        kind = next((k for k, v in _WEB_TYPES.items() if v == pick.ControlTypeName), 'any')") && PY.includes('    want = _WEB_TYPES.get(ctype)'), '파이썬 web_at_point·find_web 이 그 표를 씀');
+  ok(PY.includes("        kind = 'edit' if _web_num(pick) else next((k for k, v in _WEB_TYPES.items() if v == pick.ControlTypeName), 'any')") && PY.includes('    want = _WEB_TYPES.get(ctype)'), '파이썬 web_at_point·find_web 이 그 표를 씀');
   ok(PS.includes("FindWeb '설정' 'exact' 'tab' ") && PY.includes('find_web("설정", "exact", "tab", '), '생성: 새 종류(tab)를 그대로 넘김');
   const weird = { ...LOOP(), steps: [web({ ctype: 'weird' })] };
   ok(G.genPS1(weird).includes("FindWeb '설정' 'exact' 'any' ") && G.genPY(weird).includes('find_web("설정", "exact", "any", '), '생성: 모르는 종류 → any');
