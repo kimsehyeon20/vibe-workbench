@@ -33,6 +33,7 @@ export function pyWebBlock(py) {
   let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
   const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
   if (r) { b += r.index + r[0].length - 1; num = n ? n[0] : ''; }
+  if (py.slice(0, a).includes('_web_el = [None]')) num = '_web_el = [None]\n' + num;   // 값 넣기(D19)가 있을 때
   return a > 0 && b > a ? num + py.slice(a, b) + '\n' : '';
 }
 

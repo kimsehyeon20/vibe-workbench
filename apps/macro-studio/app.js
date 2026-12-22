@@ -272,6 +272,12 @@ function webSide(s) { return s.side === 'below' || s.side === 'left' ? s.side : 
    읽는 규칙은 C# McNear.ReadText·파이썬 _rd_text 한 곳씩에만 있고 여기는 이름뿐 */
 const READ_KIND = { any: '알아서', cell: '옆 칸 (표·목록)', text: '같은 줄 글자', edit: '입력칸의 값', combobox: '고르는 칸의 값', checkbox: '체크박스 (1·0)', radio: '라디오 (1·0)' };
 function isReadStep(s) { return s.type === 'webclick' && s.act === 'read'; }
+/* ✍️ 웹 칸에 값 넣기 (D19, act = 'set'): 찾은 칸의 종류대로 value 를 넣음 (글자·날짜 = 바꿔 씀, 체크 = 켜고 끔, 라디오·목록 = 그 이름을 고름). 이미 그 값이면 아무것도 안 함.
+   넣는 규칙은 C# McType.Set·파이썬 _ty_set 한 곳씩에만 있고 여기는 이름뿐 */
+const SET_KIND = { any: '알아서', edit: '글자·날짜 칸', combobox: '고르는 목록', checkbox: '체크박스', radio: '라디오' };
+function isSetStep(s) { return s.type === 'webclick' && s.act === 'set'; }
+function setKind(s) { return Object.prototype.hasOwnProperty.call(SET_KIND, s.ctype) ? s.ctype : 'any'; }
+function setFind(s) { const k = setKind(s); return k === 'any' ? 'field' : k === 'edit' && webBy(s) !== 'near' ? 'input' : k; }   // 찾을 때의 종류: field = 값을 담는 칸이면 모두, input = 글자·숫자·날짜·시간 칸 (같은 이름의 이름표 글자는 안 셈)
 /* 목록·편집 창·설명서에 보일 아이콘과 이름. 글자 읽기는 종류(type)가 webclick 그대로지만 사람에게는 따로 보임 (편집 창의 종류 이름은 'webread') */
 const READ_TYPE = { ico: '📖', label: '웹 글자 읽기 (→ 변수)' };
 function stepType(s) { return isReadStep(s) ? READ_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
@@ -585,13 +591,13 @@ function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (�
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick'; }   // 찾기 동작: 실행 전 확인은 "찾은 뒤, 누르기 전"에 물음
 function isGoneStep(s) { return isFindStep(s) && s.act === 'gone'; }   // ⏳ 사라질 때까지 기다리기: 누르지 않음 → 실행 전 확인은 보통 동작처럼 기다리기 전에 물음
-function asksFirst(s) { return !isFindStep(s) || isGoneStep(s) || isReadStep(s); }   // 실행 전 확인을 동작 전에 묻나 (누르는 찾기만 찾은 뒤에 물음)
+function asksFirst(s) { return !isFindStep(s) || isGoneStep(s) || isReadStep(s) || isSetStep(s); }   // 실행 전 확인을 동작 전에 묻나 (누르는 찾기만 찾은 뒤에 물음)
 /* 실행 전 확인에서 건너뛸 때의 뒷정리 (찾기 결과 = 0 은 찾기 코드에서): 지난번 값이 남아 뒤의 조건이 엉뚱하게 가지 않게 */
-function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' || isGoneStep(s) ? cleanVarName(s.saveTo) : ''; }
+function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' || isGoneStep(s) || isSetStep(s) ? cleanVarName(s.saveTo) : ''; }
 /* 한 단계씩에서 F6 으로 건너뛸 때 (D12) 뒷정리할 변수·값: 확인에서 건너뛸 때와 같게 + 찾기의 결과 변수는 '못 찾음'과 같은 0 (안 찾았으니 지난 바퀴 값이 남지 않게) */
 function stepSkipVar(s) { return isFindStep(s) ? cleanVarName(s.saveTo) : confirmSkipVar(s); }
 function stepSkipVal(s) { return isFindStep(s) ? '0' : confirmSkipVal(s); }
-function confirmSkipVal(s) { return isGoneStep(s) ? '0' : ''; }   // 그 변수에 넣는 값: 사라질 때까지 기다리기는 "안 사라짐"과 같게 0 (PS·파이썬·AHK·흐름 보기 같게)
+function confirmSkipVal(s) { return isGoneStep(s) || isSetStep(s) ? '0' : ''; }   // 그 변수에 넣는 값: 사라질 때까지 기다리기는 "안 사라짐"과 같게 0 (PS·파이썬·AHK·흐름 보기 같게)
 /* 건너뛸 때 뒷정리 [[변수, 값]…] — step = 한 단계씩 F6, 아니면 실행 전 확인에서 [아니요]. 📖 글자 읽기는 둘: 읽은 글자 = 빈 값, 결과 변수 = 0 (PS·파이썬·AHK·흐름 보기가 같이 씀) */
 function skipSets(s, step) {
   if (isReadStep(s)) return [[cleanVarName(s.readTo), ''], [cleanVarName(s.saveTo), '0']].filter(x => x[0]);
@@ -608,7 +614,7 @@ function secretVarNames(l) {
 }
 /* 입력 글자 속 {변수} 이름 (점검의 "없는 변수"와 같은 규칙). 실행할 때 값이 없으면(정하지 않음) 치지 않고 멈춰 물음 */
 function textRefs(t) { const out = []; for (const m of String(t ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) { if (cleanVarName(m[1]) === m[1] && !out.includes(m[1])) out.push(m[1]); } return out; }
-function textNeeds(l, sec) { let guard = false, secret = false; walkSteps(l.steps, s => { if (s.type !== 'text') return; const r = textRefs(s.text); if (r.length) guard = true; if (r.some(k => sec.has(k))) secret = true; }); return { guard, secret }; }
+function textNeeds(l, sec) { let guard = false, secret = false; walkSteps(l.steps, s => { if (s.type !== 'text' && !isSetStep(s)) return; const r = textRefs(s.type === 'text' ? s.text : s.value); if (r.length) guard = true; if (r.some(k => sec.has(k))) secret = true; }); return { guard, secret }; }
 /* 녹화기가 비밀번호(또는 비밀번호 칸인지 확인 못 한) 칸의 글자 대신 넣은 자리표시 {비밀번호}·{비밀번호2}·{입력값}… */
 const REC_SECRET = /^(비밀번호|입력값)(\d*)$/;
 /* 녹화한 설계도를 가져올 때: 자리표시마다 "실행할 때 가려서 묻기"를 맨 앞에 넣고(옛 녹화의 빈 변수 {비밀번호}도),
@@ -3183,7 +3189,7 @@ function batPick(fileName, suffix) {
 /* 찾기 실패 이유별 안내 (파일 없음·이미지 기능 없음·OCR 없음) → $msg 덮어쓰기 */
 let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 만드는 중인지 → 안내 문구가 달라짐
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
-let genXy = new Set(), genWeb = false, genRead = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
+let genXy = new Set(), genWeb = false, genRead = false, genSet = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -4985,6 +4991,166 @@ public static class McType {
   }
   static bool Writes(AutomationElement e) { object o; return e.TryGetCurrentPattern(TextPattern.Pattern, out o); }   // 글자를 칠 수 있는 칸인가 — 물으면 브라우저가 글자 자리까지 계산하게 되므로 꼭 필요할 때만
 }`;
+/* ✍️ 값 넣기(D19-2)가 있을 때만 McType 안에 더함 */
+const SET_CS = String.raw`
+  // ---- ✍️ 웹 칸에 값 넣기 (D19-2): 찾은 칸의 종류대로 ----
+  // 돌려주는 글: "" = 됨(이미 그 값이면 아무것도 안 함) · "+…" = 됐지만 알릴 것 · "#" = 글자 칸을 누르고 모두 골라 둠 → 글자를 넣은 뒤 Done · "~" = 요소가 사라짐(화면이 다시 그려짐) → 다시 찾아 한 번 더 · 그 밖 = 못 넣은 까닭
+  public static int WaitSet = 3000, WaitList = 2500;   // 눌러서 바뀌기까지 · 보기가 나오기까지 (ms)
+  public static string Seen = "";   // 그 이름의 보기가 없을 때 있던 것들 (검은 창에만 보여 줌 — 기록 파일엔 안 적음)
+  static readonly string[] ONS = { "1", "예", "네", "켜기", "켬", "체크", "선택", "참", "true", "yes", "on", "y", "o", "v", "○", "✓", "✔", "☑" }, OFFS = { "", "0", "아니요", "아니오", "아뇨", "끄기", "끔", "해제", "거짓", "false", "no", "off", "n", "x", "✗", "☐" };
+  static readonly Condition ITEM = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem), RADIO = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.RadioButton), SPIN = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner);
+  const string STUCK = "눌렀는데 바뀌지 않았어요 (읽기 전용이거나 사이트가 되돌렸을 수 있어요)", COVER = "그 칸이 다른 것에 가려져 있어 누르지 않았어요", TAIL = "원래 글자가 안 지워지고 뒤에 붙었어요";
+  static string Plain(string s) { s = s ?? ""; try { s = s.Normalize(NormalizationForm.FormKC); } catch { } return System.Text.RegularExpressions.Regex.Replace(s, "\\s+", " ").Trim().ToLowerInvariant(); }   // 이름끼리 견줄 때: 전각·띄어쓰기 개수·대소문자만 무시
+  public static int OnOff(string v) { v = Plain(v); return Array.IndexOf(ONS, v) >= 0 ? 1 : Array.IndexOf(OFFS, v) >= 0 ? 0 : -1; }
+  public static bool Equal(string now, string s) { string a = Bare(now), b = Bare(s); return a.Length + b.Length == 0 ? Plain(now) == Plain(s) : a == b && !Lost(now, s) && !Lost(s, now); }   // 이미 그 값인가: 쉼표·날짜 구분 기호는 달라도 됨, 부호·소수점은 같아야
+  static bool ReadOnly(AutomationElement e) { object o; return e.TryGetCurrentPattern(ValuePattern.Pattern, out o) && ((ValuePattern)o).Current.IsReadOnly; }
+  static int State(AutomationElement e) {   // 1 = 켜짐 · 0 = 꺼짐 · 2 = 일부만 · -1 = 안 알려 줌
+    object o; if (e.TryGetCurrentPattern(TogglePattern.Pattern, out o)) { ToggleState s = ((TogglePattern)o).Current.ToggleState; return s == ToggleState.On ? 1 : s == ToggleState.Off ? 0 : 2; }
+    return e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out o) ? (((SelectionItemPattern)o).Current.IsSelected ? 1 : 0) : -1;
+  }
+  static int Spins(AutomationElement e) { return e.FindAll(TreeScope.Children, SPIN).Count; }
+  static AutomationElement DateOf(AutomationElement e, ControlType t) {   // 날짜·시간 칸이면 그 조각 하나, 아니면 null
+    if (t == ControlType.Spinner) { AutomationElement up = TreeWalker.RawViewWalker.GetParent(e); return up != null && Spins(up) > 1 ? e : null; }
+    if (t != ControlType.Edit && t != ControlType.Group) return null;
+    e = e.FindFirst(TreeScope.Descendants, SPIN); return e == null ? null : DateOf(e, ControlType.Spinner);
+  }
+  public static bool Takes(AutomationElement e, bool text) {   // 값을 담는 칸인가 — 이름으로 찾을 때 같은 이름의 이름표·제목·단추는 안 세려고. text = 글자·날짜 칸만
+    ControlType t = e.Current.ControlType; object o;
+    if (t == ControlType.Edit) return true;
+    if (t == ControlType.Spinner) return DateOf(e, t) == null;
+    if (t == ControlType.Group) return Spins(e) > 1;   // 시간 칸
+    return !text && (t == ControlType.ComboBox || t == ControlType.CheckBox || t == ControlType.RadioButton || (t == ControlType.Button && e.TryGetCurrentPattern(TogglePattern.Pattern, out o)));
+  }
+  static bool Below(AutomationElement k, AutomationElement e) { for (int i = 0; i < 8 && k != null; i++, k = TreeWalker.RawViewWalker.GetParent(k)) if (Automation.Compare(k, e)) return true; return false; }   // k 가 e 안에 있나 (자기 보기가 막 나온 참이면 다음 번에 봄)
+  static bool Under(AutomationElement e, int x, int y) {   // 그 자리를 누르면 정말 이 요소인가. 다른 것이 덮었거나 모양만 바꾼 숨은 칸이면 아님 → 엉뚱한 것을 안 누름
+    try { return Below(AutomationElement.FromPoint(new System.Windows.Point(x, y)), e); } catch { return false; }
+  }
+  static void Press(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(70); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0); }
+  static bool Mid(AutomationElement e, out int x, out int y) { System.Windows.Rect r = e.Current.BoundingRectangle; x = y = 0; if (r.IsEmpty || r.Width < 1 || r.Height < 1) return false; x = (int)(r.X + r.Width / 2); y = (int)(r.Y + r.Height / 2); return true; }
+  static AutomationElement TopOf(AutomationElement e) { AutomationElement up; while ((up = TreeWalker.RawViewWalker.GetParent(e)) != null && !Automation.Compare(up, AutomationElement.RootElement)) e = up; return e; }
+
+  public static string Set(AutomationElement e, string v, int x, int y) {
+    Seen = ""; v = v ?? "";
+    try {
+      ControlType t = e.Current.ControlType; if (!e.Current.IsEnabled) return "회색이라 지금은 값을 넣을 수 없어요";
+      if (t == ControlType.CheckBox || t == ControlType.Button) return Check(e, v, x, y);
+      if (t == ControlType.RadioButton) return Radio(e, v, x, y);
+      AutomationElement p = DateOf(e, t); if (p != null) { TyBox b = new TyBox(); b.E = p; if (Split(b, p.Current.ProcessId)) { b.Fixed = ReadOnly(p) || ReadOnly(e); return v.Trim().Length == 0 ? Blank(b) : Part(b, v); } }
+      return t == ControlType.ComboBox && !Writes(e) ? Pick(e, v, x, y) : Open(e, v, x, y);
+    } catch { return "~"; }
+  }
+  // 체크·켜고 끄는 단추: 지금과 다를 때만 누름
+  static string Check(AutomationElement e, string v, int x, int y) {
+    int want = OnOff(v), was; object o; if (want < 0) return "켜고 끄는 칸이라 1(켜기)이나 0(끄기)만 넣을 수 있어요 — 예·아니요, O·X, TRUE·FALSE 도 돼요";
+    for (int k = 0; k < 2; k++) {   // 두 번: '일부만' 상태는 한 번 누르면 켜짐이 될지 꺼짐이 될지 모름
+      was = State(e); if (was == want) return ""; if (was < 0) return "켜졌는지 꺼졌는지 알려 주지 않는 칸이에요 — '웹 요소 찾아 클릭'을 쓰세요";
+      if (Under(e, x, y)) Press(x, y); else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out o)) ((TogglePattern)o).Toggle(); else return COVER;
+      for (int t0 = Environment.TickCount; State(e) == was; ) if (Environment.TickCount - t0 >= WaitSet || Nap(40)) return STUCK;
+      if (Nap(150)) return "";
+    }
+    return State(e) == want ? "" : STUCK;
+  }
+  // 라디오: 값이 1 이면 찾은 그 라디오, 이름이면(구분 ← 긴급) 같은 묶음에서 그 이름의 라디오
+  static string Radio(AutomationElement e, string v, int x, int y) {
+    string name = Plain(v); object o; if (name.Length == 0) return "고를 라디오의 이름(또는 1)이 비었어요";
+    if (name != "1" && Plain(e.Current.Name) != name) {
+      AutomationElement up = e, hit = null; int n = 0; StringBuilder seen = new StringBuilder();
+      while (n < 2 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null) {   // 라디오가 둘 이상 든 가장 가까운 묶음
+        AutomationElementCollection all = up.FindAll(TreeScope.Descendants, RADIO); n = all.Count; if (n < 2) continue;
+        foreach (AutomationElement r in all) { string m = r.Current.Name ?? ""; if (Plain(m) == name) { if (hit != null) return "이름이 같은 라디오가 둘 이상이에요"; hit = r; } if (seen.Length < 200) seen.Append(seen.Length > 0 ? ", " : "").Append(m.Trim()); }
+      }
+      if (hit != null) { e = hit; if (!e.Current.IsEnabled) return "그 라디오는 회색이라 고를 수 없어요"; Mid(e, out x, out y); }
+      else if (OnOff(v) == 0) return "라디오는 끌 수 없어요 — 대신 고를 것의 이름을 적어 주세요";
+      else if (OnOff(v) < 0) { Seen = seen.ToString(); return "그 이름의 라디오가 없어요"; }
+    }
+    if (State(e) == 1) return "";
+    if (Under(e, x, y)) Press(x, y); else if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out o)) ((SelectionItemPattern)o).Select(); else return COVER;
+    for (int t0 = Environment.TickCount; State(e) != 1; ) if (Environment.TickCount - t0 >= WaitSet || Nap(40)) return STUCK;
+    return "";
+  }
+  static string Blank(TyBox b) {   // 날짜·시간 칸 비우기
+    if (!b.Parts.Exists(delegate (TyPart p) { return Val(p) >= 0; })) return "";
+    if (b.Fixed) return "읽기 전용 날짜·시간 칸이에요";
+    foreach (TyPart p in b.Parts) if (Val(p) >= 0 && (Focus(p.E, false) || Focus(p.E, true))) { Tap(8); Fits(p, -1, 500); }
+    return b.Parts.Exists(delegate (TyPart p) { return Val(p) >= 0; }) ? "날짜·시간 칸을 비우지 못했어요 (읽기 전용이거나 꼭 적어야 하는 칸일 수 있어요)" : "";
+  }
+  // 고르는 칸: 이미 그것이면 끝 → 펼침 → 보기에서 이름이 같은 것 → 고름 → 접음 → 확인
+  static string Pick(AutomationElement e, string v, int x, int y) {
+    string name = Plain(v), was = Text(e) ?? ""; object o; if (name.Length == 0) return "고를 보기의 이름이 비었어요"; if (Plain(was) == name) return "";
+    ExpandCollapsePattern xp = e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out o) ? (ExpandCollapsePattern)o : null; bool open = Spread(xp);
+    List<AutomationElement> old = open ? new List<AutomationElement>() : Items(TopOf(e), name);   // 펼치기 전부터 화면에 있던 같은 이름의 항목(메뉴·표)은 보기가 아님
+    if (!open) { if (Under(e, x, y)) Press(x, y); else if (xp != null) xp.Expand(); else return COVER; }
+    AutomationElement hit = null; bool own = false; string why = "";
+    for (int t0 = Environment.TickCount; hit == null; ) {
+      int ms = Environment.TickCount - t0; AutomationElementCollection kids = e.FindAll(TreeScope.Descendants, ITEM); own = kids.Count > 0; why = "";
+      if (own) hit = Choose(kids, name, ms >= 400, out why);
+      else foreach (AutomationElement i in Items(TopOf(e), name)) if (!Below(i, e) && !old.Exists(delegate (AutomationElement q) { return Automation.Compare(q, i); })) { if (hit != null) { why = "같은 이름의 보기가 화면에 여러 개예요"; hit = null; break; } hit = i; }
+      if (hit != null || ms >= WaitList || Nap(60)) break;
+    }
+    if (hit == null) {
+      Shut(xp); if (why != "") return why; if (own || xp == null || !Focus(e, false)) return ABSENT;
+      Type(v.Trim()); for (int t0 = Environment.TickCount; Environment.TickCount - t0 < WaitKeys; ) { if (Plain(Text(e)) == name) return ""; if (Nap(40)) break; }   // 보기를 안 알려 주는 브라우저: 이름의 앞 글자를 쳐서 고름
+      if ((Text(e) ?? "") != was) Type(was); return ABSENT;   // 비슷한 다른 것이 골라졌으면 원래 것으로
+    }
+    if (!hit.Current.IsEnabled) { Shut(xp); return "그 보기는 회색이라 고를 수 없어요"; }
+    string label = Plain(hit.Current.Name);
+    if (own && hit.TryGetCurrentPattern(SelectionItemPattern.Pattern, out o)) ((SelectionItemPattern)o).Select();
+    else { why = Tapped(hit); if (why != "") { Shut(xp); return why; } }
+    bool ok = false; for (int t0 = Environment.TickCount; ; ) { ok = own ? Plain(Text(e)) == label : Plain(Text(e)).Contains(label) || Plain(e.Current.Name).Contains(label); if (ok || Environment.TickCount - t0 >= WaitSet / 2 || Nap(40)) break; }
+    Shut(xp); if (Nap(100)) return "";
+    if (own) return ok && Plain(Text(e)) == label ? "" : STUCK;
+    return ok ? "" : "+보기를 눌렀는데 칸에 그 이름이 안 보여요 — 제대로 골라졌는지 한 번 확인하세요";
+  }
+  static bool Spread(ExpandCollapsePattern xp) { return xp != null && xp.Current.ExpandCollapseState == ExpandCollapseState.Expanded; }
+  static void Shut(ExpandCollapsePattern xp) { try { if (Spread(xp)) xp.Collapse(); } catch { } }
+  static AutomationElement Choose(AutomationElementCollection kids, string name, bool part, out string why) {   // 이름이 똑같은 것 → 없으면(part) 그 글자가 든 것이 하나뿐일 때 그것
+    AutomationElement hit = null, near = null; int n = 0, m = 0; StringBuilder seen = new StringBuilder(); why = "";
+    foreach (AutomationElement k in kids) { string s = k.Current.Name ?? "", p = Plain(s); if (p == name) { n++; hit = k; } else if (p.Contains(name)) { m++; near = k; } if (seen.Length < 200) seen.Append(seen.Length > 0 ? ", " : "").Append(s.Trim()); }
+    if (n == 1) return hit; if (n > 1) { why = "같은 이름의 보기가 여러 개예요"; return null; }
+    if (part && m == 1) return near; if (m > 1) why = "그 글자가 든 보기가 여러 개예요 — 보기의 이름을 똑같이 적어 주세요"; Seen = seen.ToString(); return null;
+  }
+  static List<AutomationElement> Items(AutomationElement top, string name) {   // 화면에 보이는, 이름이 똑같은 목록 항목들
+    List<AutomationElement> l = new List<AutomationElement>(); object o;
+    foreach (AutomationElement k in top.FindAll(TreeScope.Descendants, ITEM)) try { if (Plain(k.Current.Name) == name && !k.Current.BoundingRectangle.IsEmpty) l.Add(k); } catch { }
+    List<AutomationElement> on = l.FindAll(delegate (AutomationElement k) { return !k.Current.IsOffscreen; }); if (on.Count > 0 || l.Count != 1) return on;
+    if (l[0].TryGetCurrentPattern(ScrollItemPattern.Pattern, out o)) try { ((ScrollItemPattern)o).ScrollIntoView(); } catch { }   // 긴 목록의 아래쪽
+    return on;
+  }
+  static string Tapped(AutomationElement k) {   // 화면으로 만든 목록의 항목을 누름 (펼쳐지는 움직임이 멈춘 뒤에)
+    System.Windows.Rect was = k.Current.BoundingRectangle; for (int i = 0; i < 15; i++) { if (Nap(80)) return ""; System.Windows.Rect r = k.Current.BoundingRectangle; if (r == was) break; was = r; }
+    int x, y; if (!Mid(k, out x, out y) || !Under(k, x, y)) return "그 보기가 다른 것에 가려져 있어 누르지 않았어요"; Press(x, y); return "";
+  }
+  // 글자 칸: 누르고 모두 고르기까지. 넣는 것은 부른 쪽(붙여넣기 → 확인 → 키보드, D19-1)
+  static string before = ""; static bool blind;
+  static string Open(AutomationElement e, string v, int x, int y) {
+    string was = Text(e); before = was ?? ""; blind = was == null || e.Current.IsPassword || Inner(e);   // blind = 값을 못 읽는 칸(비밀번호·서식 편집 칸)
+    if (!blind && Equal(was, v)) return "";
+    if (ReadOnly(e)) return LOCKED;
+    if (e.Current.ControlType == ControlType.Spinner && v.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(v, "[0-9]")) return DIGITS;
+    if (Under(e, x, y)) Press(x, y); else try { e.SetFocus(); } catch { }
+    for (int t0 = Environment.TickCount; !Held(e); ) { if (Environment.TickCount - t0 >= WaitSet / 2) return "칸을 눌렀는데 키보드가 그 칸으로 안 가요 (다른 창이나 안내 창이 덮고 있을 수 있어요)"; if (Nap(40)) return ""; }
+    keybd_event(0x11, 0, 0, 0); System.Threading.Thread.Sleep(30); Tap(0x41); keybd_event(0x11, 0, 2, 0); System.Threading.Thread.Sleep(30);
+    if (v.Length > 0) return "#";
+    Tap(46); if (blind) return "";
+    for (int t0 = Environment.TickCount; (Text(e) ?? "").Length > 0; ) if (Environment.TickCount - t0 >= WaitKeys || Nap(40)) return Plain(Text(e)).Length == 0 ? "" : "칸을 비우지 못했어요";
+    return "";
+  }
+  static bool Held(AutomationElement e) { return e.Current.HasKeyboardFocus || Below(AutomationElement.FocusedElement, e); }
+  public static string Done(AutomationElement e, string v) {   // 글자를 넣은 뒤: 원래 글자가 남아 있으면 지우고 한 번 더. 자동 완성 칸이면 나온 보기 중 이름이 같은 것을 고름
+    try {
+      if (blind) return "";
+      string now = Text(e) ?? "", a = Bare(now), b = Bare(v), old = Bare(before);
+      if (b.Length > 0 && a != b && ((old.Length > 0 && (a == old + b || a == b + old)) || a == b + b)) {   // 모두 고르기가 안 먹었거나 늦은 붙여넣기까지 두 번 듦
+        if (!Focus(e, false)) return TAIL; for (int n = now.Length; n > 0; n--) { Tap(8); Tap(46); if (Quit != null && Quit()) return ""; } Type(v);
+        for (int t0 = Environment.TickCount; !Equal(Text(e), v); ) if (Environment.TickCount - t0 >= WaitKeys || Nap(40)) return TAIL;
+      }
+      if (e.Current.ControlType != ControlType.ComboBox) return "";
+      string name = Plain(v); for (int t0 = Environment.TickCount; Environment.TickCount - t0 < WaitList / 2; ) { List<AutomationElement> l = Items(TopOf(e), name); if (l.Count > 1) return "+같은 이름의 보기가 여러 개라 고르지 않고 글자만 넣었어요"; if (l.Count == 1) return Tapped(l[0]) == "" ? "" : "+글자만 넣고 보기는 고르지 못했어요"; if (Nap(60)) break; }
+    } catch { }
+    return "";
+  }
+`;
+const TYPE_SET_CS = TYPE_CS.replace(/\}$/, () => SET_CS + '}');
 const TYPE_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices; using System.Windows.Automation;';
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
@@ -5005,17 +5171,18 @@ function psNearFuncs(read) {   // read = 📖 글자 읽기(D13)도 있음
 }
 /* ⌨ 글자 넣기 (D19): 클립보드로 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 붙여넣기를 안 받는 날짜·시간·목록 칸은 키로.
    규칙은 C#(McType) 안에 — 여기는 차례와 물음만. 파이썬 type_text 와 같은 차례. 넣은 글자는 실행 기록에 안 적음 */
-function needsType(steps) { return anyStep(steps, s => s.type === 'readput' || (s.type === 'text' && !textRefs(s.text).some(k => genSecrets.has(k)))); }
-function psTypeFns() {
+function needsSet(steps) { return anyStep(steps, isSetStep); }
+function needsType(steps) { return anyStep(steps, s => s.type === 'readput' || isSetStep(s) || (s.type === 'text' && !textRefs(s.text).some(k => genSecrets.has(k)))); }
+function psTypeFns(set) {   // set = 웹 칸에 값 넣기(D19-2)도 있음
   return [
     '# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 녹화기와 같은 규칙) ----',
     "$tyCs = @'",
     TYPE_USING,
-    ...TYPE_CS.split('\n'),
+    ...(set ? TYPE_SET_CS : TYPE_CS).split('\n'),
     "'@",
     '$script:tyOk = 0   # 확인 도구: 0 = 아직 안 켬(처음 웹 칸에 넣을 때 켬), 1 = 됨, -1 = 이 PC 에선 안 됨(붙여넣기만)',
-    'function TypeReady(){',
-    '  if(-not [U]::FrontIsWeb()){ return $false }',
+    'function TypeReady(){ if(-not [U]::FrontIsWeb()){ return $false }; return (TypeLoad) }',
+    'function TypeLoad(){',
     '  if($script:tyOk -eq 0){',
     '    $script:tyOk = -1',
     '    try {',
@@ -5031,19 +5198,23 @@ function psTypeFns() {
     '  for($i = 0; $i -lt $t.Length; $i += 50){ Pump; if(-not [U]::TypeKeys($t.Substring($i, [Math]::Min(50, $t.Length - $i)))){ return $false } }',
     '  return $true',
     '}',
+    'function TypeTry($s, $how, $again){   # 한 번 넣어 봄 → McType 의 약속대로 글 하나 ("" = 됨). 어느 칸이었는지는 $script:tyBox',
+    '  $b = $null; if($how -ne "paste" -and (TypeReady)){ $b = [McType]::LookIn(6000) }; $script:tyBox = $b',
+    '  $kind = $(if($null -eq $b){ "" } else { $b.Kind })',
+    '  if($again -and $kind -eq "text" -and [McType]::Has($b.Was, $s)){ return "" }   # 멈춘 동안 늦게 들어왔거나 사람이 넣음',
+    '  if($kind -eq "part"){ return [McType]::Part($b, $s) }',
+    '  if($how -eq "keys" -or ($kind -ne "" -and $b.Keys)){',
+    '    if(-not (TypeKeys $s)){ return "+키보드로 글자를 넣을 수 없는 창이에요 (관리자 권한으로 켠 프로그램일 수 있어요)" }',
+    '    if($kind -ne ""){ return [McType]::Typed($b, $s) }',
+    '  }',
+    '  elseif(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v"; if($kind -ne ""){ return [McType]::After($b, $s) } }',
+    '  elseif($s.Contains("`n") -or -not (TypeKeys $s)){ return "+클립보드를 쓸 수 없어 글자를 못 넣었어요" }   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로',
+    '  return ""',
+    '}',
     'function TypeText($s, $how){   # $how: keys = 처음부터 키보드로, paste = 붙여넣기만(확인 안 함)',
     '  $s = [string]$s; $again = $false',
     '  while($s -ne ""){',
-    '    $b = $null; if($how -ne "paste" -and (TypeReady)){ $b = [McType]::LookIn(6000) }',
-    '    $kind = $(if($null -eq $b){ "" } else { $b.Kind }); $why = ""',
-    '    if($again -and $kind -eq "text" -and [McType]::Has($b.Was, $s)){ return }   # 멈춘 동안 늦게 들어왔거나 사람이 넣음',
-    '    if($kind -eq "part"){ $why = [McType]::Part($b, $s) }',
-    '    elseif($how -eq "keys" -or ($kind -ne "" -and $b.Keys)){',
-    '      if(-not (TypeKeys $s)){ $why = "+키보드로 글자를 넣을 수 없는 창이에요 (관리자 권한으로 켠 프로그램일 수 있어요)" }',
-    '      elseif($kind -ne ""){ $why = [McType]::Typed($b, $s) }',
-    '    }',
-    '    elseif(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v"; if($kind -ne ""){ $why = [McType]::After($b, $s) } }',
-    '    elseif($s.Contains("`n") -or -not (TypeKeys $s)){ $why = "+클립보드를 쓸 수 없어 글자를 못 넣었어요" }   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로',
+    '    $why = [string](TypeTry $s $how $again); $b = $script:tyBox',
     '    if($why -eq ""){ return }',
     '    if($why[0] -eq "+"){ Write-Host ("[주의] " + $why.Substring(1)) -ForegroundColor Yellow; RunLog ("   → [주의] " + $why.Substring(1)); return }',
     '    $ask = $why[0] -eq "?"; if($ask){ $why = $why.Substring(1) }',
@@ -5055,6 +5226,75 @@ function psTypeFns() {
     '  }',
     '}',
   ];
+}
+/* ✍️ 웹 칸에 값 넣기 (D19-2): 찾기(FindWeb) → 종류대로 넣기(McType.Set) → 글자 칸이면 위의 TypeTry 로 → 확인. 파이썬 set_web 이 같은 규칙 */
+function psSetFns() {
+  return [
+    '# ---- ✍️ 웹 칸에 값 넣기 (D19) ----',
+    '# 됐으면 $true (이미 그 값이면 아무것도 안 하고 됨). 못 했으면 $false + $script:lastErr — 칸은 찾았는데 못 넣었으면 "set" + 까닭 $script:setWhy',
+    'function SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide){   # $hide = 비밀 값(클립보드 기록에 안 남게, 확인 안 함)',
+    '  $script:setWhy = ""; $v = [string]$v',
+    "  if(-not $script:uiaReady){ $script:lastErr = 'nouia'; return $false }",
+    `  if(-not (TypeLoad)){ $script:lastErr = 'set'; $script:setWhy = "이 PC에서는 값 넣기 도구를 켤 수 없어요. '웹 요소 찾아 클릭'과 '글자 입력' 두 동작으로 나눠 주세요"; return $false }`,
+    '  for($n = 0; $n -lt 3; $n++){   # 넣는 사이 화면이 다시 그려져 칸이 새것으로 바뀌면 다시 찾아서 (이미 들어갔으면 그대로 끝)',
+    '    $p = FindWeb $name $match $ctype $win $nth $retries $everyMs $see; if($null -eq $p){ return $false }',
+    "    $script:lastErr = 'set'; $why = [McType]::Set($script:webEl, $v, [int]$p[0], [int]$p[1])",
+    '    if($why -eq "#"){',
+    '      if($hide){ TypeSecret $v; $script:lastErr = ""; return $true }',
+    '      $why = [string](TypeTry $v $how $false)',
+    '      if($why.StartsWith("?")){ [McType]::UseKeys($script:tyBox); $why = [string](TypeTry $v "keys" $false) }   # 비운 칸이 그대로 비었음 = 붙여넣기를 막은 칸 → 키보드로',
+    '      if($why -eq "" -or $why[0] -eq "+"){ $d = [McType]::Done($script:webEl, $v); if($d -ne ""){ $why = $d } }',
+    '    }',
+    '    if($why -eq "~"){ Pump; Start-Sleep -Milliseconds 400; continue }',
+    '    if($why -ne "" -and $why[0] -ne "+"){ $script:setWhy = $why; if([McType]::Seen -ne ""){ Write-Host ("   (있는 보기: " + [McType]::Seen + ")") }; return $false }',
+    '    if($why -ne ""){ Write-Host ("[주의] " + $why.Substring(1)) -ForegroundColor Yellow; RunLog ("   → [주의] " + $why.Substring(1)) }',
+    '    $script:lastErr = ""; return $true',
+    '  }',
+    '  $script:setWhy = "값을 넣는 동안 화면이 자꾸 다시 그려졌어요"; return $false',
+    '}',
+  ];
+}
+const SET_KEYS = 'F8 = 다시 찾아 넣기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
+function setSay(s, fill, str, join, tail) { const w = webSay(s), nth = Math.max(1, num(s.nth) || 1); return [str(w[0]), fill(webText(s)), str(w[2] + (nth > 1 && webBy(s) !== 'near' ? ` (${nth}번째)` : '') + tail)].join(join); }   // 넣을 값은 안 적음 (실행 기록에 남으므로)
+function setLost(s) { return ` 을(를) 창에서 찾을 수 없어요 (${Math.max(1, num(s.retries) || 8)}번 시도)`; }
+const SET_FAIL = ' 에 값을 못 넣었어요 — ';
+function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
+  const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k));
+  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000), xy = genXy.has(s.id);
+  const L = ['while($true){',
+    `  $ok = SetWeb ${psFill(webText(s))} '${webMatch(s)}' '${setFind(s)}' ${psFill(s.win || '')} ${Math.max(1, num(s.nth) || 1)} ${retries} ${everyMs} ${webSee(s, nf, xy)} ${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}`,
+    '  if($ok){ break }',
+    `  $msg = ${setSay(s, psFill, psStr, ' + ', setLost(s))}`,
+    ...psErrMsgs(null).map(x => '  ' + x),
+    `  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${xy ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
+    `  if($script:lastErr -eq 'set'){ $msg = ${setSay(s, psFill, psStr, ' + ', SET_FAIL)} + $script:setWhy }`];
+  if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
+  else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else L.push(`  if((ErrorPause $msg $null $null ${psStr(SET_KEYS)}) -eq 'skip'){ break }`);
+  L.push('}');
+  const out = ['$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), ...(refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){`, ...L.map(x => '  ' + x), '}'] : L)];
+  if (cleanVarName(s.saveTo)) out.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
+  if (nf === 'next') out.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  return out;
+}
+function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
+  const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k)), xy = genXy.has(s.id);
+  const L = ['while True:',
+    `    _ok = set_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(setFind(s))}, ${pyFill(s.win || '')}, ${Math.max(1, num(s.nth) || 1)}, ${Math.max(1, num(s.retries) || 8)}, ${Number(s.every) || 0.7}, ${webSee(s, nf, xy)}, ${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'})`,
+    '    if _ok: break',
+    `    _msg = ${setSay(s, pyFill, pyJ, ' + ', setLost(s))}`,
+    ...pyErrMsgs(null).map(x => '    ' + x),
+    `    if _last_err[0] == 'notfound': _msg += web_why(${xy ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
+    `    if _last_err[0] == 'set': _msg = ${setSay(s, pyFill, pyJ, ' + ', SET_FAIL)} + _set_why[0]`];
+  if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
+  else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
+  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else L.push(`    if error_pause(_msg, keys=${pyJ(SET_KEYS)}) == 'skip': break`);
+  const out = ['_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
+  if (cleanVarName(s.saveTo)) out.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _ok else "0"`);
+  if (nf === 'next') out.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  return out;
 }
 /* 글자 넣기의 파이썬 판 (D19) — C# McType + PS TypeText 를 옮겨 적음. 기다리는 곳은 _ty_nap 만(F9·F10 을 봄), 그 바깥을 except 로 감싸지 않음 (_Restart 를 삼키면 F10 이 안 먹음) */
 const PY_TYPE = String.raw`# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 무설치 판의 McType 과 같은 규칙) ----
@@ -5080,8 +5320,8 @@ def _ty_front():   # 맨 앞 창이 크롬·엣지(·웨일)인가
         b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(u.GetForegroundWindow()), b, 64)
         return b.value.startswith("Chrome_WidgetWin_")
     except Exception: return False
-def _ty_ready():
-    if not _ty_front(): return False
+def _ty_ready(): return _ty_front() and _ty_load()
+def _ty_load():
     if not _ty_lib[1]:
         _ty_lib[1] = True
         try: import uiautomation; _ty_lib[0] = uiautomation
@@ -5382,15 +5622,17 @@ def _ty_after(b, s):   # 붙여넣은 뒤
     _ty_keys(s[n:]); bad = _ty_same(b, s, True)
     if bad: return bad
     _ty_typed.add(b.sig); return "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요 (이 칸은 다음부터 바로 키보드로)"   # 되풀이할 때마다 기다리지 않게
+def _ty_try(s, how, again=False):   # 한 번 넣어 봄 → (어느 칸, 위의 약속대로 글 하나)
+    b = _ty_look_in() if how != "paste" and _ty_ready() else _TyBox()
+    if again and b.kind == "text" and _ty_has(b.was, s): return b, ""   # 멈춘 동안 늦게 들어왔거나 사람이 넣음
+    if b.kind == "part": return b, _ty_part(b, s)
+    if how == "keys" or b.keys: return b, "+키보드로 넣을 수 없는 글자예요 (pip install keyboard 가 필요해요)" if not _ty_keys(s) else _ty_typed_ok(b, s) if b.kind else ""
+    if set_clip(s): time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); return b, _ty_after(b, s) if b.kind else ""
+    return b, "+클립보드를 쓸 수 없어 글자를 못 넣었어요" if "\n" in s or not _ty_keys(s) else ""   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
 def type_text(s, how=""):   # how: keys = 처음부터 키보드로, paste = 붙여넣기만(확인 안 함)
     s = str(s); again = False
     while s:
-        b = _ty_look_in() if how != "paste" and _ty_ready() else _TyBox(); why = ""
-        if again and b.kind == "text" and _ty_has(b.was, s): return   # 멈춘 동안 늦게 들어왔거나 사람이 넣음
-        if b.kind == "part": why = _ty_part(b, s)
-        elif how == "keys" or b.keys: why = "+키보드로 넣을 수 없는 글자예요 (pip install keyboard 가 필요해요)" if not _ty_keys(s) else _ty_typed_ok(b, s) if b.kind else ""
-        elif set_clip(s): time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); why = _ty_after(b, s) if b.kind else ""
-        elif "\n" in s or not _ty_keys(s): why = "+클립보드를 쓸 수 없어 글자를 못 넣었어요"   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
+        b, why = _ty_try(s, how, again)
         if not why: return
         if why[0] == "+": print("[주의] " + why[1:]); run_log("   → [주의] " + why[1:]); return
         ask = why[0] == "?"
@@ -5401,6 +5643,255 @@ def type_text(s, how=""):   # how: keys = 처음부터 키보드로, paste = 붙
             return
         if ask: _ty_typed.add(b.sig)
         again = True`;
+/* ✍️ 값 넣기(D19-2)의 파이썬 판 */
+const PY_SET = String.raw`# ---- ✍️ 웹 칸에 값 넣기 (D19-2): 찾은 칸의 종류대로. 무설치 판의 McType.Set 과 같은 규칙 ----
+# 돌려주는 글: "" = 됨(이미 그 값이면 아무것도 안 함) · "+…" = 됐지만 알릴 것 · "#" = 글자 칸을 누르고 모두 골라 둠 → 글자를 넣은 뒤 _ty_done · "~" = 요소가 사라짐 → 다시 찾아 한 번 더 · 그 밖 = 못 넣은 까닭
+_ty_wait.update(set=3.0, list=2.5); _ty_seen = [""]; _ty_was = ["", False]   # 있던 보기들(검은 창에만, 기록 파일엔 안 적음) · 넣기 전 글자, 값을 못 읽는 칸인가
+_TY_ON = ("1", "예", "네", "켜기", "켬", "체크", "선택", "참", "true", "yes", "on", "y", "o", "v", "○", "✓", "✔", "☑"); _TY_OFF = ("", "0", "아니요", "아니오", "아뇨", "끄기", "끔", "해제", "거짓", "false", "no", "off", "n", "x", "✗", "☐")
+_TY_STUCK = "눌렀는데 바뀌지 않았어요 (읽기 전용이거나 사이트가 되돌렸을 수 있어요)"; _TY_COVER = "그 칸이 다른 것에 가려져 있어 누르지 않았어요"; _TY_TAIL = "원래 글자가 안 지워지고 뒤에 붙었어요"
+def _ty_plain(s): return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s or "")).strip().lower()   # 이름끼리 견줄 때: 전각·띄어쓰기 개수·대소문자만 무시
+def _ty_onoff(v): v = _ty_plain(v); return 1 if v in _TY_ON else 0 if v in _TY_OFF else -1
+def _ty_equal(now, s):   # 이미 그 값인가: 쉼표·날짜 구분 기호는 달라도 됨, 부호·소수점은 같아야
+    now = now or ""; a = _ty_bare(now); b = _ty_bare(s)
+    return a == b and not _ty_lost(now, s) and not _ty_lost(s, now) if a or b else _ty_plain(now) == _ty_plain(s)
+def _ty_writes(e): return bool(_ty_pat(e, "TextPattern"))   # 글자를 칠 수 있는 칸인가
+def _ty_ro(e): p = _ty_pat(e, "ValuePattern"); return bool(p and p.IsReadOnly)
+def _ty_state(e):   # 1 = 켜짐 · 0 = 꺼짐 · 2 = 일부만 · -1 = 안 알려 줌
+    p = _ty_pat(e, "TogglePattern")
+    if p: return int(p.ToggleState)
+    p = _ty_pat(e, "SelectionItemPattern"); return (1 if p.IsSelected else 0) if p else -1
+def _ty_kids(e, kind): return [c for c, _d in _ty_lib[0].WalkControl(e, maxDepth=0xFFFF) if c.ControlTypeName == kind]
+def _ty_spins(e): return sum(1 for c in e.GetChildren() if c.ControlTypeName == "SpinnerControl")
+def _ty_date_of(e, t):   # 날짜·시간 칸이면 그 조각 하나, 아니면 None
+    if t == "SpinnerControl": up = e.GetParentControl(); return e if up and _ty_spins(up) > 1 else None
+    if t not in ("EditControl", "GroupControl"): return None
+    k = _ty_kids(e, "SpinnerControl"); return _ty_date_of(k[0], "SpinnerControl") if k else None
+def _ty_takes(e, text):   # 값을 담는 칸인가 — 이름으로 찾을 때 같은 이름의 이름표·제목·단추는 안 세려고. text = 글자·날짜 칸만
+    t = e.ControlTypeName
+    if t == "EditControl": return True
+    if t == "SpinnerControl": return _ty_date_of(e, t) is None
+    if t == "GroupControl": return _ty_clock(e)   # 시간 칸
+    return not text and (t in ("ComboBoxControl", "CheckBoxControl", "RadioButtonControl") or (t == "ButtonControl" and bool(_ty_pat(e, "TogglePattern"))))
+def _ty_clock(e):   # 바로 안에 조각이 둘 이상인 묶음 (이 부품은 전체 보기라, 기본 보기에 없는 껍데기 묶음은 건너봄)
+    n = 0; todo = [(k, 0) for k in e.GetChildren()]
+    while todo:
+        k, d = todo.pop(0)
+        if k.ControlTypeName == "SpinnerControl": n += 1
+        elif d < 4 and not k.IsControlElement: todo = [(c, d + 1) for c in k.GetChildren()] + todo
+    return n > 1
+def _ty_below(k, e):   # k 가 e 안에 있나 (자기 보기가 막 나온 참이면 다음 번에 봄)
+    for i in range(8):
+        if not k: return False
+        if _ty_lib[0].ControlsAreSame(k, e): return True
+        k = k.GetParentControl()
+    return False
+def _ty_under(e, x, y):   # 그 자리를 누르면 정말 이 요소인가. 다른 것이 덮었거나 모양만 바꾼 숨은 칸이면 아님 → 엉뚱한 것을 안 누름
+    try: return _ty_below(_ty_lib[0].ControlFromPoint(x, y), e)
+    except Exception: return False
+def _ty_mid(e): r = _ty_rect(e); return (int(r[0] + (r[2] - r[0]) / 2), int(r[1] + (r[3] - r[1]) / 2)) if r[2] - r[0] >= 1 and r[3] - r[1] >= 1 else None
+def _ty_top_of(e):
+    root = _ty_lib[0].GetRootControl()
+    while True:
+        up = e.GetParentControl()
+        if not up or _ty_lib[0].ControlsAreSame(up, root): return e
+        e = up
+def _ty_until(fn, sec, gap=0.04):   # fn 이 참이 될 때까지. 끝내 아니면 False
+    t0 = time.monotonic()
+    while not fn():
+        if time.monotonic() - t0 >= sec: return False
+        _ty_nap(gap)
+    return True
+def _ty_set(e, v, x, y):
+    _ty_seen[0] = ""; v = "" if v is None else str(v)
+    try:
+        t = e.ControlTypeName
+        if not e.IsEnabled: return "회색이라 지금은 값을 넣을 수 없어요"
+        if t in ("CheckBoxControl", "ButtonControl"): return _ty_check(e, v, x, y)
+        if t == "RadioButtonControl": return _ty_radio(e, v, x, y)
+        p = _ty_date_of(e, t)
+        if p:
+            b = _TyBox(); b.e = p
+            if _ty_split(b, p.ProcessId):
+                b.fixed = _ty_ro(p) or _ty_ro(e); return _ty_part(b, v) if v.strip() else _ty_blank(b)
+        return _ty_pick(e, v, x, y) if t == "ComboBoxControl" and not _ty_writes(e) else _ty_open(e, v, x, y)
+    except _Restart: raise
+    except Exception: return "~"
+def _ty_check(e, v, x, y):   # 체크·켜고 끄는 단추: 지금과 다를 때만 누름
+    want = _ty_onoff(v)
+    if want < 0: return "켜고 끄는 칸이라 1(켜기)이나 0(끄기)만 넣을 수 있어요 — 예·아니요, O·X, TRUE·FALSE 도 돼요"
+    for k in range(2):   # 두 번: '일부만' 상태는 한 번 누르면 켜짐이 될지 꺼짐이 될지 모름
+        was = _ty_state(e)
+        if was == want: return ""
+        if was < 0: return "켜졌는지 꺼졌는지 알려 주지 않는 칸이에요 — '웹 요소 찾아 클릭'을 쓰세요"
+        p = _ty_pat(e, "TogglePattern")
+        if _ty_under(e, x, y): _ty_click(x, y)
+        elif p: p.Toggle(0)
+        else: return _TY_COVER
+        if not _ty_until(lambda: _ty_state(e) != was, _ty_wait["set"]): return _TY_STUCK
+        _ty_nap(0.15)
+    return "" if _ty_state(e) == want else _TY_STUCK
+def _ty_radio(e, v, x, y):   # 라디오: 값이 1 이면 찾은 그 라디오, 이름이면(구분 ← 긴급) 같은 묶음에서 그 이름의 라디오
+    name = _ty_plain(v)
+    if not name: return "고를 라디오의 이름(또는 1)이 비었어요"
+    if name != "1" and _ty_plain(e.Name) != name:
+        up = e.GetParentControl(); every = []
+        while up:   # 라디오가 둘 이상 든 가장 가까운 묶음
+            every = _ty_kids(up, "RadioButtonControl")
+            if len(every) > 1: break
+            up = up.GetParentControl()
+        hit = [r for r in every if _ty_plain(r.Name) == name]
+        if len(hit) > 1: return "이름이 같은 라디오가 둘 이상이에요"
+        if hit:
+            e = hit[0]; x, y = _ty_mid(e) or (0, 0)
+            if not e.IsEnabled: return "그 라디오는 회색이라 고를 수 없어요"
+        elif _ty_onoff(v) == 0: return "라디오는 끌 수 없어요 — 대신 고를 것의 이름을 적어 주세요"
+        elif _ty_onoff(v) < 0: _ty_seen[0] = _ty_names(every); return "그 이름의 라디오가 없어요"
+    if _ty_state(e) == 1: return ""
+    p = _ty_pat(e, "SelectionItemPattern")
+    if _ty_under(e, x, y): _ty_click(x, y)
+    elif p: p.Select(0)
+    else: return _TY_COVER
+    return "" if _ty_until(lambda: _ty_state(e) == 1, _ty_wait["set"]) else _TY_STUCK
+def _ty_names(l):
+    s = ""
+    for k in l:
+        if len(s) < 200: s += (", " if s else "") + (k.Name or "").strip()
+    return s
+def _ty_blank(b):   # 날짜·시간 칸 비우기
+    if not any(_ty_val(p) >= 0 for p in b.parts): return ""
+    if b.fixed: return "읽기 전용 날짜·시간 칸이에요"
+    for p in b.parts:
+        if _ty_val(p) >= 0 and (_ty_focus(p.e, False) or _ty_focus(p.e, True)): _ty_tap("backspace"); _ty_fits(p, -1, 0.5)
+    return "날짜·시간 칸을 비우지 못했어요 (읽기 전용이거나 꼭 적어야 하는 칸일 수 있어요)" if any(_ty_val(p) >= 0 for p in b.parts) else ""
+def _ty_spread(xp): return bool(xp) and int(xp.ExpandCollapseState) == 1
+def _ty_shut(xp):
+    try:
+        if _ty_spread(xp): xp.Collapse(0)
+    except Exception: pass
+def _ty_pick(e, v, x, y):   # 고르는 칸: 이미 그것이면 끝 → 펼침 → 보기에서 이름이 같은 것 → 고름 → 접음 → 확인
+    name = _ty_plain(v); was = _ty_text(e) or ""
+    if not name: return "고를 보기의 이름이 비었어요"
+    if _ty_plain(was) == name: return ""
+    xp = _ty_pat(e, "ExpandCollapsePattern"); opened = _ty_spread(xp); same = _ty_lib[0].ControlsAreSame
+    old = [] if opened else _ty_items(_ty_top_of(e), name)   # 펼치기 전부터 화면에 있던 같은 이름의 항목(메뉴·표)은 보기가 아님
+    if not opened:
+        if _ty_under(e, x, y): _ty_click(x, y)
+        elif xp: xp.Expand(0)
+        else: return _TY_COVER
+    hit = None; own = False; why = ""; t0 = time.monotonic()
+    while True:
+        s = time.monotonic() - t0; kids = _ty_kids(e, "ListItemControl"); own = bool(kids); why = ""
+        if own: hit, why = _ty_choose(kids, name, s >= 0.4)
+        else:
+            new = [i for i in _ty_items(_ty_top_of(e), name) if not _ty_below(i, e) and not any(same(q, i) for q in old)]
+            if len(new) > 1: why = "같은 이름의 보기가 화면에 여러 개예요"
+            elif new: hit = new[0]
+        if hit or s >= _ty_wait["list"]: break
+        _ty_nap(0.06)
+    if not hit:
+        _ty_shut(xp)
+        if why: return why
+        if own or not xp or not _ty_focus(e, False): return _TY_ABSENT
+        _ty_keys(v.strip())   # 보기를 안 알려 주는 브라우저: 이름의 앞 글자를 쳐서 고름
+        if _ty_until(lambda: _ty_plain(_ty_text(e)) == name, _ty_wait["keys"]): return ""
+        if (_ty_text(e) or "") != was: _ty_keys(was)   # 비슷한 다른 것이 골라졌으면 원래 것으로
+        return _TY_ABSENT
+    if not hit.IsEnabled: _ty_shut(xp); return "그 보기는 회색이라 고를 수 없어요"
+    label = _ty_plain(hit.Name); p = _ty_pat(hit, "SelectionItemPattern") if own else None
+    if p: p.Select(0)
+    else:
+        why = _ty_tapped(hit)
+        if why: _ty_shut(xp); return why
+    good = _ty_until(lambda: _ty_plain(_ty_text(e)) == label if own else label in _ty_plain(_ty_text(e)) or label in _ty_plain(e.Name), _ty_wait["set"] / 2)
+    _ty_shut(xp); _ty_nap(0.1)
+    if own: return "" if good and _ty_plain(_ty_text(e)) == label else _TY_STUCK
+    return "" if good else "+보기를 눌렀는데 칸에 그 이름이 안 보여요 — 제대로 골라졌는지 한 번 확인하세요"
+def _ty_choose(kids, name, part):   # 이름이 똑같은 것 → 없으면(part) 그 글자가 든 것이 하나뿐일 때 그것
+    hit = [k for k in kids if _ty_plain(k.Name) == name]
+    if len(hit) == 1: return hit[0], ""
+    if hit: return None, "같은 이름의 보기가 여러 개예요"
+    near = [k for k in kids if name in _ty_plain(k.Name)]
+    if part and len(near) == 1: return near[0], ""
+    _ty_seen[0] = _ty_names(kids); return None, "그 글자가 든 보기가 여러 개예요 — 보기의 이름을 똑같이 적어 주세요" if len(near) > 1 else ""
+def _ty_items(top, name):   # 화면에 보이는, 이름이 똑같은 목록 항목들
+    l = []
+    for k in _ty_kids(top, "ListItemControl"):
+        try:
+            if _ty_plain(k.Name) == name and _ty_mid(k): l.append((k, bool(k.IsOffscreen)))
+        except Exception: pass
+    on = [k for k, off in l if not off]
+    if on or len(l) != 1: return on
+    try:
+        p = _ty_pat(l[0][0], "ScrollItemPattern")
+        if p: p.ScrollIntoView(waitTime=0)   # 긴 목록의 아래쪽
+    except Exception: pass
+    return on
+def _ty_tapped(k):   # 화면으로 만든 목록의 항목을 누름 (펼쳐지는 움직임이 멈춘 뒤에)
+    was = _ty_rect(k)
+    for i in range(15):
+        _ty_nap(0.08); r = _ty_rect(k)
+        if r == was: break
+        was = r
+    m = _ty_mid(k)
+    if not m or not _ty_under(k, *m): return "그 보기가 다른 것에 가려져 있어 누르지 않았어요"
+    _ty_click(*m); return ""
+def _ty_open(e, v, x, y):   # 글자 칸: 누르고 모두 고르기까지. 넣는 것은 부른 쪽(붙여넣기 → 확인 → 키보드, D19-1)
+    was = _ty_text(e); blind = was is None or bool(e.IsPassword) or _ty_inner(e); _ty_was[:] = [was or "", blind]   # blind = 값을 못 읽는 칸(비밀번호·서식 편집 칸)
+    if not blind and _ty_equal(was, v): return ""
+    if _ty_ro(e): return _TY_LOCKED
+    if e.ControlTypeName == "SpinnerControl" and v.strip() and not re.search("[0-9]", v): return _TY_DIGITS
+    if _ty_under(e, x, y): _ty_click(x, y)
+    else:
+        try: e.SetFocus()
+        except Exception: pass
+    if not _ty_until(lambda: _ty_held(e), _ty_wait["set"] / 2): return "칸을 눌렀는데 키보드가 그 칸으로 안 가요 (다른 창이나 안내 창이 덮고 있을 수 있어요)"
+    pyautogui.keyDown("ctrl", _pause=False); time.sleep(0.03); _ty_tap("a"); pyautogui.keyUp("ctrl", _pause=False); time.sleep(0.03)
+    if v: return "#"
+    _ty_tap("delete")
+    if blind or _ty_until(lambda: not _ty_text(e), _ty_wait["keys"]): return ""
+    return "" if not _ty_plain(_ty_text(e)) else "칸을 비우지 못했어요"
+def _ty_held(e):
+    return bool(e.HasKeyboardFocus) or _ty_below(_ty_lib[0].GetFocusedControl(), e)
+def _ty_done(e, v):   # 글자를 넣은 뒤: 원래 글자가 남아 있으면 지우고 한 번 더. 자동 완성 칸이면 나온 보기 중 이름이 같은 것을 고름
+    try:
+        if _ty_was[1]: return ""
+        now = _ty_text(e) or ""; a = _ty_bare(now); b = _ty_bare(v); old = _ty_bare(_ty_was[0])
+        if b and a != b and ((old and a in (old + b, b + old)) or a == b + b):   # 모두 고르기가 안 먹었거나 늦은 붙여넣기까지 두 번 듦
+            if not _ty_focus(e, False): return _TY_TAIL
+            for i in range(len(now)): _ty_tap("backspace"); _ty_tap("delete"); control()
+            _ty_keys(v)
+            if not _ty_until(lambda: _ty_equal(_ty_text(e), v), _ty_wait["keys"]): return _TY_TAIL
+        if e.ControlTypeName != "ComboBoxControl": return ""
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < _ty_wait["list"] / 2:
+            l = _ty_items(_ty_top_of(e), _ty_plain(v))
+            if len(l) > 1: return "+같은 이름의 보기가 여러 개라 고르지 않고 글자만 넣었어요"
+            if l: return "+글자만 넣고 보기는 고르지 못했어요" if _ty_tapped(l[0]) else ""
+            _ty_nap(0.06)
+    except _Restart: raise
+    except Exception: pass
+    return ""
+_set_why = [""]
+def set_web(name, match, ctype, win, nth, retries, every, see, v, how, hide):   # 찾아서 넣기. 됐으면 True(이미 그 값이면 아무것도 안 하고 됨). 못 했으면 False + _last_err — 칸은 찾았는데 못 넣었으면 "set" + 까닭 _set_why
+    _set_why[0] = ""; v = str(v)
+    if not _uia or not _ty_load(): _last_err[0] = "nouia"; return False
+    for n in range(3):   # 넣는 사이 화면이 다시 그려져 칸이 새것으로 바뀌면 다시 찾아서 (이미 들어갔으면 그대로 끝)
+        p = find_web(name, match, ctype, win, nth, retries, every, see)
+        if not p: return False
+        _last_err[0] = "set"; why = _ty_set(_web_el[0], v, int(p[0]), int(p[1]))
+        if why == "#":
+            if hide: type_secret(v); _last_err[0] = ""; return True
+            b, why = _ty_try(v, how)
+            if why[:1] == "?": _ty_typed.add(b.sig); why = _ty_try(v, "keys")[1]   # 비운 칸이 그대로 비었음 = 붙여넣기를 막은 칸 → 키보드로
+            if why[:1] in ("", "+"): why = _ty_done(_web_el[0], v) or why
+        if why == "~": _ty_nap(0.4); continue
+        if why and why[0] != "+":
+            _set_why[0] = why
+            if _ty_seen[0]: print("   (있는 보기: " + _ty_seen[0] + ")")
+            return False
+        if why: print("[주의] " + why[1:]); run_log("   → [주의] " + why[1:])
+        _last_err[0] = ""; return True
+    _set_why[0] = "값을 넣는 동안 화면이 자꾸 다시 그려졌어요"; return False`;
 /* 📖 웹 글자 읽기 (D13): 규칙은 C#(McNear.ReadText) 안에 — 여기는 다시 보기·기다리기만. 파이썬 read_web·read_put 이 같은 규칙.
    방금 누르거나 입력한 뒤(actAt, 3초 안)면 바뀌기 전 글자를 읽을 수 있어 0.7초 넘게 두고 두 번 같을 때만 믿음. 빈 칸도 한 번 더 봄 */
 function psReadFuncs() {
@@ -5450,7 +5941,7 @@ function needsRead(steps) { return anyStep(steps, isReadStep); }
 const ACT_TYPES = new Set(['url', 'click', 'drag', 'hotkey', 'text', 'win', 'scroll', 'imgpaste', 'readput']);
 function actsPage(s) { return ACT_TYPES.has(s.type) || (isFindStep(s) && !['none', 'gone', 'move', 'read'].includes(s.act)); }
 function needsNear(steps) { return anyStep(steps, s => s.type === 'webclick' && webBy(s) === 'near'); }
-function psWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음 (있을 때만 C# 을 넣음)
+function psWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음 (있을 때만 C# 을 넣음) · set = 값 넣기가 있음
   return [
     '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) =====',
     '$script:uiaReady = $false',
@@ -5626,6 +6117,7 @@ function psWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     '          try {',
     "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLowerInvariant().Contains($t.ToLowerInvariant())){ continue }",
     "            if($ctype -eq 'edit' -and $e.Current.ControlType -eq $CT::Spinner -and -not (WebNum $e)){ continue }",
+    ...(set ? ["            if(($ctype -eq 'field' -or $ctype -eq 'input') -and -not [McType]::Takes($e, $ctype -eq 'input')){ continue }   # 값 넣기: 같은 이름의 이름표·제목은 안 셈"] : []),
     '            $en = [bool]$e.Current.IsEnabled   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
     '            if($e.Current.IsOffscreen){ $script:webOff++; $one = $(if($en){ $e } else { $null }); continue }',
     '            $r = $e.Current.BoundingRectangle',
@@ -5639,12 +6131,12 @@ function psWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     '        if($sorted.Count -ge $nth){',
     '          $h = $sorted[$nth - 1]; if($see -lt 0){ return $h.G }',
     '          $gone = $false; if($k -gt 0 -or ((WebNow) - $script:movedAt) -lt 1500){ $gone = (WebSettle $h.E).Off }   # 방금 나타났거나 방금 스크롤했으면 자리가 멈춘 뒤에',
-    '          if(-not $gone){ $g = WebSpot $h.E $top; if($null -ne $g){ return $g } }',
+    `          if(-not $gone){ ${set ? '$script:webEl = $h.E; ' : ''}$g = WebSpot $h.E $top; if($null -ne $g){ return $g } }`,
     '        } elseif($see -gt 0 -and $nth -eq 1 -and $sc -lt 2 -and $script:webOff -eq 1 -and $null -ne $one -and $script:webGray -eq 0 -and ($see -eq 1 -or $k -eq $retries - 1)){',
     '          $sc++; $did = WebScroll $one',
     '          if($near -and $did -gt 0){ $one = [McNear]::Look($top, $key, [string]$match, [string]$ctype, $cell).Hit; if($null -eq $one){ $did = 0 } }   # 굴린 뒤 같은 규칙으로 다시 봐서 나온 칸만',
     '          if($did -eq 2 -and $see -eq 2){ $script:webShown = $true }',
-    '          elseif($did -gt 0){ $g = WebSpot $one $top; if($null -ne $g){ return $g } }',
+    `          elseif($did -gt 0){ ${set ? '$script:webEl = $one; ' : ''}$g = WebSpot $one $top; if($null -ne $g){ return $g } }`,
     '        }',
     '      }',
     '    } catch { if("$_" -eq "RESTART"){ throw }; $script:findEx = $true }   # 자리가 멈추길 기다리는 동안의 F10(다시 시작)은 넘겨주고, 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
@@ -5653,6 +6145,7 @@ function psWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     '  $script:lastErr = $(if($noWin){ "nowin" } else { "notfound" }); return $null',
     '}',
     ...(read ? psReadFuncs() : []),
+    ...(set ? psSetFns() : []),
   ];
 }
 /* 🧷 옆 글자로 찾기 (파이썬): C# McNear 와 같은 규칙 (near_test 가 무작위 배치로 견줌). uiautomation 은 원래 전체 보기(RawView)로 걸어서 표 칸 안의 글자도 보임 */
@@ -6352,7 +6845,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 변수는 위에서 빈 값`);
   return L;
 }
-function pyWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음(옆 글자 규칙을 같이 씀)
+function pyWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음(옆 글자 규칙을 같이 씀)
   near = near || read;
   return [
     '', '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) — pip install uiautomation =====',
@@ -6361,6 +6854,7 @@ function pyWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     'except Exception:',
     '    _uia = None',
     '    print("(웹 요소 찾기엔  pip install uiautomation  필요. 없으면 웹 요소 동작에서 오류로 멈춰요)")',
+    ...(set ? ['_web_el = [None]   # 방금 찾은 요소 (값 넣기용)'] : []),
     'def _web_top(win):',
     '    if win:',
     '        for w in _uia.GetRootControl().GetChildren():',
@@ -6490,6 +6984,7 @@ function pyWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()): continue   # 똑같이 = 요소 이름 그대로(앞뒤 칸도)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
     "                        if match == 'id' and nm != t: continue   # 칸 번호는 대소문자까지",
     "                        if want and c.ControlTypeName != want and not (ctype == 'edit' and _web_num(c)): continue",
+    ...(set ? ["                        if ctype in ('field', 'input') and not _ty_takes(c, ctype == 'input'): continue   # 값 넣기: 같은 이름의 이름표·제목은 안 셈"] : []),
     '                        en = bool(c.IsEnabled)   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
     '                        if c.IsOffscreen: _web_off[0] += 1; one = c if en else None; continue',
     '                        r = c.BoundingRectangle',
@@ -6503,6 +6998,7 @@ function pyWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     '                    if see < 0: return h[5]',
     '                    gone = _web_settle(h[6])[1] if k > 0 or time.monotonic() - _moved_at[0] < 1.5 else False   # 방금 나타났거나 방금 스크롤했으면 자리가 멈춘 뒤에',
     '                    g = None if gone else _web_spot(h[6], top)',
+    ...(set ? ['                    if g: _web_el[0] = h[6]'] : []),
     '                    if g: return g',
     '                elif see > 0 and nth == 1 and sc < 2 and _web_off[0] == 1 and one and not _web_gray[0] and (see == 1 or k == retries - 1):',
     '                    sc += 1; did = _web_scroll(one)',
@@ -6510,6 +7006,7 @@ function pyWebFuncs(near, read) {   // near = 옆 글자로 찾는 동작이 있
     '                    if did == 2 and see == 2: _web_shown[0] = True',
     '                    elif did:',
     '                        g = _web_spot(one, top)',
+    ...(set ? ['                        if g: _web_el[0] = one'] : []),
     '                        if g: return g',
     '        except _Restart: raise',
     '        except Exception:',
@@ -6594,7 +7091,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps);
   genHeal = healMode(l);
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -6762,7 +7259,7 @@ function genPS1(l, opts = {}) {
   P.push('  RunLog ("   → " + $(if($r -eq "skip"){ "건너뜀(F7)" } elseif($keys){ "계속(F8)" } else { "다시 시도(F8)" }))');
   P.push('  return $r');
   P.push('}');
-  if (typing) P.push(...psTypeFns());
+  if (typing) P.push(...psTypeFns(genSet));
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
   P.push("function SetVar($k, $v){ $script:MacroVars[[string]$k] = [string]$v }");
   P.push("function GetVar($k){ if($script:MacroVars.ContainsKey([string]$k)){ return $script:MacroVars[[string]$k] } else { return '' } }");
@@ -6821,7 +7318,7 @@ function genPS1(l, opts = {}) {
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead));
+  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet));
   if (needsExcel(l.steps)) P.push(...psExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -6955,6 +7452,8 @@ function emitPS(steps, P, pad0, ctx) {
       psGoneStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
     } else if (isReadStep(s)) {
       psReadStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
+    } else if (isSetStep(s)) {
+      psSetStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
     } else if (isFindStep(s)) {
       psFindStep(s, s.confirm ? psConfirmCall(s, ctx) : null, loops.length ? loops[loops.length - 1] : null).forEach(x => P.push(pad + x));
     } else {
@@ -7711,7 +8210,7 @@ function pyConf(s) {
 function genPY(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -7887,7 +8386,7 @@ function genPY(l, opts = {}) {
   P.push('            u32.CloseClipboard()');
   P.push('    except Exception:');
   P.push("        return ''");
-  if (needsType(l.steps)) P.push(...PY_TYPE.split('\n'));
+  if (needsType(l.steps)) P.push(...(genSet ? PY_TYPE + '\n' + PY_SET : PY_TYPE).split('\n'));
   else P.push(
     'def type_text(s):',
     '    s = str(s)',
@@ -8154,7 +8653,7 @@ function genPY(l, opts = {}) {
   if (!pack && needsTextFind(l.steps)) P.push(...pyDragBoxFn());   // 글자를 그림으로 기억할 때 씀
   if (needsOcr(l.steps)) P.push(...pyOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead));
+  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet));
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -8299,6 +8798,8 @@ function emitPY(steps, out0, ctx) {
       pyGoneStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else if (isReadStep(s)) {
       pyReadStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
+    } else if (isSetStep(s)) {
+      pySetStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else if (isFindStep(s)) {
       pyFindStep(s, s.confirm ? pyConfirmCall(s, ctx) : null, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else {
@@ -10454,7 +10955,7 @@ public class RecPlayer {
   }
 }
 // 🧷 옆 글자로 찾기 — 매크로(PowerShell)에 들어가는 것과 글자 그대로 같음 (D14)
-`.replace('__AUTO_ID__', () => AUTO_ID) + REC_NEAR_CS + '\n' + TYPE_CS;
+`.replace('__AUTO_ID__', () => AUTO_ID) + REC_NEAR_CS + '\n' + TYPE_SET_CS;
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
@@ -12328,7 +12829,7 @@ function genPYAiAsk(s) {
 let genHeal = 'off';   // 생성 중인 작업방의 설정: off | human | ai
 function hasHealSteps(l) { return genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s)); }   // F6 = 누를 자리 알려 주기를 쓰는 동작이 있나
 function healMode(l) { return l && (l.aiHeal === 'ai' || l.aiHeal === 'human') ? l.aiHeal : 'off'; }
-function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.act !== 'gone' && s.act !== 'read' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
+function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.act !== 'gone' && s.act !== 'read' && s.act !== 'set' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
 function healWeb(s) {   // 칸 번호(id)는 화면에 안 보이는 글자라 녹화 때 본 이름·이름표를 같이 알려 줌
   const kind = CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '', b = webBy(s), r = s.rec && typeof s.rec === 'object' ? s.rec : {}, L = recNear(s)[0];
   if (b === 'near') return `브라우저의 글자 '${webText(s)}' ${SIDES[webSide(s)]}에 있는 ${kind || '칸'}`;

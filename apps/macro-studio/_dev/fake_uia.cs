@@ -55,13 +55,25 @@ namespace System.Windows.Automation {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
     public struct TogglePatternInformation { public ToggleState ToggleState { get; set; } }
     readonly AutomationElement e; public TogglePattern(AutomationElement e) { this.e = e; }
-    public TogglePatternInformation Current { get { TogglePatternInformation i = new TogglePatternInformation(); i.ToggleState = e.FakeOn ? ToggleState.On : ToggleState.Off; return i; } }
+    public TogglePatternInformation Current { get { TogglePatternInformation i = new TogglePatternInformation(); FakeUia.Tick(); e.FakeAlive(); i.ToggleState = e.FakeMix ? ToggleState.Indeterminate : e.FakeOn ? ToggleState.On : ToggleState.Off; return i; } }
+    public void Toggle() { e.FakeAlive(); FakeUia.Act("G ", e); if (!FakeUia.Live) e.FakeOn = !e.FakeOn; }
   }
   public class SelectionItemPattern : BasePattern {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
     public struct SelectionItemPatternInformation { public bool IsSelected { get; set; } }
     readonly AutomationElement e; public SelectionItemPattern(AutomationElement e) { this.e = e; }
-    public SelectionItemPatternInformation Current { get { SelectionItemPatternInformation i = new SelectionItemPatternInformation(); i.IsSelected = e.FakeOn; return i; } }
+    public SelectionItemPatternInformation Current { get { SelectionItemPatternInformation i = new SelectionItemPatternInformation(); FakeUia.Tick(); e.FakeAlive(); i.IsSelected = e.FakeOn; return i; } }
+    public void Select() { e.FakeAlive(); FakeUia.Act("S ", e); if (!FakeUia.Live) { foreach (AutomationElement k in e.FakeParent.FakeKids) if (k.FakeType == e.FakeType) k.FakeOn = false; e.FakeOn = true; } }
+  }
+  // 펼침 (D19-2): 깃발 exp·col — 고르는 칸
+  public enum ExpandCollapseState { Collapsed, Expanded, PartiallyExpanded, LeafNode }
+  public class ExpandCollapsePattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    public struct ExpandCollapsePatternInformation { public ExpandCollapseState ExpandCollapseState { get; set; } }
+    readonly AutomationElement e; public ExpandCollapsePattern(AutomationElement e) { this.e = e; }
+    public ExpandCollapsePatternInformation Current { get { FakeUia.Tick(); e.FakeAlive(); ExpandCollapsePatternInformation i = new ExpandCollapsePatternInformation(); i.ExpandCollapseState = e.FakeFold > 0 ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed; return i; } }
+    public void Expand() { e.FakeAlive(); FakeUia.Act("E ", e); }
+    public void Collapse() { e.FakeAlive(); FakeUia.Act("X ", e); }
   }
   // 표 (D13): 표(Table·DataGrid)는 머리글 칸의 목록을 알려 줌 = 깃발 lct=열머리글·lct=행머리글 로 그린 칸들 (안쪽 표의 것은 빼고). 깃발 notable = 이 통로가 없는 표
   public class TablePattern : BasePattern {
@@ -173,7 +185,7 @@ namespace System.Windows.Automation {
     public int[] GetRuntimeId() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
     public string FakeId = "", FakeName = "", FakeAid = "", FakeFw = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
     public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
-    public string FakeVal = "", FakeLct = "", FakeCls = ""; public bool FakeOn, FakeNoVal;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
+    public string FakeVal = "", FakeLct = "", FakeCls = ""; public bool FakeOn, FakeNoVal, FakeMix, FakeTog; public int FakeFold = -1;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
     // 종류 이름: 크로미움은 행 머리글에만 '행 헤더'를 붙이고 열 머리글·칸·줄은 윈도우의 기본값에 맡김 → 여기선 모두 '항목'(표의 머리글 목록을 안 쓰면 못 가림). notable 표는 깃발에 적은 말 그대로
     public bool FakeNoTable; public bool FakeGrid { get { return FakeType == ControlType.Table || FakeType == ControlType.DataGrid; } }
     public string FakeKindName { get { if (FakeLct == "") return FakeType.ProgrammaticName; AutomationElement p = FakeParent; while (p != null && !p.FakeGrid) p = p.FakeParent; return p == null || p.FakeNoTable ? FakeLct : FakeLct == "행머리글" ? "행 헤더" : "항목"; } }
@@ -211,7 +223,8 @@ namespace System.Windows.Automation {
       else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
       else if (p == RangeValuePattern.Pattern && FakeRange) o = new RangeValuePattern(this);
       else if (p == TextPattern.Pattern && FakeEdit) o = new TextPattern();
-      else if (p == TogglePattern.Pattern && FakeType == ControlType.CheckBox) o = new TogglePattern(this);
+      else if (p == ExpandCollapsePattern.Pattern && FakeFold >= 0) o = new ExpandCollapsePattern(this);
+      else if (p == TogglePattern.Pattern && (FakeType == ControlType.CheckBox || FakeTog)) o = new TogglePattern(this);
       else if (p == SelectionItemPattern.Pattern && (FakeType == ControlType.RadioButton || FakeType == ControlType.ListItem || FakeType == ControlType.TabItem || FakeType == ControlType.DataItem)) o = new SelectionItemPattern(this);
       return o != null;
     }
@@ -304,6 +317,7 @@ public static class FakeUia {
     e.FakeNoVal = f.IndexOf(" noval ", StringComparison.Ordinal) >= 0;
     e.FakeBadVal = f.IndexOf(" badval ", StringComparison.Ordinal) >= 0;
     e.FakeOn = f.IndexOf(" on ", StringComparison.Ordinal) >= 0;
+    e.FakeMix = f.IndexOf(" mix ", StringComparison.Ordinal) >= 0; e.FakeTog = f.IndexOf(" tog ", StringComparison.Ordinal) >= 0; e.FakeFold = f.IndexOf(" exp ", StringComparison.Ordinal) >= 0 ? 1 : f.IndexOf(" col ", StringComparison.Ordinal) >= 0 ? 0 : -1;   // 일부만 · 켜고 끄는 단추 · 펼침/접힘
     int va = f.IndexOf(" val=", StringComparison.Ordinal); if (va >= 0) e.FakeVal = Uri.UnescapeDataString(f.Substring(va + 5, f.IndexOf(' ', va + 5) - va - 5));
     int cl = f.IndexOf(" cls=", StringComparison.Ordinal); if (cl >= 0) e.FakeCls = Uri.UnescapeDataString(f.Substring(cl + 5, f.IndexOf(' ', cl + 5) - cl - 5));
     int lc = f.IndexOf(" lct=", StringComparison.Ordinal); if (lc >= 0) e.FakeLct = f.Substring(lc + 5, f.IndexOf(' ', lc + 5) - lc - 5);
@@ -317,6 +331,8 @@ public static class FakeUia {
   public static bool Live; static int syncAt = -1000;
   static readonly object wire = new object();
   public static string Ask(string line) { lock (wire) { Console.Out.Write("?" + line + "\n"); Console.Out.Flush(); syncAt = -1000; return Console.In.ReadLine(); } }
+  public static string Acts = "";   // 요소에 바로 시킨 일 (켜고 끄기 G · 고르기 S · 펼치기 E · 접기 X)
+  public static void Act(string op, System.Windows.Automation.AutomationElement e) { Acts += op + e.FakeId + ";"; if (Live) Ask(op + e.FakeId); }
   public static void FocusTo(System.Windows.Automation.AutomationElement e) { if (Live) Ask("F " + e.FakeId); else Focus = e; }
   public static void Sync(bool now) { lock (wire) Sync1(now); }
   static void Sync1(bool now) {

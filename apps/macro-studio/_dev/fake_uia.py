@@ -34,6 +34,7 @@ class PatternId:
     TogglePattern = 10015
     ScrollItemPattern = 10017
     RangeValuePattern = 10003
+    ExpandCollapsePattern = 10005
     TextPattern = 10014
 
 
@@ -51,6 +52,32 @@ class _ScrollItem:
 
 class _Held:   # 값·고름 (D13): .Value · .ToggleState · .IsSelected
     def __init__(self, **k): self.__dict__.update(k)
+
+
+class _Act:   # 켜고 끄기·고르기·펼치기 (D19-2): 물을 때마다 지금 값
+    def __init__(self, c): self._c = c
+    def _at(self, k): sync(); return self._c._get(getattr(self._c, k))
+    ToggleState = property(lambda self: 2 if self._at('_mix') else 1 if self._at('_on') else 0)
+    IsSelected = property(lambda self: bool(self._at('_on')))
+    ExpandCollapseState = property(lambda self: self._at('_fold'))
+    def _do(self, op):
+        self._c._get(0); ACTS.append(op + ' ' + self._c.Id)
+        if LIVE[0]: ask(op + ' ' + self._c.Id)
+        return not LIVE[0]
+    def Toggle(self, waitTime=0.5):
+        if self._do('G'): self._c._on = not self._c._on
+        return True
+    def Select(self, waitTime=0.5):
+        if self._do('S'):
+            for k in self._c._parent._kids:
+                if k._kind == self._c._kind: k._on = False
+            self._c._on = True
+        return True
+    def Expand(self, waitTime=0.5): self._do('E'); return True
+    def Collapse(self, waitTime=0.5): self._do('X'); return True
+
+
+ACTS = []   # 요소에 바로 시킨 일
 
 
 class _Clock:   # 가짜 time 모듈: sleep 하면 시계가 가고, 때가 된 움직임이 일어남. 분수(ms 단위)라 0.1초를 여섯 번 더하면 꼭 0.6초
@@ -117,6 +144,8 @@ class Control:
         self._pane = 'pane' in fl
         self._notable = 'notable' in fl       # 머리글 목록을 안 알려 주는 표
         self._on = 'on' in fl                 # 체크·고름
+        self._mix, self._tog = 'mix' in fl, 'tog' in fl   # 일부만 · 켜고 끄는 단추
+        self._fold = 1 if 'exp' in fl else 0 if 'col' in fl else -1   # 펼침 · 접힘 · 그런 칸 아님
         self._noval = 'noval' in fl           # 값을 알려 주지 않음
         self._badval = 'badval' in fl         # 값·고름을 물으면 예외 (요소가 막 사라짐)
         self._val = unquote(next((f[4:] for f in fl if f.startswith('val=')), '') or getattr(self, '_val', ''))   # 입력칸·고르는 칸의 값 (%로 싼 글자)
@@ -124,6 +153,7 @@ class Control:
         self._lct = next((f[4:] for f in fl if f.startswith('lct=')), getattr(self, '_lct', ''))   # 종류 이름 (열머리글·행머리글·칸)
         self._fw = next((f[3:] for f in fl if f.startswith('fw=')), getattr(self, '_fw', ''))   # 웹 내용이면 Chrome
         self._aid = next((f[4:] for f in fl if f.startswith('aid=')), getattr(self, '_aid', ''))
+        self._raw = 'raw' in fl or getattr(self, '_raw', False)   # 전체 보기에만 나옴
         self._ro = 'ro' in fl                 # 읽기 전용 (D19)
         self._edit = 'edit' in fl             # 글자를 칠 수 있는 칸
         self._range = next(([float(x) for x in f[6:].split(',')] for f in fl if f.startswith('range=')), None)   # 최소,최대,지금 — 날짜·시간 칸의 조각
@@ -141,6 +171,7 @@ class Control:
     BoundingRectangle = property(lambda self: self._now('_rect'), lambda self, r: setattr(self, '_rect', r))
     IsEnabled = property(lambda self: self._now('_enabled'))
     IsOffscreen = property(lambda self: self._now('_offscreen'))
+    IsControlElement = property(lambda self: not self._now('_raw'))
     ProcessId = property(lambda self: self._get(7))
     HasKeyboardFocus = property(lambda self: (sync(), self._get(self is _S['focus']))[1])
     def SetFocus(self):
@@ -178,10 +209,11 @@ class Control:
             return _Held(Value='https://fake.example/' + self.Id if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val, IsReadOnly=self._ro)   # 링크·문서는 진짜처럼 주소(URL)
         if pid == PatternId.TablePattern and self._grid() and not self._notable:   # 표가 알려 주는 머리글 칸 목록
             return _Held(GetColumnHeaders=lambda: list(self._caps('열머리글')), GetRowHeaders=lambda: list(self._caps('행머리글')))
-        if pid == PatternId.TogglePattern and self._kind == 'CheckBoxControl':
-            return _Held(ToggleState=1 if self._on else 0)
+        if pid == PatternId.ExpandCollapsePattern: return _Act(self) if self._fold >= 0 else None
+        if pid == PatternId.TogglePattern and (self._kind == 'CheckBoxControl' or self._tog):
+            return _Act(self)
         if pid == PatternId.SelectionItemPattern and self._kind in ('RadioButtonControl', 'ListItemControl', 'TabItemControl', 'DataItemControl'):
-            return _Held(IsSelected=self._on)
+            return _Act(self)
         return None
 
     def GetParentControl(self): return self._parent

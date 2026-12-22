@@ -1,6 +1,7 @@
 // 개발용(배포와 무관): 진짜 크로미움을 가짜 UI Automation(fake_uia.cs·fake_uia.py)에 이음 (D19). 녹화기·매크로의 진짜 코드(C#·PowerShell·파이썬)가 진짜 브라우저의 칸에 글자를 넣어 봄.
 // 시험 프로그램과 한 줄씩 주고받음 (프로그램이 "?…" 를 찍으면 여기서 한 줄로 답함):
 //   ?T = 지금 화면의 요소 나무(윈도우가 보는 꼴) · ?K 키번호 1|0 = 키 누름·뗌 · ?U 글자코드 1|0 = 유니코드 글자(SendInput) · ?F id = 그 요소로 키보드 옮기기 · ?M x y = 누르기
+//   ?G id = 켜고 끄기 · ?S id = 고르기 · ?E id = 펼치기 · ?X id = 접기 (요소에 바로 시키는 일)
 //   ?P 글(%로 쌈) = 클립보드에 · ?C css = 사람이 그 칸을 누름 · ?N = 다음 문제("이름\t글"), 다 끝났으면 빈 줄. "=이름\t답" = 그 문제의 답. 그 밖의 줄은 그대로 모음
 // 키는 진짜 윈도우처럼 "보내 놓고 바로 돌아옴"(차례대로 나중에 처리), 요소 나무도 lag ms 만큼 늦게 보임
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { uiaNodes } from './dom_nodes.mjs';
-import { here, psFn } from './uia_harness.mjs';
+import { here, psFn, psNearCs, pyWebBlock, PS_WEB_FNS } from './uia_harness.mjs';
 
 const KEYS = { 32: 'Space', 188: 'Comma', 189: 'Minus', 190: 'Period', 8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Control', 18: 'Alt', 27: 'Escape', 35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 46: 'Delete' };
 const keyName = vk => KEYS[vk] || (vk >= 48 && vk <= 57 ? 'Digit' + (vk - 48) : vk >= 65 && vk <= 90 ? 'Key' + String.fromCharCode(vk) : null);
@@ -35,7 +36,7 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
   const finish = async () => {
     if (at < 0) return;
     await queue; await sleep(30); for (let i = cases[at].tab || 0; i--; ) await page.keyboard.press('Tab');
-    const c = cases[at], s = await page.evaluate(() => ({ v: Object.fromEntries([...document.querySelectorAll('input[id],textarea[id],select[id],[contenteditable][id]')].map(e => [e.id, e.isContentEditable ? e.innerText : e.tagName === 'SELECT' ? (e.selectedOptions[0] || {}).text : e.value])), ev: (window.ev || []).join(' '), act: (document.activeElement || {}).id || '' }));
+    const c = cases[at], s = await page.evaluate(() => ({ v: Object.fromEntries([...document.querySelectorAll('input[id],textarea[id],select[id],[contenteditable][id]')].map(e => [e.id, e.isContentEditable ? e.innerText : e.type === 'checkbox' || e.type === 'radio' ? String(e.checked) : e.tagName === 'SELECT' ? (e.selectedOptions[0] || {}).text : e.value])), ev: (window.ev || []).join(' '), act: (document.activeElement || {}).id || '' }));
     got[c.k] = { r: null, ...got[c.k], ...s, looks, ...(c.read ? { read: await page.evaluate(c.read) } : null), ms: Date.now() - t0 };
   };
   const next = async () => {
@@ -57,6 +58,16 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
         const ch = (one >= '\udc00' && one <= '\udfff' ? half : '') + one, key = { windowsVirtualKeyCode: 231, key: ch, code: '' };
         later(async () => { if (a[2] === '1') { await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key }); await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: ch }); } else await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key }); }); return 'ok'; }
       case 'F': { const id = parseInt(a[1].slice(1), 10); (lag ? sleep(lag / 2) : Promise.resolve()).then(() => cdp.send('DOM.focus', { backendNodeId: id })).catch(() => {}); if (!lag) await sleep(1); return 'ok'; }   // 접근성 쪽 통로라 키와 차례가 안 맞을 수 있음 (진짜처럼)
+      case 'G': case 'S': case 'E': case 'X': {   // 접근성 통로의 일들. 진짜처럼 시켜 놓고 바로 돌아옴
+        const id = parseInt(a[1].slice(1), 10), op = line[0];
+        later(async () => {
+          const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: id });
+          const on = f => cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: f.toString(), returnByValue: true }).then(r => r.result.value);
+          if (op === 'G') await on(function () { this.click(); });
+          else if (op === 'S') await on(function () { const s = this.tagName === 'OPTION' && this.closest('select'); if (!s) this.click(); else if (s.selectedIndex !== this.index) { s.selectedIndex = this.index; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); } });
+          else if (await on(function () { return this.tagName === 'SELECT'; })) { const b = await on(function () { const r = this.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); if (op === 'E') await page.mouse.click(...b); else await page.keyboard.press('Escape'); }
+          else await on(function () { this.click(); });
+        }); return 'ok'; }
       case 'M': later(() => page.mouse.click(+a[1], +a[2])); return 'ok';
       case 'C': await queue; await page.evaluate(s => document.querySelector(s).focus(), a[1]); return 'ok';   // 사람이 그 칸을 누름
       case 'J': await queue; await page.evaluate(s => { document.activeElement.value = s; }, decodeURIComponent(line.slice(2))); return 'ok';   // 사람이 손으로 넣음
@@ -87,7 +98,7 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
 /* ---------- 프로그램 쪽: 생성된 진짜 코드에서 글자 넣기 부분을 꺼내 돌림. 돌려줌 { cmd, args, env } → runLive 에 ----------
    문제에 덧붙이는 것(more, 빈칸으로 나눔): keys·paste = 넣는 방법 · f7 = 물으면 F7 · badclip = 클립보드 실패 · notepad = 앞 창이 브라우저가 아님 · f9 = 넣는 동안 F9(녹화기)·F10(매크로) · click = 다시 넣기 전에 사람이 #a 를 누름 · hand = 멈춘 동안 사람이 손으로 넣음 · nokeys = 키가 안 들어감
    답: "¦" 로 이은 일들 — E:멈춘 까닭 → 키 안내 · W:화면 글 · L:실행 기록 · 녹화기는 상태 글 */
-const WAITS = { WaitPaste: 1000, WaitKeys: 700, WaitPart: 700, WaitBox: 900 };   // 시험을 빨리: 다리는 진짜보다 빠름 (진짜 시간은 slow 묶음에서)
+const WAITS = { WaitPaste: 1000, WaitKeys: 700, WaitPart: 700, WaitBox: 900 }, PUTS = { WaitSet: 1000, WaitList: 900 };   // 시험을 빨리: 다리는 진짜보다 빠름 (진짜 시간은 slow 묶음에서)
 const WIRE_CS = `public static class Wire {
   delegate void KeyCb(int vk, int ch, int down); delegate void HitCb(int x, int y);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeOnKey(KeyCb k, HitCb h);
@@ -129,11 +140,13 @@ public static class Drv {
   return { cmd: 'mono', args: [f('.exe')], env: {} };
 }
 
-/* 무설치(PowerShell): TypeText·TypeKeys·TypeReady 와 그 안의 C#, U 클래스가 진짜 */
+/* 무설치(PowerShell): TypeText·TypeKeys·TypeReady 와 그 안의 C#, U 클래스가 진짜.
+   만든 매크로에 값 넣기(SetWeb, D19-2)가 있으면 그것을 돌림: 문제의 글 = SetWeb 에 줄 것 JSON {n 찾을 글자, m 맞추기, k 종류, i 몇 번째, s 화면 밖(see), v 값, how, hide} · 답의 첫머리 = OK 또는 못 넣은 까닭(NO:까닭) */
 export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => x, noUia = false } = {}) {
-  const f = n => path.join(out, tag + n), ty = edit(blockOf(PS, 'tyCs')), U = /Add-Type @"\r?\n(using System; using System\.Runtime\.InteropServices;\r?\npublic class U[\s\S]*?)\r?\n"@/.exec(PS)[1];
-  const fake = fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'), use = [...new Set((usings(ty) + usings(fake)).match(/using [\w.]+;/g))].join(' ');   // 한 묶음으로 컴파일 (OWN_GEOM = 리눅스엔 없는 WindowsBase 의 네모·점을 가짜가 만듦)
-  fs.writeFileSync(f('_u.cs'), U); fs.writeFileSync(f('_ty.cs'), '#define OWN_GEOM\n' + use + '\n' + [ty, WIRE_CS, fake].map(noUsing).join('\n'));
+  if (PS.includes('function SetWeb(')) waits = { ...PUTS, ...waits };
+  const web = PS.includes('function SetWeb('), near = web ? psNearCs(PS) : '', f = n => path.join(out, tag + n), ty = edit(blockOf(PS, 'tyCs')), U = /Add-Type @"\r?\n(using System; using System\.Runtime\.InteropServices;\r?\npublic class U[\s\S]*?)\r?\n"@/.exec(PS)[1];
+  const fake = fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'), use = [...new Set((usings(ty) + usings(near) + usings(fake)).match(/using [\w.]+;/g))].join(' ');   // 한 묶음으로 컴파일 (OWN_GEOM = 리눅스엔 없는 WindowsBase 의 네모·점을 가짜가 만듦)
+  fs.writeFileSync(f('_u.cs'), U); fs.writeFileSync(f('_ty.cs'), '#define OWN_GEOM\n' + use + '\n' + [ty, near, WIRE_CS, fake].map(noUsing).join('\n'));
   const q = s => "'" + String(s).replace(/'/g, "''") + "'";
   fs.writeFileSync(f('.ps1'), '\ufeff' + [
     "$ErrorActionPreference = 'Stop'", '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false',
@@ -143,10 +156,13 @@ export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => 
     'function SetClip($s){ try { [Wire]::Clip($s); return $true } catch { return $false } }',
     'function Keys($s){ foreach($k in $(if($s -eq "^v"){ 17, 86 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 1") }; foreach($k in $(if($s -eq "^v"){ 86, 17 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 0") } }',
     'function ErrorPause($msg, $learn, $learnLabel, $keys){ $script:say += "E:" + $msg + " → " + $keys; if($script:more -match " f7 " -or ++$script:turn -gt 3){ return "skip" }; if($script:more -match " click "){ [void][FakeUia]::Ask("C #a") }; if($script:more -match " hand "){ [void][FakeUia]::Ask("J " + [Uri]::EscapeDataString($script:put)) }; return "retry" }',
-    ...['TypeReady', 'TypeKeys', 'TypeText'].map(n => psFn(PS, n)),
+    ...['TypeReady', 'TypeLoad', 'TypeKeys', 'TypeTry', 'TypeText'].map(n => psFn(PS, n)),
+    ...(web ? [...PS_WEB_FNS.filter(n => n !== 'SetVar').map(n => psFn(PS, n)), psFn(PS, 'SetWeb'), '$script:uiaReady = $true; $script:nearReady = $true; $script:movedAt = -100000; $script:clock = [System.Diagnostics.Stopwatch]::StartNew(); function WebNow { return $script:clock.ElapsedMilliseconds }',
+      'function WaitMs($ms){ Pump; Start-Sleep -Milliseconds $ms }', 'function TypeSecret($s){ $script:say += "SECRET"; [Wire]::Clip($s); Keys "^v" }'] : []),
     'while($null -ne ($q = [Wire]::Next())){',
     '  $script:say = @(); $script:more = $q[2]; $script:turn = 0; $script:put = $q[1]; $how = $(if($q[2] -match " (keys|paste) "){ $matches[1] })',
-    '  try { $leak = @($(if($how){ TypeText $q[1] $how } else { TypeText $q[1] })); if($leak.Count){ $script:say += "새어 나온 값 " + $leak.Count } } catch { $script:say += "THROW " + $_.Exception.Message }',
+    ...(web ? ["  try { $c = $q[1] | ConvertFrom-Json; $r = @(SetWeb $c.n $c.m $c.k '' $c.i 3 200 $c.s $c.v $how ([bool]$c.hide)); $script:say = @($(if($r.Count -ne 1){ '새어 나온 값 ' + $r.Count } elseif($r[0]){ 'OK' } else { 'NO:' + $script:lastErr + ':' + $(if($script:lastErr -eq 'set'){ $script:setWhy } else { WebWhy }) })) + $script:say } catch { $script:say += 'THROW ' + $_.Exception.Message }",
+    ] : ['  try { $leak = @($(if($how){ TypeText $q[1] $how } else { TypeText $q[1] })); if($leak.Count){ $script:say += "새어 나온 값 " + $leak.Count } } catch { $script:say += "THROW " + $_.Exception.Message }']),
     '  [Wire]::Say($q[0], ($script:say -join " ¦ "))',
     '}',
   ].join('\n'));
@@ -155,8 +171,9 @@ export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => 
 
 /* 파이썬: type_text 와 _ty_* 가 진짜 */
 export function pyTyper(out, PY, python, { waits = WAITS, tag = 'py', edit = x => x, noLib = false } = {}) {
-  const f = n => path.join(out, tag + n), a = PY.indexOf('# ---- ⌨ 글자 넣기'), m = /\ndef type_text\([^\n]*\n(?: [^\n]*\n)+/.exec(PY.slice(a)); if (a < 0 || !m) throw new Error('파이썬에 type_text 가 없음');
-  fs.writeFileSync(f('_fns.py'), edit(PY.slice(a, a + m.index + m[0].length).replace(/\r/g, '')));
+  waits = { ...PUTS, ...waits };
+  const f = n => path.join(out, tag + n), web = PY.includes('def set_web('), a = PY.indexOf('# ---- ⌨ 글자 넣기'), m = (web ? /\ndef set_web\([^\n]*\r?\n(?: [^\n]*\n)+/ : /\ndef type_text\([^\n]*\n(?: [^\n]*\n)+/).exec(PY.slice(a)); if (a < 0 || !m) throw new Error('파이썬에 type_text 가 없음');
+  fs.writeFileSync(f('_fns.py'), edit(PY.slice(a, a + m.index + m[0].length).replace(/\r/g, '')) + (web ? '\n' + pyWebBlock(PY).replace(/\r/g, '') : ''));
   fs.writeFileSync(f('.py'), `import sys, re, time, types
 sys.dont_write_bytecode = True; sys.stdin.reconfigure(encoding='utf-8'); sys.stdout.reconfigure(encoding='utf-8', newline='\\n')
 sys.path.insert(0, sys.argv[1])
@@ -164,7 +181,7 @@ import fake_uia
 from urllib.parse import quote, unquote
 fake_uia.LIVE[0] = True; ask = fake_uia.ask
 if ${noLib ? 'False' : 'True'}: sys.modules['uiautomation'] = fake_uia
-say = []; st = {'more': '', 'turn': 0}; VK = {'backspace': 8, 'delete': 46, 'tab': 9, 'enter': 13, 'up': 38, 'down': 40, 'ctrl': 17, 'v': 86, ' ': 32, '-': 189, '.': 190, ',': 188}
+say = []; st = {'more': '', 'turn': 0}; VK = {'backspace': 8, 'delete': 46, 'tab': 9, 'enter': 13, 'a': 65, 'up': 38, 'down': 40, 'ctrl': 17, 'v': 86, ' ': 32, '-': 189, '.': 190, ',': 188}
 class _Restart(Exception): pass
 vk = lambda k: VK.get(k) or ord(k.upper())
 def write(c, exact=None, _pause=None):   # keyboard.write(exact=True) = 유니코드 키 (그림 글자는 두 조각을 다 누른 뒤 뗌)
@@ -189,14 +206,19 @@ def error_pause(msg, learn=None, learn_label=None, keys=None):
 kb = types.SimpleNamespace(write=write)
 g = dict(re=re, time=time, _Restart=_Restart, control=control, set_clip=set_clip, error_pause=error_pause, run_log=lambda m: say.append('L:' + m), print=lambda *a: say.append('W:' + ' '.join(map(str, a))), PASTE_MOD='ctrl',
          keyboard=kb, pyautogui=types.SimpleNamespace(press=press, hotkey=hotkey, write=write, keyDown=lambda k, _pause=True: ask('K %d 1' % vk(k)), keyUp=lambda k, _pause=True: ask('K %d 0' % vk(k)), click=lambda x, y: ask('M %d %d' % (x, y))))
+g.update(_uia=fake_uia, _last_err=[''], _find_ex=[False], V={}, type_secret=lambda s: (say.append('SECRET'), set_clip(s), hotkey('ctrl', 'v')))
 exec(compile(open(sys.argv[2], encoding='utf-8').read(), 'type_fns', 'exec'), g)
 g['_ty_front'] = lambda: ' notepad ' not in st['more']
-g['_ty_wait'].update(paste=${waits.WaitPaste / 1000}, keys=${waits.WaitKeys / 1000}, part=${waits.WaitPart / 1000}, box=${waits.WaitBox / 1000})
+g['_ty_wait'].update(paste=${waits.WaitPaste / 1000}, keys=${waits.WaitKeys / 1000}, part=${waits.WaitPart / 1000}, box=${waits.WaitBox / 1000}${web ? `, set=${waits.WaitSet / 1000}, list=${waits.WaitList / 1000}` : ''})
 while True:
     l = ask('N')
     if not l: break
     q = (l + '\\t\\t').split('\\t'); say.clear(); st['more'] = ' ' + q[2] + ' '; st['turn'] = 0; st['put'] = unquote(q[1]); g['keyboard'] = None if ' nokeys ' in st['more'] else kb; how = next((h for h in ('keys', 'paste') if ' ' + h + ' ' in st['more']), '')
-    try: g['type_text'](unquote(q[1]), how) if how else g['type_text'](unquote(q[1]))
+    try:${web ? `
+        import json
+        c = json.loads(st['put']); r = g['set_web'](c['n'], c['m'], c['k'], '', c['i'], 3, 0.2, c['s'], c['v'], how, bool(c.get('hide')))
+        say.insert(0, 'OK' if r is True else 'NO:' + g['_last_err'][0] + ':' + (g['_set_why'][0] if g['_last_err'][0] == 'set' else g['web_why']()) if r is False else repr(r))` : `
+        g['type_text'](unquote(q[1]), how) if how else g['type_text'](unquote(q[1]))`}
     except _Restart: say.append('THROW RESTART')
     except Exception as e: say.append('ERR %s: %s' % (type(e).__name__, e))
     sys.stdout.write('=' + q[0] + '\\t' + ' ¦ '.join(say).replace('\\n', '\\u23ce') + '\\n'); sys.stdout.flush()

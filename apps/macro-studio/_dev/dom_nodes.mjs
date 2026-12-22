@@ -13,6 +13,7 @@ const HOLDS = new Set(['textbox', 'searchbox', 'Date', 'DateTime', 'spinbutton',
 const SKIP = new Set(['InlineTextBox', 'none']);   // UIA 에 따로 안 나오는 것 (글자 묶음 안의 줄 조각 등)
 const LEAF = new Set(['textbox', 'searchbox', 'spinbutton', 'slider', 'combobox', 'StaticText', 'progressbar', 'meter', 'scrollbar']);   // 안의 것을 안 내보냄 (ax_node.cc IsLeaf: 글자 칸·숫자 칸 … · 윈도우에선 접힌 고르는 칸도)
 
+const kindOf = role => ROLE[role] || 'Group';
 /* 돌려주는 것 = { nodes, keys } — keys: data-k 를 적어 둔 요소 → 나무의 id */
 // live (D19): 물을 때마다 같은 요소가 같은 id 를 갖게(b번호), 키보드(focus)·읽기 전용(ro)·범위(range=최소,최대,지금)도. 서식 있는 편집 칸(contenteditable)은 안의 글자를 내보내고 값은 비움(크로미움이 안 알려 줄 수 있음)
 export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, title = '시험 - Edge', live = false } = {}) {
@@ -29,15 +30,16 @@ export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, titl
       const ofBack = new Map(d.nodes.backendNodeId.map((b, i) => [b, i])), attr = ni => { const a = d.nodes.attributes[ni] || [], o = {}; for (let i = 0; i < a.length; i += 2) o[str(a[i])] = str(a[i + 1]); return o; };
       const x0 = ox - (d.scrollOffsetX || 0), y0 = oy - (d.scrollOffsetY || 0);
       const inner = new Map((d.nodes.contentDocumentIndex ? d.nodes.contentDocumentIndex.index : []).map((ni, i) => [ni, d.nodes.contentDocumentIndex.value[i]]));
-      const ax = (await cdp.send('Accessibility.getFullAXTree', { frameId: str(d.frameId) })).nodes, by = new Map(ax.map(n => [n.nodeId, n])), made = new Map(), inside = new Set();   // inside = 안의 것을 안 내보내는 요소의 자손
+      const ax = (await cdp.send('Accessibility.getFullAXTree', { frameId: str(d.frameId) })).nodes, by = new Map(ax.map(n => [n.nodeId, n])), made = new Map(), drop = new Map(), inside = new Set();   // inside = 안의 것을 안 내보내는 요소의 자손
       const prop = (n, k) => { const q = (n.properties || []).find(q => q.name === k); return q && q.value.value; }, rich = n => live && prop(n, 'editable') === 'richtext';
       const inText = n => (n.childIds || []).map(i => by.get(i)).filter(Boolean).map(k => k.role && k.role.value === 'StaticText' ? k.name.value : inText(k)).join('');   // 숫자 칸에 보이는 글자
       for (const n of ax) {
-        const role = n.role ? n.role.value : '', q = by.get(n.parentId); if (q && (inside.has(q.nodeId) || (!q.ignored && LEAF.has(q.role && q.role.value) && !rich(q)))) { inside.add(n.nodeId); continue; }
+        const role = n.role ? n.role.value : '', q = by.get(n.parentId); if (q && (inside.has(q.nodeId) || (!q.ignored && LEAF.has(q.role && q.role.value) && !rich(q) && !(live && q.role.value === 'combobox' && prop(q, 'expanded') === true && role === 'MenuListPopup')))) { inside.add(n.nodeId); continue; }   // 펼친 <select> 는 보기들이 나옴 (접히면 안 나옴 — ax_node.cc IsCollapsedMenuListSelect)
         if (n.ignored || SKIP.has(role)) continue;
         let p = q; while (p && !made.has(p.nodeId)) p = by.get(p.parentId);
         const up = p ? made.get(p.nodeId) : parent, ni = ofBack.get(n.backendDOMNodeId), a = ni === undefined ? {} : attr(ni);
         let b = role === 'RootWebArea' ? [clip[0] - x0, clip[1] - y0, clip[2] - clip[0], clip[3] - clip[1]] : at.get(ni);
+        const pop = live && p && drop.get(p.nodeId); if (role === 'MenuListPopup' || pop) { const r = pop || at.get(ofBack.get(q.backendDOMNodeId)); b = [r[0], r[1] + r[3] * (role === 'option' ? drop.n = (drop.n || 0) + 1 : 1), r[2], r[3]]; drop.set(n.nodeId, r); }   // 펼친 보기는 다른 창에 그려져 배치 사진에 없음 → 칸 바로 아래로
         if (!b && n.backendDOMNodeId) {   // 날짜 칸 안의 조각처럼 브라우저가 만든 것: 배치 사진에 없어서 따로 물음
           const r = await cdp.send('DOM.getContentQuads', { backendNodeId: n.backendDOMNodeId }).catch(() => null), Q = r ? r.quads.flat() : []; if (!Q.length) continue;
           const xs = Q.filter((_, i) => i % 2 === 0), ys = Q.filter((_, i) => i % 2), l = Math.min(...xs), t = Math.min(...ys); b = [l - x0, t - y0, Math.max(...xs) - l, Math.max(...ys) - t];
@@ -49,9 +51,10 @@ export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, titl
             const at = (await cdp.send('DOM.describeNode', { backendNodeId: n.backendDOMNodeId }).catch(() => ({ node: { attributes: [] } }))).node, t = at.attributes || [], i = t.indexOf('aria-valuetext');
             val = i >= 0 && i % 2 === 0 ? t[i + 1] : at.nodeName === 'INPUT' ? inText(n) : val; more = ` range=${prop(n, 'valuemin') ?? 0},${prop(n, 'valuemax') ?? 0},${n.value ? n.value.value : 0}`;
           }
+          const ex = prop(n, 'expanded'), ck = prop(n, 'checked') ?? prop(n, 'pressed'); more += (role === 'combobox' && ex !== undefined ? (ex ? ' exp' : ' col') : '') + (kindOf(role) === 'Button' && ck !== undefined ? ' tog' + (String(ck) === 'true' ? ' on' : '') : '') + (String(ck) === 'mixed' ? ' mix' : '') + (role === 'option' && prop(n, 'selected') === true ? ' on' : '');
           const ed = prop(n, 'editable'); more += (prop(n, 'focused') === true ? ' focus' : '') + (prop(n, 'readonly') === true || (role === 'RootWebArea' && ed !== 'richtext') ? ' ro' : '') + (ed && ed !== 'false' ? ' edit' : '');   // 화면 바탕은 편집 화면이 아니면 읽기 전용 (ax_node.cc IsReadOnlyOrDisabled)
         }
-        const kind = ROLE[role] || 'Group', X = b[0] + x0, Y = b[1] + y0, off = X + b[2] <= clip[0] || Y + b[3] <= clip[1] || X >= clip[2] || Y >= clip[3];
+        const kind = kindOf(role), X = b[0] + x0, Y = b[1] + y0, off = X + b[2] <= clip[0] || Y + b[3] <= clip[1] || X >= clip[2] || Y >= clip[3];
         const gray = (n.properties || []).some(q => q.name === 'disabled' && q.value.value === true), inCell = kind === 'Text' && nodes.some(m => m[1] === up && /^(DataItem|Button|Hyperlink|ListItem|TabItem|MenuItem|TreeItem)$/.test(m[2]));
         const id = role === 'RootWebArea' ? 'doc' + (di || '') : live ? 'b' + (n.backendDOMNodeId || 'x' + ++seq) + (role === 'StaticText' ? 't' : '') : 'n' + (++seq); made.set(n.nodeId, id);
         if (a['data-k']) keys[a['data-k']] = id;
