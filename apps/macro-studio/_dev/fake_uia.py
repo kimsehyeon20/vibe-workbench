@@ -34,6 +34,7 @@ class _ScrollItem:
         if self.c._badscroll: raise OSError('가짜: 스크롤 못 함')
         _S['scrolled'].append('%s@%d,' % (self.c.Id, int((clock.now - _S['t0']) * 10) * 100))
         plan(self.c.Id, _S['on_scroll'].get(self.c.Id, ''))
+        for other, text in _S['with'].get(self.c.Id, []): plan(other, text)
         clock.sleep(waitTime)
         return True
 
@@ -69,6 +70,7 @@ def plan(cid, text):   # "0:x,y,깃발;500:x,y" = 지금부터 그 ms 뒤에 그
 
 
 def on_scroll(cid, text): _S['on_scroll'][cid] = text
+def with_scroll(cid, other, text): _S['with'].setdefault(cid, []).append((other, text))   # cid 를 굴리면 other 도 같이 옮겨짐
 def scrolled(): return ''.join(_S['scrolled'])   # "a@1400,b@2100," (100ms 단위로 내림)
 
 
@@ -120,13 +122,13 @@ class Control:
         return None if c is _S['root'] else c
 
 
-_S = {'root': None, 'focus': None, 'ids': {}, 'plan': [], 'on_scroll': {}, 'scrolled': [], 't0': 0}
+_S = {'root': None, 'focus': None, 'ids': {}, 'plan': [], 'on_scroll': {}, 'with': {}, 'scrolled': [], 't0': 0}
 
 
 def build(spec):
     root = Control('#root', 'Pane', '바탕 화면', Rect(0, 0, 100000, 100000), '', None, 0)
     _S['root'], _S['focus'], _S['ids'] = root, None, {}
-    _S['plan'], _S['on_scroll'], _S['scrolled'], _S['t0'] = [], {}, [], clock.now
+    _S['plan'], _S['on_scroll'], _S['with'], _S['scrolled'], _S['t0'] = [], {}, {}, [], clock.now
     handle = 1000
     for parent, cid, kind, name, x, y, w, h, flags in spec.get('nodes', []):
         p = root if parent == '' else _S['ids'][parent]

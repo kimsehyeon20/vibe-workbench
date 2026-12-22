@@ -148,6 +148,7 @@ namespace System.Windows.Automation {
       List<AutomationElement> r = new List<AutomationElement>();
       FakeUia.Tick(); FakeUia.Finds++;
       CacheRequest q = CacheRequest.FakeNow; bool raw = q != null && q.TreeFilter == Automation.RawViewCondition;
+      if (raw && FakeUia.RawDelay > 0) System.Threading.Thread.Sleep(FakeUia.RawDelay);
       if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); }
       else Walk(this, c, r, raw);
       if (q != null) foreach (AutomationElement k in r) k.snap = new FakeSnap(q, k);
@@ -179,11 +180,12 @@ namespace System.Windows.Automation {
 
 public static class FakeUia {
   public static int Finds;   // FindAll 을 부른 횟수
+  public static int RawDelay;   // 전체 보기(RawView) FindAll 이 걸리는 시간(ms, 진짜 시계) — 느린 화면에서 시간 제한 시험용
   public static System.Windows.Automation.AutomationElement Root, Focus;
   static Dictionary<string, System.Windows.Automation.AutomationElement> byId = new Dictionary<string, System.Windows.Automation.AutomationElement>();
   static int nextHandle = 1000;
   public static void Reset() {
-    byId.Clear(); nextHandle = 1000; Focus = null; plan.Clear(); onScroll.Clear(); Scrolled = ""; Clock = 0; realFrom = Environment.TickCount;
+    byId.Clear(); nextHandle = 1000; Focus = null; plan.Clear(); onScroll.Clear(); withScroll.Clear(); Scrolled = ""; Clock = 0; realFrom = Environment.TickCount;
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
@@ -197,6 +199,17 @@ public static class FakeUia {
     if (parent == "") e.FakeHandle = nextHandle++;
     e.FakeParent = p; p.FakeKids.Add(e); byId[id] = e;
     Flags(id, flags);
+  }
+  // 나무 여러 그루를 파일에서 한 번에 (무작위 배치 시험이 빨리 끝나게): 한 줄 = 한 요소(탭으로 나눔), "#" 줄 = 새 나무
+  static List<List<string[]>> trees = new List<List<string[]>>();
+  public static void Load(string path) {
+    trees.Clear();
+    foreach (string line in System.IO.File.ReadAllLines(path)) { if (line == "#") trees.Add(new List<string[]>()); else if (line.Length > 0) trees[trees.Count - 1].Add(line.Split('\t')); }
+  }
+  public static void Use(int n, string focus) {
+    Reset();
+    foreach (string[] a in trees[n]) Add(a[0], a[1], a[2], a[3], double.Parse(a[4]), double.Parse(a[5]), double.Parse(a[6]), double.Parse(a[7]), a[8]);
+    SetFocus(focus);
   }
   public static void SetFocus(string id) { Focus = id == "" ? null : byId[id]; }
   public static void Rename(string id, string name) { byId[id].FakeName = name; }
@@ -235,7 +248,9 @@ public static class FakeUia {
     }
   }
   public static void OnScroll(string id, string text) { onScroll[id] = text; }
-  public static void ScrollTo(System.Windows.Automation.AutomationElement e) { if (e.FakeBadScroll) throw new InvalidOperationException("가짜: 스크롤 못 함"); Scrolled += e.FakeId + "@" + (Now() / 100 * 100) + ","; string t; if (onScroll.TryGetValue(e.FakeId, out t)) Plan(e.FakeId, t); }
+  static Dictionary<string, List<string[]>> withScroll = new Dictionary<string, List<string[]>>();
+  public static void With(string id, string other, string text) { if (!withScroll.ContainsKey(id)) withScroll[id] = new List<string[]>(); withScroll[id].Add(new string[] { other, text }); }   // id 를 굴리면 other 도 같이 옮겨짐
+  public static void ScrollTo(System.Windows.Automation.AutomationElement e) { if (e.FakeBadScroll) throw new InvalidOperationException("가짜: 스크롤 못 함"); Scrolled += e.FakeId + "@" + (Now() / 100 * 100) + ","; string t; if (onScroll.TryGetValue(e.FakeId, out t)) Plan(e.FakeId, t); List<string[]> also; if (withScroll.TryGetValue(e.FakeId, out also)) foreach (string[] a in also) Plan(a[0], a[1]); }
   public static void Tick() {
     if (plan.Count == 0) return;
     int now = Now();
@@ -249,6 +264,7 @@ public static class FakeUia {
       Flags(v.Id, a.Length > 2 ? a[2] : "");
     }
   }
+  public static System.Windows.Automation.AutomationElement At(string id) { return byId[id]; }
   public static string IdOf(System.Windows.Automation.AutomationElement e) { return e == null ? "" : e.FakeId; }
   static bool Inside(System.Windows.Automation.AutomationElement e, double x, double y) {
     System.Windows.Rect r = e.FakeRect;
