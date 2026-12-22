@@ -196,7 +196,7 @@ sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'calls': calls}, ensure_ascii=Fal
     const logf = path.join(out, 'ps-e1.log'); fs.rmSync(logf, { force: true });
     const script = [
       `$script:logf = '${logf}'`,
-      "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }",
+      "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
       "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog ('OUT ' + [string]$Object) }",
       'function Start-Sleep { param($Milliseconds, $Seconds) }',
       'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function FocusConsole {}',

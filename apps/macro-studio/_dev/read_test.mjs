@@ -231,7 +231,7 @@ for c in json.load(open(sys.argv[1], encoding='utf-8')):
         except SystemExit as e: end = str(e)
         except Exception as e: calls.append(['bad', type(e).__name__ + ' ' + str(e)])
     d = os.path.join(os.path.dirname(c['file']), '실행기록')
-    log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d))) if os.path.isdir(d) else ''
+    log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d)) if f.endswith('.log')) if os.path.isdir(d) else ''
     res.append({'calls': [list(x) for x in calls], 'log': log, 'text': o.getvalue(), 'left': len(S['reads']) + len(S['keys']) + len(S['gates'] or [])})
 sys.__stdout__.buffer.write(json.dumps(res, ensure_ascii=False).encode('utf-8'))
 `);
@@ -243,7 +243,7 @@ sys.__stdout__.buffer.write(json.dumps(res, ensure_ascii=False).encode('utf-8'))
 if (T.pwsh && want('run')) {
   const bit = { f7: 1, f8: 2, f9: 4, f10: 8, f6: 16 }, files = RUNS.map((r, i) => {   // 매크로마다 따로 된 스크립트 파일(자기 변수·exit 도 그대로), 한 pwsh 가 차례로 부름
     const ps = G.genPS1(RL(r)), line = re => (ps.match(re) || [''])[0], f = path.join(out, `run${i}.ps1`);
-    fs.writeFileSync(f, '\ufeff' + [`$script:logf = ${qPs(path.join(out, `run${i}.log`))}; [System.IO.File]::WriteAllText($script:logf, '')`, 'function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + "`n")) }', "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog ('OUT ' + [string]$Object) }",
+    fs.writeFileSync(f, '\ufeff' + [`$script:logf = ${qPs(path.join(out, `run${i}.log`))}; [System.IO.File]::WriteAllText($script:logf, '')`, 'function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + "`n")) }', 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}', "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog ('OUT ' + [string]$Object) }",
       'function Start-Sleep { param($Milliseconds, $Seconds) }', 'function Pump {}', 'function PumpQuit {}', 'function FocusConsole {}', 'function WaitMs($ms){}', '$script:clk = 0; function WebNow { $script:clk++; return $script:clk }', "function ClickAt($x,$y,$b,$d){ RunLog 'CLICK' }", 'function MoveMouse($x,$y){}', 'function Scroll {}', 'function Keys {}', "function TypeText($t){ RunLog ('TYPE ' + $t) }", 'function MousePos(){ return @(5,5) }',
       `$script:reads = New-Object System.Collections.Queue; ${r.r.map(v => `$script:reads.Enqueue(@(${typeof v === 'string' ? `'ok', ${qPs(v)}, $false` : Array.isArray(v) ? `'ok', ${qPs(v[0])}, $true` : `${qPs(v.e)}, ${qPs(v.near)}, $false`}))`).join('; ')}`, `$script:keys = New-Object System.Collections.Queue; ${(r.k || []).map(k => `$script:keys.Enqueue(${bit[k]})`).join('; ')}`, `$script:gates = New-Object System.Collections.Queue; ${(r.gates || []).map(x => `$script:gates.Enqueue($${x})`).join('; ')}`,
       `function StepGate { ${r.gates ? '$script:gates.Dequeue()' : '$true'} }`,

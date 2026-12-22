@@ -32,7 +32,7 @@ fs.writeFileSync(path.join(out, 'runlog.py'), py);
 try { execFileSync('python3', ['-m', 'py_compile', path.join(out, 'runlog.py')]); ok(true); } catch (e) { ok(false, 'py_compile ' + e.message); }
 
 // 파이썬 run_log + error_pause 를 실제로 돌려 기록 파일 만들기 (keyboard 없음 → 콘솔 입력)
-const seg = py.slice(py.indexOf('_runlog = [None]'), py.indexOf('\n', py.indexOf("    except Exception: pass", py.indexOf('_runlog = [None]'))))
+const seg = py.slice(py.indexOf('_runlog = [None]'), py.indexOf('def _error_pause('))   /* 실행 기록 + 화면 사진(D15) */
   + '\n' + py.slice(py.indexOf('def _error_pause('), py.indexOf('\n', py.indexOf('    return r', py.indexOf('def error_pause('))));
 const desc = s => '▶ ' + G.stepDesc(s);
 fs.writeFileSync(path.join(out, 'rl_seg.py'), seg);

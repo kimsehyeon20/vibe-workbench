@@ -189,7 +189,7 @@ for c in json.load(open(sys.argv[1], encoding='utf-8')):
         except SystemExit as e: S['bad'] = S['bad'] or 'exit ' + str(e)
         except BaseException as e: S['bad'] = type(e).__name__ + ' ' + str(e)
     d = os.path.join(os.path.dirname(c['file']), '실행기록')
-    log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d))) if os.path.isdir(d) else ''
+    log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d)) if f.endswith('.log')) if os.path.isdir(d) else ''
     res.append({'ev': list(ev), 'log': log, 'text': o.getvalue(), 'bad': S['bad'] or ('키가 남음' if S['keys'] else ''), 'v': g.get('V', {}).get('됨'), 'val': g.get('V', {}).get('값'), 'at': at(), 'ms': int((fake_uia.clock.now - t0) * 1000)})
 sys.__stdout__.buffer.write(json.dumps(res, ensure_ascii=False).encode('utf-8'))
 `;

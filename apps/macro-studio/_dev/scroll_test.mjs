@@ -460,7 +460,7 @@ for key, file, nodes, o, ans in json.load(open(sys.argv[2], encoding='utf-8')):
     except SystemExit: pass
     finally: time.sleep, time.monotonic, builtins.input, builtins.print = real
     d = os.path.join(os.path.dirname(file), '실행기록')
-    log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d))) if os.path.isdir(d) else ''
+    log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d)) if f.endswith('.log')) if os.path.isdir(d) else ''
     res[key] = {'clicks': clicks, 'asks': [x for x in log.splitlines() if '[오류]' in x], 'v': typed[0].replace('찾음=', ''), 'left': len(left), 'scrolled': fake_uia.scrolled(), 'said': said[-3:]}
 sys.stdout.write('<<<JSON>>>' + json.dumps(res, ensure_ascii=False))
 `;

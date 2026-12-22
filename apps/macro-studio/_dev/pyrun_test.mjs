@@ -72,7 +72,7 @@ sys.argv = [sys.argv[1]]
 try: runpy.run_path(sys.argv[0], run_name='__main__')
 except SystemExit: pass
 d = os.path.join(os.path.dirname(sys.argv[0]), '실행기록')
-log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d))) if os.path.isdir(d) else ''
+log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d)) if f.endswith('.log')) if os.path.isdir(d) else ''
 sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'calls': calls, 'asked': asked, 'log': log}, ensure_ascii=False))
 `;
 fs.writeFileSync(path.join(out, 'fakepc.py'), fake);

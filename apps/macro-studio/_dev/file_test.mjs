@@ -95,9 +95,9 @@ try {
   const copies = r.calls.filter(c => c[0] === 'copy').map(c => c[1]);
   ok(copies.length === 2 && copies[0] === path.join(box, 'sub', 'new.txt'), '{파일} 에 옮긴 파일 전체 경로 ' + JSON.stringify(copies));
   ok(copies[1] === '[]', '가장 최근 + 없으면 넘어가기 → 멈추지 않고 {파일} 은 빈 값 ' + JSON.stringify(copies[1]));
-  ok(r.asked.length >= 1 && fs.existsSync(path.join(box, '실행기록')) && /가장 최근 파일이 없어요/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8')), '가장 최근인데 없으면 멈춤 → s 로 건너뜀');
-  { const lg = fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8'); ok(/\[주의\] 다른 프로그램이 쓰는 중이거나 권한이 없어 못 옮긴 파일 1개: 잠김\[1\]\.pdf/.test(lg) && /→ 파일 3개/.test(lg), '쓰는 중인 파일은 건너뛰고 나머지는 옮김, 기록에 [주의]'); }
-  ok(/=== 끝까지/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록'))[0]), 'utf8')), '없는 *.png (모두) 는 넘어가고 끝까지');
+  ok(r.asked.length >= 1 && fs.existsSync(path.join(box, '실행기록')) && /가장 최근 파일이 없어요/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록')).filter(f => f.endsWith('.log'))[0]), 'utf8')), '가장 최근인데 없으면 멈춤 → s 로 건너뜀');
+  { const lg = fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록')).filter(f => f.endsWith('.log'))[0]), 'utf8'); ok(/\[주의\] 다른 프로그램이 쓰는 중이거나 권한이 없어 못 옮긴 파일 1개: 잠김\[1\]\.pdf/.test(lg) && /→ 파일 3개/.test(lg), '쓰는 중인 파일은 건너뛰고 나머지는 옮김, 기록에 [주의]'); }
+  ok(/=== 끝까지/.test(fs.readFileSync(path.join(box, '실행기록', fs.readdirSync(path.join(box, '실행기록')).filter(f => f.endsWith('.log'))[0]), 'utf8')), '없는 *.png (모두) 는 넘어가고 끝까지');
 } catch (e) { ok(false, '가짜 PC 실행: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 
 const f = G.__t.flowRun(L, ['있음', '없음', '없음']);

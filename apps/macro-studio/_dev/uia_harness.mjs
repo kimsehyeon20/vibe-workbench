@@ -70,7 +70,7 @@ export function runPs(out, pwsh, PS, lines, tag = 'ps') {
     "$ErrorActionPreference = 'Stop'",
     `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(fake)}))`,
     '$script:uiaReady = $true; $script:lastErr = ""',
-    'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }',
+    'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }', 'function FailShot(){}', 'function RunEnd($w){}', 'function RunDie($e){}',
     'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
     '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (near ? 'true' : 'false'),   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
     '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:MacroVars = @{}',   // 글자 읽기 (D13)

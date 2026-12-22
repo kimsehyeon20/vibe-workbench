@@ -43,7 +43,7 @@ try {
   ok(r.includes('DONE-OK'), 'cp949 출력에서도 끝까지');
   ok(!/UnicodeEncodeError|Traceback/.test(r), '인코딩 오류 없음');
 } catch (e) { ok(false, '실행: ' + String(e.stderr || e.message).slice(0, 600)); }
-const log = fs.existsSync(path.join(box, '실행기록')) ? fs.readdirSync(path.join(box, '실행기록')).map(f => fs.readFileSync(path.join(box, '실행기록', f), 'utf8')).join('') : '';
+const log = fs.existsSync(path.join(box, '실행기록')) ? fs.readdirSync(path.join(box, '실행기록')).filter(f => f.endsWith('.log')).map(f => fs.readFileSync(path.join(box, '실행기록', f), 'utf8')).join('') : '';
 ok(/=== 끝까지/.test(log), '실행 기록도 끝까지 (한글 폴더)');
 console.log(`enc_test: ${pass} 통과, ${fail} 실패`);
 if (fail) process.exit(1);

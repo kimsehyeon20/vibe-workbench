@@ -129,7 +129,7 @@ sys.argv = [sys.argv[1]] + extra
 try: runpy.run_path(sys.argv[0], run_name='__main__')
 except SystemExit: pass
 d = os.path.join(os.path.dirname(sys.argv[0]), '실행기록')
-log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d))) if os.path.isdir(d) else ''
+log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d)) if f.endswith('.log')) if os.path.isdir(d) else ''
 sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'calls': calls, 'log': log}, ensure_ascii=False))
 `;
 fs.writeFileSync(path.join(out, 'fakepc.py'), fake);
@@ -189,7 +189,7 @@ if (pwsh) {
     const q = s => "'" + String(s).replace(/'/g, "''") + "'";
     const script = [
       `$script:logf = ${q(logf)}`,
-      "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }",
+      "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
       'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog (\'OUT \' + [string]$Object) }',
       'function Start-Sleep { param($Milliseconds, $Seconds) }', 'function Pump {}', 'function StepGate { $true }',
       "function TypeText($t){ RunLog ('TYPE ' + $t) }",

@@ -94,7 +94,7 @@ fs.writeFileSync(path.join(out, 'fakedry.py'), fake);
 const run = extra => {
   fs.writeFileSync(path.join(box, 'in', '보고서.pdf'), 'R'); fs.rmSync(path.join(box, 'done'), { recursive: true, force: true }); fs.rmSync(path.join(box, '실행기록'), { recursive: true, force: true });
   const r = JSON.parse(execFileSync('python3', ['-I', path.join(out, 'fakedry.py'), mp, JSON.stringify(extra)], { encoding: 'utf8', timeout: 60000 }).split('<<<JSON>>>').pop());
-  const d = path.join(box, '실행기록'); r.log = fs.existsSync(d) ? fs.readdirSync(d).map(f => fs.readFileSync(path.join(d, f), 'utf8')).join('') : '';
+  const d = path.join(box, '실행기록'); r.log = fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.log')).map(f => fs.readFileSync(path.join(d, f), 'utf8')).join('') : '';
   return r;
 };
 try {

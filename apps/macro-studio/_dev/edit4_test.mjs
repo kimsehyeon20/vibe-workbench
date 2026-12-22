@@ -226,7 +226,7 @@ sys.argv = [sys.argv[1]] + args
 try: runpy.run_path(sys.argv[0], run_name='__main__')
 except SystemExit: pass
 d = os.path.join(os.path.dirname(sys.argv[0]), '실행기록')
-log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d))) if os.path.isdir(d) else ''
+log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sorted(os.listdir(d)) if f.endswith('.log')) if os.path.isdir(d) else ''
 sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'calls': calls, 'log': log, 'left': script, 'hot': sorted(hk)}, ensure_ascii=False))
 `;
 fs.writeFileSync(path.join(out, 'fakepc.py'), FAKE);
@@ -257,7 +257,7 @@ const psRun = (l, keys, { finds = [], step = true, early = 0 } = {}) => {
   const q = s => "'" + String(s).replace(/'/g, "''") + "'";
   const script = [
     `$script:logf = ${q(logf)}`,
-    "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }",
+    "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
     "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog ('OUT ' + [string]$Object) }",
     "Add-Type -TypeDefinition 'public static class U { public static int Next; public static int Learn; public static int Pressed(){ int n = Next; if(Learn == 0 && (n & 16) != 0) n &= ~16; Next = 0; return n; } public static System.IntPtr ShowCon(){ return System.IntPtr.Zero; } public static void HideCon(System.IntPtr p){} public static void HookLearn(){ Learn = 1; } public static void FreeLearn(){ Learn = 0; } }'",
     '$script:keys = New-Object System.Collections.Queue',
