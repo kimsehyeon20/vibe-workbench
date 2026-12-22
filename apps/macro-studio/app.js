@@ -11633,7 +11633,7 @@ public class RecHook {
       try { Rest(); } catch { Errors++; }
     }
   }
-  // ---------- 누르기 전에 미리 묻기 (D17): 마우스가 멈춘 자리를 물어 두면, 누를 때의 답이 정말 맨 위에 보이는 요소임 (RecUia.Pressed) ----------
+  // ---------- 누르기 전에 미리 묻기 (D17): 마우스가 멈춘 자리를 물어 두면, 누를 때의 첫 답이 정말 맨 위에 보이는 요소임 (RecUia.First) ----------
   void Rest() {
     PT p; if (!Active) pressed = false;   // 누른 채 잠깐 멈추면 떼는 것을 못 봄
     if (!Active || !Core.UseNames || pressed || !GetCursorPos(out p)) return;
