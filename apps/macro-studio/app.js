@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-10';
+const APP_VERSION = '2026.12.22-11';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -610,7 +610,7 @@ function targetSet(s, t) {
 function targetLook(s) {   // 바뀐 칸을 견줄 때 보이는 글
   const none = '(없음)', r = s.rec && String(s.rec.name || '').trim(), w = s.rec && recBest(s.rec), b = webBy(s);
   if (s.type === 'click') return { '누를 자리': `X ${num(s.x)}, Y ${num(s.y)}`, '그 자리의 요소': r ? `${r}${CTYPE[s.rec.ctype] && s.rec.ctype !== 'any' ? ` (${CTYPE[s.rec.ctype]})` : ''}` : w ? webShort(waySet(w, s.rec), 60) : none };
-  const o = { ...(b === 'id' ? { '칸 번호(id)': webText(s) || none } : b === 'near' ? { '옆 글자': `'${webText(s)}' ${SIDES[webSide(s)]}` } : { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이' }), ...(isReadStep(s) ? { '읽을 것': READ_KIND[readKind(s)] } : isSetStep(s) ? { '칸 종류': SET_KIND[setKind(s)], '넣을 값': String(s.value ?? '') || none } : { '종류': CTYPE[s.ctype] || CTYPE.any }), '몇 번째': (isReadStep(s) && String(s.nthVar || '').trim()) || String(Math.max(1, num(s.nth) || 1)), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
+  const o = { ...(b === 'id' ? { '칸 번호(id)': webText(s) || none } : b === 'near' ? { '옆 글자': `'${webText(s)}' ${SIDES[webSide(s)]}` } : { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이' }), ...(isReadStep(s) ? { '읽을 것': READ_KIND[readKind(s)] } : isSetStep(s) ? { '칸 종류': SET_KIND[setKind(s)], '넣을 값': String(s.value ?? '') || none } : { '종류': CTYPE[s.ctype] || CTYPE.any }), ...(isWebIf(s) && b !== 'near' ? {} : { '몇 번째': (isReadStep(s) && String(s.nthVar || '').trim()) || String(Math.max(1, num(s.nth) || 1)) }), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
   if (isSetStep(s) || isWebIf(s)) return o;
   if (s.act !== 'none' && s.act !== 'gone' && s.act !== 'read') o['위치 보정'] = `X ${num(s.dx)}, Y ${num(s.dy)}`;
   if (s.act !== 'gone' && s.act !== 'read') o['녹화한 자리'] = hasAt(s) ? `X ${num(s.atX)}, Y ${num(s.atY)} (${atUsable(s) ? '이름으로 못 찾을 때 씀' : '안 씀'})` : none;
@@ -631,7 +631,7 @@ function targetHtml() {   // 웹 요소·클릭 편집 창 맨 위
   const n = tgtNote;
   return `<div class="tgt"><button type="button" class="mini" data-act="paste-target">📋 가리킨 대상 붙여넣기</button><span class="hint">PC 의 [동작 녹화] → 🎯 가리키기로 복사한 것. 대상만 바뀌어요.</span></div>
     <div class="tgt-box" data-tgtbox hidden><p class="tgt-err" data-tgterr></p><textarea rows="2" data-tgtin placeholder="여기에 붙여넣기" autocomplete="off" spellcheck="false" aria-label="가리킨 대상 붙여넣을 칸"></textarea></div>`
-    + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : isReadStep(draft) ? '담을 변수·숫자만·확인·못 읽으면은' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
+    + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : isWebIf(draft) ? '무엇이면(있으면·없으면…)과 안에 담은 동작은' : isReadStep(draft) ? '담을 변수·숫자만·확인·못 읽으면은' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
 }
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
   const sst = body.querySelector('[data-seestat]'); if (sst) sst.innerHTML = seeStatusHtml(draft);

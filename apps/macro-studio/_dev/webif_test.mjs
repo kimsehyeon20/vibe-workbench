@@ -86,6 +86,7 @@ const FIND = [
   ['보조 묶음만 있고 내용이 없음 = 아직 모름', [W, HOST, DOC(), ['d', 'g', 'Group', '', 0, 80, 900, 40, 'fw=Chrome raw']], q(), -1, 4200],
   ['틀 안의 쪽들이 모두 비었음 = 아직 모름', [W, HOST, DOC(), ['d', 'd2', 'Document', '', 0, 80, 500, 720, 'fw=Chrome'], ['d', 'd3', 'Document', '', 500, 80, 500, 720, 'fw=Chrome']], q(), -1, 4200],
   ['안쪽 틀 하나에라도 내용', [W, HOST, DOC(), ['d', 'd2', 'Document', '', 0, 80, 500, 720, 'fw=Chrome'], ['d', 'd3', 'Document', '', 500, 80, 500, 720, 'fw=Chrome'], el('t', 'Text', '본문', 520, 100, '', 'd3')], q(), 0, 300],
+  ['빈 안쪽 틀 뒤에 바깥 쪽의 내용', [W, HOST, DOC(), ['d', 'd2', 'Document', '', 0, 80, 500, 300, 'fw=Chrome'], el('t', 'Text', '본문', 20, 400)], q(), 0, 300],
   ['브라우저의 단추는 쪽의 내용이 아님', [W, ['w', 'k', 'Button', '새로 고침', 10, 10, 30, 30, ''], HOST, DOC(), ['w', 'k2', 'Button', '닫기', 960, 10, 30, 30, '']], q(), -1, 4200],
   ['알림 창은 쪽이 없어도 정상', [['', 'w', 'Window', '알림', 0, 0, 400, 200, ''], ['w', 'c', 'Button', '확인', 100, 100, 80, 24, '']], q(), 0, 300],
   ['알림 창의 단추', [['', 'w', 'Window', '알림', 0, 0, 400, 200, ''], ['w', 'c', 'Button', '확인', 100, 100, 80, 24, '']], q({ name: '확인' }), 1, 0],
@@ -348,10 +349,12 @@ if (ONLY.includes('ui') && pw) {
     // 🎯 가리킨 대상 붙여넣기: 무엇을 볼지만 바뀌고 조건·안의 동작은 그대로
     const tgt = { kind: 'macro-studio-target', v: 1, name: '확인', match: 'exact', ctype: 'button', nth: 1, win: '', dx: 3, dy: 4, atX: 300, atY: 400, rec: { name: '확인', ctype: 'button', nth: 1, count: 1, dx: 3, dy: 4, app: 'msedge', title: '결재 의견 - Edge' } };
     await open(); const r = await p.evaluate(t => { const e = applyTarget(JSON.stringify(t)); renderSheetBody(); return e; }, tgt); eq([r, await on('by'), await on('op')], ['', ['name'], ['gray']], '편집 창: 가리킨 대상 붙여넣기');
-    ok(/이름: .*확인/.test(await p.textContent('.tgt-note')) && !/위치 보정|녹화한 자리/.test(await p.textContent('.tgt-note')), '편집 창: 바뀐 칸 안내 — 누를 자리는 없음');
+    ok(/이름: .*확인/.test(await p.textContent('.tgt-note')) && /안에 담은 동작은 그대로/.test(await p.textContent('.tgt-note')) && !/위치 보정|녹화한 자리|몇 번째|결과 변수/.test(await p.textContent('.tgt-note')), '편집 창: 바뀐 칸 안내 — 누를 자리·몇 번째는 없음 ' + await p.textContent('.tgt-note'));
     await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden);
     { const s = await saved(); eq([s.name, s.ctype, s.op, ['by', 'near', 'side', 'rec', 'dx', 'atX', 'nth'].filter(k => k in s), s.children.length], ['확인', 'button', 'gray', [], 1], '편집 창: 붙여넣어 저장'); }
-    await open(); await tap('what', 'text'); eq(await on('op'), ['yes'], '편집 창: 다른 것으로 바꾸면 비교도'); await p.fill('#sheet-body [data-k="text"]', '완료'); await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden);
+    eq(await p.evaluate(() => Object.keys(targetLook(state.loops[0].steps[0]))), ['이름', '이름 맞추기', '종류', '찾을 창'], '편집 창: 붙여넣을 때 견주는 칸 — 누를 자리는 조건에 없음');
+    await open(); await tap('what', 'region'); await tap('what', 'web'); eq(await p.evaluate(() => draft.op), 'yes', '편집 창: 화면 숫자 → 웹 요소면 비교가 "있으면"'); await tap('what', 'region'); await tap('what', 'text'); eq(await p.evaluate(() => draft.op), 'yes', '편집 창: 화면 숫자 → 글자면 비교가 "있으면"');
+    eq(await on('op'), ['yes'], '편집 창: 다른 것으로 바꾸면 비교도'); await p.fill('#sheet-body [data-k="text"]', '완료'); await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden);
     { const s = await saved(); eq([s.what, s.op, ['name', 'ctype', 'win', 'by'].filter(k => k in s)], ['text', 'yes', []], '편집 창: 글자 조건으로 바꾸면 웹 칸이 안 남음'); }
     eq(errs, [], '편집 창: 화면 오류 없음');
   } catch (e) { ok(false, '편집 창 실행 실패 ' + e.message.split('\n').slice(0, 3).join(' ')); }
