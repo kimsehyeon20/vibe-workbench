@@ -3602,7 +3602,7 @@ function psVarsFileFns(l, pack) {
    → 화면 배치·테마·크기가 달라도 이름만 같으면 찾음. 화면에 보이는 것만, 위→아래·왼→오른 순 n번째 */
 const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '콤보 상자' };   // 녹화기 KindOf·PS WebTypes·파이썬 _WEB_TYPES 와 같은 이름
 function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick' || isWebIf(s)); }
-function needsLook(steps) { return anyStep(steps, s => isWebIf(s) || (s.type === 'webclick' && s.act === 'gone')); }   // "없다"를 믿어야 하는 동작 (D21): 브라우저가 쪽을 아직 안 보여 준 것과 가름
+function needsLook(steps) { return anyStep(steps, isWebIf) ? 'if' : anyStep(steps, s => s.type === 'webclick' && s.act === 'gone') ? 'gone' : ''; }   // "없다"를 믿어야 하는 동작 (D21): 브라우저가 쪽을 아직 안 보여 준 것과 가름
 /* 엑셀 칸에 입력 (실제 Excel 을 COM 으로). 범위(Range) 객체는 함수 밖으로 돌려주지 않음 → PowerShell 이 칸 단위로 풀어 버리는 일 방지 */
 function needsTable(steps) { return anyStep(steps, s => s.type === 'excel' && s.many === true); }   // 📊 표로 나눠 넣기 (D18)
 function psExcelFuncs(table) {
@@ -3927,7 +3927,7 @@ function psClipImgStep(s, made) {
    C# 5 문법, 백틱·달러+중괄호 없음. 표 칸 안의 글자는 보통 보기(ControlView)에 안 나와서 전체 보기(RawView)로 한꺼번에(CacheRequest) 읽음 */
 const NEAR_CS = String.raw`public class NearHit {
   public AutomationElement Hit, One;   // 누를 칸 · 화면 밖에 딱 하나뿐인 답(쓸 수 있을 때만)
-  public int Seen, Off, Many, Gray;    // 보이는 기준 글자 수 · 화면 밖에 있는 것 수 · 답이 여러 칸이면 그 수 · 답이 회색이면 1
+  public int Seen, Off, Many, Gray, Far;    // 보이는 기준 글자 수 · 화면 밖에 있는 것 수(칸이 없으면 기준 글자) · 답이 여러 칸이면 그 수 · 답이 회색이면 1 · 화면 밖까지 봐서 나온 칸 수 (D21)
 }
 public class NearLabel { public string Text = ""; public string Side = "right"; public int Nth; public bool One, Sure; }   // Side = 칸이 글자의 어느 쪽에 있나(right·below·left) · One = 창 전체(화면 밖까지)에 그 글자가 한 곳뿐 · Sure = 이 칸의 진짜 이름표로 보임(녹화가 저절로 고름)
 public static class McNear {
@@ -4060,7 +4060,7 @@ public static class McNear {
     if (h.Count > 1) { r.Many = h.Count; return r; }
     if (h.Count == 1) { if (s.C[h[0]][6] == 1) r.Hit = s.CE[h[0]]; else r.Gray = 1; return r; }
     h = Pick(s, key, d, kind, n, true);
-    r.Off = h.Count > 0 ? h.Count : r.Seen == 0 ? away : 0;
+    r.Far = h.Count; r.Off = h.Count > 0 ? h.Count : r.Seen == 0 ? away : 0;
     if (h.Count == 1 && s.C[h[0]][6] == 1) r.One = s.CE[h[0]];
     return r;
   }
@@ -6520,7 +6520,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  $noWin = $false; $sc = 0',
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
-    `    $script:findEx = $false; $script:webOff = 0; $script:webGray = 0${look ? '; $script:webOn = $false' : ''}`,
+    `    $script:findEx = $false; $script:webOff = 0; $script:webGray = 0${look === 'if' ? '; $script:webOn = $false; $script:webFar = 0' : ''}`,
     '    try {',
     '      $top = WebTopWindow $win',
     '      $noWin = ($null -eq $top)',
@@ -6535,7 +6535,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        if($near){   # 🧷 규칙은 C#(McNear.Look) 안에 — 녹화기와 같은 것',
     '          $a = [McNear]::Look($top, $key, [string]$match, [string]$ctype, $cell); $one = $a.One; $script:webOff = $a.Off; $script:webGray = $a.Gray; $script:webNear = NearWhy $a $match',
     '          if($a.Many -gt 1){ $script:findEx = $true }   # 어느 칸인지 모름 = 사라진 것이 아님',
-    ...(look ? ['          $script:webOn = $null -ne $one'] : []),
+    ...(look === 'if' ? ['          $script:webOn = $null -ne $one; $script:webFar = $a.Far'] : []),
     '          if($null -ne $a.Hit){ [void]$hits.Add([pscustomobject]@{ X = 0; Y = 0; T = 0; B = 1; I = 0; G = (WebGeo $a.Hit.Current.BoundingRectangle); E = $a.Hit }) }',
     '        } else { foreach($e in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)){',
     '          $n++',
@@ -6544,7 +6544,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     "            if($ctype -eq 'edit' -and $e.Current.ControlType -eq $CT::Spinner -and -not (WebNum $e)){ continue }",
     ...(set ? ["            if(($ctype -eq 'field' -or $ctype -eq 'input') -and -not [McType]::Takes($e, $ctype -eq 'input')){ continue }   # 값 넣기: 같은 이름의 이름표·제목은 안 셈"] : []),
     '            $en = [bool]$e.Current.IsEnabled   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
-    ...(look ? ['            if($en){ $script:webOn = $true }   # 화면 밖이어도 누를 수는 있는 것이 하나라도'] : []),
+    ...(look === 'if' ? ['            if($en -and $e.Current.IsOffscreen){ $script:webOn = $true }   # 화면 밖이어도 누를 수는 있는 것이 하나라도'] : []),
     '            if($e.Current.IsOffscreen){ $script:webOff++; $one = $(if($en){ $e } else { $null }); continue }',
     '            $r = $e.Current.BoundingRectangle',
     '            if($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1){ continue }',
@@ -6569,10 +6569,10 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    } catch { if("$_" -eq "RESTART"){ throw }; $script:findEx = $true }   # 자리가 멈추길 기다리는 동안의 F10(다시 시작)은 넘겨주고, 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
     '    if($k -lt $retries - 1){ WaitMs $everyMs }',
     '  }',
-    ...(look ? ['  if($see -lt 0 -and -not $noWin -and -not $script:findEx -and (WebBlind $top)){ $script:findEx = $true }   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
+    ...(look ? ['  if($see -lt 0 -and -not $noWin -and -not $script:findEx -and (WebBlind $top)){ $script:findEx = $true; $script:webNear = "" }   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
     '  $script:lastErr = $(if($noWin){ "nowin" } else { "notfound" }); return $null',
     '}',
-    ...(look ? psLookFns() : []),
+    ...(look ? psLookFns(look, near) : []),
     ...(read ? psReadFuncs() : []),
     ...(set ? psSetFns() : []),
     ...(alt ? psAltFns(read) : []),
@@ -6669,7 +6669,8 @@ function psAltFns(read) {
 /* ❓ "없다"를 믿는 규칙 (D21) — 파이썬 pyLookFns 와 같은 규칙.
    WebBlind: 막 켠 크롬·엣지는 첫 물음에 쪽(문서) 내용을 안 줌 → 문서가 있는데 속이 비었거나, 쪽을 그리는 자식 창만 있고 문서가 없으면 "아직 모름". 알림 창(alert)처럼 쪽이 원래 없는 창과 다른 프로그램은 아님
    WebHas: 1 = 있음(able 이면 누를 수 있음) · 0 = 아님 · -1 = 모름. 있으면 바로, 없음은 0.3초 뒤 한 번 더 같을 때만, 모르면 4초까지 다시. 창 제목을 적었는데 그 창이 없으면 = 없음 */
-function psLookFns() {
+const FAR_MANY = [' — 화면 밖에 같은 기준 글자가 여러 곳 있고 칸이 서로 달라요(', '개). 하나뿐인 다른 글자를 기준으로 쓰세요'];
+function psLookFns(look, near) {
   return [
     'function WebBlind($top){   # 브라우저 창인데 쪽 내용이 아직 하나도 안 보이나 (막 켰거나 여는 중)',
     '  try {',
@@ -6683,6 +6684,7 @@ function psLookFns() {
     '    return $true',
     '  } catch { return $true }',
     '}',
+    ...(look === 'if' ? [
     'function WebHas($name, $match, $ctype, $win, $nth, $able){   # 조건: 1 = 있음(누를 수 있음) · 0 = 아님 · -1 = 모름 (까닭은 $script:lastErr·$script:webNear)',
     "  if(([string]$name).Trim() -eq ''){ $script:lastErr = 'noname'; return -1 }",
     '  $none = 0; $t0 = WebNow',
@@ -6692,17 +6694,20 @@ function psLookFns() {
     "    if($script:lastErr -eq 'nowin'){ $no = ([string]$win).Trim() -ne '' }   # 적어 둔 창이 안 떠 있음 = 없음. 맨 앞 창을 모르는 것은 = 모름",
     "    elseif($script:lastErr -ne 'notfound'){ return -1 }",
     '    elseif(-not $script:findEx){',
-    '      if($(if($able){ $script:webOn } else { ($script:webOff + $script:webGray) -gt 0 })){ return 1 }',
-    '      $no = $true',
+    '      $far = $script:webOff',
+    ...(near ? ["      if(@('right', 'below', 'left') -contains $match){ $far = $script:webFar }   # 기준 글자만 화면 밖에 있고 칸은 없으면 = 없음",
+      `      if($script:webFar -gt 1){ $script:webNear = ${psStr(FAR_MANY[0])} + $far + ${psStr(FAR_MANY[1])} }   # 어느 칸인지 모름`,
+      '      elseif($(if($able){ $script:webOn } else { ($far + $script:webGray) -gt 0 })){ return 1 }'] : ['      if($(if($able){ $script:webOn } else { ($far + $script:webGray) -gt 0 })){ return 1 }']),
+    '      else { $no = $true }',
     '    }',
     "    if($no){ $none++; if($none -ge 2){ $script:lastErr = ''; return 0 } } else { $none = 0 }",
     '    if(((WebNow) - $t0) -ge 4000){ return -1 }',
     '    WaitMs 300',
     '  }',
-    '}',
+    '}'] : []),
   ];
 }
-function pyLookFns() {   // PS WebHas 와 같은 규칙
+function pyLookFns(near) {   // PS WebHas 와 같은 규칙
   return [
     'def web_has(name, match, ctype, win, nth, able):   # 조건: 1 = 있음(누를 수 있음) · 0 = 아님 · -1 = 모름 (까닭은 _last_err·_web_near)',
     "    if not str(name).strip(): _last_err[0] = 'noname'; return -1",
@@ -6713,8 +6718,10 @@ function pyLookFns() {   // PS WebHas 와 같은 규칙
     "        if _last_err[0] == 'nowin': no = str(win).strip() != ''   # 적어 둔 창이 안 떠 있음 = 없음. 맨 앞 창을 모르는 것은 = 모름",
     "        elif _last_err[0] != 'notfound': return -1",
     '        elif not _find_ex[0]:',
-    '            if _web_on[0] if able else _web_off[0] + _web_gray[0] > 0: return 1',
-    '            no = True',
+    ...(near ? ["            far = _web_far[0] if match in ('right', 'below', 'left') else _web_off[0]   # 기준 글자만 화면 밖에 있고 칸은 없으면 = 없음",
+      `            if _web_far[0] > 1: _web_near[0] = ${pyJ(FAR_MANY[0])} + str(far) + ${pyJ(FAR_MANY[1])}   # 어느 칸인지 모름`,
+      '            elif _web_on[0] if able else far + _web_gray[0] > 0: return 1'] : ['            if _web_on[0] if able else _web_off[0] + _web_gray[0] > 0: return 1']),
+    '            else: no = True',
     '        none = none + 1 if no else 0',
     "        if none >= 2: _last_err[0] = ''; return 0",
     '        if time.monotonic() - t0 >= 4: return -1',
@@ -6849,14 +6856,14 @@ function pyNearFuncs() {
     '        c = _near_beside(cells, texts, a, side, kind, whole)',
     '        if len(c) >= nth and bool(cells[c[nth - 1]][4]) == whole and c[nth - 1] not in hits: hits.append(c[nth - 1])',
     '    return hits',
-    'def _near_look(top, key, side, kind, nth):   # → (누를 칸, 화면 밖에 하나뿐인 칸, 보이는 기준 글자 수, 화면 밖 수, 여러 칸이면 그 수, 회색이면 1) — McNear.Look 과 같게',
+    'def _near_look(top, key, side, kind, nth):   # → (누를 칸, 화면 밖에 하나뿐인 칸, 보이는 기준 글자 수, 화면 밖 수, 여러 칸이면 그 수, 회색이면 1, 화면 밖까지 봐서 나온 칸 수) — McNear.Look 과 같게',
     '    cells, texts = _near_read(top); mine = [a for a in texts if a[5] == key]',
     '    seen = sum(1 for a in mine if not a[4]); away = len(mine) - seen',
     '    h = _near_pick(cells, texts, key, side, kind, nth, False)',
-    '    if len(h) > 1: return None, None, seen, 0, len(h), 0',
-    '    if h: c = cells[h[0]]; return (c[7], None, seen, 0, 0, 0) if c[6] else (None, None, seen, 0, 0, 1)',
+    '    if len(h) > 1: return None, None, seen, 0, len(h), 0, 0',
+    '    if h: c = cells[h[0]]; return (c[7], None, seen, 0, 0, 0, 0) if c[6] else (None, None, seen, 0, 0, 1, 0)',
     '    h = _near_pick(cells, texts, key, side, kind, nth, True)',
-    '    return None, (cells[h[0]][7] if len(h) == 1 and cells[h[0]][6] else None), seen, (len(h) or (0 if seen else away)), 0, 0',
+    '    return None, (cells[h[0]][7] if len(h) == 1 and cells[h[0]][6] else None), seen, (len(h) or (0 if seen else away)), 0, 0, len(h)',
     'def _near_why(a, match):   # 옆 글자로 못 찾은 까닭 (찾았으면 빈 글)',
     '    if a[0]: return ""',
     '    w = {"below": "아래", "left": "왼쪽"}.get(match, "오른쪽")',
@@ -7741,7 +7748,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    return [h for row in rows for h in sorted(row, key=lambda h: (h[0], h[1], h[4]))]',
     ...(near ? pyNearFuncs() : []),
     ...(look ? [
-      '_web_on = [False]   # 마지막 봄에서 누를 수 있는 것이(화면 밖이라도) 하나라도 있었나',
+      ...(look === 'if' ? ['_web_on = [False]; _web_far = [0]   # 마지막 봄에서 화면 밖에 누를 수 있는 것이 하나라도 있었나 · 옆 글자의 화면 밖 칸 수'] : []),
       'def _web_blind(top):   # 브라우저 창인데 쪽 내용이 아직 하나도 안 보이나 (막 켰거나 여는 중). PS WebBlind 와 같은 규칙',
       '    try:',
       '        host = doc = False',
@@ -7768,7 +7775,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     "    want = _WEB_TYPES.get(ctype)",
     '    no_win = False; sc = 0',
     '    for k in range(retries):',
-    `        control(); _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0${look ? '; _web_on[0] = False' : ''}`,
+    `        control(); _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0${look === 'if' ? '; _web_on[0] = False; _web_far[0] = 0' : ''}`,
     '        try:',
     '            top = _web_top(win); no_win = top is None',
     '            if top:',
@@ -7777,7 +7784,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       '                if near:   # 🧷 규칙은 _near_look 안에 — 녹화기·PS 와 같은 것',
       '                    a = _near_look(top, key, match, ctype, cell); one = a[1]; _web_off[0] = a[3]; _web_gray[0] = a[5]; _web_near[0] = _near_why(a, match)',
       '                    if a[4] > 1: _find_ex[0] = True   # 어느 칸인지 모름 = 사라진 것이 아님',
-      ...(look ? ['                    _web_on[0] = one is not None'] : []),
+      ...(look === 'if' ? ['                    _web_on[0] = one is not None; _web_far[0] = a[6]'] : []),
       '                    if a[0]: hits.append((0, 0, 0, 1, 0, _web_geo(a[0].BoundingRectangle), a[0]))',
     ] : []),
     `                for i, (c, _d) in enumerate(${near ? '() if near else ' : ''}_uia.WalkControl(top, maxDepth=0xFFFF)):`,
@@ -7788,7 +7795,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     "                        if want and c.ControlTypeName != want and not (ctype == 'edit' and _web_num(c)): continue",
     ...(set ? ["                        if ctype in ('field', 'input') and not _ty_takes(c, ctype == 'input'): continue   # 값 넣기: 같은 이름의 이름표·제목은 안 셈"] : []),
     '                        en = bool(c.IsEnabled)   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
-    ...(look ? ['                        if en: _web_on[0] = True   # 화면 밖이어도 누를 수는 있는 것이 하나라도'] : []),
+    ...(look === 'if' ? ['                        if en and c.IsOffscreen: _web_on[0] = True   # 화면 밖이어도 누를 수는 있는 것이 하나라도'] : []),
     '                        if c.IsOffscreen: _web_off[0] += 1; one = c if en else None; continue',
     '                        r = c.BoundingRectangle',
     '                        if r.width() < 1 or r.height() < 1: continue',
@@ -7816,11 +7823,11 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        except Exception:',
     '            _find_ex[0] = True   # 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
     '        if k < retries - 1: time.sleep(every)',
-    ...(look ? ['    if see < 0 and not no_win and not _find_ex[0] and _web_blind(top): _find_ex[0] = True   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
+    ...(look ? ['    if see < 0 and not no_win and not _find_ex[0] and _web_blind(top): _find_ex[0] = True; _web_near[0] = ""   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
     '    _last_err[0] = "nowin" if no_win else "notfound"; return None',
     ...(read ? PY_READ.split('\n') : []),
     ...(alt ? pyAltFns(read) : []),
-    ...(look ? pyLookFns() : []),
+    ...(look === 'if' ? pyLookFns(near) : []),
   ];
 }
 /* 화면 글자 읽기(OCR)·이미지 찾기가 필요한 동작이 있는지 */

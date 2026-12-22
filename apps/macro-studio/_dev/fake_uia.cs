@@ -105,6 +105,7 @@ namespace System.Windows.Automation {
       if (p == AutomationElement.NameProperty)
         return string.Equals(e.FakeName, v as string, (f & PropertyConditionFlags.IgnoreCase) != 0 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
       if (p == AutomationElement.ControlTypeProperty) return ReferenceEquals(e.FakeType, v);
+      if (p == AutomationElement.ClassNameProperty) return string.Equals(e.FakeCls, v as string, StringComparison.Ordinal);
       if (p == AutomationElement.AutomationIdProperty) return string.Equals(e.FakeAid, v as string, (f & PropertyConditionFlags.IgnoreCase) != 0 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
       return false;
     }

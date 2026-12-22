@@ -219,7 +219,7 @@ class Control:
 
     def GetParentControl(self): return self._parent
     def GetChildren(self): sync(); return list(self._kids)
-    def GetFirstChildControl(self): sync(); return self._kids[0] if self._kids else None
+    def GetFirstChildControl(self): sync(); return next((k for k in self._kids if not k._lazy), None)
 
     def GetTopLevelControl(self):
         c = self

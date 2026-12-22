@@ -426,7 +426,11 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
-    if (s.type === 'if') { if (!g.has('what') && w.length && s.what !== 'web') { s.what = 'web'; if (!g.has('op')) s.op = 'yes'; } return; }   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21)
+    if (s.type === 'if') {   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21). 안 맞는 비교는 뒤에서 "있으면"으로 조용히 고쳐지지 않게 여기서 거절
+      if (!g.has('what') && w.length) s.what = 'web';
+      if (s.what === 'web' && !OPS_WEB[s.op]) { if (g.has('op')) errs.push(`웹 요소 조건의 op "${s.op}" 은(는) 없어요 (가능: ${Object.keys(OPS_WEB).join(', ')})`); else s.op = 'yes'; }
+      return;
+    }
     if (g.has('readTo') && !g.has('act')) s.act = 'read';   // 📖 담을 변수를 적었으면 글자 읽기
     if (g.has('value') && !g.has('act')) s.act = 'set';     // ✍️ 넣을 값을 적었으면 값 넣기
     webFill(s);
