@@ -3991,8 +3991,8 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     for (int i = 0; i < q.Count; i++) {
       if (q[i][1] != 2) continue;
       marks++; mark = q[i][0]; own[i] = t.S[mark]; int j = i + step;
-      if (own[i].Length > 0) { for (j = 0; j < q.Count; j++) if (q[j][1] == 0 && Key(t.S[q[j][0]]) == Key(own[i])) drop[j] = true; }
-      else if (j >= 0 && j < q.Count && q[j][1] == 0) { own[i] = t.S[q[j][0]]; drop[j] = true; }
+      if (j >= 0 && j < q.Count && q[j][1] == 0 && (own[i].Length == 0 || Kin(t.S[q[j][0]], own[i]))) { own[i] = t.S[q[j][0]]; drop[j] = true; }
+      else if (own[i].Length > 0) for (j = 0; j < q.Count; j++) if (q[j][1] == 0 && Key(t.S[q[j][0]]) == Key(own[i])) drop[j] = true;
     }
     List<string> s = new List<string>(); List<int[]> r = new List<int[]>();
     for (int i = 0; i < q.Count; i++) {
@@ -4007,6 +4007,27 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
       for (int i = b; i < t.End[b]; i++) if (t.S[i].Length > 0 && Big(t.R[i]) && (t.K[i] == ControlType.Image || t.End[b] == b + 1)) { s.Add(t.S[i]); r.Add(t.R[i]); }
     }
     return hid && s.Count == 0 ? null : Join(s, r);
+  }
+  static bool Kin(string a, string b) { a = Key(a); b = Key(b); return a.Length > 0 && b.Length > 0 && (a.Contains(b) || b.Contains(a)); }   // 한쪽이 다른 쪽을 줄여 쓴 말인가 (title="긴급 선택" 인 칸 옆의 '긴급')
+  // 이름표 a 옆의 체크·라디오 x: 묶음이면 고른 것들의 이름(got = 그 칸들), 하나뿐이거나 a 가 바로 그 칸의 이름이면 1·0. null = 모름
+  // 묶음 = 소스 차례로 같은 갈래의 칸과 그 이름표 글자만 이어지는 동안 (줄이 바뀌어도, 단추는 지나침). 이름 없는 칸의 이름 = 같은 줄 바로 뒤의 글자
+  static string Picks(Tree t, int a, int x, List<int> got) {
+    int f = Field(t, x), p = t.Up[x], many = 0, me = -1; while (a < p || a >= t.End[p]) p = t.Up[p];
+    int box = Child(t, p, x); foreach (int[] b in Bits(t, box)) if (Field(t, b[0]) == f) many++;
+    if (t.S[x].Length > 0 ? Kin(t.S[a], t.S[x]) : f == CHECK && many < 2) { got.Add(x); return Val(t, x); }   // 이름 없는 체크가 이름표와 한 줄에 늘어서 있으면(동의 [ ] 수신 [ ]) 뒤의 글자는 다음 칸의 이름표
+    int end = t.End[many > 1 ? box : p]; bool bare = false, more = false; List<string> v = new List<string>();   // me = 방금 본 칸 (이름을 아직 안 정함) · bare = 이름을 모르는 칸이 있음 · more = 모르는 글자 뒤에 같은 줄로 같은 칸이 더 있음
+    for (int i = x; i <= end; i++) {
+      int g = i < end ? Field(t, i) : -1; bool leaf = i < end && g < 0 && Leaf(t, i); string s = leaf ? t.S[i] : "";
+      if (i < end && g < 0 && (!leaf || Tag(s))) { if (Press(t.K[i])) i = t.End[i] - 1; continue; }
+      if (me >= 0) {
+        bool mine = leaf && Same(t.R[i], t.R[me]) && (t.S[me].Length > 0 ? Kin(s, t.S[me]) : Gap(t.R[me], t.R[i], 0) <= 2 * Tall(t, i)); string z = mine ? s : t.S[me];
+        bare |= z.Length == 0; if (Val(t, me) == "1") v.Add(z); me = -1; if (mine) continue;
+      }
+      if (g == f) { got.Add(i); me = i; i = t.End[i] - 1; continue; }
+      if (leaf && (f == CHECK || v.Count == 0) && Same(t.R[i], t.R[got[got.Count - 1]])) for (int j = i + 1; j < end && !Leaf(t, j); j++) if (Field(t, j) == f) more = true;
+      break;
+    }
+    return got.Count == 1 && !more && (bare || f == CHECK) ? Val(t, x) : bare || more ? null : string.Join(", ", v.ToArray());
   }
   static bool Item(Tree t, int i) { return t.K[i] == ControlType.DataItem || t.K[i] == ControlType.HeaderItem; }
   static bool Grid(ControlType k) { return k == ControlType.Table || k == ControlType.DataGrid; }
@@ -4048,7 +4069,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
   static int Tall(Tree t, int i) { return t.R[i][3] - t.R[i][1]; }
   // 표 칸 c 아래 n번째 줄의 칸. 머리글 뒤의 줄들을 화면에 놓인 차례로 셈 → 목록이 스크롤돼도(머리글이 고정돼 있어도) 같은 줄. 여러 줄에 걸친 머리글이면 그 줄들은 건너뜀. 줄이 더 없으면 바로 밑에 붙은 본문 표(머리글 표가 따로인 목록)
   static int Under(Tree t, int c, int n) {
-    int row = t.Up[c], b = t.Up[row]; if (b < 0) return -1; if (t.K[b] == ControlType.Group && t.Up[b] >= 0 && Grid(t.K[t.Up[b]])) b = t.Up[b];
+    int row = t.Up[c], b = Whole(t, row);
     List<int> L = Lines(t, b); int i = L.IndexOf(row) + 1, more = Tall(t, c) - Tall(t, row);
     for (; more > 8 && i < L.Count; i++) more -= Tall(t, L[i]);   // 자리가 아니라 높이로 봄 — 고정된 머리글은 줄은 굴러가고 칸만 남아 있음
     if (i < L.Count) { L.RemoveRange(0, i); Lay(t, L, 1); return n <= L.Count ? Match(t, L[n - 1], c) : -1; }
@@ -4058,10 +4079,16 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     }
     return -1;
   }
-  // 옆 칸 x 도 머리글인가: 기준 칸 c 와 같은 부류이고(열 머리글끼리), 다른 방향의 칸은 다른 부류일 때 → 방향을 잘못 고른 것
+  static int Whole(Tree t, int row) { int b = Math.Max(0, t.Up[row]); return t.K[b] == ControlType.Group && t.Up[b] >= 0 && Grid(t.K[t.Up[b]]) ? t.Up[b] : b; }   // 줄이 든 표 (<thead> 같은 묶음이면 그 바깥)
+  static string Sort(Tree t, int i) { try { return t.E[i].Current.LocalizedControlType ?? ""; } catch { return ""; } }   // 크로미움은 머리글 칸(<th>)과 보통 칸을 다르게 알려 줌
+  // 옆 칸 x 도 머리글인가 = 방향을 잘못 고른 것: 기준 칸 c 와 x 는 같은 부류인데 다른 방향의 칸 o 는 다른 부류이고, c 가 머리글 자리(그 줄의 맨 앞 칸 · 그 열의 맨 위 칸)와 같은 부류
+  // 밑의 줄에서 맨 앞 칸만 다르면(합계 줄) 기준 칸은 머리글이 아니라 마지막 줄의 값
   static bool Head(Tree t, int c, int d, int x) {
-    int o = d == 1 ? Next(t, c, 0, 1) : Under(t, c, 1); if (o < 0) return false;
-    string me = t.E[c].Current.LocalizedControlType; return t.E[x].Current.LocalizedControlType == me && t.E[o].Current.LocalizedControlType != me;
+    int o = d == 1 ? Next(t, c, 0, 1) : Under(t, c, 1); string me = Sort(t, c); if (o < 0 || Sort(t, x) != me || Sort(t, o) == me) return false;
+    List<int> k = Kids(t, t.Up[d == 1 ? c : o]); if (d == 1) { Lay(t, k, 0); return Sort(t, k[0]) == me; }
+    int other = 0; foreach (int i in k) if (Sort(t, i) != me) other++; if (other * 2 <= k.Count) return false;
+    foreach (int l in Lines(t, Whole(t, t.Up[c]))) { int y = Match(t, l, c); if (y >= 0) return Sort(t, y) == me; }
+    return false;
   }
   // <dt> → n번째 <dd>: 목록 항목 바로 뒤에 묶음이 오면 <dt> (<li> 뒤에는 <li> 가 옴)
   static int Detail(Tree t, int a, int n) {
@@ -4126,15 +4153,16 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     return q.Count > 0 || (t.K[k] == ControlType.Text && t.N[k].Length > 0);
   }
   static bool Inner(Tree t, int k) { return t.K[k] == ControlType.Document || (t.End[k] > k + 1 && t.K[k + 1] == ControlType.Document); }   // 안쪽 창(iframe): 통째로 하나의 값이 아님
-  // 요소들 kids 가운데 b 의 그쪽에 있는 것, 가까운 것부터 (단추·꾸밈 글자·1px 짜리·안쪽 창은 뺌)
+  // 요소들 kids 가운데 b 의 그쪽에 있는 것, 가까운 것부터 (단추·꾸밈 글자·1px 짜리·안쪽 창·설명 없는 그림은 뺌. 바로 뒤에 다른 것이 붙은 그림은 도움말 표시 같은 꾸밈)
   static List<int> Side(Tree t, List<int> kids, int b, int d) {
     List<int> at = new List<int>(), o = new List<int>(); List<int[]> items = new List<int[]>();
     foreach (int k in kids) {
-      int[] C = t.R[k]; if (k == b || !Big(C) || Press(t.K[k]) || !Beyond(t.R[b], C, d) || Inner(t, k) || (t.K[k] == ControlType.Text && Extra(t, k))) continue;
+      int[] C = t.R[k]; if (k == b || !Big(C) || Press(t.K[k]) || !Beyond(t.R[b], C, d) || Inner(t, k) || (t.K[k] == ControlType.Text && Extra(t, k)) || (t.K[k] == ControlType.Image && t.S[k].Length == 0)) continue;
       int cx = (C[0] + C[2]) >> 1, cy = (C[1] + C[3]) >> 1; at.Add(k);
       items.Add(d == 1 ? new int[] { cx, cy, C[1], C[3], k } : d == 0 ? new int[] { cy, cx, C[0], C[2], k } : new int[] { cy, -cx, -C[2], -C[0], k });
     }
     foreach (int i in RowOrder(items)) o.Add(at[i]);
+    for (int i = o.Count - 2; i >= 0; i--) if (t.K[o[i]] == ControlType.Image && t.K[o[i + 1]] != ControlType.Image && Gap(t.R[o[i]], t.R[o[i + 1]], d) <= 2 * Tall(t, b)) o.RemoveAt(i);
     return o;
   }
   // 같은 모양인가(이름표끼리·값끼리): 종류와 class 로. 0 다름 · 1 같은데 둘 다 class 가 없음 · 2 한쪽 class 가 다른 쪽에 다 들어 있음('l' 과 'l first') · 3 class 도 똑같음
@@ -4166,7 +4194,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
       int s = Alike(t, k, b);
       if (s > 0 && same == 0) {
         List<int> y = Side(t, K, k, d); int like = y.Count > 0 ? Alike(t, x, y[0]) : 0;
-        bool next = y.Count > 0 && (s > 1 ? Alike(t, k, y[0]) == 0 : Gap(t.R[k], t.R[y[0]], d) <= gap + 2);   // k 의 값이 y[0] 인가 (class 없는 이름표끼리면 간격으로)
+        bool next = y.Count > 0 && (t.K[y[0]] != ControlType.Image || t.K[x] == ControlType.Image) && (s > 1 ? Alike(t, k, y[0]) == 0 : Gap(t.R[k], t.R[y[0]], d) <= gap + 2);   // k 의 값이 y[0] 인가 (class 없는 이름표끼리면 간격으로. 값이 그림뿐인 줄은 글자 값의 모양을 알려 주지 않음)
         if (next && s > 1 && (like > 1 || (like == 1 && (Math.Abs(Gap(t.R[k], t.R[y[0]], d) - gap) <= Math.Max(2, h / 2) || (d == 0 && Math.Abs(t.R[x][0] - t.R[y[0]][0]) <= 2))))) mate = Math.Max(mate, like);   // 둘 다 class 가 없으면 간격이나 왼쪽 끝도 맞아야 (꼬리말도 class 가 없음)
         if (next && like == 0) {
           help |= (y.Count > 1 && Alike(t, x, y[1]) > 0) || Size(t, x) * 14 < Size(t, y[0]) * 13;
@@ -4221,16 +4249,16 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
       if (d != 1 && s.Count == 0 && q[i][1] == 0 && Tag(v.Trim())) {   // 이름표에 딸린 표시('*' ':' '(필수)')는 값이 아님. 칸막이면 값이 빈 것
         if (v.IndexOfAny(new char[] { '|', '│', '｜' }) >= 0) return colon ? "" : null; if (v.IndexOfAny(new char[] { ':', '：' }) >= 0) colon = true; last = C; continue;
       }
-      if (d != 1 && q[i][1] == 0 && Key(v).Length > 0 && Ends(t.S[x])) { if (s.Count == 0 && colon) return ""; break; }   // 다른 이름표
+      if (d != 1 && q[i][1] == 0 && Key(v).Length > 0 && Ends(t.S[x]) && (d == 2 || v.IndexOfAny(new char[] { '|', '│', '｜' }) < 0)) { if (s.Count == 0 && colon) return ""; break; }   // 다른 이름표 ('과장 | 부서 :' 는 칸막이 앞까지가 값)
       if (d != 1 && !colon && mine != a && y != mine && y != x && Wordy(v) && Alike(t, mine, y) > 0) { if (s.Count == 0) odd = true; break; }   // 기준 글자처럼 굵은 글자(링크 등) = 다음 이름표
       if (v.Length > 0) { t.Got.Add(x); if (step > 0) { s.Add(v); r.Add(C); } else { s.Insert(0, v); r.Insert(0, C); } }
       last = C;
     }
     if (s.Count == 0) return null;
     string z = Join(s, r); if (d == 1) return z;
-    if (d == 2) { z = z.Substring(z.LastIndexOfAny(new char[] { '|', '│', '｜', '\n' }) + 1); return Clean(z.TrimEnd(':', '：', ' ')); }
+    if (d == 2) { z = Clean(z.Substring(z.LastIndexOfAny(new char[] { '|', '│', '｜', '\n' }) + 1)); return z.Length > 0 ? z : null; }
     if (z.Length > 0 && (z[0] == ':' || z[0] == '：')) colon = true;
-    z = z.TrimStart(':', '：', ' ', '\n'); int cut = z.IndexOfAny(new char[] { '|', '│', '｜', '\n' }); return Clean(cut >= 0 ? z.Substring(0, cut) : z);
+    z = z.TrimStart(':', '：', ' ', '\n'); int cut = z.IndexOfAny(new char[] { '|', '│', '｜', '\n' }); z = Clean(cut >= 0 ? z.Substring(0, cut) : z); return z.Length > 0 || colon ? z : null;   // ':' 도 없이 바로 칸막이면 이어진 글자가 없는 것
   }
   static int Child(Tree t, int p, int a) { while (t.Up[a] != p) a = t.Up[a]; return a; }   // p 의 자식 가운데 a 가 든 것
   // 기준 글자(열쇠 key)의 그쪽에 있는 글자. kind = any(알아서) · cell(옆 칸) · text(같은 줄 글자) · edit·combobox·checkbox·radio(그 칸의 값)
@@ -4271,12 +4299,15 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
         if (tab) { x = d == 1 ? Under(t, c, n) : Next(t, c, d, n); if (x >= 0 && Head(t, c, d, x)) { head = true; continue; } if (x < 0) continue; }
         else if (d != 2) x = Detail(t, a, n);
         if (x >= 0) { box.Add(new int[] { x, 1, tab ? 1 : 0 }); say.Add(Say(t, x)); continue; }
-        if (kind == "cell") { List<int> g = Block(t, a, d, n, ref odd); if (g.Count > 0) { box.Add(Own(g[0], g)); say.Add(Lot(t, g)); } continue; }
+        if (kind == "cell") {
+          List<int> g = Block(t, a, d, n, ref odd); if (g.Count == 0) continue; v = Lot(t, g); if (n == 1 && d != 2 && Field(t, g[0]) >= CHECK) { x = g[0]; g.Clear(); v = Picks(t, a, x, g); if (v == null) { unsure = true; continue; } }
+          box.Add(Own(g[0], g)); say.Add(v); continue;
+        }
         int at = s.T.FindIndex(delegate (int[] z) { return z[5] == a; }), h = t.R[a][3] - t.R[a][1]; List<int> f = at < 0 ? new List<int>() : Beside(s, at, d, "field", far == 1);
         if (f.Count >= n && Gap(s.T[at], s.C[f[n - 1]], d) <= (d == 1 ? 3 : 12) * h && (c < 0 || (s.C[f[n - 1]][7] > c && s.C[f[n - 1]][7] < t.End[c]))) {
-          x = s.C[f[n - 1]][7]; v = Say(t, x);
-          if (s.C[f[n - 1]][5] == RADIO) { v = ""; for (int i = n - 1; i < f.Count && s.C[f[i]][5] == RADIO; i++) { int y = s.C[f[i]][7]; if (t.S[y].Length == 0) { x = -1; break; } if (Val(t, y) == "1") v = t.S[y]; } }   // 라디오 묶음 = 고른 것의 이름
-          if (x >= 0) { box.Add(new int[] { x, 2 }); say.Add(v); continue; }
+          x = s.C[f[n - 1]][7]; v = Say(t, x); List<int> g = new List<int>();
+          if (n == 1 && d != 2 && s.C[f[0]][5] >= CHECK) { v = Picks(t, a, x, g); if (v == null) { unsure = true; continue; } } else g.Add(x);
+          box.Add(Own(x, g)); say.Add(v); continue;
         }
         bool no = false; v = Along(t, a, d, rest, more, out colon, ref no);
         if (v != null && (c < 0 || colon)) { box.Add(Own(a, t.Got)); say.Add(v); continue; }
@@ -4289,7 +4320,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
       if (r.Why.Length > 0) return r;
     }
     if (r.Ok) return r;
-    if (head) r.Why = " — 기준 글자가 표의 머리글이고 " + way + " 칸도 머리글이에요. 방향을 " + (d == 1 ? "'오른쪽'" : "'아래'") + "로 바꾸세요";
+    if (head) r.Why = " — 기준 글자가 표의 머리글이고 " + way + " 칸도 머리글이에요. 방향을 " + (d == 1 ? "'오른쪽'으로" : "'아래'로") + " 바꾸세요";
     else if (odd) r.Why = " — " + way + " 글자가 값인지 다음 이름표인지 확실하지 않아요(값이 비어 있을 수도 있어요). 칸 번호(id)로 찾거나 다른 글자를 기준으로 쓰세요";
     else if (unsure) r.Why = " — 기준 글자는 있는데 어느 글자를 읽을지 확실하지 않아요(값이 비어 있을 수도 있어요). 읽을 것을 '옆 칸'이나 '같은 줄 글자'로 골라 주세요";
     else if (seen > 0) r.Why = kind == "text" ? " — 기준 글자와 같은 줄에 이어진 글자가 없어요. 값이 옆에 따로 있으면 읽을 것을 '옆 칸'으로 바꾸세요" : " — 기준 글자는 있는데 " + way + "에 읽을 칸이 없어요";
@@ -4328,6 +4359,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     }
     return -1;
   }
+  static string Only(List<int[]> r) { int n = r.FindAll(delegate (int[] z) { return z[4] == 0; }).Count; return " — " + (n > 0 ? n : r.Count) + "개뿐이에요"; }   // 센 것(보이는 것이 있으면 보이는 것)의 수
   // 이름으로: 그 이름의 입력칸·고르는 칸·체크·라디오의 값. '포함'이고 그런 칸이 없으면 그 말이 든 줄(결재 대기 → 결재 대기 3건) — 글자 높이의 3/4 넘게 떨어진 것은 다른 글
   static ReadHit Named(Tree t, string name, bool has, string kind, int n) {
     ReadHit r = new ReadHit(); List<List<int>> got = new List<List<int>>(); List<int> at = new List<int>(); List<int[]> R = new List<int[]>(); List<string> say = new List<string>();
@@ -4352,7 +4384,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     }
     int k = Nth(R, n);
     if (k >= 0) { Take(t, r, at[k], line ? say[k] : Say(t, at[k])); if (line) r.From = got[k]; }
-    else r.Why = at.Count > 0 ? " — " + at.Count + "개뿐이에요" : has ? " — 그 글자가 창에 없어요" : " — 그 이름의 입력칸이 없어요. 화면의 글자를 읽으려면 옆 글자로 찾거나 이름 맞추기를 '포함'으로 바꾸세요";
+    else r.Why = at.Count > 0 ? Only(R) : has ? " — 그 글자가 창에 없어요" : " — 그 이름의 입력칸이 없어요. 화면의 글자를 읽으려면 옆 글자로 찾거나 이름 맞추기를 '포함'으로 바꾸세요";
     return r;
   }
   // 칸 번호(id)로: 그 요소의 글자. 이름 없는 묶음(<span id>)은 보통 보기에 없어서 전체 보기로 찾음
@@ -4361,7 +4393,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     AutomationElementCollection all; q.Push(); try { all = top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)); } finally { q.Pop(); }
     List<AutomationElement> E = new List<AutomationElement>(); List<int[]> R = new List<int[]>();
     foreach (AutomationElement e in all) { System.Windows.Rect b = e.Cached.BoundingRectangle; if (b.IsEmpty) continue; E.Add(e); R.Add(new int[] { (int)Math.Floor(b.X), (int)Math.Floor(b.Y), (int)Math.Floor(b.X + b.Width), (int)Math.Floor(b.Y + b.Height), e.Cached.IsOffscreen ? 1 : 0 }); }
-    int k = Nth(R, n); if (k < 0) { r.Why = E.Count > 0 ? " — " + E.Count + "개뿐이에요" : " — 그 칸 번호(id)가 창에 없어요"; return r; }
+    int k = Nth(R, n); if (k < 0) { r.Why = E.Count > 0 ? Only(R) : " — 그 칸 번호(id)가 창에 없어요"; return r; }
     Tree t = Grow(E[k]); if (Array.IndexOf(KIND, kind) >= 0 && (Field(t, 0) < 0 || KIND[Field(t, 0)] != kind)) { r.Why = " — 그 칸 번호(id)는 다른 종류예요"; return r; }
     Take(t, r, 0, Say(t, 0)); return r;
   }
@@ -4482,7 +4514,6 @@ const REC_NEAR_CS = String.raw`public class ReadWay { public string By = "near",
     Tree t = m.T; Scan s = t.Seen ?? (t.Seen = Sift(t.E)); int me = s.C.FindIndex(delegate (int[] z) { return z[7] == m.P; }); if (me < 0) return; double cost = 0.9;
     foreach (NearLabel L in Labels(s, me)) { int d = Array.IndexOf(SIDE, L.Side); if (m.F != RADIO || !Try(m, L.Text, d, "any", 1, L.Sure ? cost : 2, -1)) Try(m, L.Text, d, KIND[m.F], L.Nth, (L.Sure ? cost : 2) + (m.F == RADIO ? 0.3 : 0), -1); cost += 0.3; }
   }
-  static string Sort(Tree t, int i) { try { return t.E[i].Current.LocalizedControlType ?? ""; } catch { return ""; } }   // 크로미움은 머리글 칸(<th>)과 보통 칸을 다르게 알려 줌
   static bool Plain(Tree t, int c) { foreach (int[] q in Bits(t, c)) if (q[1] != 0) return false; return true; }   // 칸(입력칸 등)이 안 든 표 칸
   // 표의 왼쪽 칸들이 이름표일 때
   static void ByRow(Aimed m, int c) {
@@ -4496,7 +4527,6 @@ const REC_NEAR_CS = String.raw`public class ReadWay { public string By = "near",
     }
   }
   // 머리글 + 여러 줄인 목록인가: 칸 수가 홀수거나, 양식이면 이름표가 있을 자리(첫째·셋째… 칸)에 숫자나 빈칸이 있음
-  static int Whole(Tree t, int row) { int b = Math.Max(0, t.Up[row]); return t.K[b] == ControlType.Group && t.Up[b] >= 0 && Grid(t.K[t.Up[b]]) ? t.Up[b] : b; }   // 줄이 든 표 (<thead> 같은 묶음이면 그 바깥)
   static bool Listy(Tree t, List<int> mine, List<int> L) {
     foreach (int i in mine) if (Colon(Say(t, i) ?? "")) return false;   // 이름표 | : | 값
     if (mine.Count % 2 == 1) return mine.Count > 1; for (int r = 1; r < L.Count && r < 40; r++) { List<int> k = Kids(t, L[r]); Lay(t, k, 0); if (k.Count == mine.Count) for (int i = 0; i < k.Count; i += 2) if (!Wordy(Say(t, k[i]) ?? "")) return true; }
@@ -4929,6 +4959,7 @@ def _rd_faint(s):   # 이름표와 같은 칸에 딸린 말인가: 꾸밈 글자
     w = s.strip('([)]* ')
     return (not w or _ud.category(w[0])[0] == 'L') if not _near_key(s) else len(s) > 1 and s[0] in '([（［【<' and s[-1] in ')]）］】>'
 def _rd_wordy(s): return next((c.isalpha() for c in s if c.isalpha() or c.isdigit()), False)   # 이름표일 수 있는 글자인가 ('3건'·'2026-12-22' 는 값)
+def _rd_kin(a, b): a, b = _near_key(a), _near_key(b); return bool(a and b) and (a in b or b in a)   # 한쪽이 다른 쪽을 줄여 쓴 말인가 (title="긴급 선택" 인 칸 옆의 '긴급')
 def _rd_titled(s, ends=False):   # '부서 :' · '부서 : 총무' 처럼 다른 이름표로 시작하는 글. ends = 기준 이름표도 ':' 로 끝남 → '부서: 총무' 도
     c = s.find(':'); return s[-1:] in (':', '：') or 0 < c < 16 and (s[c - 1] == ' ' or ends and s[c + 1] == ' ')
 def _rd_tag(s): return _rd_mark(s) or not _near_key(s) and _rd_wordy(s)   # 이름표에 딸린 표시인가: 꾸밈 글자 · 필수·(필수)·(선택). (원)·(없음) 은 값일 수 있어 아님
@@ -5011,8 +5042,8 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
         marks = [i for i, x in enumerate(q) if x[1] == 2]
         for i in marks:
             own[i] = self.s(q[i][0])
-            if own[i]: drop |= {j for j, x in enumerate(q) if x[1] == 0 and _near_key(self.s(x[0])) == _near_key(own[i])}
-            elif 0 <= i + step < len(q) and q[i + step][1] == 0: own[i] = self.s(q[i + step][0]); drop.add(i + step)
+            if 0 <= i + step < len(q) and q[i + step][1] == 0 and (not own[i] or _rd_kin(self.s(q[i + step][0]), own[i])): own[i] = self.s(q[i + step][0]); drop.add(i + step)
+            elif own[i]: drop |= {j for j, x in enumerate(q) if x[1] == 0 and _near_key(self.s(x[0])) == _near_key(own[i])}
         out, rest, hid = [], 0, False
         for i, (x, w) in enumerate(q):
             v, m = '', False
@@ -5027,6 +5058,26 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
         if len(marks) == 1 and not rest: return self.val(q[marks[0]][0])
         if not q: out = [(self.s(i), self.r(i), False) for i in range(b, self.end[b]) if self.s(i) and _rd_big(self.r(i)) and (self.k[i] == 'Image' or self.end[b] == b + 1)]   # 그림의 설명, 안에 아무것도 없는 요소면 그 이름 (단추만 있으면 빈 것)
         return None if hid and not out else _rd_join(out)
+    def picks(self, a, x):   # 이름표 a 옆의 체크·라디오 x: 묶음이면 고른 것들의 이름, 하나뿐이거나 a 가 바로 그 칸의 이름이면 1·0. None = 모름. 묶음 = 소스 차례로 같은 갈래의 칸과 그 이름표 글자만 이어지는 동안 (줄이 바뀌어도, 단추는 지나침). 이름 없는 칸의 이름 = 같은 줄 바로 뒤의 글자
+        f, p = self.field(x), self.up[x]
+        while not p < a < self.end[p]: p = self.up[p]
+        box = self.child(p, x); many = sum(self.field(b) == f for b, _ in self.bits(box))
+        if _rd_kin(self.s(a), self.s(x)) if self.s(x) else f == 2 and many < 2: return self.val(x)   # 이름 없는 체크가 이름표와 한 줄에 늘어서 있으면(동의 [ ] 수신 [ ]) 뒤의 글자는 다음 칸의 이름표
+        end = self.end[box if many > 1 else p]; bare = more = False; v = []; got = 0; last = me = -1; i = x   # me = 방금 본 칸 (이름을 아직 안 정함) · bare = 이름을 모르는 칸이 있음 · more = 모르는 글자 뒤에 같은 줄로 같은 칸이 더 있음
+        while i <= end:
+            g = self.field(i) if i < end else -1; leaf = i < end and g < 0 and self.leaf(i); s = self.s(i) if leaf else ''
+            if i < end and g < 0 and (not leaf or _rd_tag(s)): i = self.end[i] if self.press(i) else i + 1; continue
+            if me >= 0:
+                mine = leaf and _rd_same(self.r(i), self.r(me)) and (_rd_kin(s, self.s(me)) if self.s(me) else self.r(i)[0] - self.r(me)[2] <= 2 * (self.r(i)[3] - self.r(i)[1])); z = s if mine else self.s(me)
+                bare = bare or not z; v += [z] if self.val(me) == '1' else []; me = -1
+                if mine: i += 1; continue
+            if g == f: got += 1; last = me = i; i = self.end[i]; continue
+            if leaf and (f == 2 or not v) and _rd_same(self.r(i), self.r(last)):
+                for j in range(i + 1, end):
+                    if self.leaf(j): break
+                    more = more or self.field(j) == f
+            break
+        return self.val(x) if got == 1 and not more and (bare or f == 2) else None if bare or more else ', '.join(v)
     def item(self, i): return self.k[i] in ('DataItem', 'HeaderItem')
     def grid(self, i): return self.k[i] in ('Table', 'DataGrid')
     def row(self, i):   # 표의 줄인가: 칸(DataItem)을 바로 담은 줄, 또는 배치용 표의 줄 = 자식이 모두 묶음이고 글자가 든 자식엔 이름이 있음
@@ -5060,9 +5111,7 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
     def match(self, row, c):   # 좌우가 머리글과 맞는 칸 (합쳐진 칸은 안 맞음)
         return next((k for k in self.kids(row) if abs(self.r(k)[0] - self.r(c)[0]) <= 6 and abs(self.r(k)[2] - self.r(c)[2]) <= 20), -1)
     def under(self, c, n):   # 표 칸 c 아래 n번째 줄의 칸. 머리글 뒤의 줄들을 화면에 놓인 차례로 셈(목록이 스크롤돼도, 머리글이 고정돼 있어도 같은 줄). 여러 줄에 걸친 머리글이면 그 줄들은 건너뜀. 줄이 더 없으면 바로 밑에 붙은 본문 표
-        row = self.up[c]; b = self.up[row]
-        if b < 0: return -1
-        if self.k[b] == 'Group' and self.up[b] >= 0 and self.grid(self.up[b]): b = self.up[b]
+        row = self.up[c]; b = self.whole(row)
         tall = lambda x: self.r(x)[3] - self.r(x)[1]; L = self.lines(b); i = L.index(row) + 1 if row in L else 0; more = tall(c) - tall(row)
         while more > 8 and i < len(L): more -= tall(L[i]); i += 1   # 자리가 아니라 높이로 봄 — 고정된 머리글은 줄은 굴러가고 칸만 남아 있음
         if i < len(L): L = self.lay(L[i:], 1); return self.match(L[n - 1], c) if n <= len(L) else -1
@@ -5072,11 +5121,18 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
             L = self.lay(self.lines(j), 1); m = self.match(L[n - 1], c) if len(L) >= n else -1
             if m >= 0: return m
         return -1
-    def head(self, c, side, x):   # 옆 칸 x 도 머리글인가: 기준 칸 c 와 같은 부류이고 다른 방향의 칸은 다른 부류일 때 → 방향을 잘못 고른 것
-        o = self.next(c, 'right', 1) if side == 'below' else self.under(c, 1)
-        if o < 0: return False
-        me = self.e[c].LocalizedControlType
-        return self.e[x].LocalizedControlType == me and self.e[o].LocalizedControlType != me
+    def whole(self, row):   # 줄이 든 표 (<thead> 같은 묶음이면 그 바깥)
+        b = max(0, self.up[row]); return self.up[b] if self.k[b] == 'Group' and self.up[b] >= 0 and self.grid(self.up[b]) else b
+    def sort(self, i):   # 크로미움은 머리글 칸(<th>)과 보통 칸을 다르게 알려 줌
+        try: return self.e[i].LocalizedControlType or ''
+        except Exception: return ''
+    def head(self, c, side, x):   # 옆 칸 x 도 머리글인가 = 방향을 잘못 고른 것: 기준 칸 c 와 x 는 같은 부류인데 다른 방향의 칸 o 는 다른 부류이고, c 가 머리글 자리(그 줄의 맨 앞 칸 · 그 열의 맨 위 칸)와 같은 부류. 밑의 줄에서 맨 앞 칸만 다르면(합계 줄) 기준 칸은 마지막 줄의 값
+        o = self.next(c, 'right', 1) if side == 'below' else self.under(c, 1); me = self.sort(c)
+        if o < 0 or self.sort(x) != me or self.sort(o) == me: return False
+        if side == 'below': return self.sort(self.lay(self.kids(self.up[c]), 0)[0]) == me
+        k = list(self.kids(self.up[o]))
+        if 2 * sum(self.sort(i) != me for i in k) <= len(k): return False
+        return next((self.sort(y) == me for y in (self.match(l, c) for l in self.lines(self.whole(self.up[c]))) if y >= 0), False)
     def detail(self, a, n):   # <dt> → n번째 <dd>: 목록 항목 바로 뒤에 묶음이 오면 <dt> (<li> 뒤에는 <li> 가 옴)
         i = self.up[a]
         while i >= 0 and self.k[i] not in ('ListItem', 'Document'): i = self.up[i]
@@ -5157,14 +5213,17 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
         o = self.side(list(self.kids(self.up[g])), g, 'below')
         return bool(o) and _rd_gap(self.r(g), self.r(o[0]), 'below') <= 2 * (self.r(a)[3] - self.r(a)[1]) and any(True for _ in self.bits(o[0])) and not _rd_titled(self.say(o[0]) or '', True)   # 단추만 든 줄은 값이 아님
     def inner(self, k): return 'Document' in self.k[k:min(k + 2, self.end[k])]   # 안쪽 창(iframe): 통째로 하나의 값이 아님
-    def side(self, K, b, side):   # 요소들 K 가운데 b 의 그쪽에 있는 것, 가까운 것부터 (단추·꾸밈 글자·1px 짜리·안쪽 창은 뺌)
+    def side(self, K, b, side):   # 요소들 K 가운데 b 의 그쪽에 있는 것, 가까운 것부터 (단추·꾸밈 글자·1px 짜리·안쪽 창·설명 없는 그림은 뺌. 바로 뒤에 다른 것이 붙은 그림은 도움말 표시 같은 꾸밈)
         items = []
         for k in K:
             c = self.r(k)
-            if k == b or not _rd_big(c) or self.press(k) or not _near_beyond(self.r(b), c, side) or self.inner(k) or self.k[k] == 'Text' and self.extra(k): continue
+            if k == b or not _rd_big(c) or self.press(k) or not _near_beyond(self.r(b), c, side) or self.inner(k) or self.k[k] == 'Text' and self.extra(k) or self.k[k] == 'Image' and not self.s(k): continue
             cx, cy = (c[0] + c[2]) // 2, (c[1] + c[3]) // 2
             items.append((cx, cy, c[1], c[3], k) if side == 'below' else (cy, cx, c[0], c[2], k) if side == 'right' else (cy, -cx, -c[2], -c[0], k))
-        return [it[4] for it in _web_order(items)]
+        o = [it[4] for it in _web_order(items)]
+        for i in range(len(o) - 2, -1, -1):
+            if self.k[o[i]] == 'Image' and self.k[o[i + 1]] != 'Image' and _rd_gap(self.r(o[i]), self.r(o[i + 1]), side) <= 2 * (self.r(b)[3] - self.r(b)[1]): del o[i]
+        return o
     def css(self, i):
         if i not in self._c: self._c[i] = set((self.e[i].ClassName or '').split())
         return self._c[i]
@@ -5193,7 +5252,7 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
             s = self.alike(k, b)
             if s and same == 0:
                 y = self.side(K, k, side); like = self.alike(x, y[0]) if y else 0
-                nxt = bool(y) and (not self.alike(k, y[0]) if s > 1 else _rd_gap(self.r(k), self.r(y[0]), side) <= gap + 2)   # k 의 값이 y[0] 인가 (class 없는 이름표끼리면 간격으로)
+                nxt = bool(y) and (self.k[y[0]] != 'Image' or self.k[x] == 'Image') and (not self.alike(k, y[0]) if s > 1 else _rd_gap(self.r(k), self.r(y[0]), side) <= gap + 2)   # k 의 값이 y[0] 인가 (class 없는 이름표끼리면 간격으로. 값이 그림뿐인 줄은 글자 값의 모양을 알려 주지 않음)
                 if nxt and s > 1 and (like > 1 or like and (abs(_rd_gap(self.r(k), self.r(y[0]), side) - gap) <= max(2, h // 2) or side == 'right' and abs(self.r(x)[0] - self.r(y[0])[0]) <= 2)): mate = max(mate, like)   # 둘 다 class 가 없으면 간격이나 왼쪽 끝도 맞아야 (꼬리말도 class 가 없음)
                 if nxt and not like:
                     hint = hint or len(y) > 1 and self.alike(x, y[1]) > 0 or self.size(x) * 14 < self.size(y[0]) * 13
@@ -5252,7 +5311,7 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
             if side != 'below' and not out and w == 0 and _rd_tag(v.strip()):   # 이름표에 딸린 표시('*' ':' '(필수)')는 값이 아님. 칸막이면 값이 빈 것
                 if any(b in v for b in '|│｜'): return '' if colon else None, colon
                 colon = colon or ':' in v or '：' in v; last = c; continue
-            if side != 'below' and w == 0 and _near_key(v) and self.s(x)[-1] in ':：':   # 다른 이름표
+            if side != 'below' and w == 0 and _near_key(v) and self.s(x)[-1] in ':：' and (side == 'left' or not any(b in v for b in '|│｜')):   # 다른 이름표 ('과장 | 부서 :' 는 칸막이 앞까지가 값)
                 if not out and colon: return '', colon
                 break
             if side != 'below' and not colon and mine != a and y not in (mine, x) and _rd_wordy(v) and self.alike(mine, y):   # 기준 글자처럼 굵은 글자(링크 등) = 다음 이름표
@@ -5262,8 +5321,8 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
         if not out: return None, colon
         z = _rd_join(out)
         if side == 'below': return z, colon
-        if side == 'left': return _rd_clean(_rd_cut(z, True).rstrip(':： ')), colon
-        return _rd_clean(_rd_cut(z.lstrip(':： \n'))), colon or z[:1] in (':', '：')
+        if side == 'left': return _rd_clean(_rd_cut(z, True)) or None, colon
+        colon = colon or z[:1] in (':', '：'); z = _rd_clean(_rd_cut(z.lstrip(':： \n'))); return z if z or colon else None, colon   # ':' 도 없이 바로 칸막이면 이어진 글자가 없는 것
 def _rd_spot(b, e, side, h):   # 빈 요소 e 가 이름표 b 의 값 자리에 있나 (크기가 아예 없으면 자리를 모르니 그렇다고 봄. 자리를 차지하는 빈 칸은 side 가 찾음)
     if _rd_big(e): return False
     return e[2] - e[0] < 2 and e[3] - e[1] < 2 or (b[3] - 2 <= e[1] <= b[3] + 2 * h if side == 'below' else e[0] >= b[2] - 2 and b[1] - 2 <= e[1] <= b[3] + 2)
@@ -5277,6 +5336,7 @@ def _rd_nth(rs, n):   # 네모들 가운데 몇 번째: 보이는 것끼리 위 
         at = _web_order([((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, r[1], r[3], i) for i, r in enumerate(rs) if r[4] == far])
         if at: return at[n - 1][4] if n <= len(at) else -1
     return -1
+def _rd_only(rs): n = sum(1 for r in rs if r[4] == 0) or len(rs); return " — " + str(n) + "개뿐이에요"   # 센 것(보이는 것이 있으면 보이는 것)의 수
 def _rd_near(top, key, side, kind, n):   # 기준 글자의 그쪽에 있는 글자. kind = any(알아서) · cell(옆 칸) · text(같은 줄 글자) · edit·combobox·checkbox·radio(그 칸의 값)
     if not key: _rd_why[0] = " — 기준 글자가 비었거나 기호뿐이에요"; return None
     t = _Rd(top); cells, texts = _near_read(top, t.e); seen = 0; unsure = head = False; way = {'below': '아래', 'left': '왼쪽'}.get(side, '오른쪽')
@@ -5318,19 +5378,17 @@ def _rd_near(top, key, side, kind, n):   # 기준 글자의 그쪽에 있는 글
                 if x >= 0: got.append((x, 1, t.say(x), tab)); continue
                 if kind == 'cell':
                     g = t.block(a, side, n)
-                    if g: got.append((g[0], 2, t.lot(g), False))
+                    if g:
+                        pick = n == 1 and side != 'left' and t.field(g[0]) >= 2; v = t.picks(a, g[0]) if pick else t.lot(g)
+                        if pick and v is None: unsure = True; continue
+                        got.append((g[0], 2, v, False))
                     continue
                 me = next((z for z in texts if z[6] == a), None); h = t.r(a)[3] - t.r(a)[1]
                 f = [cells[z] for z in _near_beside(cells, texts, me, side, 'field', far == 1)] if me else []
                 if len(f) >= n and _rd_gap(me, f[n - 1], side) <= (3 if side == 'below' else 12) * h and (c < 0 or c < f[n - 1][8] < t.end[c]):
-                    x = f[n - 1][8]; v = t.say(x)
-                    if f[n - 1][5] == 3:   # 라디오 묶음 = 고른 것의 이름
-                        v = ''
-                        for z in f[n - 1:]:
-                            if z[5] != 3: break
-                            if not t.s(z[8]): x = -1; break
-                            if t.val(z[8]) == '1': v = t.s(z[8])
-                    if x >= 0: got.append((x, 2, v, True)); continue
+                    x = f[n - 1][8]; pick = n == 1 and side != 'left' and f[0][5] >= 2; v = t.picks(a, x) if pick else t.say(x)
+                    if pick and v is None: unsure = True; continue
+                    got.append((x, 2, v, True)); continue
                 was, t.odd = t.odd, False; v, colon = t.along(a, side, rest, more)
                 if v is not None and (c < 0 or colon): t.odd = was; got.append((a, 2, v, False)); continue
                 g = t.block(a, side, n) if c < 0 else []; no, t.odd = t.odd, was or t.odd   # 이어진 글자가 없으면 옆 묶음 (다음 이름표일 수 있으면 안 읽음)
@@ -5342,7 +5400,7 @@ def _rd_near(top, key, side, kind, n):   # 기준 글자의 그쪽에 있는 글
         if got:
             if any(g[2] != got[0][2] for g in got): _rd_why[0] = " — 같은 기준 글자가 여러 곳에 있고 읽은 글자가 서로 달라요(" + str(len(got)) + "곳). 하나뿐인 다른 글자를 기준으로 쓰세요"; return None
             x = got[0]; return _rd_take(x[2], x[3] or t.item(x[0]) or t.field(x[0]) >= 0)
-    if head: _rd_why[0] = " — 기준 글자가 표의 머리글이고 " + way + " 칸도 머리글이에요. 방향을 " + ("'오른쪽'" if side == 'below' else "'아래'") + "로 바꾸세요"
+    if head: _rd_why[0] = " — 기준 글자가 표의 머리글이고 " + way + " 칸도 머리글이에요. 방향을 " + ("'오른쪽'으로" if side == 'below' else "'아래'로") + " 바꾸세요"
     elif t.odd: _rd_why[0] = " — " + way + " 글자가 값인지 다음 이름표인지 확실하지 않아요(값이 비어 있을 수도 있어요). 칸 번호(id)로 찾거나 다른 글자를 기준으로 쓰세요"
     elif unsure: _rd_why[0] = " — 기준 글자는 있는데 어느 글자를 읽을지 확실하지 않아요(값이 비어 있을 수도 있어요). 읽을 것을 '옆 칸'이나 '같은 줄 글자'로 골라 주세요"
     elif seen: _rd_why[0] = " — 기준 글자와 같은 줄에 이어진 글자가 없어요. 값이 옆에 따로 있으면 읽을 것을 '옆 칸'으로 바꾸세요" if kind == 'text' else " — 기준 글자는 있는데 " + way + "에 읽을 칸이 없어요"
@@ -5375,7 +5433,7 @@ def _rd_named(top, name, has, kind, n):   # 이름으로: 그 이름의 입력�
             if low in z.lower(): got.append((a, t.r(a), z))
     k = _rd_nth([g[1] for g in got], n)
     if k >= 0: return _rd_take(got[k][2] if got[k][2] is not None else t.say(got[k][0]), got[k][2] is None)
-    _rd_why[0] = " — " + str(len(got)) + "개뿐이에요" if got else " — 그 글자가 창에 없어요" if has else " — 그 이름의 입력칸이 없어요. 화면의 글자를 읽으려면 옆 글자로 찾거나 이름 맞추기를 '포함'으로 바꾸세요"
+    _rd_why[0] = _rd_only([g[1] for g in got]) if got else " — 그 글자가 창에 없어요" if has else " — 그 이름의 입력칸이 없어요. 화면의 글자를 읽으려면 옆 글자로 찾거나 이름 맞추기를 '포함'으로 바꾸세요"
     return None
 def _rd_tagged(top, cid, kind, n):   # 칸 번호(id)로: 그 요소의 글자
     got = []
@@ -5386,7 +5444,7 @@ def _rd_tagged(top, cid, kind, n):   # 칸 번호(id)로: 그 요소의 글자
             if any(q): got.append((c, q + (1 if c.IsOffscreen else 0,)))
         except Exception: continue
     k = _rd_nth([g[1] for g in got], n)
-    if k < 0: _rd_why[0] = " — " + str(len(got)) + "개뿐이에요" if got else " — 그 칸 번호(id)가 창에 없어요"; return None
+    if k < 0: _rd_why[0] = _rd_only([g[1] for g in got]) if got else " — 그 칸 번호(id)가 창에 없어요"; return None
     t = _Rd(got[k][0])
     if kind in _NEAR_KIND and (t.field(0) < 0 or _NEAR_KIND[t.field(0)] != kind): _rd_why[0] = " — 그 칸 번호(id)는 다른 종류예요"; return None
     return _rd_take(t.say(0), t.item(0) or t.field(0) >= 0)

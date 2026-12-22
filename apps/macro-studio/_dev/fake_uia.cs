@@ -244,7 +244,7 @@ public static class FakeUia {
   }
   public static void Use(int n, string focus) {
     Reset();
-    foreach (string[] a in trees[n]) Add(a[0], a[1], a[2], a[3], double.Parse(a[4]), double.Parse(a[5]), double.Parse(a[6]), double.Parse(a[7]), a[8]);
+    foreach (string[] a in trees[n]) Add(a[0], a[1], a[2], a[3].Replace('\u2424', '\n'), double.Parse(a[4]), double.Parse(a[5]), double.Parse(a[6]), double.Parse(a[7]), a[8]);
     SetFocus(focus);
   }
   public static void SetFocus(string id) { Focus = id == "" ? null : byId[id]; }
