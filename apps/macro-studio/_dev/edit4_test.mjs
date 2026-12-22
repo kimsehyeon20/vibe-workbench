@@ -128,6 +128,15 @@ const ONLY_OFF = WS([
     }
     ok(n > 0 && !bad, `점검 고치기 ${n}가지를 하나씩 눌러도 꺼 둔 동작 5개가 그대로 ${bad}`);
   }
+  { // 동작을 새로 끼우는 고치기 셋: 꺼 둔 동작이 사이에 있어도 진짜 목록의 바로 그 자리에 들어감 (걸러 낸 사본에 넣으면 아무 일도 안 일어남)
+    const ins = (nm, steps, title, want) => {
+      const w = WS(steps), f = T.lintRun(w).find(x => x.title.includes(title)); if (!f) return ok(false, `점검 ${nm}: 규칙이 안 걸림`);
+      f.fix(); const ids = w.steps.map(x => (/^[a-z]\d?$/.test(x.id) ? x.id : '+' + x.type)); eq(ids, want, `점검 고치기(${nm}): 들어간 자리`);
+    };
+    ins('주소 연 뒤 대기', [off(say('o0', '꺼')), { id: 'u', type: 'url', url: 'https://example.com' }, off(say('o1', '꺼')), click('k', 5, 5)], '페이지가 뜨기 전에', ['o0', 'u', '+wait', 'o1', 'k']);
+    ins('사라지기 전 보임', [off(say('o0', '꺼')), click('k', 5, 5), off(say('o1', '꺼')), web('g', { name: '처리중', act: 'gone' })], '처리중 표시가 뜨기 전에', ['o0', 'k', 'o1', '+webclick', 'g']);
+    ins('비밀번호 묻기', [off(say('o0', '꺼')), web('p', { name: '비밀번호', ctype: 'edit' }), off(say('o1', '꺼')), say('t', 'abcd1234')], '비밀번호를 파일에', ['o0', 'p', 'o1', '+setvar', 't']);
+  }
   // 설명서·흐름 보기·미리보기
   const D = T.docBuild(WS([say('a', '켠글자'), off(web('w', { name: '결재올리기', confirm: true })), off(rep('r', 2, [say('c', '속글자')]))]));
   ok(D.includes('꺼 둠') && /꺼 둔 동작 \d+개 빼고/.test(D), '설명서: 꺼 둔 동작은 표시하고 개수에서 뺌');
