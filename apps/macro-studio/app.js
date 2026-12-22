@@ -4148,7 +4148,7 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
   // 옆 칸 x 도 머리글인가 = 방향을 잘못 고른 것. 왼쪽·오른쪽: 기준 칸 c 와 x 가 다 머리글 · 아래: 다 머리글인데 c 의 오른쪽 칸은 머리글이 아니고 그 줄의 맨 앞 칸도 머리글 (양식 표의 이름표 칸)
   // 머리글을 못 가리는 표면 종류 이름을 견줌: c 와 x 는 같은 부류인데 다른 방향의 칸 o 는 다른 부류이고, c 가 머리글 자리(그 줄의 맨 앞 칸 · 그 열의 맨 위 칸)와 같은 부류. 밑의 줄에서 맨 앞 칸만 다르면(합계 줄) 기준 칸은 머리글이 아니라 마지막 줄의 값
   static bool Head(Tree t, int c, int d, int x) {
-    string me = Sort(t, c), that = Sort(t, x); bool cap = Cap(me); if (cap ? !Cap(that) : that != me || t.Caps[Whole(t, t.Up[c])] != null) return false; if (cap && d != 1) return true;
+    string me = Sort(t, c), that = Sort(t, x); bool cap = Cap(me); if (cap ? !Cap(that) : that != me) return false; if (cap && d != 1) return true;
     int o = d == 1 ? Next(t, c, 0, 1) : Under(t, c, 1); if (o < 0) return false; string side = Sort(t, o); if (side == me || Cap(side)) return false;
     List<int> k = Kids(t, t.Up[d == 1 ? c : o]); if (d == 1) { Lay(t, k, 0); return cap ? Cap(Sort(t, k[0])) : Sort(t, k[0]) == me; }
     int other = 0; foreach (int i in k) if (Sort(t, i) != me) other++; if (other * 2 <= k.Count) return false;
@@ -4619,8 +4619,7 @@ const REC_NEAR_CS = String.raw`public class ReadWay { public string By = "near",
       string z = Say(t, k[i]) ?? ""; if (Colon(z)) continue; n++; if (!Plain(t, k[i])) continue;
       if (head && Sort(t, k[i]) == me) continue;   // 이름표 칸(<th>)이 있는 줄의 보통 칸 = 다른 값
       double cost = head ? 1 : sum && i == 0 && n == 1 ? 1 : Ends(z) ? 1.2 : list ? 3.5 : Alike(t, k[i], c) == 0 ? 1.5 : 2.5;
-      bool hit = false; if (n == 1 && m.F >= 0 && m.F != RADIO) for (int q = 1; q <= 4 && !hit; q++) hit = Try(m, z, 0, KIND[m.F], q, cost + 0.2 * (q - 1), k[i]);   // 바로 옆 칸의 몇 번째 칸 (기간 [ ] ~ [ ])
-      if (!hit) Try(m, z, 0, "cell", n, cost + n - 1, k[i]);
+      Try(m, z, 0, "cell", n, cost + n - 1, k[i]);
     }
   }
   // 머리글 + 여러 줄인 목록인가: 칸 수가 홀수거나, 양식이면 이름표가 있을 자리(첫째·셋째… 칸)에 숫자나 빈칸이 있음
@@ -5288,7 +5287,7 @@ class _Rd:   # 창의 요소 전체를 부모 → 자식 차례로. k 종류 · 
         except Exception: return ''
     def head(self, c, side, x):   # 옆 칸 x 도 머리글인가 = 방향을 잘못 고른 것. 왼쪽·오른쪽: 기준 칸 c 와 x 가 다 머리글 · 아래: 다 머리글인데 c 의 오른쪽 칸은 머리글이 아니고 그 줄의 맨 앞 칸도 머리글. 머리글을 못 가리는 표면 종류 이름을 견줌(C# Head 와 같게)
         me, that = self.sort(c), self.sort(x); cap = _rd_cap(me)
-        if not _rd_cap(that) if cap else that != me or self._h[self.whole(self.up[c])] is not None: return False
+        if not _rd_cap(that) if cap else that != me: return False
         if cap and side != 'below': return True
         o = self.next(c, 'right', 1) if side == 'below' else self.under(c, 1); other = self.sort(o) if o >= 0 else me
         if other == me or _rd_cap(other): return False

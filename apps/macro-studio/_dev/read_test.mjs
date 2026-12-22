@@ -5,7 +5,7 @@
 //   3) 가짜 시계: 언제 다시 보고 언제 끝나나 · 읽은 글자 담기(숫자만·가림)
 //   4) 매크로 통째로: 같은 설계도를 파이썬·PS·흐름 보기로 돌려 같은 줄기로 가나
 //   5) 웹 화면 쪽: 목록 설명·빨간 표시·편집 창·점검·기록 보기·설명서·AI·공유·붙여넣기
-//   6) 가리키기: 녹화기가 권하는 방법이 보여 준 글자 = 매크로가 읽는 글자인지, 규칙마다 첫 추천이 맞는지 (LIST=1 이면 추천을 모두 적음)
+//   6) 가리키기: 녹화기가 권하는 방법이 보여 준 글자 = 매크로가 읽는 글자인지, 규칙마다 첫 추천이 맞는지 (LIST=1 이면 화면마다 첫 추천, LIST=2 이면 무작위 화면까지 추천 넷을 다 적음)
 // 고른 부분만: ONLY=cs,py,ps,clock,run,web,rec · SHOW=틀린 것을 몇 개까지 보일지
 import fs from 'node:fs';
 import os from 'node:os';
@@ -364,13 +364,20 @@ if (T.cs && want('rec')) {
     // 라디오·체크: 묶음에서 고른 것 / 하나하나
     ['라디오 묶음 = ', '구분', '*구분 right any = 긴급'], ['라디오 묶음 = ', '일반', '구분 right any = 긴급'], ['라디오의 글자가', 'RadioButton 보통', 'name 보통 radio = 1'], ['라디오가 두 줄: 바로', '구분', '*구분 right any = 일반'], ['라디오가 두 줄: 바로', '전체', '등급 below any = 일부'], ['체크 묶음', 'CheckBox 메일', 'name 메일 checkbox = 0'], ['체크 묶음', '도면', '도면 left checkbox = 0'], ['앞에 붙음: 칸', '(선택)', '수신 right checkbox = 0'], ['앞에 붙음: 칸', 'CheckBox ', '동의 right checkbox = 1'],
     ['간격이 같고', '첨부', '-'], ['간격이 같고', '도면', '도면 left checkbox = 0'], ["'기타' 체크", 'Edit ', '기타 right edit = 교육'], ['title 이 칸마다', 'CheckBox 선택', '도면 left checkbox = 1'], ['title 이 칸마다', '긴급', '구분 right any = 긴급'], ['글자와 통하는', '문자', 'name 문자 받기 checkbox = 0'], ['체크·라디오의 이름표 글자는', '동의', 'name 동의 checkbox = 1'], ['체크·라디오의 이름표 글자는', '메일', 'id b any = 문자'],
+    // 변이 시험에서 못 잡던 것
+    ['<td> 뿐인 목록: 맨', '홍길동', '담당 below cell = 홍길동'], ['<td> 뿐인 목록: 합쳐진', '거래처', '*거래처 below any = 가나상사'], ['한 덩어리에 쌍이 셋', '기안자 : 홍길동 | 부서 : | 참조 : 김철수', '부서 right any = '], ['값이 빈 이름표 아래', '사유', '-'], ['값이 빈 이름표 아래', '직급', '-'], ['머리글을 못 가리는 표: 이름표가', '성명', '*성명 right any = 홍길동'], ['같은 이름표와 값이 표에도', ['총무팀', 2], '-'], ['여러 곳에서 같은', ['총무팀', 2], '부서 right any = 총무팀'],
+    ['이름표와 값이 든 줄이', '총무팀', '-'], ['이름표와 값이 든 줄이', '부서', '-'], ['이름표 칸 하나에', '김철수', '담당 right cell 2 = 김철수'], ['먼 글자는 체크', '일자', '*일자 right any = 2026-1'],
     // 칸 번호 · 못 쓰는 자리
     ['칸 번호(id)로', 'Edit ', 'id nm any = 홍길동'], ['칸 번호(id)로', '(1,200)', 'id sum any = (1,200)'], ['단추·메뉴', '저장', '-'], ['안쪽 창', '안쪽 글', '-'], ['비슷한 글자', '사업장(본점)', '-'],
   ];
   const say = w => !w ? '-' : (w.own ? '*' : '') + (w.by === 'near' ? '' : w.by + ' ') + w.t + (w.by === 'near' ? ' ' + w.side : '') + ' ' + w.kind + (w.match === 'has' ? ' has' : '') + (w.nth > 1 ? ' ' + w.nth : '') + ' = ' + w.v.replace(/\n/g, '⏎');
-  const miss = WANT.map(([page, x, w]) => { const [t, n] = Array.isArray(x) ? x : [x, 1], L = PT.slice(0, fixed).filter(p => p.name.startsWith(page) && (p.n[3].trim() === t || p.n[2] + ' ' + p.n[3] === t)), p = L[n - 1]; const g = p ? say(p.W && p.W[0]) : '그런 자리 없음'; return g === w ? '' : `${page} — ${t}: ${g} (기대 ${w})`; }).filter(Boolean);
-  if (process.env.LIST) PT.slice(0, fixed).forEach(p => console.log(`${p.name}\t${p.n[2]} ${p.n[3]}\t${say(p.W && p.W[0])}`));
+  const AT = (page, x) => { const [t, n] = Array.isArray(x) ? x : [x, 1]; return PT.slice(0, fixed).filter(p => p.name.startsWith(page) && (p.n[3].trim() === t || p.n[2] + ' ' + p.n[3] === t))[n - 1]; };
+  const miss = WANT.map(([page, x, w]) => { const p = AT(page, x), g = p ? say(p.W && p.W[0]) : '그런 자리 없음'; return g === w ? '' : `${page} — ${x}: ${g} (기대 ${w})`; }).filter(Boolean);
+  if (process.env.LIST) PT.slice(0, process.env.LIST > 1 ? PT.length : fixed).forEach(p => console.log(`${p.name}\t${p.n[2]} ${p.n[3]}\t${process.env.LIST > 1 ? (p.W || []).map(say).join(' ｜ ') : say(p.W && p.W[0])}`.replace(/\n/g, '⏎')));
   ok(!miss.length, `가리키기: 규칙마다 첫 방법 ${WANT.length - miss.length}/${WANT.length}\n  ` + miss.slice(0, Number(process.env.SHOW) || 8).join('\n  '));
+  // 첫 방법 다음의 방법들까지 (편집 창에서 '다른 방법으로' 고르는 것)
+  [['머리글이 중간에', '3', ['인원 below cell = 3', '금액 below cell 3 = 3', '홍길동 right cell = 3']], ['양식 표', '홍길동', ['성명 right cell = 홍길동', '부서 right cell 3 = 홍길동']], ['가로세로 머리글', '200', ['매출 right cell 2 = 200', '2월 below cell = 200']], ['라디오 묶음 = ', '일반', ['구분 right any = 긴급', 'name 일반 radio = 0', '일반 left any = 0']], ['표 칸 안의', ['Edit ', 2], ['기간 right edit = 12/1', '문자 below edit = 12/1']]]
+    .forEach(([page, x, w]) => eq(((AT(page, x) || {}).W || []).map(say), w, `가리키기: 방법 모두 (${page} — ${x})`));
 }
 
 console.log(`\n웹 글자 읽기 규칙·흐름 시험: ${pass} 통과 / ${fail} 실패  (화면 ${PAGES.length}개·질문 ${ASK.length}개 → ${out})`);
