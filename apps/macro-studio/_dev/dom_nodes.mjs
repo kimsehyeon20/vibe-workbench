@@ -14,7 +14,8 @@ const SKIP = new Set(['InlineTextBox', 'none']);   // UIA 에 따로 안 나오�
 const LEAF = new Set(['textbox', 'searchbox', 'spinbutton', 'slider', 'combobox', 'StaticText', 'progressbar', 'meter', 'scrollbar']);   // 안의 것을 안 내보냄 (ax_node.cc IsLeaf: 글자 칸·숫자 칸 … · 윈도우에선 접힌 고르는 칸도)
 
 /* 돌려주는 것 = { nodes, keys } — keys: data-k 를 적어 둔 요소 → 나무의 id */
-export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, title = '시험 - Edge' } = {}) {
+// live (D19): 물을 때마다 같은 요소가 같은 id 를 갖게(b번호), 키보드(focus)·읽기 전용(ro)·범위(range=최소,최대,지금)도. 서식 있는 편집 칸(contenteditable)은 안의 글자를 내보내고 값은 비움(크로미움이 안 알려 줄 수 있음)
+export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, title = '시험 - Edge', live = false } = {}) {
   const vp = page.viewportSize(), px = v => Math.round(v * scale), nodes = [], keys = {}, back = {};
   nodes.push(['', 'W', 'Window', title, dx, dy, px(vp.width), px(vp.height) + bar, '']);
   const cdp = await page.context().newCDPSession(page);
@@ -29,8 +30,10 @@ export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, titl
       const x0 = ox - (d.scrollOffsetX || 0), y0 = oy - (d.scrollOffsetY || 0);
       const inner = new Map((d.nodes.contentDocumentIndex ? d.nodes.contentDocumentIndex.index : []).map((ni, i) => [ni, d.nodes.contentDocumentIndex.value[i]]));
       const ax = (await cdp.send('Accessibility.getFullAXTree', { frameId: str(d.frameId) })).nodes, by = new Map(ax.map(n => [n.nodeId, n])), made = new Map(), inside = new Set();   // inside = 안의 것을 안 내보내는 요소의 자손
+      const prop = (n, k) => { const q = (n.properties || []).find(q => q.name === k); return q && q.value.value; }, rich = n => live && prop(n, 'editable') === 'richtext';
+      const inText = n => (n.childIds || []).map(i => by.get(i)).filter(Boolean).map(k => k.role && k.role.value === 'StaticText' ? k.name.value : inText(k)).join('');   // 숫자 칸에 보이는 글자
       for (const n of ax) {
-        const role = n.role ? n.role.value : '', q = by.get(n.parentId); if (q && (inside.has(q.nodeId) || (!q.ignored && LEAF.has(q.role && q.role.value)))) { inside.add(n.nodeId); continue; }
+        const role = n.role ? n.role.value : '', q = by.get(n.parentId); if (q && (inside.has(q.nodeId) || (!q.ignored && LEAF.has(q.role && q.role.value) && !rich(q)))) { inside.add(n.nodeId); continue; }
         if (n.ignored || SKIP.has(role)) continue;
         let p = q; while (p && !made.has(p.nodeId)) p = by.get(p.parentId);
         const up = p ? made.get(p.nodeId) : parent, ni = ofBack.get(n.backendDOMNodeId), a = ni === undefined ? {} : attr(ni);
@@ -40,14 +43,21 @@ export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, titl
           const xs = Q.filter((_, i) => i % 2 === 0), ys = Q.filter((_, i) => i % 2), l = Math.min(...xs), t = Math.min(...ys); b = [l - x0, t - y0, Math.max(...xs) - l, Math.max(...ys) - t];
         }
         if (!b) continue;
-        const isOn = (n.properties || []).some(q => q.name === 'checked' && String(q.value.value) === 'true'), val = HOLDS.has(role) && n.value ? String(n.value.value ?? '') : '';
+        const isOn = (n.properties || []).some(q => q.name === 'checked' && String(q.value.value) === 'true'); let val = HOLDS.has(role) && n.value && !rich(n) ? String(n.value.value ?? '') : '', more = '';
+        if (live) {
+          if (role === 'spinbutton') {   // 날짜 칸의 조각: 채운 것은 보이는 글자(aria-valuetext "00"), 빈 것은 "0" (ax_node.cc GetTextForRangeValue)
+            const at = (await cdp.send('DOM.describeNode', { backendNodeId: n.backendDOMNodeId }).catch(() => ({ node: { attributes: [] } }))).node, t = at.attributes || [], i = t.indexOf('aria-valuetext');
+            val = i >= 0 && i % 2 === 0 ? t[i + 1] : at.nodeName === 'INPUT' ? inText(n) : val; more = ` range=${prop(n, 'valuemin') ?? 0},${prop(n, 'valuemax') ?? 0},${n.value ? n.value.value : 0}`;
+          }
+          const ed = prop(n, 'editable'); more += (prop(n, 'focused') === true ? ' focus' : '') + (prop(n, 'readonly') === true || (role === 'RootWebArea' && ed !== 'richtext') ? ' ro' : '') + (ed && ed !== 'false' ? ' edit' : '');   // 화면 바탕은 편집 화면이 아니면 읽기 전용 (ax_node.cc IsReadOnlyOrDisabled)
+        }
         const kind = ROLE[role] || 'Group', X = b[0] + x0, Y = b[1] + y0, off = X + b[2] <= clip[0] || Y + b[3] <= clip[1] || X >= clip[2] || Y >= clip[3];
         const gray = (n.properties || []).some(q => q.name === 'disabled' && q.value.value === true), inCell = kind === 'Text' && nodes.some(m => m[1] === up && /^(DataItem|Button|Hyperlink|ListItem|TabItem|MenuItem|TreeItem)$/.test(m[2]));
-        const id = role === 'RootWebArea' ? 'doc' + (di || '') : 'n' + (++seq); made.set(n.nodeId, id);
+        const id = role === 'RootWebArea' ? 'doc' + (di || '') : live ? 'b' + (n.backendDOMNodeId || 'x' + ++seq) + (role === 'StaticText' ? 't' : '') : 'n' + (++seq); made.set(n.nodeId, id);
         if (a['data-k']) keys[a['data-k']] = id;
         if (n.backendDOMNodeId) back[id] = n.backendDOMNodeId;
         nodes.push([up, id, kind, String(n.name && n.name.value || '').replace(/\s+/g, ' '), dx + px(X), dy + bar + px(Y), Math.max(0, px(b[2])), Math.max(0, px(b[3])),
-          ['fw=Chrome', role === 'RootWebArea' ? 'pane' : '', off ? 'offscreen' : '', gray ? 'disabled' : '', inCell || (kind === 'Group' && !(n.name && n.name.value)) ? 'raw' : '', a.type === 'password' ? 'password' : '', isOn ? 'on' : '', val ? 'val=' + encodeURIComponent(val) : '', LCT[role] ? 'lct=' + LCT[role] : '', a.class && role !== 'StaticText' && role !== 'LineBreak' ? 'cls=' + encodeURIComponent(a.class) : '', a.id && !/\s/.test(a.id) ? 'aid=' + a.id : ''].filter(Boolean).join(' ')]);
+          ['fw=Chrome', role === 'RootWebArea' ? 'pane' : '', off ? 'offscreen' : '', gray ? 'disabled' : '', inCell || (kind === 'Group' && !(n.name && n.name.value) && !(live && role === 'InputTime')) ? 'raw' : '', a.type === 'password' ? 'password' : '', isOn ? 'on' : '', val ? 'val=' + encodeURIComponent(val) : '', LCT[role] ? 'lct=' + LCT[role] : '', a.class && role !== 'StaticText' && role !== 'LineBreak' ? 'cls=' + encodeURIComponent(a.class) : '', a.id && !/\s/.test(a.id) ? 'aid=' + a.id : ''].filter(Boolean).join(' ') + more]);
         if (inner.has(ni)) {
           const [bl, bt, pl, pt] = css.get(ni), ix = X + bl + pl, iy = Y + bt + pt, w = b[2] - 2 * (bl + pl), h = b[3] - 2 * (bt + pt);
           await doc(inner.get(ni), id, ix, iy, [Math.max(clip[0], ix), Math.max(clip[1], iy), Math.min(clip[2], ix + w), Math.min(clip[3], iy + h)]);

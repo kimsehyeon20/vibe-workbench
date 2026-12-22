@@ -3247,9 +3247,10 @@ function psTextGuardFns(secret) {
     ] : ['function AskSecretAgain($k){}']),
   ];
 }
+const psHow = s => (typeHow(s) ? ` '${typeHow(s)}'` : ''), pyHow = s => (typeHow(s) ? `, "${typeHow(s)}"` : '');   // 넣는 방법 (알아서면 안 적음)
 function psTextStep(s) {
   const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k));
-  const type = `${sec.length ? 'TypeSecret' : 'TypeText'} ${psFill(s.text)}`;
+  const type = sec.length ? `TypeSecret ${psFill(s.text)}` : `TypeText ${psFill(s.text)}${psHow(s)}`;
   return refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){ ${type} }`] : [type];
 }
 /* 실행 전 확인: 알림 창 대신 검은 실행 창에 묻고, 키보드 포커스는 대상 창에 그대로 둠
@@ -4700,6 +4701,273 @@ const PC_NEAR_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  pub
     return r;
   }
 }`;
+/* ⌨ 글자 넣기 (D19): 녹화기·매크로(PowerShell)가 같이 쓰는 C#. 파이썬 _ty_* 는 옮겨 적은 것 → 규칙을 바꾸면 세 곳 다 (set_test 가 진짜 크로미움에서 견줌).
+   KEYS_CS 는 큰따옴표 here-string(@"…"@) 안의 U 에도 들어가므로 $ 와 ` 를 쓰면 안 됨 */
+const KEYS_CS = String.raw`  // 글자를 키로 침: 클립보드를 못 쓰거나 붙여넣기를 막은 칸에. 숫자·빈칸·- . , 는 진짜 키(숫자 키만 받는 칸이 있음), 나머지는 유니코드 키(한/영 상태와 상관없음), 줄바꿈 = 엔터, 탭 = 탭 키
+  [StructLayout(LayoutKind.Sequential)] public struct KeyIn { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
+  [StructLayout(LayoutKind.Sequential)] public struct MouseIn { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+  [StructLayout(LayoutKind.Explicit)] public struct AnyIn { [FieldOffset(0)] public MouseIn M; [FieldOffset(0)] public KeyIn K; }
+  [StructLayout(LayoutKind.Sequential)] public struct OneIn { public uint Type; public AnyIn U; }
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, OneIn[] a, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScan(char c);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  public static bool TypeKeys(string s) {
+    foreach (char c in s.Replace("\r\n", "\n")) {
+      OneIn[] a = new OneIn[2]; int k = c == '\n' || c == '\r' ? 13 : c == '\t' ? 9 : "0123456789 -.,".IndexOf(c) >= 0 ? VkKeyScan(c) : 0; ushort vk = (ushort)(k > 0 && k < 256 ? k : 0);
+      for (int i = 0; i < 2; i++) { a[i].Type = 1; a[i].U.K.Vk = vk; a[i].U.K.Scan = vk == 0 ? c : '\0'; a[i].U.K.Flags = (vk == 0 ? 4u : 0u) + (i == 0 ? 0u : 2u); }
+      if (SendInput(2, a, Marshal.SizeOf(typeof(OneIn))) != 2) return false;
+      System.Threading.Thread.Sleep(8);
+    }
+    return true;
+  }
+  public static bool FrontIsWeb() { System.Text.StringBuilder s = new System.Text.StringBuilder(64); GetClassName(GetForegroundWindow(), s, 64); return s.ToString().StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal); }   // 맨 앞 창이 크롬·엣지(·웨일)인가`;
+const TYPE_CS = String.raw`public class TyPart { public AutomationElement E; public RangeValuePattern R; public int Min, Max, Now = -1, Want = -1; public char K = '?'; }   // 날짜·시간 칸의 조각. Now = 지금 값(-1 = 비었음) · K = Y 년 M 월 D 일 W 주 A 오전/오후 h 시 m 분 s 초 f 밀리초 ? 모름
+public class TyBox { public string Kind = "", Was = "", Sig = ""; public bool Combo, Fixed, Num, Keys; public AutomationElement E; public System.Windows.Rect At; public List<TyPart> Parts; }   // 지금 키보드가 있는 곳. Kind: "" = 안 봄(붙여넣기만) · text = 웹의 글자·숫자 칸 · part = 날짜·시간 조각 · none = 글자를 못 받는 곳(단추·화면 바탕). Fixed = 읽기 전용, Num = 숫자 칸, Keys = 키보드로 치기로 한 칸
+// ✍️ 글자가 정말 들어갔는지 (D19): 크롬·엣지의 웹 칸에서만. 확실할 때만 고치고, 애매하면 지금까지처럼 붙여넣기만
+// 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
+public static class McType {
+  public static int WaitPaste = 2000, WaitKeys = 1500, WaitPart = 1200, WaitBox = 1500;   // ms
+  public static Func<bool> Quit;   // 기다리는 동안 그만둘 때 (녹화기의 F9)
+  const string HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요";
+  const string DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)";
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, int extra);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, int d, int e);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr v);
+` + KEYS_CS + String.raw`
+  static bool Nap(int ms) { System.Threading.Thread.Sleep(ms); return Quit != null && Quit(); }
+  static bool Type(string s) { foreach (char c in s.Replace("\r\n", "\n")) if ((Quit != null && Quit()) || !TypeKeys(c.ToString())) return false; return true; }
+  static void Tap(int vk) { keybd_event((byte)vk, 0, 0, 0); System.Threading.Thread.Sleep(12); keybd_event((byte)vk, 0, 2, 0); System.Threading.Thread.Sleep(12); }
+  static string Text(AutomationElement e) { object o; return e.TryGetCurrentPattern(ValuePattern.Pattern, out o) ? ((ValuePattern)o).Current.Value ?? "" : null; }
+
+  // ---- 칸 살펴보기 ----
+  static readonly List<int> woke = new List<int>(), ranged = new List<int>();   // 요소 정보를 켠 브라우저(프로세스 번호): 처음 물으면 켜지는 데 잠깐 걸림 · 조각의 범위까지 기다려 본 브라우저
+  static readonly List<string> skip = new List<string>(), typed = new List<string>();   // 사람이 "그냥 계속"을 고른 칸(더 안 봄)과 "키보드로"를 고른 칸 — 이번 실행 동안
+  public static void Skip(TyBox b) { if (b.Kind == "text") skip.Add(b.Sig); }
+  public static void UseKeys(TyBox b) { typed.Add(b.Sig); }
+  public static TyBox LookIn(int ms) {   // 시간 제한: 브라우저가 답이 없으면 안 봄 (붙여넣기까지 멈추지 않게)
+    TyBox b = null; System.Threading.Thread t = new System.Threading.Thread(delegate () { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } try { b = Look(); } catch { } });
+    t.IsBackground = true; t.Start(); t.Join(ms); return b ?? new TyBox();
+  }
+  static TyBox Look() {
+    TyBox b = new TyBox(), none = new TyBox(); int t0 = Environment.TickCount, pid; ControlType t;
+    while (true) {   // 요소 정보가 켜지거나(처음 한 번) 누른 뒤 칸이 늦게 나타날 때까지 잠깐 기다림
+      b.E = AutomationElement.FocusedElement; if (b.E == null) return none;
+      t = b.E.Current.ControlType; pid = b.E.Current.ProcessId; bool web = b.E.Current.FrameworkId == "Chrome", no = web && Nowhere(b.E, t);
+      if (web && (t == ControlType.Edit || t == ControlType.ComboBox || t == ControlType.Spinner)) break;
+      if ((woke.Contains(pid) && !no) || Environment.TickCount - t0 >= WaitBox) { woke.Add(pid); if (no) b.Kind = "none"; return no ? b : none; }
+      System.Threading.Thread.Sleep(100);
+    }
+    woke.Add(pid);
+    if (b.E.Current.IsPassword || !b.E.Current.IsEnabled) return none;
+    object o; b.Fixed = b.E.TryGetCurrentPattern(ValuePattern.Pattern, out o) && ((ValuePattern)o).Current.IsReadOnly;
+    if (t == ControlType.Spinner && Split(b, pid)) { b.Kind = "part"; return b; }
+    b.At = b.E.Current.BoundingRectangle;
+    if (b.E.Current.IsOffscreen || b.At.IsEmpty || b.At.Width < 20 || b.At.Height < 10) return none;   // 편집기·표가 키를 받으려고 숨겨 둔 칸은 글자를 받아도 값이 그대로
+    b.Was = Text(b.E); if (b.Was == null || Inner(b.E)) return none;
+    b.Sig = b.E.Current.AutomationId + "|" + b.E.Current.Name + "|" + (int)b.At.Width + "x" + (int)b.At.Height; if (skip.Contains(b.Sig)) return none;
+    b.Keys = typed.Contains(b.Sig); b.Num = t == ControlType.Spinner; b.Combo = t == ControlType.ComboBox; b.Kind = "text"; return b;
+  }
+  static bool Nowhere(AutomationElement e, ControlType t) {   // 글자를 받을 수 없는 곳: 단추·링크·체크, 화면 바탕(편집 화면과 안쪽 창은 아님 — 메일 편집기가 그런 꼴)
+    if (t == ControlType.Button || t == ControlType.Hyperlink || t == ControlType.CheckBox || t == ControlType.RadioButton) return true;
+    object o; if (t != ControlType.Document || !e.TryGetCurrentPattern(ValuePattern.Pattern, out o) || !((ValuePattern)o).Current.IsReadOnly) return false;
+    while ((e = TreeWalker.RawViewWalker.GetParent(e)) != null) if (e.Current.ControlType == ControlType.Document) return false;
+    return true;
+  }
+  static bool Inner(AutomationElement e) { return TreeWalker.RawViewWalker.GetFirstChild(e) != null; }   // 안에 요소가 있음 = 서식 있는 편집 칸(contenteditable): 글자가 안쪽 요소로 들고 값은 빈 채로 보일 수 있어 안 봄
+  // 날짜·시간 칸의 조각이면 b.Parts 를 채우고 true. 혼자 있는 숫자 칸이면 false
+  static bool Split(TyBox b, int pid) {
+    AutomationElement up = TreeWalker.RawViewWalker.GetParent(b.E); if (up == null) return false;
+    AutomationElementCollection kids = up.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner));
+    if (kids.Count < 2) return false;
+    bool date = false, all;   // date = 입력칸(Edit) 안의 조각들: 날짜·월·주 칸이 확실함. 시간 칸은 묶음(Group)이라 범위로 앎
+    for (int i = 0; i < 5 && up != null && !date; i++, up = TreeWalker.RawViewWalker.GetParent(up)) { ControlType t = up.Current.ControlType; date = t == ControlType.Edit; if (!date && t != ControlType.Group) { if (i == 0) return false; break; } }
+    for (int t0 = Environment.TickCount; ; System.Threading.Thread.Sleep(100)) {   // 범위는 요소 정보를 켠 바로 뒤엔 아직 없음
+      b.Parts = new List<TyPart>(); all = true;
+      foreach (AutomationElement k in kids) {
+        TyPart p = new TyPart(); p.E = k; object o; if (!k.TryGetCurrentPattern(RangeValuePattern.Pattern, out o)) return date;
+        p.R = (RangeValuePattern)o; try { p.Min = (int)p.R.Current.Minimum; p.Max = (int)p.R.Current.Maximum; } catch { }
+        if (p.Max <= 0) all = false; b.Parts.Add(p);
+      }
+      if (all || (!date && ranged.Contains(pid)) || Environment.TickCount - t0 >= WaitPart) break;
+    }
+    ranged.Add(pid); all = all && Kinds(b.Parts);
+    if (!all) foreach (TyPart p in b.Parts) p.K = '?';
+    return all || date;
+  }
+  // 조각의 뜻을 최댓값과 차례로 (이름은 브라우저 말마다 달라서 안 봄). 모르겠으면 false
+  public static bool Kinds(List<TyPart> p) {
+    int n = p.Count, y = -1, m = -1;
+    for (int i = 0; i < n; i++) { p[i].K = '?'; if (p[i].Max >= 1000) { if (y >= 0) return false; y = i; p[i].K = 'Y'; } else if (p[i].Max == 59 && m < 0) { m = i; p[i].K = 'm'; } }
+    if (m >= 0) {   // 시 : 분 (: 초 . 밀리초), 오전/오후는 그 앞이나 뒤
+      if (m == 0 || p[m - 1].K != '?' || p[m - 1].Max > 24) return false;
+      p[m - 1].K = 'h'; int e = m + 1;
+      if (e < n && p[e].Max == 59) p[e++].K = 's';
+      if (e < n && p[e].Max == 999) p[e++].K = 'f';
+      if (e < n && p[e].Max == 2 && p[e].Min == 1) p[e].K = 'A'; else if (m > 1 && p[m - 2].Max == 2 && p[m - 2].Min == 1) p[m - 2].K = 'A';
+    }
+    List<TyPart> r = p.FindAll(delegate (TyPart x) { return x.K == '?'; });
+    if (y < 0) return m >= 0 && r.Count == 0;
+    if (r.Count == 1 && m < 0) { r[0].K = r[0].Max > 12 ? 'W' : 'M'; return true; }
+    if (r.Count != 2) return false;
+    bool da = r[0].Max > 12, db = r[1].Max > 12, fa = r[0].Min == r[0].Max, fb = r[1].Min == r[1].Max; int d;
+    if (da != db) d = da ? 0 : 1; else if (da) return false;
+    else if (fa != fb) d = fa ? 1 : 0;   // 한 달 안만 되는 칸(min·max): 달이 하나로 정해져 있음
+    else if (fa && p.IndexOf(r[0]) > y) d = 1;   // 하루만 되는 칸: 해가 앞이면 월 · 일 차례
+    else return false;
+    r[d].K = 'D'; r[1 - d].K = 'M'; return true;
+  }
+  static int Val(TyPart p) {   // 지금 값, 비었으면 -1. 보이는 글자가 먼저(범위 밖의 값은 숫자로 물으면 범위 안으로 당겨져 옴): 0분 = "00", 빈 조각 = "0"
+    string t = Text(p.E) ?? ""; if (System.Text.RegularExpressions.Regex.IsMatch(t, "^[0-9]{2,6}$")) return int.Parse(t);
+    int v = (int)p.R.Current.Value; return v > 0 ? v : -1;
+  }
+
+  // ---- 날짜·시간 글 ----
+  static int Num(System.Text.RegularExpressions.Match m, int g) { return m.Groups[g].Success ? int.Parse(m.Groups[g].Value) : -1; }
+  static System.Text.RegularExpressions.Match Re(string s, string p) { return System.Text.RegularExpressions.Regex.Match(s, p, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant); }
+  // 글 → {년, 월, 일, 시, 분, 초, 주} (안 적힌 것 -1). 날짜·시간이 아니면 null. month = 년·월만 있는 칸(202612 도 받음)
+  public static int[] When(string text, bool month) {
+    string s = System.Text.RegularExpressions.Regex.Replace((text ?? "").Normalize(NormalizationForm.FormKC), "[\\u2010-\\u2015\\u2212]", "-");
+    s = System.Text.RegularExpressions.Regex.Replace(s, "\\s*(\\([월화수목금토일](요일)?\\)|[월화수목금토일]요일)", "");
+    s = System.Text.RegularExpressions.Regex.Replace(s, "\\s+", " ").Trim();
+    int[] w = new int[] { -1, -1, -1, -1, -1, -1, -1 }; string time = null;
+    System.Text.RegularExpressions.Match m = Re(s, "^([0-9]{4})([0-9]{2})([0-9]{2})(?:[ T]?([0-9]{2})([0-9]{2})([0-9]{2})?)?$");
+    if (m.Success) { for (int i = 0; i < 6; i++) w[i] = Num(m, i + 1); if (w[3] >= 0 && w[5] < 0) w[5] = 0; }
+    else if ((m = Re(s, "^([0-9]{4}) ?(?:[-./]|년) ?([0-9]{1,2}) ?(?:[-./]|월) ?([0-9]{1,2}) ?[.일]?(?:(?:T| +)(.+))?$")).Success) { w[0] = Num(m, 1); w[1] = Num(m, 2); w[2] = Num(m, 3); if (m.Groups[4].Success) time = m.Groups[4].Value; }
+    else if ((m = Re(s, "^([0-9]{4}) ?(?:[-./]|년) ?([0-9]{1,2}) ?[.월]?$")).Success || (month && (m = Re(s, "^([0-9]{4})([0-9]{2})$")).Success)) { w[0] = Num(m, 1); w[1] = Num(m, 2); }
+    else if ((m = Re(s, "^([0-9]{4})(?:-?W([0-9]{1,2})|년 ?([0-9]{1,2})주차?)$")).Success) { w[0] = Num(m, 1); w[6] = Math.Max(Num(m, 2), Num(m, 3)); }
+    else time = s;
+    if (time != null) {
+      m = Re(time, "^(?:(오전|AM)|(오후|PM))? ?([0-9]{1,2})(?::([0-9]{1,2})(?::([0-9]{1,2})(?:\\.[0-9]+)?)?|시(?: ?([0-9]{1,2})분(?: ?([0-9]{1,2})초)?)?)(?: ?(?:(AM)|(PM)))?$");
+      if (!m.Success) return null;
+      bool am = m.Groups[1].Success || m.Groups[8].Success, pm = m.Groups[2].Success || m.Groups[9].Success; int h = Num(m, 3);
+      if (am && (pm || h > 12)) return null;
+      w[3] = am && h == 12 ? 0 : pm && h < 12 ? h + 12 : h; w[4] = Math.Max(0, Math.Max(Num(m, 4), Num(m, 6))); w[5] = Math.Max(0, Math.Max(Num(m, 5), Num(m, 7)));
+    }
+    if (w[0] == 0 || w[1] == 0 || w[1] > 12 || w[2] == 0 || w[3] > 23 || w[4] > 59 || w[5] > 59 || w[6] == 0 || w[6] > 53) return null;
+    return w[2] > 0 && w[2] > DateTime.DaysInMonth(w[0], w[1]) ? null : w;
+  }
+  static int WantOf(TyPart p, int[] w, bool half) {   // 이 조각에 들어갈 값, 글에 없으면 -1. half = 오전/오후 조각이 있음(12시간)
+    int i = "YMD".IndexOf(p.K); if (i >= 0) return w[i]; if (p.K == 'W') return w[6]; if (w[3] < 0) return -1;
+    switch (p.K) {
+      case 'A': return w[3] < 12 ? 1 : 2;
+      case 'h': return !half ? (w[3] == 0 && p.Max == 24 ? 24 : w[3]) : w[3] % 12 == 0 && p.Max != 11 ? 12 : w[3] % 12;
+      case 'm': return w[4];
+      case 's': return w[5];
+      default: return 0;
+    }
+  }
+
+  // ---- 날짜·시간 칸에 넣기: 붙여넣기를 안 받는 칸이라 조각마다 키보드를 옮겨 숫자를 침 ----
+  static bool Focus(AutomationElement e, bool click) {
+    if (e.Current.HasKeyboardFocus) return true;
+    if (!click) { try { e.SetFocus(); } catch { } }
+    else { System.Windows.Rect r = e.Current.BoundingRectangle; if (r.IsEmpty) return false; SetCursorPos((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2)); System.Threading.Thread.Sleep(70); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0); }
+    for (int t0 = Environment.TickCount; Environment.TickCount - t0 < 700; ) { if (e.Current.HasKeyboardFocus) return true; if (Nap(30)) return false; }
+    return false;
+  }
+  static bool Fits(TyPart p, int want, int ms) {   // 그 값이 될 때까지. 친 키를 브라우저가 다 처리한 뒤에 다음 조각으로 가야 글자가 안 섞임
+    for (int t0 = Environment.TickCount; ; ) { p.Now = Val(p); if (p.Now == want) return true; if (Environment.TickCount - t0 >= ms || Nap(40)) return false; }
+  }
+  static bool Put(TyPart p, int want) {
+    for (int k = 0; k < 2; k++) {
+      if (!Focus(p.E, k > 0)) continue;
+      if (Fits(p, want, 0)) return true;
+      bool jan = p.K == 'M' && want == 1; if (jan && p.Now > 0) { Tap(8); Fits(p, -1, 500); }   // 월 칸은 달 이름으로 골라서 1 을 치면 "10월"이 됨 → 비운 뒤 ↑ = 첫 달
+      if (k > 0 && p.K != 'A') for (int n = (Text(p.E) ?? "").Length; n > 0; n--) Tap(8);   // 두 번째: 숫자 칸(<input type=number>) 둘로 만든 시·분이면 원래 숫자 뒤에 붙었을 수 있음 → 지우고
+      if (jan || p.K == 'A') Tap(want == 1 ? 0x26 : 0x28); else foreach (char c in want.ToString()) Tap(c);   // 오전/오후: 비었거나 다른 쪽일 때 ↑ = 오전, ↓ = 오후
+      if (Fits(p, want, WaitPart)) return true;
+      if (Quit != null && Quit()) return false;
+    }
+    return false;
+  }
+  static TyPart Last(List<TyPart> l) {   // 맨 나중에 칠 조각(해는 말고): 한 번에 끝나는 것(오전/오후 · 한 자리 수) → 없으면 맨 뒤. 칸이 다 찬 뒤 한 글자씩 바뀌면 그때마다 사이트가 반응하므로
+    l = l.FindAll(delegate (TyPart p) { return p.K != 'Y'; });
+    return l.Find(delegate (TyPart p) { return p.K == 'A'; }) ?? l.Find(delegate (TyPart p) { return p.Want < 10; }) ?? (l.Count > 0 ? l[l.Count - 1] : null);
+  }
+  static string Digits(List<TyPart> l) { StringBuilder s = new StringBuilder(); foreach (TyPart p in l) { p.Now = Val(p); s.Append(p.Now < 0 ? "-" : p.K == 'A' ? (p.Now == 1 ? "a" : "p") : p.Now.ToString(p.Max >= 1000 ? "D4" : p.Max > 99 ? "D3" : "D2")); } return s.ToString(); }
+  public static string Part(TyBox b, string s) {
+    List<TyPart> all = b.Parts;
+    if (b.Fixed) return "읽기 전용 날짜·시간 칸이에요";
+    string raw = s.Trim(), was, now; TyPart at = all.Find(delegate (TyPart p) { return p.E.Current.HasKeyboardFocus; });
+    int[] w = When(s, all.Count == 2 && all.Exists(delegate (TyPart p) { return p.K == 'M'; }));
+    if (w == null && at != null && at.K == 'A' && System.Text.RegularExpressions.Regex.IsMatch(raw, "^[0-9]{3,4}$")) w = When(raw.Insert(raw.Length - 2, ":"), false);   // 오전/오후 조각은 숫자를 안 받음 → 0930 = 09:30
+    if (w == null) {   // 조각 하나하나에 친 숫자(녹화한 2026 → 1222 등)는 온 그대로 키로
+      if (at == null || !System.Text.RegularExpressions.Regex.IsMatch(raw, "^[0-9]{1,14}$") || (at.Max > 9999 && raw.Length > 4)) return "날짜·시간으로 읽을 수 없는 글자예요" + HOW;
+      was = now = at.R == null ? raw : Digits(all); foreach (char c in raw) Tap(c);
+      for (int t0 = Environment.TickCount; now == was && now.IndexOf(raw, StringComparison.Ordinal) < 0; now = Digits(all)) if (Environment.TickCount - t0 >= WaitPart || Nap(40)) return DEAF;
+      return "";
+    }
+    if (all.Exists(delegate (TyPart p) { return p.K == '?'; })) return "날짜 칸의 년·월·일 자리를 알아보지 못했어요 — 년, 월, 일을 따로 누르고 숫자만 입력해 주세요";
+    bool half = all.Exists(delegate (TyPart p) { return p.K == 'A'; });
+    foreach (TyPart p in all) {
+      p.Now = Val(p); p.Want = WantOf(p, w, half);
+      if (p.Want < 0 && p.Now < 0) return p.K == 'W' ? "이 칸은 몇 년 몇 주인지 있어야 해요 — 2026년 52주 처럼 적어 주세요" : ("YMD".IndexOf(p.K) >= 0 ? "이 칸은 날짜가 있어야 해요" : "이 칸은 시간까지 있어야 해요") + HOW;
+      if (p.Want >= 0 && (p.Want < p.Min || p.Want > p.Max)) return "이 칸이 받는 날짜·시간의 범위를 벗어났어요";
+    }
+    if (!all.Exists(delegate (TyPart p) { return p.Want >= 0; })) return "이 칸에 맞는 날짜·시간이 아니에요" + HOW;
+    List<TyPart> todo = all.FindAll(delegate (TyPart p) { return p.Want >= 0 && p.Want != p.Now; });
+    TyPart last = Last(todo.FindAll(delegate (TyPart p) { return p.Now < 0; }));   // 아직 빈 조각이 있으면 그것을 맨 나중에: 그때 한 번에 온전한 날짜가 됨
+    if (last == null && (todo.Count > 1 || todo.Exists(delegate (TyPart p) { return p.K == 'Y'; }))) {   // 다 찬 칸을 고치는 동안 중간 날짜(0002년·0020년…)가 사이트로 안 가게, 하나를 먼저 비움
+      last = Last(todo); if (last == null) { foreach (TyPart p in all) if (p.K != 'Y') p.Want = p.Now; last = Last(all); }
+      if (last != null && Focus(last.E, false)) { Tap(8); Fits(last, -1, 500); }
+    }
+    if (last != null) { todo.Remove(last); todo.Add(last); }
+    foreach (TyPart p in todo) if (!Put(p, p.Want)) return DEAF;
+    if (todo.Count > 0) { Focus(all[all.Count - 1].E, false); if (Nap(150)) return ""; }   // 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
+    foreach (TyPart p in all) if (p.Want >= 0 && Val(p) != p.Want) return "넣은 날짜·시간을 사이트가 바꿨어요";
+    return "";
+  }
+
+  // ---- 붙여넣은 뒤 확인 ----
+  static string Bare(string s) { StringBuilder b = new StringBuilder(); s = s ?? ""; try { s = s.Normalize(NormalizationForm.FormKC); } catch { } foreach (char c in s) if (char.IsLetterOrDigit(c)) b.Append(char.ToLowerInvariant(c)); return b.ToString(); }   // 견줄 때는 글자·숫자만 (빈칸·쉼표·줄바꿈 같은 서식은 빼고)
+  static readonly char[] MINUS = new char[] { '-', '\u2212', '\u25B3', '\u25B2', '(' };
+  public static bool Has(string now, string s) { return Bare(now).IndexOf(Bare(s), StringComparison.Ordinal) >= 0 && !(System.Text.RegularExpressions.Regex.IsMatch(s, "^\\s*[-\\u2212\\u25B3\\u25B2]\\s*[0-9]") && now.IndexOfAny(MINUS) < 0); }   // 빼기 표시가 사라졌으면 안 든 것
+  static int See(TyBox b, string s) {   // 1 = 바뀜(또는 이미 들어 있음) · 0 = 그대로 · -1 = 모름(칸이 움직이거나 사라졌거나 키보드가 다른 데로 감 → 사이트가 받아서 무언가 한 것)
+    try {
+      string now = Text(b.E); if (now == null) return -1; if (now != b.Was || (s != null && Has(now, s))) return 1;
+      return b.E.Current.BoundingRectangle == b.At && b.E.Current.HasKeyboardFocus && !Inner(b.E) ? 0 : -1;
+    } catch { return -1; }
+  }
+  static int Wait(TyBox b, string s, int ms) { int r; for (int t0 = Environment.TickCount; (r = See(b, s)) == 0 && Environment.TickCount - t0 < ms; ) if (Nap(40)) return -1; return r; }
+  static string Now(TyBox b, string s) {   // 다 들어갔거나 0.6초 동안 더 안 바뀔 때까지 기다린 값
+    try { string now, was = null; for (int t0 = Environment.TickCount; ; was = now) { now = Text(b.E) ?? ""; if (now != was) t0 = Environment.TickCount; if (Has(now, s) || Environment.TickCount - t0 >= 600 || Nap(50)) return now; } } catch { return ""; }
+  }
+  static bool OnTop(TyBox b) { try { return Automation.Compare(AutomationElement.FromPoint(new System.Windows.Point(b.At.X + b.At.Width / 2, b.At.Y + b.At.Height / 2)), b.E); } catch { return false; } }   // 칸 한가운데를 누르면 정말 그 칸인가 (표·편집기 밑에 숨겨 둔 칸은 아님)
+  const string NOPE = "붙여넣기도 키보드도 안 받는 칸이에요 (글자 수 제한이 찼거나 단추로 고르는 칸일 수 있어요)", LOCKED = "읽기 전용 칸이에요 (옆의 달력·찾기 단추로 고르는 칸일 수 있어요)", ABSENT = "목록에 그 이름의 보기가 없어요", DIGITS = "숫자만 받는 칸이에요";
+  static string Same(TyBox b, string s, bool keys) {   // 바뀐 칸에 넣은 글자가 있나
+    string now = Now(b, s); if (now.Length == 0 || Has(now, s)) return "";
+    return b.Combo && keys ? ABSENT : "+칸에 든 글자가 넣은 것과 달라요 (넣은 글자 " + s.Length + "개, 칸에는 " + now.Length + "개) — 길이 제한이나 자동 서식일 수 있어요";
+  }
+  static string Away(TyBox b) {   // 글자를 못 받는 곳에 넣은 뒤: 키보드가 아직 거기면 알림
+    try { if (!Nap(300) && b.E.Current.HasKeyboardFocus) return "+키보드가 입력칸이 아니라 " + (b.E.Current.ControlType == ControlType.Document ? "화면 바탕" : "단추나 링크") + "에 있었어요 — 글자가 안 들어갔으면 이 동작 앞에 그 칸을 누르는 동작을 넣으세요"; } catch { } return "";
+  }
+  public static string Typed(TyBox b, string s) {   // 키보드로 친 뒤
+    if (b.Kind == "none") return Away(b);
+    if (Bare(s).Length == 0 || s.IndexOf('\t') >= 0) return "";   // 탭 = 다음 칸으로 넘어감
+    int r = Wait(b, s, WaitKeys); return r < 0 ? "" : r > 0 ? Same(b, s, true) : b.Fixed ? LOCKED : b.Combo ? ABSENT : b.Num && !System.Text.RegularExpressions.Regex.IsMatch(s, "[0-9]") ? DIGITS : NOPE;
+  }
+  public static string After(TyBox b, string s) {   // 붙여넣은 뒤
+    if (b.Kind == "none") return Away(b);
+    if (Bare(s).Length == 0) return "";
+    bool empty = Bare(b.Was).Length == 0, list = b.Combo && !(empty && Writes(b.E));   // list = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐
+    int r = Wait(b, s, list || b.Fixed ? WaitPaste / 3 : empty ? WaitPaste * 3 / 2 : WaitPaste), n = 0;
+    if (r != 0) return r < 0 ? "" : Same(b, s, false);
+    if (b.Fixed) return LOCKED;
+    if (!OnTop(b)) return "";
+    if (b.Num && !System.Text.RegularExpressions.Regex.IsMatch(s, "[0-9]")) return DIGITS;
+    if (list) { Type(s); return Typed(b, s); }
+    if (empty) return "?칸이 빈 채로예요 — 붙여넣기를 막은 칸일 수 있어요";   // 받자마자 비우는 칸(바코드 등)일 수도 있음 → 스스로 다시 치면 두 번 들어감
+    if (s.IndexOfAny(new char[] { '\r', '\n', '\t' }) >= 0) return "?칸의 글자가 그대로예요 — 붙여넣기를 막은 칸일 수 있어요";
+    while (n < s.Length - 1 && !char.IsLetterOrDigit(s[n])) n++; n++;   // 글자가 있던 칸이 그대로면 못 받은 것 → 키로. 첫 글자(까지)만 먼저 쳐 봄: 늦게 붙는 중이었으면 그 글자만 지움
+    Type(s.Substring(0, n)); r = Wait(b, null, WaitKeys); if (r <= 0) return r < 0 ? "" : NOPE;
+    if (n < s.Length && Has(Text(b.E) ?? "", s)) { for (int i = 0; i < n; i++) Tap(8); return Nap(250) ? "" : Same(b, s, false); }
+    Type(s.Substring(n)); string bad = Same(b, s, true); return bad == "" ? "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요" : bad;
+  }
+  static bool Writes(AutomationElement e) { object o; return e.TryGetCurrentPattern(TextPattern.Pattern, out o); }   // 글자를 칠 수 있는 콤보(자동 완성)인가 — 물으면 브라우저가 글자 자리까지 계산하게 되므로 꼭 필요할 때만
+}`;
+const TYPE_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices; using System.Windows.Automation;';
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
 /* 🧷 옆 글자로 찾기(McNear)를 매크로에 넣기: 녹화기와 같은 C# 글자 그대로. 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서) */
@@ -4717,6 +4985,398 @@ function psNearFuncs(read) {   // read = 📖 글자 읽기(D13)도 있음
     '} catch { Write-Host ("[주의] 이 PC에서 옆 글자로 찾기를 쓸 수 없어요: " + $_.Exception.Message) -ForegroundColor Yellow } }',
   ];
 }
+/* ⌨ 글자 넣기 (D19): 클립보드로 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 붙여넣기를 안 받는 날짜·시간·목록 칸은 키로.
+   규칙은 C#(McType) 안에 — 여기는 차례와 물음만. 파이썬 type_text 와 같은 차례. 넣은 글자는 실행 기록에 안 적음 */
+function needsType(steps) { return anyStep(steps, s => s.type === 'readput' || (s.type === 'text' && !textRefs(s.text).some(k => genSecrets.has(k)))); }
+const TYPE_HOW = { '': '알아서 (붙여넣고, 웹 칸이면 들어갔는지 확인)', keys: '키보드로 치기 (붙여넣기를 막은 칸)', paste: '붙여넣기만 (확인 안 함)' };
+const typeHow = s => (s.how === 'keys' || s.how === 'paste' ? s.how : '');
+function psTypeFns() {
+  return [
+    '# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 녹화기와 같은 규칙) ----',
+    "$tyCs = @'",
+    TYPE_USING,
+    ...TYPE_CS.split('\n'),
+    "'@",
+    '$script:tyOk = 0   # 확인 도구: 0 = 아직 안 켬(처음 웹 칸에 넣을 때 켬), 1 = 됨, -1 = 이 PC 에선 안 됨(붙여넣기만)',
+    'function TypeReady(){',
+    '  if(-not [U]::FrontIsWeb()){ return $false }',
+    '  if($script:tyOk -eq 0){',
+    '    $script:tyOk = -1',
+    '    try {',
+    '      Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}',
+    '      ' + PS_NEAR_ADD.replace('$nearCs', '$tyCs'),
+    '      $script:tyOk = 1',
+    '    } catch { Write-Host ("[주의] 이 PC에서는 글자가 칸에 들어갔는지 확인할 수 없어 붙여넣기만 해요: " + $_.Exception.Message) -ForegroundColor Yellow }',
+    '  }',
+    '  return $script:tyOk -eq 1',
+    '}',
+    'function TypeKeys($s){   # 키보드로 한 글자씩 (50자마다 F8·F9·F10 을 봄). 못 넣었으면 $false (관리자 권한으로 켠 프로그램 등)',
+    '  $t = ([string]$s).Replace("`r`n", "`n")',
+    '  for($i = 0; $i -lt $t.Length; $i += 50){ Pump; if(-not [U]::TypeKeys($t.Substring($i, [Math]::Min(50, $t.Length - $i)))){ return $false } }',
+    '  return $true',
+    '}',
+    'function TypeText($s, $how){   # $how: keys = 처음부터 키보드로, paste = 붙여넣기만(확인 안 함)',
+    '  $s = [string]$s; $again = $false',
+    '  while($s -ne ""){',
+    '    $b = $null; if($how -ne "paste" -and (TypeReady)){ $b = [McType]::LookIn(6000) }',
+    '    $kind = $(if($null -eq $b){ "" } else { $b.Kind }); $why = ""',
+    '    if($again -and $kind -eq "text" -and [McType]::Has($b.Was, $s)){ return }   # 멈춘 동안 늦게 들어왔거나 사람이 넣음',
+    '    if($kind -eq "part"){ $why = [McType]::Part($b, $s) }',
+    '    elseif($how -eq "keys" -or ($kind -ne "" -and $b.Keys)){',
+    '      if(-not (TypeKeys $s)){ $why = "+키보드로 글자를 넣을 수 없는 창이에요 (관리자 권한으로 켠 프로그램일 수 있어요)" }',
+    '      elseif($kind -ne ""){ $why = [McType]::Typed($b, $s) }',
+    '    }',
+    '    elseif(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v"; if($kind -ne ""){ $why = [McType]::After($b, $s) } }',
+    '    elseif($s.Contains("`n") -or -not (TypeKeys $s)){ $why = "+클립보드를 쓸 수 없어 글자를 못 넣었어요" }   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로',
+    '    if($why -eq ""){ return }',
+    '    if($why[0] -eq "+"){ Write-Host ("[주의] " + $why.Substring(1)) -ForegroundColor Yellow; RunLog ("   → [주의] " + $why.Substring(1)); return }',
+    '    $ask = $why[0] -eq "?"; if($ask){ $why = $why.Substring(1) }',
+    '    $r = ErrorPause ("글자를 못 넣었어요 — " + $why) $null $null $(if($ask){ "칸이 비었으면 F8 = 키보드로 쳐서 넣기 / 이미 들어갔으면 F7 = 그냥 계속 / F9 = 종료" } else { "그 칸을 눌러 둔 뒤 F8 = 다시 넣기 / F7 = 그냥 계속 / F9 = 종료" })',
+    `    if($ask){ Write-Host ("   (다음부터 안 묻게: 설계소에서 이 동작의 '넣는 방법'을 '" + $(if($r -eq "skip"){ "붙여넣기만" } else { "키보드로 치기" }) + "'(으)로)") }`,
+    '    if($r -eq "skip"){ [McType]::Skip($b); return }',
+    '    if($ask){ [McType]::UseKeys($b) }',
+    '    $again = $true',
+    '  }',
+    '}',
+  ];
+}
+/* 글자 넣기의 파이썬 판 (D19) — C# McType + PS TypeText 를 옮겨 적음. 기다리는 곳은 _ty_nap 만(F9·F10 을 봄), 그 바깥을 except 로 감싸지 않음 (_Restart 를 삼키면 F10 이 안 먹음) */
+const PY_TYPE = String.raw`# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 무설치 판의 McType 과 같은 규칙) ----
+# 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
+import calendar, unicodedata
+_ty_lib = [None, False]; _ty_wait = {"paste": 2.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
+_ty_woke = set(); _ty_ranged = set(); _ty_skip = set(); _ty_typed = set()   # 요소 정보를 켠 브라우저 · 조각의 범위까지 기다려 본 브라우저 · 사람이 "그냥 계속"을 고른 칸(더 안 봄) · "키보드로"를 고른 칸
+_TY_HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요"
+_TY_DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)"
+_TY_NOPE = "붙여넣기도 키보드도 안 받는 칸이에요 (글자 수 제한이 찼거나 단추로 고르는 칸일 수 있어요)"
+_TY_LOCKED = "읽기 전용 칸이에요 (옆의 달력·찾기 단추로 고르는 칸일 수 있어요)"
+_TY_ABSENT = "목록에 그 이름의 보기가 없어요"
+_TY_DIGITS = "숫자만 받는 칸이에요"
+class _TyBox:   # 지금 키보드가 있는 곳. kind: "" = 안 봄(붙여넣기만) · text = 웹의 글자·숫자 칸 · part = 날짜·시간 조각 · none = 글자를 못 받는 곳(단추·화면 바탕)
+    def __init__(self):
+        self.kind = self.was = self.sig = ""; self.combo = self.fixed = self.num = self.keys = False; self.e = self.at = None; self.parts = []
+class _TyPart:   # 날짜·시간 칸의 조각. now = 지금 값(-1 = 비었음) · k = Y 년 M 월 D 일 W 주 A 오전/오후 h 시 m 분 s 초 f 밀리초 ? 모름
+    def __init__(self, e): self.e = e; self.r = None; self.min = self.max = 0; self.now = self.want = -1; self.k = "?"
+def _ty_front():   # 맨 앞 창이 크롬·엣지(·웨일)인가
+    try:
+        import ctypes; u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p
+        b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(u.GetForegroundWindow()), b, 64)
+        return b.value.startswith("Chrome_WidgetWin_")
+    except Exception: return False
+def _ty_ready():
+    if not _ty_front(): return False
+    if not _ty_lib[1]:
+        _ty_lib[1] = True
+        try: import uiautomation; _ty_lib[0] = uiautomation
+        except Exception: print("(글자가 칸에 정말 들어갔는지 보려면  pip install uiautomation  이 필요해요. 없으면 붙여넣기만 해요)")
+    return _ty_lib[0] is not None
+def _ty_nap(s): control(); time.sleep(s)
+def _ty_tap(k): pyautogui.keyDown(k, _pause=False); time.sleep(0.012); pyautogui.keyUp(k, _pause=False); time.sleep(0.012)
+def _ty_click(x, y): pyautogui.click(x, y)
+def _ty_keys(s):   # 키보드로 한 글자씩. 숫자·빈칸·- . , 는 진짜 키(숫자 키만 받는 칸이 있음), 나머지는 유니코드 키(한/영 상태와 상관없음), 줄바꿈 = 엔터, 탭 = 탭 키. 못 치는 글자면 False
+    for i, c in enumerate(s.replace("\r\n", "\n")):
+        if i % 50 == 0: control()
+        if c in "\r\n\t": pyautogui.press("tab" if c == "\t" else "enter", _pause=False)
+        elif c in "0123456789 -.,": pyautogui.press(c, _pause=False)
+        elif keyboard: keyboard.write(c, exact=True)
+        elif ord(c) < 0x7f: pyautogui.write(c, _pause=False)
+        else: return False
+        time.sleep(0.008)
+    return True
+def _ty_pat(e, name): return e.GetPattern(getattr(_ty_lib[0].PatternId, name))
+def _ty_text(e): p = _ty_pat(e, "ValuePattern"); return (p.Value or "") if p else None
+def _ty_rect(e): r = e.BoundingRectangle; return (r.left, r.top, r.right, r.bottom)
+# ---- 칸 살펴보기 ----
+def _ty_look_in():
+    try: return _ty_look()
+    except _Restart: raise
+    except Exception: return _TyBox()
+def _ty_look():
+    b = _TyBox(); t0 = time.monotonic()
+    while True:   # 요소 정보가 켜지거나(처음 한 번) 누른 뒤 칸이 늦게 나타날 때까지 잠깐 기다림
+        e = b.e = _ty_lib[0].GetFocusedControl()
+        if not e: return _TyBox()
+        t = e.ControlTypeName; pid = e.ProcessId; web = e.FrameworkId == "Chrome"; no = web and _ty_nowhere(e, t)
+        if web and t in ("EditControl", "ComboBoxControl", "SpinnerControl"): break
+        if (pid in _ty_woke and not no) or time.monotonic() - t0 >= _ty_wait["box"]:
+            _ty_woke.add(pid)
+            if not no: return _TyBox()
+            b.kind = "none"; return b
+        _ty_nap(0.1)
+    _ty_woke.add(pid)
+    if e.IsPassword or not e.IsEnabled: return _TyBox()
+    p = _ty_pat(e, "ValuePattern"); b.fixed = bool(p and p.IsReadOnly)
+    if t == "SpinnerControl" and _ty_split(b, pid): b.kind = "part"; return b
+    b.at = _ty_rect(e)
+    if e.IsOffscreen or b.at[2] - b.at[0] < 20 or b.at[3] - b.at[1] < 10: return _TyBox()   # 편집기·표가 키를 받으려고 숨겨 둔 칸은 글자를 받아도 값이 그대로
+    b.was = _ty_text(e)
+    if b.was is None or _ty_inner(e): return _TyBox()
+    b.sig = "%s|%s|%dx%d" % (e.AutomationId, e.Name, b.at[2] - b.at[0], b.at[3] - b.at[1])
+    if b.sig in _ty_skip: return _TyBox()
+    b.keys = b.sig in _ty_typed; b.num = t == "SpinnerControl"; b.combo = t == "ComboBoxControl"; b.kind = "text"; return b
+def _ty_nowhere(e, t):   # 글자를 받을 수 없는 곳: 단추·링크·체크, 화면 바탕(편집 화면과 안쪽 창은 아님 — 메일 편집기가 그런 꼴)
+    if t in ("ButtonControl", "HyperlinkControl", "CheckBoxControl", "RadioButtonControl"): return True
+    if t != "DocumentControl": return False
+    p = _ty_pat(e, "ValuePattern")
+    if not p or not p.IsReadOnly: return False
+    while True:
+        e = e.GetParentControl()
+        if not e: return True
+        if e.ControlTypeName == "DocumentControl": return False
+def _ty_inner(e): return e.GetFirstChildControl() is not None   # 안에 요소가 있음 = 서식 있는 편집 칸(contenteditable): 글자가 안쪽 요소로 들고 값은 빈 채로 보일 수 있어 안 봄
+def _ty_split(b, pid):   # 날짜·시간 칸의 조각이면 b.parts 를 채우고 True. 혼자 있는 숫자 칸이면 False
+    up = b.e.GetParentControl()
+    if not up: return False
+    kids = [k for k in up.GetChildren() if k.ControlTypeName == "SpinnerControl"]
+    if len(kids) < 2: return False
+    date = False   # 입력칸(Edit) 안의 조각들: 날짜·월·주 칸이 확실함. 시간 칸은 묶음(Group)이라 범위로 앎
+    for i in range(5):
+        if not up or date: break
+        t = up.ControlTypeName; date = t == "EditControl"
+        if not date and t != "GroupControl":
+            if i == 0: return False
+            break
+        up = up.GetParentControl()
+    t0 = time.monotonic()
+    while True:   # 범위는 요소 정보를 켠 바로 뒤엔 아직 없음
+        b.parts = []; every = True
+        for k in kids:
+            p = _TyPart(k); p.r = _ty_pat(k, "RangeValuePattern")
+            if not p.r: return date
+            try: p.min = int(p.r.Minimum); p.max = int(p.r.Maximum)
+            except Exception: pass
+            if p.max <= 0: every = False
+            b.parts.append(p)
+        if every or (not date and pid in _ty_ranged) or time.monotonic() - t0 >= _ty_wait["part"]: break
+        _ty_nap(0.1)
+    _ty_ranged.add(pid); every = every and _ty_kinds(b.parts)
+    if not every:
+        for p in b.parts: p.k = "?"
+    return every or date
+def _ty_kinds(p):   # 조각의 뜻을 최댓값과 차례로 (이름은 브라우저 말마다 달라서 안 봄). 모르겠으면 False
+    n = len(p); y = m = -1
+    for i, x in enumerate(p):
+        x.k = "?"
+        if x.max >= 1000:
+            if y >= 0: return False
+            y = i; x.k = "Y"
+        elif x.max == 59 and m < 0: m = i; x.k = "m"
+    if m >= 0:   # 시 : 분 (: 초 . 밀리초), 오전/오후는 그 앞이나 뒤
+        if m == 0 or p[m - 1].k != "?" or p[m - 1].max > 24: return False
+        p[m - 1].k = "h"; e = m + 1
+        if e < n and p[e].max == 59: p[e].k = "s"; e += 1
+        if e < n and p[e].max == 999: p[e].k = "f"; e += 1
+        if e < n and p[e].max == 2 and p[e].min == 1: p[e].k = "A"
+        elif m > 1 and p[m - 2].max == 2 and p[m - 2].min == 1: p[m - 2].k = "A"
+    r = [x for x in p if x.k == "?"]
+    if y < 0: return m >= 0 and not r
+    if len(r) == 1 and m < 0: r[0].k = "W" if r[0].max > 12 else "M"; return True
+    if len(r) != 2: return False
+    da, db = r[0].max > 12, r[1].max > 12; fa, fb = r[0].min == r[0].max, r[1].min == r[1].max
+    if da != db: d = 0 if da else 1
+    elif da: return False
+    elif fa != fb: d = 1 if fa else 0   # 한 달 안만 되는 칸(min·max): 달이 하나로 정해져 있음
+    elif fa and p.index(r[0]) > y: d = 1   # 하루만 되는 칸: 해가 앞이면 월 · 일 차례
+    else: return False
+    r[d].k = "D"; r[1 - d].k = "M"; return True
+def _ty_val(p):   # 지금 값, 비었으면 -1. 보이는 글자가 먼저(범위 밖의 값은 숫자로 물으면 범위 안으로 당겨져 옴): 0분 = "00", 빈 조각 = "0"
+    t = _ty_text(p.e) or ""
+    if re.fullmatch("[0-9]{2,6}", t): return int(t)
+    v = int(p.r.Value); return v if v > 0 else -1
+# ---- 날짜·시간 글 ----
+def _ty_when(text, month):   # 글 → [년, 월, 일, 시, 분, 초, 주] (안 적힌 것 -1). 날짜·시간이 아니면 None. month = 년·월만 있는 칸(202612 도 받음)
+    s = re.sub("[\u2010-\u2015\u2212]", "-", unicodedata.normalize("NFKC", text or ""))
+    s = re.sub(r"\s*(\([월화수목금토일](요일)?\)|[월화수목금토일]요일)", "", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    num = lambda m, g: int(m.group(g)) if m.group(g) is not None else -1
+    w = [-1] * 7; clock = None
+    m = re.fullmatch("([0-9]{4})([0-9]{2})([0-9]{2})(?:[ T]?([0-9]{2})([0-9]{2})([0-9]{2})?)?", s, re.I)
+    if m:
+        for i in range(6): w[i] = num(m, i + 1)
+        if w[3] >= 0 and w[5] < 0: w[5] = 0
+    else:
+        m = re.fullmatch("([0-9]{4}) ?(?:[-./]|년) ?([0-9]{1,2}) ?(?:[-./]|월) ?([0-9]{1,2}) ?[.일]?(?:(?:T| +)(.+))?", s, re.I)
+        n = m or re.fullmatch("([0-9]{4}) ?(?:[-./]|년) ?([0-9]{1,2}) ?[.월]?", s, re.I) or (re.fullmatch("([0-9]{4})([0-9]{2})", s) if month else None)
+        k = None if n else re.fullmatch("([0-9]{4})(?:-?W([0-9]{1,2})|년 ?([0-9]{1,2})주차?)", s, re.I)
+        if m: w[0:3] = [num(m, 1), num(m, 2), num(m, 3)]; clock = m.group(4)
+        elif n: w[0:2] = [num(n, 1), num(n, 2)]
+        elif k: w[0] = num(k, 1); w[6] = max(num(k, 2), num(k, 3))
+        else: clock = s
+    if clock is not None:
+        m = re.fullmatch(r"(?:(오전|AM)|(오후|PM))? ?([0-9]{1,2})(?::([0-9]{1,2})(?::([0-9]{1,2})(?:\.[0-9]+)?)?|시(?: ?([0-9]{1,2})분(?: ?([0-9]{1,2})초)?)?)(?: ?(?:(AM)|(PM)))?", clock, re.I)
+        if not m: return None
+        am = bool(m.group(1) or m.group(8)); pm = bool(m.group(2) or m.group(9)); h = num(m, 3)
+        if am and (pm or h > 12): return None
+        w[3] = 0 if am and h == 12 else h + 12 if pm and h < 12 else h; w[4] = max(0, num(m, 4), num(m, 6)); w[5] = max(0, num(m, 5), num(m, 7))
+    if w[0] == 0 or w[1] == 0 or w[1] > 12 or w[2] == 0 or w[3] > 23 or w[4] > 59 or w[5] > 59 or w[6] == 0 or w[6] > 53: return None
+    return None if w[2] > 0 and w[2] > calendar.monthrange(w[0], w[1])[1] else w
+def _ty_want(p, w, half):   # 이 조각에 들어갈 값, 글에 없으면 -1. half = 오전/오후 조각이 있음(12시간)
+    if p.k in "YMD": return w["YMD".index(p.k)]
+    if p.k == "W": return w[6]
+    if w[3] < 0: return -1
+    if p.k == "A": return 1 if w[3] < 12 else 2
+    if p.k == "h": return (24 if w[3] == 0 and p.max == 24 else w[3]) if not half else 12 if w[3] % 12 == 0 and p.max != 11 else w[3] % 12
+    return w[4] if p.k == "m" else w[5] if p.k == "s" else 0
+# ---- 날짜·시간 칸에 넣기: 붙여넣기를 안 받는 칸이라 조각마다 키보드를 옮겨 숫자를 침 ----
+def _ty_focus(e, click):
+    if e.HasKeyboardFocus: return True
+    if not click:
+        try: e.SetFocus()
+        except Exception: pass
+    else:
+        r = _ty_rect(e)
+        if r[2] <= r[0] or r[3] <= r[1]: return False
+        _ty_click(int(r[0] + (r[2] - r[0]) / 2), int(r[1] + (r[3] - r[1]) / 2))
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 0.7:
+        if e.HasKeyboardFocus: return True
+        _ty_nap(0.03)
+    return False
+def _ty_fits(p, want, s):   # 그 값이 될 때까지. 친 키를 브라우저가 다 처리한 뒤에 다음 조각으로 가야 글자가 안 섞임
+    t0 = time.monotonic()
+    while True:
+        p.now = _ty_val(p)
+        if p.now == want: return True
+        if time.monotonic() - t0 >= s: return False
+        _ty_nap(0.04)
+def _ty_put(p, want):
+    for k in range(2):
+        if not _ty_focus(p.e, k > 0): continue
+        if _ty_fits(p, want, 0): return True
+        jan = p.k == "M" and want == 1
+        if jan and p.now > 0: _ty_tap("backspace"); _ty_fits(p, -1, 0.5)   # 월 칸은 달 이름으로 골라서 1 을 치면 "10월"이 됨 → 비운 뒤 ↑ = 첫 달
+        if k > 0 and p.k != "A":   # 두 번째: 숫자 칸(<input type=number>) 둘로 만든 시·분이면 원래 숫자 뒤에 붙었을 수 있음 → 지우고
+            for _ in _ty_text(p.e) or "": _ty_tap("backspace")
+        if jan or p.k == "A": _ty_tap("up" if want == 1 else "down")   # 오전/오후: 비었거나 다른 쪽일 때 ↑ = 오전, ↓ = 오후
+        else:
+            for c in str(want): _ty_tap(c)
+        if _ty_fits(p, want, _ty_wait["part"]): return True
+    return False
+def _ty_last(l):   # 맨 나중에 칠 조각(해는 말고): 한 번에 끝나는 것(오전/오후 · 한 자리 수) → 없으면 맨 뒤. 칸이 다 찬 뒤 한 글자씩 바뀌면 그때마다 사이트가 반응하므로
+    l = [p for p in l if p.k != "Y"]
+    return next((p for p in l if p.k == "A"), None) or next((p for p in l if p.want < 10), None) or (l[-1] if l else None)
+def _ty_digits(l):
+    s = ""
+    for p in l:
+        p.now = _ty_val(p); s += "-" if p.now < 0 else ("a" if p.now == 1 else "p") if p.k == "A" else "%0*d" % (4 if p.max >= 1000 else 3 if p.max > 99 else 2, p.now)
+    return s
+def _ty_part(b, s):
+    every = b.parts
+    if b.fixed: return "읽기 전용 날짜·시간 칸이에요"
+    raw = s.strip(); at = next((p for p in every if p.e.HasKeyboardFocus), None)
+    w = _ty_when(s, len(every) == 2 and any(p.k == "M" for p in every))
+    if w is None and at and at.k == "A" and re.fullmatch("[0-9]{3,4}", raw): w = _ty_when(raw[:-2] + ":" + raw[-2:], False)   # 오전/오후 조각은 숫자를 안 받음 → 0930 = 09:30
+    if w is None:   # 조각 하나하나에 친 숫자(녹화한 2026 → 1222 등)는 온 그대로 키로
+        if not at or not re.fullmatch("[0-9]{1,14}", raw) or (at.max > 9999 and len(raw) > 4): return "날짜·시간으로 읽을 수 없는 글자예요" + _TY_HOW
+        was = now = _ty_digits(every) if at.r else raw
+        for c in raw: _ty_tap(c)
+        t0 = time.monotonic()
+        while now == was and raw not in now:
+            if time.monotonic() - t0 >= _ty_wait["part"]: return _TY_DEAF
+            _ty_nap(0.04); now = _ty_digits(every)
+        return ""
+    if any(p.k == "?" for p in every): return "날짜 칸의 년·월·일 자리를 알아보지 못했어요 — 년, 월, 일을 따로 누르고 숫자만 입력해 주세요"
+    half = any(p.k == "A" for p in every)
+    for p in every:
+        p.now = _ty_val(p); p.want = _ty_want(p, w, half)
+        if p.want < 0 and p.now < 0: return "이 칸은 몇 년 몇 주인지 있어야 해요 — 2026년 52주 처럼 적어 주세요" if p.k == "W" else ("이 칸은 날짜가 있어야 해요" if p.k in "YMD" else "이 칸은 시간까지 있어야 해요") + _TY_HOW
+        if p.want >= 0 and not p.min <= p.want <= p.max: return "이 칸이 받는 날짜·시간의 범위를 벗어났어요"
+    if all(p.want < 0 for p in every): return "이 칸에 맞는 날짜·시간이 아니에요" + _TY_HOW
+    todo = [p for p in every if p.want >= 0 and p.want != p.now]
+    last = _ty_last([p for p in todo if p.now < 0])   # 아직 빈 조각이 있으면 그것을 맨 나중에: 그때 한 번에 온전한 날짜가 됨
+    if last is None and (len(todo) > 1 or any(p.k == "Y" for p in todo)):   # 다 찬 칸을 고치는 동안 중간 날짜(0002년·0020년…)가 사이트로 안 가게, 하나를 먼저 비움
+        last = _ty_last(todo)
+        if last is None:
+            for p in every:
+                if p.k != "Y": p.want = p.now
+            last = _ty_last(every)
+        if last and _ty_focus(last.e, False): _ty_tap("backspace"); _ty_fits(last, -1, 0.5)
+    if last: todo = [p for p in todo if p is not last] + [last]
+    for p in todo:
+        if not _ty_put(p, p.want): return _TY_DEAF
+    if todo: _ty_focus(every[-1].e, False); _ty_nap(0.15)   # 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
+    return "넣은 날짜·시간을 사이트가 바꿨어요" if any(p.want >= 0 and _ty_val(p) != p.want for p in every) else ""
+# ---- 붙여넣은 뒤 확인 ----
+def _ty_letter(c): return unicodedata.category(c) in ("Lu", "Ll", "Lt", "Lm", "Lo", "Nd")
+def _ty_bare(s): return "".join(c for c in unicodedata.normalize("NFKC", s or "") if _ty_letter(c)).lower()   # 견줄 때는 글자·숫자만 (빈칸·쉼표·줄바꿈 같은 서식은 빼고)
+def _ty_has(now, s): return _ty_bare(s) in _ty_bare(now) and not (re.match("\\s*[-\u2212\u25B3\u25B2]\\s*[0-9]", s) and not any(c in now for c in "-\u2212\u25B3\u25B2("))   # 빼기 표시가 사라졌으면 안 든 것
+def _ty_see(b, s):   # 1 = 바뀜(또는 이미 들어 있음) · 0 = 그대로 · -1 = 모름(칸이 움직이거나 사라졌거나 키보드가 다른 데로 감 → 사이트가 받아서 무언가 한 것)
+    try:
+        now = _ty_text(b.e)
+        if now is None: return -1
+        if now != b.was or (s is not None and _ty_has(now, s)): return 1
+        return 0 if _ty_rect(b.e) == b.at and b.e.HasKeyboardFocus and not _ty_inner(b.e) else -1
+    except Exception: return -1
+def _ty_wait_for(b, s, sec):
+    t0 = time.monotonic()
+    while True:
+        r = _ty_see(b, s)
+        if r or time.monotonic() - t0 >= sec: return r
+        _ty_nap(0.04)
+def _ty_now(b, s):   # 다 들어갔거나 0.6초 동안 더 안 바뀔 때까지 기다린 값
+    was = None; t0 = time.monotonic()
+    while True:
+        try: now = _ty_text(b.e) or ""
+        except Exception: return ""
+        if now != was: t0 = time.monotonic()
+        if _ty_has(now, s) or time.monotonic() - t0 >= 0.6: return now
+        _ty_nap(0.05); was = now
+def _ty_on_top(b):   # 칸 한가운데를 누르면 정말 그 칸인가 (표·편집기 밑에 숨겨 둔 칸은 아님)
+    try: e = _ty_lib[0].ControlFromPoint(int((b.at[0] + b.at[2]) / 2), int((b.at[1] + b.at[3]) / 2)); return bool(e) and bool(_ty_lib[0].ControlsAreSame(e, b.e))
+    except Exception: return False
+def _ty_same(b, s, keys):   # 바뀐 칸에 넣은 글자가 있나
+    now = _ty_now(b, s)
+    if not now or _ty_has(now, s): return ""
+    return _TY_ABSENT if b.combo and keys else "+칸에 든 글자가 넣은 것과 달라요 (넣은 글자 %d개, 칸에는 %d개) — 길이 제한이나 자동 서식일 수 있어요" % (len(s), len(now))
+def _ty_away(b):   # 글자를 못 받는 곳에 넣은 뒤: 키보드가 아직 거기면 알림
+    _ty_nap(0.3)
+    try: return "+키보드가 입력칸이 아니라 " + ("화면 바탕" if b.e.ControlTypeName == "DocumentControl" else "단추나 링크") + "에 있었어요 — 글자가 안 들어갔으면 이 동작 앞에 그 칸을 누르는 동작을 넣으세요" if b.e.HasKeyboardFocus else ""
+    except Exception: return ""
+def _ty_typed_ok(b, s):   # 키보드로 친 뒤
+    if b.kind == "none": return _ty_away(b)
+    if not _ty_bare(s) or "\t" in s: return ""   # 탭 = 다음 칸으로 넘어감
+    r = _ty_wait_for(b, s, _ty_wait["keys"])
+    return "" if r < 0 else _ty_same(b, s, True) if r else _TY_LOCKED if b.fixed else _TY_ABSENT if b.combo else _TY_DIGITS if b.num and not re.search("[0-9]", s) else _TY_NOPE
+def _ty_after(b, s):   # 붙여넣은 뒤
+    if b.kind == "none": return _ty_away(b)
+    if not _ty_bare(s): return ""
+    empty = not _ty_bare(b.was); pick = b.combo and not (empty and _ty_pat(b.e, "TextPattern"))   # pick = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐
+    r = _ty_wait_for(b, s, _ty_wait["paste"] / 3 if pick or b.fixed else _ty_wait["paste"] * 1.5 if empty else _ty_wait["paste"])
+    if r: return "" if r < 0 else _ty_same(b, s, False)
+    if b.fixed: return _TY_LOCKED
+    if not _ty_on_top(b): return ""
+    if b.num and not re.search("[0-9]", s): return _TY_DIGITS
+    if pick: _ty_keys(s); return _ty_typed_ok(b, s)
+    if empty: return "?칸이 빈 채로예요 — 붙여넣기를 막은 칸일 수 있어요"   # 받자마자 비우는 칸(바코드 등)일 수도 있음 → 스스로 다시 치면 두 번 들어감
+    if re.search("[\r\n\t]", s): return "?칸의 글자가 그대로예요 — 붙여넣기를 막은 칸일 수 있어요"
+    n = next((i for i, c in enumerate(s) if _ty_letter(c)), len(s) - 1) + 1   # 글자가 있던 칸이 그대로면 못 받은 것 → 키로. 첫 글자(까지)만 먼저 쳐 봄: 늦게 붙는 중이었으면 그 글자만 지움
+    _ty_keys(s[:n]); r = _ty_wait_for(b, None, _ty_wait["keys"])
+    if r <= 0: return "" if r < 0 else _TY_NOPE
+    try: late = n < len(s) and _ty_has(_ty_text(b.e) or "", s)
+    except Exception: return ""
+    if late:
+        for _ in range(n): _ty_tap("backspace")
+        _ty_nap(0.25); return _ty_same(b, s, False)
+    _ty_keys(s[n:]); return _ty_same(b, s, True) or "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요"
+def type_text(s, how=""):   # how: keys = 처음부터 키보드로, paste = 붙여넣기만(확인 안 함)
+    s = str(s); again = False
+    while s:
+        b = _ty_look_in() if how != "paste" and _ty_ready() else _TyBox(); why = ""
+        if again and b.kind == "text" and _ty_has(b.was, s): return   # 멈춘 동안 늦게 들어왔거나 사람이 넣음
+        if b.kind == "part": why = _ty_part(b, s)
+        elif how == "keys" or b.keys: why = "+키보드로 넣을 수 없는 글자예요 (pip install keyboard 가 필요해요)" if not _ty_keys(s) else _ty_typed_ok(b, s) if b.kind else ""
+        elif set_clip(s): time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); why = _ty_after(b, s) if b.kind else ""
+        elif "\n" in s or not _ty_keys(s): why = "+클립보드를 쓸 수 없어 글자를 못 넣었어요"   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
+        if not why: return
+        if why[0] == "+": print("[주의] " + why[1:]); run_log("   → [주의] " + why[1:]); return
+        ask = why[0] == "?"
+        r = error_pause("글자를 못 넣었어요 — " + (why[1:] if ask else why), None, None, "칸이 비었으면 F8 = 키보드로 쳐서 넣기 / 이미 들어갔으면 F7 = 그냥 계속 / F9 = 종료" if ask else "그 칸을 눌러 둔 뒤 F8 = 다시 넣기 / F7 = 그냥 계속 / F9 = 종료")
+        if ask: print("   (다음부터 안 묻게: 설계소에서 이 동작의 '넣는 방법'을 '" + ("붙여넣기만" if r == "skip" else "키보드로 치기") + "'(으)로)")
+        if r == "skip":
+            if b.kind == "text": _ty_skip.add(b.sig)
+            return
+        if ask: _ty_typed.add(b.sig)
+        again = True`;
 /* 📖 웹 글자 읽기 (D13): 규칙은 C#(McNear.ReadText) 안에 — 여기는 다시 보기·기다리기만. 파이썬 read_web·read_put 이 같은 규칙.
    방금 누르거나 입력한 뒤(actAt, 3초 안)면 바뀌기 전 글자를 읽을 수 있어 0.7초 넘게 두고 두 번 같을 때만 믿음. 빈 칸도 한 번 더 봄 */
 function psReadFuncs() {
@@ -5912,7 +6572,7 @@ function genPS1(l, opts = {}) {
   genClipMade = new Set(clipImgNames(l));
   genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps);
   genHeal = healMode(l);
-  const P = [];
+  const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
   P.push('# 설치가 필요 없습니다. macro-studio 폴더의 START.bat(메뉴) 또는 이 폴더의 RUN.bat 을 더블클릭하세요. (따로 받았다면 "...-noinstall.bat")');
   P.push(`# 단축키:  ${CTRL_KEYS.pauseLabel} = 일시정지/재생   ${CTRL_KEYS.stopLabel} = 종료   ${CTRL_KEYS.restartLabel} = 처음부터 다시 실행`);
@@ -5978,6 +6638,7 @@ function genPS1(l, opts = {}) {
   P.push('  }');
   P.push('  // 멈춤으로 끝날 때: 실행 창을 앞으로');
   P.push('  // 이미지를 찍는 동안 검은 창을 내려 둠 / 다시 올림');
+  if (typing) P.push(...KEYS_CS.split('\n'));
   P.push('  public static void MinCon() { IntPtr h = Con(); if (h != IntPtr.Zero) ShowWindow(h, 6); }');
   P.push('  public static void RestoreCon() { IntPtr h = Con(); if (h != IntPtr.Zero) ShowWindow(h, 9); }');
   P.push('  public static void FrontCon() { IntPtr h = Con(); if (h == IntPtr.Zero) return; try { if (IsIconic(h)) ShowWindow(h, 9); SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x53); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x53); SetForegroundWindow(h); } catch { } }');
@@ -6029,7 +6690,7 @@ function genPS1(l, opts = {}) {
   P.push('function Keys($s){ [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 90 }');
   P.push('function SetClip($s){ for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value $s -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
   P.push('function GetClip(){ for($i=0;$i -lt 5;$i++){ try { return [string](Get-Clipboard -Raw -ErrorAction Stop) } catch { Start-Sleep -Milliseconds 150 } }; return "" }');
-  P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v" } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
+  if (!typing) P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v" } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
   const tneed = textNeeds(l, genSecrets);
   if (tneed.secret) P.push(...psTypeSecretFns());
   if (tneed.guard) P.push(...psTextGuardFns(tneed.secret));
@@ -6077,6 +6738,7 @@ function genPS1(l, opts = {}) {
   P.push('  RunLog ("   → " + $(if($r -eq "skip"){ "건너뜀(F7)" } elseif($keys){ "계속(F8)" } else { "다시 시도(F8)" }))');
   P.push('  return $r');
   P.push('}');
+  if (typing) P.push(...psTypeFns());
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
   P.push("function SetVar($k, $v){ $script:MacroVars[[string]$k] = [string]$v }");
   P.push("function GetVar($k){ if($script:MacroVars.ContainsKey([string]$k)){ return $script:MacroVars[[string]$k] } else { return '' } }");
@@ -6959,10 +7621,10 @@ function genPSReadPut(s) {
   const L = psReadRegion('$txt', s.mode, s.region || {}, s.sharp);
   if (s.read === 'number') L.push("$m = [regex]::Match([string]$txt, '-?\\d[\\d,]*(\\.\\d+)?'); $val = if($m.Success){ $m.Value -replace ',','' } else { '' }");
   else L.push('$val = ([string]$txt).Trim()');
-  const lines = [`if($val -ne "" -and (SetClip $val)){ Start-Sleep -Milliseconds 90; Keys "^v"`];
+  const lines = [`if($val -ne ""){ TypeText $val${psHow(s)}`];
   if (s.after === 'enter') lines[0] += '; Keys "{ENTER}"';
   else if (s.after === 'tab') lines[0] += '; Keys "{TAB}"';
-  lines[0] += ' } else { Write-Host "[주의] 화면에서 글자를 못 읽었거나 클립보드를 못 써서 붙여넣지 않았어요" -ForegroundColor Yellow }';
+  lines[0] += ' } else { Write-Host "[주의] 화면에서 글자를 못 읽어 붙여넣지 않았어요" -ForegroundColor Yellow }';
   return L.concat(lines);
 }
 function psReadRegion(dest, mode, r, sharp) {
@@ -7201,15 +7863,18 @@ function genPY(l, opts = {}) {
   P.push('            u32.CloseClipboard()');
   P.push('    except Exception:');
   P.push("        return ''");
-  P.push('def type_text(s):');
-  P.push('    s = str(s)');
-  P.push('    if not s: return');
-  P.push('    if set_clip(s):');
-  P.push('        time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v")');
-  P.push('    elif any(ord(ch) > 0x7e for ch in s):   # 클립보드 실패 + 한글: write 로는 못 넣어 조용히 빠지는 대신 알림');
-  P.push('        print("[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요(한글)")');
-  P.push('    else:');
-  P.push('        pyautogui.write(s, interval=0.02)');
+  if (needsType(l.steps)) P.push(...PY_TYPE.split('\n'));
+  else P.push(
+    'def type_text(s):',
+    '    s = str(s)',
+    '    if not s: return',
+    '    if set_clip(s):',
+    '        time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v")',
+    '    elif any(ord(ch) > 0x7e for ch in s):   # 클립보드 실패 + 한글: write 로는 못 넣어 조용히 빠지는 대신 알림',
+    '        print("[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요(한글)")',
+    '    else:',
+    '        pyautogui.write(s, interval=0.02)',
+  );
   const tneedPy = textNeeds(l, genSecrets);
   if (tneedPy.secret) P.push(...pyTypeSecretFns());
   if (tneedPy.guard) P.push(...pyTextGuardFns(tneedPy.secret));
@@ -7745,7 +8410,7 @@ function pyTextGuardFns(secret) {
 }
 function pyTextStep(s) {
   const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k));
-  const type = `${sec.length ? 'type_secret' : 'type_text'}(${pyFill(s.text)})`;
+  const type = sec.length ? `type_secret(${pyFill(s.text)})` : `type_text(${pyFill(s.text)}${pyHow(s)})`;
   return refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, `    ${type}`] : [type];
 }
 /* 이미지·글자 찾기 → 못 찾으면 일시정지/멈춤/넘어감 → 클릭/이동/찾기만 → 결과 변수 */
@@ -8571,10 +9236,7 @@ function genPYReadPut(s) {
   if (s.read === 'number') L.push('_val = num_str(_t)');
   else L.push('_val = (_t or "").strip()');
   L.push('if _val:');
-  L.push('    if set_clip(_val):');
-  L.push('        time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v")');
-  L.push('    else:');
-  L.push('        pyautogui.write(_val, interval=0.02)');
+  L.push(`    type_text(_val${pyHow(s)})`);
   if (s.after === 'enter') L.push("    pyautogui.press('enter')");
   else if (s.after === 'tab') L.push("    pyautogui.press('tab')");
   L.push('else:');
@@ -9710,11 +10372,19 @@ public class RecPlayer {
     for (int i = vks.Length - 1; i >= 0; i--) { keybd_event((byte)vks[i], 0, 2, 0); Thread.Sleep(30); }
     Thread.Sleep(80);
   }
-  bool Paste(string s) {
-    for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 }); return true; } catch { Thread.Sleep(150); } }
-    return false;
+  bool SetClip(string s) { for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); return true; } catch { Thread.Sleep(150); } } return false; }
+  // 글자 넣기: 매크로의 TypeText 와 같은 규칙(McType). 돌려주는 글: "" = 됨 · "+…" = 됐지만 알릴 것 · 그 밖 = 못 넣은 까닭
+  string Put(string s) {
+    McType.Quit = Quit;
+    TyBox b = McType.FrontIsWeb() ? McType.LookIn(6000) : new TyBox();
+    if (b.Kind == "part") return McType.Part(b, s);
+    if (!SetClip(s)) return s.IndexOf('\n') < 0 && McType.TypeKeys(s) ? "" : "클립보드를 쓸 수 없어요";   // 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
+    Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 });
+    string why = b.Kind != "" ? McType.After(b, s) : "";
+    return why.StartsWith("?") ? why.Substring(1) + ". 매크로로 만들어 실행하면 키보드로 쳐서 넣을지 물어요" : why;
   }
   void Run(RecStep[] steps, int gapMs) {
+    string note = "";   // 끝에 보여 줄 알림 (입력한 글자가 칸에 든 것과 다름 등)
     int movedAt = Environment.TickCount - 100000;   // 마지막으로 화면을 굴린 때(휠·스크롤 막대·PageDown 등) — 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름
     try {
       for (int i = 0; i < steps.Length; i++) {
@@ -9744,20 +10414,22 @@ public class RecPlayer {
           case "scroll": for (int k = 0; k < s.Amount; k++) { mouse_event(0x800, 0, 0, s.Dir == "up" ? 120 : -120, 0); Thread.Sleep(50); } movedAt = Environment.TickCount; break;
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
-            if (!Paste(s.Text)) { Status = "클립보드를 못 써서 멈췄어요"; return; }
+            string why = Put(s.Text);
+            if (stop) { Status = "멈췄어요"; return; }
+            if (why.StartsWith("+")) note = " — " + (i + 1) + "번째 입력: " + why.Substring(1); else if (why != "") { Status = "글자를 못 넣어 멈췄어요: " + why; return; }
             break;
           case "hotkey": for (int k = 0; k < s.Chords.Count; k++) { if (k > 0) Thread.Sleep(120); Chord(s.Chords[k]); if (RecCore.MovesPage(s.Chords[k])) movedAt = Environment.TickCount; } break;
           case "wait": if (!Sleep((int)(s.Sec * 1000))) { Status = "멈췄어요"; return; } break;
         }
         if (!Sleep(gapMs)) { Status = "멈췄어요"; return; }
       }
-      Status = "재생이 끝났어요 (" + steps.Length + "개)";
+      Status = "재생이 끝났어요 (" + steps.Length + "개)" + note;
     } catch (Exception e) { Status = "재생 오류: " + e.Message; }
     finally { Running = false; }
   }
 }
 // 🧷 옆 글자로 찾기 — 매크로(PowerShell)에 들어가는 것과 글자 그대로 같음 (D14)
-`.replace('__AUTO_ID__', () => AUTO_ID) + REC_NEAR_CS;
+`.replace('__AUTO_ID__', () => AUTO_ID) + REC_NEAR_CS + '\n' + TYPE_CS;
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
@@ -11338,7 +12010,7 @@ function psDryFns() {
     "  function script:ClickAt($x,$y,$btn,$double){ [U]::SetCursorPos($x,$y) | Out-Null; $w = '클릭'; if($btn -eq 'right'){ $w = '오른쪽 클릭' } elseif($double){ $w = '두 번 클릭' }; DrySay ($w + ' ' + $x + ', ' + $y); Start-Sleep -Milliseconds 300 }",
     "  function script:Drag($x1,$y1,$x2,$y2){ [U]::SetCursorPos($x1,$y1) | Out-Null; DrySay ('끌어 놓기 ' + $x1 + ', ' + $y1 + ' → ' + $x2 + ', ' + $y2) }",
     "  function script:Keys($s){ DrySay ('키 ' + $s) }",
-    "  function script:TypeText($s){ DrySay ('입력 ' + $s) }",
+    "  function script:TypeText($s, $how){ DrySay ('입력 ' + $s) }",
     "  function script:TypeSecret($s){ DrySay '입력 ●●●● (비밀 값)' }",
     "  function script:TextGuard($names, $secrets){ $miss = @(@($names) | Where-Object { -not $script:MacroVars.ContainsKey([string]$_) }); $empty = @(@($secrets) | Where-Object { $script:MacroVars.ContainsKey([string]$_) -and ([string]$script:MacroVars[[string]$_]) -eq '' }); if($miss.Count){ DrySay ('정하지 않은 변수 {' + ($miss -join '}, {') + '} — 실제 실행이면 멈춰 물어요') }; if($empty.Count){ DrySay ('비밀 값 {' + ($empty -join '}, {') + '} 이(가) 비었어요 — 실제 실행이면 멈춰 물어요') }; return $true }",
     "  function script:KeyCombo($vks){ DrySay ('단축키 ' + ((@($vks) | ForEach-Object { '0x' + ([int]$_).ToString('X2') }) -join '+')) }",
@@ -11394,7 +12066,7 @@ function pyDryFns() {
     '        return f',
     '    for _n, _w in (("click", "클릭"), ("doubleClick", "두 번 클릭"), ("rightClick", "오른쪽 클릭"), ("mouseDown", "누르기"), ("mouseUp", "떼기"), ("dragTo", "끌어 놓기"), ("drag", "끌기"), ("scroll", "스크롤"), ("press", "키"), ("hotkey", "단축키"), ("write", "입력"), ("keyDown", "키 누름"), ("keyUp", "키 뗌"), ("typewrite", "입력")):',
     '        if hasattr(pyautogui, _n): setattr(pyautogui, _n, _say(_w))',
-    '    type_text = _say("입력")',
+    '    type_text = lambda s, how="": _dry_log("   [시험] 입력 " + str(s))',
     '    g = globals()',
     '    if "type_secret" in g: g["type_secret"] = lambda s: _dry_log("   [시험] 입력 ●●●● (비밀 값)")',
     '    if "text_guard" in g:',

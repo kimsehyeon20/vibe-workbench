@@ -43,6 +43,8 @@ uint32_t SendInput(uint32_t n, INP *a, int size) {
   for (uint32_t i = 0; i < n; i++) if (a[i].type == 1 && onKey) onKey(a[i].u.k.flags & 4 ? 0 : a[i].u.k.vk, a[i].u.k.flags & 4 ? a[i].u.k.scan : 0, !(a[i].u.k.flags & 2));
   acted++; return n;
 }
+int16_t VkKeyScanW(uint16_t c) { return c >= '0' && c <= '9' ? c : c == ' ' ? 32 : c == '-' ? 0xBD : c == '.' ? 0xBE : c == ',' ? 0xBC : -1; }
+int16_t VkKeyScan(uint16_t c) { return VkKeyScanW(c); }
 int GetClassNameW(intptr_t h, uint16_t *s, int n) { int i = 0; for (; front[i] && i < n - 1; i++) s[i] = (uint16_t)front[i]; s[i] = 0; return i; }
 int GetClassName(intptr_t h, uint16_t *s, int n) { return GetClassNameW(h, s, n); }   /* 리눅스의 .NET 은 W 를 안 붙여 봄 */
 void FakeOnKey(KEYCB k, HITCB h) { onKey = k; onHit = h; }

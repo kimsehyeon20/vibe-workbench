@@ -34,12 +34,12 @@ ok(G.genMenu().includes('$bDry = Btn "시험 실행"'), 'START 메뉴 [시험 �
   ok(/param\(\[switch\]\$Capture, \[switch\]\$EditVars, \[switch\]\$Dry, \[switch\]\$Step\)/.test(ps), 'PS param 에 -Dry·-Step');
   const iDef = ps.indexOf('function DryOn(){'), iCall = ps.indexOf('if($Dry){ DryOn }'), iHook = ps.lastIndexOf('[U]::HookKeys()');
   ok(iDef > 0 && iCall > iDef && iHook > iCall, 'DryOn 정의 → 호출 → 키 걸기 순서');
-  for (const f of ['ClickAt($x,$y,$btn,$double)', 'Drag($x1,$y1,$x2,$y2)', 'Keys($s)', 'TypeText($s)', 'KeyCombo($vks)', 'AltTab()', 'Scroll($dir,$amt)']) ok(ps.includes('function script:' + f), 'PS 시험 실행이 ' + f + ' 를 바꿈');
+  for (const f of ['ClickAt($x,$y,$btn,$double)', 'Drag($x1,$y1,$x2,$y2)', 'Keys($s)', 'TypeText($s, $how)', 'KeyCombo($vks)', 'AltTab()', 'Scroll($dir,$amt)']) ok(ps.includes('function script:' + f), 'PS 시험 실행이 ' + f + ' 를 바꿈');
   ok(ps.includes("if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut("), 'ExcelPut 은 있을 때만 바꿈');
   ok(ps.includes('function script:FileMoveStep(') && ps.includes('function FileMoveStep('), '파일 옮기기 바꿈');
   ok(ps.includes('function script:AiAsk(') && ps.includes("'[시험 — AI 대신 사람에게] '"), 'AI 묻기는 사람에게');
   // 바꾼 함수 이름 = 원래 함수와 같은 이름·같은 인자 수
-  for (const [n, k] of [['ClickAt', 4], ['Drag', 4], ['Keys', 1], ['TypeText', 1], ['KeyCombo', 1], ['Scroll', 2], ['FileMoveStep', 5], ['AiAsk', 10]]) {
+  for (const [n, k] of [['ClickAt', 4], ['Drag', 4], ['Keys', 1], ['TypeText', 2], ['KeyCombo', 1], ['Scroll', 2], ['FileMoveStep', 5], ['AiAsk', 10]]) {
     const m = ps.match(new RegExp('function ' + n + '\\(([^)]*)\\)')); ok(m && m[1].split(',').filter(x => x.trim()).length === k, n + ' 원래 인자 ' + k + '개');
   }
   // 그 함수들을 거치지 않는 누르기·입력이 동작 코드에 없어야 함 (함수 정의 바깥)

@@ -19,6 +19,10 @@ namespace System.Windows {
     public double Width { get { return w; } } public double Height { get { return h; } }
     public double Left { get { return x; } } public double Top { get { return y; } }
     public double Right { get { return x + w; } } public double Bottom { get { return y + h; } }
+    public static bool operator ==(Rect a, Rect b) { return a.empty == b.empty && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
+    public static bool operator !=(Rect a, Rect b) { return !(a == b); }
+    public override bool Equals(object o) { return o is Rect && (Rect)o == this; }
+    public override int GetHashCode() { return x.GetHashCode() ^ y.GetHashCode(); }
   }
 }
 #endif
@@ -38,6 +42,7 @@ namespace System.Windows.Automation {
     readonly AutomationElement e; public ValuePattern(AutomationElement e) { this.e = e; }
     public ValuePatternInformation Current { get { FakeUia.Tick(); e.FakeAlive(); ValuePatternInformation i = new ValuePatternInformation(); i.IsReadOnly = e.FakeRo; i.Value = e.FakeType == ControlType.Hyperlink || e.FakeType == ControlType.Document ? "https://fake.example/" + e.FakeId : e.FakeVal; return i; } }
   }
+  public class TextPattern : BasePattern { public static readonly AutomationPattern Pattern = new AutomationPattern(); }   // 글자를 칠 수 있는 칸인가만 (깃발 edit)
   // 범위 (D19): 깃발 "range=최소,최대,지금" — 날짜·시간 칸의 조각. 아직 안 알려 주면(깃발에 없으면) 진짜처럼 0
   public class RangeValuePattern : BasePattern {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
@@ -187,7 +192,7 @@ namespace System.Windows.Automation {
     public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
     public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids, FakeBadVal;   // FakeBadVal = 값·고름을 물으면 예외 · FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
     public System.Windows.Rect FakeRect;
-    public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo;   // 범위(D19) · 읽기 전용
+    public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo, FakeEdit;   // 범위(D19) · 읽기 전용 · 글자를 칠 수 있음
     public void FakeAlive() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
     public void SetFocus() { FakeAlive(); FakeUia.FocusTo(this); }
     public int FakeHandle;
@@ -205,6 +210,7 @@ namespace System.Windows.Automation {
       else if (p == TablePattern.Pattern && FakeGrid && !FakeNoTable) o = new TablePattern(this);
       else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
       else if (p == RangeValuePattern.Pattern && FakeRange) o = new RangeValuePattern(this);
+      else if (p == TextPattern.Pattern && FakeEdit) o = new TextPattern();
       else if (p == TogglePattern.Pattern && FakeType == ControlType.CheckBox) o = new TogglePattern(this);
       else if (p == SelectionItemPattern.Pattern && (FakeType == ControlType.RadioButton || FakeType == ControlType.ListItem || FakeType == ControlType.TabItem || FakeType == ControlType.DataItem)) o = new SelectionItemPattern(this);
       return o != null;
@@ -214,11 +220,13 @@ namespace System.Windows.Automation {
       FakeUia.Tick(); FakeUia.Finds++;
       CacheRequest q = CacheRequest.FakeNow; bool raw = q != null && q.TreeFilter == Automation.RawViewCondition;
       if (raw && FakeUia.RawDelay > 0) System.Threading.Thread.Sleep(FakeUia.RawDelay);
-      if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); }
+      if (s == TreeScope.Children && FakeUia.Live) Near(this, c, r);
+      else if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); }
       else Walk(this, c, r, raw);
       if (q != null) foreach (AutomationElement k in r) k.snap = new FakeSnap(q, k);
       return new AutomationElementCollection(r);
     }
+    static void Near(AutomationElement e, Condition c, List<AutomationElement> r) { foreach (AutomationElement k in e.FakeKids) { if (k.FakeRaw) Near(k, c, r); else if (c.FakeMatch(k)) r.Add(k); } }   // 기본 보기의 자식: raw 요소 밑의 것은 한 단계 올라옴
     static void Walk(AutomationElement e, Condition c, List<AutomationElement> r, bool raw) {   // 보통 보기에선 raw 요소는 빼고 그 자식은 이어서 봄
       foreach (AutomationElement k in e.FakeKids) { if (k.FakeLazy) continue; if ((raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); Walk(k, c, r, raw); }
     }
@@ -226,7 +234,7 @@ namespace System.Windows.Automation {
   }
   public sealed class TreeWalker {
     public static readonly TreeWalker ControlViewWalker = new TreeWalker(), RawViewWalker = new TreeWalker();
-    public AutomationElement GetParent(AutomationElement e) { return e == null ? null : e.FakeParent; }
+    public AutomationElement GetParent(AutomationElement e) { AutomationElement p = e == null ? null : e.FakeParent; while (FakeUia.Live && this == ControlViewWalker && p != null && p.FakeRaw) p = p.FakeParent; return p; }   // 살아 있는 화면(D19)에선 기본 보기가 raw 를 건너뜀 (진짜처럼)
     // 자식·형제 (PC 점검의 요소 요약이 씀) — FindAll 처럼 lazy 는 안 보임
     public AutomationElement GetFirstChild(AutomationElement e) { if (e == null) return null; if (e.FakeBadKids) throw new InvalidOperationException("가짜: 요소가 사라짐(자식)"); foreach (AutomationElement k in e.FakeKids) if (!k.FakeLazy) return k; return null; }
     public AutomationElement GetNextSibling(AutomationElement e) {
@@ -300,16 +308,18 @@ public static class FakeUia {
     int cl = f.IndexOf(" cls=", StringComparison.Ordinal); if (cl >= 0) e.FakeCls = Uri.UnescapeDataString(f.Substring(cl + 5, f.IndexOf(' ', cl + 5) - cl - 5));
     int lc = f.IndexOf(" lct=", StringComparison.Ordinal); if (lc >= 0) e.FakeLct = f.Substring(lc + 5, f.IndexOf(' ', lc + 5) - lc - 5);
     if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
-    e.FakeRo = f.IndexOf(" ro ", StringComparison.Ordinal) >= 0;
+    e.FakeRo = f.IndexOf(" ro ", StringComparison.Ordinal) >= 0; e.FakeEdit = f.IndexOf(" edit ", StringComparison.Ordinal) >= 0;
     int ra = f.IndexOf(" range=", StringComparison.Ordinal); if (ra >= 0) { string[] q = f.Substring(ra + 7, f.IndexOf(' ', ra + 7) - ra - 7).Split(','); e.FakeRange = true; e.FakeMin = double.Parse(q[0]); e.FakeMax = double.Parse(q[1]); e.FakeNow = double.Parse(q[2]); }
     int fw = f.IndexOf(" fw=", StringComparison.Ordinal); if (fw >= 0) e.FakeFw = f.Substring(fw + 4, f.IndexOf(' ', fw + 4) - fw - 4);
     int at = f.IndexOf(" aid=", StringComparison.Ordinal); if (at >= 0) e.FakeAid = f.Substring(at + 5, f.IndexOf(' ', at + 5) - at - 5);
   }
   // ---- 살아 있는 화면 (D19): 진짜 크로미움(_dev/live_uia.mjs)과 표준 입출력으로 이어, 물을 때마다 지금 화면의 나무로 맞춤. "?T" = 나무, 그 밖(?K 키 · ?U 글자 · ?F 키보드 옮기기 · ?M 누르기 · ?P 클립보드)은 브라우저가 함
   public static bool Live; static int syncAt = -1000;
-  public static string Ask(string line) { Console.Out.Write("?" + line + "\n"); Console.Out.Flush(); syncAt = -1000; return Console.In.ReadLine(); }
+  static readonly object wire = new object();
+  public static string Ask(string line) { lock (wire) { Console.Out.Write("?" + line + "\n"); Console.Out.Flush(); syncAt = -1000; return Console.In.ReadLine(); } }
   public static void FocusTo(System.Windows.Automation.AutomationElement e) { if (Live) Ask("F " + e.FakeId); else Focus = e; }
-  public static void Sync(bool now) {
+  public static void Sync(bool now) { lock (wire) Sync1(now); }
+  static void Sync1(bool now) {
     if (!now && Environment.TickCount - syncAt < 25 && syncAt >= 0) return;
     string line = Ask("T"); syncAt = Environment.TickCount;
     if (Root == null) Reset();
