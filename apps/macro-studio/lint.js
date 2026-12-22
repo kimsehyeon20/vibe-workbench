@@ -92,7 +92,7 @@ function lintRun(l) {
         const sameBook = x => String(x.file ?? '').trim() === String(s.file ?? '').trim() && String(x.sheet ?? '').trim() === String(s.sheet ?? '').trim();
         const drop = (list, x) => { const k = list.indexOf(x); if (k >= 0) { list.splice(k, 1); return true; } return list.some(y => (childListsOf(y) || []).some(c => drop(y[c.key] || [], x))); };
         const scan = list => (list || []).forEach(x => {
-          if (isRowsLoop(x)) return;   // 안쪽의 다른 엑셀 줄마다는 그 반복이 따로 봄
+          if (isOff(x) || isRowsLoop(x)) return;   // 꺼 둔 동작은 안 돎 · 안쪽의 다른 엑셀 줄마다는 그 반복이 따로 봄
           const m = x.type === 'setvar' && x.from === 'excel' && sameBook(x) && /^\s*\$?([A-Za-z]{1,3})\$?\{([^{}]+)\}\s*$/.exec(String(x.cell || ''));
           if (m && m[1].toUpperCase() === col && cleanVarName(m[2]) === iv) {
             const nm = cleanVarName(x.name);
@@ -109,14 +109,14 @@ function lintRun(l) {
       }
       // 16) 예전 모양 "멈출 때까지 + 번호 변수 + 엑셀 칸 읽기 + 비었으면 빠져나가기" → 📗 엑셀 줄마다 한 동작으로 (같은 뜻: F7 로 못 읽은 칸도 빈 칸 → 끝)
       if (s.type === 'repeat' && !isRowsLoop(s) && num(s.count) === 0 && cleanVarName(s.indexVar)) {
-        const iv = cleanVarName(s.indexVar), [rd, chk] = s.children || [];
+        const iv = cleanVarName(s.indexVar), [rd, chk] = (s.children || []).filter(x => !isOff(x));   // 꺼 둔 동작은 빼고 맨 앞 둘
         const m = rd && rd.type === 'setvar' && rd.from === 'excel' && !rd.confirm && cleanVarName(rd.name) && cleanVarName(rd.name) !== iv && /^\s*\$?([A-Za-z]{1,3})\$?\{([^{}]+)\}\s*$/.exec(String(rd.cell || ''));
         if (m && cleanVarName(m[2]) === iv && chk && chk.type === 'if' && chk.what === 'var' && chk.op === 'empty' && !chk.confirm && cleanVarName(chk.varName) === cleanVarName(rd.name)
-          && countOf(chk.children) === 1 && chk.children[0].type === 'break' && !countOf(chk.elseChildren)) {
+          && countOf(chk.children) === 1 && chk.children[0].type === 'break' && !isOff(chk.children[0]) && !countOf(chk.elseChildren)) {
           add(s, 'tip', '"📗 엑셀 줄마다" 한 동작으로', `엑셀 칸 읽기·비었으면 빠져나가기를 반복이 알아서 해요(${m[1].toUpperCase()}열이 빈 칸이면 끝). 동작 2개가 줄고, 빠져나가기를 빼먹어 끝없이 도는 일이 없어요. {${iv}}·{${cleanVarName(rd.name)}} 는 그대로 써요.`,
             () => {
               Object.assign(s, { mode: 'rows', col: m[1].toUpperCase(), indexFrom: Math.max(1, repStart(s)), rowVar: cleanVarName(rd.name), file: String(rd.file ?? ''), sheet: String(rd.sheet ?? '') });
-              s.children.splice(0, 2);
+              s.children = s.children.filter(x => x !== rd && x !== chk);
             });
         }
       }
@@ -134,7 +134,7 @@ function lintRun(l) {
         add(s, 'tip', '화면 전체를 AI 에 보내요', '메일·메신저·다른 창까지 같이 나가요. 판단에 필요한 영역만 보내면 더 정확하고 안전해요(회사 화면이면 보안 규정 먼저). 이 동작의 "화면도 보낼까요"에서 "정한 영역만"을 고르세요.', null);
       }
       // 14) 변수가 "다름"이면 — 변수가 비었을 땐 거짓이라(못 읽음과 같은 규칙) 빈칸 줄을 놓쳐요
-      if (s.type === 'if' && s.what === 'var' && s.op === 'ne' && countOf(s.children)) {
+      if (s.type === 'if' && s.what === 'var' && s.op === 'ne' && (s.children || []).some(x => !isOff(x))) {
         add(s, 'tip', '변수가 비었으면 "다름"도 거짓이에요', `{${cleanVarName(s.varName)}} 가 빈 값이면 "${String(s.value ?? '')}" 와 다름이어도 이 조건은 실행하지 않아요(못 읽은 값과 같은 규칙). 빈 값도 포함하려면 "같음"으로 바꾸고 할 일을 "아니면" 칸으로 옮기세요.`,
           () => { const yes = s.children || [], no = s.elseChildren || []; s.op = 'eq'; s.children = no; s.elseChildren = yes; });
       }

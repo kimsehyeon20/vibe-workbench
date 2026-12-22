@@ -12,7 +12,7 @@ function rlParse(text) {
   const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
-    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '' }; cur.stat.set(key, st); }
+    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, errMsg: '' }; cur.stat.set(key, st); }
     return st;
   };
   String(text || '').replace(/\uFEFF/g, '').split(/\r?\n/).forEach(line => {
@@ -38,6 +38,7 @@ function rlParse(text) {
     const st = cur.last;
     if (!st) return;
     if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 160); }
+    else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 F6 으로 이 동작만 건너뜀 (오류 아님)
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
@@ -55,8 +56,8 @@ function rlParse(text) {
 function rlSummary(parsed, l) {
   const map = new Map();
   parsed.runs.forEach(r => r.stat.forEach(st => {
-    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, errMsg: '', cutHere: 0 };
-    ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd'].forEach(k => { a[k] += st[k] || 0; });
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, errMsg: '', cutHere: 0 };
+    ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip'].forEach(k => { a[k] += st[k] || 0; });
     a.heal.push(...st.heal); if (st.errMsg) a.errMsg = st.errMsg;
     map.set(st.key, a);
   }));
@@ -70,7 +71,7 @@ function rlSummary(parsed, l) {
     if (!step && l) step = byDesc.get(a.desc) || null;
     return Object.assign(a, { step, advice: rlAdvice(a, step, l) });
   });
-  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.heal.length;
+  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.heal.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
   list.sort((x, y) => score(y) - score(x));
   const runs = parsed.runs;
   return {
@@ -102,6 +103,7 @@ function rlAdvice(a, step, l) {
   if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9·오류로 멈춤). 이 동작부터 살펴보세요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
+  if (a.stepSkip >= 2) out.push(`한 단계씩에서 F6으로 ${a.stepSkip}번 건너뛰었어요. 늘 빼는 동작이면 편집 창의 "⏸ 이 동작 끄기"를 켜 두세요 — 지우지 않고 빠져요.`);
   if (!step) out.push('지금 작업방에서 이 동작을 못 찾았어요(지웠거나 다른 작업방의 기록).');
   else if (l && typeof offAbove === 'function' && offAbove(step.id, l.steps)) out.unshift('⏸ 지금은 꺼 둔 동작이에요 — 다음 실행부터는 안 돌아요(이 기록은 끄기 전 것).');
   return out;

@@ -154,7 +154,7 @@ if (pwsh) {
       "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }",
       'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog (\'OUT \' + [string]$Object) }',
       'function Start-Sleep { param($Milliseconds, $Seconds) }',
-      'function Pump {}', 'function StepGate {}', 'function WaitMs($ms) {}',
+      'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}',
       "function ClickAt($x,$y,$b,$d){ RunLog ('CLICK ' + $x + ',' + $y) }",
       "function MoveMouse($x,$y){ RunLog ('MOVE ' + $x + ',' + $y) }",
       "function TypeText($t){ RunLog ('TYPE ' + $t) }",

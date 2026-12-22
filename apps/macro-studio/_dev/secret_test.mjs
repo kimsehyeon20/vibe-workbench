@@ -191,7 +191,7 @@ if (pwsh) {
       `$script:logf = ${q(logf)}`,
       "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }",
       'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog (\'OUT \' + [string]$Object) }',
-      'function Start-Sleep { param($Milliseconds, $Seconds) }', 'function Pump {}', 'function StepGate {}',
+      'function Start-Sleep { param($Milliseconds, $Seconds) }', 'function Pump {}', 'function StepGate { $true }',
       "function TypeText($t){ RunLog ('TYPE ' + $t) }",
       "function TypeSecret($t){ RunLog ('SECRET ' + ([string]$t).Length) }",
       "function KeyCombo($v){ RunLog 'KEY' }", "function Keys($v){ RunLog 'KEYS' }",

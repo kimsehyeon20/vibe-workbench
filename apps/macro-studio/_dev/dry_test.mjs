@@ -50,10 +50,11 @@ ok(G.genMenu().includes('$bDry = Btn "시험 실행"'), 'START 메뉴 [시험 �
   const rb = G.genRunBat();
   ok(rb.includes('if /i "%~1"=="--dry" set "A=-Dry"') && !/Test run without clicks/.test(rb), 'RUN.bat --dry → -Dry');
   // 한 단계씩(-Step)
-  ok(/\[switch\]\$Step\)/.test(ps) && ps.includes('function StepGate(){') && ps.includes("if($Step){ $script:StepOn = $true;"), 'PS -Step: param·함수·켜기');
-  const nStep = (ps.match(/^\s*StepGate   # 한 단계씩/gm) || []).length, nRun = (ps.match(/^\s*RunLog '▶ /gm) || []).length;
+  ok(/\[switch\]\$Step\)/.test(ps) && ps.includes('function StepGate($box = 0){') && ps.includes("if($Step){ $script:StepOn = $true;"), 'PS -Step: param·함수·켜기');
+  // D12: 동작 코드 전체를 if(StepGate){ … } 로 감쌈(F6 = 이 동작 건너뛰기) — 예전엔 StepGate 한 줄
+  const nStep = (ps.match(/^\s*if\(StepGate(?: 1)?\)\{   # 한 단계씩/gm) || []).length, nRun = (ps.match(/^\s*RunLog '▶ /gm) || []).length;
   ok(nStep > 0 && nStep === nRun, `동작마다 StepGate (${nStep}/${nRun})`);
-  ok(ps.indexOf('function StepGate(){') < ps.indexOf('# ==== RUN ===='), 'StepGate 는 RUN 전에 정의');
+  ok(ps.indexOf('function StepGate(') < ps.indexOf('# ==== RUN ===='), 'StepGate 는 RUN 전에 정의');
   ok(rb.includes('if /i "%~1"=="--step" set "A=-Step"') && /RunBat \$m ' --step'/.test(G.genMenu()) && !G.genMenu().includes('한 단계씩 실행은 파이썬 묶음에서'), 'RUN.bat·메뉴 [한 단계씩] 두 종류 모두');
   ok(/RunBat \$m ' --dry'/.test(G.genMenu()) && !G.genMenu().includes('시험 실행(누르지 않고 찾기만)은 파이썬'), '메뉴 [시험 실행] 은 PS 작업방도 실행');
 }

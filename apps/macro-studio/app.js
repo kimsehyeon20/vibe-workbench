@@ -260,7 +260,7 @@ const CTRL_KEYS = { pauseLabel: 'F8', stopLabel: 'F9', startNowLabel: 'F7', rest
 /* 이름 정리 — 이미지 파일·변수 이름에 쓰면 안 되는 글자를 뺌.
    변수·이미지·별명은 서로 다른 칸에 저장되고 코드에서도 "문자열 열쇠"로만 쓰여, 이름이 겹쳐도 서로 섞이지 않음 */
 function cleanImgName(v) { return String(v == null ? '' : v).replace(/\.png$/i, '').replace(/[\\/:*?"<>|\r\n\t`]/g, '').trim().slice(0, 60); }
-function cleanNote(v) { return Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200).join(''); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
+function cleanNote(v) { return Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200).join(''); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
 function hasAt(s) { return s.type === 'webclick' && s.atX !== '' && s.atY !== '' && s.atX != null && s.atY != null && Number.isFinite(Number(s.atX)) && Number.isFinite(Number(s.atY)); }   // 녹화한 자리(이름으로 못 찾을 때 확인해서 누름)
 /* 녹화한 자리로 대신 누르기를 못 쓰는 까닭 ('' = 씀): 이름 '똑같이'·첫 번째일 때만, 녹화한 동작이면 녹화 때 같은 이름이 하나뿐이었고
    (rec.count = 1, 누른 게 그 하나 = rec.nth 1) 이름·종류를 녹화 때 그대로 둔 경우만 (고치면 그 자리는 다른 요소일 수 있어 안 씀).
@@ -312,7 +312,7 @@ function webFromClick(c) {
   const r = c.rec || {};
   return { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
     act: 'click', button: c.button || 'left', double: !!c.double, dx: num(r.dx), dy: num(r.dy), retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
-    atX: num(c.x), atY: num(c.y), rec: r, ...(c.note ? { note: c.note } : {}), ...(c.confirm ? { confirm: true } : {}) };
+    atX: num(c.x), atY: num(c.y), rec: r, ...(c.note ? { note: c.note } : {}), ...(c.confirm ? { confirm: true } : {}), ...(isOff(c) ? { off: true } : {}) };
 }
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
   const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
@@ -324,6 +324,9 @@ function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' 
 function isGoneStep(s) { return isFindStep(s) && s.act === 'gone'; }   // ⏳ 사라질 때까지 기다리기: 누르지 않음 → 실행 전 확인은 보통 동작처럼 기다리기 전에 물음
 /* 실행 전 확인에서 건너뛸 때의 뒷정리 (찾기 결과 = 0 은 찾기 코드에서): 지난번 값이 남아 뒤의 조건이 엉뚱하게 가지 않게 */
 function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' || isGoneStep(s) ? cleanVarName(s.saveTo) : ''; }
+/* 한 단계씩에서 F6 으로 건너뛸 때 (D12) 뒷정리할 변수·값: 확인에서 건너뛸 때와 같게 + 찾기의 결과 변수는 '못 찾음'과 같은 0 (안 찾았으니 지난 바퀴 값이 남지 않게) */
+function stepSkipVar(s) { return isFindStep(s) ? cleanVarName(s.saveTo) : confirmSkipVar(s); }
+function stepSkipVal(s) { return isFindStep(s) ? '0' : confirmSkipVal(s); }
 function confirmSkipVal(s) { return isGoneStep(s) ? '0' : ''; }   // 그 변수에 넣는 값: 사라질 때까지 기다리기는 "안 사라짐"과 같게 0 (PS·파이썬·AHK·흐름 보기 같게)
 /* 확인 글자에 {변수} 값을 채울 때 가릴 변수: 가림 물어보기 + 이름이 비밀번호처럼 보이는 변수 */
 const SECRET_NAME = /(비밀\s*번호|비번|암호|password|passwd|pin|인증\s*번호|otp)/i;
@@ -725,10 +728,10 @@ function stepDesc(s) {
       return SECRET_NAME.test(n) && String(s.value ?? '') ? `{${n}} ← ●●●● (가림)` : `{${n}} ← "${String(s.value ?? '').slice(0, 20)}"`;   // 실행 창·실행 기록에 비밀번호가 찍히지 않게
     }
     case 'aiask': return aiaskDesc(s);
-    case 'repeat': { const n = countOf(s.children), iv = cleanVarName(s.indexVar);
+    case 'repeat': { const n = kidsText(s.children), iv = cleanVarName(s.indexVar);
       if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
-        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}개) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
-      return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n}개)${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
+        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
+      return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
@@ -737,6 +740,7 @@ function stepDesc(s) {
   }
 }
 function countOf(arr) { return Array.isArray(arr) ? arr.length : 0; }
+function kidsText(arr) { const n = countOf(arr), off = n ? arr.filter(isOff).length : 0; return `${n - off}개${off ? ` · 꺼 둠 ${off}개` : ''}`; }   // 묶음 설명 "(동작 2개 · 꺼 둠 1개)"
 function findDesc(s) {
   if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 (최대 = 횟수 × 간격)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
@@ -750,8 +754,7 @@ function findDesc(s) {
 }
 
 function condDesc(s) {
-  const t = countOf(s.children), e = countOf(s.elseChildren);
-  const tail = ` → 동작 ${t}개 실행${e ? ` / 아니면 ${e}개` : ''}`;
+  const tail = ` → 동작 ${kidsText(s.children)} 실행${countOf(s.elseChildren) ? ` / 아니면 ${kidsText(s.elseChildren)}` : ''}`;
   const what = s.what || 'region';
   if (what === 'img') return `이미지 '${cleanImgName(s.img) || '?'}'가 ${s.op === 'no' ? '안 보이면' : '보이면'}${tail}`;
   if (what === 'text') return `글자 '${String(s.text || '').slice(0, 14)}'가 ${s.op === 'no' ? '안 보이면' : '보이면'}${tail}`;
@@ -840,6 +843,7 @@ function stepIssue(s) {
         if (cleanVarName(s.rowVar) && cleanVarName(s.rowVar).toLowerCase() === cleanVarName(s.indexVar).toLowerCase()) return '줄 번호 변수와 값 변수 이름이 같아요';
       } else if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)';
       if (!countOf(s.children)) return '반복할 동작을 넣으세요';
+      if (!isRowsLoop(s) && num(s.count) === 0 && s.children.every(isOff)) return '안의 동작이 모두 꺼져 있어 끝없이 헛돌아요 — 하나는 켜거나 이 반복을 끄세요';
       return null;
     }
     case 'if': {
@@ -883,7 +887,8 @@ function renderSteps() {
   refreshOrphans(l);
   const ol = $('#steps');
   renderInto(ol, l.steps, null);
-  $('#steps-count').textContent = l.steps.length ? `${l.steps.length}개` : '';
+  let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
+  $('#steps-count').textContent = l.steps.length ? `${l.steps.length}개${offN ? ` · ⏸ ${offN}개 꺼 둠` : ''}` : '';   // 꺼 둔 걸 잊지 않게
   $('#empty-steps').hidden = l.steps.length > 0;
 
   let n = 0; walkOn(l.steps, s => { if (stepIssue(s)) n++; });   // 꺼 둔 동작은 안 셈
@@ -2804,19 +2809,20 @@ function psConfirmFn(l) {
     "  Write-Host ('[확인] 다음 동작을 실행할까요?' + $(if($n -gt 0){ '   (반복 ' + $n + '번째' + $(if($row -gt 0){ ', ' + $row + '줄' } else { '' }) + ')' } else { '' })) -ForegroundColor Cyan",
     "  Write-Host ('   ' + (FillShow $text))",
     "  if(\"$note\" -ne ''){ Write-Host ('   메모: ' + (FillShow $note)) }",
-    "  Write-Host '   F8 = 실행 / F7 = 이 동작 건너뛰기 / F6 = 이번 실행 동안 이 동작은 묻지 않고 실행 / F9 = 매크로 끝내기' -ForegroundColor Yellow",
+    '  # 한 단계씩일 땐 F6 이 바로 앞에서 "건너뛰기"였으니 여기서도 건너뛰기 — 건너뛰려다 되돌릴 수 없는 동작을 실행하지 않게',
+    "  Write-Host ('   F8 = 실행 / ' + $(if($script:StepOn){ 'F7·F6 = 이 동작 건너뛰기' } else { 'F7 = 이 동작 건너뛰기 / F6 = 이번 실행 동안 이 동작은 묻지 않고 실행' }) + ' / F9 = 매크로 끝내기') -ForegroundColor Yellow",
     '  try { [console]::Beep(660, 150) } catch {}',
-    "  $prevWin = [U]::ShowCon(); [U]::HookLearn(); $r = ''",
+    "  $prevWin = [U]::ShowCon(); [U]::HookLearn(); $r = ''; $by = 'F7'",
     '  try {',
     '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     "    while($r -eq ''){",
     '      Start-Sleep -Milliseconds 80',
     "      if(TakeKey 4){ RunLog '   → 확인 창에서 끝냄(F9)'; Write-Host '[] 확인에서 매크로를 끝냈어요'; exit }",
     '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
-    "      if(TakeKey 2){ $r = 'yes' } elseif(TakeKey 1){ $r = 'skip' } elseif(TakeKey 16){ $r = 'all' }",
+    "      if(TakeKey 1){ $r = 'skip' } elseif($script:StepOn -and (TakeKey 16)){ $r = 'skip'; $by = 'F6' } elseif(TakeKey 2){ $r = 'yes' } elseif(TakeKey 16){ $r = 'all' }   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저",
     '    }',
     '  } finally { [U]::FreeLearn(); [U]::HideCon($prevWin) }',
-    "  if($r -eq 'skip'){ RunLog '   → 확인 창에서 건너뜀(F7)'; Write-Host '> 이 동작은 건너뛰어요'; return $false }",
+    "  if($r -eq 'skip'){ RunLog ('   → 확인 창에서 건너뜀(' + $by + ')'); Write-Host '> 이 동작은 건너뛰어요'; return $false }",
     "  if($r -eq 'all'){ $script:ConfirmAll[[string]$id] = $true; RunLog '   → 확인: 이번 실행 동안 묻지 않고 실행(F6)'; Write-Host '> 이번 실행 동안 이 동작은 묻지 않고 실행해요' }",
     "  else { RunLog '   → 확인: 실행(F8)'; Write-Host '> 실행해요' }",
     '  return $true',
@@ -2830,6 +2836,7 @@ function psConfirmSkip(s) {
   const v = confirmSkipVar(s);
   return v ? [`SetVar ${psStr(v)} ${psStr(confirmSkipVal(s))}`] : [];
 }
+function psStepSkip(s) { const v = stepSkipVar(s); return s.type === 'clipsave' ? psConfirmSkip(s) : v ? [`SetVar ${psStr(v)} ${psStr(stepSkipVal(s))}`] : []; }   // 한 단계씩 F6
 function psCaptureFns() {
   return [
     ...psSnipFn(),
@@ -3738,7 +3745,7 @@ function genPS1(l, opts = {}) {
   P.push('CheckOwner');
   P.push('EnsureVarsFile');
   P.push('if($Dry){ DryOn }');
-  P.push("if($Step){ $script:StepOn = $true; Write-Host '한 단계씩 실행이에요. 동작마다 멈춰요 — F8 로 하나씩 진행 (F7 = 끝까지, F9 = 종료)' -ForegroundColor Cyan; RunLog '[한 단계씩]' }");
+  P.push("if($Step){ $script:StepOn = $true; Write-Host '한 단계씩 실행이에요. 동작마다 멈춰요 — F8 로 하나씩 진행 (F6 = 이 동작 건너뛰기, F7 = 끝까지, F9 = 종료)' -ForegroundColor Cyan; RunLog '[한 단계씩]' }");
   if (need.length) {   // 빠진 이미지가 있으면 시작 전에 바로 찍을지 물어봄
     P.push('$miss = @(MissingImages)');
     P.push('if($miss.Count -gt 0){');
@@ -3790,9 +3797,11 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + 'Pump');
     P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))}`);
     P.push(pad + `RunLog ${psStr('▶ ' + stepDesc(s) + logTag(s))}`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
-    P.push(pad + 'StepGate   # 한 단계씩이면 여기서 멈춤');
+    // 한 단계씩이면 여기서 멈춤. 건너뛰면(F6) 이 동작 — 묶음이면 안의 동작까지 — 을 통째로 안 함 (D12)
+    P.push(pad + (isContainer(s) ? 'if(StepGate 1){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 묶음 통째로 건너뛰기)' : 'if(StepGate){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 동작 건너뛰기)'));
+    const padG = pad0 + '  '; pad = padG;
     const cf = s.confirm && (!isFindStep(s) || isGoneStep(s));   // 찾기 동작은 찾은 뒤에 묻기(psFindStep) — 사라질 때까지 기다리기는 누르지 않아 보통 동작처럼 먼저 물음
-    if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = pad0 + '  '; }
+    if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = padG + '  '; }
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9)
       const k = ctx.n++;
       psRowsHead(s, k).forEach(x => P.push(pad + x));
@@ -3840,7 +3849,8 @@ function emitPS(steps, P, pad0, ctx) {
     } else {
       genPSStep(s).forEach(x => P.push(pad + x));
     }
-    if (cf) { const sk = psConfirmSkip(s); P.push(pad0 + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
+    if (cf) { const sk = psConfirmSkip(s); P.push(padG + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
+    { const sk = psStepSkip(s); P.push(pad0 + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
     if (g > 0) P.push(pad0 + `WaitMs ${g}`);
   });
 }
@@ -4619,12 +4629,11 @@ function genPY(l, opts = {}) {
   P.push("    keyboard.add_hotkey('f7', _hk(lambda: _ev.__setitem__('f7', True)), suppress=True)");
   P.push("    keyboard.add_hotkey('f9', _hk(lambda: _stop.__setitem__('v', True)), suppress=True)");
   P.push("    keyboard.add_hotkey('f10', _hk(lambda: _restart.__setitem__('v', True)), suppress=True)");
-  if (needsTextFind(l.steps) || hasHealSteps(l) || anyStep(l.steps, s => s.confirm)) {
-    P.push("    def _on_f6():   # F6 은 멈춰서 물을 때만 받음(글자 기억·자리 알려 주기·확인의 '이번 실행 동안') (그 밖엔 앞 프로그램으로 그대로)");
-    P.push('        if _ign["v"] or not (_in_err["v"] and _learn_on["v"]): return True');
-    P.push('        _ev["f6"] = True; return False');
-    P.push("    keyboard.add_hotkey('f6', _on_f6, suppress=True)");
-  }
+  P.push("    def _on_f6():   # F6 은 멈춰서 물을 때만 받음(글자 기억·자리 알려 주기·확인의 '이번 실행 동안'·한 단계씩의 건너뛰기) (그 밖엔 앞 프로그램으로 그대로)");
+  P.push('        if _ign["v"] or not (_in_err["v"] and _learn_on["v"]): return True');
+  P.push('        _ev["f6"] = True; return False');
+  const f6Start = needsTextFind(l.steps) || hasHealSteps(l) || anyStep(l.steps, s => s.confirm);   // 시작할 때 F6 을 걸 매크로. 아니면 한 단계씩(--step)일 때만 걺
+  if (f6Start) P.push("    keyboard.add_hotkey('f6', _on_f6, suppress=True)");
   P.push(`    print("단축키: ${CTRL_KEYS.pauseLabel} 일시정지/재생, ${CTRL_KEYS.stopLabel} 종료, ${CTRL_KEYS.restartLabel} 재실행")`);
   P.push('except Exception:');
   P.push('    keyboard = None');
@@ -4637,35 +4646,46 @@ function genPY(l, opts = {}) {
   P.push('        time.sleep(0.12)');
   P.push('        if _stop["v"]: raise SystemExit("종료")');
   P.push('        if _restart["v"] and _can_restart["v"]: _restart["v"] = False; _paused["v"] = False; raise _Restart()');
-  P.push('def step_gate():   # 한 단계씩: 이 동작을 실행하기 전에 멈춰서 물어봄 (--step 일 때만)');
-  P.push('    if not _step["v"]: return');
+  P.push('def _key_up():   # 멈춰서 물은 뒤: 누른 F6·F7·F8 을 뗄 때까지(많아야 3초) — 길게 눌러도 다음 물음의 답이 되거나 일시정지가 걸리지 않게 (PS 는 단축키 등록이 반복 입력을 걸러 줌)');
+  P.push('    t = time.time()');
+  P.push('    try:');
+  P.push('        while any(keyboard.is_pressed(k) for k in ("f6", "f7", "f8")) and time.time() - t < 3: time.sleep(0.02)');
+  P.push('    except Exception: pass');
+  P.push('def step_gate(box=False):   # 한 단계씩: 이 동작을 실행하기 전에 멈춰서 물어봄 (--step 일 때만). True = 실행, False = 건너뛰기(F6). box = 묶음(반복·조건)');
+  P.push('    if not _step["v"]: return True');
+  P.push('    what = "이 묶음 통째로 건너뛰기" if box else "이 동작 건너뛰기"; k = ""');
   P.push('    if keyboard:   # 실행 창은 보이게만 하고 키보드는 대상 창에 그대로 (안 그러면 글자·단축키가 검은 창에 들어감)');
-  P.push('        print("   [한 단계씩] F8 = 이 동작 실행 / F7 = 여기부터 끝까지 그냥 / F9 = 종료")');
+  P.push('        print("   [한 단계씩] F8 = 이 동작 실행 / F6 = " + what + " / F7 = 여기부터 끝까지 그냥 / F9 = 종료")');
   P.push('        st = show_console()');
   P.push('        try:');
-  P.push('            _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True');
-  P.push('            while True:');
+  P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = True   # 미리 눌러 둔 키는 무시');
+  P.push('            while not k:');
   P.push('                time.sleep(0.08)');
   P.push('                if _stop["v"]: raise SystemExit("한 단계씩: 종료했어요")');
   P.push('                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
-  P.push('                if _ev["f8"]: _ev["f8"] = False; return');
-  P.push('                if _ev["f7"]: _ev["f7"] = False; _step["v"] = False; print("   이제부터 멈추지 않고 진행해요."); return');
+  P.push('                k = "f6" if _ev["f6"] else "f8" if _ev["f8"] else "f7" if _ev["f7"] else ""   # 옆 키가 같이 눌렸으면 더 안전한 쪽: 건너뛰기 > 이 동작만 > 끝까지');
+  P.push('            _key_up()');
   P.push('        finally:');
-  P.push('            _in_err["v"] = False; hide_console(st)');
-  P.push('    try:   # keyboard 가 없을 때: 검은 창에서 Enter. 끝나면 원래 창으로 키보드를 돌려줌');
-  P.push('        import ctypes; u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; prev = u.GetForegroundWindow()');
-  P.push('    except Exception: u = prev = None');
-  P.push('    focus_console()');
-  P.push('    try: _a = input("   [Enter] 이 동작 실행 / s = 여기부터 끝까지 그냥 / q = 종료 : ").strip().lower()');
-  P.push('    except Exception: _a = ""');
-  P.push('    if _a == "q": raise SystemExit("한 단계씩: 종료했어요")');
-  P.push('    if _a == "s": _step["v"] = False; print("   이제부터 멈추지 않고 진행해요.")');
-  P.push('    try:');
-  P.push('        h = _con()');
-  P.push('        if u and prev and prev != h: u.SetForegroundWindow(ctypes.c_void_p(prev))');
-  P.push('        if u and h and u.GetForegroundWindow() == h: u.ShowWindow(ctypes.c_void_p(h), 6)   # 그래도 검은 창이 앞이면 내려서 다음 창이 앞으로');
-  P.push('        time.sleep(0.3)');
-  P.push('    except Exception: pass');
+  P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
+  P.push('    else:');
+  P.push('        try:   # keyboard 가 없을 때: 검은 창에서 Enter. 끝나면 원래 창으로 키보드를 돌려줌');
+  P.push('            import ctypes; u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; prev = u.GetForegroundWindow()');
+  P.push('        except Exception: u = prev = None');
+  P.push('        focus_console()');
+  P.push('        while not k:   # 한글 자판 그대로 눌러도 알아들음(n=ㅜ, s=ㄴ, q=ㅂ). 다른 글자는 다시 물음(잘못 눌러 실행되지 않게)');
+  P.push('            try: _a = input("   [Enter] 이 동작 실행 / n = " + what + " / s = 여기부터 끝까지 그냥 / q = 종료 : ").strip().lower()');
+  P.push('            except Exception: _a = ""');
+  P.push('            k = {"": "f8", "y": "f8", "ㅛ": "f8", "n": "f6", "ㅜ": "f6", "s": "f7", "ㄴ": "f7", "q": "q", "ㅂ": "q"}.get(_a, "")');
+  P.push('        if k == "q": raise SystemExit("한 단계씩: 종료했어요")');
+  P.push('        try:');
+  P.push('            h = _con()');
+  P.push('            if u and prev and prev != h: u.SetForegroundWindow(ctypes.c_void_p(prev))');
+  P.push('            if u and h and u.GetForegroundWindow() == h: u.ShowWindow(ctypes.c_void_p(h), 6)   # 그래도 검은 창이 앞이면 내려서 다음 창이 앞으로');
+  P.push('            time.sleep(0.3)');
+  P.push('        except Exception: pass');
+  P.push('    if k == "f7": _step["v"] = False; print("   이제부터 멈추지 않고 진행해요.")');
+  P.push('    if k == "f6": print("   > [건너뜀] 한 단계씩 — " + ("이 묶음은 통째로 안 해요" if box else "이 동작은 안 해요")); run_log("   → [건너뜀] 한 단계씩(F6)")');
+  P.push('    return k != "f6"');
   P.push('');
   P.push('def activate_window(title):');
   P.push('    if not gw: return');
@@ -4794,10 +4814,10 @@ function genPY(l, opts = {}) {
   P.push('                time.sleep(0.08)');
   P.push('                if _stop["v"]: raise SystemExit("종료")');
   P.push('                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
-  P.push('                if _ev["f8"]: _ev["f8"] = False; print("> 계속해요" if keys else "> 다시 찾아요"); return "retry"');
-  P.push('                if _ev["f7"]: _ev["f7"] = False; print("> 이 동작은 건너뛰어요"); return "skip"');
+  P.push('                if _ev["f8"]: _key_up(); print("> 계속해요" if keys else "> 다시 찾아요"); return "retry"');
+  P.push('                if _ev["f7"]: _key_up(); print("> 이 동작은 건너뛰어요"); return "skip"');
   P.push('                if learn and _ev["f6"]:');
-  P.push('                    _ev["f6"] = False; _in_err["v"] = False; hide_console(st)   # 찾을 화면이 보이게 검은 창은 내림');
+  P.push('                    _key_up(); _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; hide_console(st)   # 찾을 화면이 보이게 검은 창은 내림');
   P.push('                    if learn(): print("> 알려 준 자리로 해요" if learn_label else "> 그림으로 기억했어요. 다시 찾아요"); return "retry"');
   P.push('                    st = show_console(); _in_err["v"] = True');
   P.push('        a = input(("   엔터 = 계속, s = 건너뛰기, q = 종료" if keys else "   엔터 = 다시 찾기, s = 건너뛰기, q = 종료") + ((", g = 자리 알려 주기" if learn_label else ", g = 그림으로 기억") if learn else "") + " : ").strip().lower()');
@@ -4805,7 +4825,7 @@ function genPY(l, opts = {}) {
   P.push('        if a == "g" and learn: hide_console(st); learn(); return "retry"');
   P.push('        return "skip" if a == "s" else "retry"');
   P.push('    finally:');
-  P.push('        _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
+  P.push('        _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
   P.push('def error_pause(msg, learn=None, learn_label=None, keys=None):   # 고른 것도 실행 기록에 (웹 [실행 기록 보기]가 셈)');
   P.push('    r = _error_pause(msg, learn, learn_label, keys)');
   P.push('    run_log("   → " + ("건너뜀(F7)" if r == "skip" else "계속(F8)" if keys else "다시 시도(F8)"))');
@@ -5051,7 +5071,10 @@ function genPY(l, opts = {}) {
     P.push("    elif _mode == '--capture':");
     P.push('        capture_images()');
     P.push('    else:');
-    P.push("        if _mode == '--step': _step[\"v\"] = True; print(\"한 단계씩 실행이에요. 동작마다 멈춰요 — F8 로 하나씩 진행 (F7 = 끝까지, F9 = 종료)\")");
+    P.push("        if _mode == '--step':   # 한 단계씩");
+    P.push('            _step["v"] = True; run_log("[한 단계씩]")');
+    if (!f6Start) P.push("            try: keyboard and keyboard.add_hotkey('f6', _on_f6, suppress=True)   # F6 = 건너뛰기 (기다릴 때만 받고 그 밖엔 앞 프로그램으로 그대로)", '            except Exception: pass');
+    P.push('            print("한 단계씩 실행이에요. 동작마다 멈춰요 — F8 로 하나씩 진행 (F6 = 이 동작 건너뛰기, F7 = 끝까지, F9 = 종료)")');
     P.push("        if _mode == '--dry': dry_on()");
     P.push('        ensure_vars_file()   # 처음 실행 때 variables.txt 만들기');
     runBody.forEach(x => P.push('    ' + x));   // 한 단계 더 들여써서 else 안에
@@ -5068,6 +5091,8 @@ function genPY(l, opts = {}) {
   return P.join('\r\n') + '\r\n';
 }
 /* 묶음(반복문·조건)까지 재귀로 파이썬 코드 생성 (들여쓰기 중요) */
+/* 파이썬 묶음(if·else) 안에 넣을 줄들: 주석뿐이거나 비었으면 pass 를 붙임 (안 그러면 문법 오류) */
+function pyBlock(lines) { return lines.some(x => !/^\s*(#|$)/.test(x)) ? lines : [...lines, 'pass']; }
 function emitPY(steps, out0, ctx) {
   const g = ctx.g, loops = ctx.loops || (ctx.loops = []);
   (steps || []).forEach(s => {
@@ -5077,9 +5102,9 @@ function emitPY(steps, out0, ctx) {
     out0.push('control()');
     out0.push(`print(${pyJ('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))})`);
     out0.push(`run_log(${pyJ('▶ ' + stepDesc(s) + logTag(s))})`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
-    out0.push('step_gate()   # 한 단계씩이면 여기서 멈춤');
+    const body = [];   // 이 동작 코드 전체 → 아래에서 if step_gate(): 안에 넣음 (한 단계씩에서 F6 이면 통째로 건너뜀, D12)
     const cf = s.confirm && (!isFindStep(s) || isGoneStep(s));   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
-    const out = cf ? [] : out0;
+    const out = cf ? [] : body;
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): PS 와 같은 규칙
       const k = ctx.n++;
@@ -5133,11 +5158,15 @@ function emitPY(steps, out0, ctx) {
       genPYStep(s).forEach(x => out.push(x));
     }
     if (cf) {
-      out0.push(`if ${pyConfirmCall(s, ctx)}:   # 실행 전 확인`);
-      (out.length ? out : ['pass']).forEach(x => out0.push('    ' + x));
+      body.push(`if ${pyConfirmCall(s, ctx)}:   # 실행 전 확인`);
+      pyBlock(out).forEach(x => body.push('    ' + x));
       const sk = pyConfirmSkip(s);
-      if (sk.length) { out0.push('else:   # 건너뛰면 지난 값이 남지 않게'); sk.forEach(x => out0.push('    ' + x)); }
+      if (sk.length) { body.push('else:   # 건너뛰면 지난 값이 남지 않게'); sk.forEach(x => body.push('    ' + x)); }
     }
+    out0.push(isContainer(s) ? 'if step_gate(True):   # 한 단계씩이면 여기서 멈춤 (F6 = 이 묶음 통째로 건너뛰기)' : 'if step_gate():   # 한 단계씩이면 여기서 멈춤 (F6 = 이 동작 건너뛰기)');
+    pyBlock(body).forEach(x => out0.push('    ' + x));
+    const gsk = pyStepSkip(s);
+    if (gsk.length) { out0.push('else:   # 건너뛰면 지난 값이 남지 않게'); gsk.forEach(x => out0.push('    ' + x)); }
     if (g > 0 && s.type !== 'break' && s.type !== 'next' && s.type !== 'stop') out0.push(`time.sleep(${g})`);
   });
 }
@@ -5290,7 +5319,8 @@ function pyConfirmFn(l) {
     '    body = fill_show(text) + ("\\n   메모: " + fill_show(note) if note else "")',
     '    if keyboard:   # 실행 창에 묻고 키보드는 대상 창에 그대로 (열린 메뉴·목록이 안 닫히고, 다음 입력이 엉뚱한 창으로 안 감)',
     '        print(); print(head); print("   " + body)',
-    '        print("   F8 = 실행 / F7 = 이 동작 건너뛰기 / F6 = 이번 실행 동안 이 동작은 묻지 않고 실행 / F9 = 매크로 끝내기")',
+    '        # 한 단계씩일 땐 F6 이 바로 앞에서 "건너뛰기"였으니 여기서도 건너뛰기 — 건너뛰려다 되돌릴 수 없는 동작을 실행하지 않게',
+    '        print("   F8 = 실행 / " + ("F7·F6 = 이 동작 건너뛰기" if _step["v"] else "F7 = 이 동작 건너뛰기 / F6 = 이번 실행 동안 이 동작은 묻지 않고 실행") + " / F9 = 매크로 끝내기")',
     '        st = show_console(); a = ""',
     '        try:',
     '            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = True   # 미리 눌러 둔 키는 무시',
@@ -5298,11 +5328,10 @@ function pyConfirmFn(l) {
     '                time.sleep(0.08)',
     '                if _stop["v"]: _rl("   → 확인 창에서 끝냄(F9)"); raise SystemExit("[멈춤] 확인에서 매크로를 끝냈어요")',
     '                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()',
-    '                if _ev["f8"]: _ev["f8"] = False; a = "y"',
-    '                elif _ev["f7"]: _ev["f7"] = False; a = "n"',
-    '                elif _ev["f6"]: _ev["f6"] = False; a = "a"',
+    '                a = "n" if _ev["f7"] or (_ev["f6"] and _step["v"]) else "y" if _ev["f8"] else "a" if _ev["f6"] else ""   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저',
+    '            _key_up()',
     '        finally:',
-    '            _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)',
+    '            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)',
     '    else:',
     '        a = _confirm_box(head + "\\n\\n" + body)',
     '        control()',
@@ -5319,6 +5348,7 @@ function pyConfirmSkip(s) {
   const v = confirmSkipVar(s);
   return v ? [`V[${pyJ(v)}] = ${pyJ(confirmSkipVal(s))}`] : [];
 }
+function pyStepSkip(s) { const v = stepSkipVar(s); return s.type === 'clipsave' ? pyConfirmSkip(s) : v ? [`V[${pyJ(v)}] = ${pyJ(stepSkipVal(s))}`] : []; }   // 한 단계씩 F6
 /* 찾기 동작의 파이썬 찾기 부르기 (PS psFindCall 과 같게) */
 function pyFindCall(s, r, e) {
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick', nth = Math.max(1, num(s.nth) || 1);
@@ -7905,7 +7935,7 @@ function genPyBat(l, pyName) {
 /* .ahk 에서 안 되는 기능 목록 (내보낼 때 알려줌) */
 function ahkUnsupported(l) {
   const m = new Set();
-  walkSteps(l.steps, s => {
+  walkOn(l.steps, s => {   // 꺼 둔 동작은 어차피 안 돎
     if (s.type === 'readput') m.add('영역 값 읽어 입력');
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
     if (s.type === 'file') m.add('파일 옮기기·복사');
@@ -8134,7 +8164,7 @@ function packReadme(list, built) {
     '  START.bat         메뉴 (실행 · 한 단계씩 · 이미지 찍기 · 변수 고치기 · 이미지 관리 · 폴더 열기 · 좌표 찾기 · 영역 선택 · 글자 찾기 시험 · 동작 녹화 · PC 점검)',
     '                    [PC 점검] = 이 PC 에서 무엇이 되는지 + 지금 창 요소 요약 → 보고서(사용자·PC 이름·경로·창 제목·요소 이름 없음)를 점검 폴더와 클립보드에',
     '                    [이미지 관리] = 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제',
-    '                    [한 단계씩] = 동작을 하나씩 멈춰 가며 실행 — F8 다음 / F7 끝까지 / F9 종료',
+    '                    [한 단계씩] = 동작을 하나씩 멈춰 가며 실행 — F8 이 동작 실행 / F6 이 동작 건너뛰기 / F7 끝까지 / F9 종료',
     '                    [시험 실행] = 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
     '  images\\           공용 이미지 폴더 — 모든 작업방이 함께 써요. 한 번 찍어 두면 여러 매크로가 같이 찾아요.',
     '  macro-N\\          작업방 하나에 폴더 하나 (아래 표). RUN.bat = 메뉴 없이 바로 실행',
@@ -8543,25 +8573,28 @@ function psDryFns() {
     '}',
   ];
 }
-/* 한 단계씩(-Step, 무설치 PowerShell): 파이썬 step_gate 와 같은 키 — F8 이 동작 실행 / F7 여기부터 끝까지 / F9 종료.
-   키는 이미 걸어 둔 훅(TakeKey 비트 1=F7, 2=F8, 4=F9, 8=F10)으로 받으니 대상 창의 키보드를 뺏지 않음. */
+/* 한 단계씩(-Step, 무설치 PowerShell): 파이썬 step_gate 와 같은 키 — F8 이 동작 실행 / F6 이 동작 건너뛰기 / F7 여기부터 끝까지 / F9 종료.
+   키는 이미 걸어 둔 훅(TakeKey 비트 1=F7, 2=F8, 4=F9, 8=F10)으로 받으니 대상 창의 키보드를 뺏지 않음. F6(16)은 여기서 기다리는 동안만 걸었다 풂(HookLearn·FreeLearn). */
 function psStepFns() {
   return [
     '$script:StepOn = $false',
-    'function StepGate(){',
-    '  if(-not $script:StepOn){ return }',
-    "  Write-Host '   [한 단계씩] F8 = 이 동작 실행 / F7 = 여기부터 끝까지 그냥 / F9 = 종료' -ForegroundColor Cyan",
-    '  $prevWin = [U]::ShowCon()',
+    'function StepGate($box = 0){   # 돌려줌: $true = 실행, $false = 건너뛰기(F6). 한 단계씩이 아니면 늘 $true. $box = 묶음(반복·조건)',
+    '  if(-not $script:StepOn){ return $true }',
+    "  Write-Host ('   [한 단계씩] F8 = 이 동작 실행 / F6 = ' + $(if($box){ '이 묶음 통째로 건너뛰기' } else { '이 동작 건너뛰기' }) + ' / F7 = 여기부터 끝까지 그냥 / F9 = 종료') -ForegroundColor Cyan",
+    '  $go = $true; $prevWin = [U]::ShowCon(); [U]::HookLearn()',
     '  try {',
-    '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 3)   # 미리 눌러 둔 F7·F8 은 무시',
+    '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     '    while($true){',
     '      Start-Sleep -Milliseconds 80',
     '      if(TakeKey 4){ Write-Host "[] 종료"; exit }',
     '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
+    '      if(TakeKey 16){ $go = $false; break }   # 옆 키가 같이 눌렸으면 더 안전한 쪽: 건너뛰기 > 이 동작만 > 끝까지',
     '      if(TakeKey 2){ break }',
     "      if(TakeKey 1){ $script:StepOn = $false; Write-Host '   이제부터 멈추지 않고 진행해요.'; break }",
     '    }',
-    '  } finally { [U]::HideCon($prevWin) }',
+    '  } finally { [U]::FreeLearn(); [U]::HideCon($prevWin) }',
+    "  if(-not $go){ Write-Host ('   > [건너뜀] 한 단계씩 — ' + $(if($box){ '이 묶음은 통째로 안 해요' } else { '이 동작은 안 해요' })) -ForegroundColor Yellow; RunLog '   → [건너뜀] 한 단계씩(F6)' }",
+    '  return $go',
     '}',
   ];
 }

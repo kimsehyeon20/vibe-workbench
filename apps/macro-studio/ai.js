@@ -478,6 +478,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const s = ref(o.target, what); if (!s) return;
         if (!isContainer(s)) { errs.push(`${what}: ${o.target} 는 묶음이 아니에요`); return; }
         if (countOf(s.elseChildren)) { errs.push(`${what}: "아니면" 쪽에 동작이 있어 풀 수 없어요`); return; }
+        if (offAbove(s.id, work.steps)) (s.children || []).forEach(c => { c.off = true; });   // 꺼 둔 묶음을 풀어도 안의 동작은 꺼진 채로 (갑자기 돌지 않게)
         const p = where(work.steps, s); p.arr.splice(p.idx, 1, ...(s.children || []));
         (s.children || []).forEach(c => mark.moved.add(c.id));
         deleted.push({ ...s, children: [] });
@@ -487,8 +488,9 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const s = ref(o.target, what); if (!s) return;
         const r = String(o.ref || '').trim();
         if (r !== 'ROOT') { const rs = ref(r, what); if (!rs) return; if (rs === s || contains(s, rs)) { errs.push(`${what}: 자기 자신·안쪽 기준으로는 옮길 수 없어요`); return; } }
-        const p = where(work.steps, s); p.arr.splice(p.idx, 1);
+        const wasOff = offAbove(s.id, work.steps), p = where(work.steps, s); p.arr.splice(p.idx, 1);
         if (!place(s, r, o.where, o.list, what)) { p.arr.splice(p.idx, 0, s); return; }
+        if (wasOff && !offAbove(s.id, work.steps)) s.off = true;   // 꺼 둔 묶음에서 꺼내도 꺼진 채로
         mark.moved.add(s.id);
         return;
       }
@@ -550,6 +552,13 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     if (r) { if (s.type !== 'aiask') s.confirm = true; mark.risky.set(s.id, r); }   // AI 가 넣은 위험한 동작은 실행 전 확인을 켜 둠 (AI에게 묻기는 표시만)
   });
   if (errs.length) return { errs };
+  // 꺼져 있다가 이번에 켜진 동작(묶음을 켬 등)은 새로 넣은 동작처럼 위험한지 봄 — 직접 바꾼 동작은 위에서 이미 봄
+  const wasOff = new Set(); walkSteps(loop.steps, s => { if (offAbove(s.id, loop.steps)) wasOff.add(s.id); });
+  if (wasOff.size) walkOn(work.steps, s => {
+    if (!wasOff.has(s.id) || mark.added.has(s.id) || mark.changed.has(s.id)) return;
+    const r = aiRiskOf(s);
+    if (r) { if (s.type !== 'aiask') s.confirm = true; mark.risky.set(s.id, r); }
+  });
   work.steps.forEach(migrateStep);
   return { work, mark, deleted };
 }
