@@ -104,6 +104,7 @@ class Control:
         self._on = 'on' in fl                 # 체크·고름
         self._noval = 'noval' in fl           # 값을 알려 주지 않음
         self._val = unquote(next((f[4:] for f in fl if f.startswith('val=')), '') or getattr(self, '_val', ''))   # 입력칸·고르는 칸의 값 (%로 싼 글자)
+        self._cls = unquote(next((f[4:] for f in fl if f.startswith('cls=')), '')) or getattr(self, '_cls', '')   # HTML 의 class (%로 싼 글자)
         self._lct = next((f[4:] for f in fl if f.startswith('lct=')), getattr(self, '_lct', ''))   # 종류 이름 (열머리글·행머리글·칸)
         self._fw = next((f[3:] for f in fl if f.startswith('fw=')), getattr(self, '_fw', ''))   # 웹 내용이면 Chrome
         self._aid = next((f[4:] for f in fl if f.startswith('aid=')), getattr(self, '_aid', ''))
@@ -119,6 +120,7 @@ class Control:
     IsEnabled = property(lambda self: self._get(self._enabled))
     IsOffscreen = property(lambda self: self._get(self._offscreen))
     LocalizedControlType = property(lambda self: self._get(self._lct or self._kind))
+    ClassName = property(lambda self: self._get(self._cls))
 
     def GetPattern(self, pid):
         if pid == PatternId.ScrollItemPattern and not self._noscroll:

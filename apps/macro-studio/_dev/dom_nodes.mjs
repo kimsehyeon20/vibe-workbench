@@ -4,11 +4,13 @@
 // - 자리 = 화면 픽셀: 창 왼쪽 위 (dx, dy) + 브라우저 위쪽 띠(bar) + CSS px × scale(화면 배율). 창 밖이면 offscreen
 const ROLE = {
   textbox: 'Edit', searchbox: 'Edit', Date: 'Edit', DateTime: 'Edit', spinbutton: 'Spinner', combobox: 'ComboBox', checkbox: 'CheckBox', radio: 'RadioButton', button: 'Button', switch: 'Button', DisclosureTriangle: 'Button', ColorWell: 'Button', link: 'Hyperlink',
-  StaticText: 'Text', heading: 'Text', strong: 'Text', emphasis: 'Text', code: 'Text', caption: 'Text', mark: 'Text', time: 'Text', subscript: 'Text', superscript: 'Text', ListMarker: 'Text',
-  cell: 'DataItem', gridcell: 'DataItem', rowheader: 'DataItem', columnheader: 'DataItem', table: 'Table', grid: 'Table', listitem: 'ListItem', option: 'ListItem', term: 'ListItem', list: 'List', listbox: 'List',
-  tab: 'TabItem', menuitem: 'MenuItem', treeitem: 'TreeItem', image: 'Image', img: 'Image', RootWebArea: 'Document',
+  StaticText: 'Text', heading: 'Text', strong: 'Text', emphasis: 'Text', code: 'Text', caption: 'Text', mark: 'Text', time: 'Text', subscript: 'Text', superscript: 'Text', ListMarker: 'Text', LineBreak: 'Text', alert: 'Text',
+  cell: 'DataItem', gridcell: 'DataItem', rowheader: 'DataItem', columnheader: 'DataItem', row: 'DataItem', table: 'Table', grid: 'DataGrid', treegrid: 'DataGrid', listitem: 'ListItem', option: 'ListItem', term: 'ListItem', list: 'List', listbox: 'List', DescriptionList: 'List', MenuListPopup: 'List',
+  tab: 'TabItem', menuitem: 'MenuItem', treeitem: 'TreeItem', tree: 'Tree', image: 'Image', img: 'Image', status: 'StatusBar', slider: 'Slider', progressbar: 'ProgressBar', meter: 'ProgressBar', RootWebArea: 'Document',
 };
-const SKIP = new Set(['InlineTextBox', 'none', 'LineBreak']);   // UIA 에 따로 안 나오는 것 (글자 묶음 안의 줄 조각 등)
+const LCT = { columnheader: '열머리글', rowheader: '행머리글', cell: '칸', gridcell: '칸', row: '줄' };   // 종류 이름(LocalizedControlType): 크로미움은 머리글 칸과 보통 칸을 다르게 알려 줌
+const HOLDS = new Set(['textbox', 'searchbox', 'Date', 'DateTime', 'spinbutton', 'combobox', 'slider']);   // 값(ValuePattern)을 알려 주는 칸 — 자리는 flags 의 val=
+const SKIP = new Set(['InlineTextBox', 'none']);   // UIA 에 따로 안 나오는 것 (글자 묶음 안의 줄 조각 등)
 const LEAF = new Set(['textbox', 'searchbox', 'spinbutton', 'slider', 'combobox', 'StaticText', 'progressbar', 'meter', 'scrollbar']);   // 안의 것을 안 내보냄 (ax_node.cc IsLeaf: 글자 칸·숫자 칸 … · 윈도우에선 접힌 고르는 칸도)
 
 /* 돌려주는 것 = { nodes, keys } — keys: data-k 를 적어 둔 요소 → 나무의 id */
@@ -38,13 +40,14 @@ export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, titl
           const xs = Q.filter((_, i) => i % 2 === 0), ys = Q.filter((_, i) => i % 2), l = Math.min(...xs), t = Math.min(...ys); b = [l - x0, t - y0, Math.max(...xs) - l, Math.max(...ys) - t];
         }
         if (!b) continue;
+        const isOn = (n.properties || []).some(q => q.name === 'checked' && String(q.value.value) === 'true'), val = HOLDS.has(role) && n.value ? String(n.value.value ?? '') : '';
         const kind = ROLE[role] || 'Group', X = b[0] + x0, Y = b[1] + y0, off = X + b[2] <= clip[0] || Y + b[3] <= clip[1] || X >= clip[2] || Y >= clip[3];
         const gray = (n.properties || []).some(q => q.name === 'disabled' && q.value.value === true), inCell = kind === 'Text' && nodes.some(m => m[1] === up && /^(DataItem|Button|Hyperlink|ListItem|TabItem|MenuItem|TreeItem)$/.test(m[2]));
         const id = role === 'RootWebArea' ? 'doc' + (di || '') : 'n' + (++seq); made.set(n.nodeId, id);
         if (a['data-k']) keys[a['data-k']] = id;
         if (n.backendDOMNodeId) back[id] = n.backendDOMNodeId;
         nodes.push([up, id, kind, String(n.name && n.name.value || '').replace(/\s+/g, ' '), dx + px(X), dy + bar + px(Y), Math.max(0, px(b[2])), Math.max(0, px(b[3])),
-          ['fw=Chrome', role === 'RootWebArea' ? 'pane' : '', off ? 'offscreen' : '', gray ? 'disabled' : '', inCell ? 'raw' : '', a.id && !/\s/.test(a.id) ? 'aid=' + a.id : ''].filter(Boolean).join(' ')]);
+          ['fw=Chrome', role === 'RootWebArea' ? 'pane' : '', off ? 'offscreen' : '', gray ? 'disabled' : '', inCell || (kind === 'Group' && !(n.name && n.name.value)) ? 'raw' : '', a.type === 'password' ? 'password' : '', isOn ? 'on' : '', val ? 'val=' + encodeURIComponent(val) : '', LCT[role] ? 'lct=' + LCT[role] : '', a.class && role !== 'StaticText' && role !== 'LineBreak' ? 'cls=' + encodeURIComponent(a.class) : '', a.id && !/\s/.test(a.id) ? 'aid=' + a.id : ''].filter(Boolean).join(' ')]);
         if (inner.has(ni)) {
           const [bl, bt, pl, pt] = css.get(ni), ix = X + bl + pl, iy = Y + bt + pt, w = b[2] - 2 * (bl + pl), h = b[3] - 2 * (bt + pt);
           await doc(inner.get(ni), id, ix, iy, [Math.max(clip[0], ix), Math.max(clip[1], iy), Math.min(clip[2], ix + w), Math.min(clip[3], iy + h)]);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'FindWeb'];
+export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'FindWeb', 'ReadWeb', 'NumStr', 'SetVar', 'ReadPut'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -27,11 +27,13 @@ export function psFn(ps, name) {
 }
 /* 생성된 PS 안의 옆 글자 찾기 C#(McNear) 글자 그대로 (D14). 옆 글자로 찾는 동작이 없으면 '' */
 export function psNearCs(ps) { const m = /\$nearCs = @'\r?\n([\s\S]*?)\r?\n'@/.exec(ps); return m ? m[1].replace(/\r/g, '') : ''; }
-/* 생성된 파이썬에서 웹 찾기 함수 묶음(_web_top ~ find_web 끝) */
+/* 생성된 파이썬에서 웹 찾기 함수 묶음(_web_top ~ find_web 끝, 글자 읽기(D13)가 있으면 read_put 끝까지 + 숫자 뽑기) */
 export function pyWebBlock(py) {
   const a = py.indexOf('def _web_top(win):'), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
-  const b = py.indexOf('\n', py.indexOf(endMark, a));
-  return a > 0 && b > a ? py.slice(a, b) + '\n' : '';
+  let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
+  const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
+  if (r) { b += r.index + r[0].length - 1; num = n ? n[0] : ''; }
+  return a > 0 && b > a ? num + py.slice(a, b) + '\n' : '';
 }
 
 export const qPs = s => "'" + String(s).replace(/'/g, "''") + "'";
@@ -44,12 +46,12 @@ export function runPy(out, py, PY, code, tag = 'py') {
   const fns = path.join(out, tag + '_fns.py'), run = path.join(out, tag + '_run.py');
   fs.writeFileSync(fns, pyWebBlock(PY));
   fs.writeFileSync(run, [
-    'import json, sys, time',
+    'import json, re, sys, time',
     'sys.dont_write_bytecode = True   # _dev 에 __pycache__ 를 안 남김',
     'sys.path.insert(0, sys.argv[1])',
     'import fake_uia',
     'LOG = []',
-    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 'control': lambda: None, 'time': fake_uia.clock, '_Restart': type('_Restart', (Exception,), {}), 'run_log': lambda m: LOG.append(m)}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
+    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 're': re, 'V': {}, 'control': lambda: None, 'time': fake_uia.clock, '_Restart': type('_Restart', (Exception,), {}), 'run_log': lambda m: LOG.append(m)}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
     "exec(open(sys.argv[2], encoding='utf-8').read(), g)",
     "def build(nodes, focus): fake_uia.build({'nodes': nodes, 'focus': focus})",
     code,
@@ -69,6 +71,7 @@ export function runPs(out, pwsh, PS, lines, tag = 'ps') {
     'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }',
     'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
     '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (near ? 'true' : 'false'),   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
+    '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:MacroVars = @{}',   // 글자 읽기 (D13)
     "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
     ...PS_WEB_FNS.map(n => psFn(PS, n)),
     ...lines,

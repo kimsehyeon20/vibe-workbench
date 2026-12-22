@@ -125,12 +125,13 @@ namespace System.Windows.Automation {
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
+    public string ClassName { get { if (s != null) { s.Need(AutomationElement.ClassNameProperty); return s.Cls; } Alive(); return e.FakeCls; } }   // 깃발 "cls=…"(글자는 %로 싼 것) = HTML 의 class
     public string LocalizedControlType { get { Alive(); return e.FakeLct != "" ? e.FakeLct : e.FakeType.ProgrammaticName; } }   // 깃발 "lct=열머리글" (크로미움은 열 머리글·행 머리글·칸을 다르게 부름)
     public int NativeWindowHandle { get { return e.FakeHandle; } }
   }
   public class FakeSnap {
-    readonly CacheRequest q; public string Name, Aid, Fw; public ControlType Type; public bool Off, On, Pass; public System.Windows.Rect Rect;
-    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Fw = e.FakeFw; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; Pass = e.FakePassword; }
+    readonly CacheRequest q; public string Name, Aid, Fw, Cls; public ControlType Type; public bool Off, On, Pass; public System.Windows.Rect Rect;
+    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Fw = e.FakeFw; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; Pass = e.FakePassword; Cls = e.FakeCls; }
     public bool Kids { get { return (q.TreeScope & (TreeScope.Children | TreeScope.Descendants)) != 0; } } public bool Raw { get { return q.TreeFilter == Automation.RawViewCondition; } }
     public void Need(AutomationProperty p) { if (!q.FakeHas(p)) throw new InvalidOperationException("가짜: 한꺼번에 읽기에 안 적은 값"); }
   }
@@ -143,12 +144,12 @@ namespace System.Windows.Automation {
   }
   public sealed class AutomationElement {
     public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty(), AutomationIdProperty = new AutomationProperty(),
-      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty(), FrameworkIdProperty = new AutomationProperty(), IsPasswordProperty = new AutomationProperty();
+      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty(), FrameworkIdProperty = new AutomationProperty(), IsPasswordProperty = new AutomationProperty(), ClassNameProperty = new AutomationProperty();
     static int nextRid = 1; readonly int rid = nextRid++;
     public int[] GetRuntimeId() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
     public string FakeId = "", FakeName = "", FakeAid = "", FakeFw = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
     public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
-    public string FakeVal = "", FakeLct = ""; public bool FakeOn, FakeNoVal;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
+    public string FakeVal = "", FakeLct = "", FakeCls = ""; public bool FakeOn, FakeNoVal;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
     FakeSnap snap;
     // 나무 통째로 한 번에 (D13): 진짜는 새 요소들을 돌려주지만 여기선 같은 것에 사본을 붙임. 안 적은 것을 읽으면 예외
     public AutomationElement GetUpdatedCache(CacheRequest q) { FakeUia.Tick(); FakeUia.Finds++; if (FakeUia.RawDelay > 0) System.Threading.Thread.Sleep(FakeUia.RawDelay); Snap(q); return this; }
@@ -265,6 +266,7 @@ public static class FakeUia {
     e.FakeNoVal = f.IndexOf(" noval ", StringComparison.Ordinal) >= 0;
     e.FakeOn = f.IndexOf(" on ", StringComparison.Ordinal) >= 0;
     int va = f.IndexOf(" val=", StringComparison.Ordinal); if (va >= 0) e.FakeVal = Uri.UnescapeDataString(f.Substring(va + 5, f.IndexOf(' ', va + 5) - va - 5));
+    int cl = f.IndexOf(" cls=", StringComparison.Ordinal); if (cl >= 0) e.FakeCls = Uri.UnescapeDataString(f.Substring(cl + 5, f.IndexOf(' ', cl + 5) - cl - 5));
     int lc = f.IndexOf(" lct=", StringComparison.Ordinal); if (lc >= 0) e.FakeLct = f.Substring(lc + 5, f.IndexOf(' ', lc + 5) - lc - 5);
     if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
     int fw = f.IndexOf(" fw=", StringComparison.Ordinal); if (fw >= 0) e.FakeFw = f.Substring(fw + 4, f.IndexOf(' ', fw + 4) - fw - 4);
