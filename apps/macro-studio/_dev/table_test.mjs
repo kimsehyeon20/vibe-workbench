@@ -71,6 +71,42 @@ const PAGES = [
     ['번호', 'right', 'table', 1, S('번호|이름|부서\n1|김|총무\n2|이|인사')]]],
   ['숨은칸', `<table class=t><thead><tr><th>번호</th><th style="display:none">키</th><th>제목</th></tr></thead><tbody><tr><td>1</td><td style="display:none">K1</td><td>가</td></tr><tr style="display:none"><td>9</td><td>K9</td><td>숨음</td></tr><tr><td>2</td><td style="display:none">K2</td><td>나<span style="display:none">비밀</span></td></tr></tbody></table>`, [
     ['번호', 'right', 'table', 1, S('번호|제목\n1|가\n2|나')]]],
+  // 아래는 망가뜨려 보기(run22)가 찾아낸 빈틈: 이런 모양이 없으면 규칙 하나가 빠져도 시험이 몰랐음
+  ['머리글단추', `<table class=t id=b1><thead><tr><th><button>기안일</button> <button>거르기</button></th><th>제목</th></tr></thead><tbody><tr><td>12-01</td><td>가</td></tr></tbody></table>`, [
+    ['제목', 'right', 'table', 1, S('기안일|제목\n12-01|가')], ['기안일', 'right', 'body', 1, S('12-01|가')]]],
+  ['머리글두줄id', `<table class=t id=h2><thead><tr><th rowspan=2>번호</th><th colspan=2>신청</th></tr><tr><th>일자</th><th>신청자</th></tr></thead><tbody><tr><td>1</td><td>12-01</td><td>김</td></tr></tbody></table>`, [
+    ['h2', 'id', 'table', 1, S('번호|신청|\n|일자|신청자\n1|12-01|김')], ['h2', 'id', 'body', 1, S('1|12-01|김')]]],
+  ['체크칸머리글', `<table class=t id=ck><tr><td><input type=checkbox></td><th>번호</th><th>제목</th></tr><tr><td><input type=checkbox checked></td><td>1</td><td>가</td></tr></table>`, [
+    ['ck', 'id', 'body', 1, S('1|1|가')], ['ck', 'id', 'table', 1, S('|번호|제목\n1|1|가')]]],
+  ['따로숨긴머리글', `<style>.x{border-collapse:collapse;table-layout:fixed;width:400px}.x th,.x td{width:200px;padding:3px;border:1px solid #ccc}table.x *{box-sizing:border-box}.x .z th{font-size:3px;line-height:3px;padding:0;border:0}</style><div id=wrap><div><table class=x><thead><tr><th>번호</th><th>제목</th></tr></thead></table></div><div><table class=x id=low><thead><tr class=z><th>번호</th><th>제목</th></tr></thead><tbody><tr><td>1</td><td>가</td></tr><tr><td>2</td><td>나</td></tr></tbody></table></div></div>`, [
+    ['wrap', 'id', 'table', 1, S('번호|제목\n1|가\n2|나')], ['wrap', 'id', 'body', 1, S('1|가\n2|나')]]],
+  ['따로id', `<style>.x{border-collapse:collapse;table-layout:fixed;width:400px}.x th,.x td{width:200px;padding:3px;border:1px solid #ccc}</style><div id=wrap><div><table class=x><thead><tr><th>번호</th><th>제목</th></tr></thead></table></div><div><table class=x><tbody><tr><td>1</td><td>가</td></tr><tr><td>2</td><td>나</td></tr></tbody></table></div></div>`, [
+    ['wrap', 'id', 'table', 1, S('번호|제목\n1|가\n2|나')], ['wrap', 'id', 'body', 1, S('1|가\n2|나')], ['제목', 'right', 'table', 1, S('번호|제목\n1|가\n2|나')]]],
+  ['어긋난머리글', `<style>.x{border-collapse:collapse;table-layout:fixed}.x th,.x td{padding:0;border:0;height:24px}</style><div id=wrap><div style="width:617px"><table class=x style="width:617px"><thead><tr>${['번호', '제목', '고름', '끝'].map((h, i) => `<th style="width:${[20, 70, 5, 5][i]}%">${h}</th>`).join('')}</tr></thead></table></div><div style="width:617px;height:60px;overflow-y:scroll"><table class=x style="width:600px"><tbody>${[['1', '가', 'o', 'x'], ['2', '나', '', 'y'], ['3', '다', 'o', ''], ['4', '라', '', '']].map(r => `<tr>${r.map((c, i) => `<td style="width:${[20, 70, 5, 5][i]}%">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`, [
+    ['번호', 'right', 'table', 1, S('번호|제목|고름|끝\n1|가|o|x\n2|나||y\n3|다|o|\n4|라||')], ['wrap', 'id', 'body', 1, S('1|가|o|x\n2|나||y\n3|다|o|\n4|라||')]]],
+  ['어긋난두줄', `<style>.x{border-collapse:collapse;table-layout:fixed}.x th,.x td{padding:0;border:0;height:24px}</style><div><table class=x style="width:617px"><thead><tr><th rowspan=2 style="width:20%">번호</th><th colspan=2 style="width:50%">신청</th><th rowspan=2 style="width:30%">금액</th></tr><tr><th>일자</th><th>신청자</th></tr></thead></table></div><div style="width:617px;height:60px;overflow-y:scroll"><table class=x style="width:600px"><tbody>${[['1', '12-01', '김', '100'], ['2', '12-02', '이', '']].map(r => `<tr>${r.map((c, i) => `<td style="width:${[20, 25, 25, 30][i]}%">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, [
+    ['번호', 'right', 'table', 1, S('번호|신청||금액\n|일자|신청자|\n1|12-01|김|100\n2|12-02|이|')]]],
+  ['따로자료없음', `<style>.x{border-collapse:collapse;table-layout:fixed;width:400px}.x th,.x td{padding:3px;border:1px solid #ccc}</style><div><table class=x><thead><tr><th>번호</th><th>제목</th><th>기안자</th></tr></thead></table></div><div><table class=x id=no><tbody><tr><td colspan=3>자료가 없습니다</td></tr></tbody></table></div>`, [
+    ['제목', 'right', 'table', 1, S('번호|제목|기안자\n자료가 없습니다||')]]],
+  ['어긋난좁은열', `<style>.x{border-collapse:collapse;table-layout:fixed}.x th,.x td{padding:0;border:0;height:24px;overflow:hidden}</style><div><table class=x style="width:617px"><colgroup>${[116, 408, 17, 17, 25, 34].map(w => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th>번호</th><th>제목</th><th>가</th><th>나</th><th>다</th><th></th></tr></thead></table></div><div style="width:617px;height:60px;overflow-y:scroll"><table class=x style="width:600px"><colgroup>${[120, 420, 18, 18, 24].map(w => `<col style="width:${w}px">`).join('')}</colgroup><tbody>${[['1', '글', 'a', 'b', 'c'], ['2', '글2', '', 'e', ''], ['3', '글3', 'g', '', 'i']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, [
+    ['번호', 'right', 'table', 1, S('번호|제목|가|나|다\n1|글|a|b|c\n2|글2||e|\n3|글3|g||i')]]],
+  ['좁은열자료없음', `<style>.x{border-collapse:collapse;table-layout:fixed;width:400px}.x th,.x td{padding:0;border:0;height:24px}</style><div><table class=x><colgroup><col style="width:35px"><col style="width:35px"><col></colgroup><thead><tr><th>번호</th><th>구분</th><th>제목</th></tr></thead></table></div><div><table class=x><tbody><tr><td colspan=3>자료가 없습니다</td></tr></tbody></table></div>`, [
+    ['제목', 'right', 'table', 1, S('번호|구분|제목\n자료가 없습니다||')]]],
+  ['딴열', `<style>.x{border-collapse:collapse;table-layout:fixed;width:300px}.x th,.x td{padding:0;border:0;height:24px}</style><div><table class=x><thead><tr><th>번호</th><th>구분</th><th>제목</th></tr></thead></table></div><div><table class=x><tbody><tr><td>1</td><td>가</td></tr><tr><td>2</td><td>나</td></tr></tbody></table></div>`, [
+    ['번호', 'right', 'table', 1, S('번호|구분||제목\n1||가|\n2||나|')]]],
+  ['떨어진표', `<style>.x{border-collapse:collapse;table-layout:fixed;width:400px}.x th,.x td{width:200px;padding:3px;border:1px solid #ccc}</style><table class=x><thead><tr><th>신청일</th><th>사원</th></tr></thead></table><div style="height:70px"></div><table class=x><tbody><tr><td>합계</td><td>9</td></tr><tr><td>평균</td><td>3</td></tr></tbody></table>`, [
+    ['신청일', 'right', 'table', 1, S('신청일|사원')], ['신청일', 'right', 'body', 1, []], ['합계', 'right', 'table', 1, S('합계|9\n평균|3')]]],
+  ['나란한표', `<style>.x{border-collapse:collapse;table-layout:fixed;width:240px}.x th,.x td{width:120px;padding:3px;border:1px solid #ccc}</style><div style="display:flex;gap:60px;align-items:flex-start"><table class=x><thead><tr><th>신청일</th><th>사원</th></tr></thead></table><table class=x><tbody><tr><td>합계</td><td>9</td></tr><tr><td>평균</td><td>3</td></tr></tbody></table></div>`, [
+    ['신청일', 'right', 'table', 1, S('신청일|사원')], ['합계', 'right', 'table', 1, S('합계|9\n평균|3')]]],
+  ['붙은두표', `<style>.x{border-collapse:collapse;table-layout:fixed;width:400px}.x th,.x td{width:200px;padding:3px;border:1px solid #ccc}</style><table class=x><thead><tr><th>신청일</th><th>사원</th></tr></thead><tbody><tr><td>12-01</td><td>김</td></tr></tbody></table><table class=x><tbody><tr><td>합계</td><td>9</td></tr><tr><td>평균</td><td>3</td></tr></tbody></table>`, [
+    ['합계', 'right', 'table', 1, S('합계|9\n평균|3')], ['신청일', 'right', 'table', 1, S('신청일|사원\n12-01|김')]]],
+  ['머리글없는빈표', `<style>.g{width:400px;border:1px solid #999}.g [role=row]{display:flex}.g [role=row]>*{width:200px;padding:4px;box-sizing:border-box}</style><div role=grid class=g><div role=row><div role=gridcell>신청일</div><div role=gridcell>사원</div></div></div>`, [
+    ['신청일', 'right', 'table', 1, S('신청일|사원')], ['신청일', 'right', 'body', 1, []]]],
+  ['빈칸머리글', `<table class=t><thead><tr><th>신청일</th><th style="width:30px"></th><th>사원</th></tr></thead><tbody></tbody></table>`, [['신청일', 'right', 'table', 1, S('신청일||사원')]]],
+  ['따로빈열', `<style>.x{border-collapse:collapse;table-layout:fixed;width:390px}.x th,.x td{width:130px;padding:3px;border:1px solid #ccc}</style><div><table class=x><thead><tr><th>번호</th><th></th><th>제목</th></tr></thead></table></div><div><table class=x><tbody><tr><td>1</td><td></td><td>가</td></tr><tr><td>2</td><td></td><td>나</td></tr></tbody></table></div>`, [
+    ['번호', 'right', 'table', 1, S('번호||제목\n1||가\n2||나')]]],
+  ['폭0열', `<style>.g{width:404px;position:relative}.g [role=row]{display:flex}.g [role=row]>*{width:200px;height:24px;box-sizing:border-box;overflow:hidden}.g [role=row]>.o{width:0}</style><div role=grid class=g>${[['번호', '열쇠', '제목'], ['1', 'K1', '가'], ['2', 'K2', '나']].map((r, i) => `<div role=row>${r.map((c, k) => `<div role=${i ? 'gridcell' : 'columnheader'}${k === 1 ? ' class=o' : ''}>${c}</div>`).join('')}</div>`).join('')}</div>`, [
+    ['번호', 'right', 'table', 1, S('번호|제목\n1|가\n2|나')]]],
 ];
 
 /* 무작위 표: 정답 격자를 먼저 만들고 그 모양대로 html 로 */
@@ -78,13 +114,13 @@ function makeTables(n, seed) {
   let x = seed; const rnd = () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) >>> 8) / 0x7fffff, int = (a, b) => a + Math.floor(rnd() * (b - a + 1)), pick = a => a[int(0, a.length - 1)], maybe = p => rnd() < p;
   const HEAD = ['번호', '문서번호', '제목', '기안자', '부서', '기안일', '상태', '금액(원)', '비고', '처리 결과', '수량'], WORDS = ['휴가 신청', '홍길동', '총무팀', '2026-12-22', '1,200', '진행', '완료', '(30)', '3-2', '0012', '비품 구매 품의', 'A-1', '가나다 라마바', '-', '50%'], out = [];
   for (let i = 0; i < n; i++) {
-    const cols = int(2, 6), rows = int(1, 8), sep = maybe(0.25), grid = !sep && maybe(0.2), heads = HEAD.map(h => [rnd(), h]).sort((a, b) => a[0] - b[0]).slice(0, cols).map(h => h[1]), W = Array.from({ length: cols }, () => int(80, 200)), truth = [], html = [];
+    const cols = int(2, 6), rows = int(1, 8), sep = maybe(0.3), slip = sep && maybe(0.4), grid = !sep && maybe(0.2), heads = HEAD.map(h => [rnd(), h]).sort((a, b) => a[0] - b[0]).slice(0, cols).map(h => h[1]), W = Array.from({ length: cols }, () => int(80, 200)), truth = [], html = [];
     const two = !sep && !grid && cols >= 4 && maybe(0.3), g = two ? int(1, cols - 3) : 0;   // 두 줄 머리글: g·g+1 열이 '묶음' 아래
     const hd = (h, a = '') => `<th${a}>${maybe(0.2) ? `<button>${h}</button>` : h}${maybe(0.15) ? ' <span>▲</span>' : ''}</th>`;
     if (two) {
       truth.push(heads.map((h, k) => (k === g ? '묶음' : k === g + 1 ? '' : h)), heads.map((h, k) => (k === g || k === g + 1 ? h : '')));
       html.push(`<tr>${heads.map((h, k) => (k === g ? hd('묶음', ' colspan=2') : k === g + 1 ? '' : hd(h, ' rowspan=2'))).join('')}</tr><tr>${hd(heads[g])}${hd(heads[g + 1])}</tr>`);
-    } else { truth.push(heads); html.push(grid ? `<div role=row>${heads.map((h, k) => `<div role=columnheader style="width:${W[k]}px">${h}</div>`).join('')}</div>` : `<tr>${heads.map(h => hd(h)).join('')}${sep ? '<th></th>' : ''}</tr>`); }
+    } else { truth.push(heads); html.push(grid ? `<div role=row>${heads.map((h, k) => `<div role=columnheader style="width:${W[k]}px">${h}</div>`).join('')}</div>` : `<tr>${heads.map(h => hd(h)).join('')}${sep && !slip ? '<th></th>' : ''}</tr>`); }
     const hold = Array(cols).fill(0), body = [];   // hold = 위에서 내려온 합친 칸이 남은 줄 수
     for (let r = 0; r < rows; r++) {
       const t = Array(cols).fill(''), cells = []; let k = 0;
@@ -98,9 +134,9 @@ function makeTables(n, seed) {
       body.push(t); html.push(grid ? `<div role=row>${cells.join('')}</div>` : `<tr>${cells.join('')}</tr>`);
     }
     const cg = `<colgroup>${W.map(w => `<col style="width:${w}px">`).join('')}`, sum = W.reduce((a, b) => a + b, 0), all = [...truth, ...body];
-    const tbl = grid ? `<div role=grid id=tb>${html.join('')}</div>` : sep ? `<div><table class=t style="table-layout:fixed;width:${sum + 17}px">${cg}<col style="width:17px"></colgroup><thead>${html[0]}</thead></table></div><div class=roll style="overflow-y:scroll;height:${pick([70, 400])}px;width:${sum + 17}px"><table class=t id=tb style="table-layout:fixed;width:${sum}px">${cg}</colgroup><tbody>${html.slice(1).join('')}</tbody></table></div>`
+    const tbl = grid ? `<div role=grid id=tb>${html.join('')}</div>` : sep ? `<div><table class=t style="table-layout:fixed;width:${sum + 17}px">${cg}${slip ? '' : '<col style="width:17px">'}</colgroup><thead>${html[0]}</thead></table></div><div class=roll style="overflow-y:scroll;height:${pick([70, 400])}px;width:${sum + 17}px"><table class=t id=tb style="table-layout:fixed;width:${sum}px">${cg}</colgroup><tbody>${html.slice(1).join('')}</tbody></table></div>`
       : maybe(0.3) ? `<div class=roll style="overflow:auto;height:120px;width:${sum + 20}px"><table class=t id=tb style="width:${sum}px"><thead>${html[0]}</thead><tbody>${html.slice(1).join('')}</tbody></table></div>` : `<table class=t id=tb style="width:${sum}px"><thead>${html[0]}</thead><tbody>${html.slice(1).join('')}</tbody></table>`;
-    out.push({ kind: sep ? '머리글따로' : grid ? '격자' : two ? '두줄머리글' : '보통', html: `<style>[role=row]{display:flex}[role=row]>*{padding:3px;box-sizing:border-box}</style><p>조회 결과 ${rows}건</p>${tbl}<p>끝</p><script>document.querySelectorAll('.roll').forEach(e => { e.scrollTop = ${int(0, 90)}; });</script>`, heads, all, body: body, by: two && maybe(0.5) ? heads[g] : heads[two ? 0 : int(0, cols - 1)] });
+    out.push({ kind: slip ? '머리글어긋남' : sep ? '머리글따로' : grid ? '격자' : two ? '두줄머리글' : '보통', html: `<style>[role=row]{display:flex}[role=row]>*{padding:3px;box-sizing:border-box}</style><p>조회 결과 ${rows}건</p>${tbl}<p>끝</p><script>document.querySelectorAll('.roll').forEach(e => { e.scrollTop = ${int(0, 90)}; });</script>`, heads, all, body: body, by: two && maybe(0.5) ? heads[g] : heads[two ? 0 : int(0, cols - 1)] });
   }
   return out;
 }
@@ -117,7 +153,7 @@ await Promise.all([0, 1, 2, 3].map(async w => {
   }
 }));
 await browser.close();
-PAGES.forEach(([name, , qs], i) => { const base = TREES.push(...shots[i]) - 3; qs.forEach(([t, m, kind, n, e]) => [0, 1, 2].forEach(k => ASK.push({ no: base + k, q: [t, m, kind, String(n)], tag: '화면', expect: e instanceof RegExp ? e : clean(e), say: `${name}/${k}` }))); });
+PAGES.forEach(([name, , qs], i) => { const base = TREES.push(...shots[i]) - 3; qs.forEach(([t, m, kind, n, e]) => [0, 1, 2].forEach(k => ASK.push({ no: base + k, q: [t, m, kind, String(n)], tag: '화면', expect: e instanceof RegExp ? e : clean(e), say: `${name}/${k} ${t}` }))); });
 RAND.forEach((r, i) => {
   const no = TREES.push(shots[PAGES.length + i][0]) - 1, say = `무작위 ${i} ${r.kind}`, add = (t, m, kind, e) => ASK.push({ no, q: [t, m, kind, '1'], tag: '무작위', kind: r.kind, expect: clean(e), say });
   add(r.by, 'right', 'table', r.all); add(r.by, 'right', 'body', r.body); add('tb', 'id', 'table', r.all); add('tb', 'id', 'body', r.body);
@@ -148,9 +184,9 @@ for (const [lang, on] of [['C#', T.cs && want('cs')], ['PS', T.pwsh && want('ps'
   for (const tag of ['화면', '무작위']) { const L = ASK.filter(a => a.tag === tag), bad = L.map(a => [a, judge(a, a[lang])]).filter(x => x[1]); ok(!bad.length, `${lang} ${tag}: 어긋남 ${bad.length}/${L.length}\n${bad.slice(0, process.env.SHOW ? 40 : 3).map(([a, w]) => `    ${a.say} ${a.q.join(' ')} → ${w}\n      기대 ${a.expect instanceof RegExp ? a.expect : JSON.stringify(a.expect)}`).join('\n')}`); }
 }
 for (const [a, b] of [['C#', '파이썬'], ['C#', 'PS'], ['PS', '파이썬']]) { const L = ASK.filter(x => x[a] !== undefined && x[b] !== undefined), d = L.filter(x => x[a] !== x[b]); if (L.length) ok(!d.length, `${a} = ${b}: 다름 ${d.length}/${L.length} ${d.slice(0, 3).map(x => `${x.say} ${x.q.join(' ')}: ${x[a]} ↔ ${x[b]}`).join(' | ')}`); }
-{ const l = ASK.find(a => a.파이썬 !== undefined) ? '파이썬' : 'C#', b = ASK.filter(a => a.tag === '화면' && /^빈목록/.test(a.say) && a[l]).map(a => a[l].slice(-1)); if (b.length) ok(b.slice(0, 6).every(x => x === '1') && b.slice(6).every(x => x === '0'), '머리글뿐인 표만 "줄 없음" ' + b.join('')); }
+for (const l of ['C#', 'PS', '파이썬'].filter(l => ASK.some(a => a[l] !== undefined))) { const b = ASK.filter(a => a.tag === '화면' && a[l] && a[l][0] === '=' && ['=0', '=1'].includes('=' + a[l].slice(-1))), EMPTY = /^(빈목록\/\d+ 신청일|빈표\/|떨어진표\/\d+ 신청일|나란한표\/\d+ 신청일|머리글없는빈표\/|빈칸머리글\/)/, bad = b.filter(a => (a[l].slice(-1) === '1') !== EMPTY.test(a.say)); ok(b.filter(a => EMPTY.test(a.say)).length >= 24 && !bad.length, `${l} 머리글뿐인 표만 "줄 없음": 어긋남 ${bad.length} ${bad.slice(0, 4).map(a => a.say)}`); }
 /* ---------- 3) 기다리기와 변수에 담기: 생성된 동작 그대로, 화면이 도중에 바뀜 ---------- [이름, 동작, 처음 화면, [[그 ms 뒤, 화면]], 누를 키, 기대 {표}, 화면·기록에 있을 말, 없을 말, 기다린 ms]. 같은 묶음 안에서는 이어서 실행 (fresh 가 지난번을 기억) */
-const P1 = '기본', P2 = '합친칸', at = (name, k = 0) => ASK.find(a => a.say === `${name}/${k}`).no, txt = (name, kind, t) => PAGES.find(p => p[0] === name)[2].find(q => q[2] === kind && (!t || q[0] === t))[4], A = clean(txt(P1, 'table', '번호')), Ab = clean(txt(P1, 'body', '번호')), M = clean(txt('빈목록', 'table', '신청일'));
+const P1 = '기본', P2 = '합친칸', at = (name, k = 0) => ASK.find(a => a.say.startsWith(`${name}/${k} `)).no, txt = (name, kind, t) => PAGES.find(p => p[0] === name)[2].find(q => q[2] === kind && (!t || q[0] === t))[4], A = clean(txt(P1, 'table', '번호')), Ab = clean(txt(P1, 'body', '번호')), M = clean(txt('빈목록', 'table', '신청일'));
 const FLOW = [
   [['그냥 읽기', RD({}), P1, [], [], A, ['   {표} = 표 4줄 × 4칸 — 첫 줄: 번호 | 제목 | 기안자 | 금액', '   → {표} 읽음 (표 4줄 × 4칸)'], ['홍길동'], 0]],
   [['머리글 빼기', RD({ head: false }), P1, [], [], Ab, ['표 3줄 × 4칸 — 첫 줄: 1 | 휴가 신청'], [], 0]],

@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-7';
+const APP_VERSION = '2026.12.22-8';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -4701,6 +4701,21 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     int q = b - 1; while (q >= 0 && !Leaf(t, q)) q--; int c = q < 0 ? -1 : Cell(t, q); if (c < 0) return -1; int a = Whole(t, t.Up[c]);
     if (t.End[a] > b || !Stuck(t, a, b)) return -1; List<int> L = Lines(t, a); return L.Count > 0 && Tops(t, L) == L.Count ? a : -1;
   }
+  static List<int> Edges(List<int> x) { x.Sort(); List<int> e = new List<int>(); foreach (int v in x) if (e.Count == 0 || v > e[e.Count - 1] + 6) e.Add(v); return e; }
+  // 머리글 표가 따로면 스크롤 막대 폭만큼 열이 조금씩 어긋날 수 있음 → 머리글 칸을 본문의 열 자리로 (칸 수가 같으면 차례대로, 아니면 서로 가장 가까운 것끼리. 멀면 제자리)
+  static Dictionary<int, int> Fit(Tree t, List<int> H, List<int> M) {
+    Dictionary<int, int> o = new Dictionary<int, int>(); List<int> x = new List<int>(); foreach (int l in M) foreach (int c in Kids(t, l)) if (Wide(t, c)) x.Add(t.R[c][0]); List<int> e = Edges(x);
+    foreach (int l in H) {
+      List<int> C = Kids(t, l).FindAll(delegate (int c) { return Wide(t, c); }); C.Sort(delegate (int a, int b) { return t.R[a][0].CompareTo(t.R[b][0]); });
+      if (C.Count == e.Count + 1 && Face(t, C[C.Count - 1], true).Length == 0) C.RemoveAt(C.Count - 1);   // 스크롤 막대 자리
+      bool even = C.Count == e.Count; for (int i = 0; even && i < C.Count; i++) even = Math.Abs(t.R[C[i]][0] - e[i]) <= 40;
+      for (int i = 0; i < C.Count; i++) {
+        int v = t.R[C[i]][0], k = 0; if (even) k = i; else for (int j = 1; j < e.Count; j++) if (Math.Abs(e[j] - v) < Math.Abs(e[k] - v)) k = j;
+        if (even || (e.Count > 0 && Math.Abs(e[k] - v) <= 40 && !C.Exists(delegate (int c) { return Math.Abs(t.R[c][0] - e[k]) < Math.Abs(v - e[k]); }))) o[C[i]] = e[k];
+      }
+    }
+    return o;
+  }
   // 표 b 를 글로. at = 기준 글자가 든 칸 (-1 = id 로 찾음). 줄 = 머리글 줄들 + 본문 줄들(화면에 놓인 차례 — 줄을 재활용하는 목록은 소스 차례가 뒤죽박죽)
   static void Sheet(Tree t, ReadHit r, int b, int at, bool all) {
     List<int> L = Lines(t, b), H, M; int lead = Tops(t, L), row = at < 0 ? -1 : L.IndexOf(t.Up[at]), cut = row + 1, up = lead == 0 ? Above(t, b) : -1;   // cut = 기준 글자가 든 줄까지의 수 (여러 줄에 걸친 칸이면 그 줄들까지)
@@ -4712,13 +4727,13 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
       if (down >= 0) { List<int> D = Lines(t, down); int skip = Tops(t, D); if (skip < D.Count) { up = down; M.AddRange(D.GetRange(skip, D.Count - skip)); } }   // 본문 표가 밑에 따로 있음 (그 안에 숨겨 둔 머리글은 뺌)
     }
     Lay(t, M, 1); int head = H.Count; L = new List<int>(H); L.AddRange(M); int from = all ? 0 : row >= 0 ? L.IndexOf(t.Up[at]) + cut - row : head;
-    List<int> x = new List<int>(), edge = new List<int>(); foreach (int l in L) foreach (int c in Kids(t, l)) if (Wide(t, c)) x.Add(t.R[c][0]); x.Sort();
-    foreach (int v in x) if (edge.Count == 0 || v > edge[edge.Count - 1] + 6) edge.Add(v);   // 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
+    Dictionary<int, int> fit = up >= 0 ? Fit(t, H, M) : new Dictionary<int, int>(); List<int> xs = new List<int>(); foreach (int l in L) foreach (int c in Kids(t, l)) if (Wide(t, c)) xs.Add(fit.ContainsKey(c) ? fit[c] : t.R[c][0]);
+    List<int> edge = Edges(xs);   // 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
     List<string[]> g = new List<string[]>(); List<string> same = new List<string>(); bool[] used = new bool[edge.Count]; int body = 0;
     for (int i = 0; i < L.Count; i++) {
       string[] w = new string[edge.Count]; bool any = false;
       foreach (int c in Kids(t, L[i])) {
-        if (!Wide(t, c)) continue; int k = edge.Count - 1; while (k > 0 && edge[k] > t.R[c][0]) k--;
+        if (!Wide(t, c)) continue; int k = edge.Count - 1, x = fit.ContainsKey(c) ? fit[c] : t.R[c][0]; while (k > 0 && edge[k] > x) k--;
         string v = Face(t, c, i < head); used[k] |= i >= head || v.Length > 0; any |= v.Length > 0; w[k] = string.IsNullOrEmpty(w[k]) ? v : (w[k] + " " + v).Trim();
       }
       if (any && i >= head) { body++; same.Add(string.Join("\t", w)); } if (any && i >= from) g.Add(w);   // 빈 줄(굴림 자리를 채운 줄)은 뺌
@@ -7355,6 +7370,21 @@ def _rd_above(t, b):   # 바로 위에 붙은, 머리글뿐인 표
     a = t.whole(t.up[c])
     if t.end[a] > b or not _rd_stuck(t, a, b): return -1
     L = t.lines(a); return a if L and _rd_tops(t, L) == len(L) else -1
+def _rd_edges(x):
+    e = []
+    for v in sorted(x):
+        if not e or v > e[-1] + 6: e.append(v)
+    return e
+def _rd_fit(t, H, e):   # 머리글 표가 따로면 스크롤 막대 폭만큼 열이 조금씩 어긋날 수 있음 → 머리글 칸을 본문의 열 자리 e 로 (칸 수가 같으면 차례대로, 아니면 서로 가장 가까운 것끼리. 멀면 제자리)
+    o = {}
+    for C in H:
+        C = sorted(C, key=lambda c: t.r(c)[0]); X = [t.r(c)[0] for c in C]
+        if len(C) == len(e) + 1 and not _rd_face(t, C[-1], True): C.pop(); X.pop()   # 스크롤 막대 자리
+        even = len(C) == len(e) and all(abs(a - b) <= 40 for a, b in zip(X, e))
+        for i, v in enumerate(X):
+            k = i if even else min(range(len(e)), key=lambda j: abs(e[j] - v)) if e else -1
+            if even or k >= 0 and abs(e[k] - v) <= 40 and not any(abs(w - e[k]) < abs(v - e[k]) for w in X): o[C[i]] = e[k]
+    return o
 def _rd_sheet(t, b, at, whole):   # 표 b 를 글로. at = 기준 글자가 든 칸 (-1 = id 로 찾음) → (글, 본문 줄들)
     tall = lambda x: t.r(x)[3] - t.r(x)[1]
     L = t.lines(b); lead = _rd_tops(t, L); row = L.index(t.up[at]) if at >= 0 and t.up[at] in L else -1; cut = row + 1; up = _rd_above(t, b) if lead == 0 else -1
@@ -7369,15 +7399,14 @@ def _rd_sheet(t, b, at, whole):   # 표 b 를 글로. at = 기준 글자가 든 
             E = t.lines(down); skip = _rd_tops(t, E)
             if skip < len(E): up = down; M = M + E[skip:]
     head = len(H); L = H + t.lay(M, 1); start = 0 if whole else L.index(t.up[at]) + cut - row if row >= 0 else head
-    K = [[c for c in t.kids(l) if t.r(c)[2] - t.r(c)[0] >= 2] for l in L]; edge = []
-    for v in sorted(t.r(c)[0] for k in K for c in k):   # 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
-        if not edge or v > edge[-1] + 6: edge.append(v)
+    K = [[c for c in t.kids(l) if t.r(c)[2] - t.r(c)[0] >= 2] for l in L]; fit = _rd_fit(t, K[:head], _rd_edges(t.r(c)[0] for k in K[head:] for c in k)) if up >= 0 else {}
+    left = lambda c: fit.get(c, t.r(c)[0]); edge = _rd_edges(left(c) for k in K for c in k)   # 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
     g, used, body = [], [False] * len(edge), []
     for i, cs in enumerate(K):
         w = [''] * len(edge); some = False
         for c in cs:
             k = len(edge) - 1
-            while k > 0 and edge[k] > t.r(c)[0]: k -= 1
+            while k > 0 and edge[k] > left(c): k -= 1
             v = _rd_face(t, c, i < head); used[k] = used[k] or i >= head or bool(v); some = some or bool(v); w[k] = (w[k] + ' ' + v).strip() if w[k] else v
         if some and i >= head: body.append('\t'.join(w))
         if some and i >= start: g.append(w)   # 빈 줄(굴림 자리를 채운 줄)은 뺌
