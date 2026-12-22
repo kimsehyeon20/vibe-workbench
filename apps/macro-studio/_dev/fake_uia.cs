@@ -168,7 +168,7 @@ namespace System.Windows.Automation {
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
     public static AutomationElement FocusedElement { get { return FakeUia.Focus; } }
-    public static AutomationElement FromPoint(System.Windows.Point p) { return FakeUia.HitTest(p.X, p.Y); }
+    public static AutomationElement FromPoint(System.Windows.Point p) { AutomationElement e = FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
     public static AutomationElement FromHandle(IntPtr h) { return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
@@ -307,6 +307,7 @@ public static class FakeUia {
     }
   }
   public static System.Windows.Automation.AutomationElement At(string id) { return byId[id]; }
+  public static bool Ctl;   // 가리킨 자리를 기본 보기(ControlView)의 요소로 돌려줌 — 진짜 윈도우는 표 칸 안의 글자 대신 그 칸을 알려 줄 수 있음
   public static string IdOf(System.Windows.Automation.AutomationElement e) { return e == null ? "" : e.FakeId; }
   static bool Inside(System.Windows.Automation.AutomationElement e, double x, double y) {
     System.Windows.Rect r = e.FakeRect;
