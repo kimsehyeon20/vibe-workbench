@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-1';
+const APP_VERSION = '2026.12.22-2';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -7785,6 +7785,9 @@ function genPcCheck() {
     '  if($rest -gt 0){ $parts += ("그 밖 " + $rest) }',
     '  return ($parts -join " · ")',
     '}',
+    '# 화면 밖(스크롤해야 보임)에 있는 누를 것 수 → 한 줄 (없으면 빈 글자). 매크로의 "화면 밖이면 알아서 스크롤"이 이 창에서 되는지 보는 용도 (D16)',
+    '$script:PRESS = @("Button", "SplitButton", "Edit", "ComboBox", "CheckBox", "RadioButton", "Hyperlink")',
+    'function PcOffLine($r){ if([int]$r.off -eq 0){ return "" }; return ("화면 밖(스크롤해야 보임) 단추·칸·링크 " + [int]$r.off + "개 중 스크롤 되는 것 " + [int]$r.scr + "개") }',
     '# 요소 요약 → 이렇게 하세요 (순수). 이름 비율 50% 미만이면 알림',
     'function PcUiaHints($r, $proc){',
     '  $h = @()',
@@ -7795,6 +7798,7 @@ function genPcCheck() {
     '    if($c -gt 0 -and ($nn * 2) -lt $c){ $h += ($script:KIND[$k] + " " + $c + "개 중 이름 있는 건 " + $nn + "개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화한 자리·이미지로 찾으세요.") }',
     '  }',
     '  if(-not $part -and ([string]$proc) -match "^(msedge|chrome|iexplore|firefox|whale|opera|brave)$" -and [int]$r.cnt["Document"] -eq 0){ $h += "브라우저 내용(문서)을 UIA 가 못 봐요 — 웹 요소 찾기(이름) 대신 이미지·글자(OCR) 찾기로 하세요." }',
+    '  if([int]$r.off -gt [int]$r.scr){ $h += ("화면 밖 단추·칸·링크 " + ([int]$r.off - [int]$r.scr) + "개는 매크로가 알아서 스크롤하지 못해요 — 그걸 누르는 동작 앞에 스크롤 동작을 넣으세요.") }',
     '  if($r.cut){ $h += ("요소가 많아 " + [int]$r.n + "개까지만 셌어요(비율은 참고용).") }',
     '  if([int]$r.lost -gt 0){ $h += ("세는 동안 사라진 요소가 있어 " + [int]$r.lost + "곳을 못 셌어요 — 화면이 다 뜬 뒤 다시 점검하면 정확해요.") }',
     '  return $h',
@@ -7808,7 +7812,7 @@ function genPcCheck() {
     '}',
     `# 너비 우선으로 돌며 종류별 개수·이름 있는 개수 — 최대 $max 개·$ms 밀리초 (넘으면 cut). $keep 이 있으면 "종류<탭>이름" 을 모음(이 PC 파일용)`,
     'function PcUiaSummary($top, [int]$max, [int]$ms, $keep){',
-    '  $r = @{ n = 0; cnt = @{}; named = @{}; cut = $false; ms = 0; lost = 0 }',
+    '  $r = @{ n = 0; cnt = @{}; named = @{}; cut = $false; ms = 0; lost = 0; off = 0; scr = 0 }   # off = 화면 밖 단추·칸·링크, scr = 그중 스크롤 기능(ScrollItemPattern)이 있는 것',
     '  if($null -eq $top){ return $r }',
     '  $w = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
     '  $q = New-Object System.Collections.Queue; $q.Enqueue($top)',
@@ -7825,6 +7829,7 @@ function genPcCheck() {
     '      try { $nm = ([string]$c.Current.Name).Trim() } catch {}',
     '      $r.cnt[$t] = 1 + [int]$r.cnt[$t]',
     '      if($nm -ne ""){ $r.named[$t] = 1 + [int]$r.named[$t]; if($null -ne $keep){ [void]$keep.Add($t + "`t" + $nm) } }',
+    '      try { if($script:PRESS -contains $t -and $c.Current.IsOffscreen){ $r.off = $r.off + 1; $sp = $null; if($c.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$sp)){ $r.scr = $r.scr + 1 } } } catch {}',
     '      $q.Enqueue($c)',
     '      $nx = $null; try { $nx = $w.GetNextSibling($c) } catch { $r.lost = $r.lost + 1 }; $c = $nx',
     '    }',
@@ -7954,7 +7959,7 @@ function genPcCheck() {
     '      $keep = $null; if($Names){ $keep = New-Object System.Collections.ArrayList }',
     `      $r = PcUiaSummary $top ${PC_CHECK_MAX} ${PC_CHECK_MS} $keep`,
     '      Put $(if($r.n -gt 0){ "ok" } else { "no" }) "win" ("맨 앞 창 " + $proc + " · 요소 " + $r.n + "개" + $(if($r.cut -or [int]$r.lost -gt 0){ " (일부만)" } else { "" }) + " · " + [Math]::Round($r.ms / 1000.0, 1) + "초")',
-    '      $kl = PcKindLine $r; if($kl){ $script:lines += ("  " + $kl); Write-Host ("  " + $kl) }',
+    '      foreach($kl in @((PcKindLine $r), (PcOffLine $r))){ if($kl){ $script:lines += ("  " + $kl); Write-Host ("  " + $kl) } }',
     '      $script:uiaHints = PcUiaHints $r $proc',
     '      if($null -ne $keep -and $keep.Count -gt 0){',
     '        $nf = Join-Path $dir ("요소이름-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".txt")',
@@ -9654,7 +9659,7 @@ const HELP = `
 <li><b>🪟 창 활성화</b> — 제목으로 창을 찾아 앞으로 가져와요. 제목은 아래 "F12 소스 분석"으로 뽑을 수 있어요.</li>
 <li><b>🖼️ 이미지 찾아 클릭</b> — 찍어 둔 그림을 화면에서 찾아 눌러요(아래 "이미지 찾기").</li>
 <li><b>🔤 글자 찾아 클릭</b> — 화면 글자를 읽어(OCR) "확인" 같은 글자를 찾아 눌러요. 글꼴이 달라도 글자만 같으면 돼요. 못 찾아 멈추면 <b>F6</b>으로 그 글자를 <b>그림으로 기억</b>해 다음부터 그림으로 먼저 찾게 할 수 있어요. 무설치·파이썬.</li>
-<li><b>🧭 웹 요소 찾아 클릭 (이름)</b> — 브라우저의 단추·링크·입력칸을 <b>이름(aria-label·title·단추 글자)</b>으로 찾아 눌러요. 화면 배치·위치·테마가 달라도 돼요. 아이콘만 있는 단추도 이름표(aria-label)가 있으면 찾아요. 아래 "F12 페이지 소스에서 이름 찾기"에 요소를 붙여넣으면 바로 만들어 줘요. 무설치·파이썬(베타).</li>
+<li><b>🧭 웹 요소 찾아 클릭 (이름)</b> — 브라우저의 단추·링크·입력칸을 <b>이름(aria-label·title·단추 글자)</b>으로 찾아 눌러요. 화면 배치·위치·테마가 달라도 돼요. 아이콘만 있는 단추도 이름표(aria-label)가 있으면 찾아요. 페이지 아래쪽이라 <b>화면 밖</b>에 있으면 <b>알아서 스크롤</b>해요 — 녹화·🎯 가리키기로 넣은 하나뿐인 이름이면 바로 누르고, 아니면 보여 주고 물어봐요. 아래 "F12 페이지 소스에서 이름 찾기"에 요소를 붙여넣으면 바로 만들어 줘요. 무설치·파이썬(베타).</li>
 <li><b>📋 영역 값 읽어 입력</b> — 영역의 글자/숫자를 읽어 지금 커서 칸에 붙여넣어요(자료수집).</li>
 <li><b>📗 엑셀 칸에 입력</b> — 엑셀 <b>파일·시트·칸</b>을 정해 값을 넣어요(이미 열려 있으면 그 파일, 아니면 열어서). <b>값만</b> 넣어 그 칸의 원래 서식을 그대로 따르고, <b>"열의 다음 빈 칸"</b>을 고르면 반복할 때마다 한 줄씩 아래로 쌓여요. 클립보드(복사한 값)도 붙일 수 있어요. 무설치(윈도우)·파이썬 전용, PC에 엑셀 필요.</li>
 <li><b>📥 클립보드 이미지 보관 / 📤 이미지 붙여넣기</b> — 복사한 이미지를 이름 붙여 <b>파일로 보관</b>해 두고, 나중에 <b>몇 번이든 붙여넣어요</b>(중간에 글자 입력으로 클립보드가 바뀌어도 그대로). 미리 찍어 둔 이미지(로고·도장)도 붙일 수 있어요. 무설치(윈도우)·파이썬 전용.</li>
@@ -9679,7 +9684,7 @@ const HELP = `
 <ul>
 <li><b>이름·폴더</b>: 동작마다 <b>이미지 이름</b>을 정하면 <code>이미지폴더\\이름.png</code> 를 찾아요. 폴더는 작업방 설정의 <b>이미지 폴더</b>(기본 <code>images</code>, 매크로 폴더 기준. <code>C:\\...</code>처럼 전체 경로도 가능).</li>
 <li><b>찍기</b>: 실행할 때 없는 이미지가 있으면 <b>"지금 찍을까요?"</b>가 떠요 → [예] → 찾을 버튼을 드래그. 다시 찍으려면 START 메뉴 <b>[이미지 찍기]</b>(작업방마다 그 작업방 이미지만). png 파일을 같은 이름으로 바꿔 넣어도 돼요.</li>
-<li><b>무엇을 보고 찾나</b>: <b>지금 화면에 보이는 모습</b>(모니터 전체)에서 찾아요. 다른 창에 가려졌거나 스크롤 밖에 있으면 못 찾아요. 필요하면 먼저 "창 활성화"로 앞으로 가져오세요.</li>
+<li><b>무엇을 보고 찾나</b>: <b>지금 화면에 보이는 모습</b>(모니터 전체)에서 찾아요. 다른 창에 가려졌거나 스크롤 밖에 있으면 못 찾아요(🧭 웹 요소는 스크롤 밖이어도 돼요). 필요하면 먼저 "창 활성화"로 앞으로 가져오세요.</li>
 <li><b>글자도 되나</b>: 글자를 그림으로 찍으면 <b>그 글꼴·크기·색 그대로일 때만</b> 찾아요. 글자 내용으로 찾으려면 <b>🔤 글자 찾아 클릭</b>(OCR)이 더 튼튼해요.</li>
 <li><b>여러 개 있으면</b>: <b>위→아래, 왼쪽→오른쪽</b> 순서로 셉니다. "몇 번째"로 고르고, <b>"지정한 네모 안만"</b>으로 범위를 좁히면 엉뚱한 걸 덜 골라요(더 빨라요).</li>
 <li><b>비슷한 것도 찾기</b>: <b>닮은 정도</b>(똑같이 / 거의 / 비슷 / 느슨)와 <b>밝기 차이 무시</b>로 조금 다른 것도 찾아요. 단, <b>내용이 다른 표(값이 바뀌는 엑셀)</b>는 값 부분을 빼고 <b>제목·머리글처럼 안 바뀌는 부분만</b> 찍으세요. <b>사람마다 다르게 찍은 사진</b>(각도·크기·구도가 다름)은 이 방식으로 찾을 수 없어요.</li>

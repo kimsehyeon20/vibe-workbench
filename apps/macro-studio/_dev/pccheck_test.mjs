@@ -30,7 +30,7 @@ const fnOf = name => { const ls = PSn.split('\n'), i = ls.findIndex(x => x.start
   ok(scrub && /\$env:USERNAME/.test(scrub) && !/\$env:(USERNAME|COMPUTERNAME|USERPROFILE|USERDOMAIN|HOSTNAME|HOME|USER)\b/.test(PSn.replace(scrub, '')), '개인정보: 사용자·PC 이름·홈 경로 환경변수는 가리는 함수에서만 읽음');
   ok(PS.split('.Current.Name').length - 1 === 1 && fnOf('PcUiaSummary').includes('.Current.Name'), '개인정보: 요소 이름은 요약 함수에서만 읽음(개수·이 PC 파일용) — 창 제목은 안 읽음');
   const touch = fnOf('PcUiaSummary').split('\n').filter(x => /\.Current\.|\$w\.Get/.test(x));
-  ok(touch.length === 4 && touch.every(x => /^\s*(\$nx = \$null; )?try \{/.test(x)), '요소 요약: 요소를 읽거나 옮겨 가는 줄 4곳이 모두 try 안 (한 요소가 사라져도 안 멈춤) ' + touch.length);
+  ok(touch.length === 5 && touch.every(x => /^\s*(\$nx = \$null; )?try \{/.test(x)), '요소 요약: 요소를 읽거나 옮겨 가는 줄 5곳이 모두 try 안 (한 요소가 사라져도 안 멈춤) ' + touch.length);
   ok(!/Unblock-File|Set-ExecutionPolicy|-ExecutionPolicy\s+Bypass|LanguageMode\s*=/.test(PS), '정책을 바꾸거나 우회하는 명령이 없음 (읽기만)');
   ok(!/Start-Process|New-Object\s+-ComObject|CreateObject/.test(PS) && PS.includes('GetActiveObject("Excel.Application")'), '엑셀을 새로 띄우지 않음 (이미 열린 것만 봄)');
   ok(PS.includes('-match "WindowsApps"') && PS.includes('u.find_spec(m)'), '파이썬: 스토어 바로가기는 실행 안 함 · 부품은 찾기만(import 안 함)');
@@ -123,12 +123,27 @@ if (pwsh) {
     'Write-Output ("KIND " + (PcKindLine $r))',
     `Write-Output ("HINT " + (@(PcUiaHints $r ${qPs(proc)}) -join " | "))`,
     'Write-Output ("KEEP " + ($keep -join " | "))',
+    'Write-Output ("OFF " + (PcOffLine $r))',
   ];
   let R = runFake([psTree(A_TREE, 'e2'), ...SUM(3000, 10000, 'msedge')], 'sumA');
   ok(R.got.TOP === 'w' && R.got.N === '18 False', `요약: 맨 앞 창 = 포커스의 창 · 요소 18개(숨은 것 빼고, 이름 읽기 예외도 셈) — ${JSON.stringify(R.got)} ${R.err.slice(0, 300)}`);
   ok(R.got.KIND === '단추 4 (이름 3) · 입력칸 6 (이름 1) · 표 칸 2 (이름 1) · 표 1 (이름 0) · 글자 2 (이름 2) · 문서 2 (이름 1) · 판 1 (이름 1)', '요약 줄: 종류 순서·이름 있는 개수 ' + R.got.KIND);
   ok(R.got.HINT === '입력칸 6개 중 이름 있는 건 1개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화한 자리·이미지로 찾으세요.', '해석: 입력칸 이름 1/6 → 알림, 단추 3/4 → 없음, 문서 있음 → 없음 ' + R.got.HINT);
   ok(R.got.KEEP === 'Pane\t도구 | Document\t포털 | Button\t뒤로 | Text\t성명 | Text\t부서 | Edit\t검색 | Button\t저장 | Button\t취소 | DataItem\t1', '이름 목록(이 PC 파일용): 이름 있는 것만·너비 우선 ' + R.got.KEEP);
+  ok(R.got.OFF === '', '화면 밖 단추·칸이 없으면 그 줄도 없음 ' + R.got.OFF);
+  // 화면 밖(스크롤해야 보임) 단추·칸·링크: 스크롤 기능이 있는 것만 매크로가 알아서 스크롤 (글자·표 칸·숨은 것은 안 셈)
+  const OFFS = [['d', 'o1', 'Button', '상신', 10, 2000, 50, 20, 'offscreen'], ['d', 'o2', 'Edit', '', 10, 2100, 50, 20, 'offscreen'], ['d', 'o3', 'Hyperlink', '더 보기', 10, 2200, 50, 20, 'offscreen disabled'], ['d', 'o4', 'Text', '글', 10, 2300, 50, 20, 'offscreen'], ['d', 'o5', 'Button', '숨은', 10, 2400, 50, 20, 'offscreen lazy']];
+  R = runFake([psTree([...A_TREE, ...OFFS], 'e2'), ...SUM(3000, 10000, 'msedge')], 'off');
+  ok(R.got.OFF === '화면 밖(스크롤해야 보임) 단추·칸·링크 3개 중 스크롤 되는 것 3개' && !/스크롤/.test(R.got.HINT) && R.got.N === '22 False', '화면 밖 단추·칸 3개 모두 스크롤 됨 → 줄만, 할 일 없음 ' + JSON.stringify(R.got));
+  R = runFake([psTree([...A_TREE, ...OFFS.map((o, i) => (i < 2 ? [...o.slice(0, 8), 'offscreen noscroll'] : o))], 'e2'), ...SUM(3000, 10000, 'msedge')], 'offno');
+  ok(R.got.OFF === '화면 밖(스크롤해야 보임) 단추·칸·링크 3개 중 스크롤 되는 것 1개' && R.got.HINT.includes('화면 밖 단추·칸·링크 2개는 매크로가 알아서 스크롤하지 못해요 — 그걸 누르는 동작 앞에 스크롤 동작을 넣으세요.'), '스크롤 기능이 없는 것 2개 → 할 일 알림 ' + JSON.stringify(R.got));
+  // 본문의 [지금 창 요소] 부분을 그대로 (묻지 않는 -Quick): 보고서에 적히는 줄
+  const seg = PS.slice(PS.indexOf('# 12) 지금 창 요소 요약'), PS.indexOf('# 13)'));
+  const body12 = (tree, focus) => runFake([psTree(tree, focus), '$Quick = $true; $Names = $false; $dir = ""; $script:uiaHints = @(); $script:st["uia"] = "ok"', seg, 'Write-Output ("LINES " + ($script:lines -join " / ")); Write-Output ("HINTS " + (@($script:uiaHints) -join " / "))'], 'seg12');
+  R = body12([...A_TREE, ...OFFS.map((o, i) => (i === 0 ? [...o.slice(0, 8), 'offscreen noscroll'] : o))], 'e2');
+  ok(seg.length > 500 && /^\[지금 창 요소\] \/ ✔ 맨 앞 창 \S+ · 요소 22개 · [\d.]+초 \/   단추 5 \(이름 4\) · .* \/   화면 밖\(스크롤해야 보임\) 단추·칸·링크 3개 중 스크롤 되는 것 2개$/.test(R.got.LINES || '') && /화면 밖 단추·칸·링크 1개는/.test(R.got.HINTS || ''), '보고서: 맨 앞 창 · 종류별 · 화면 밖 줄, 할 일에도 ' + JSON.stringify(R.got) + ' ' + R.err.slice(0, 300));
+  R = body12(A_TREE, 'e2');
+  ok(/ \/   단추 4 \(이름 3\) · [^/]*$/.test(R.got.LINES || '') && !/화면 밖/.test((R.got.LINES || '') + (R.got.HINTS || '')), '보고서: 화면 밖 것이 없으면 그 줄도 없음 ' + JSON.stringify(R.got));
   R = runFake([psTree(A_TREE, 'e2'), ...SUM(5, 10000, 'msedge')], 'sumCap');
   ok(R.got.N === '5 True' && R.got.KIND === '단추 2 (이름 1) · 글자 1 (이름 1) · 문서 1 (이름 1) · 판 1 (이름 1)' && R.got.HINT.includes('요소가 많아 5개까지만 셌어요'), '최대 개수: 5개에서 멈추고 "일부만" ' + JSON.stringify(R.got));
   R = runFake([psTree(A_TREE, 'e2'), ...SUM(3000, 0, 'msedge')], 'sumTime');

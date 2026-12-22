@@ -7,7 +7,7 @@
 <!-- 🎯 매크로 연습장 (D11): 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 보는 곳.
      한 파일(바깥 주소·글꼴·요청 없음) — 파일로 받아 file:// 로 열어도 똑같음. 입력값은 페이지 밖으로 안 나감.
      EP 흉내: 나타날 때까지 기다리기 · 이름 없는 입력칸(표 왼쪽 글자만) · 고르는 칸 · 브라우저 확인 창 · "처리중…" 덮개 ·
-     안쪽 창(iframe)의 단추 · 알림 창. 채점 기준·코드 계산은 _dev/practice_test.mjs 와 같아야 함. -->
+     안쪽 창(iframe)의 단추 · 알림 창 · 화면 밖(맨 아래) 단추. 채점 기준·코드 계산은 _dev/practice_test.mjs 와 같아야 함. -->
 <style>
   :root { color-scheme: light dark; --bg: #f3f5f8; --card: #ffffff; --line: #cfd6e0; --ink: #1d2430; --sub: #5a6474; --head: #e8edf4; --acc: #2f6fd6; --ok: #1f7a45; --no: #b83232; --veil: rgba(20, 24, 30, .45); }
   @media (prefers-color-scheme: dark) { :root { --bg: #14181e; --card: #1d232b; --line: #3a4452; --ink: #e6eaf0; --sub: #a3adbb; --head: #262e39; --acc: #79a8ff; --ok: #5cc98a; --no: #ff8080; --veil: rgba(0, 0, 0, .6); } }
@@ -44,11 +44,13 @@
   #busy div { background: var(--card); color: var(--ink); border-radius: 10px; padding: 14px 22px; font-weight: 600; }
   dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); padding: 16px 18px; }
   dialog::backdrop { background: var(--veil); }
+  /* 어느 모니터에서도 스크롤해야 보이게: 위의 [결과 복사]가 보이는 화면에서도 이 칸은 화면 한 장보다 더 아래 */
+  #far { margin-top: 130vh; }
 </style>
 </head>
 <body>
 <main>
-  <!-- 매크로가 누르는 것(연습 시작·양식·저장·확인 칸)은 위쪽에 모음: 화면 밖(스크롤해야 보이는) 요소는 UIA 가 "화면 밖"으로 봐서 이름으로 못 찾음 -->
+  <!-- 매크로가 누르는 것(연습 시작·양식·저장·확인 칸)은 위쪽에 모아 작은 화면에서도 스크롤 없이 보이게. 맨 아래 확인(#far) 하나만 일부러 화면 밖 — 알아서 스크롤해서 누르는지 봄 -->
   <div class="top"><h1>🎯 매크로 연습장</h1><button id="start" type="button" class="primary">연습 시작</button></div>
   <p class="sub">회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 보는 곳 · 입력값은 이 페이지 밖으로 안 나가요 · 할 일은 아래에</p>
 
@@ -80,11 +82,18 @@
       <li>[연습 시작]을 누르면 잠시 뒤 신청 양식이 나타나요.</li>
       <li>3건 저장: 성명 <b>연습1</b>·<b>연습2</b>·<b>연습3</b> · 부서 <b>2 인사팀</b> · 금액 <b>1000</b>·<b>2000</b>·<b>3000</b> (비고는 아무거나)</li>
       <li>저장을 누르면 브라우저 확인 창 → 확인 → 잠깐 기다림 표시가 사라지면 오른쪽 확인 칸(안쪽 창)의 단추를 눌러요.</li>
-      <li>3건을 마치면 알림 창을 닫고, 결과를 복사해 대화나 AI 도우미에 붙여넣어요.</li>
+      <li>3건을 마치면 알림 창을 닫고, 페이지 <b>맨 아래</b>까지 내려 [맨 아래 확인]을 눌러요.</li>
+      <li>결과를 복사해 대화나 AI 도우미에 붙여넣어요.</li>
     </ol>
   </details>
 
   <p class="foot"><a href="practice.html" download="practice.html">이 페이지를 파일로 받기</a> — 회사망에서 이 주소가 막히면 받아서 회사 PC 에 옮기고, 견본의 '주소 열기'를 그 파일 경로(예: C:\연습\practice.html)로 바꾸세요. · <a href="index.html">매크로 설계소로</a></p>
+  <p class="sub">⬇ 맨 아래에 단추가 하나 더 있어요 — 매크로는 알아서 스크롤해서 누르고, 손으로 할 땐 쭉 내려서 눌러요.</p>
+
+  <section class="card" id="far">
+    <button id="bottom" type="button">맨 아래 확인</button>
+    <p class="sub">화면 밖에 있던 단추예요. 누르면 채점의 '스크롤'이 켜지고 결과로 돌아가요.</p>
+  </section>
 </main>
 
 <div id="busy" role="status" hidden><div>처리중…</div></div>
@@ -110,7 +119,7 @@ const FRAME = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style
   + 'parent.postMessage({t:"ready"},"*");<\/script></body></html>';
 $('frm').srcdoc = FRAME;
 
-function fresh() { return { started: false, t0: 0, t1: 0, rows: [], busy: false, dlgShown: false, dlgClosed: false, timers: [] }; }
+function fresh() { return { started: false, t0: 0, t1: 0, rows: [], busy: false, dlgShown: false, dlgClosed: false, far: false, timers: [] }; }
 function tellFrame() {
   const w = $('frm').contentWindow; if (!w) return;
   const r = S.rows.find(x => !x.ok);
@@ -151,7 +160,10 @@ addEventListener('message', e => {
 $('dlgClose').onclick = () => $('dlg').close();
 $('dlg').addEventListener('close', () => { if (!S.dlgShown) return; S.dlgClosed = true; S.t1 = Date.now(); render(); $('copy').focus(); });
 
-/* 채점: 저장 3건 · 성명 · 부서 · 금액 · 확인·알림 (5개) */
+/* 맨 아래(화면 밖) 단추 → 결과가 보이게 위로 돌아감. 걸린 시간은 알림 창 닫기와 이것 중 나중 것까지 */
+$('bottom').onclick = () => { if (!S.started) return; S.far = true; if (S.dlgClosed) S.t1 = Date.now(); render(); $('copy').focus(); };
+
+/* 채점: 저장 3건 · 성명 · 부서 · 금액 · 확인·알림 · 스크롤 (6개) */
 function checks() {
   const R = S.rows, three = R.slice(0, 3), full = three.length === 3;
   return [
@@ -160,6 +172,7 @@ function checks() {
     ['부서', full && three.every(r => r.dp === DEPT)],
     ['금액', full && three.every((r, i) => r.am.replace(/[^0-9]/g, '') === WANT[i].am)],
     ['확인·알림', full && three.every(r => r.ok) && S.dlgClosed],
+    ['스크롤', S.far],
   ];
 }
 /* 코드 = 결과 글(코드 앞까지)의 FNV-1a 32비트 위 16비트, 16진수 4자리 — 붙여넣은 결과가 고쳐지지 않았는지 맞춰 보는 용도 */
@@ -167,7 +180,7 @@ function code(s) { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt
 function resultText() {
   const c = checks(), n = c.filter(x => x[1]).length;
   const sec = S.started ? ((S.t1 || Date.now()) - S.t0) / 1000 : 0;
-  const body = '연습장 v1 · 결과' + (S.dlgClosed ? '' : '(중간)') + ' ' + n + '/5 · ' + c.map(x => x[0] + (x[1] ? ' ✔' : ' ✖')).join(' · ') + ' · 저장 ' + S.rows.length + '건 · ' + sec.toFixed(1) + '초';
+  const body = '연습장 v2 · 결과' + (S.dlgClosed ? '' : '(중간)') + ' ' + n + '/' + c.length + ' · ' + c.map(x => x[0] + (x[1] ? ' ✔' : ' ✖')).join(' · ') + ' · 저장 ' + S.rows.length + '건 · ' + sec.toFixed(1) + '초';
   return body + ' · 코드 ' + code(body);
 }
 function render() {
@@ -195,7 +208,7 @@ $('copy').onclick = async () => {
 $('reset').onclick = () => {
   S.timers.forEach(clearTimeout);
   S.dlgShown = false; if ($('dlg').open) $('dlg').close();
-  init();
+  init(); scrollTo(0, 0);
 };
 function init() {
   S = fresh();
