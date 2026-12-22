@@ -1000,6 +1000,7 @@ function renderSettings() {
   $('#loop-gap').value = l.gap;
   $('#loop-startat').value = l.startAt || '';
   $('#loop-imgdir').value = l.imgDir || 'images';
+  $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
   renderVars();
 }
@@ -1007,6 +1008,7 @@ $('#loop-name').oninput = e => { activeLoop().name = e.target.value; save(); ren
 $('#loop-delay').oninput = e => { activeLoop().delay = Math.max(0, parseFloat(e.target.value) || 0); save(); };
 $('#loop-gap').oninput = e => { activeLoop().gap = Math.max(0, parseFloat(e.target.value) || 0); save(); };
 $('#loop-startat').oninput = e => { activeLoop().startAt = e.target.value || ''; save(); };
+$('#loop-shot').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noShot = true; else delete l.noShot; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
 
 /* 변수 목록 (작업방마다 "처음 값"). 실행 중 "변수에 값 저장"으로 바뀌고, PC 작업방 폴더의 variables.txt 값이 우선 */
