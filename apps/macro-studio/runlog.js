@@ -12,7 +12,7 @@ function rlParse(text) {
   const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
-    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, errMsg: '', noteMsg: '' }; cur.stat.set(key, st); }
+    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, errMsg: '', noteMsg: '' }; cur.stat.set(key, st); }
     return st;
   };
   String(text || '').replace(/\uFEFF/g, '').split(/\r?\n/).forEach(line => {
@@ -45,7 +45,7 @@ function rlParse(text) {
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
     else if (msg.startsWith('→ 확인 창에서 건너뜀')) st.cSkip++;
     else if (msg.startsWith('→ 확인 창에서 끝냄')) { st.cEnd++; cur.result = 'stopped'; cur.stopReason = '확인 창에서 끝냄'; }
-    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); }
+    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); const w = /^\[고침\]\s*다른 방법으로 찾음: (.+?)  \(못 찾은 것: (.+)\)$/.exec(msg); if (w) st.alt.push({ to: w[1].slice(0, 200), from: w[2].slice(0, 200) }); }   // 🔁 D20 (실행마다 한 번)
     else if (msg.startsWith('[AI 실패]')) st.aiFail++;
     else if (msg.startsWith('[AI]')) st.ai++;
     else if (msg.startsWith('[사람]')) st.human++;
@@ -57,9 +57,9 @@ function rlParse(text) {
 function rlSummary(parsed, l) {
   const map = new Map();
   parsed.runs.forEach(r => r.stat.forEach(st => {
-    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, errMsg: '', noteMsg: '', cutHere: 0 };
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, errMsg: '', noteMsg: '', cutHere: 0 };
     ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip', 'note'].forEach(k => { a[k] += st[k] || 0; });
-    a.heal.push(...st.heal); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg;
+    a.heal.push(...st.heal); a.alt.push(...st.alt); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg;
     map.set(st.key, a);
   }));
   parsed.runs.forEach(r => { if (r.result === 'cut' && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
@@ -72,7 +72,7 @@ function rlSummary(parsed, l) {
     if (!step && l) step = byDesc.get(a.desc) || null;
     return Object.assign(a, { step, advice: rlAdvice(a, step, l) });
   });
-  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.note + a.heal.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
+  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.note + a.heal.length + a.alt.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
   list.sort((x, y) => score(y) - score(x));
   const runs = parsed.runs;
   return {
@@ -82,6 +82,11 @@ function rlSummary(parsed, l) {
   };
 }
 
+/* 🔁 저절로 바꿔 찾은 방법이 지금 동작의 어느 방법인가 (D20). 그사이 고쳤거나 이미 그 방법이면 null */
+function rlAltWay(a, step) {
+  const h = a.alt[a.alt.length - 1], w = h && step && step.type === 'webclick' && stepWays(step).some(x => wayIs(x, step)) ? altWays({ ...step, alt: undefined, notfound: 'pause' }).find(x => altSay(x.s) === h.to) : null;
+  return w ? w.w : null;
+}
 /* 동작별 고칠 거리 (규칙, AI 없음) */
 function rlAdvice(a, step, l) {
   const out = [];
@@ -133,12 +138,17 @@ function rlAdvice(a, step, l) {
     const h = a.heal[a.heal.length - 1];
     out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);
   }
+  if (a.alt.length) {
+    const h = a.alt[a.alt.length - 1];
+    out.push(`실행 ${a.alt.length}번에서 원래 방법(${h.from})으로 못 찾아, 녹화 때 본 다른 방법(${h.to})으로 찾았어요. ` + (rlAltWay(a, step) ? '사이트가 바뀐 것 같으니 이 방법으로 바꾸면 헛찾느라 기다리지 않아요.' : '그 뒤에 동작을 고쳤으면 그대로 두세요.'));
+  }
   if (a.skipRound) out.push(`${gone ? '안 사라져' : read ? '못 읽어' : put2 ? '못 넣어' : '못 찾아'} ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
   if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
   else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, ${read ? "'끝내 못 읽으면'을 '그냥 넘어가기(빈 값)'로" : put2 ? "'끝내 못 넣으면'을 '그냥 넘어가기'로" : "'못 찾으면'을 '넘어감'으로"} 바꾸는 것도 방법이에요.`);
   if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9·오류로 멈춤). 이 동작부터 살펴보세요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
-  if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
+  if (a.cSkip && step && !step.confirm && altWays(step).length) out.push(`다른 방법으로 찾은 ${read ? '값이' : '칸이'} 맞는지 물었을 때 ${a.cSkip}번 아니라고 했어요. 화면이 바뀐 것이면 🎯 가리키기로 다시 지정하고, 없을 수도 있는 것이면 '끝내 못 ${read ? '읽으' : put2 ? '넣으' : '찾으'}면'을 '그냥 넘어가기'로 바꾸세요.`);
+  else if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
   if (a.stepSkip >= 2) out.push(`한 단계씩에서 F6으로 ${a.stepSkip}번 건너뛰었어요. 늘 빼는 동작이면 편집 창의 "⏸ 이 동작 끄기"를 켜 두세요 — 지우지 않고 빠져요.`);
   if (!step) out.push('지금 작업방에서 이 동작을 못 찾았어요(지웠거나 다른 작업방의 기록).');
   else if (l && typeof offAbove === 'function' && offAbove(step.id, l.steps)) out.unshift('⏸ 지금은 꺼 둔 동작이에요 — 다음 실행부터는 안 돌아요(이 기록은 끄기 전 것).');
@@ -193,13 +203,16 @@ function rlShow(text) {
   h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + s.problems.slice(0, 12).map((a, i) => `<div class="lint-item${a.err || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
-    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : a.step && isReadStep(a.step) ? '못 읽음' : a.step && isSetStep(a.step) ? '못 넣음' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
+    + `<div class="rl-chips">${[a.runs && `실행 ${a.runs}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : a.step && isReadStep(a.step) ? '못 읽음' : a.step && isSetStep(a.step) ? '못 넣음' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.alt.length && `다른 방법 ${a.alt.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
-    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>` : '') + `</div>`).join('');
+    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>${rlAltWay(a, a.step) ? ` <button type="button" class="mini" data-rlalt="${i}">🔁 이 방법으로 바꾸기</button>` : ''}` : '') + `</div>`).join('');
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
   h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 튼튼하게 점검도 해 보기</button>`;
   out.innerHTML = h;
   out.querySelectorAll('[data-rl]').forEach(b => { b.onclick = () => { const a = s.problems[Number(b.dataset.rl)]; rlClose(); openStepSheet(a.step.id); }; });
+  out.querySelectorAll('[data-rlalt]').forEach(b => { b.onclick = () => {   // 편집 창을 열어 그 방법으로 바꿔 두기만 함 — [저장]은 사람이
+    const a = s.problems[Number(b.dataset.rlalt)], w = rlAltWay(a, a.step); rlClose(); openStepSheet(a.step.id); if (w) { useWay(w); renderSheetBody(); toast('방법을 바꿔 뒀어요 — 보고 [저장]을 누르세요'); }
+  }; });
   const lb = document.getElementById('rl-lint'); if (lb) lb.onclick = () => { rlClose(); if (typeof lintOpen === 'function') lintOpen(); };
 }
 

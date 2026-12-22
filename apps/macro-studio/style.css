@@ -190,6 +190,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .btn:active { transform: scale(.98); }
 .btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
 #preview-btn { flex: 0 0 42%; }
+.sheet-body .btn { width: 100%; }   /* 줄(flex) 밖의 단추도 폭을 채움 */
 
 /* 동작 사이 흐름 표시 */
 .step { position: relative; }

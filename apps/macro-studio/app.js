@@ -620,6 +620,7 @@ function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (�
   const ist = body.querySelector('[data-idstat]'); if (ist) ist.innerHTML = idStatHtml(draft);
   const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
   const ost = body.querySelector('[data-offstat]'); if (ost) ost.innerHTML = offStatusHtml(draft);
+  const als = body.querySelector('[data-altstat]'); if (als) als.innerHTML = altStatusHtml(draft);
   const rws = body.querySelector('[data-recwait]'); if (rws) rws.innerHTML = recWaitHtml(draft);
 }
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
@@ -1771,7 +1772,17 @@ function wayWord(w) {   // 녹화 때 본 방법 하나를 짧게: 이름 '저�
 function wayHtml(s) {   // 녹화·가리키기 때 함께 본 다른 방법: 누르면 그 방법으로 (저장 전)
   const W = stepWays(s);
   if (!W.some(w => !wayIs(w, s))) return '';
-  return `<div class="field"><span>녹화 때 본 방법 — 눌러서 바꾸기</span><div class="chk-row">${W.map((w, i) => `<button type="button" class="chk${wayIs(w, s) ? ' on' : ''}" data-way="${i}">${escapeHtml(wayWord(w))}</button>`).join('')}</div></div>`;
+  return `<div class="field"><span>녹화 때 본 방법 — 눌러서 바꾸기</span><div class="chk-row">${W.map((w, i) => `<button type="button" class="chk${wayIs(w, s) ? ' on' : ''}" data-way="${i}">${escapeHtml(wayWord(w))}</button>`).join('')}</div>`
+    + (altWays({ ...s, alt: undefined }).length ? `<div class="chk-row" data-group="alt" style="margin-top:6px">${chk('alt', true, '🔁 못 찾으면 다른 방법으로도 찾기', s.alt !== false)}</div>` : '')
+    + `<p class="hint" style="margin-top:8px" data-altstat>${altStatusHtml(s)}</p></div>`;
+}
+function altStatusHtml(s) {   // 편집 화면: 끝내 못 찾으면 녹화 때 본 다른 방법도 쓰나 (생성 코드와 같은 판단 altWays·altMust)
+  const W = altWays(s), rd = isReadStep(s);
+  if (W.length) return `위에서 고른 방법으로 끝내 못 찾으면 <b>녹화 때 본 다른 방법 ${W.length}가지</b>로도 찾아요 — AI 없이(토큰 0). 모두 ${rd ? '같은 글자를 읽을' : '같은 칸을 가리킬'} 때만 쓰고, `
+    + (altMust(s) || !W.some(a => a.sure) ? `이 동작은 <b>늘 ${rd ? '읽은 값을 보여 주고' : '마우스를 올려 두고'} 물어본 뒤</b>에 해요.` : `<b>${rd ? '이름표가' : '보이는 글자가'} 녹화 때와 달라졌으면</b> ${rd ? '값을 보여 주고' : '마우스를 올려 두고'} 물어봐요.`);
+  if (s.alt === false) return `못 찾으면 다른 방법을 써 보지 않고 아래 "끝내 못 ${rd ? '읽으' : isSetStep(s) ? '넣으' : '찾으'}면"대로 해요.`;
+  if (s.act === 'none' || s.act === 'gone' || !altWays({ ...s, notfound: 'pause' }).length) return s.act !== 'none' && s.act !== 'gone' && !stepWays(s).some(w => wayIs(w, s)) ? '녹화한 것과 다르게 고쳐서, 못 찾아도 다른 방법은 안 써 봐요. 위에서 하나를 누르면 그 방법으로 바뀌어요.' : '';
+  return '"그냥 넘어가기·이번 바퀴 건너뛰기"는 <b>없을 수도 있다</b>는 뜻이라, 못 찾아도 다른 방법은 안 써 봐요.';
 }
 function idStatHtml(s) {   // 칸 번호가 저절로 붙은 것처럼 보이면 알려 줌
   const t = webText(s).trim();
@@ -2188,6 +2199,7 @@ function bindFields() {
     btn.onclick = () => {
       const g = btn.dataset.group, val = btn.dataset.value;
       if (g === 'by') pickBy(val);
+      else if (g === 'alt') { if (draft.alt === false) delete draft.alt; else draft.alt = false; }
       else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off' || g === 'fill') { draft[g] = !draft[g]; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
@@ -6312,7 +6324,7 @@ function pyAltData(s) {
   const T = v => (v ? 'True' : 'False');
   return `_alt = {"Id": ${pyJ(s.id)}, "Say": ${pyJ(altSay(s))}, "Do": ${pyJ('▶ ' + stepDesc(s))}, "Win": ${pyFill(s.win || '')}, "Must": ${T(altMust(s))}, "Risk": ${T(altRisk(s))}, "Conf": ${T(s.confirm)}, "Ways": [${altWays(s).map(a => `{"T": ${pyJ(webText(a.s))}, "M": ${pyJ(webMatch(a.s))}, "K": ${pyJ(altKind(a.s))}, "N": ${Math.max(1, num(a.s.nth) || 1)}, "S": ${T(a.sure)}, "Say": ${pyJ(altSay(a.s))}}`).join(', ')}]}`;
 }
-const ALT_SPLIT = ' (녹화 때 본 다른 방법들은 서로 다른 곳을 가리켜서 안 썼어요)', ALT_NONE = [' (녹화 때 본 다른 방법 ', '가지로도 없었어요)'];
+const ALT_SPLIT = ' (녹화 때 본 다른 방법들은 서로 다른 곳을 가리켜서 안 썼어요)', ALT_NONE = [' (녹화 때 본 다른 방법 ', '가지로도 못 찾았어요)'];
 const ALT_ASK = ['원래 방법으로는 못 찾고, 녹화 때 본 다른 방법(', ')으로 찾았어요.', ' 지금 이름: '];
 const READ_GONE = '^ — (기준 글자가 창에|그 글자가 창에|그 칸 번호[(]id[)]가 창에|그 이름의 입력칸이) 없어요';   // 읽기: "아예 없음"일 때만 다른 방법으로 (비어 있음·어느 것인지 모름·비밀번호 칸은 있는 것)
 function psAltFns(read) {
@@ -6326,7 +6338,7 @@ function psAltFns(read) {
     '    if($null -eq $p -or $script:webMany){ continue }   # 지금 둘 이상 나오는 방법은 안 믿음',
     '    if($null -eq $o){ $o = @{ P = $p; E = $script:webEl; W = $w; S = $w.S } }',
     '    elseif(-not [System.Windows.Automation.Automation]::Compare($o.E, $script:webEl)){ $script:altWhy = ' + psStr(ALT_SPLIT) + '; return $null }',
-    '    else { $o.P = $p; if($w.S -and -not $o.S){ $o.W = $w; $o.S = $true } }   # 뒤에 찾은 자리로 (그사이 스크롤했을 수 있음)',
+    '    elseif($w.S -and -not $o.S){ $o.W = $w; $o.S = $true }',
     '  }',
     '  return $o',
     '}',
@@ -6339,7 +6351,7 @@ function psAltFns(read) {
     'function AltStep($a, $kept, $retries, $everyMs, $see){   # 찾은 자리(FindWeb 과 같은 꼴) 또는 $null. $kept = 이번 실행에서 이미 바꿔 찾은 동작이면 그것부터',
     '  $script:altSkip = $false; $script:altWhy = ""; $tries = 1; $again = 0',
     '  if($kept){ if(-not $script:altKeep.ContainsKey($a.Id)){ return $null }; $tries = [Math]::Min($retries, 3) }',
-    "  elseif($script:lastErr -ne 'notfound' -or $script:webOff -gt 0 -or $script:webGray -gt 0 -or $script:webShown){ return $null }   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음",
+    "  elseif($script:lastErr -ne 'notfound' -or $script:webOff -gt 0 -or $script:webGray -gt 0){ return $null }   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음",
     '  $was = @($script:lastErr, $script:webNear)',
     '  for($i = 0; $i -lt $tries; $i++){',
     '    $o = AltFind $a $see',
@@ -6400,9 +6412,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '        if not p or _web_many[0]: continue   # 지금 둘 이상 나오는 방법은 안 믿음',
     '        if not o: o = [p, _web_el[0], w, w["S"]]',
     '        elif not _uia.ControlsAreSame(o[1], _web_el[0]): _alt_why[0] = ' + pyJ(ALT_SPLIT) + '; return None',
-    '        else:',
-    '            o[0] = p   # 뒤에 찾은 자리로 (그사이 스크롤했을 수 있음)',
-    '            if w["S"] and not o[3]: o[2] = w; o[3] = True',
+    '        elif w["S"] and not o[3]: o[2] = w; o[3] = True',
     '    return o',
     'def _alt_ask(a, w, more): return confirm_step(a["Id"] + "~alt", a["Do"], ' + pyJ(ALT_ASK[0]) + ' + w["Say"] + ' + pyJ(ALT_ASK[1]) + ' + more)',
     'def _alt_note(a, w):',
@@ -6414,7 +6424,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '    _alt_skip[0] = False; _alt_why[0] = ""; again = 0',
     '    if kept:',
     '        if a["Id"] not in _alt_keep: return None',
-    '    elif _last_err[0] != "notfound" or _web_off[0] or _web_gray[0] or _web_shown[0]: return None   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음',
+    '    elif _last_err[0] != "notfound" or _web_off[0] or _web_gray[0]: return None   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음',
     '    was = (_last_err[0], _web_near[0]); tries = min(retries, 3) if kept else 1',
     '    for i in range(tries):',
     '        o = _alt_find(a, see)',
@@ -10610,6 +10620,11 @@ public class RecCore {
     foreach (int v in vks) { if (v == 0x12 || v == 0xA4 || v == 0xA5 || v == 0x5B || v == 0x5C) return false; if ((v >= 0x20 && v <= 0x24) || v == 0x26 || v == 0x28) page = true; }
     return page;
   }
+  public static bool Other(RecTarget t) {   // 🔁 녹화 때 본 다른 쓸 만한 방법이 있나 (웹의 altWays 와 같은 뜻, D20). 재생은 방금 녹화한 것을 보는 자리라 고른 방법으로만 찾음
+    bool any = (t.By != "name" && !t.Padded && t.Name.Length > 0 && t.Name.Length <= 60 && t.Nth >= 1 && t.Count == 1 && t.Off == 0) || (t.By != "id" && t.AidN == 1 && t.AidI == 1 && t.AidOff == 0);
+    for (int i = t.By == "near" ? 1 : 0; i < t.Near.Count; i++) any = any || t.Near[i].One || t.Near[i].Sure;
+    return any && t.CType != "any";
+  }
   // 재생: 화면 밖이면 스크롤해서 찾아도 되나 — 웹 webSee 의 1 과 같게: 녹화할 때 화면 밖까지 통틀어 그 이름(id·기준 글자)이 하나뿐이었고(이름 앞뒤 칸 없음), 뒤에 X·Y 로 누르는 동작이 없을 때
   public static bool SeeOff(RecStep[] steps, int i) {
     RecTarget t = steps[i].Target;
@@ -11349,7 +11364,7 @@ public class RecPlayer {
               if (stop || (p == null && !Sleep(700))) { Status = "멈췄어요"; return; }
             }
             if (p == null && sent > 0) { note = " — " + (i + 1) + "번째 값 넣기: 값을 넣자 화면이 바뀌어 그 칸이 없어졌어요. 제대로 들어갔는지 확인하세요"; break; }
-            if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s) + (RecUia.LastGray > 0 ? " — 보이지만 회색이에요" : RecUia.LastOff > 0 ? " — 화면 밖에 " + RecUia.LastOff + "개 있어요" : ""); return; }
+            if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s) + (RecUia.LastGray > 0 ? " — 보이지만 회색이에요" : RecUia.LastOff > 0 ? " — 화면 밖에 " + RecUia.LastOff + "개 있어요" : RecCore.Other(s.Target) ? " — 매크로로 만들어 실행하면 녹화 때 본 다른 방법으로도 찾아요" : ""); return; }
             if (s.Act != "set") { Click(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3]), s.Button, s.Double); break; }   // 찾은 가운데 + 누른 자리 보정(요소 안으로)
             set = SetIt(RecUia.LastHit, s.Want, p[0], p[1]);
             if (stop) { Status = "멈췄어요"; return; }
