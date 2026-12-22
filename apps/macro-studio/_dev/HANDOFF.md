@@ -738,7 +738,7 @@
 
 #### D15 멈춘 곳 (2026-12-22, 사용자가 "남은 건 다음에")
 - **끝난 것**: ① 의 코드 — 두 언어의 `FailShot`/`fail_shot`·`ShotSecret`/`shot_secret`·`RunEnd`·`RunDie`/`run_die`, 비밀 값을 쓰는 동작 뒤엔 안 찍기(`showsSecret`), `noShot`(화면에 켜고 끄는 칸은 아직 없음), 파이썬 묶음의 pillow. 생성 파일 하나의 문법만 확인함.
-- **지금 깨져 있는 시험 9개**(gone·read·rows·edit4·runlog·next·tpl_dry·secret 등): 본 것은 모두 시험 쪽 까닭. ㉠ `실행기록` 폴더를 통째로 읽는데 이제 `사진` 폴더가 있음 → `.log` 만 읽게 ㉡ `RunLog` 만 가짜로 둔 PS 시험에 `FailShot`·`RunEnd`·`RunDie` 도 가짜로 ㉢ `runlog_test` 의 파이썬 조각에 `fail_shot`. 고친 뒤에도 남는 실패는 프로그램 문제로 보고 볼 것.
+- **지금 깨져 있는 시험 8개**(gone·read·rows·edit4·runlog·next·tpl_dry·secret — 관련 시험 16개만 돌려 봄, 나머지 29개는 아직): 까닭을 본 것은 모두 시험 쪽. ㉠ `실행기록` 폴더를 통째로 읽는데 이제 `사진` 폴더가 있음 → `.log` 만 읽게 ㉡ `RunLog` 만 가짜로 둔 PS 시험에 `FailShot`·`RunEnd`·`RunDie` 도 가짜로 ㉢ `runlog_test` 의 파이썬 조각에 `fail_shot`. 고친 뒤에도 남는 실패는 프로그램 문제로 보고 볼 것.
 - **남은 것**: ① 의 시험(사진 이름·30장·끄기·비밀 값), ②~⑥. `rlParse` 는 아직 `📷 사진` 줄과 "예상 못 한 오류"를 모름, F9 로 끝난 무설치 실행은 이제 "멈춤"으로 읽혀 "여기서 끝났어요" 조언이 빠짐(②에서).
 
 ### D17. 겹친 창 위 요소를 녹화할 때 정확히 (원래 세션이 정함 2026-12-22)
