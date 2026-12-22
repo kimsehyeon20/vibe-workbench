@@ -1,12 +1,12 @@
 // 개발용(배포와 무관): 가짜 화면 요소 나무(fake_uia.cs·fake_uia.py)에서 생성된 웹 찾기(PowerShell·파이썬)와 녹화기 C# 를 실행하는 공용 도구.
-// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password noscroll pane badscroll dead
+// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=…
 // at_test(녹화한 자리)·offset_test(누른 자리 보정)가 같이 씀. 도구가 없으면 그 언어는 건너뜀(tools() 로 확인).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'FindWeb'];
+export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'FindWeb'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -25,6 +25,8 @@ export function psFn(ps, name) {
   const j = lines.findIndex((x, k) => k > i && /^}/.test(x));
   return j < 0 ? '' : lines.slice(i, j + 1).join('\n');
 }
+/* 생성된 PS 안의 옆 글자 찾기 C#(McNear) 글자 그대로 (D14). 옆 글자로 찾는 동작이 없으면 '' */
+export function psNearCs(ps) { const m = /\$nearCs = @'\r?\n([\s\S]*?)\r?\n'@/.exec(ps); return m ? m[1].replace(/\r/g, '') : ''; }
 /* 생성된 파이썬에서 웹 찾기 함수 묶음(_web_top ~ find_web 끝) */
 export function pyWebBlock(py) {
   const a = py.indexOf('def _web_top(win):'), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
@@ -58,15 +60,15 @@ export function runPy(out, py, PY, code, tag = 'py') {
 
 /* PowerShell: 가짜 UIA(Add-Type) + 생성된 웹 찾기 함수 + lines */
 export function runPs(out, pwsh, PS, lines, tag = 'ps') {
-  const fake = path.join(out, 'fake_uia_own.cs');
-  fs.writeFileSync(fake, '#define OWN_GEOM\n' + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'));
+  const fake = path.join(out, tag + '_fake_uia_own.cs'), near = psNearCs(PS), nl = near.indexOf('\n');   // 매크로 안의 C#(옆 글자 찾기)은 가짜 UIA 와 한 묶음으로 (첫 줄 = using)
+  fs.writeFileSync(fake, '#define OWN_GEOM\n' + (near ? near.slice(0, nl).replace(/using System; using System\.Collections\.Generic; /, '') + '\n' : '') + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8') + (near ? '\n' + near.slice(nl + 1) : ''));
   const script = [
     "$ErrorActionPreference = 'Stop'",
     `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(fake)}))`,
     '$script:uiaReady = $true; $script:lastErr = ""',
     'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }',
     'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
-    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false',   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
+    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (near ? 'true' : 'false'),   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
     "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
     ...PS_WEB_FNS.map(n => psFn(PS, n)),
     ...lines,
@@ -99,6 +101,11 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
   const got = {};
   (r.stdout || '').split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^(\w+) (.*)$/); if (m) got[m[1]] = m[2]; });
   return { compiled: true, err: r.stderr || '', got };
+}
+/* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel 은 값만 든 작은 클래스라 같이 */
+export function recCoreCs(CS) {
+  const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
+  return (cut > 0 ? CS.slice(0, cut) + (/^public class NearLabel .*$/m.exec(CS) || [''])[0] : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
 }
 /* 출력 줄 "키 값" → {키: 값} */
 export function keyed(text) {

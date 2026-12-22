@@ -261,12 +261,40 @@ const CTRL_KEYS = { pauseLabel: 'F8', stopLabel: 'F9', startNowLabel: 'F7', rest
    변수·이미지·별명은 서로 다른 칸에 저장되고 코드에서도 "문자열 열쇠"로만 쓰여, 이름이 겹쳐도 서로 섞이지 않음 */
 function cleanImgName(v) { return String(v == null ? '' : v).replace(/\.png$/i, '').replace(/[\\/:*?"<>|\r\n\t`]/g, '').trim().slice(0, 60); }
 function cleanNote(v) { return Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200).join(''); }   // 메모: 한 줄(생성 코드 주석에 들어가도 줄이 안 깨지게)
+/* 🧷 무엇으로 찾나 (D14): name = 요소 이름(기본, 칸이 없으면 이것) · id = 칸 번호(HTML id → UI Automation 의 AutomationId, 대소문자 그대로) · near = 옆 글자(기준 글자의 오른쪽·아래 nth 번째 칸) */
+const WEB_BY = { name: '이름', id: '칸 번호(id)', near: '옆 글자' };
+const SIDES = { right: '오른쪽', below: '아래' };
+function webBy(s) { return s.by === 'id' || s.by === 'near' ? s.by : 'name'; }
+function webSide(s) { return s.side === 'below' ? 'below' : 'right'; }
+function webText(s) { const b = webBy(s); return String((b === 'id' ? s.aid : b === 'near' ? s.near : s.name) ?? ''); }   // 찾는 데 쓰는 글자 ({변수}가 들어갈 수 있음)
+function webMatch(s) { const b = webBy(s); return b === 'id' ? 'id' : b === 'near' ? webSide(s) : s.match === 'has' ? 'has' : 'exact'; }   // FindWeb·find_web 의 맞추기: exact·has·id·right·below
+function webSay(s) {   // 사람에게 보일 말 [앞, 글자, 뒤] — 가운데만 {변수}가 채워짐
+  const b = webBy(s), kind = CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '';
+  if (b === 'id') return [`${kind || '웹 요소'} (id '`, webText(s), "')"];
+  if (b === 'near') return ["'", webText(s), `' ${SIDES[webSide(s)]} ${kind || '칸'}`];
+  return ["웹 요소 '", webText(s), "'"];
+}
+/* 자동으로 붙은 칸 번호(id)의 무늬: 페이지를 새로 열거나 새로 만들 때마다 바뀌어 기준으로 못 씀. 녹화기 C#(RecUia.IdOk)에도 이 글자 그대로 들어감 (JS·.NET 에서 뜻이 같은 것만).
+   숫자뿐 · 숫자 5개 이상 이어짐 · 가운데나 끝의 -123- · UUID·긴 16진수 · Ext·Ember·React·Radix·MUI·Material·Vuetify·jQuery UI·YUI·GWT·SAP WebDynpro·JSF·Element·CKEditor·Dojo·WebSquare */
+const AUTO_ID = String.raw`^\d+$|\d{5,}|-\d{3,}(-|$)|uuid|[0-9a-f]{8}-[0-9a-f]{4}-|(^|[-_:.])(?=[a-f]*\d)[0-9a-f]{8,}($|[-_:.])|^ext-?(gen|comp|element)|^x-auto-|^ember\d|^[:«_]r_?[0-9a-z]*[:»_]|^(radix|headlessui|react-select|cdk|rc)[-_]|^mui-\d|^mat-[a-z-]+-\d|^input-?\d{2,}$|^ui-id-\d|^yui[-_]|^gwt-uid|^isc_|^wd[0-9a-f]{2,}$|(^|:)j_id|^el-id-|^cke_\d|^dijit_|__bvid__`;
+function idOk(v) { const t = String(v ?? '').trim(); return t !== '' && t.length <= 200 && !/[\u0000-\u001f\u007f{}]/.test(t) && !new RegExp(AUTO_ID, 'i').test(t); }   // {}: 매크로에서 {변수}로 읽힘
+/* 옆 글자의 열쇠 — C# McNear.Key·파이썬 _near_key 와 같은 규칙: 띄어쓰기를 모두 빼고 앞뒤의 글자·숫자 아닌 것(* : 괄호)을 떼고 소문자. 빈 것이면 기준으로 못 씀 */
+function nearKey(v) {
+  const c = String(v ?? '').split('').filter(x => !/[\s\u0085]|\p{Cf}/u.test(x)), good = x => /[\p{L}\p{Nd}]/u.test(x);
+  let i = 0, j = c.length;
+  while (i < j && !good(c[i])) i++;
+  while (j > i && !good(c[j - 1])) j--;
+  const k = c.slice(i, j).join('').toLowerCase();
+  if (['필수', '필수입력', '필수항목', 'required'].includes(k)) return '';
+  return i > 0 && (c[0] === '(' || c[0] === '[') && ['선택', '선택입력', '선택항목', 'optional'].includes(k) ? '' : k;
+}
 function hasAt(s) { return s.type === 'webclick' && s.atX !== '' && s.atY !== '' && s.atX != null && s.atY != null && Number.isFinite(Number(s.atX)) && Number.isFinite(Number(s.atY)); }   // 녹화한 자리(이름으로 못 찾을 때 확인해서 누름)
 /* 녹화한 자리로 대신 누르기를 못 쓰는 까닭 ('' = 씀): 이름 '똑같이'·첫 번째일 때만, 녹화한 동작이면 녹화 때 같은 이름이 하나뿐이었고
    (rec.count = 1, 누른 게 그 하나 = rec.nth 1) 이름·종류를 녹화 때 그대로 둔 경우만 (고치면 그 자리는 다른 요소일 수 있어 안 씀).
    직접 적은 자리(rec 없음)는 사람이 고른 것이라 씀. 실행할 땐 이름으로 하나도 못 찾았을 때만, 그 자리 요소의 이름·종류·창을 다시 확인 */
 function atWhyNot(s) {
   if (!hasAt(s)) return '자리가 비어 있어서';
+  if (webBy(s) !== 'name') return '이름으로 찾는 동작이 아니라서';
   if (s.match === 'has') return "이름 맞추기가 '포함'이라";
   if (Math.max(1, num(s.nth) || 1) !== 1) return "'몇 번째'가 1이 아니라";
   const r = s.rec;
@@ -290,13 +318,21 @@ function atStatusHtml(s) {   // 편집 화면: 지금 이 동작에서 녹화한
    실행할 땐 보이는 것이 없고 화면 밖에 딱 하나일 때만 (FindWeb·find_web·녹화기 FindForReplay) */
 function webSee(s, nf, xy) {
   if (s.act === 'none' || s.act === 'gone') return -1;
-  if (Math.max(1, num(s.nth) || 1) !== 1) return 0;
+  if (webBy(s) !== 'near' && Math.max(1, num(s.nth) || 1) !== 1) return 0;   // 옆 글자의 '몇 번째'는 기준 글자에서 센 것 → 답은 하나
   if (webSure(s) && !xy) return 1;
   return nf === 'pause' ? 2 : 0;
 }
-function webSure(s) {   // 녹화할 때 화면 밖까지 통틀어 그 이름이 하나뿐이었고 그대로인가 (찾을 창을 적었으면 녹화한 창의 제목에 그 글자가 있을 때만)
+function webSure(s) {   // 녹화할 때 화면 밖까지 통틀어 그 이름(id·기준 글자)이 하나뿐이었고 그대로인가 (찾을 창을 적었으면 녹화한 창의 제목에 그 글자가 있을 때만)
   const r = s.rec, w = String(s.win ?? '').trim(), n = v => (v === '' || v == null ? NaN : Number(v)), low = v => String(v ?? '').trim().toLowerCase(), kind = x => (CTYPE[x] ? x : 'any');
-  return !!r && typeof r === 'object' && s.match !== 'has' && (!w || String(r.title ?? '').includes(w)) && n(r.count) === 1 && n(r.nth) === 1 && n(r.off) === 0 && low(r.name) === low(s.name) && kind(r.ctype) === kind(s.ctype);
+  if (!r || typeof r !== 'object' || (w && !String(r.title ?? '').includes(w)) || kind(r.ctype) !== kind(s.ctype)) return false;
+  if (webBy(s) === 'id') return String(r.aid ?? '') !== '' && String(r.aid).trim() === webText(s).trim() && n(r.aidN) === 1 && n(r.aidI) === 1 && n(r.aidOff) === 0;
+  if (webBy(s) === 'near') return recNear(s).some(x => x.one && x.side === webSide(s) && x.nth === Math.max(1, num(s.nth) || 1) && nearKey(x.t) !== '' && nearKey(x.t) === nearKey(webText(s)));
+  return s.match !== 'has' && n(r.count) === 1 && n(r.nth) === 1 && n(r.off) === 0 && low(r.name) === low(s.name);
+}
+function recNear(s) {   // 녹화할 때 확인해 둔 기준 글자들 [{ t, side, nth, one }] (모양이 이상한 것은 뺌)
+  const a = s && s.rec && Array.isArray(s.rec.near) ? s.rec.near : [];
+  return a.filter(x => x && typeof x === 'object' && typeof x.t === 'string' && nearKey(x.t) !== '' && Object.prototype.hasOwnProperty.call(SIDES, x.side) && Number.isInteger(x.nth) && x.nth >= 1)
+    .slice(0, 4).map(x => ({ t: x.t.slice(0, 60), side: x.side, nth: x.nth, one: x.one === true }));
 }
 /* 화면 자리(X·Y·네모)로 하는 동작: 앞에서 저절로 스크롤하면 엉뚱한 곳이 됨. 마우스 이동은 누르지 않아 안 셈 */
 function usesXy(s) {
@@ -3445,11 +3481,176 @@ function psClipImgStep(s, made) {
     ...(made ? ["  if($script:lastErr -eq 'stale'){ $cpForce = $true }   # F8 = 지난 이미지라도 붙이기"] : []),
     '}'];
 }
-function psWebFuncs() {
+/* 🧷 이름 없는 칸을 옆 글자로 찾기 (D14): 녹화기(REC_CS)와 매크로(PowerShell)가 이 C# 을 그대로 같이 씀 → 두 곳이 어긋날 수 없음. 파이썬 _near_* 는 같은 규칙으로 옮긴 것 (near_test 가 견줌).
+   C# 5 문법, 백틱·달러+중괄호 없음. 표 칸 안의 글자는 보통 보기(ControlView)에 안 나와서 전체 보기(RawView)로 한꺼번에(CacheRequest) 읽음 */
+const NEAR_CS = String.raw`public class NearHit {
+  public AutomationElement Hit, One;   // 누를 칸 · 화면 밖에 딱 하나뿐인 답(쓸 수 있을 때만)
+  public int Seen, Off, Many, Gray;    // 보이는 기준 글자 수 · 화면 밖에 있는 것 수 · 답이 여러 칸이면 그 수 · 답이 회색이면 1
+}
+public class NearLabel { public string Text = ""; public bool Below; public int Nth; public bool One; }   // One = 창 전체(화면 밖까지)에 그 글자가 한 곳뿐
+public static class McNear {
+  // 칸이 될 수 있는 종류. 앞의 7개 = "아무거나"일 때 보는 것. 링크·목록·트리 말고는 그 안의 글자를 기준으로 안 봄(단추 글자·입력한 값)
+  static readonly ControlType[] CELL = { ControlType.Edit, ControlType.ComboBox, ControlType.CheckBox, ControlType.RadioButton, ControlType.Button, ControlType.SplitButton, ControlType.Hyperlink,
+    ControlType.MenuItem, ControlType.TabItem, ControlType.ListItem, ControlType.TreeItem };
+  static readonly string[] KIND = { "edit", "combobox", "checkbox", "radio", "button", "", "link", "menuitem", "tab", "listitem", "treeitem" };
+  const int ANY = 7, LINK = 6, LIST = 9;
+  class Scan {
+    public List<AutomationElement> CE = new List<AutomationElement>(); public List<int[]> C = new List<int[]>();   // 칸: 요소 · {왼, 위, 오른, 아래, 화면 밖, 종류 번호, 쓸 수 있음}
+    public List<AutomationElement> TE = new List<AutomationElement>(); public List<int[]> T = new List<int[]>();   // 글자: 요소 · {왼, 위, 오른, 아래, 화면 밖}
+    public List<string> Key = new List<string>(), Raw = new List<string>();   // 글자 열쇠 · 화면 글자 그대로
+  }
+  // 글자 열쇠: 띄어쓰기를 모두 빼고, 앞뒤의 글자·숫자 아닌 것(* : 괄호 …)을 떼고, 소문자로. 필수·(선택) 같은 표시만이면 빈 것 → 기준도 아니고 가로막지도 않음
+  public static string Key(string s) {
+    StringBuilder b = new StringBuilder();
+    foreach (char c in s ?? "") if (!char.IsWhiteSpace(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format) b.Append(c);
+    int i = 0, j = b.Length;
+    while (i < j && !char.IsLetterOrDigit(b[i])) i++;
+    while (j > i && !char.IsLetterOrDigit(b[j - 1])) j--;
+    string k = b.ToString(i, j - i).ToLowerInvariant();
+    if (k == "필수" || k == "필수입력" || k == "필수항목" || k == "required") return "";
+    return i > 0 && (b[0] == '(' || b[0] == '[') && (k == "선택" || k == "선택입력" || k == "선택항목" || k == "optional") ? "" : k;
+  }
+  static bool Over(int a1, int a2, int b1, int b2) { int o = Math.Min(a2, b2) - Math.Max(a1, b1); return o >= 2 && o * 3 >= Math.Min(a2 - a1, b2 - b1); }   // 겹친 길이가 2px 이상이고 작은 쪽의 1/3 이상
+  static bool Side(int[] a, int[] c, bool below) { return below ? c[1] >= a[3] - 2 && Over(a[0], a[2], c[0], c[2]) : c[0] >= a[2] - 2 && Over(a[1], a[3], c[1], c[3]); }   // 글자 a 의 오른쪽(아래)에 c 가 있나
+  static bool Between(int[] a, int[] b, int[] c, bool below) { return below ? b[1] >= a[3] - 2 && b[3] <= c[1] + 2 && Over(b[0], b[2], c[0], c[2]) : b[0] >= a[2] - 2 && b[2] <= c[0] + 2 && Over(b[1], b[3], c[1], c[3]); }   // a 와 c 사이(c 와 같은 줄)에 글자 b 가 있나
+  static bool Fits(int k, string kind) { return kind == "any" ? k < ANY : KIND[k] == kind; }
+  static Scan Read(AutomationElement top) {
+    CacheRequest q = new CacheRequest();
+    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty); q.Add(AutomationElement.IsEnabledProperty);
+    q.TreeFilter = Automation.RawViewCondition;
+    Condition[] or = new Condition[CELL.Length + 1];
+    for (int i = 0; i < CELL.Length; i++) or[i] = new PropertyCondition(AutomationElement.ControlTypeProperty, CELL[i]);
+    or[CELL.Length] = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text);
+    AutomationElementCollection all;
+    q.Push(); try { all = top.FindAll(TreeScope.Descendants, new OrCondition(or)); } finally { q.Pop(); }
+    Scan s = new Scan(); List<int[]> texts = new List<int[]>(); List<string> raws = new List<string>(); List<AutomationElement> els = new List<AutomationElement>();
+    foreach (AutomationElement e in all) {
+      try {
+        var i = e.Cached; System.Windows.Rect r = i.BoundingRectangle;
+        if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
+        int x1 = (int)Math.Floor(r.X), y1 = (int)Math.Floor(r.Y), x2 = (int)Math.Floor(r.X + r.Width), y2 = (int)Math.Floor(r.Y + r.Height), off = i.IsOffscreen ? 1 : 0;
+        int k = Array.IndexOf(CELL, i.ControlType);
+        if (y2 - y1 < 4 || x2 - x1 < (k < 0 ? 2 : 4)) continue;   // 눈에 안 보이게 숨겨 둔 1px 짜리 칸·글자
+        if (k < 0) { texts.Add(new int[] { x1, y1, x2, y2, off }); raws.Add(i.Name ?? ""); els.Add(e); }
+        else { s.CE.Add(e); s.C.Add(new int[] { x1, y1, x2, y2, off, k, i.IsEnabled ? 1 : 0 }); }
+      } catch { }
+    }
+    for (int t = 0; t < texts.Count; t++) {
+      string key = Key(raws[t]); if (key.Length == 0) continue;
+      int[] a = texts[t]; int cx = (a[0] + a[2]) / 2, cy = (a[1] + a[3]) / 2; bool inside = false;
+      foreach (int[] c in s.C) if (c[5] != LINK && c[5] < LIST && c[4] == a[4] && cx >= c[0] && cx < c[2] && cy >= c[1] && cy < c[3]) { inside = true; break; }
+      if (!inside) { s.TE.Add(els[t]); s.T.Add(a); s.Key.Add(key); s.Raw.Add(raws[t]); }
+    }
+    return s;
+  }
+  // items[i] = {가운데 x, 가운데 y, 위, 아래, 찾은 순서} → 몇 번째 순서대로 i: (가운데 y, x) 순으로 줄 만들기 — 줄의 첫 요소의 위 ≤ y < 아래 면 같은 줄. 줄 안은 (x, y), 끝까지 같으면 찾은 순서
+  public static List<int> RowOrder(List<int[]> items) {
+    List<int> idx = new List<int>();
+    for (int i = 0; i < items.Count; i++) idx.Add(i);
+    idx.Sort(delegate (int a, int b) { int c = items[a][1].CompareTo(items[b][1]); if (c == 0) c = items[a][0].CompareTo(items[b][0]); return c != 0 ? c : items[a][4].CompareTo(items[b][4]); });
+    Comparison<int> inRow = delegate (int a, int b) { int c = items[a][0].CompareTo(items[b][0]); if (c == 0) c = items[a][1].CompareTo(items[b][1]); return c != 0 ? c : items[a][4].CompareTo(items[b][4]); };
+    List<int> order = new List<int>(), row = new List<int>();
+    int anchor = -1;
+    foreach (int k in idx) {
+      if (anchor >= 0 && items[k][1] >= items[anchor][2] && items[k][1] < items[anchor][3]) { row.Add(k); continue; }
+      row.Sort(inRow); order.AddRange(row); row = new List<int>(); row.Add(k); anchor = k;
+    }
+    row.Sort(inRow); order.AddRange(row);
+    return order;
+  }
+  // 글자 a 의 그쪽에 있고 사이에 다른 글자가 없는 칸들을 줄 순서로 (회색도 셈: 앞 칸이 회색이라고 옆 칸이 앞당겨지지 않게). all = 화면 밖까지, 아니면 눈에 보이는 것만
+  static List<int> Beside(Scan s, int a, bool below, string kind, bool all) {
+    List<int> at = new List<int>(), r = new List<int>(); List<int[]> items = new List<int[]>(); int[] A = s.T[a];
+    for (int c = 0; c < s.C.Count; c++) {
+      int[] C = s.C[c]; bool cut = false;
+      if ((C[4] == 1 && !all) || !Fits(C[5], kind) || !Side(A, C, below)) continue;
+      for (int b = 0; b < s.T.Count && !cut; b++) cut = b != a && (all || s.T[b][4] == 0) && Between(A, s.T[b], C, below);
+      if (cut) continue;
+      at.Add(c); items.Add(new int[] { (C[0] + C[2]) >> 1, (C[1] + C[3]) >> 1, C[1], C[3], c });
+    }
+    foreach (int i in RowOrder(items)) r.Add(at[i]);
+    return r;
+  }
+  // 열쇠가 key 인 글자마다 그쪽 nth 번째 칸 → 서로 다른 것만. all = false: 글자도 칸도 보이는 것만 · true: 화면 밖까지 보고 화면 밖에 있는 칸만
+  static List<int> Pick(Scan s, string key, bool below, string kind, int nth, bool all) {
+    List<int> hits = new List<int>();
+    for (int a = 0; a < s.T.Count; a++) {
+      if (s.Key[a] != key || (s.T[a][4] == 1 && !all)) continue;
+      List<int> c = Beside(s, a, below, kind, all);
+      if (c.Count >= nth && s.C[c[nth - 1]][4] == (all ? 1 : 0) && !hits.Contains(c[nth - 1])) hits.Add(c[nth - 1]);
+    }
+    return hits;
+  }
+  public static NearHit Look(AutomationElement top, string key, bool below, string kind, int nth) {
+    NearHit r = new NearHit(); if (top == null || key.Length == 0) return r;
+    Scan s = Read(top); int n = Math.Max(1, nth), away = 0;
+    for (int i = 0; i < s.T.Count; i++) if (s.Key[i] == key) { if (s.T[i][4] == 1) away++; else r.Seen++; }
+    List<int> h = Pick(s, key, below, kind, n, false);
+    if (h.Count > 1) { r.Many = h.Count; return r; }
+    if (h.Count == 1) { if (s.C[h[0]][6] == 1) r.Hit = s.CE[h[0]]; else r.Gray = 1; return r; }
+    h = Pick(s, key, below, kind, n, true);
+    r.Off = h.Count > 0 ? h.Count : r.Seen == 0 ? away : 0;
+    if (h.Count == 1 && s.C[h[0]][6] == 1) r.One = s.CE[h[0]];
+    return r;
+  }
+  static string Rid(AutomationElement e) { int[] a = e.GetRuntimeId(); string r = ""; foreach (int i in a) r += i + "."; return r; }
+  // 글자에서 몇 단계 올라가야 칸을 담은 요소(up: 칸의 조상들, 가까운 것부터)가 나오나 → 그 요소가 칸에서 몇 번째 조상인지. 작을수록 진짜 이름표 (표의 같은 줄 < 같은 표 < 옆 메뉴)
+  static int Near(List<string> up, AutomationElement t) {
+    try { TreeWalker w = TreeWalker.RawViewWalker; for (int n = 0; n < 60 && t != null; n++) { int i = up.IndexOf(Rid(t)); if (i >= 0) return i; t = w.GetParent(t); } } catch { }
+    return 99;
+  }
+  // 이 칸의 기준 글자들(왼쪽 글자, 위 글자) — 같은 규칙으로 다시 찾아 이 칸이 나오는 것만, 나무에서 가까운 것부터 (녹화기)
+  public static List<NearLabel> Labels(AutomationElement top, AutomationElement e) {
+    List<NearLabel> r = new List<NearLabel>(); if (top == null || e == null) return r;
+    Scan s = Read(top); int me = -1, best = 0;
+    for (int c = 0; c < s.C.Count && me < 0; c++) if (Automation.Compare(s.CE[c], e)) me = c;
+    if (me < 0 || s.C[me][4] == 1) return r;
+    int[] C = s.C[me]; string kind = KIND[C[5]].Length > 0 ? KIND[C[5]] : "any"; List<string> up = null;
+    for (int d = 0; d < 2; d++) {
+      bool below = d == 1; int a = -1;
+      for (int t = 0; t < s.T.Count; t++) {   // 가장 가까운 글자
+        if (s.T[t][4] == 1 || !Side(s.T[t], C, below)) continue;
+        if (a < 0 || (below ? s.T[t][3] > s.T[a][3] : s.T[t][2] > s.T[a][2])) a = t;
+      }
+      if (a < 0) continue;
+      bool letter = false; foreach (char ch in s.Key[a]) if (char.IsLetter(ch)) letter = true;
+      string show = System.Text.RegularExpressions.Regex.Replace(s.Raw[a], "\\s+", " ").Trim();
+      if (!letter || show.Length > 40) continue;   // 숫자·날짜만이면 다음엔 바뀔 글자 · 긴 글은 설명
+      int n = Beside(s, a, below, kind, false).IndexOf(me) + 1; if (n < 1) continue;
+      List<int> h = Pick(s, s.Key[a], below, kind, n, false);
+      if (h.Count != 1 || h[0] != me) continue;
+      bool one = true; int[] A = s.T[a];   // 겹쳐 있는 같은 글자(꾸밈 태그)는 하나로 봄
+      for (int t = 0; t < s.T.Count; t++) if (s.Key[t] == s.Key[a] && (s.T[t][0] != A[0] || s.T[t][1] != A[1])) one = false;
+      NearLabel L = new NearLabel(); L.Text = show; L.Below = below; L.Nth = n; L.One = one;
+      if (up == null) { up = new List<string>(); try { AutomationElement p = e; for (int i = 0; i < 60 && p != null; i++) { up.Add(Rid(p)); p = TreeWalker.RawViewWalker.GetParent(p); } } catch { } }
+      int far = Near(up, s.TE[a]);
+      if (r.Count > 0 && far < best) r.Insert(0, L); else { r.Add(L); best = far; }   // 같으면 왼쪽 글자 먼저
+    }
+    return r;
+  }
+}`;
+/* 🧷 옆 글자로 찾기(McNear)를 매크로에 넣기: 녹화기와 같은 C# 글자 그대로. 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서) */
+function psNearFuncs() {
+  return [
+    '# ---- 🧷 이름 없는 칸을 옆 글자로 찾기 (D14, 녹화기와 같은 규칙) ----',
+    '$script:nearReady = $false',
+    "$nearCs = @'",
+    'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;',
+    ...NEAR_CS.split('\n'),
+    "'@",
+    'if($script:uiaReady){ try {',
+    '  Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop',
+    '  $script:nearReady = $true',
+    '} catch { Write-Host ("[주의] 이 PC에서 옆 글자로 찾기를 쓸 수 없어요: " + $_.Exception.Message) -ForegroundColor Yellow } }',
+  ];
+}
+function needsNear(steps) { return anyStep(steps, s => s.type === 'webclick' && webBy(s) === 'near'); }
+function psWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음 (있을 때만 C# 을 넣음)
   return [
     '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) =====',
     '$script:uiaReady = $false',
     'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
+    ...(near ? psNearFuncs() : []),
     '# 찾을 창: 제목 일부가 있으면 그 창, 없으면 지금 맨 앞(키보드가 가 있는) 창',
     'function WebTopWindow($win){',
     '  $AE = [System.Windows.Automation.AutomationElement]',
@@ -3467,7 +3668,7 @@ function psWebFuncs() {
     'function OffAt($p, [int]$i, [int]$d){ if($p.Count -ge 4){ $m = [int]$p[$i + 2]; if($d -gt $m){ $d = $m } elseif($d -lt -$m){ $d = -$m } }; return [int]$p[$i] + $d }   # 녹화한 보정을 찾은 요소 안으로 ([int]: 맨 글자로 쓴 -20 같은 음수도 숫자로)',
     '# ---- 누를 자리 믿기·화면 밖 스크롤 (D16, 파이썬 _web_settle·_web_spot·_web_scroll 과 녹화기 Settle·Spot·Scroll 이 같은 규칙) ----',
     '$script:webClock = [System.Diagnostics.Stopwatch]::StartNew(); function WebNow(){ return $script:webClock.ElapsedMilliseconds }   # ms (TickCount 는 켠 지 24.9일에 음수로 넘어가 안 씀)',
-    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false   # 마지막으로 화면을 굴린 때 · 마지막 봄에서 화면 밖·회색 개수 · 스크롤해서 보여 줬나',
+    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""   # 마지막으로 화면을 굴린 때 · 마지막 봄에서 화면 밖·회색 개수 · 스크롤해서 보여 줬나 · 옆 글자로 못 찾은 까닭',
     '# 자리가 멈출 때까지(최대 3초): 크로미움은 움직인 자리를 0.5초에 한 번까지만 알려 줘서 0.6초 동안 그대로여야 멈춘 것. $on = 화면 안에 들어온 뒤부터 셈 → @{ Ok = 멈췄나; Off = 화면 밖인가 }',
     'function WebSettle($e, $on = $false){',
     '  $was = ""; $a = WebNow; $t0 = $a',
@@ -3520,7 +3721,7 @@ function psWebFuncs() {
     '  if($script:webShown){ return " — 화면 밖에 하나 있어서 보이게 스크롤했어요. 이게 맞으면 F8 을 누르세요(눌러요)" + $(if($xy){ ". 뒤에 X·Y 로 하는 동작이 있으니 화면 자리도 맞춰 주세요" } else { "" }) }',
     '  if($script:webGray -gt 0){ return " — 보이지만 회색(아직 못 누름)이에요. 빠뜨린 입력이 없는지 보세요" }',
     '  if($script:webOff -gt 0){ return " — 화면 밖에 " + $script:webOff + "개 있어요. 이 동작 앞에 스크롤 동작(창이 최소화돼 있으면 창 활성화)을 넣어 보이게 하세요" }',
-    '  return ""',
+    '  return $script:webNear',
     '}',
     '# 이름으로 하나도 못 찾을 때(이름 똑같이·첫 번째): 녹화한 자리에서 위로 올라가며 처음 만나는 "누를 수 있는" 이름 있는 요소(녹화기와 같은 규칙)가',
     '# 이름·종류가 같고, 쓸 수 있고(회색 아님), 찾는 창(맨 앞 창 또는 win) 안이면 그 요소의 지금 가운데 @(x, y, 반너비, 반높이) (FindWeb 과 같은 꼴), 아니면 $null (다른 걸 누르지 않게)',
@@ -3564,12 +3765,26 @@ function psWebFuncs() {
     '# 요소 종류(앱의 CTYPE·녹화기 KindOf·파이썬 _WEB_TYPES 와 같은 이름) ↔ UI Automation 종류',
     'function WebTypes(){ $CT = [System.Windows.Automation.ControlType]; return @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit; menuitem = $CT::MenuItem; tab = $CT::TabItem; listitem = $CT::ListItem; checkbox = $CT::CheckBox; radio = $CT::RadioButton; treeitem = $CT::TreeItem; combobox = $CT::ComboBox } }',
     'function WebKind($ct){ $t = WebTypes; foreach($k in $t.Keys){ if($t[$k] -eq $ct){ return $k } }; return "any" }',
+    '# 옆 글자로 못 찾은 까닭 (찾았으면 빈 글)',
+    'function NearWhy($a, $match){',
+    '  if($null -ne $a.Hit){ return "" }',
+    "  $w = $(if($match -eq 'below'){ '아래' } else { '오른쪽' })",
+    '  if($a.Many -gt 1){ return " — 같은 기준 글자가 여러 곳에 있고 " + $w + " 칸이 서로 달라요(" + $a.Many + "개). 하나뿐인 다른 글자를 기준으로 쓰세요" }',
+    '  if($a.Seen -gt 0){ return " — 기준 글자는 보이는데 " + $w + "에 그런 칸이 없어요(사이에 다른 글자가 있어도 없는 것으로 봐요)" }',
+    '  return " — 기준 글자가 창에 안 보여요"',
+    '}',
     '# $see (D16): -1 = 있나만 봄 · 0 = 누를 것 · 1 = 보이는 게 없고 화면 밖에 딱 하나면 바로 스크롤해서 · 2 = 마지막까지 없을 때 스크롤해서 보여만 줌(못 찾음으로 돌려줌 → 멈춰 묻고, F8 이면 이제 보이니 찾음)',
+    '# $match: exact·has = 이름 · id = 칸 번호(AutomationId, 똑같이·대소문자 구분) · right·below = 기준 글자($name)의 오른쪽·아래 $nth 번째 칸',
     'function FindWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see = -1){',
-    '  $script:lastErr = ""; $script:findEx = $false; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false',
+    '  $script:lastErr = ""; $script:findEx = $false; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""',
     '  if(-not $script:uiaReady){ $script:lastErr = "nouia"; return $null }',
     '  $t = ([string]$name).Trim(); if($t -eq ""){ $script:lastErr = "notfound"; return $null }',
     '  if($nth -lt 1){ $nth = 1 }',
+    "  $near = $match -eq 'right' -or $match -eq 'below'; $below = $match -eq 'below'; $cell = $nth",
+    '  if($near){',
+    '    if(-not $script:nearReady){ $script:lastErr = "nouia"; return $null }',
+    '    $nth = 1; $key = [McNear]::Key($t); if($key -eq ""){ $script:lastErr = "notfound"; $script:webNear = " — 기준 글자가 비었거나 기호뿐이에요"; return $null }   # 옆 글자의 답은 많아야 하나',
+    '  }',
     '  $AE = [System.Windows.Automation.AutomationElement]',
     '  $CT = [System.Windows.Automation.ControlType]',
     '  $types = WebTypes',
@@ -3582,11 +3797,16 @@ function psWebFuncs() {
     '      $noWin = ($null -eq $top)',
     '      if(-not $noWin){',
     "        $conds = New-Object 'System.Collections.Generic.List[System.Windows.Automation.Condition]'",
-    "        if($match -ne 'has'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
+    "        if($match -eq 'id'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $t)) }",
+    "        elseif($match -ne 'has'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
     '        if($types.ContainsKey([string]$ctype)){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $types[[string]$ctype])) }',
     '        $cond = if($conds.Count -eq 0){ [System.Windows.Automation.Condition]::TrueCondition } elseif($conds.Count -eq 1){ $conds[0] } else { [System.Windows.Automation.AndCondition]::new($conds.ToArray()) }',
     '        $hits = New-Object System.Collections.ArrayList; $n = 0; $one = $null',
-    '        foreach($e in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)){',
+    '        if($near){   # 🧷 규칙은 C#(McNear.Look) 안에 — 녹화기와 같은 것',
+    '          $a = [McNear]::Look($top, $key, $below, [string]$ctype, $cell); $one = $a.One; $script:webOff = $a.Off; $script:webGray = $a.Gray; $script:webNear = NearWhy $a $match',
+    '          if($a.Many -gt 1){ $script:findEx = $true }   # 어느 칸인지 모름 = 사라진 것이 아님',
+    '          if($null -ne $a.Hit){ [void]$hits.Add([pscustomobject]@{ X = 0; Y = 0; T = 0; B = 1; I = 0; G = (WebGeo $a.Hit.Current.BoundingRectangle); E = $a.Hit }) }',
+    '        } else { foreach($e in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)){',
     '          $n++',
     '          try {',
     "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLowerInvariant().Contains($t.ToLowerInvariant())){ continue }",
@@ -3598,7 +3818,7 @@ function psWebFuncs() {
     '            $g = WebGeo $r',
     '            [void]$hits.Add([pscustomobject]@{ X = $g[0]; Y = $g[1]; T = [int][Math]::Floor($r.Y); B = [int][Math]::Floor($r.Y + $r.Height); I = $n; G = $g; E = $e })',
     '          } catch {}',
-    '        }',
+    '        } }',
     '        $sorted = @(WebOrder $hits)',
     '        if($sorted.Count -ge $nth){',
     '          $h = $sorted[$nth - 1]; if($see -lt 0){ return $h.G }',
@@ -3606,6 +3826,7 @@ function psWebFuncs() {
     '          if(-not $gone){ $g = WebSpot $h.E $top; if($null -ne $g){ return $g } }',
     '        } elseif($see -gt 0 -and $nth -eq 1 -and $sc -lt 2 -and $script:webOff -eq 1 -and $null -ne $one -and $script:webGray -eq 0 -and ($see -eq 1 -or $k -eq $retries - 1)){',
     '          $sc++; $did = WebScroll $one',
+    '          if($near -and $did -gt 0){ $one = [McNear]::Look($top, $key, $below, [string]$ctype, $cell).Hit; if($null -eq $one){ $did = 0 } }   # 굴린 뒤 같은 규칙으로 다시 봐서 나온 칸만',
     '          if($did -eq 2 -and $see -eq 2){ $script:webShown = $true }',
     '          elseif($did -gt 0){ $g = WebSpot $one $top; if($null -ne $g){ return $g } }',
     '        }',
@@ -3617,7 +3838,73 @@ function psWebFuncs() {
     '}',
   ];
 }
-function pyWebFuncs() {
+/* 🧷 옆 글자로 찾기 (파이썬): C# McNear 와 같은 규칙 (near_test 가 무작위 배치로 견줌). uiautomation 은 원래 전체 보기(RawView)로 걸어서 표 칸 안의 글자도 보임 */
+function pyNearFuncs() {
+  return [
+    '# ---- 🧷 이름 없는 칸을 옆 글자로 찾기 (D14, 녹화기·PS 의 McNear 와 같은 규칙) ----',
+    'import unicodedata as _ud',
+    "_NEAR_CELL = ('EditControl', 'ComboBoxControl', 'CheckBoxControl', 'RadioButtonControl', 'ButtonControl', 'SplitButtonControl', 'HyperlinkControl', 'MenuItemControl', 'TabItemControl', 'ListItemControl', 'TreeItemControl')   # 앞의 7개 = \"아무거나\"일 때 보는 것",
+    "_NEAR_KIND = ('edit', 'combobox', 'checkbox', 'radio', 'button', '', 'link', 'menuitem', 'tab', 'listitem', 'treeitem')",
+    'def _near_key(s):   # 글자 열쇠: 띄어쓰기를 모두 빼고, 앞뒤의 글자·숫자 아닌 것을 떼고, 소문자로. 필수·(선택) 같은 표시만이면 빈 것',
+    "    c = [x for x in str(s or '') if x not in '\\t\\n\\x0b\\x0c\\r\\x85' and _ud.category(x) not in ('Zs', 'Zl', 'Zp', 'Cf')]",
+    "    good = lambda x: ord(x) < 0x10000 and (_ud.category(x)[0] == 'L' or _ud.category(x) == 'Nd')",
+    '    i, j = 0, len(c)',
+    '    while i < j and not good(c[i]): i += 1',
+    '    while j > i and not good(c[j - 1]): j -= 1',
+    "    k = ''.join(c[i:j]).lower()",
+    "    if k in ('필수', '필수입력', '필수항목', 'required'): return ''",
+    "    return '' if i > 0 and c[0] in '([' and k in ('선택', '선택입력', '선택항목', 'optional') else k",
+    'def _near_over(a1, a2, b1, b2): o = min(a2, b2) - max(a1, b1); return o >= 2 and o * 3 >= min(a2 - a1, b2 - b1)   # 겹친 길이가 2px 이상이고 작은 쪽의 1/3 이상',
+    'def _near_side(a, c, below): return (c[1] >= a[3] - 2 and _near_over(a[0], a[2], c[0], c[2])) if below else (c[0] >= a[2] - 2 and _near_over(a[1], a[3], c[1], c[3]))   # 글자 a 의 오른쪽(아래)에 c 가 있나',
+    'def _near_between(a, b, c, below): return (b[1] >= a[3] - 2 and b[3] <= c[1] + 2 and _near_over(b[0], b[2], c[0], c[2])) if below else (b[0] >= a[2] - 2 and b[2] <= c[0] + 2 and _near_over(b[1], b[3], c[1], c[3]))   # a 와 c 사이(c 와 같은 줄)에 글자 b 가 있나',
+    'def _near_read(top):   # → (칸들 [(왼, 위, 오른, 아래, 화면 밖, 종류 번호, 쓸 수 있음, 요소)], 글자들 [(왼, 위, 오른, 아래, 화면 밖, 열쇠)])',
+    '    cells, texts = [], []',
+    '    for e, _d in _uia.WalkControl(top, maxDepth=0xFFFF):',
+    '        try:',
+    '            t = e.ControlTypeName',
+    "            if t != 'TextControl' and t not in _NEAR_CELL: continue",
+    '            r = e.BoundingRectangle; off = 1 if e.IsOffscreen else 0; x1, y1, x2, y2 = r.left, r.top, r.right, r.bottom',
+    "            if y2 - y1 < 4 or x2 - x1 < (2 if t == 'TextControl' else 4): continue   # 눈에 안 보이게 숨겨 둔 1px 짜리 칸·글자",
+    "            if t == 'TextControl':",
+    "                k = _near_key(e.Name)",
+    '                if k: texts.append((x1, y1, x2, y2, off, k))',
+    '            else: cells.append((x1, y1, x2, y2, off, _NEAR_CELL.index(t), bool(e.IsEnabled), e))',
+    '        except Exception: continue',
+    '    def inside(a):   # 단추·입력칸·고르는 칸 안의 글자는 뺌 (링크·목록·트리 안의 글자는 씀)',
+    '        cx, cy = (a[0] + a[2]) // 2, (a[1] + a[3]) // 2',
+    '        return any(c[5] != 6 and c[5] < 9 and c[4] == a[4] and c[0] <= cx < c[2] and c[1] <= cy < c[3] for c in cells)',
+    '    return cells, [a for a in texts if not inside(a)]',
+    'def _near_beside(cells, texts, a, below, kind, whole):   # 글자 a 의 그쪽에 있고 사이에 다른 글자가 없는 칸들을 줄 순서로 (회색도 셈). whole = 화면 밖까지',
+    '    r = []',
+    '    for i, c in enumerate(cells):',
+    "        if (c[4] and not whole) or not (c[5] < 7 if kind == 'any' else _NEAR_KIND[c[5]] == kind) or not _near_side(a, c, below): continue",
+    '        if any(b is not a and (whole or not b[4]) and _near_between(a, b, c, below) for b in texts): continue',
+    '        r.append(((c[0] + c[2]) // 2, (c[1] + c[3]) // 2, c[1], c[3], i))',
+    '    return [h[4] for h in _web_order(r)]',
+    'def _near_pick(cells, texts, key, below, kind, nth, whole):   # 열쇠가 key 인 글자마다 그쪽 nth 번째 칸 → 서로 다른 것만',
+    '    hits = []',
+    '    for a in texts:',
+    '        if a[5] != key or (a[4] and not whole): continue',
+    '        c = _near_beside(cells, texts, a, below, kind, whole)',
+    '        if len(c) >= nth and bool(cells[c[nth - 1]][4]) == whole and c[nth - 1] not in hits: hits.append(c[nth - 1])',
+    '    return hits',
+    'def _near_look(top, key, below, kind, nth):   # → (누를 칸, 화면 밖에 하나뿐인 칸, 보이는 기준 글자 수, 화면 밖 수, 여러 칸이면 그 수, 회색이면 1) — McNear.Look 과 같게',
+    '    cells, texts = _near_read(top); mine = [a for a in texts if a[5] == key]',
+    '    seen = sum(1 for a in mine if not a[4]); away = len(mine) - seen',
+    '    h = _near_pick(cells, texts, key, below, kind, nth, False)',
+    '    if len(h) > 1: return None, None, seen, 0, len(h), 0',
+    '    if h: c = cells[h[0]]; return (c[7], None, seen, 0, 0, 0) if c[6] else (None, None, seen, 0, 0, 1)',
+    '    h = _near_pick(cells, texts, key, below, kind, nth, True)',
+    '    return None, (cells[h[0]][7] if len(h) == 1 and cells[h[0]][6] else None), seen, (len(h) or (0 if seen else away)), 0, 0',
+    'def _near_why(a, match):   # 옆 글자로 못 찾은 까닭 (찾았으면 빈 글)',
+    '    if a[0]: return ""',
+    '    w = "아래" if match == "below" else "오른쪽"',
+    '    if a[4] > 1: return " — 같은 기준 글자가 여러 곳에 있고 " + w + " 칸이 서로 달라요(" + str(a[4]) + "개). 하나뿐인 다른 글자를 기준으로 쓰세요"',
+    '    if a[2]: return " — 기준 글자는 보이는데 " + w + "에 그런 칸이 없어요(사이에 다른 글자가 있어도 없는 것으로 봐요)"',
+    '    return " — 기준 글자가 창에 안 보여요"',
+  ];
+}
+function pyWebFuncs(near) {   // near = 옆 글자로 찾는 동작이 있음
   return [
     '', '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) — pip install uiautomation =====',
     'try:',
@@ -3640,7 +3927,7 @@ function pyWebFuncs() {
     '    if len(p) >= 4: d = max(-p[i + 2], min(p[i + 2], d))',
     '    return p[i] + d',
     '# ---- 누를 자리 믿기·화면 밖 스크롤 (D16, PS WebSettle·WebSpot·WebScroll 과 같은 규칙) ----',
-    '_moved_at = [-1e9]; _web_off = [0]; _web_gray = [0]; _web_shown = [False]   # 마지막으로 화면을 굴린 때 · 마지막 봄에서 화면 밖·회색 개수 · 스크롤해서 보여 줬나',
+    '_moved_at = [-1e9]; _web_off = [0]; _web_gray = [0]; _web_shown = [False]; _web_near = [""]   # 마지막으로 화면을 굴린 때 · 마지막 봄에서 화면 밖·회색 개수 · 스크롤해서 보여 줬나 · 옆 글자로 못 찾은 까닭',
     'def _web_settle(c, on=False):   # 자리가 멈출 때까지(최대 3초) → (멈췄나, 화면 밖인가). 크로미움은 움직인 자리를 0.5초에 한 번까지만 알려 줘서 0.6초 동안 그대로여야 멈춘 것. on = 화면 안에 들어온 뒤부터 셈',
     '    was = None; a = t0 = time.monotonic()',
     '    while True:',
@@ -3684,7 +3971,7 @@ function pyWebFuncs() {
     '    if _web_shown[0]: return " — 화면 밖에 하나 있어서 보이게 스크롤했어요. 이게 맞으면 F8 을 누르세요(눌러요)" + (". 뒤에 X·Y 로 하는 동작이 있으니 화면 자리도 맞춰 주세요" if xy else "")',
     '    if _web_gray[0]: return " — 보이지만 회색(아직 못 누름)이에요. 빠뜨린 입력이 없는지 보세요"',
     '    if _web_off[0]: return " — 화면 밖에 " + str(_web_off[0]) + "개 있어요. 이 동작 앞에 스크롤 동작(창이 최소화돼 있으면 창 활성화)을 넣어 보이게 하세요"',
-    '    return ""',
+    '    return _web_near[0]',
     'def web_at_point(name, ctype, win, x, y):   # 이름으로 하나도 못 찾을 때: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 요소의 가운데)',
     '    if not _uia: return None',
     '    t = str(name).strip().lower()',
@@ -3713,11 +4000,19 @@ function pyWebFuncs() {
     '        if rows and rows[-1][0][2] <= h[1] < rows[-1][0][3]: rows[-1].append(h)',
     '        else: rows.append([h])',
     '    return [h for row in rows for h in sorted(row, key=lambda h: (h[0], h[1], h[4]))]',
+    ...(near ? pyNearFuncs() : []),
+    "# match: exact·has = 이름 · id = 칸 번호(AutomationId, 똑같이·대소문자 구분) · right·below = 기준 글자(name)의 오른쪽·아래 nth 번째 칸",
     'def find_web(name, match, ctype, win, nth, retries, every, see=-1):   # 화면에 보이는 것만, 위→아래·왼→오른 순 n번째의 (가운데 x, y, 반너비, 반높이). see = PS FindWeb 의 $see (-1 있나만 · 0 누를 것 · 1 화면 밖이면 바로 스크롤 · 2 끝까지 없으면 스크롤해 보여 주고 물음)',
-    '    _last_err[0] = ""; _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0; _web_shown[0] = False',
+    '    _last_err[0] = ""; _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0; _web_shown[0] = False; _web_near[0] = ""',
     '    if not _uia: _last_err[0] = "nouia"; return None',
     '    t = str(name).strip()',
     '    if not t: _last_err[0] = "notfound"; return None',
+    ...(near ? [
+      "    near = match in ('right', 'below'); below = match == 'below'; cell = max(1, nth)",
+      '    if near:',
+      '        nth = 1; key = _near_key(t)   # 옆 글자의 답은 많아야 하나',
+      '        if not key: _last_err[0] = "notfound"; _web_near[0] = " — 기준 글자가 비었거나 기호뿐이에요"; return None',
+    ] : []),
     "    want = _WEB_TYPES.get(ctype)",
     '    no_win = False; sc = 0',
     '    for k in range(retries):',
@@ -3726,10 +4021,17 @@ function pyWebFuncs() {
     '            top = _web_top(win); no_win = top is None',
     '            if top:',
     '                hits = []; one = None',
-    '                for i, (c, _d) in enumerate(_uia.WalkControl(top, maxDepth=0xFFFF)):',
+    ...(near ? [
+      '                if near:   # 🧷 규칙은 _near_look 안에 — 녹화기·PS 와 같은 것',
+      '                    a = _near_look(top, key, below, ctype, cell); one = a[1]; _web_off[0] = a[3]; _web_gray[0] = a[5]; _web_near[0] = _near_why(a, match)',
+      '                    if a[4] > 1: _find_ex[0] = True   # 어느 칸인지 모름 = 사라진 것이 아님',
+      '                    if a[0]: hits.append((0, 0, 0, 1, 0, _web_geo(a[0].BoundingRectangle), a[0]))',
+    ] : []),
+    `                for i, (c, _d) in enumerate(${near ? '() if near else ' : ''}_uia.WalkControl(top, maxDepth=0xFFFF)):`,
     '                    try:   # 페이지가 바뀌며 요소 하나가 사라져도(COM 오류) 그 요소만 건너뜀',
-    '                        nm = c.Name or ""',
+    "                        nm = (c.AutomationId if match == 'id' else c.Name) or \"\"",
     "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()): continue   # 똑같이 = 요소 이름 그대로(앞뒤 칸도)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
+    "                        if match == 'id' and nm != t: continue   # 칸 번호는 대소문자까지",
     '                        if want and c.ControlTypeName != want: continue',
     '                        en = bool(c.IsEnabled)   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
     '                        if c.IsOffscreen: _web_off[0] += 1; one = c if en else None; continue',
@@ -3747,6 +4049,7 @@ function pyWebFuncs() {
     '                    if g: return g',
     '                elif see > 0 and nth == 1 and sc < 2 and _web_off[0] == 1 and one and not _web_gray[0] and (see == 1 or k == retries - 1):',
     '                    sc += 1; did = _web_scroll(one)',
+    ...(near ? ['                    if near and did: one = _near_look(top, key, below, ctype, cell)[0]; did = did if one else 0   # 굴린 뒤 같은 규칙으로 다시 봐서 나온 칸만'] : []),
     '                    if did == 2 and see == 2: _web_shown[0] = True',
     '                    elif did:',
     '                        g = _web_spot(one, top)',
@@ -4057,7 +4360,7 @@ function genPS1(l, opts = {}) {
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...psWebFuncs());
+  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps)));
   if (needsExcel(l.steps)) P.push(...psExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -4235,10 +4538,10 @@ function genPSSetVar(s) {
 /* 찾기 동작의 PS 찾기 부르기 (r 번, e ms 간격). 찾기만·결과 변수·사라질 때까지는 "있나 없나" 확인이라 비슷한 글자 안 씀 */
 function psFindCall(s, r, e, see = -1) {   // see = 웹 요소: 화면 밖이면 어떻게 할지 (webSee)
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick', nth = Math.max(1, num(s.nth) || 1);
-  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || '');
   return isImg
     ? `FindImg (ImgPath ${psStr(name)}) ${num(s.tol) || 25} ${Math.min(100, Math.max(50, num(s.sim) || 100))} $${s.bright ? 'true' : 'false'} ${psArea(s)} ${nth} ${r} ${e}`
-    : isWeb ? `FindWeb ${psFill(name)} '${s.match === 'has' ? 'has' : 'exact'}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${nth} ${r} ${e}${see >= 0 ? ' ' + see : ''}`
+    : isWeb ? `FindWeb ${psFill(name)} '${webMatch(s)}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${nth} ${r} ${e}${see >= 0 ? ' ' + see : ''}`
     : `FindText ${psFill(name)} ${psArea(s)} ${nth} ${r} ${e} $${s.sharp ? 'true' : 'false'}${s.act === 'none' || s.act === 'gone' || cleanVarName(s.saveTo) ? ' $false' : ''}`;
 }
 /* ⏳ 사라질 때까지 기다리기 (찾기 동작 act=gone, D8): every초마다 "한 번씩" 찾아 보고, 못 찾으면 = 사라짐 → 끝(결과 변수 1).
@@ -4250,11 +4553,11 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const checks = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
   const nth = Math.max(1, num(s.nth) || 1);
-  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const blank = !isImg && (name.includes('{') || !name.trim());   // {변수}가 비면 FindWeb·FindText 는 "못 찾음"을 돌려줌 → 사라짐이 아니라 이름 빔 오류로
-  const lab = t => isImg ? psStr(`이미지 '${name}'` + t) : `"${isWeb ? '웹 요소' : '글자'} '" + ${psFill(name)} + ${psStr("'" + t)}`;
+  const lab = t => isImg ? psStr(`이미지 '${name}'` + t) : `"${say[0]}" + ${psFill(name)} + ${psStr(say[2] + t)}`;
   const nthT = nth > 1 ? ` (${nth}번째)` : '';
-  const why = isImg ? '그림 파일이 깨졌거나 화면을 못 찍었어요' : isWeb ? '브라우저가 응답하지 않아요' : '화면을 못 찍었어요';   // 예외(찾기 오류 코드 없이 못 봄)의 흔한 까닭
+  const why = isImg ? '그림 파일이 깨졌거나 화면을 못 찍었어요' : isWeb ? (webBy(s) === 'near' ? '같은 기준 글자가 여러 곳에 있거나 ' : '') + '브라우저가 응답하지 않아요' : '화면을 못 찍었어요';   // 예외(찾기 오류 코드 없이 못 봄)의 흔한 까닭
   const find = psFindCall(s, 1, 0);   // 한 번만 봄
   const L = ['$p = $null; $gone = $false' + (nf === 'next' ? '; $nx = $false' : ''),
     `while($true){   # 사라질 때까지: ${everyMs / 1000}초마다 한 번씩 봄 (최대 ${checks}번)`,
@@ -4283,7 +4586,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
   const nth = Math.max(1, num(s.nth) || 1);
-  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const see = isWeb ? webSee(s, nf, genXy.has(s.id)) : -1;
   const mk = (r, e, v) => psFindCall(s, r, e, v);
   const call = mk(retries, everyMs, see), again = mk(1, 0, Math.min(see, 0));   // again = 확인을 묻는 동안 그대로인지 다시 보기 (스크롤 안 함)
@@ -4299,7 +4602,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (atOn) L.push(`  if($null -eq $p -and $script:lastErr -eq 'notfound'${see === 2 ? ' -and -not $script:webShown' : ''}){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
   L.push('  if($null -ne $p){ break }');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
-  L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = "${isWeb ? '웹 요소' : '글자'} '" + ${psFill(name)} + ${psStr("'" + tail)}`);
+  L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = "${say[0]}" + ${psFill(name)} + ${psStr(say[2] + tail)}`);
   psErrMsgs(isImg ? name : null).forEach(x => L.push('  ' + x));
   if (isWeb) L.push(`  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${genXy.has(s.id) ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
@@ -5358,7 +5661,7 @@ function genPY(l, opts = {}) {
   if (!pack && needsTextFind(l.steps)) P.push(...pyDragBoxFn());   // 글자를 그림으로 기억할 때 씀
   if (needsOcr(l.steps)) P.push(...pyOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...pyWebFuncs());
+  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps)));
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -5702,10 +6005,10 @@ function pyStepSkip(s) { const v = stepSkipVar(s); return s.type === 'clipsave' 
 /* 찾기 동작의 파이썬 찾기 부르기 (PS psFindCall 과 같게) */
 function pyFindCall(s, r, e, see = -1) {
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick', nth = Math.max(1, num(s.nth) || 1);
-  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || '');
   return isImg
     ? `find_img(img_path(${pyJ(name)}), ${pyConf(s)}, False, ${pyBox(s)}, ${nth}, ${r}, ${e})`
-    : isWeb ? `find_web(${pyFill(name)}, ${pyJ(s.match === 'has' ? 'has' : 'exact')}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${nth}, ${r}, ${e}${see >= 0 ? ', ' + see : ''})`
+    : isWeb ? `find_web(${pyFill(name)}, ${pyJ(webMatch(s))}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${nth}, ${r}, ${e}${see >= 0 ? ', ' + see : ''})`
     : `find_text(${pyFill(name)}, ${pyBox(s)}, ${nth}, ${r}, ${e}, ${s.sharp ? 'True' : 'False'}${s.act === 'none' || s.act === 'gone' || cleanVarName(s.saveTo) ? ', False' : ''})`;   // 찾기만·결과 변수·사라질 때까지는 "있나 없나" 확인이라 비슷한 글자 안 씀
 }
 /* ⏳ 사라질 때까지 기다리기 (파이썬, D8): PS psGoneStep 과 같은 규칙 */
@@ -5714,11 +6017,11 @@ function pyGoneStep(s, rnd) {
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const checks = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
   const nth = Math.max(1, num(s.nth) || 1);
-  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const blank = !isImg && (name.includes('{') || !name.trim());   // PS 와 같게: {변수}가 비면 이름 빔 오류
-  const lab = t => isImg ? pyJ(`이미지 '${name}'` + t) : `"${isWeb ? '웹 요소' : '글자'} '" + ${pyFill(name)} + ${pyJ("'" + t)}`;
+  const lab = t => isImg ? pyJ(`이미지 '${name}'` + t) : `"${say[0]}" + ${pyFill(name)} + ${pyJ(say[2] + t)}`;
   const nthT = nth > 1 ? ` (${nth}번째)` : '';
-  const why = isImg ? '화면을 못 찍었거나 그림을 비교하지 못했어요' : isWeb ? '브라우저가 응답하지 않아요' : '화면을 못 찍었어요';   // PS 와 같은 자리 (파이썬은 그림 파일 깨짐을 따로 badfile 로 알림)
+  const why = isImg ? '화면을 못 찍었거나 그림을 비교하지 못했어요' : isWeb ? (webBy(s) === 'near' ? '같은 기준 글자가 여러 곳에 있거나 ' : '') + '브라우저가 응답하지 않아요' : '화면을 못 찍었어요';   // PS 와 같은 자리 (파이썬은 그림 파일 깨짐을 따로 badfile 로 알림)
   const find = pyFindCall(s, 1, 0);   // 한 번만 봄
   const L = ['_p = None; _gone = False' + (nf === 'next' ? '; _nx = False' : ''),
     `while True:   # 사라질 때까지: ${every}초마다 한 번씩 봄 (최대 ${checks}번)`,
@@ -5744,7 +6047,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
   const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
   const nth = Math.max(1, num(s.nth) || 1);
-  const name = isImg ? cleanImgName(s.img) : isWeb ? String(s.name || '') : String(s.text || '');
+  const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // PS 와 같게: 반복문 밖이면 일시정지처럼
   const see = isWeb ? webSee(s, nf, genXy.has(s.id)) : -1;
   const mk = (r, e, v) => pyFindCall(s, r, e, v);
@@ -5765,7 +6068,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   }
   L.push('    if _p: break');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
-  L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = "${isWeb ? '웹 요소' : '글자'} '" + ${pyFill(name)} + ${pyJ("'" + tail)}`);
+  L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = "${say[0]}" + ${pyFill(name)} + ${pyJ(say[2] + tail)}`);
   pyErrMsgs(isImg ? name : null).forEach(x => L.push('    ' + x));
   if (isWeb) L.push(`    if _last_err[0] == 'notfound': _msg += web_why(${genXy.has(s.id) ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
@@ -6542,6 +6845,22 @@ public class RecTarget {
   public bool Back;    // 맨 앞 창이 아닌 창(뒤 창)을 눌러 앞으로 가져온 클릭 → 이름 찾기 대신 좌표로 (이름은 rec 힌트로만): 재생은 맨 앞 창에서 찾으니까
   public string App = "";
   public string Title = "";
+  // 🧷 이름 없는 칸 (D14)
+  public string By = "name";   // 무엇으로 찾나: name = 이름 · id = 칸 번호 · near = 옆 글자 (웹 동작의 by 와 같은 말)
+  public string Aid = "";      // 칸 번호(HTML id → AutomationId) — 쓸 만한 것만(RecUia.IdOk)
+  public int AidN, AidI, AidOff;   // 그 번호(·종류)가 보이던 수 · 그중 누른 것이 몇 번째(0 = 못 셈) · 화면 밖 수. 안 세었으면 AidN = -1
+  public List<NearLabel> Near = new List<NearLabel>();   // 같은 규칙으로 다시 찾아 확인한 기준 글자 (가까운 것부터)
+  // 이 정보로 찾기 동작을 만들 수 있나 (이름은 60자까지·몇 번째를 셌을 때만)
+  public bool Findable { get { return By == "id" ? Aid.Length > 0 && AidI >= 1 : By == "near" ? Near.Count > 0 : Name.Length > 0 && Name.Length <= 60 && Nth >= 1; } }
+  public int Nn { get { return By == "id" ? AidI : By == "near" ? Near[0].Nth : Nth; } }   // 찾는 방법대로의 '몇 번째'
+  public RecTarget Copy() { return (RecTarget)MemberwiseClone(); }
+  // 같은 요소를 같은 방법으로 가리키나 (이어 누른 같은 단추인지 볼 때)
+  public bool Same(RecTarget t) {
+    if (t == null || By != t.By || CType != t.CType) return false;
+    if (By == "id") return Aid == t.Aid;
+    if (By == "near") return Near[0].Text == t.Near[0].Text && Near[0].Below == t.Near[0].Below && Near[0].Nth == t.Near[0].Nth;
+    return string.Equals(Name, t.Name, StringComparison.OrdinalIgnoreCase);
+  }
 }
 
 // 녹화한 동작 하나
@@ -6691,10 +7010,9 @@ public class RecCore {
     }
     s.T0 = t0; s.T1 = t1; Add(s); lastEnd = t1;
   }
-  // 앞 동작이 같은 이름(대소문자 무시)·같은 종류 요소를 누른 것(이름으로 찾기든 좌표든)
+  // 앞 동작이 같은 이름(대소문자 무시)·id·기준 글자, 같은 종류 요소를 누른 것(찾기든 좌표든)
   static bool SameTarget(RecStep L, RecTarget t) {
-    return L != null && (L.Type == "webclick" || L.Type == "click") && L.Target != null
-      && string.Equals(L.Target.Name, t.Name, StringComparison.OrdinalIgnoreCase) && L.Target.CType == t.CType;
+    return L != null && (L.Type == "webclick" || L.Type == "click") && L.Target != null && L.Target.Same(t);
   }
   long PausedBetween(long a, long b) {
     long sum = 0;
@@ -6717,9 +7035,9 @@ public class RecCore {
         L.Double = true; L.T1 = tUp; lastEnd = tUp; return;
       }
       RecStep s = new RecStep(); s.X = x; s.Y = y; s.Button = btn;
-      bool named = tg != null && tg.Name.Length > 0 && tg.Name.Length <= 60;
-      if (UseNames && named && tg.Nth >= 1 && !tg.Back) { s.Type = "webclick"; s.Target = tg; }
-      else { s.Type = "click"; if (named) s.Target = tg; }
+      bool known = tg != null && (tg.Findable || (tg.Name.Length > 0 && tg.Name.Length <= 60));
+      if (UseNames && known && tg.Findable && !tg.Back) { s.Type = "webclick"; s.Target = tg; }
+      else { s.Type = "click"; if (known) s.Target = tg; }
       Place(s, tDown, tUp); lastX = x; lastY = y;
     }
   }
@@ -6892,11 +7210,8 @@ public class RecCore {
   // ---------- 보여주기 ----------
   public static string Describe(RecStep s) {
     switch (s.Type) {
-      case "webclick": {
-        string kind = KindWord(s.Target.CType);
-        return "[요소] '" + Short(s.Target.Name, 24) + "'" + kind + (s.Target.Nth > 1 ? " (" + s.Target.Nth + "번째)" : "") + " " + ClickWord(s) + "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y;
-      }
-      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · '" + Short(s.Target.Name, 20) + "'" + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
+      case "webclick": return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
+      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
       case "move": return "[이동] X " + s.X + ", Y " + s.Y;
@@ -6912,6 +7227,13 @@ public class RecCore {
       case "listitem": return " 목록 항목"; case "checkbox": return " 체크박스"; case "radio": return " 라디오"; case "treeitem": return " 트리 항목"; case "combobox": return " 콤보 상자";
     }
     return "";
+  }
+  // 찾는 대상을 사람 말로: '확인' 단추 (2번째) · 입력칸 (id 'empNm') · '성명' 오른쪽 입력칸
+  public static string What(RecTarget t, int n) {
+    string kind = KindWord(t.CType), nth = t.Nn > 1 ? " (" + t.Nn + "번째)" : "";
+    if (t.By == "id") return (kind.Length > 0 ? kind.Trim() : "요소") + " (id '" + Short(t.Aid, n) + "')" + nth;
+    if (t.By == "near") return "'" + Short(t.Near[0].Text, n) + "' " + (t.Near[0].Below ? "아래" : "오른쪽") + (kind.Length > 0 ? kind : " 칸") + nth;
+    return "'" + Short(t.Name, n) + "'" + kind + nth;
   }
   static string ClickWord(RecStep s) { return (s.Double ? "더블" : "") + (s.Button == "right" ? "우" : s.Button == "middle" ? "가운데" : "") + "클릭"; }
   public static string Short(string t, int n) { t = (t ?? "").Replace("\r", " ").Replace("\n", " "); return t.Length > n ? t.Substring(0, n) + "…" : t; }
@@ -6938,11 +7260,16 @@ public class RecCore {
   }
   static string N(double v) { return v.ToString("0.###", CultureInfo.InvariantCulture); }
   static string Rec(RecTarget t) {
-    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"off\":" + t.Off + (t.Back ? ",\"back\":true" : "") + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
+    string near = "";
+    foreach (NearLabel L in t.Near) near += (near.Length > 0 ? "," : "") + "{\"t\":" + J(L.Text) + ",\"side\":" + J(L.Below ? "below" : "right") + ",\"nth\":" + L.Nth + ",\"one\":" + (L.One ? "true" : "false") + "}";
+    return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"off\":" + t.Off + (t.Back ? ",\"back\":true" : "")
+      + (t.Aid.Length > 0 ? ",\"aid\":" + J(t.Aid) + (t.AidN >= 0 ? ",\"aidN\":" + t.AidN + ",\"aidI\":" + t.AidI + ",\"aidOff\":" + t.AidOff : "") : "") + (near.Length > 0 ? ",\"near\":[" + near + "]" : "")
+      + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
   }
   // 요소를 찾는 칸 — 녹화한 동작(StepJson)과 🎯 가리키기(RecPoint.Json)가 같이 씀 (두 곳이 어긋나지 않게)
   public static string Who(RecTarget t, int x, int y) {
-    return "\"name\":" + J(t.Name) + ",\"match\":" + J(t.Padded ? "has" : "exact") + ",\"ctype\":" + J(t.CType) + ",\"win\":\"\",\"nth\":" + t.Nth
+    string how = t.By == "id" ? "\"by\":\"id\",\"aid\":" + J(t.Aid) + "," : t.By == "near" ? "\"by\":\"near\",\"near\":" + J(t.Near[0].Text) + ",\"side\":" + J(t.Near[0].Below ? "below" : "right") + "," : "";
+    return how + "\"name\":" + J(t.Name) + ",\"match\":" + J(t.Padded && t.By == "name" ? "has" : "exact") + ",\"ctype\":" + J(t.CType) + ",\"win\":\"\",\"nth\":" + t.Nn
       + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"atX\":" + x + ",\"atY\":" + y + ",\"rec\":" + Rec(t);
   }
   // 화면을 굴리는 키: Space·PageUp·PageDown·End·Home·↑·↓ (Alt·Win 과 같이면 아님) — 웹 movesPage 와 같게
@@ -6951,10 +7278,10 @@ public class RecCore {
     foreach (int v in vks) { if (v == 0x12 || v == 0xA4 || v == 0xA5 || v == 0x5B || v == 0x5C) return false; if ((v >= 0x20 && v <= 0x24) || v == 0x26 || v == 0x28) page = true; }
     return page;
   }
-  // 재생: 화면 밖이면 스크롤해서 찾아도 되나 — 웹 webSee 의 1 과 같게: 녹화할 때 화면 밖까지 통틀어 그 이름이 하나뿐이었고(이름 앞뒤 칸 없음), 뒤에 X·Y 로 누르는 동작이 없을 때
+  // 재생: 화면 밖이면 스크롤해서 찾아도 되나 — 웹 webSee 의 1 과 같게: 녹화할 때 화면 밖까지 통틀어 그 이름(id·기준 글자)이 하나뿐이었고(이름 앞뒤 칸 없음), 뒤에 X·Y 로 누르는 동작이 없을 때
   public static bool SeeOff(RecStep[] steps, int i) {
     RecTarget t = steps[i].Target;
-    if (t == null || t.Padded || t.Count != 1 || t.Nth != 1 || t.Off != 0) return false;
+    if (t == null || !(t.By == "id" ? t.AidN == 1 && t.AidI == 1 && t.AidOff == 0 : t.By == "near" ? t.Near[0].One : !t.Padded && t.Count == 1 && t.Nth == 1 && t.Off == 0)) return false;
     for (int j = i + 1; j < steps.Length; j++) if (steps[j].Type == "click" || steps[j].Type == "drag") return false;
     return true;
   }
@@ -6994,12 +7321,14 @@ public class RecPoint {
   public bool Mine;          // 녹화기 창 위였음
   public RecTarget Target;   // null = 못 읽음(시간 초과·오류)
   bool Named { get { return Target != null && Target.Name.Length > 0 && Target.Name.Length <= 60 && !Target.Padded; } }   // 이름으로 찾을 수 있는 이름 (녹화가 웹 요소로 만드는 조건과 같게)
+  bool Other { get { return Target != null && Target.By != "name" && Target.Findable; } }   // 🧷 id·옆 글자로 찾을 수 있음 (D14)
   // 클립보드에 넣지 않고 다시 가리키게: 녹화기 창 · 못 읽음 · 이름은 있는데 몇 번째인지 못 셈(회색 등 — 누를 수 있을 때 가리키면 됨)
-  public bool Again { get { return Mine || Target == null || (Named && Target.Nth < 1); } }
+  public bool Again { get { return Mine || Target == null || (Named && Target.Nth < 1 && !Other); } }
   // 이름으로 찾기에 못 쓰는 까닭 ("" = 씀)
   public string WhyNot() {
     if (Mine) return "여기는 녹화기 창이에요. 바꿀 프로그램 위에서 F8 을 누르세요.";
     if (Target == null) return "여기 있는 것을 읽지 못했어요. 잠시 뒤 다시 F8 (관리자 권한 창이면 못 읽어요).";
+    if (Other) return "";
     if (Target.Name.Length == 0) return "이름이 없는 자리예요.";
     if (Target.Name.Length > 60) return "이름이 너무 길어요(60자 넘음).";
     if (Target.Padded) return "이름 앞뒤에 빈칸이 있어요.";
@@ -7009,6 +7338,7 @@ public class RecPoint {
   public string Text() {
     if (Mine) return "(녹화기 창)";
     if (Target == null) return "(못 읽음)";
+    if (Other) return RecCore.What(Target, 24) + (Target.By == "id" ? " · 칸 번호로 찾아요" : " · 옆 글자로 찾아요");
     if (Target.Name.Length == 0) return "(이름 없음) X " + X + ", Y " + Y;
     return "'" + RecCore.Short(Target.Name, 24) + "'" + RecCore.KindWord(Target.CType) + (Target.Nth < 1 ? "" : Target.Count > 1 ? " · 같은 이름 " + Target.Count + "개 중 " + Target.Nth + "번째" : " · 같은 이름 1개") + (Target.Nth > 0 && Target.Off > 0 ? " (화면 밖에 " + Target.Off + "개 더)" : "");
   }
@@ -7070,7 +7400,9 @@ public static class RecUia {
   public static List<AutomationElement> Visible(AutomationElement top, string name, string kind, bool has) { return Look(top, name, kind, has).Hits; }
   // 한 번 본 것: 누를 수 있게 보이는 것(순서대로) · 보이지만 회색 · 화면 밖(회색도 셈, One = 마지막으로 본 화면 밖 요소 — 쓸 수 있을 때만)
   public class Seen { public List<AutomationElement> Hits = new List<AutomationElement>(); public int Off, Gray; public AutomationElement One; }
-  public static Seen Look(AutomationElement top, string name, string kind, bool has) {
+  public static Seen Look(AutomationElement top, string name, string kind, bool has) { return Look(top, name, kind, has, false); }
+  // id = 이름 대신 칸 번호(AutomationId)가 똑같은 것 (대소문자까지) — 나머지 규칙은 이름과 같음
+  public static Seen Look(AutomationElement top, string name, string kind, bool has, bool id) {
     Seen seen = new Seen(); List<AutomationElement> hits = seen.Hits;
     string t = (name ?? "").Trim();
     if (top == null || t.Length == 0) return seen;
@@ -7078,7 +7410,7 @@ public static class RecUia {
     ControlType ct = TypeOf(kind);
     if (has) cond = ct != null ? (Condition)new PropertyCondition(AutomationElement.ControlTypeProperty, ct) : Condition.TrueCondition;
     else {
-      Condition nc = new PropertyCondition(AutomationElement.NameProperty, t, PropertyConditionFlags.IgnoreCase);
+      Condition nc = id ? new PropertyCondition(AutomationElement.AutomationIdProperty, t) : new PropertyCondition(AutomationElement.NameProperty, t, PropertyConditionFlags.IgnoreCase);
       cond = ct != null ? (Condition)new AndCondition(nc, new PropertyCondition(AutomationElement.ControlTypeProperty, ct)) : nc;
     }
     List<int[]> items = new List<int[]>(); List<AutomationElement> els = new List<AutomationElement>();
@@ -7144,50 +7476,84 @@ public static class RecUia {
     return !Settle(e, true)[1] && e.Current.IsEnabled;
   }
   // items[i] = {가운데 x, 가운데 y, 위, 아래, 찾은 순서} → 몇 번째 순서대로 i (Visible 의 줄 만들기)
-  public static List<int> RowOrder(List<int[]> items) {
-    List<int> idx = new List<int>();
-    for (int i = 0; i < items.Count; i++) idx.Add(i);
-    idx.Sort(delegate (int a, int b) { int c = items[a][1].CompareTo(items[b][1]); if (c == 0) c = items[a][0].CompareTo(items[b][0]); return c != 0 ? c : items[a][4].CompareTo(items[b][4]); });
-    Comparison<int> inRow = delegate (int a, int b) { int c = items[a][0].CompareTo(items[b][0]); if (c == 0) c = items[a][1].CompareTo(items[b][1]); return c != 0 ? c : items[a][4].CompareTo(items[b][4]); };
-    List<int> order = new List<int>(), row = new List<int>();
-    int anchor = -1;
-    foreach (int k in idx) {
-      if (anchor >= 0 && items[k][1] >= items[anchor][2] && items[k][1] < items[anchor][3]) { row.Add(k); continue; }
-      row.Sort(inRow); order.AddRange(row); row = new List<int>(); row.Add(k); anchor = k;
-    }
-    row.Sort(inRow); order.AddRange(row);
-    return order;
+  public static List<int> RowOrder(List<int[]> items) { return McNear.RowOrder(items); }
+  // 쓸 만한 칸 번호(id)인가: 자동으로 붙은 것(페이지를 새로 열 때마다 바뀜)이 아닌가 — 웹 idOk 와 같은 무늬
+  static readonly System.Text.RegularExpressions.Regex AUTO_ID = new System.Text.RegularExpressions.Regex(@"__AUTO_ID__", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+  public static bool IdOk(string id) {
+    string t = (id ?? "").Trim();
+    if (t.Length == 0 || t.Length > 200) return false;
+    foreach (char c in t) if (c < 0x20 || c == 0x7f || c == '{' || c == '}') return false;
+    return !AUTO_ID.IsMatch(t);
   }
-  // 클릭한 곳의 요소: 누를 수 있는 조상 중 이름 있는 첫째 → 이름·종류·몇 번째
-  public static RecTarget Capture(int x, int y) {
+  // 누른 자리 − 가운데 (요소 안으로)
+  static void Offset(RecTarget t, AutomationElement e, int x, int y) {
+    try {
+      System.Windows.Rect r = e.Current.BoundingRectangle;
+      if (!r.IsEmpty && r.Width >= 1 && r.Height >= 1) { int[] g = Geo(r); t.DX = Clamp(x - g[0], g[2]); t.DY = Clamp(y - g[1], g[3]); }
+    } catch { }
+  }
+  // 클릭한 곳의 요소: 누를 수 있는 조상 중 이름 있는 첫째 → 이름·종류·몇 번째. 그보다 안쪽에 이름 없는 칸이 있으면 그 칸을 칸 번호(id)나 옆 글자로 (D14)
+  public static RecTarget Capture(int x, int y) { return Capture(x, y, null); }
+  // 정해진 시간 안에: 다 못 끝냈으면 이름으로 정한 것까지만 (id·옆 글자는 덤이라, 느린 화면에서 이름까지 잃지 않게)
+  public static RecTarget CaptureIn(int x, int y, int ms) {
+    RecTarget[] box = new RecTarget[1];
+    return Within<RecTarget>(delegate () { return Capture(x, y, box); }, ms, null) ?? box[0];
+  }
+  static RecTarget Capture(int x, int y, RecTarget[] box) {
     AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
     if (e == null) return null;
-    AutomationElement cur = e, pick = null;
+    AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
       string nm = cur.Current.Name ?? "";
-      if (Actionable(cur.Current.ControlType) && nm.Trim().Length > 0) { pick = cur; break; }
+      if (Actionable(cur.Current.ControlType)) { if (first == null) first = cur; if (nm.Trim().Length > 0) { pick = cur; break; } }
       cur = w.GetParent(cur);
     }
+    bool blank = first != null && pick == null || pick != null && !Automation.Compare(first, pick);   // 누른 칸 자체는 이름이 없음
     if (pick == null && (e.Current.Name ?? "").Trim().Length > 0) pick = e;
     RecTarget t = new RecTarget();
     AutomationElement top = TopOf(pick ?? e);
     try { t.Title = top != null ? (top.Current.Name ?? "") : ""; } catch { }
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
-    if (pick == null) return t;
-    try {   // 누른 자리 − 가운데 (요소 안으로)
-      System.Windows.Rect pr = pick.Current.BoundingRectangle;
-      if (!pr.IsEmpty && pr.Width >= 1 && pr.Height >= 1) { int[] g = Geo(pr); t.DX = Clamp(x - g[0], g[2]); t.DY = Clamp(y - g[1], g[3]); }
-    } catch { }
-    string raw = pick.Current.Name ?? "";
-    t.Name = raw.Trim(); t.Padded = raw != t.Name;
-    t.CType = KindOf(pick.Current.ControlType);
-    if (t.Name.Length == 0 || t.Name.Length > 60 || t.Padded) return t;   // 몇 번째를 셀 수 없으면 좌표로
-    Seen seen = Look(top, t.Name, t.CType, false);
-    List<AutomationElement> hits = seen.Hits;
-    t.Count = hits.Count; t.Off = seen.Off;
-    for (int i = 0; i < hits.Count; i++) { if (Automation.Compare(hits[i], pick)) { t.Nth = i + 1; break; } }
-    return t;
+    if (pick != null) {
+      Offset(t, pick, x, y);
+      string raw = pick.Current.Name ?? "";
+      t.Name = raw.Trim(); t.Padded = raw != t.Name;
+      t.CType = KindOf(pick.Current.ControlType);
+      if (t.Name.Length > 0 && t.Name.Length <= 60 && !t.Padded) {   // 아니면 몇 번째를 셀 수 없어 좌표로
+        Seen seen = Look(top, t.Name, t.CType, false);
+        List<AutomationElement> hits = seen.Hits;
+        t.Count = hits.Count; t.Off = seen.Off;
+        for (int i = 0; i < hits.Count; i++) { if (Automation.Compare(hits[i], pick)) { t.Nth = i + 1; break; } }
+      }
+    }
+    if (first == null) return t;
+    if (box != null) Interlocked.Exchange(ref box[0], t);
+    try { return Other(t, blank ? first : pick, blank, top, x, y); } catch { return t; }
+  }
+  // 🧷 이름 말고 다른 방법 (D14): 이름 없는 칸이면 ① 하나뿐인 쓸 만한 id ② 옆 글자 ③ 여러 개인 id 의 몇 번째 ④ 다 안 되면 t 그대로(이름 있는 바깥 요소나 X·Y).
+  // 이름 있는 요소는 이름이 먼저 — 이름으로 못 세면(너무 긺·앞뒤 칸) 위와 같이, 같은 이름이 여럿이면 id 가 하나뿐이고 숫자가 없을 때만(줄마다 붙은 번호가 아님) id 로
+  static RecTarget Other(RecTarget t, AutomationElement e, bool blank, AutomationElement top, int x, int y) {
+    if (!e.Current.IsEnabled || e.Current.IsOffscreen) return t;
+    RecTarget u = t;
+    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.CType = KindOf(e.Current.ControlType); Offset(u, e, x, y); }
+    else u = t.Copy();   // 시간이 모자라 t 가 이미 쓰이고 있을 수 있어 따로
+    string id = (e.Current.AutomationId ?? "").Trim();
+    if (IdOk(id)) { u.Aid = id; u.AidN = -1; }
+    bool many = !blank && (u.Nth < 1 || u.Count + u.Off > 1);
+    if (!blank && !many) return u;   // 이름이 하나뿐: 그대로 이름으로 (id 는 적어만 둠)
+    if (u.Aid.Length > 0) {
+      Seen s = Look(top, u.Aid, u.CType, false, true);
+      u.AidN = s.Hits.Count; u.AidOff = s.Off;
+      for (int i = 0; i < s.Hits.Count; i++) if (Automation.Compare(s.Hits[i], e)) { u.AidI = i + 1; break; }
+    }
+    u.Near = McNear.Labels(top, e);
+    bool one = u.AidN == 1 && u.AidI == 1 && u.AidOff == 0;
+    if (!blank && u.Nth >= 1) { if (one && !System.Text.RegularExpressions.Regex.IsMatch(u.Aid, "[0-9]")) u.By = "id"; }
+    else if (one) u.By = "id";
+    else if (u.Near.Count > 0) u.By = "near";
+    else if (u.AidI >= 1) u.By = "id";
+    return u.By == "name" && blank ? t : u;
   }
   public static bool FocusIsPassword() { return FocusPasswordState() == 1; }
   public static int FocusPasswordState() {   // 1 = 비밀번호 칸, 0 = 아님, -1 = 모름(포커스 없음)
@@ -7206,15 +7572,23 @@ public static class RecUia {
     try {
       AutomationElement f = AutomationElement.FocusedElement;
       top = f != null ? TopOf(f) : null;
-      Seen seen = Look(top, t.Name, t.CType, t.Padded);
+      if (t.By == "near") {   // 🧷 옆 글자 (D14): 매크로와 같은 McNear
+        NearLabel L = t.Near[0]; string key = McNear.Key(L.Text);
+        NearHit h = McNear.Look(top, key, L.Below, t.CType, L.Nth); LastOff = h.Off; LastGray = h.Gray;
+        if (h.Hit != null) return fresh && Settle(h.Hit, false)[1] ? null : Spot(h.Hit, top);
+        if (see && h.One != null) { Tried = true; if (IntoView(h.One)) { h = McNear.Look(top, key, L.Below, t.CType, L.Nth); if (h.Hit != null) return Spot(h.Hit, top); } }   // 굴린 뒤 같은 규칙으로 다시 봐서 나온 칸만
+        return null;
+      }
+      bool byId = t.By == "id";
+      Seen seen = Look(top, byId ? t.Aid : t.Name, t.CType, t.Padded && !byId, byId);
       List<AutomationElement> hits = seen.Hits;
       LastOff = seen.Off; LastGray = seen.Gray;
       found = hits.Count;
-      int n = Math.Max(1, t.Nth);
+      int n = Math.Max(1, t.Nn);
       if (hits.Count >= n) return fresh && Settle(hits[n - 1], false)[1] ? null : Spot(hits[n - 1], top);
       if (see && n == 1 && seen.Off == 1 && seen.One != null && seen.Gray == 0) { Tried = true; if (IntoView(seen.One)) return Spot(seen.One, top); }
     } catch { }
-    if (found != 0 || top == null || t.Padded || t.Nth != 1 || t.Count != 1) return null;
+    if (found != 0 || top == null || t.By != "name" || t.Padded || t.Nth != 1 || t.Count != 1) return null;
     try {
       AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(ax, ay));
       if (e == null) return null;
@@ -7424,14 +7798,14 @@ public class RecHook {
     if (r.Kind == 5 || r.Kind == 6) {   // 🎯 가리키기 (F8 이면 더 오래 기다려 줌 — 뒤따르는 클릭이 없으니까)
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Mine = r.Mine;
       int px = r.X, py = r.Y;
-      if (!o.Mine) o.Target = RecUia.Within<RecTarget>(delegate () { return RecUia.Capture(px, py); }, r.Kind == 6 ? 4000 : 1500, null);
+      if (!o.Mine) o.Target = RecUia.CaptureIn(px, py, r.Kind == 6 ? 4000 : 1500);
       if (r.Kind == 5) { Hover = o; hovBusy = false; } else { Pointed = o; asked = false; }
       return;
     }
     if (r.Kind == 1) {
       down = r;
       int x = r.X, y = r.Y;
-      downTarget = Core.UseNames ? RecUia.Within<RecTarget>(delegate () { return RecUia.Capture(x, y); }, 1500, null) : null;
+      downTarget = Core.UseNames ? RecUia.CaptureIn(x, y, 1500) : null;
       if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
       soloAlt = soloWin = false;
       return;
@@ -7552,7 +7926,9 @@ public class RecPlayer {
     } catch (Exception e) { Status = "재생 오류: " + e.Message; }
     finally { Running = false; }
   }
-}`;
+}
+// 🧷 옆 글자로 찾기 — 매크로(PowerShell)에 들어가는 것과 글자 그대로 같음 (D14)
+`.replace('__AUTO_ID__', () => AUTO_ID) + NEAR_CS;
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',

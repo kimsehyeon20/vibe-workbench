@@ -50,8 +50,26 @@ namespace System.Windows.Automation {
       if (p == AutomationElement.NameProperty)
         return string.Equals(e.FakeName, v as string, (f & PropertyConditionFlags.IgnoreCase) != 0 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
       if (p == AutomationElement.ControlTypeProperty) return ReferenceEquals(e.FakeType, v);
+      if (p == AutomationElement.AutomationIdProperty) return string.Equals(e.FakeAid, v as string, (f & PropertyConditionFlags.IgnoreCase) != 0 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
       return false;
     }
+  }
+  public class OrCondition : Condition {
+    readonly Condition[] any;
+    public OrCondition(params Condition[] c) { any = c; }
+    public override bool FakeMatch(AutomationElement e) { foreach (Condition c in any) if (c.FakeMatch(e)) return true; return false; }
+  }
+  // 한꺼번에 읽기 (D14): Push 한 동안의 FindAll 은 TreeFilter 의 보기로 찾고, 적어 둔 값만 Cached 로 읽힘 (진짜처럼 안 적은 값은 예외)
+  public sealed class CacheRequest {
+    static readonly Stack<CacheRequest> stack = new Stack<CacheRequest>();
+    readonly List<AutomationProperty> props = new List<AutomationProperty>();
+    public Condition TreeFilter = Automation.ControlViewCondition;
+    public static CacheRequest FakeNow { get { return stack.Count > 0 ? stack.Peek() : null; } }
+    public static int FakeDepth { get { return stack.Count; } }
+    public bool FakeHas(AutomationProperty p) { return props.Contains(p); }
+    public void Add(AutomationProperty p) { if (!props.Contains(p)) props.Add(p); }
+    public void Push() { stack.Push(this); }
+    public void Pop() { if (stack.Count == 0 || stack.Peek() != this) throw new InvalidOperationException("가짜: CacheRequest 순서가 틀림"); stack.Pop(); }
   }
   public class AndCondition : Condition {
     readonly Condition[] all;
@@ -73,17 +91,24 @@ namespace System.Windows.Automation {
     }
   }
   public struct AutomationElementInformation {
-    readonly AutomationElement e;
-    public AutomationElementInformation(AutomationElement e) { this.e = e; }
+    readonly AutomationElement e; readonly FakeSnap s;   // s = 한꺼번에 읽어 둔 값(Cached), 없으면 지금 값(Current)
+    public AutomationElementInformation(AutomationElement e) { this.e = e; s = null; }
+    public AutomationElementInformation(AutomationElement e, FakeSnap s) { this.e = e; this.s = s; }
     void Alive() { if (e.FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
-    public string Name { get { Alive(); if (e.FakeBadName) throw new InvalidOperationException("가짜: 요소가 사라짐"); return e.FakeName; } }
-    public ControlType ControlType { get { Alive(); return e.FakeType; } }
-    public bool IsOffscreen { get { Alive(); return e.FakeOffscreen; } }
-    public bool IsEnabled { get { Alive(); return e.FakeEnabled; } }
-    public System.Windows.Rect BoundingRectangle { get { Alive(); return e.FakeRect; } }
+    public string Name { get { if (s != null) { s.Need(AutomationElement.NameProperty); return s.Name; } Alive(); if (e.FakeBadName) throw new InvalidOperationException("가짜: 요소가 사라짐"); return e.FakeName; } }
+    public string AutomationId { get { if (s != null) { s.Need(AutomationElement.AutomationIdProperty); return s.Aid; } Alive(); return e.FakeAid; } }
+    public ControlType ControlType { get { if (s != null) { s.Need(AutomationElement.ControlTypeProperty); return s.Type; } Alive(); return e.FakeType; } }
+    public bool IsOffscreen { get { if (s != null) { s.Need(AutomationElement.IsOffscreenProperty); return s.Off; } Alive(); return e.FakeOffscreen; } }
+    public bool IsEnabled { get { if (s != null) { s.Need(AutomationElement.IsEnabledProperty); return s.On; } Alive(); return e.FakeEnabled; } }
+    public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool IsPassword { get { return e.FakePassword; } }
     public int NativeWindowHandle { get { return e.FakeHandle; } }
+  }
+  public class FakeSnap {
+    readonly CacheRequest q; public string Name, Aid; public ControlType Type; public bool Off, On; public System.Windows.Rect Rect;
+    public FakeSnap(CacheRequest q, AutomationElement e) { this.q = q; Name = e.FakeName; Aid = e.FakeAid; Type = e.FakeType; Off = e.FakeOffscreen; On = e.FakeEnabled; Rect = e.FakeRect; }
+    public void Need(AutomationProperty p) { if (!q.FakeHas(p)) throw new InvalidOperationException("가짜: 한꺼번에 읽기에 안 적은 값"); }
   }
   public class AutomationElementCollection : IEnumerable {
     readonly List<AutomationElement> list;
@@ -93,8 +118,14 @@ namespace System.Windows.Automation {
     public IEnumerator GetEnumerator() { return list.GetEnumerator(); }
   }
   public sealed class AutomationElement {
-    public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty();
-    public string FakeId = "", FakeName = "";
+    public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty(), AutomationIdProperty = new AutomationProperty(),
+      BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty();
+    static int nextRid = 1; readonly int rid = nextRid++;
+    public int[] GetRuntimeId() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
+    public string FakeId = "", FakeName = "", FakeAid = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
+    public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
+    FakeSnap snap;
+    public AutomationElementInformation Cached { get { if (snap == null) throw new InvalidOperationException("가짜: 한꺼번에 읽은 값이 없음"); return new AutomationElementInformation(this, snap); } }
     public ControlType FakeType;
     public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
     public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids;   // FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
@@ -115,12 +146,15 @@ namespace System.Windows.Automation {
     }
     public AutomationElementCollection FindAll(TreeScope s, Condition c) {
       List<AutomationElement> r = new List<AutomationElement>();
-      if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && c.FakeMatch(k)) r.Add(k); }
-      else Walk(this, c, r);
+      FakeUia.Tick(); FakeUia.Finds++;
+      CacheRequest q = CacheRequest.FakeNow; bool raw = q != null && q.TreeFilter == Automation.RawViewCondition;
+      if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); }
+      else Walk(this, c, r, raw);
+      if (q != null) foreach (AutomationElement k in r) k.snap = new FakeSnap(q, k);
       return new AutomationElementCollection(r);
     }
-    static void Walk(AutomationElement e, Condition c, List<AutomationElement> r) {
-      foreach (AutomationElement k in e.FakeKids) { if (k.FakeLazy) continue; if (c.FakeMatch(k)) r.Add(k); Walk(k, c, r); }
+    static void Walk(AutomationElement e, Condition c, List<AutomationElement> r, bool raw) {   // 보통 보기에선 raw 요소는 빼고 그 자식은 이어서 봄
+      foreach (AutomationElement k in e.FakeKids) { if (k.FakeLazy) continue; if ((raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); Walk(k, c, r, raw); }
     }
     public AutomationElement FindFirst(TreeScope s, Condition c) { AutomationElementCollection a = FindAll(s, c); return a.Count > 0 ? a[0] : null; }
   }
@@ -137,10 +171,14 @@ namespace System.Windows.Automation {
       return null;
     }
   }
-  public static class Automation { public static bool Compare(AutomationElement a, AutomationElement b) { return a != null && ReferenceEquals(a, b); } }
+  public static class Automation {
+    public static readonly Condition RawViewCondition = new Condition(), ControlViewCondition = new Condition();
+    public static bool Compare(AutomationElement a, AutomationElement b) { return a != null && ReferenceEquals(a, b); }
+  }
 }
 
 public static class FakeUia {
+  public static int Finds;   // FindAll 을 부른 횟수
   public static System.Windows.Automation.AutomationElement Root, Focus;
   static Dictionary<string, System.Windows.Automation.AutomationElement> byId = new Dictionary<string, System.Windows.Automation.AutomationElement>();
   static int nextHandle = 1000;
@@ -149,7 +187,7 @@ public static class FakeUia {
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
-  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead (띄어 써서 여러 개)
+  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… (띄어 써서 여러 개)
   public static void Add(string parent, string id, string type, string name, double x, double y, double w, double h, string flags) {
     if (Root == null) Reset();
     System.Windows.Automation.AutomationElement p = parent == "" ? Root : byId[parent];
@@ -176,6 +214,8 @@ public static class FakeUia {
     e.FakePane = f.IndexOf(" pane ", StringComparison.Ordinal) >= 0;
     e.FakeBadScroll = f.IndexOf(" badscroll ", StringComparison.Ordinal) >= 0;
     e.FakeDead = f.IndexOf(" dead ", StringComparison.Ordinal) >= 0;
+    if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
+    int at = f.IndexOf(" aid=", StringComparison.Ordinal); if (at >= 0) e.FakeAid = f.Substring(at + 5, f.IndexOf(' ', at + 5) - at - 5);
   }
   // ---- 시간·움직임 (D16): Plan(id, "0:x,y,깃발;500:x,y") = 지금부터 그 ms 뒤에 그 자리·깃발로. OnScroll(id, 같은 글) = ScrollIntoView 를 부르면 그때부터.
   // 시계는 손으로 돌리는 것(Pass — PowerShell 시험의 WaitMs)이 기본, Real = true 면 진짜 시계(녹화기 C# 의 Thread.Sleep). 읽을 때마다 Tick 이 때가 된 것을 옮김

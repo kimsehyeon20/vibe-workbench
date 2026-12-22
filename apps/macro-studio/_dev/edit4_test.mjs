@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
-import { tools, runPy, runPs, runCs, csTree, psTree, keyed, qPs, qCs, psFn } from './uia_harness.mjs';
+import { tools, runPy, runPs, runCs, csTree, psTree, keyed, qPs, qCs, psFn, recCoreCs } from './uia_harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'edit4-test-'));
@@ -574,7 +574,7 @@ const notes = [];
     ok(REC.includes('if($sig -eq 2 -and $script:point){ StopPoint;'), 'F9 = 가리키기 그만');
     ok((REC.match(/SetDataObject\(/g) || []).length === 1 && /function CopyText/.test(REC) && ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'].every(x => psFn(REC, 'CopyText').includes(x)), '클립보드: 저장·가리키기가 같은 함수(기록·동기화에 안 남게)');
     if (PW) {
-      const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기'), core = CS.slice(0, cut).replace(/^using System\.Windows\.Automation;\n/m, '');
+      const core = recCoreCs(CS);
       const mk = k => { const w = AT.find(a => a[0] === k)[4]; return `$p = New-Object RecPoint; $p.X = ${w.atX}; $p.Y = ${w.atY}; $p.Target = New-Object RecTarget; $p.Target.Name = ${qPs(w.name)}; $p.Target.CType = ${qPs(w.ctype)}; $p.Target.Nth = ${w.nth}; $p.Target.Count = ${w.rec.count}; $p.Target.DX = ${w.dx}; $p.Target.DY = ${w.dy}; $p.Target.Padded = $${w.match === 'has'}; $p.Target.App = 'chrome'; $p.Target.Title = '전자결재 - Chrome'`; };
       const sp = path.join(out, 'take.ps1');
       fs.writeFileSync(sp, '\ufeff' + [

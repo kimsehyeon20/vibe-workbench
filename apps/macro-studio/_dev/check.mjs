@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from './harness.mjs';
+import { recCoreCs } from './uia_harness.mjs';
 
 const out = process.argv[2] || 'dev-out';
 fs.mkdirSync(out, { recursive: true });
@@ -24,8 +25,7 @@ w('record.ps1', '\ufeff' + G.genRecorder());
 w('menu.ps1', '\ufeff' + G.genMenu());
 // 녹화기 C# (RecCore 만: 윈도우 API 없는 부분) → rec_core.cs (pwsh 단위 시험용)
 const cs = G.REC_CS || '';
-const cut = cs.indexOf('// 화면 요소(UI Automation) 읽기');
-w('rec_core.cs', (cut > 0 ? cs.slice(0, cut) : cs).replace(/^using System\.Windows\.Automation;\n/m, ''));
+w('rec_core.cs', recCoreCs(cs));
 console.log(`만들었어요 → ${out}/ (macro.ps1 macro.py macro.ahk record.ps1 menu.ps1 rec_core.cs)`);
 console.log('다음: pwsh 로 구문 검사 — [System.Management.Automation.Language.Parser]::ParseFile(파일, [ref]$null, [ref]$e)');
 console.log('      python3 -m py_compile macro.py  /  pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 ' + out + '/rec_core.cs');

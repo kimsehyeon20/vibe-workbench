@@ -69,7 +69,7 @@ const PS = G.genPS1(LOOP), PY = G.genPY(LOOP);
   ok(/^def web_at_point\(name, ctype, win, x, y\):/m.test(PY), 'PY: web_at_point(이름, 종류, 창, x, y)');
   const cs = G.REC_CS || '';
   ok(/t\.Count = hits\.Count;/.test(cs) && /\\"count\\":" \+ t\.Count/.test(cs), '녹화기: 같은 이름 개수를 기록(count)');
-  ok(/if \(found != 0 \|\| top == null \|\| t\.Padded \|\| t\.Nth != 1 \|\| t\.Count != 1\) return null;/.test(cs), '녹화기 재생: 하나도 못 찾았고·하나뿐·첫 번째일 때만');
+  ok(/if \(found != 0 \|\| top == null \|\| t\.By != "name" \|\| t\.Padded \|\| t\.Nth != 1 \|\| t\.Count != 1\) return null;/.test(cs), '녹화기 재생: 하나도 못 찾았고·하나뿐·첫 번째일 때만');
 }
 
 /* ---------- 3) AI 가 동작을 바꿔도 녹화 정보 유지 ---------- */

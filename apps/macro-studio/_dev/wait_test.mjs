@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
-import { here, tools, runPy, runPs, runCs, csTree, psTree, keyed } from './uia_harness.mjs';
+import { here, tools, runPy, runPs, runCs, csTree, psTree, keyed, recCoreCs } from './uia_harness.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'wait-test-'));
 fs.mkdirSync(out, { recursive: true });
@@ -136,9 +136,8 @@ if (T.pwsh) {
   ok(g.has === '560,510 NONE', "PS '포함'도 회색 건너뜀 " + g.has);
 
   // 녹화기 핵심 시험(rec_core_test.ps1): check.mjs 와 같게 rec_core.cs 를 만들어 돌림
-  const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
   const rc = path.join(out, 'rec_core.cs');
-  fs.writeFileSync(rc, (cut > 0 ? CS.slice(0, cut) : CS).replace(/^using System\.Windows\.Automation;\n/m, ''));
+  fs.writeFileSync(rc, recCoreCs(CS));
   const t = spawnSync(T.pwsh, ['-NoProfile', '-NonInteractive', '-File', path.join(here, 'rec_core_test.ps1'), rc], { encoding: 'utf8', timeout: 180000 });
   const m = /PASS (\d+) \/ (\d+)/.exec(t.stdout || '');
   ok(m && m[1] === m[2] && Number(m[2]) >= 62, '녹화기 핵심 시험(rec_core_test.ps1) ' + (m ? m[0] : (t.stdout + t.stderr).slice(-400)) + ' ' + ((t.stdout || '').match(/FAIL .*/g) || []).join(' | '));

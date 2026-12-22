@@ -84,7 +84,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   ok(/static bool SameTop\(IntPtr hp, IntPtr fg\) \{\s*if \(hp == IntPtr\.Zero \|\| fg == IntPtr\.Zero\) return false;\s*return GetAncestor\(hp, 2\) == GetAncestor\(fg, 2\) \|\| GetAncestor\(hp, 3\) == GetAncestor\(fg, 3\);/.test(CS)
     && CS.includes('[DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);'), '앞 창 = 같은 최상위 창(GA_ROOT) 또는 같은 주인(GA_ROOTOWNER: 메뉴·목록 펼침), 모르면 뒤 창(좌표)');
   ok(CS.includes('if (downTarget != null && r.Back) downTarget.Back = true;'), '작업 스레드: 뒤 창이면 녹화 대상에 표시');
-  ok(CS.includes('if (UseNames && named && tg.Nth >= 1 && !tg.Back) { s.Type = "webclick"; s.Target = tg; }'), 'RecCore: 뒤 창 클릭은 이름 찾기로 안 만듦');
+  ok(CS.includes('if (UseNames && known && tg.Findable && !tg.Back) { s.Type = "webclick"; s.Target = tg; }'), 'RecCore: 뒤 창 클릭은 이름 찾기로 안 만듦');
   ok(CS.includes('(t.Back ? ",\\"back\\":true" : "")'), 'RecCore JSON: rec.back');
   ok(CS.includes('public static void DpiThread() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } }'), 'DpiThread: 모니터별 DPI v2, 없는 윈도우면 그냥 지나감');
   // 녹화기의 모든 새 스레드가 DPI 를 맞추고 시작 (새 스레드를 더하면 여기서 걸림)
