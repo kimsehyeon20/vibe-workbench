@@ -1,21 +1,33 @@
-// 개발용: _dev/*_test.mjs 를 모두 돌려 한 줄씩 요약.  node apps/macro-studio/_dev/run_all.mjs
-// (pwsh ParseFile·실제 윈도우·실제 API 는 여기서 못 봄 → HANDOFF.md 7절 '확인 못 한 것')
+// 개발용: _dev/*_test.mjs 를 모두 돌려 한 줄씩 요약.  node apps/macro-studio/_dev/run_all.mjs [이름 일부 …]
+// 시험끼리는 서로 안 기댐(출력 폴더도 따로) → CPU 개수만큼 동시에 돌림. JOBS=1 이면 하나씩. 이름을 주면 그 시험만.
+// (실제 윈도우·실제 API 는 여기서 못 봄 → HANDOFF.md 7절 '확인 못 한 것')
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tests = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs')).sort();
-let bad = 0, total = 0;
-for (const t of tests) {
-  const t0 = Date.now();
-  const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: 15 * 60e3 });
-  const last = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').filter(x => /통과/.test(x)).pop() || '(요약 줄 없음)';
-  const n = /(\d+) 통과/.exec(last); if (n) total += Number(n[1]);
-  const okRun = r.status === 0;
-  if (!okRun) bad++;
-  console.log(`${okRun ? '✔' : '✗'} ${t.padEnd(24)} ${last.slice(0, 90)}  (${((Date.now() - t0) / 1000).toFixed(1)}초)`);
-  if (!okRun) console.log(((r.stdout || '') + (r.stderr || '')).split('\n').filter(x => x.startsWith('✗')).slice(0, 5).join('\n'));
-}
-console.log(`\n시험 ${tests.length}개 중 실패 ${bad}개 · 통과한 확인 ${total}개`);
-process.exit(bad ? 1 : 0);
+const SLOW = ['edit4', 'inject', 'pccheck', 'practice', 'gone', 'rows', 'next', 'confirm', 'fuzz'];   // 오래 걸리는 것부터 시작해야 전체가 빨리 끝남
+const rank = f => { const i = SLOW.findIndex(s => f.startsWith(s + '_')); return i < 0 ? SLOW.length : i; };
+const want = process.argv.slice(2);
+const tests = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs') && (!want.length || want.some(w => f.includes(w)))).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
+const jobs = Math.max(1, Number(process.env.JOBS) || Math.min(4, os.cpus().length)), T0 = Date.now();
+let bad = 0, total = 0, noSum = 0;
+const one = t => new Promise(done => {
+  const t0 = Date.now(), p = spawn(process.execPath, [path.join(here, t)], { timeout: 15 * 60e3 });
+  let text = ''; p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
+  p.stdout.on('data', d => { text += d; }); p.stderr.on('data', d => { text += d; });
+  p.on('error', e => { text += '\n✗ ' + e.message; });
+  p.on('close', code => {
+    const last = text.trim().split('\n').filter(x => /통과/.test(x)).pop() || '(요약 줄 없음)', n = /(\d+) 통과/.exec(last), okRun = code === 0;
+    if (n) total += Number(n[1]); else noSum++;
+    if (!okRun) bad++;
+    console.log(`${okRun ? '✔' : '✗'} ${t.padEnd(24)} ${last.slice(0, 90)}  (${((Date.now() - t0) / 1000).toFixed(1)}초)`);
+    if (!okRun) console.log(text.split('\n').filter(x => x.startsWith('✗')).slice(0, 8).join('\n') || text.trim().split('\n').slice(-8).join('\n'));
+    done();
+  });
+});
+const queue = tests.slice();
+await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await one(queue.shift()); }));
+console.log(`\n시험 ${tests.length}개 중 실패 ${bad}개 · 통과한 확인 ${total}개${noSum ? ` · 요약 줄 없음 ${noSum}개` : ''}  (동시에 ${jobs}개씩, ${((Date.now() - T0) / 1000).toFixed(0)}초)`);
+process.exit(bad || !tests.length ? 1 : 0);

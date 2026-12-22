@@ -89,6 +89,7 @@ function rlAdvice(a, step, l) {
     if (gone) out.push(`${a.runs}번 중 ${a.err}번 끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
     else if (find) {
       out.push(`${a.runs}번 중 ${a.err}번 못 찾았어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 이름·그림이 바뀌었으면 다시 지정하세요.`);
+      if (step.type === 'webclick') out.push('단추 이름이 바뀌었으면: PC 의 [동작 녹화] 창에서 🎯 가리키기로 그 단추를 집고(F8), 이 동작을 열어 [📋 가리킨 대상 붙여넣기]를 누르세요.');
       if (l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
     } else if (rows) { const m = a.errMsg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
     else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${a.errMsg ? ': ' + a.errMsg : ''}.`);

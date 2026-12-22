@@ -314,6 +314,63 @@ function webFromClick(c) {
     act: 'click', button: c.button || 'left', double: !!c.double, dx: num(r.dx), dy: num(r.dy), retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
     atX: num(c.x), atY: num(c.y), rec: r, ...(c.note ? { note: c.note } : {}), ...(c.confirm ? { confirm: true } : {}), ...(isOff(c) ? { off: true } : {}) };
 }
+/* ===== 🎯 가리킨 대상 붙여넣기 (D12): PC 녹화기 [🎯 가리키기]가 클립보드에 넣은 한 줄 → 편집 중인 동작의 '대상' 칸만 바꿈 =====
+   동작 방식(찾으면)·버튼·확인·메모·다시 찾기·못 찾으면·결과 변수는 그대로. 편집 창의 초안만 바꾸므로 [저장] 전엔 아무것도 안 바뀜 */
+let tgtNote = null;   // 편집 창에 보여 줄 '바뀐 칸' { was: [[칸, 있었나, 값]], changes: [[이름, 전, 뒤]], title }
+function parseTarget(text) {   // → { t } 또는 { error: 이유 한 줄 }
+  const bad = why => ({ error: why }), no = '가리킨 대상이 아니에요 — PC 의 [동작 녹화] 창에서 🎯 가리키기로 다시 복사하세요.';
+  text = String(text == null ? '' : text).trim();
+  if (!text) return bad('비어 있어요 — PC 의 [동작 녹화] 창에서 🎯 가리키기를 먼저 하세요.');
+  if (text.length > 20000) return bad(no);
+  let o = null; try { o = JSON.parse((/\{[\s\S]*\}/.exec(text) || [''])[0]); } catch { /* 아래에서 거절 */ }   // 메신저로 옮기며 앞뒤에 다른 말이 붙어도
+  if (!o || typeof o !== 'object') return bad(no);
+  if (o.kind === 'macro-studio-design') return bad('녹화 파일이에요 — 아래 [불러오기]로 넣으세요.');
+  if (o.kind !== 'macro-studio-target') return bad(no);
+  if (o.v !== 1) return bad('이 페이지가 모르는 판의 녹화기예요 — 페이지를 새로고침한 뒤 다시 붙여넣으세요.');
+  const int = (v, min, max) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max, str = (v, n) => typeof v === 'string' && v.length <= n;
+  const has = k => typeof k === 'string' && Object.prototype.hasOwnProperty.call(CTYPE, k), r = o.rec, far = 200000;
+  const who = x => str(x.name, 2000) && has(x.ctype) && int(x.nth, 0, 99999) && int(x.dx, -far, far) && int(x.dy, -far, far);
+  if (!who(o) || !['exact', 'has'].includes(o.match) || !str(o.win, 200) || !int(o.atX, -far, far) || !int(o.atY, -far, far)
+    || !r || typeof r !== 'object' || !who(r) || !int(r.count, 0, 99999) || !str(r.app, 200) || !str(r.title, 200)) return bad('가리킨 대상의 모양이 맞지 않아요 — PC 에서 다시 가리켜 복사하세요.');
+  const rec = { name: r.name, ctype: r.ctype, nth: r.nth, count: r.count, dx: r.dx, dy: r.dy, app: r.app, title: r.title };   // 아는 칸만
+  return { t: { name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
+}
+/* 이 동작에 넣을 값 → { set: {칸: 값(undefined = 지움)} } 또는 { error }. 이름으로 찾는 동작은 녹화가 '웹 요소'로 만드는 것과 같은 조건일 때만 */
+function targetSet(s, t) {
+  const named = t.name !== '' && t.name.length <= 60;
+  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named ? t.rec : undefined } };
+  if (s.type !== 'webclick') return { error: '이 동작엔 못 써요 — 웹 요소 찾아 클릭 또는 클릭 동작에서 붙여넣으세요.' };
+  const why = t.name === '' ? '이름이 없는 자리예요' : t.name.length > 60 ? '이름이 너무 길어요(60자 넘음)' : t.match === 'has' ? '이름 앞뒤에 빈칸이 있어 정확히 못 맞춰요' : t.nth < 1 ? '몇 번째인지 못 센 자리예요(회색 단추 등)' : '';
+  if (why) return { error: `${why} — 이름으로 찾는 동작엔 못 써요. 이름 있는 것을 다시 가리키거나, '클릭' 동작에 붙여넣으면 X·Y 로 눌러요.` };
+  // 찾을 창: 녹화처럼 맨 앞 창(비움). 이미 적어 둔 창 제목이 가리킨 창에 들어 있으면(실행할 때와 같은 비교) 그대로 — {변수}가 있거나 제목이 잘려 못 견주면 손대지 않음
+  const win = String(s.win || ''), ti = t.rec.title, keep = win.trim() !== '' && (ti === '' || ti.endsWith('…') || win.includes('{') || ti.includes(win));
+  return { set: { name: t.name, match: 'exact', ctype: t.ctype, nth: t.nth, win: t.win || (keep ? win : ''), dx: t.dx, dy: t.dy, atX: t.atX, atY: t.atY, rec: t.rec } };
+}
+function targetLook(s) {   // 바뀐 칸을 견줄 때 보이는 글
+  const none = '(없음)', r = s.rec && String(s.rec.name || '').trim();
+  if (s.type === 'click') return { '누를 자리': `X ${num(s.x)}, Y ${num(s.y)}`, '그 자리의 요소': r ? `${r}${CTYPE[s.rec.ctype] && s.rec.ctype !== 'any' ? ` (${CTYPE[s.rec.ctype]})` : ''}` : none };
+  const o = { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이', '종류': CTYPE[s.ctype] || CTYPE.any, '몇 번째': String(Math.max(1, num(s.nth) || 1)), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
+  if (s.act !== 'none' && s.act !== 'gone') o['위치 보정'] = `X ${num(s.dx)}, Y ${num(s.dy)}`;
+  if (s.act !== 'gone') o['녹화한 자리'] = hasAt(s) ? `X ${num(s.atX)}, Y ${num(s.atY)} (${atUsable(s) ? '이름으로 못 찾을 때 씀' : '안 씀'})` : none;
+  return o;
+}
+function applyTarget(text) {   // 편집 중인 초안에 넣음 → '' 또는 거절 이유 한 줄(그러면 아무것도 안 바뀜)
+  const p = parseTarget(text); if (p.error) return p.error;
+  const r = targetSet(draft, p.t); if (r.error) return r.error;
+  if (tgtNote) undoTarget();   // 또 붙여넣으면 처음 것과 견줌
+  const was = Object.keys(r.set).map(k => [k, k in draft, draft[k]]), before = targetLook(draft);
+  Object.keys(r.set).forEach(k => { if (r.set[k] === undefined) delete draft[k]; else draft[k] = r.set[k]; });
+  const after = targetLook(draft);
+  tgtNote = { was, changes: Object.keys(after).filter(k => before[k] !== after[k]).map(k => [k, before[k], after[k]]), title: p.t.rec.title };
+  return '';
+}
+function undoTarget() { if (!tgtNote) return; tgtNote.was.forEach(([k, had, v]) => { if (had) draft[k] = v; else delete draft[k]; }); tgtNote = null; }
+function targetHtml() {   // 웹 요소·클릭 편집 창 맨 위
+  const n = tgtNote;
+  return `<div class="tgt"><button type="button" class="mini" data-act="paste-target">📋 가리킨 대상 붙여넣기</button><span class="hint">PC 의 [동작 녹화] → 🎯 가리키기로 복사한 것. 대상만 바뀌어요.</span></div>
+    <div class="tgt-box" data-tgtbox hidden><p class="tgt-err" data-tgterr></p><textarea rows="2" data-tgtin placeholder="여기에 붙여넣기" autocomplete="off" spellcheck="false" aria-label="가리킨 대상 붙여넣을 칸"></textarea></div>`
+    + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
+}
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
   const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
   const ost = body.querySelector('[data-offstat]'); if (ost) ost.innerHTML = offStatusHtml(draft);
@@ -1176,6 +1233,7 @@ function openStepSheet(id, parentId, key) {
   if (id == null) draft = { type: 'click', x: 100, y: 100, button: 'left', double: false };
   else { const r = locate(id); draft = r ? JSON.parse(JSON.stringify(r.step)) : { type: 'click', x: 100, y: 100 }; }
   origDraft = JSON.parse(JSON.stringify(draft));   // 종류를 바꿨다 돌아오면 원래 설정·담긴 동작 복원용
+  tgtNote = null;
   $('#sheet-title').textContent = id == null ? '동작 추가' : '동작 수정';
   $('#sheet-dup').hidden = id == null;
   renderSheetBody();
@@ -1215,6 +1273,7 @@ function renderSheetBody() {
 
 function setType(type) {
   if (draft && draft.type === type) return;                         // 같은 종류를 다시 누름 → 그대로
+  tgtNote = null;
   if (origDraft && origDraft.type === type) { draft = JSON.parse(JSON.stringify(origDraft)); renderSheetBody(); return; }
   const reg = (x1, y1, x2, y2) => ({ x1, y1, x2, y2 });
   const findBase = { area: 'screen', region: reg(0, 0, 800, 600), nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' };
@@ -1387,7 +1446,7 @@ function fieldsFor(type) {
     case 'move':
       return xy('가로 X', '세로 Y', 'x', 'y') + coordHint();
     case 'click':
-      return xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
+      return targetHtml() + xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
         + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭')
         + (draft.rec && String(draft.rec.name || '').trim() ? `<div class="field rec-hint"><span>녹화할 때 누른 요소</span><p class="hint" style="margin:0 0 6px">'<b>${escapeHtml(String(draft.rec.name))}</b>'${CTYPE[draft.rec.ctype] && draft.rec.ctype !== 'any' ? ` (${CTYPE[draft.rec.ctype]})` : ''}${draft.rec.app ? ` · ${escapeHtml(String(draft.rec.app))}` : ''}.${draft.rec.back === true ? ' 녹화 때 <b>뒤에 있던 창</b>을 눌러 앞으로 가져온 클릭이라 좌표로 기록했어요 — 바꾸려면 그 앞에 그 창을 앞으로 가져오는 동작(🪟 창 앞으로)이 있어야 해요.' : ''} 이름으로 찾게 바꾸면 화면 배치가 달라져도 찾아요${num(draft.rec.nth) >= 1 ? '' : ' — <b>같은 이름이 여러 개일 수 있어</b> 바꾼 뒤 "몇 번째"를 확인하세요'}.</p><button type="button" class="mini" data-act="to-web">🧭 이름으로 찾기로 바꾸기</button></div>` : '');
     case 'drag':
@@ -1453,6 +1512,7 @@ function fieldsFor(type) {
         + actBlock() + retryBlock();
     case 'webclick':
       return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등)의 <b>단추·링크·입력칸을 이름으로</b> 찾아 눌러요. 화면 배치·위치·테마가 달라도 <b>이름만 같으면</b> 찾아요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
+        + targetHtml()
         + inpT('요소 이름', 'name', '예: 가이드, 검색, 로그인') + varHint()
         + `<p class="hint">이름 = F12 소스의 <code>aria-label</code>·<code>title</code>·단추 글자. 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>에 요소를 붙여넣으면 이 동작을 바로 만들어 줘요. 아이콘(svg)만 있는 조각에는 이름이 없으니, 그 아이콘을 감싼 <code>&lt;button&gt;</code>을 복사하세요.</p>`
         + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' })
@@ -1680,10 +1740,32 @@ function bindFields() {
   const toWeb = body.querySelector('[data-act="to-web"]');
   if (toWeb) toWeb.onclick = () => {   // 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작 (기록 좌표는 대체로 남김)
     const r = draft.rec || {};
-    draft = webFromClick(draft);
+    draft = webFromClick(draft); tgtNote = null;
     renderSheetBody();
     toast(num(r.nth) >= 1 ? '이름으로 찾게 바꿨어요 — [저장]을 누르세요' : '이름으로 찾게 바꿨어요 — 같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]');
   };
+  const pasteT = body.querySelector('[data-act="paste-target"]');   // 🎯 가리킨 대상 (D12)
+  if (pasteT) {
+    const box = () => body.querySelector('[data-tgtbox]');
+    const use = text => {   // 되면 다시 그림, 아니면 까닭 + 직접 붙여넣을 칸
+      const why = applyTarget(text);
+      if (!why) { renderSheetBody(); return; }
+      const b = box(); if (b) { b.hidden = false; b.querySelector('[data-tgterr]').textContent = why; }
+    };
+    pasteT.onclick = async () => {
+      const d = draft; let text = null;
+      try { text = await navigator.clipboard.readText(); } catch { /* 막혔거나 못 읽는 브라우저 → 직접 붙여넣기 */ }
+      if (draft !== d) return;   // 기다리는 사이 다른 동작을 열었음
+      if (text != null) { use(text); return; }
+      const b = box(); if (!b) return;
+      b.hidden = false; b.querySelector('[data-tgterr]').textContent = '클립보드를 바로 읽을 수 없어요 — 아래 칸에 붙여넣으세요 (Ctrl+V · 폰은 길게 눌러 붙여넣기).';
+      b.querySelector('[data-tgtin]').focus();
+    };
+    const ta = body.querySelector('[data-tgtin]');
+    ta.oninput = () => { if (ta.value.trim()) use(ta.value); };
+  }
+  const undoT = body.querySelector('[data-act="undo-target"]');
+  if (undoT) undoT.onclick = () => { undoTarget(); renderSheetBody(); toast('가리키기 전으로 되돌렸어요'); };
   const saveMy = body.querySelector('[data-act="save-my"]');
   if (saveMy) saveMy.onclick = () => {
     const p = parseCombo(draft.combo);
@@ -6616,7 +6698,7 @@ public class RecCore {
     }
     return s.Type;
   }
-  static string KindWord(string k) {
+  public static string KindWord(string k) {
     switch (k) {
       case "button": return " 단추"; case "link": return " 링크"; case "edit": return " 입력칸"; case "menuitem": return " 메뉴 항목"; case "tab": return " 탭";
       case "listitem": return " 목록 항목"; case "checkbox": return " 체크박스"; case "radio": return " 라디오"; case "treeitem": return " 트리 항목"; case "combobox": return " 콤보 상자";
@@ -6624,7 +6706,7 @@ public class RecCore {
     return "";
   }
   static string ClickWord(RecStep s) { return (s.Double ? "더블" : "") + (s.Button == "right" ? "우" : s.Button == "middle" ? "가운데" : "") + "클릭"; }
-  static string Short(string t, int n) { t = (t ?? "").Replace("\r", " ").Replace("\n", " "); return t.Length > n ? t.Substring(0, n) + "…" : t; }
+  public static string Short(string t, int n) { t = (t ?? "").Replace("\r", " ").Replace("\n", " "); return t.Length > n ? t.Substring(0, n) + "…" : t; }
   public string[] Snapshot() {
     lock (Gate) {
       string[] r = new string[Steps.Count];
@@ -6650,14 +6732,18 @@ public class RecCore {
   static string Rec(RecTarget t) {
     return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + (t.Back ? ",\"back\":true" : "") + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
   }
+  // 요소를 찾는 칸 — 녹화한 동작(StepJson)과 🎯 가리키기(RecPoint.Json)가 같이 씀 (두 곳이 어긋나지 않게)
+  public static string Who(RecTarget t, int x, int y) {
+    return "\"name\":" + J(t.Name) + ",\"match\":" + J(t.Padded ? "has" : "exact") + ",\"ctype\":" + J(t.CType) + ",\"win\":\"\",\"nth\":" + t.Nth
+      + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"atX\":" + x + ",\"atY\":" + y + ",\"rec\":" + Rec(t);
+  }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
     string note = s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "";
     switch (s.Type) {
       case "webclick":
-        return "{" + id + "\"type\":\"webclick\",\"name\":" + J(s.Target.Name) + ",\"match\":" + J(s.Target.Padded ? "has" : "exact") + ",\"ctype\":" + J(s.Target.CType)
-          + ",\"win\":\"\",\"nth\":" + s.Target.Nth + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false")
-          + ",\"dx\":" + s.Target.DX + ",\"dy\":" + s.Target.DY + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\",\"atX\":" + s.X + ",\"atY\":" + s.Y + ",\"rec\":" + Rec(s.Target) + note + "}";
+        return "{" + id + "\"type\":\"webclick\"," + Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false")
+          + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\"" + note + "}";
       case "click":
         return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
       case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
@@ -6679,6 +6765,34 @@ public class RecCore {
         + "\"loop\":{\"name\":" + J(loopName) + ",\"delay\":3,\"gap\":0.5,\"startAt\":\"\",\"imgDir\":\"images\",\"vars\":" + vars + ",\"steps\":[" + string.Join(",", parts.ToArray()) + "]},\"myKeys\":[]}";
     }
   }
+}
+
+// 🎯 가리키기 (D12): F8 을 누른 때 마우스가 있던 곳의 요소 — 읽기만 하고 누르지 않음([전송]·[삭제]를 가리켜도 안 눌림). 칸(값)의 내용은 안 읽음
+public class RecPoint {
+  public int X, Y;
+  public bool Mine;          // 녹화기 창 위였음
+  public RecTarget Target;   // null = 못 읽음(시간 초과·오류)
+  bool Named { get { return Target != null && Target.Name.Length > 0 && Target.Name.Length <= 60 && !Target.Padded; } }   // 이름으로 찾을 수 있는 이름 (녹화가 웹 요소로 만드는 조건과 같게)
+  // 클립보드에 넣지 않고 다시 가리키게: 녹화기 창 · 못 읽음 · 이름은 있는데 몇 번째인지 못 셈(회색 등 — 누를 수 있을 때 가리키면 됨)
+  public bool Again { get { return Mine || Target == null || (Named && Target.Nth < 1); } }
+  // 이름으로 찾기에 못 쓰는 까닭 ("" = 씀)
+  public string WhyNot() {
+    if (Mine) return "여기는 녹화기 창이에요. 바꿀 프로그램 위에서 F8 을 누르세요.";
+    if (Target == null) return "여기 있는 것을 읽지 못했어요. 잠시 뒤 다시 F8 (관리자 권한 창이면 못 읽어요).";
+    if (Target.Name.Length == 0) return "이름이 없는 자리예요.";
+    if (Target.Name.Length > 60) return "이름이 너무 길어요(60자 넘음).";
+    if (Target.Padded) return "이름 앞뒤에 빈칸이 있어요.";
+    if (Target.Nth < 1) return "지금 못 누르는 상태(회색)라 몇 번째인지 못 셌어요. 누를 수 있을 때 다시 F8.";
+    return "";
+  }
+  public string Text() {
+    if (Mine) return "(녹화기 창)";
+    if (Target == null) return "(못 읽음)";
+    if (Target.Name.Length == 0) return "(이름 없음) X " + X + ", Y " + Y;
+    return "'" + RecCore.Short(Target.Name, 24) + "'" + RecCore.KindWord(Target.CType) + (Target.Nth < 1 ? "" : Target.Count > 1 ? " · 같은 이름 " + Target.Count + "개 중 " + Target.Nth + "번째" : " · 같은 이름 1개");
+  }
+  // 웹 편집 창의 [📋 가리킨 대상 붙여넣기]가 읽는 한 줄
+  public string Json() { return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + "}"; }
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
@@ -6859,14 +6973,22 @@ public class RecHook {
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr res);
   [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back; public long T; }   // Kind 1=누름 2=뗌 3=휠 4=키 · Back = 누를 때 맨 앞 창이 아니었음
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
-  public volatile int Signal;            // 1 = F8(잠깐 멈춤/계속), 2 = F9(녹화 끝)
+  public volatile int Signal;            // 1 = F8(잠깐 멈춤/계속), 2 = F9(녹화 끝·가리키기 그만)
+  public volatile bool Pointing;         // 🎯 가리키기 중: F8 = 지금 마우스 자리 읽기 (기록은 안 함)
+  public volatile RecPoint Hover;        // 가리키기: 마우스가 멈춘 곳 (미리 보여 주기)
+  public volatile RecPoint Pointed;      // 가리키기: F8 로 고른 것 — 화면이 Take 로 가져감
+  RecPoint missed, missedHover;          // 다시 가리켜야 하는 F8 (까닭을 보여 줄 동안) · 그때의 Hover
+  volatile bool asked, hovBusy;          // F8 을 처리하는 중 · 미리 보기를 읽는 중
+  int held;                              // 누르고 있는 F8·F9 (꾹 눌러도 한 번으로)
+  int hovX = int.MinValue, hovY = int.MinValue; bool hovDone;
   public volatile int Errors;
   HookProc mouseFn, keyFn;               // 대리자를 붙잡아 둠 (쓰레기 수거로 훅이 죽지 않게)
   IntPtr hMouse = IntPtr.Zero, hKey = IntPtr.Zero;
@@ -6895,7 +7017,7 @@ public class RecHook {
     hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
     hKey = SetWindowsHookEx(13, keyFn, mod, 0);
     if (hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
-    quit = false;
+    quit = false; held = 0;
     worker = new Thread(Work); worker.IsBackground = true; worker.Start();
     return true;
   }
@@ -6908,6 +7030,46 @@ public class RecHook {
     if (worker != null) { worker.Join(4000); worker = null; }
   }
   public bool Installed { get { return hMouse != IntPtr.Zero; } }
+  public bool Held { get { return held != 0; } }
+
+  // ---------- 🎯 가리키기 (D12): 마우스를 올린 곳을 녹화와 같은 규칙(Capture)으로 읽기만 — 누르지 않음 ----------
+  public bool StartPoint() {
+    Active = false; Signal = 0; Hover = Pointed = missed = missedHover = null; asked = hovBusy = hovDone = false; hovX = hovY = int.MinValue;
+    if (!Start()) return false;
+    Pointing = true; return true;
+  }
+  public void StopPoint() { Pointing = false; Stop(); }
+  // F8 로 고른 것을 한 번만 돌려줌. 다시 가리켜야 하는 것이면 까닭만 남기고 null (가리키기는 계속)
+  public RecPoint Take() {
+    RecPoint p = Pointed; Pointed = null;
+    if (p == null || !p.Again) return p;
+    missed = p; missedHover = Hover; return null;
+  }
+  // 화면 둘째 줄: 읽는 중 → 방금 F8 이 안 된 까닭(마우스가 다른 곳에 멈추면 지움) → 지금 가리키는 것
+  public string PointStatus() {
+    if (asked) return "읽는 중…";
+    RecPoint h = Hover;
+    if (missed != null && (h == null || h == missedHover || (h.X == missed.X && h.Y == missed.Y))) return missed.WhyNot();
+    missed = null;
+    return h == null ? "" : "지금: " + h.Text();
+  }
+  // 화면 타이머가 부름: 마우스가 멈춘 자리를 한 번만 읽어 둠 (F8 을 누르기 전에 무엇이 잡히는지 보여 줌)
+  public void Look() {
+    PT p; if (!Pointing || !GetCursorPos(out p)) return;
+    bool moved = p.X != hovX || p.Y != hovY; hovX = p.X; hovY = p.Y;
+    if (moved) { hovDone = false; return; }
+    if (hovDone || hovBusy || asked) return;
+    hovDone = true; hovBusy = true; Ask(5, p);
+  }
+  void Ask(int kind, PT p) { Raw r = new Raw(); r.Kind = kind; r.X = p.X; r.Y = p.Y; r.Mine = Mine(WindowFromPoint(p)); q.Enqueue(r); wake.Set(); }
+  // F8·F9 (다른 프로그램에 안 넘김). 꾹 누르면 되풀이해 들어오는 신호는 한 번으로
+  void Control(int vk, bool isDown) {
+    bool first = isDown && held != vk;
+    if (isDown) held = vk; else if (held == vk) held = 0;
+    if (!first) return;
+    if (vk == 0x77 && Pointing) { PT p; if (!asked && GetCursorPos(out p)) { asked = true; Ask(6, p); } }
+    else Signal = vk == 0x77 ? 1 : 2;
+  }
   // 누른 창이 지금 맨 앞 창인지 (훅 안: 클릭이 창을 앞으로 가져오기 전). 같은 최상위 창이거나, 주인이 같은 팝업(메뉴·목록 펼침)이면 앞 창
   static bool SameTop(IntPtr hp, IntPtr fg) {
     if (hp == IntPtr.Zero || fg == IntPtr.Zero) return false;
@@ -6939,8 +7101,8 @@ public class RecHook {
         bool down = msg == 0x100 || msg == 0x104, up = msg == 0x101 || msg == 0x105;
         if ((k.flags & 0x10) == 0 && (down || up)) {
           int vk = (int)k.vk;
-          if (vk == 0x77 || vk == 0x78) {   // F8·F9 = 녹화 제어 (다른 프로그램에 안 넘김)
-            if (down) Signal = vk == 0x77 ? 1 : 2;
+          if (vk == 0x77 || vk == 0x78) {   // F8·F9 = 녹화·가리키기 제어 (다른 프로그램에 안 넘김)
+            Control(vk, down);
             return new IntPtr(1);
           }
           if (Active && !Mine(GetForegroundWindow())) { Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.T = Now; q.Enqueue(r); wake.Set(); }
@@ -6981,6 +7143,13 @@ public class RecHook {
       || (vk >= 0xA6 && vk <= 0xB7) || vk == 0xFF || vk == 0x00 || (vk >= 0x01 && vk <= 0x06);
   }
   void Handle(Raw r) {
+    if (r.Kind == 5 || r.Kind == 6) {   // 🎯 가리키기 (F8 이면 더 오래 기다려 줌 — 뒤따르는 클릭이 없으니까)
+      RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Mine = r.Mine;
+      int px = r.X, py = r.Y;
+      if (!o.Mine) o.Target = RecUia.Within<RecTarget>(delegate () { return RecUia.Capture(px, py); }, r.Kind == 6 ? 4000 : 1500, null);
+      if (r.Kind == 5) { Hover = o; hovBusy = false; } else { Pointed = o; asked = false; }
+      return;
+    }
     if (r.Kind == 1) {
       down = r;
       int x = r.X, y = r.Y;
@@ -7125,7 +7294,7 @@ function genRecorder() {
     '$core = New-Object RecCore',
     '$hook = New-Object RecHook($core, [System.Windows.Forms.Control]::IsKeyLocked([System.Windows.Forms.Keys]::CapsLock))',
     '$player = New-Object RecPlayer',
-    '$script:rec = $false; $script:saved = $true; $script:playing = $false; $script:lastSnap = ""',
+    '$script:rec = $false; $script:saved = $true; $script:playing = $false; $script:lastSnap = ""; $script:point = $false',
     '$k = 1.0; try { $gg = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = [Math]::Max(1.0, $gg.DpiX / 96.0); $gg.Dispose() } catch {}',
     '$form = New-Object System.Windows.Forms.Form',
     '$form.Text = "동작 녹화 — 매크로 설계소"; $form.TopMost = $true; $form.StartPosition = "Manual"',
@@ -7134,7 +7303,7 @@ function genRecorder() {
     '$form.MinimumSize = New-Object System.Drawing.Size ([int](360 * $k)), ([int](320 * $k))',
     '$wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea',
     '$form.Location = New-Object System.Drawing.Point ([Math]::Max($wa.Left, $wa.Right - $form.Width - 12)), ([Math]::Max($wa.Top, $wa.Bottom - $form.Height - 12))',
-    '$status = New-Object System.Windows.Forms.Label; $status.Dock = "Top"; $status.AutoSize = $false; $status.Height = [int](44 * $k); $status.Padding = New-Object System.Windows.Forms.Padding 8, 6, 8, 0',
+    '$status = New-Object System.Windows.Forms.Label; $status.Dock = "Top"; $status.AutoSize = $false; $status.Height = [int](62 * $k); $status.Padding = New-Object System.Windows.Forms.Padding 8, 6, 8, 0',
     '$status.Text = "[● 녹화 시작]을 누른 뒤 평소처럼 클릭·입력하세요.`n녹화기 창 위의 클릭은 기록하지 않아요."',
     '$bar = New-Object System.Windows.Forms.FlowLayoutPanel; $bar.Dock = "Top"; $bar.AutoSize = $true; $bar.AutoSizeMode = "GrowAndShrink"; $bar.Padding = New-Object System.Windows.Forms.Padding 4',
     'function Btn($text, $act){ $b = New-Object System.Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.Tag = $act; $b.Add_Click({ param($sender, $e) try { & $sender.Tag } catch { Say ("오류: " + $_.Exception.Message) } }); [void]$bar.Controls.Add($b); return $b }',
@@ -7147,8 +7316,24 @@ function genRecorder() {
     '$lb = New-Object System.Windows.Forms.ListBox; $lb.Dock = "Fill"; $lb.IntegralHeight = $false; $lb.HorizontalScrollbar = $true',
     '$hint = New-Object System.Windows.Forms.Label; $hint.Dock = "Bottom"; $hint.AutoSize = $false; $hint.Height = [int](38 * $k); $hint.Padding = New-Object System.Windows.Forms.Padding 8, 2, 8, 2',
     '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝 (두 키는 다른 프로그램에 안 넘어가요)`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않고, 실행할 때 가려서 물어요."',
+    '# 클립보드에 (윈도우 클립보드 기록 Win+V·클라우드 동기화에는 안 남게 표시 — 입력한 글자나 창 제목이 들어 있을 수 있어서). 됐으면 $true',
+    'function CopyText($t){',
+    '  try { $d = New-Object System.Windows.Forms.DataObject; $d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, [string]$t); foreach($f in @(\'ExcludeClipboardContentFromMonitorProcessing\', \'CanIncludeInClipboardHistory\', \'CanUploadToCloudClipboard\', \'Clipboard Viewer Ignore\')){ $d.SetData($f, (New-Object System.IO.MemoryStream -ArgumentList @(,[byte[]](0, 0, 0, 0)))) }; [System.Windows.Forms.Clipboard]::SetDataObject($d, $true); return $true } catch { return $false }',
+    '}',
+    '# 🎯 가리키기: 마우스를 올리고 F8 → 그 요소를 녹화와 같은 규칙으로 읽어 클립보드에 (누르지 않음)',
+    'function StopPoint(){ $script:point = $false; $hook.StopPoint(); $bPoint.Text = "🎯 가리키기" }',
+    'function TakePoint($p){',
+    '  $script:point = $false',
+    '  for($i = 0; $i -lt 20 -and $hook.Held; $i++){ [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }   # F8 을 뗄 때까지(1초까지): 남은 F8 이 다른 프로그램에 안 넘어가게',
+    '  StopPoint',
+    '  $json = $p.Json(); $why = $p.WhyNot(); $what = $p.Text(); $title = $(if($p.Target.Title -ne ""){ "`n창: " + [RecCore]::Short($p.Target.Title, 60) } else { "" })',
+    '  if(-not (CopyText $json)){ [void][Microsoft.VisualBasic.Interaction]::InputBox("클립보드를 쓸 수 없어요. 아래 글을 모두 복사(Ctrl+A, Ctrl+C)해서 웹의 [📋 가리킨 대상 붙여넣기] 칸에 붙여넣으세요.", "가리킨 대상", $json); return }',
+    '  if($why -eq ""){ Say ("복사했어요: " + $what + $title + "`n`n웹 매크로 설계소에서 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요.`n무엇이 바뀌는지 먼저 보여 줘요.") }',
+    '  else { Say ($why + " 이름으로 찾는 동작에는 못 써요." + $title + "`n`n자리(X " + $p.X + ", Y " + $p.Y + ")는 복사했어요 — 웹의 \'클릭\' 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르면 X·Y 가 바뀌어요.") }',
+    '}',
     'function StartRec(){',
     '  if($script:playing){ return }',
+    '  if($script:point){ StopPoint }',
     '  $core.RecordWaits = $cWait.Checked; $core.UseNames = $cName.Checked',
     '  $core.ResetClock()',
     '  if(-not $hook.Start()){ Say "키·마우스 녹화를 시작하지 못했어요.`n회사 보안 프로그램이 막았을 수 있어요."; return }',
@@ -7168,10 +7353,18 @@ function genRecorder() {
     '}',
     '$bPlay = Btn "▶ 재생 (확인)" {',
     '  if($script:rec){ StopRec }',
+    '  if($script:point){ StopPoint }   # 가리키기의 키 훅이 남아 있으면 재생을 F9 로 못 멈춤',
     '  $steps = $core.Copy(); if($steps.Length -eq 0){ Say "녹화한 동작이 없어요."; return }',
     '  if(-not (Ask ("녹화한 동작 " + $steps.Length + "개를 지금 재생할까요?`n녹화를 시작했던 화면으로 돌려 두세요. 재생 중 F9 = 멈춤."))){ return }',
     '  $script:playing = $true; $form.WindowState = "Minimized"',
     '  $player.Play($steps, 500)',
+    '}',
+    '$bPoint = Btn "🎯 가리키기" {   # 이미 만든 동작의 대상만 바꿀 때: 다시 녹화하지 않고 그 요소만 읽음',
+    '  if($script:playing){ return }',
+    '  if($script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요."; return }',
+    '  if($script:rec){ StopRec }',
+    '  if(-not $hook.StartPoint()){ Say "키 입력을 받지 못해 가리키기를 쓸 수 없어요.`n회사 보안 프로그램이 막았을 수 있어요."; return }',
+    '  $script:point = $true; $bPoint.Text = "■ 가리키기 그만 (F9)"',
     '}',
     '$bEdit = Btn "고치기" {',
     '  $i = $lb.SelectedIndex; if($i -lt 0){ Say "고칠 동작을 목록에서 고르세요."; return }',
@@ -7191,8 +7384,7 @@ function genRecorder() {
     '  if(-not (Test-Path -LiteralPath $dir)){ New-Item -ItemType Directory -Path $dir -Force | Out-Null }',
     '  $file = Join-Path $dir ("녹화-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".json")',
     '  [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))',
-    '  $clip = $false   # 클립보드에도: 윈도우 클립보드 기록(Win+V)·클라우드 동기화에는 안 남게 표시 (입력한 글자가 들어 있을 수 있어서)',
-    '  try { $d = New-Object System.Windows.Forms.DataObject; $d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, $json); foreach($f in @(\'ExcludeClipboardContentFromMonitorProcessing\', \'CanIncludeInClipboardHistory\', \'CanUploadToCloudClipboard\', \'Clipboard Viewer Ignore\')){ $d.SetData($f, (New-Object System.IO.MemoryStream -ArgumentList @(,[byte[]](0, 0, 0, 0)))) }; [System.Windows.Forms.Clipboard]::SetDataObject($d, $true); $clip = $true } catch {}',
+    '  $clip = CopyText $json   # 클립보드에도',
     '  $script:saved = $true',
     '  Say ("저장했어요" + $(if($clip){ " (내용을 클립보드에도 복사했어요)" } else { "" }) + ":`n" + $file + "`n`n웹 매크로 설계소 → 아래 [불러오기]로 이 파일을 고르거나,`n\'코드·설계도 내용을 붙여넣어 복원\'에 붙여넣으세요.`n지금 작업방 끝에 붙일지, 새 작업방으로 만들지 물어봐요.")',
     '  try { Start-Process explorer.exe -ArgumentList (\'/select,"\' + $file + \'"\') } catch {}',
@@ -7202,14 +7394,18 @@ function genRecorder() {
     '$timer.Add_Tick({',
     '  try {',
     '    $sig = $hook.Signal',
-    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:rec){ StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
+    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요." } elseif($sig -eq 2 -and $script:rec){ StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',
     '      $sel = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear(); foreach($x in $snap){ [void]$lb.Items.Add($x) }; $lb.EndUpdate()',
     '      if($script:rec -and $lb.Items.Count -gt 0){ $lb.TopIndex = [Math]::Max(0, $lb.Items.Count - 1) } elseif($sel -ge 0 -and $sel -lt $lb.Items.Count){ $lb.SelectedIndex = $sel }',
     '      $script:lastSnap = $joined',
     '    }',
-    '    if($script:playing){',
+    '    if($script:point){ $p = $hook.Take(); if($null -ne $p){ TakePoint $p } }',
+    '    if($script:point){',
+    '      $hook.Look()',
+    '      $status.Text = "바꿀 것 위에 마우스를 올리고 F8 (클릭 안 해요) · F9 = 그만`n" + $hook.PointStatus()',
+    '    } elseif($script:playing){',
     '      $status.Text = $player.Status',
     '      if(-not $player.Running){ $script:playing = $false; $form.WindowState = "Normal"; $form.Activate() }',
     '    } elseif($script:rec){',
@@ -7222,7 +7418,7 @@ function genRecorder() {
     '$form.Add_FormClosing({ param($sender, $e)',
     '  if(-not $script:saved -and $core.Copy().Length -gt 0 -and -not (Ask "저장하지 않은 녹화가 있어요. 그래도 닫을까요?")){ $e.Cancel = $true; return }',
     '  if($script:rec){ StopRec }',
-    '  $timer.Stop(); $hook.Stop(); $player.Stop()',
+    '  $timer.Stop(); $hook.StopPoint(); $player.Stop()',
     '})',
     '$form.Controls.Add($lb); $form.Controls.Add($opt); $form.Controls.Add($bar); $form.Controls.Add($status); $form.Controls.Add($hint)',
     '$timer.Start()',
@@ -8230,6 +8426,7 @@ function packReadme(list, built) {
     '                    [이미지 관리] = 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제',
     '                    [한 단계씩] = 동작을 하나씩 멈춰 가며 실행 — F8 이 동작 실행 / F6 이 동작 건너뛰기 / F7 끝까지 / F9 종료',
     '                    [시험 실행] = 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
+    '                    [동작 녹화] = 클릭·입력을 기록해 웹으로. 그 창의 [가리키기] = 마우스를 올리고 F8 → 그 단추의 이름·자리만 복사 → 웹 편집 창의 [가리킨 대상 붙여넣기]',
     '  images\\           공용 이미지 폴더 — 모든 작업방이 함께 써요. 한 번 찍어 두면 여러 매크로가 같이 찾아요.',
     '  macro-N\\          작업방 하나에 폴더 하나 (아래 표). RUN.bat = 메뉴 없이 바로 실행',
     '     images\\           이 작업방만의 이미지(있으면). 없으면 위 공용 폴더에서 찾아요.',
@@ -8393,6 +8590,7 @@ document.querySelectorAll('[data-export]').forEach(b => b.onclick = () => doExpo
 function importDesignText(text) {
   const o = parseDesignText(text);
   if (!o) { toast('설계도를 찾지 못했어요 (이 앱에서 받은 파일만 돼요)'); return false; }
+  if (o.kind === 'macro-studio-target') { toast('🎯 가리킨 대상이에요 — 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요'); return false; }
   if (Array.isArray(o.loops)) {
     if (!confirm('전체 백업 파일이에요. 지금 작업방들을 모두 이 백업으로 바꿀까요?')) return false;
     // 폴더 번호: 백업에 없으면 같은 작업방(아이디)이 쓰던 번호를 이어 쓰고, 이 기기에서 이미 쓴 번호는 다시 쓰지 않음

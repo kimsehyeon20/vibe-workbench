@@ -1,7 +1,9 @@
 // 개발용: 편집 네 가지(D12) 시험.  node apps/macro-studio/_dev/edit4_test.mjs [출력폴더]
 // 1) ⏸ 동작 끄기(off): 지우지 않고 빼 둠 — 세 언어 모두 "(꺼 둠) …" 한 줄만, 묶음을 끄면 안의 동작까지, 점검·변수·설명서·AI·흐름·미리보기·기록도 같은 뜻
-// 3) 📌 녹화 끼울 자리: 동작 앞/뒤·묶음 안 맨 끝에 녹화를 끼움(끝에 붙이기와 같은 되돌리기·비밀번호 묻기·변수 합치기), 반복 안이면 묻기는 반복 앞에서 한 번
 // 2) 한 단계씩에서 F6 = 이 동작(묶음이면 통째로)만 건너뛰기: F8·F7·F9 는 그대로, 결과 변수는 '못 찾음/빈 값', 길게 눌러도 다음 동작으로 안 넘어감
+// 3) 📌 녹화 끼울 자리: 동작 앞/뒤·묶음 안 맨 끝에 녹화를 끼움(끝에 붙이기와 같은 되돌리기·비밀번호 묻기·변수 합치기), 반복 안이면 묻기는 반복 앞에서 한 번
+// 4) 🎯 가리키기: 녹화기에서 마우스를 올리고 F8 → 그 요소를 '녹화한 것과 똑같은 칸'으로 복사(누르지 않음), 웹 편집 창에 붙여넣으면 대상 칸만 바뀜(거절·되돌리기)
+//    녹화기 C# 은 가짜 화면(fake_uia.cs) + 가짜 user32(fake_user32.c, gcc)로 진짜 훅 함수까지 mono 로 실행. 도구가 없으면 웹 쪽만.
 // - 파이썬: 받은 묶음 파일 전체를 --step 으로 실행(가짜 PC·가짜 keyboard — 길게 누르기까지 흉내). keyboard 가 없을 때의 콘솔 입력도.
 // - PowerShell: pwsh 가 있으면 진짜 TakeKey·StepGate·ConfirmStep 과 생성된 동작 코드를 가짜 키(U.Pressed)로 실행.
 import fs from 'node:fs';
@@ -9,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
+import { tools, runPy, runPs, runCs, csTree, psTree, keyed, qPs, qCs, psFn } from './uia_harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'edit4-test-'));
@@ -20,7 +23,7 @@ const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'
 const joined = path.join(out, 'all.js');
 fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('ai.js') + '\n;' + strip('flow.js') + '\n;' + strip('lint.js').replace(/\nlintInjectUI\(\);\s*$/, '')
   + '\n;' + strip('runlog.js') + '\n;' + strip('doc.js')
-  + '\n;globalThis.__t = { flowRun, lintRun, rlParse, rlSummary, docBuild, aiOutline, aiMasker, aiApplyOps, aiSchema };');
+  + '\n;globalThis.__t = { flowRun, lintRun, rlParse, rlSummary, docBuild, aiOutline, aiMasker, aiApplyOps, aiSchema,\n  setDraft: d => { draft = d; tgtNote = null; }, getDraft: () => draft, getNote: () => tgtNote, fieldsFor };');
 const boot = loops => loadApp({ screen: { w: 1920, h: 1080 }, loops: loops || [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined);
 const G = boot(), T = G.__t;
 const WS = (steps, vars) => ({ id: 'L', name: '편집 시험', delay: 0, gap: 0, vars: vars || [], steps });
@@ -467,5 +470,204 @@ for (const [nm, keys, typed] of [
   { const r = go({ loopId: 'L', id: 'a' }, REC([say('r1', '{v}{새}')], [{ name: 'v', value: '9' }, { name: '새', value: '2' }])); eq(r.L.vars.map(v => v.name + '=' + v.value), ['v=1', '새=2'], '끼워 넣기: 변수 합치기'); }
 }
 
-console.log(`편집 네 가지 시험: ${pass} 통과 / ${fail} 실패  (${PW ? 'PowerShell 실행까지 확인' : 'pwsh 가 없어 PowerShell 실행은 건너뜀'} → ${out})`);
+/* ========== 4) 🎯 가리키기 ========== */
+const notes = [];
+{
+  const K = ['name', 'match', 'ctype', 'win', 'nth', 'dx', 'dy', 'atX', 'atY', 'rec'], pick = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k]]));
+  const LONG = '가'.repeat(61), HARD = '받은 "결재함" \\ <b>&amp;';
+  // [부모, id, 종류, 이름, x, y, w, h, flags]
+  const NODES = [
+    ['', 'W', 'Window', '전자결재 - Chrome', 0, 0, 1600, 1000, ''], ['W', 'doc', 'Document', '결재', 0, 0, 1600, 1000, ''],
+    ['doc', 's1', 'Button', '저장', 100, 100, 80, 30, ''], ['doc', 's2', 'Button', '저장', 300, 100, 80, 30, ''],
+    ['doc', 't1', 'Button', '임시저장', 500, 100, 120, 30, ''], ['t1', 'tx', 'Text', '임시저장', 520, 105, 80, 20, ''],
+    ['doc', 'ln', 'Hyperlink', HARD, 100, 200, 400, 20, ''], ['doc', 'pw', 'Edit', '비밀번호', 100, 300, 200, 30, 'password'],
+    ['doc', 'dis', 'Button', '결재 올리기', 700, 100, 100, 30, 'disabled'], ['doc', 'no', 'Image', '', 900, 100, 50, 50, ''],
+    ['doc', 'pad', 'Button', ' 조회 ', 1000, 100, 80, 30, ''], ['doc', 'lg', 'Button', LONG, 1100, 100, 80, 30, ''],
+  ];
+  const J = (name, ctype, nth, count, dx, dy, atX, atY, o) => Object.assign({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype, win: '', nth, dx, dy, atX, atY, rec: { name, ctype, nth, count, dx, dy, app: 'chrome', title: '전자결재 - Chrome' } }, o || {});
+  // 가리킬 곳: [키, x, y, 녹화하면 되는 동작, 기대(app 은 시험 프로그램 이름이라 뺌)]
+  const AT = [
+    ['two2', 370, 125, 'webclick', J('저장', 'button', 2, 2, 30, 10, 370, 125)],
+    ['text', 530, 110, 'webclick', J('임시저장', 'button', 1, 1, -30, -5, 530, 110)],
+    ['hard', 480, 210, 'webclick', J(HARD, 'link', 1, 1, 180, 0, 480, 210)],
+    ['pw', 250, 310, 'webclick', J('비밀번호', 'edit', 1, 1, 50, -5, 250, 310)],
+    ['none', 910, 120, 'click', J('', 'any', 0, 0, 0, 0, 910, 120)],
+    ['pad', 1010, 105, 'click', J('조회', 'button', 0, 0, -30, -10, 1010, 105, { match: 'has' })],
+    ['long', 1110, 105, 'click', J(LONG, 'button', 0, 0, -30, -10, 1110, 105)],
+  ];
+  const noApp = o => { const c = JSON.parse(JSON.stringify(o)); if (c.rec) delete c.rec.app; return c; };
+  const TL = tools(), got = {};   // got[키] = 녹화기가 준 가리킨 글(없으면 기대값으로 웹 쪽만)
+  const CS = G.REC_CS, REC = G.genRecorder();
+  ok(!/ValuePattern|TextPattern|LegacyIAccessible|\.Value\b/.test(CS), '녹화기: 칸의 내용(값)을 읽는 코드가 없음 — 비밀번호 칸도 이름·자리만');
+
+  /* ---------- 4-1) 녹화기 C#: 진짜 훅 함수로 녹화한 것과 가리킨 것이 같은 칸 ---------- */
+  const so = path.join(out, 'libfakeuser32.so');
+  let gcc = false; try { gcc = spawnSync('gcc', ['-shared', '-fPIC', '-o', so, path.join(here, 'fake_user32.c')], { encoding: 'utf8' }).status === 0; } catch { }
+  if (TL.cs && gcc) {
+    fs.writeFileSync(path.join(out, 'point_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
+    const body = [
+      ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'int FakePassed()', 'int FakeActed()'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+      `  static void Tree() { ${csTree(NODES, 'doc')} }`,
+      // 녹화: 훅을 걸고 그 자리를 눌렀다 뗌 → 설계도
+      '  static string Rec(int x, int y) { Tree(); RecCore c = new RecCore(); RecHook h = new RecHook(c, false); if (!h.Start()) return "NOHOOK"; h.Active = true; FakeMouse(0x201, x, y); FakeMouse(0x202, x, y); h.Stop(); return c.ToJson("r", 1920, 1080); }',
+      '  static RecPoint Wait(RecHook h) { for (int i = 0; i < 300 && h.Pointed == null; i++) System.Threading.Thread.Sleep(10); return h.Take(); }',
+      '  static RecPoint F8(RecHook h, int x, int y) { FakeCursor(x, y); FakeKey(0x77, 1); FakeKey(0x77, 0); return Wait(h); }',
+      '  static string Hov(RecHook h, int x, int y) { FakeCursor(x, y); h.Look(); h.Look(); for (int i = 0; i < 300 && (h.Hover == null || h.Hover.X != x || h.Hover.Y != y); i++) System.Threading.Thread.Sleep(10); return h.PointStatus(); }',
+      '  static string Pt(int x, int y) { Tree(); RecHook h = new RecHook(new RecCore(), false); if (!h.StartPoint()) return "NOHOOK"; RecPoint p = F8(h, x, y); h.StopPoint(); return p == null ? "AGAIN" : p.Json(); }',
+      '  static string Why(int x, int y) { Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); RecPoint p = F8(h, x, y); h.StopPoint(); return (p == null ? "AGAIN" : p.Text()) + "|" + (p == null ? h.PointStatus() : p.WhyNot()); }',
+    ].join('\n');
+    const r = runCs(out, CS, body, [
+      ...AT.flatMap(([k, x, y]) => [[`rec_${k}`, `return Rec(${x}, ${y});`], [`pt_${k}`, `return Pt(${x}, ${y});`], [`why_${k}`, `return Why(${x}, ${y});`]]),
+      ['dis', 'return Why(750, 115);'], ['mine', 'return Why(5100, 10);'],
+      // 회색 단추 → 까닭을 보이며 계속 가리키기 → 다른 곳에 마우스를 올리면 그 이름 → 거기서 F8 이면 됨
+      ['flow', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); string a = Hov(h, 110, 105); RecPoint p1 = F8(h, 750, 115); string b = h.PointStatus(), c = Hov(h, 750, 115), d = Hov(h, 530, 110); RecPoint p2 = F8(h, 530, 110); h.StopPoint(); return a + "|" + (p1 == null) + "|" + b + "|" + (b == c) + "|" + d + "|" + (p2 != null && p2.Target.Name == "임시저장");'],
+      // 가리키는 동안: 클릭은 그대로 그 프로그램으로(기록 안 함), F8·F9 만 안 넘김, 녹화기는 아무것도 안 누름
+      ['quiet', 'Tree(); RecCore c = new RecCore(); RecHook h = new RecHook(c, false); h.StartPoint(); int n0 = FakePassed(); int m = FakeMouse(0x201, 110, 105) + FakeMouse(0x202, 110, 105); int n1 = FakePassed(); int k = FakeKey(0x41, 1), e8 = FakeKey(0x77, 1), u8 = FakeKey(0x77, 0); RecPoint p = Wait(h); int e9 = FakeKey(0x78, 1), u9 = FakeKey(0x78, 0); int sig = h.Signal; h.StopPoint(); return m + "," + (n1 - n0) + "," + k + "," + e8 + u8 + e9 + u9 + "," + sig + "," + c.Steps.Count + "," + FakeActed() + "," + (p != null) + "," + FakeKey(0x77, 1);'],
+      // 꾹 누르면 되풀이해 들어오는 F8: 녹화 중엔 멈춤/계속이 한 번만, 가리키기도 한 번만 읽음(누른 때의 자리)
+      ['hold', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.Start(); h.Active = true; string s = ""; for (int i = 0; i < 3; i++) { FakeKey(0x77, 1); s += h.Signal; h.Signal = 0; } FakeKey(0x77, 0); FakeKey(0x77, 1); s += h.Signal; s += h.Held ? "H" : "-"; FakeKey(0x77, 0); s += h.Held ? "H" : "-"; h.Signal = 0; FakeKey(0x78, 1); s += h.Signal; h.Stop(); h.Signal = 0; h.Start(); FakeKey(0x78, 1); s += h.Signal; h.Stop(); return s;'],
+      ['hold2', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); FakeCursor(110, 105); FakeKey(0x77, 1); FakeCursor(530, 110); FakeKey(0x77, 1); FakeKey(0x77, 1); RecPoint p = Wait(h); System.Threading.Thread.Sleep(60); bool more = h.Pointed != null; int sig = h.Signal; h.StopPoint(); return (p == null ? "?" : p.X + "," + p.Y) + "|" + more + "|" + sig;'],
+      ['off', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); h.StopPoint(); FakeCursor(110, 105); h.Look(); h.Look(); System.Threading.Thread.Sleep(50); return FakeKey(0x77, 1) + "|" + (h.Hover == null) + "|" + h.Installed;'],
+    ], 'point');
+    ok(r.compiled, '녹화기 C#(C# 5) + 가짜 user32 컴파일 ' + (r.err || ''));
+    const g = r.got, parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    for (const [k, , , type, want] of AT) {
+      const step = ((parse(g['rec_' + k]) || { loop: { steps: [] } }).loop.steps)[0] || {}, p = parse(g['pt_' + k]);
+      got[k] = g['pt_' + k];
+      eq(p && noApp(p), noApp(want), `가리키기 ${k}`);
+      if (type === 'webclick') eq(pick(step, K), pick(p || {}, K), `가리키기 ${k}: 같은 곳을 녹화한 것과 똑같은 칸`);
+      else eq([step.type, step.x, step.y, step.rec && step.rec.name], ['click', p && p.atX, p && p.atY, k === 'pad' ? '조회' : undefined], `가리키기 ${k}: 이름으로 못 찾는 곳은 녹화도 좌표`);
+      ok(p && p.rec.app && p.rec.app === (step.rec ? step.rec.app : p.rec.app), `가리키기 ${k}: 프로그램 이름도 같음`);
+    }
+    eq([g.why_two2, g.why_text, g.why_none, g.why_pad], ["'저장' 단추 · 같은 이름 2개 중 2번째|", "'임시저장' 단추 · 같은 이름 1개|", '(이름 없음) X 910, Y 120|이름이 없는 자리예요.', "'조회' 단추|이름 앞뒤에 빈칸이 있어요."], '가리킨 것을 한 줄로');
+    ok(/^AGAIN\|지금 못 누르는 상태\(회색\)/.test(g.dis || ''), '회색 단추: 클립보드에 안 넣고 다시 가리키게 ' + g.dis);
+    ok(/^AGAIN\|여기는 녹화기 창/.test(g.mine || ''), '녹화기 창 위: 다시 가리키게 ' + g.mine);
+    eq(g.flow, "지금: '저장' 단추 · 같은 이름 2개 중 1번째|True|지금 못 누르는 상태(회색)라 몇 번째인지 못 셌어요. 누를 수 있을 때 다시 F8.|True|지금: '임시저장' 단추 · 같은 이름 1개|True", '미리 보여 주기 → 회색이면 까닭(그 자리에 있는 동안) → 다른 곳에 올리면 그 이름 → F8');
+    eq(g.quiet, '0,2,0,1111,2,0,0,True,-1', '가리키는 동안: 클릭·글자는 그대로 넘어가고 기록 안 함, F8·F9 는 안 넘김, F9 = 그만, 아무것도 안 누름, 끝나면 훅 풂');
+    eq(g.hold, '1001H-22', '꾹 누른 F8 은 한 번(녹화 잠깐 멈춤이 깜빡이지 않게), 뗐다 누르면 다시, 새로 시작하면 처음부터');
+    eq(g.hold2, '110,105|False|0', '가리키기에서 꾹 누른 F8 도 한 번 — 누른 때의 자리');
+    eq(g.off, '-1|True|False', '그만두면 훅이 풀리고 더 안 읽음');
+    notes.push('녹화기 훅 실행: mono + 가짜 user32');
+  } else notes.push('mcs·mono·gcc 가 없어 녹화기 실행은 건너뜀');
+  const TXT = k => got[k] || JSON.stringify(AT.find(a => a[0] === k)[4]), OBJ = k => JSON.parse(TXT(k));
+
+  /* ---------- 4-2) 녹화기 화면(PowerShell) 모양 + TakePoint 실제 실행 ---------- */
+  {
+    ok(REC.includes('$bPoint = Btn "🎯 가리키기" {') && REC.includes('$hook.StartPoint()') && REC.includes('$p = $hook.Take(); if($null -ne $p){ TakePoint $p }'), '녹화기: [🎯 가리키기] 단추·타이머');
+    const blk = nm => { const ls = REC.split('\r\n'), i = ls.findIndex(x => x.startsWith(`$${nm} = Btn `)); return ls.slice(i, ls.findIndex((x, j) => j > i && x === '}') + 1).join('\n'); };
+    ok(blk('bPlay').indexOf('if($script:point){ StopPoint }') > 0 && blk('bPlay').indexOf('if($script:point){ StopPoint }') < blk('bPlay').indexOf('$player.Play('), '재생 전에 가리키기 훅을 풂(안 그러면 F9 로 재생을 못 멈춤)');
+    ok(/if\(\$script:point\)\{ StopPoint \}/.test(psFn(REC, 'StartRec')) && REC.includes('$timer.Stop(); $hook.StopPoint(); $player.Stop()'), '녹화 시작·창 닫기 때도 가리키기를 끝냄');
+    ok(REC.includes('if($sig -eq 2 -and $script:point){ StopPoint;'), 'F9 = 가리키기 그만');
+    ok((REC.match(/SetDataObject\(/g) || []).length === 1 && /function CopyText/.test(REC) && ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'].every(x => psFn(REC, 'CopyText').includes(x)), '클립보드: 저장·가리키기가 같은 함수(기록·동기화에 안 남게)');
+    if (PW) {
+      const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기'), core = CS.slice(0, cut).replace(/^using System\.Windows\.Automation;\n/m, '');
+      const mk = k => { const w = AT.find(a => a[0] === k)[4]; return `$p = New-Object RecPoint; $p.X = ${w.atX}; $p.Y = ${w.atY}; $p.Target = New-Object RecTarget; $p.Target.Name = ${qPs(w.name)}; $p.Target.CType = ${qPs(w.ctype)}; $p.Target.Nth = ${w.nth}; $p.Target.Count = ${w.rec.count}; $p.Target.DX = ${w.dx}; $p.Target.DY = ${w.dy}; $p.Target.Padded = $${w.match === 'has'}; $p.Target.App = 'chrome'; $p.Target.Title = '전자결재 - Chrome'`; };
+      const sp = path.join(out, 'take.ps1');
+      fs.writeFileSync(sp, '\ufeff' + [
+        "$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(path.join(out, 'core_only.cs'))}))`,
+        "Add-Type -TypeDefinition 'namespace System.Windows.Forms { public static class Application { public static int N; public static void DoEvents() { N++; } } }'",
+        'class FakeHook { [int]$H = 3; [int]$Stops = 0; [bool] get_Held(){ return $false } [void] StopPoint(){ $this.Stops++ } }',
+        psFn(REC, 'StopPoint'), psFn(REC, 'TakePoint'),
+        'function CopyText($t){ $script:clip = $t; return $script:clipOk }', 'function Say($t){ $script:said += $t }',
+        ...[['two2', true], ['none', true], ['pad', true]].map(([k]) => `$script:held = 3; $hook = New-Object PSObject; $hook | Add-Member ScriptProperty Held { $script:held--; $script:held -ge 0 }; $script:stops = 0; $hook | Add-Member ScriptMethod StopPoint { $script:stops++; $script:order = [System.Windows.Forms.Application]::N }; $bPoint = @{ Text = 'x' }; $script:point = $true; $script:clip = ''; $script:said = ''; $script:clipOk = $true; [System.Windows.Forms.Application]::N = 0; ${mk(k)}; TakePoint $p; '${k} ' + (@{ clip = $script:clip; said = $script:said; stops = $script:stops; waited = $script:order; point = $script:point; btn = $bPoint.Text } | ConvertTo-Json -Compress)`),
+      ].join('\n'));
+      fs.writeFileSync(path.join(out, 'core_only.cs'), core);
+      const r = spawnSync(PW, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 120000 }), g = keyed(r.stdout || '');
+      const o = k => { try { return JSON.parse(g[k]); } catch { return { said: '', clip: '{}' }; } };
+      for (const k of ['two2', 'none', 'pad']) {
+        const x = o(k); let c = {}; try { c = JSON.parse(x.clip); } catch { }
+        eq(noApp(c), noApp(AT.find(a => a[0] === k)[4]), `녹화기 F8 뒤(${k}): 클립보드에 그 대상 ${r.stderr.slice(0, 300)}`);
+        ok(x.stops === 1 && x.waited === 3 && x.point === false && x.btn === '🎯 가리키기', `녹화기 F8 뒤(${k}): F8 을 뗄 때까지 기다렸다 훅을 풂 ${JSON.stringify([x.stops, x.waited, x.point, x.btn])}`);
+      }
+      ok(o('two2').said.startsWith("복사했어요: '저장' 단추 · 같은 이름 2개 중 2번째\n창: 전자결재 - Chrome") && o('two2').said.includes('[📋 가리킨 대상 붙여넣기]'), '알림: 무엇을 복사했고 다음에 할 일 ' + o('two2').said.slice(0, 80));
+      ok(/^이름이 없는 자리예요\. 이름으로 찾는 동작에는 못 써요\./.test(o('none').said) && o('none').said.includes('X 910, Y 120') && o('none').said.includes("'클릭' 동작"), '알림: 이름 없는 곳은 클릭 동작에 X·Y 로 ' + o('none').said.slice(0, 80));
+    }
+  }
+
+  /* ---------- 4-3) 웹: 붙여넣으면 대상 칸만 바뀜 ---------- */
+  const OLD = o => web('w1', Object.assign({ name: '옛 이름', match: 'has', ctype: 'link', nth: 3, act: 'move', button: 'right', double: true, dx: 5, dy: 6, retries: 33, every: 1.5, notfound: 'next', saveTo: '찾음', atX: 9, atY: 8,
+    rec: { name: '옛 이름', ctype: 'link', nth: 3, count: 4, dx: 5, dy: 6, app: 'old', title: '옛 창', back: true }, recWait: 4, note: '메모', confirm: true, off: true }, o || {}));
+  for (const k of ['two2', 'text', 'hard', 'pw']) {
+    const d = OLD(); T.setDraft(JSON.parse(JSON.stringify(d)));
+    const why = G.applyTarget('  붙여넣음: ' + TXT(k) + '\n'), now = T.getDraft(), p = OBJ(k);
+    ok(why === '', `붙여넣기 ${k}: 받음 ${why}`);
+    eq(pick(now, K), pick(p, K), `붙여넣기 ${k}: 대상 칸 = 녹화한 칸`);
+    const rest = o => Object.fromEntries(Object.entries(o).filter(([x]) => !K.includes(x)));
+    eq(rest(now), rest(d), `붙여넣기 ${k}: 나머지(찾으면·버튼·확인·다시 찾기·못 찾으면·결과 변수·메모·끄기)는 그대로`);
+    ok(G.atUsable(now) === (p.nth === 1 && p.rec.count === 1) && G.recOffset(now), `붙여넣기 ${k}: 녹화한 자리·보정을 새 요소 것으로 봄`);
+    G.undoTarget(); eq(T.getDraft(), d, `붙여넣기 ${k}: 되돌리기 = 처음 그대로`);
+  }
+  { // 바뀐 칸 보이기 · 두 번 붙여넣기 · 없던 칸은 되돌리면 다시 없음
+    const d = web('w2', { name: '저장' }); T.setDraft(JSON.parse(JSON.stringify(d)));
+    G.applyTarget(TXT('two2')); eq(T.getNote().changes, [['몇 번째', '1', '2'], ['위치 보정', 'X 0, Y 0', 'X 30, Y 10'], ['녹화한 자리', '(없음)', 'X 370, Y 125 (안 씀)']], '바뀐 칸만 보여 줌');
+    G.applyTarget(TXT('text')); eq(T.getNote().changes.map(c => c[0] + ':' + c[1] + '→' + c[2]), ['이름:저장→임시저장', '위치 보정:X 0, Y 0→X -30, Y -5', '녹화한 자리:(없음)→X 530, Y 110 (이름으로 못 찾을 때 씀)'], '또 붙여넣으면 처음 것과 견줌');
+    const h = T.fieldsFor('webclick'); ok(h.includes('<s>저장</s> → <b>임시저장</b>') && h.includes('data-act="undo-target"') && h.includes('아직 저장 전') && h.includes('가리킨 창: 전자결재 - Chrome'), '편집 창에 전 → 뒤와 되돌리기');
+    G.undoTarget(); eq(T.getDraft(), d, '되돌리면 처음 것(없던 칸은 다시 없음)'); ok(T.getNote() === null && !T.fieldsFor('webclick').includes('undo-target'), '되돌리면 안내도 사라짐');
+    G.applyTarget(TXT('text')); G.applyTarget(TXT('text')); G.undoTarget(); T.setDraft(Object.assign(JSON.parse(JSON.stringify(d)), pick(OBJ('text'), K))); G.applyTarget(TXT('text'));
+    ok(T.getNote().changes.length === 0 && T.fieldsFor('webclick').includes('지금 대상과 같아요'), '같은 대상이면 바뀐 칸 없음');
+    T.setDraft(web('w3')); G.applyTarget(TXT('hard')); const hh = T.fieldsFor('webclick'); ok(!hh.includes('<b>&amp;</b>') && !/→ <b>[^<]*<b>/.test(hh) && hh.includes('&lt;b&gt;&amp;amp;'), '이름의 < > & 는 글자로만 보임');
+    for (const [act, no] of [['none', ['위치 보정']], ['gone', ['위치 보정', '녹화한 자리']]]) { T.setDraft(web('w4', { name: '저장', act })); G.applyTarget(TXT('text')); ok(T.getNote().changes.every(c => !no.includes(c[0])) && T.getNote().changes.some(c => c[0] === '이름') && T.getDraft().act === act, `찾으면=${act}: 안 쓰는 칸은 안 보임`); }
+  }
+  // 찾을 창: 실행할 때와 같은 비교(대소문자 그대로 들어 있나)로 맞으면 그대로, 아니면 비움(맨 앞 창). 견줄 수 없으면 안 건드림
+  for (const [win, title, want] of [['', '전자결재 - Chrome', ''], ['전자결재', '전자결재 - Chrome', '전자결재'], ['chrome', '전자결재 - Chrome', ''], ['메일', '전자결재 - Chrome', ''], ['{창}', '전자결재 - Chrome', '{창}'], ['메일', '', '메일'], ['메일', '가'.repeat(80) + '…', '메일'], ['  ', '전자결재', '']]) {
+    const o = OBJ('text'); o.rec.title = title; T.setDraft(web('w5', { win })); G.applyTarget(JSON.stringify(o));
+    ok(T.getDraft().win === want && T.getNote().changes.some(c => c[0] === '찾을 창') === (win.trim() !== want.trim()), `찾을 창 '${win}' + 가리킨 창 '${title.slice(0, 12)}' → '${T.getDraft().win}' (기대 '${want}')`);
+  }
+  T.setDraft(web('w8')); G.applyTarget(TXT('text')); ok(T.fieldsFor('webclick').includes('찾은 뒤 할 일·확인·못 찾으면·결과 변수는 그대로') && (T.setDraft(click('c0', 1, 2)), G.applyTarget(TXT('text')), T.fieldsFor('click').includes('버튼·두 번 클릭·확인·메모는 그대로')), '그대로인 칸 안내는 동작에 맞게');
+  // 녹화기 상태 줄(폭 344px·두 줄)에 안 잘리게: 한글 11.7px·나머지 5px 로 넉넉히 셈
+  { const px = t => [...t].reduce((n, c) => n + (/[가-힣ㄱ-ㅣ—…]/.test(c) ? 11.7 : 5), 0), msgs = [...CS.slice(CS.indexOf('public string WhyNot()'), CS.indexOf('public string Text()')).matchAll(/return "([^"]+)"/g)].map(m => m[1]);
+    ok(msgs.length === 6 && msgs.concat(`지금: '${'가'.repeat(24)}' 단추 · 같은 이름 128개 중 127번째`).every(t => px(t) < 2 * 344 * 0.92) && REC.includes('$status.Height = [int](62 * $k)'), '녹화기 안내가 상태 줄 두 줄 안에 들어감 ' + msgs.map(t => Math.round(px(t)))); }
+  // 좌표 클릭 동작: X·Y 와 그 요소만
+  for (const k of ['two2', 'none', 'pad', 'long']) {
+    const d = click('c1', 1, 2, { button: 'right', double: true, note: '메모', confirm: true, rec: { name: '옛', ctype: 'button', nth: 1, count: 1, dx: 0, dy: 0, app: 'a', title: 'b' } }), p = OBJ(k);
+    T.setDraft(JSON.parse(JSON.stringify(d))); const why = G.applyTarget(TXT(k)), now = T.getDraft(), rec = k === 'two2' || k === 'pad' ? p.rec : undefined;
+    const want = Object.assign({}, d, { x: p.atX, y: p.atY, rec }); if (!rec) delete want.rec;
+    ok(why === '' && JSON.stringify(Object.entries(now).sort()) === JSON.stringify(Object.entries(want).sort()), `클릭 동작에 붙여넣기 ${k}: X·Y·요소만 ${JSON.stringify(now)}`);
+    ok(T.fieldsFor('click').includes('누를 자리: <s>X 1, Y 2</s>') && T.fieldsFor('click').includes('data-act="to-web"') === !!rec, `클릭 동작에 붙여넣기 ${k}: 바뀐 칸·이름으로 바꾸기 단추`);
+    G.undoTarget(); eq(T.getDraft(), d, `클릭 동작에 붙여넣기 ${k}: 되돌리기`);
+  }
+
+  /* ---------- 4-4) 거절: 이유 한 줄, 초안은 그대로 ---------- */
+  {
+    const base = OBJ('text'), mod = f => { const o = JSON.parse(JSON.stringify(base)); f(o); return JSON.stringify(o); };
+    const bad = [
+      ['빈 글', '', /비어 있어요/], ['그냥 글', '안녕하세요', /가리킨 대상이 아니에요/], ['깨진 글', TXT('text').slice(0, -3), /가리킨 대상이 아니에요/], ['다른 JSON', '{"a":1}', /가리킨 대상이 아니에요/], ['배열', '[1]', /가리킨 대상이 아니에요/], ['null', 'null', /가리킨 대상이 아니에요/],
+      ['녹화 파일', '{"kind":"macro-studio-design","v":1,"loop":{}}', /불러오기/], ['새 판', mod(o => { o.v = 2; }), /새로고침/], ['너무 김', ' '.repeat(3) + mod(o => { o.x = 'x'.repeat(21000); }), /가리킨 대상이 아니에요/],
+      ['이름이 숫자', mod(o => { o.name = 5; }), /모양이 맞지/], ['이름이 묶음', mod(o => { o.name = { a: 1 }; }), /모양이 맞지/], ['모르는 종류', mod(o => { o.ctype = 'weird'; }), /모양이 맞지/], ['종류 constructor', mod(o => { o.ctype = 'constructor'; }), /모양이 맞지/],
+      ['몇 번째가 글자', mod(o => { o.nth = '1'; }), /모양이 맞지/], ['몇 번째 소수', mod(o => { o.nth = 1.5; }), /모양이 맞지/], ['몇 번째 음수', mod(o => { o.nth = -1; }), /모양이 맞지/], ['자리 없음', mod(o => { delete o.atX; }), /모양이 맞지/], ['자리가 너무 큼', mod(o => { o.atY = 1e9; }), /모양이 맞지/],
+      ['보정이 글자', mod(o => { o.dx = '3; Remove-Item'; }), /모양이 맞지/], ['맞추기가 이상함', mod(o => { o.match = 'x'; }), /모양이 맞지/], ['창이 숫자', mod(o => { o.win = 1; }), /모양이 맞지/], ['녹화 정보 없음', mod(o => { delete o.rec; }), /모양이 맞지/], ['녹화 정보 개수가 글자', mod(o => { o.rec.count = '1'; }), /모양이 맞지/], ['녹화 정보 제목이 묶음', mod(o => { o.rec.title = {}; }), /모양이 맞지/],
+      ['이름 없는 자리', TXT('none'), /이름이 없는 자리예요/], ['앞뒤 빈칸', TXT('pad'), /앞뒤에 빈칸/], ['긴 이름', TXT('long'), /너무 길어요/], ['못 센 자리', mod(o => { o.nth = 0; o.rec.nth = 0; }), /못 센 자리/],
+    ];
+    for (const [nm, text, re] of bad) {
+      const d = OLD(); T.setDraft(JSON.parse(JSON.stringify(d))); const why = G.applyTarget(text);
+      ok(re.test(why) && !/\n/.test(why) && JSON.stringify(T.getDraft()) === JSON.stringify(d) && T.getNote() === null, `거절(${nm}): "${why}" + 초안 그대로`);
+    }
+    T.setDraft(web('w6', { name: '저장' })); G.applyTarget(TXT('text')); const keep = JSON.stringify(T.getDraft()); G.applyTarget('엉뚱한 글');
+    ok(JSON.stringify(T.getDraft()) === keep && T.getNote() !== null, '붙여넣은 뒤 엉뚱한 글을 또 넣어도 앞의 것은 그대로');
+    T.setDraft(say('s1', '글')); ok(/이 동작엔 못 써요/.test(G.applyTarget(TXT('text'))) && T.getDraft().text === '글', '다른 종류의 동작엔 안 씀');
+    // 아는 칸만 들어감 (남이 만든 글에 다른 칸을 숨겨도)
+    T.setDraft(web('w7')); G.applyTarget(mod(o => { o.act = 'none'; o.confirm = false; o.notfound = 'continue'; o.id = 'x'; o.type = 'text'; o.rec.evil = 'x'; o.rec.back = true; o.__proto__x = 1; }));
+    ok(T.getDraft().act === 'click' && T.getDraft().notfound === 'pause' && T.getDraft().id === 'w7' && T.getDraft().type === 'webclick' && !('evil' in T.getDraft().rec) && !('back' in T.getDraft().rec) && !('__proto__x' in T.getDraft()), '대상 칸이 아닌 것은 안 들어감');
+    // [불러오기]에 잘못 넣으면 어디에 넣는지 알려 줌
+    const g2 = boot([{ id: 'L', name: '작업', delay: 0, gap: 0, steps: [say('a', '가')], vars: [] }]); let t = ''; g2.toast = m => { t = m; };
+    ok(g2.importDesignText(TXT('text')) === false && /가리킨 대상 붙여넣기/.test(t) && g2.getState().loops.length === 1, '[불러오기]에 넣으면 넣을 곳을 알려 줌 ' + t);
+  }
+
+  /* ---------- 4-5) 왕복: 붙여넣은 동작을 만든 매크로가 가리킨 그 자리를 누름 ---------- */
+  {
+    const RT = ['two2', 'text', 'hard', 'pw'].map(k => { T.setDraft(OLD({ act: 'click', off: undefined, confirm: undefined })); G.applyTarget(TXT(k)); return [k, G.finalizeDraft(JSON.parse(JSON.stringify(T.getDraft())))]; });
+    const l = WS(RT.map(([, s], i) => Object.assign(s, { id: 'q' + i }))), PS = G.genPS1(l), PY = G.genPY(l);
+    ok(RT.every(([, s]) => PS.includes(`FindWeb ${G.psFill(s.name)} 'exact' '${s.ctype}' `)), '생성: 새 이름·종류로 찾음');
+    if (TL.py) {
+      const g = keyed(runPy(out, TL.py, PY, [`NODES = json.loads(${JSON.stringify(JSON.stringify(NODES))})`, `C = json.loads(${JSON.stringify(JSON.stringify(RT))})`,
+        'for k, s in C:', '    build(NODES, "doc"); p = g["find_web"](s["name"], s["match"], s["ctype"], s["win"], s["nth"], 1, 0); o = g["_off"]', '    print("%s %s" % (k, "NONE" if not p else "%d,%d" % (o(p, 0, s["dx"]), o(p, 1, s["dy"]))))'].join('\n'), 'point_py').out);
+      RT.forEach(([k, s]) => ok(g[k] === `${s.atX},${s.atY}`, `파이썬 왕복 ${k}: 가리킨 자리를 누름 ${g[k]}`));
+    }
+    if (TL.pwsh) {
+      const g = keyed(runPs(out, TL.pwsh, PS, RT.map(([k, s]) => `${psTree(NODES, 'doc')}; $p = FindWeb ${qPs(s.name)} ${qPs(s.match)} ${qPs(s.ctype)} ${qPs(s.win)} ${s.nth} 1 0; '${k} ' + $(if($null -eq $p){ 'NONE' } else { '' + (OffAt $p 0 ${s.dx}) + ',' + (OffAt $p 1 ${s.dy}) })`), 'point_ps').out);
+      RT.forEach(([k, s]) => ok(g[k] === `${s.atX},${s.atY}`, `PS 왕복 ${k}: 가리킨 자리를 누름 ${g[k]}`));
+    }
+  }
+}
+
+console.log(`편집 네 가지 시험: ${pass} 통과 / ${fail} 실패  (${PW ? 'PowerShell 실행까지 확인' : 'pwsh 가 없어 PowerShell 실행은 건너뜀'}${notes.length ? ' · ' + notes.join(' · ') : ''} → ${out})`);
 process.exit(fail ? 1 : 0);

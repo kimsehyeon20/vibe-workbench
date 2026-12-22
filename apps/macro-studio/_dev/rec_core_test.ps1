@@ -149,6 +149,23 @@ $o3 = $c3.ToJson('x', 1, 1) | ConvertFrom-Json
 $w3 = @($o3.loop.steps | Where-Object { $_.type -eq 'webclick' })
 Check 'json recWait' ($null -eq $w3[0].recWait -and $w3[1].recWait -eq 1.5 -and $null -eq $w3[2].recWait -and $w3[-1].recWait -eq 28.5 -and $w3[-1].retries -eq 45) (($w3 | ForEach-Object { '' + $_.recWait }) -join ',')
 Check 'json wait sec' (@($o3.loop.steps | Where-Object { $_.type -eq 'wait' })[0].sec -eq 1.5)
+# --- 🎯 가리키기 (D12): 같은 요소면 녹화한 동작과 같은 칸. 못 쓰는 자리는 까닭 한 줄 ---
+function PT1($n, $ct, $nth = 1, $cnt = 1){ $p = New-Object RecPoint; $p.X = 300; $p.Y = 200; $g = New-Object RecTarget; $g.Name = $n; $g.CType = $ct; $g.Nth = $nth; $g.Count = $cnt; $g.DX = 7; $g.DY = -3; $g.App = 'chrome'; $g.Title = '결재 "가" \ 나'; $p.Target = $g; return $p }
+$p = PT1 '상신 "급"' 'button' 2 3
+$o = $p.Json() | ConvertFrom-Json
+$cp = New-Object RecCore; $cp.MouseClick(1000, 1050, 300, 200, 'left', $p.Target)
+$w = ($cp.ToJson('x', 1, 1) | ConvertFrom-Json).loop.steps[0]
+Check 'point head' ($o.kind -eq 'macro-studio-target' -and $o.v -eq 1 -and $null -eq $o.act -and $null -eq $o.id -and $null -eq $o.type)
+$same = @('name', 'match', 'ctype', 'win', 'nth', 'dx', 'dy', 'atX', 'atY', 'rec' | Where-Object { (ConvertTo-Json $o.$_ -Compress) -cne (ConvertTo-Json $w.$_ -Compress) })
+Check 'point = recorded' ($w.type -eq 'webclick' -and $same.Count -eq 0 -and $o.name -eq '상신 "급"' -and $o.nth -eq 2 -and $o.atX -eq 300 -and $o.atY -eq 200 -and $o.rec.count -eq 3 -and $o.rec.title -eq '결재 "가" \ 나') ($same -join ',')
+Check 'point text' ($p.WhyNot() -eq '' -and -not $p.Again -and $p.Text() -eq "'상신 `"급`"' 단추 · 같은 이름 3개 중 2번째" -and (PT1 '확인' 'link').Text() -eq "'확인' 링크 · 같은 이름 1개") $p.Text()
+$q = New-Object RecPoint; $q.X = 5; $q.Y = 6; $q.Mine = $true; $u = New-Object RecPoint
+Check 'point again: mine, unread' ($q.Again -and $q.WhyNot() -match '녹화기 창' -and $u.Again -and $u.WhyNot() -match '읽지 못했어요')
+$gray = PT1 '올리기' 'button' 0 0
+Check 'point again: gray' ($gray.Again -and $gray.WhyNot() -match '회색')
+$nn = PT1 '' 'any' 0 0; $ln = PT1 ('가' * 61) 'button' 0 0; $pd = PT1 '조회' 'button' 0 0; $pd.Target.Padded = $true
+Check 'point xy only' (-not $nn.Again -and -not $ln.Again -and -not $pd.Again -and $nn.WhyNot() -match '이름이 없는' -and $ln.WhyNot() -match '60자' -and $pd.WhyNot() -match '빈칸' -and $nn.Text() -match 'X 300, Y 200')
+Check 'point 60 ok' ((PT1 ('가' * 60) 'button').WhyNot() -eq '' -and ($pd.Json() | ConvertFrom-Json).match -eq 'has')
 $c.Snapshot() | Select-Object -First 3 | ForEach-Object { "   " + $_ }
 # (예시 JSON 은 $json 에)
 "PASS $pass / $($pass + $fails.Count)  FAIL: $($fails -join ', ')"

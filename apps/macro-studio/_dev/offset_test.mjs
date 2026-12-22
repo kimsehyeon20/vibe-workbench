@@ -82,7 +82,7 @@ const ps = chunk(PS, "'"), py = chunk(PY, '")');
   ok(PS.includes("누를 곳에 마우스를 올려 두세요") && PY.includes('누를 곳에 마우스를 올려 두세요') && !PS.includes('가운데에 마우스를 올려'), 'F6 사람: "누를 곳"을 가리키라고(그 자리를 그대로 누름)');
   const cs = G.REC_CS || '';
   ok(/Click\(p\[0\] \+ RecUia\.Clamp\(s\.Target\.DX, p\[2\]\), p\[1\] \+ RecUia\.Clamp\(s\.Target\.DY, p\[3\]\)/.test(cs), '녹화기 바로 재생: 찾은 가운데 + 보정(요소 안으로)');
-  ok(/\\"dx\\":" \+ s\.Target\.DX \+ ",\\"dy\\":" \+ s\.Target\.DY/.test(cs) && /",\\"count\\":" \+ t\.Count \+ ",\\"dx\\":" \+ t\.DX/.test(cs), '녹화기 JSON: 동작·rec 에 dx·dy');
+  ok((cs.match(/\\"dx\\":" \+ t\.DX \+ ",\\"dy\\":" \+ t\.DY/g) || []).length === 2 && cs.includes('Who(s.Target, s.X, s.Y)') && /",\\"count\\":" \+ t\.Count \+ ",\\"dx\\":" \+ t\.DX/.test(cs), '녹화기 JSON: 동작·rec 에 dx·dy');
   ok(!/\(long\)\(r\.X \+ r\.Width \/ 2\)/.test(cs) && /int\[\] g = Geo\(r\);\s*items\.Add\(new int\[\] \{ g\[0\], g\[1\],/.test(cs), '녹화기 몇 번째 셈도 내림 가운데(Geo)');   // D3: Visible 이 Geo 로 가운데를 셈
 }
 /* 생성 코드 문법: PS 파서·파이썬 컴파일 */
@@ -138,7 +138,7 @@ if (T.cs && G.REC_CS) {
     ['rep_name', 'Tree("doc"); return G4(RecUia.FindForReplay(RecUia.Capture(170, 225), 170, 225));'],
     ['rep_at', 'Tree("doc"); FakeUia.Flags("b1", "lazy"); return G4(RecUia.FindForReplay(Mk("확인", "button"), 170, 225));'],
     ['rep_small', 'Tree("doc"); FakeUia.Rename("b1", "작게"); FakeUia.Add("doc", "b9", "Button", "확인", 120, 205, 40, 20, ""); int[] p = RecUia.FindForReplay(Mk("확인", "button"), 170, 225); return p == null ? "NONE" : (p[0] + RecUia.Clamp(30, p[2])) + "," + (p[1] + RecUia.Clamp(10, p[3]));'],
-    ['json', 'RecStep s = new RecStep(); s.Type = "webclick"; s.X = 170; s.Y = 225; RecTarget t = Mk("확인", "button"); t.DX = 30; t.DY = -10; s.Target = t; string j = RecCore.StepJson(s); RecStep k = new RecStep(); k.Type = "click"; k.X = 1; k.Y = 2; k.Target = t; string j2 = RecCore.StepJson(k); return (j.Contains("\\"dx\\":30,\\"dy\\":-10,\\"retries\\"") ? "step" : "nostep") + " " + (j.Contains("\\"count\\":1,\\"dx\\":30,\\"dy\\":-10,") ? "rec" : "norec") + " " + (j2.Contains("\\"dx\\":30,\\"dy\\":-10,") ? "click" : "noclick");'],
+    ['json', 'RecStep s = new RecStep(); s.Type = "webclick"; s.X = 170; s.Y = 225; RecTarget t = Mk("확인", "button"); t.DX = 30; t.DY = -10; s.Target = t; string j = RecCore.StepJson(s); RecStep k = new RecStep(); k.Type = "click"; k.X = 1; k.Y = 2; k.Target = t; string j2 = RecCore.StepJson(k); return (j.Contains("\\"dx\\":30,\\"dy\\":-10,\\"atX\\":170,\\"atY\\":225,") ? "step" : "nostep") + " " + (j.Contains("\\"count\\":1,\\"dx\\":30,\\"dy\\":-10,") ? "rec" : "norec") + " " + (j2.Contains("\\"dx\\":30,\\"dy\\":-10,") ? "click" : "noclick");'],
   ];
   const r = runCs(out, G.REC_CS, body, R);
   ok(r.compiled, '녹화기 C#(C# 5) + 가짜 UIA 컴파일 ' + (r.err || ''));

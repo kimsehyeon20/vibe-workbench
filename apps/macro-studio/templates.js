@@ -330,6 +330,7 @@ const HELP_EXTRA = `
 <li><b>⏯ 한 단계씩 (PC)</b>: START 메뉴 <b>[한 단계씩]</b>(무설치·파이썬 모두). 동작마다 멈춰요 — F8 이 동작 실행 · F6 이 동작 건너뛰기(묶음이면 통째로) · F7 끝까지 · F9 종료.</li>
 <li><b>⏸ 동작 끄기</b>: 동작을 눌러 여는 편집 창 아래 <b>⏸ 이 동작 끄기</b>. 지우지 않고 빼 두는 거라 언제든 다시 켤 수 있어요. 묶음을 끄면 안의 동작까지 안 돌아요.</li>
 <li><b>📌 녹화를 원하는 자리에</b>: 편집 창 아래 <b>📌 녹화를 여기에 끼우기</b>에서 앞·뒤를 고르거나, 반복·조건 칸의 <b>📌</b> 를 누르고 녹화 파일을 [불러오기] 하면 그 자리에 들어가요(되돌리기 가능).</li>
+<li><b>🎯 가리키기</b>: 화면이 바뀌어 단추를 못 찾을 때, 다시 녹화하지 않고 <b>대상만</b> 바꿔요. PC 의 [동작 녹화] 창에서 🎯 가리키기 → 단추 위에 마우스를 올리고 <b>F8</b>(누르지 않아요) → 웹에서 그 동작을 열고 <b>📋 가리킨 대상 붙여넣기</b>. 바뀐 칸을 먼저 보여 주고, 저장 전엔 되돌릴 수 있어요.</li>
 <li><b>실행 전 확인</b> 창의 기본 단추는 이제 <b>[취소]</b>예요(엔터를 잘못 눌러도 실행 안 됨).</li>
 </ul>`;
 (() => { const hb = document.getElementById('help-btn'); if (hb) hb.addEventListener('click', () => { const b = document.getElementById('help-body'); if (b && !b.querySelector('.help-extra')) { const d = document.createElement('div'); d.className = 'help-extra'; d.innerHTML = HELP_EXTRA; b.prepend(d); } }); })();

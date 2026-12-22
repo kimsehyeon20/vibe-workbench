@@ -105,6 +105,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .rec-pin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 12px; font-size: 13px; font-weight: 700; color: var(--text-2); }
 .rec-pin span { flex: 1 1 150px; }
 .rec-pin button { font-size: 12.5px; font-weight: 750; color: var(--text-2); border: 1px solid var(--line); padding: 7px 11px; border-radius: 10px; }
+/* 🎯 가리킨 대상 붙여넣기 (D12) */
+.tgt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; }
+.tgt .hint { flex: 1 1 180px; margin: 0; }
+.tgt-box { margin: 0 0 12px; }
+.tgt-box textarea { width: 100%; }
+.tgt-err { font-size: 12.5px; font-weight: 650; color: var(--danger); margin: 0 0 6px; }
+.tgt-note { margin: 0 0 14px; padding: 10px 12px; font-size: 13px; background: var(--tint); border-radius: 12px; }
+.tgt-note ul { margin: 6px 0; padding-left: 18px; overflow-wrap: anywhere; }
+.tgt-note s { color: var(--text-3); }
+.tgt-note .hint { margin: 4px 0 8px; }
 .st-rec { font-size: 11px; font-weight: 750; color: var(--accent); background: var(--tint); padding: 2px 7px; border-radius: 8px; }
 .child-add { font-size: 12px; font-weight: 750; color: var(--accent); background: var(--tint); padding: 5px 10px; border-radius: 9px; flex: none; }
 .child-list { min-height: 2px; }
