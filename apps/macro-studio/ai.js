@@ -36,6 +36,7 @@ const AI_PRESETS = {
 function aiRegion(p, x1, y1, x2, y2) {
   return { [p + '.x1']: { t: 'num', d: x1 }, [p + '.y1']: { t: 'num', d: y1 }, [p + '.x2']: { t: 'num', d: x2 }, [p + '.y2']: { t: 'num', d: y2 } };
 }
+const AI_HOW = { t: 'enum', e: Object.keys(TYPE_HOW), d: 'auto', h: 'auto=붙여넣고 들어갔는지 확인(보통), keys=붙여넣기를 막은 칸에 한 글자씩, paste=확인 없이 붙여넣기만' };
 const AI_BTN = { t: 'enum', e: ['left', 'right', 'middle'], d: 'left' };
 const AI_NF = () => ({ t: 'enum', e: Object.keys(NF), d: 'pause', h: 'pause=멈추고 사람 확인(안전), stop=매크로 끝, continue=넘어감, next=이번 바퀴 건너뛰기(repeat 안에서만 — 엑셀 줄마다 할 때 그 줄만 건너뛰고 다음 줄로)' });   // 이미지·글자·웹 찾기 공통
 function aiFindBase() {
@@ -62,7 +63,7 @@ function aiStepSpec() {
       preset: { t: 'enum', e: [...Object.keys(HOTKEYS), ...myIds], d: 'copy', h: '정해진 단축키. 목록에 없으면 custom + combo' },
       combo: { t: 'str', d: '', h: 'preset=custom 일 때 "Ctrl+Shift+N" 처럼. 차례로 누르면 "Ctrl+K, Ctrl+C"' },
     },
-    text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음' } },
+    text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
     win: { title: { t: 'str', d: '', h: '창 제목의 일부' } },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
     wait: { sec: { t: 'num', d: 1 } },
@@ -90,7 +91,7 @@ function aiStepSpec() {
     },
     readput: {
       read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
-      ...aiRegion('region', '', '', '', ''), after: { t: 'enum', e: Object.keys(AFTERS), d: 'tab' }, sharp: { t: 'bool', d: false },
+      ...aiRegion('region', '', '', '', ''), after: { t: 'enum', e: Object.keys(AFTERS), d: 'tab' }, how: AI_HOW, sharp: { t: 'bool', d: false },
     },
     file: {
       fileAct: { t: 'enum', e: ['move', 'copy'], d: 'move', h: '옮기기 또는 복사 (지우기 없음, 덮어쓰기 없음)' },

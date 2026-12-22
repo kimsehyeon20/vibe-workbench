@@ -4,7 +4,10 @@
 # aid=empNm → AutomationId (웹에선 HTML id). raw = 보통 보기에 안 나옴(진짜 패키지는 원래 전체 보기로 걸어서 여기선 뜻 없음)
 # 스크롤(D16): 모든 요소가 ScrollItemPattern 을 지원(noscroll 이면 없음), pane = 스크롤되는 칸(ScrollPattern). 시간은 clock(가짜 time 모듈) — sleep 하면 plan·on_scroll 에 적은 움직임이 일어남
 # lazy = 나무 훑기(WalkControl)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소) — 점으로 묻기(ControlFromPoint)엔 잡힘
+# 살아 있는 화면(D19): LIVE[0] = True 면 읽을 때마다(25ms 에 한 번까지) live_uia.mjs 다리에 물어 지금 화면의 나무로 (fake_uia.cs Live 와 같은 약속: "?T" 를 찍으면 한 줄로 답이 옴). 이때 시간은 진짜 time 을 씀
 
+import sys
+import time as _time
 from fractions import Fraction
 from urllib.parse import unquote
 
@@ -30,6 +33,8 @@ class PatternId:
     SelectionItemPattern = 10010
     TogglePattern = 10015
     ScrollItemPattern = 10017
+    RangeValuePattern = 10003
+    TextPattern = 10014
 
 
 class _ScrollItem:
@@ -83,6 +88,14 @@ def with_scroll(cid, other, text): _S['with'].setdefault(cid, []).append((other,
 def scrolled(): return ''.join(_S['scrolled'])   # "a@1400,b@2100," (100ms 단위로 내림)
 
 
+class _Range:   # 진짜처럼 물을 때마다 지금 값 (한 번 받아 두고 계속 씀)
+    def __init__(self, c): self._c = c
+    def _at(self, i): c = self._c; sync(); c._get(0); return c._range[i]
+    Minimum = property(lambda self: self._at(0))
+    Maximum = property(lambda self: self._at(1))
+    Value = property(lambda self: self._at(2))
+
+
 class Control:
     def __init__(self, cid, kind, name, rect, flags, parent, handle):
         self.Id = cid
@@ -111,17 +124,30 @@ class Control:
         self._lct = next((f[4:] for f in fl if f.startswith('lct=')), getattr(self, '_lct', ''))   # 종류 이름 (열머리글·행머리글·칸)
         self._fw = next((f[3:] for f in fl if f.startswith('fw=')), getattr(self, '_fw', ''))   # 웹 내용이면 Chrome
         self._aid = next((f[4:] for f in fl if f.startswith('aid=')), getattr(self, '_aid', ''))
+        self._ro = 'ro' in fl                 # 읽기 전용 (D19)
+        self._edit = 'edit' in fl             # 글자를 칠 수 있는 칸
+        self._range = next(([float(x) for x in f[6:].split(',')] for f in fl if f.startswith('range=')), None)   # 최소,최대,지금 — 날짜·시간 칸의 조각
 
     def _get(self, v):
         if self._dead: raise OSError('가짜: 요소가 사라짐')
         return v
-    ControlTypeName = property(lambda self: self._get(self._kind))
-    Name = property(lambda self: self._get(self._nm))
-    AutomationId = property(lambda self: self._get(self._aid))
-    FrameworkId = property(lambda self: self._get(self._fw))
-    BoundingRectangle = property(lambda self: self._get(self._rect), lambda self, r: setattr(self, '_rect', r))
-    IsEnabled = property(lambda self: self._get(self._enabled))
-    IsOffscreen = property(lambda self: self._get(self._offscreen))
+    def _now(self, k):   # 살아 있는 화면이면 지금 값으로 맞춘 뒤 읽음
+        sync()
+        return self._get(getattr(self, k))
+    ControlTypeName = property(lambda self: self._now('_kind'))
+    Name = property(lambda self: self._now('_nm'))
+    AutomationId = property(lambda self: self._now('_aid'))
+    FrameworkId = property(lambda self: self._now('_fw'))
+    BoundingRectangle = property(lambda self: self._now('_rect'), lambda self, r: setattr(self, '_rect', r))
+    IsEnabled = property(lambda self: self._now('_enabled'))
+    IsOffscreen = property(lambda self: self._now('_offscreen'))
+    ProcessId = property(lambda self: self._get(7))
+    HasKeyboardFocus = property(lambda self: (sync(), self._get(self is _S['focus']))[1])
+    def SetFocus(self):
+        self._get(0)
+        if LIVE[0]: ask('F ' + self.Id)
+        else: _S['focus'] = self
+        return True
     LocalizedControlType = property(lambda self: self._get(self._kindname()))
 
     def _grid(self): return self._kind in ('TableControl', 'DataGridControl')
@@ -137,13 +163,19 @@ class Control:
     ClassName = property(lambda self: self._get(self._cls))
 
     def GetPattern(self, pid):
+        sync()
+        if LIVE[0]: self._get(0)
         if self._badval: raise OSError('가짜: 요소가 사라짐(값)')
+        if pid == PatternId.RangeValuePattern:
+            return _Range(self) if self._range else None
+        if pid == PatternId.TextPattern:
+            return object() if self._edit else None
         if pid == PatternId.ScrollItemPattern and not self._noscroll:
             return _ScrollItem(self)
         if pid == PatternId.ScrollPattern and self._pane:
             return object()
         if pid == PatternId.ValuePattern and not self._noval and self._kind in ('EditControl', 'ComboBoxControl', 'SpinnerControl', 'HyperlinkControl', 'DocumentControl'):
-            return _Held(Value='https://fake.example/' + self.Id if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val)   # 링크·문서는 진짜처럼 주소(URL)
+            return _Held(Value='https://fake.example/' + self.Id if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val, IsReadOnly=self._ro)   # 링크·문서는 진짜처럼 주소(URL)
         if pid == PatternId.TablePattern and self._grid() and not self._notable:   # 표가 알려 주는 머리글 칸 목록
             return _Held(GetColumnHeaders=lambda: list(self._caps('열머리글')), GetRowHeaders=lambda: list(self._caps('행머리글')))
         if pid == PatternId.TogglePattern and self._kind == 'CheckBoxControl':
@@ -153,7 +185,8 @@ class Control:
         return None
 
     def GetParentControl(self): return self._parent
-    def GetChildren(self): return list(self._kids)
+    def GetChildren(self): sync(); return list(self._kids)
+    def GetFirstChildControl(self): sync(); return self._kids[0] if self._kids else None
 
     def GetTopLevelControl(self):
         c = self
@@ -183,12 +216,40 @@ def build(spec):
     _S['focus'] = _S['ids'][f] if f else None
 
 
-def GetRootControl(): return _S['root']
-def GetFocusedControl(): return _S['focus']
+LIVE = [False]
+_wire = {'at': -1.0}
+
+
+def ask(line):   # 다리(live_uia.mjs)에 한 줄 묻고 답 한 줄
+    sys.stdout.write('?' + line + '\n'); sys.stdout.flush(); _wire['at'] = -1.0
+    return sys.stdin.readline().rstrip('\n')
+
+
+def sync():   # 살아 있는 화면: 나무를 지금 것으로 (같은 요소는 같은 물건 그대로, 없어진 것은 dead)
+    if not LIVE[0] or _time.monotonic() - _wire['at'] < 0.025: return
+    line = ask('T'); _wire['at'] = _time.monotonic()
+    if _S['root'] is None: build({'nodes': [], 'focus': ''})
+    ids, seen = _S['ids'], set()
+    _S['root']._kids = []; _S['focus'] = None
+    for c in ids.values(): c._kids = []
+    for one in line.split('\u241e'):
+        a = one.split('\t')
+        if len(a) < 9: continue
+        p = _S['root'] if a[0] == '' else ids[a[0]]; r = Rect(*(float(x) for x in a[4:8])); c = ids.get(a[1])
+        if c is None: c = ids[a[1]] = Control(a[1], a[2], a[3], r, a[8], p, 1000 if a[0] == '' else 0)
+        else: c._nm, c._rect, c._parent, c._val = a[3], r, p, ''; c._set(a[8])
+        p._kids.append(c); seen.add(a[1])
+        if 'focus' in a[8].split(): _S['focus'] = c
+    for i in [i for i in ids if i not in seen]: ids[i]._dead = True; del ids[i]
+
+
+def GetRootControl(): sync(); return _S['root']
+def GetFocusedControl(): sync(); return _S['focus']
+def ControlsAreSame(a, b): return a is b
 
 
 def ControlFromPoint(x, y):   # 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 나중에 넣은 것)
-    root = _S['root']
+    sync(); root = _S['root']
     if root is None:
         return None
     for w in root._kids:

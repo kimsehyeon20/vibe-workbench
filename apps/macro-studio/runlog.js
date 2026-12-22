@@ -12,7 +12,7 @@ function rlParse(text) {
   const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
-    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, errMsg: '' }; cur.stat.set(key, st); }
+    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, errMsg: '', noteMsg: '' }; cur.stat.set(key, st); }
     return st;
   };
   String(text || '').replace(/\uFEFF/g, '').split(/\r?\n/).forEach(line => {
@@ -39,6 +39,7 @@ function rlParse(text) {
     if (!st) return;
     if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 600); }
     else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 F6 으로 이 동작만 건너뜀 (오류 아님)
+    else if (msg.startsWith('→ [주의]')) { st.note++; st.noteMsg = msg.slice(6).trim().slice(0, 300); }   // ⌨ 멈추지 않고 알리기만 한 것 (D19)
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
@@ -56,9 +57,9 @@ function rlParse(text) {
 function rlSummary(parsed, l) {
   const map = new Map();
   parsed.runs.forEach(r => r.stat.forEach(st => {
-    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, errMsg: '', cutHere: 0 };
-    ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip'].forEach(k => { a[k] += st[k] || 0; });
-    a.heal.push(...st.heal); if (st.errMsg) a.errMsg = st.errMsg;
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, errMsg: '', noteMsg: '', cutHere: 0 };
+    ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip', 'note'].forEach(k => { a[k] += st[k] || 0; });
+    a.heal.push(...st.heal); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg;
     map.set(st.key, a);
   }));
   parsed.runs.forEach(r => { if (r.result === 'cut' && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
@@ -71,7 +72,7 @@ function rlSummary(parsed, l) {
     if (!step && l) step = byDesc.get(a.desc) || null;
     return Object.assign(a, { step, advice: rlAdvice(a, step, l) });
   });
-  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.heal.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
+  const score = a => a.err * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.note + a.heal.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
   list.sort((x, y) => score(y) - score(x));
   const runs = parsed.runs;
   return {
@@ -85,9 +86,16 @@ function rlSummary(parsed, l) {
 function rlAdvice(a, step, l) {
   const out = [];
   const msg = a.errMsg.slice(0, 160);   // 보여 줄 때는 짧게 (긴 이름 뒤에 붙은 까닭까지 읽으려고 기록은 길게 둠)
+  const put = /^글자를 못 넣었어요 — /.test(a.errMsg) && a.errMsg.slice(a.errMsg.indexOf(' — ') + 3).replace(/[.\s]+$/, '');
   const find = step && RL_FIND.has(step.type), gone = find && step.act === 'gone', read = find && isReadStep(step), rows = step && step.type === 'repeat' && step.mode === 'rows';   // 📗 엑셀 줄마다: 오류 = 칸을 못 읽음, F7 = 반복 끝   // ⏳ 사라질 때까지 기다리기: '못 찾음'이 아니라 '안 사라짐'
   if (a.err) {
-    if (gone) out.push(`${a.runs}번 중 ${a.err}번 끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
+    if (put) {   // ⌨ 글자 입력: 까닭에 고치는 법이 없는 것만 덧붙임 (D19)
+      const fix = /붙여넣기를 막은 칸/.test(put) ? " 이 동작을 열어 '넣는 방법'을 '키보드로 치기'로 바꾸면 안 묻고 넣어요(이미 들어갔는데 물은 것이면 '붙여넣기만')."
+        : /읽기 전용/.test(put) ? ' 사람이 누르는 달력·찾기 단추를 누르는 동작으로 바꾸세요.' : /목록에 그 이름/.test(put) ? ' 목록에 보이는 이름의 앞부분을 똑같이 적으세요.'
+        : /날짜|시간/.test(put) ? '' : ' 이 동작 앞에서 그 칸을 누르고 있는지 보세요.';
+      out.push(`${a.runs}번 중 ${a.err}번 글자를 못 넣었어요. 마지막 까닭: ${put.slice(0, 200)}.${fix}`);
+    }
+    else if (gone) out.push(`${a.runs}번 중 ${a.err}번 끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
     else if (read) {   // 📖 글자 읽기: 까닭(매크로가 ' — ' 뒤에 붙임)에 고치는 법까지 적혀 있음 → 그대로 보여 주고, 기다리면 되는 것만 덧붙임
       const why = a.errMsg.includes(' — ') ? a.errMsg.slice(a.errMsg.lastIndexOf(' — ') + 3).trim() : '';
       out.push(`${a.runs}번 중 ${a.err}번 못 읽었어요.${why ? ` 마지막 까닭: ${why.slice(0, 200)}.` : ''}`);
@@ -114,6 +122,7 @@ function rlAdvice(a, step, l) {
     } else if (rows) { const m = msg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
     else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${msg ? ': ' + msg : ''}.`);
   }
+  if (a.note) out.push(`멈추지 않고 ${a.note}번 알렸어요: ${a.noteMsg}.`);
   if (a.heal.length) {
     const h = a.heal[a.heal.length - 1];
     out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);

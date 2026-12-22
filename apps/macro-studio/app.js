@@ -496,6 +496,18 @@ function webFromClick(c) {
     act: 'click', button: c.button || 'left', double: !!c.double, dx: num(r.dx), dy: num(r.dy), retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
     atX: num(c.x), atY: num(c.y), rec: r, ...(c.note ? { note: c.note } : {}), ...(c.confirm ? { confirm: true } : {}), ...(isOff(c) ? { off: true } : {}) };
 }
+/* ⌨ 글자 넣는 방법 (D19): 안 적음 = 알아서(붙여넣고, 웹 칸이면 들어갔는지 봄) */
+const TYPE_HOW = { auto: '알아서 (권장)', keys: '키보드로 치기', paste: '붙여넣기만' };
+function typeHow(s) { return s.how === 'keys' || s.how === 'paste' ? s.how : ''; }
+function typeHowDesc(s) { return typeHow(s) ? ` (${TYPE_HOW[s.how]})` : ''; }
+function typeHowBlock(say) {
+  if (draft.type === 'text' && textRefs(draft.text).some(k => secretVarNames(activeLoop()).includes(k))) return '<p class="hint">가린 변수(비밀번호)가 들어 있어 클립보드 기록에 안 남게 붙여넣고 바로 비워요.</p>';
+  const h = typeHow(draft);
+  return chips('넣는 방법', 'how', TYPE_HOW, h || 'auto')
+    + `<p class="hint">${h === 'keys' ? '<b>한 글자씩 키로</b> 쳐요. 붙여넣기를 막은 칸에 쓰세요. 줄바꿈은 <kbd>Enter</kbd>, 탭은 <kbd>Tab</kbd> 키로 쳐요.'
+      : h === 'paste' ? '붙여넣기만 하고 <b>들어갔는지 보지 않아요</b>. 들어갔는데도 자꾸 멈춰서 묻는 칸에 쓰세요. 날짜·시간·목록 칸에는 안 들어가요.'
+      : '클립보드로 붙여넣어 한글도 그대로 들어가요. 크롬·엣지의 칸이면 <b>정말 들어갔는지 보고</b>, 안 들어갔으면 까닭을 말하고 멈춰요. 날짜·시간·목록 칸처럼 붙여넣기를 안 받는 칸은 <b>키보드로</b> 넣어요.'}</p>${say || ''}`;
+}
 /* ===== 🎯 가리킨 대상 붙여넣기 (D12): PC 녹화기 [🎯 가리키기]가 클립보드에 넣은 한 줄 → 편집 중인 동작의 '대상' 칸만 바꿈 =====
    동작 방식(찾으면)·버튼·확인·메모·다시 찾기·못 찾으면·결과 변수는 그대로. 편집 창의 초안만 바꾸므로 [저장] 전엔 아무것도 안 바뀜 */
 let tgtNote = null;   // 편집 창에 보여 줄 '바뀐 칸' { was: [[칸, 있었나, 값]], changes: [[이름, 전, 뒤]], title }
@@ -1004,14 +1016,14 @@ function stepDesc(s) {
       const pc = prettyCombo(rk.combo) || '(비어있음)';
       return rk.label ? `${rk.label} (${pc})` : pc;
     }
-    case 'text': { const t = String(s.text || ''); return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" 입력`; }
+    case 'text': { const t = String(s.text || ''); return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" 입력${typeHowDesc(s)}`; }
     case 'win': return `제목에 "${s.title}" 있는 창 앞으로`;
     case 'scroll': return `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸 스크롤`;
     case 'wait': return `${s.sec}초 기다리기`;
     case 'imgclick': return `이미지 '${cleanImgName(s.img) || '?'}' ${findDesc(s)}`;
     case 'textclick': return `글자 '${String(s.text || '').slice(0, 16)}' ${findDesc(s)}`;
     case 'webclick': return `${webShort(s)} ${findDesc(s)}${atUsable(s) ? ` · 안 되면 기록 자리 X ${num(s.atX)}, Y ${num(s.atY)} 확인` : ''}`;
-    case 'readput': return `영역의 ${s.read === 'number' ? '숫자' : '글자'}를 읽어 붙여넣기${s.after && s.after !== 'none' ? ` → ${s.after === 'enter' ? '엔터' : '탭'}` : ''}`;
+    case 'readput': return `영역의 ${s.read === 'number' ? '숫자' : '글자'}를 읽어 붙여넣기${typeHowDesc(s)}${s.after && s.after !== 'none' ? ` → ${s.after === 'enter' ? '엔터' : '탭'}` : ''}`;
     case 'excel': {
       const f = String(s.file || '').trim(), fn = f ? f.split(/[\\/]/).pop() : '열린 파일';
       const where = s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 칸` : String(s.cell || '?').toUpperCase();
@@ -1792,7 +1804,7 @@ function fieldsFor(type) {
     }
     case 'text':
       return inpT('입력할 글자', 'text', '예: 안녕하세요 {이름}님') + varHint()
-        + `<p class="hint">무설치·파이썬은 클립보드로 붙여넣어 한글도 그대로 들어가요.</p>`;
+        + typeHowBlock('<p class="hint">날짜 칸엔 <code>2026-12-22</code>, 시간 칸엔 <code>09:30</code>, 둘 다면 <code>2026-12-22 09:30</code>, 월 칸엔 <code>2026-12</code>처럼 적어요. 목록 칸엔 고를 보기의 이름을 적어요. (.ahk 는 확인 없이 키보드로만 쳐서 날짜 칸엔 맞지 않아요)</p>');
     case 'win':
       return inpT('창 제목의 일부', 'title', '예: 받은편지함')
         + `<p class="hint">제목에 이 글자가 든 창을 찾아 앞으로 가져와요. 아래 "F12 소스 분석"으로 제목을 뽑을 수 있어요.</p>`;
@@ -1828,6 +1840,7 @@ function fieldsFor(type) {
         + chips('무엇을 읽나요', 'read', { text: '글자', number: '숫자만' })
         + regionInputs('region', 'mode', '영역')
         + chips('붙여넣은 뒤', 'after', { none: '없음', enter: '엔터(다음 줄)', tab: '탭(다음 칸)' })
+        + typeHowBlock()
         + toggle('sharp', '연한·작은 글씨 또렷하게 (OCR 보정)')
         + `<p class="hint">반복문과 함께 쓰면 한 줄씩 자동으로 옮겨 적을 수 있어요. 읽을 곳이 <b>브라우저 화면</b>이면 <b>📖 웹 글자 읽기</b>로 변수에 담고 ✏️ 글자 입력에 <code>{변수}</code>를 적는 게 더 정확해요(글자 모양을 알아보는 게 아니라 그대로 가져옴).</p>`;
     case 'excel': {
@@ -2101,6 +2114,7 @@ function bindFields() {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'read' && draft.type !== 'webclick') draft.op = (val === 'text' ? 'has' : 'ge');
         if (g === 'src' && val === 'region2') draft.op = 'eq';
+        if (g === 'how' && val === 'auto') delete draft.how;
         if (g === 'what') draft.op = (val === 'img' || val === 'text') ? 'yes' : (draft.read === 'text' ? 'has' : 'ge');
       }
       renderSheetBody();
@@ -2112,6 +2126,7 @@ function finalizeDraft(d) {
   if (d.note != null) { d.note = cleanNote(d.note); if (!d.note) delete d.note; }
   if (d.confirm !== true) delete d.confirm;
   if (d.off !== true) delete d.off;   // ⏸ 꺼 둠 (D12)
+  if (!typeHow(d)) delete d.how;      // ⌨ 알아서면 안 적음 (D19)
   if (d.type === 'webclick') {   // 기록한 자리: 둘 다 비면 지움, 하나만 적었으면 남겨 "둘 다 적으세요" 경고가 보이게
     const e = v => v === '' || v == null;
     if (e(d.atX) && e(d.atY)) { delete d.atX; delete d.atY; } else if (hasAt(d)) { d.atX = num(d.atX); d.atY = num(d.atY); }
@@ -4726,7 +4741,7 @@ public class TyBox { public string Kind = "", Was = "", Sig = ""; public bool Co
 // ✍️ 글자가 정말 들어갔는지 (D19): 크롬·엣지의 웹 칸에서만. 확실할 때만 고치고, 애매하면 지금까지처럼 붙여넣기만
 // 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
 public static class McType {
-  public static int WaitPaste = 2000, WaitKeys = 1500, WaitPart = 1200, WaitBox = 1500;   // ms
+  public static int WaitPaste = 3000, WaitKeys = 1500, WaitPart = 1200, WaitBox = 1500;   // ms
   public static Func<bool> Quit;   // 기다리는 동안 그만둘 때 (녹화기의 F9)
   const string HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요";
   const string DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)";
@@ -4737,7 +4752,7 @@ public static class McType {
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr v);
 ` + KEYS_CS + String.raw`
   static bool Nap(int ms) { System.Threading.Thread.Sleep(ms); return Quit != null && Quit(); }
-  static bool Type(string s) { foreach (char c in s.Replace("\r\n", "\n")) if ((Quit != null && Quit()) || !TypeKeys(c.ToString())) return false; return true; }
+  public static bool Type(string s) { foreach (char c in s.Replace("\r\n", "\n")) if ((Quit != null && Quit()) || !TypeKeys(c.ToString())) return false; return true; }
   static void Tap(int vk) { keybd_event((byte)vk, 0, 0, 0); System.Threading.Thread.Sleep(12); keybd_event((byte)vk, 0, 2, 0); System.Threading.Thread.Sleep(12); }
   static string Text(AutomationElement e) { object o; return e.TryGetCurrentPattern(ValuePattern.Pattern, out o) ? ((ValuePattern)o).Current.Value ?? "" : null; }
 
@@ -4794,7 +4809,7 @@ public static class McType {
     }
     ranged.Add(pid); all = all && Kinds(b.Parts);
     if (!all) foreach (TyPart p in b.Parts) p.K = '?';
-    return all || date;
+    return all || date || b.E.Current.BoundingRectangle.Width < 20;   // 이렇게 좁은 숫자 칸은 시간 칸의 조각뿐 (min·max 가 좁아 범위로는 뜻을 모름)
   }
   // 조각의 뜻을 최댓값과 차례로 (이름은 브라우저 말마다 달라서 안 봄). 모르겠으면 false
   public static bool Kinds(List<TyPart> p) {
@@ -4831,6 +4846,7 @@ public static class McType {
     string s = System.Text.RegularExpressions.Regex.Replace((text ?? "").Normalize(NormalizationForm.FormKC), "[\\u2010-\\u2015\\u2212]", "-");
     s = System.Text.RegularExpressions.Regex.Replace(s, "\\s*(\\([월화수목금토일](요일)?\\)|[월화수목금토일]요일)", "");
     s = System.Text.RegularExpressions.Regex.Replace(s, "\\s+", " ").Trim();
+    s = System.Text.RegularExpressions.Regex.Replace(s, "^([0-9]{4})([0-9]{2})([0-9]{2})(?=[ T].*[:시])", "$1-$2-$3");   // 20261222 09:30
     int[] w = new int[] { -1, -1, -1, -1, -1, -1, -1 }; string time = null;
     System.Text.RegularExpressions.Match m = Re(s, "^([0-9]{4})([0-9]{2})([0-9]{2})(?:[ T]?([0-9]{2})([0-9]{2})([0-9]{2})?)?$");
     if (m.Success) { for (int i = 0; i < 6; i++) w[i] = Num(m, i + 1); if (w[3] >= 0 && w[5] < 0) w[5] = 0; }
@@ -4899,7 +4915,7 @@ public static class McType {
       for (int t0 = Environment.TickCount; now == was && now.IndexOf(raw, StringComparison.Ordinal) < 0; now = Digits(all)) if (Environment.TickCount - t0 >= WaitPart || Nap(40)) return DEAF;
       return "";
     }
-    if (all.Exists(delegate (TyPart p) { return p.K == '?'; })) return "날짜 칸의 년·월·일 자리를 알아보지 못했어요 — 년, 월, 일을 따로 누르고 숫자만 입력해 주세요";
+    if (all.Exists(delegate (TyPart p) { return p.K == '?'; })) return "날짜·시간 칸의 자리를 알아보지 못했어요 — 년·월·일(시·분)을 하나씩 누르고 숫자만 입력해 주세요";
     bool half = all.Exists(delegate (TyPart p) { return p.K == 'A'; });
     foreach (TyPart p in all) {
       p.Now = Val(p); p.Want = WantOf(p, w, half);
@@ -4951,21 +4967,22 @@ public static class McType {
   public static string After(TyBox b, string s) {   // 붙여넣은 뒤
     if (b.Kind == "none") return Away(b);
     if (Bare(s).Length == 0) return "";
-    bool empty = Bare(b.Was).Length == 0, list = b.Combo && !(empty && Writes(b.E));   // list = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐
-    int r = Wait(b, s, list || b.Fixed ? WaitPaste / 3 : empty ? WaitPaste * 3 / 2 : WaitPaste), n = 0;
+    bool list = false; int n = 0, r = Wait(b, s, b.Combo || b.Fixed ? WaitPaste / 4 : WaitPaste);
+    if (r == 0 && b.Combo) { list = !Writes(b.E); if (!list) r = Wait(b, s, WaitPaste * 3 / 4); }   // list = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐. 글자를 칠 수 있는 콤보(자동 완성)면 마저 기다림
     if (r != 0) return r < 0 ? "" : Same(b, s, false);
     if (b.Fixed) return LOCKED;
     if (!OnTop(b)) return "";
     if (b.Num && !System.Text.RegularExpressions.Regex.IsMatch(s, "[0-9]")) return DIGITS;
     if (list) { Type(s); return Typed(b, s); }
-    if (empty) return "?칸이 빈 채로예요 — 붙여넣기를 막은 칸일 수 있어요";   // 받자마자 비우는 칸(바코드 등)일 수도 있음 → 스스로 다시 치면 두 번 들어감
+    if (Bare(b.Was).Length == 0) return "?칸이 빈 채로예요 — 붙여넣기를 막은 칸일 수 있어요";   // 받자마자 비우는 칸(바코드 등)일 수도 있음 → 스스로 다시 치면 두 번 들어감
     if (s.IndexOfAny(new char[] { '\r', '\n', '\t' }) >= 0) return "?칸의 글자가 그대로예요 — 붙여넣기를 막은 칸일 수 있어요";
     while (n < s.Length - 1 && !char.IsLetterOrDigit(s[n])) n++; n++;   // 글자가 있던 칸이 그대로면 못 받은 것 → 키로. 첫 글자(까지)만 먼저 쳐 봄: 늦게 붙는 중이었으면 그 글자만 지움
     Type(s.Substring(0, n)); r = Wait(b, null, WaitKeys); if (r <= 0) return r < 0 ? "" : NOPE;
     if (n < s.Length && Has(Text(b.E) ?? "", s)) { for (int i = 0; i < n; i++) Tap(8); return Nap(250) ? "" : Same(b, s, false); }
-    Type(s.Substring(n)); string bad = Same(b, s, true); return bad == "" ? "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요" : bad;
+    Type(s.Substring(n)); string bad = Same(b, s, true); if (bad != "") return bad;
+    typed.Add(b.Sig); return "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요 (이 칸은 다음부터 바로 키보드로)";   // 되풀이할 때마다 기다리지 않게
   }
-  static bool Writes(AutomationElement e) { object o; return e.TryGetCurrentPattern(TextPattern.Pattern, out o); }   // 글자를 칠 수 있는 콤보(자동 완성)인가 — 물으면 브라우저가 글자 자리까지 계산하게 되므로 꼭 필요할 때만
+  static bool Writes(AutomationElement e) { object o; return e.TryGetCurrentPattern(TextPattern.Pattern, out o); }   // 글자를 칠 수 있는 칸인가 — 물으면 브라우저가 글자 자리까지 계산하게 되므로 꼭 필요할 때만
 }`;
 const TYPE_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices; using System.Windows.Automation;';
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
@@ -4988,8 +5005,6 @@ function psNearFuncs(read) {   // read = 📖 글자 읽기(D13)도 있음
 /* ⌨ 글자 넣기 (D19): 클립보드로 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 붙여넣기를 안 받는 날짜·시간·목록 칸은 키로.
    규칙은 C#(McType) 안에 — 여기는 차례와 물음만. 파이썬 type_text 와 같은 차례. 넣은 글자는 실행 기록에 안 적음 */
 function needsType(steps) { return anyStep(steps, s => s.type === 'readput' || (s.type === 'text' && !textRefs(s.text).some(k => genSecrets.has(k)))); }
-const TYPE_HOW = { '': '알아서 (붙여넣고, 웹 칸이면 들어갔는지 확인)', keys: '키보드로 치기 (붙여넣기를 막은 칸)', paste: '붙여넣기만 (확인 안 함)' };
-const typeHow = s => (s.how === 'keys' || s.how === 'paste' ? s.how : '');
 function psTypeFns() {
   return [
     '# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 녹화기와 같은 규칙) ----',
@@ -5044,7 +5059,7 @@ function psTypeFns() {
 const PY_TYPE = String.raw`# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 무설치 판의 McType 과 같은 규칙) ----
 # 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
 import calendar, unicodedata
-_ty_lib = [None, False]; _ty_wait = {"paste": 2.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
+_ty_lib = [None, False]; _ty_wait = {"paste": 3.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
 _ty_woke = set(); _ty_ranged = set(); _ty_skip = set(); _ty_typed = set()   # 요소 정보를 켠 브라우저 · 조각의 범위까지 기다려 본 브라우저 · 사람이 "그냥 계속"을 고른 칸(더 안 봄) · "키보드로"를 고른 칸
 _TY_HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요"
 _TY_DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)"
@@ -5152,7 +5167,7 @@ def _ty_split(b, pid):   # 날짜·시간 칸의 조각이면 b.parts 를 채우
     _ty_ranged.add(pid); every = every and _ty_kinds(b.parts)
     if not every:
         for p in b.parts: p.k = "?"
-    return every or date
+    r = _ty_rect(b.e); return every or date or r[2] - r[0] < 20   # 이렇게 좁은 숫자 칸은 시간 칸의 조각뿐 (min·max 가 좁아 범위로는 뜻을 모름)
 def _ty_kinds(p):   # 조각의 뜻을 최댓값과 차례로 (이름은 브라우저 말마다 달라서 안 봄). 모르겠으면 False
     n = len(p); y = m = -1
     for i, x in enumerate(p):
@@ -5188,6 +5203,7 @@ def _ty_when(text, month):   # 글 → [년, 월, 일, 시, 분, 초, 주] (안 
     s = re.sub("[\u2010-\u2015\u2212]", "-", unicodedata.normalize("NFKC", text or ""))
     s = re.sub(r"\s*(\([월화수목금토일](요일)?\)|[월화수목금토일]요일)", "", s)
     s = re.sub(r"\s+", " ", s).strip()
+    s = re.sub("^([0-9]{4})([0-9]{2})([0-9]{2})(?=[ T].*[:시])", r"\1-\2-\3", s)   # 20261222 09:30
     num = lambda m, g: int(m.group(g)) if m.group(g) is not None else -1
     w = [-1] * 7; clock = None
     m = re.fullmatch("([0-9]{4})([0-9]{2})([0-9]{2})(?:[ T]?([0-9]{2})([0-9]{2})([0-9]{2})?)?", s, re.I)
@@ -5275,7 +5291,7 @@ def _ty_part(b, s):
             if time.monotonic() - t0 >= _ty_wait["part"]: return _TY_DEAF
             _ty_nap(0.04); now = _ty_digits(every)
         return ""
-    if any(p.k == "?" for p in every): return "날짜 칸의 년·월·일 자리를 알아보지 못했어요 — 년, 월, 일을 따로 누르고 숫자만 입력해 주세요"
+    if any(p.k == "?" for p in every): return "날짜·시간 칸의 자리를 알아보지 못했어요 — 년·월·일(시·분)을 하나씩 누르고 숫자만 입력해 주세요"
     half = any(p.k == "A" for p in every)
     for p in every:
         p.now = _ty_val(p); p.want = _ty_want(p, w, half)
@@ -5340,14 +5356,17 @@ def _ty_typed_ok(b, s):   # 키보드로 친 뒤
 def _ty_after(b, s):   # 붙여넣은 뒤
     if b.kind == "none": return _ty_away(b)
     if not _ty_bare(s): return ""
-    empty = not _ty_bare(b.was); pick = b.combo and not (empty and _ty_pat(b.e, "TextPattern"))   # pick = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐
-    r = _ty_wait_for(b, s, _ty_wait["paste"] / 3 if pick or b.fixed else _ty_wait["paste"] * 1.5 if empty else _ty_wait["paste"])
+    pick = False; r = _ty_wait_for(b, s, _ty_wait["paste"] / 4 if b.combo or b.fixed else _ty_wait["paste"])
+    if r == 0 and b.combo:   # pick = 고르는 칸(<select>): 붙여넣기는 원래 안 되고, 이름의 앞 글자를 치면 골라짐. 글자를 칠 수 있는 콤보(자동 완성)면 마저 기다림
+        try: pick = not _ty_pat(b.e, "TextPattern")
+        except Exception: return ""
+        if not pick: r = _ty_wait_for(b, s, _ty_wait["paste"] * 0.75)
     if r: return "" if r < 0 else _ty_same(b, s, False)
     if b.fixed: return _TY_LOCKED
     if not _ty_on_top(b): return ""
     if b.num and not re.search("[0-9]", s): return _TY_DIGITS
     if pick: _ty_keys(s); return _ty_typed_ok(b, s)
-    if empty: return "?칸이 빈 채로예요 — 붙여넣기를 막은 칸일 수 있어요"   # 받자마자 비우는 칸(바코드 등)일 수도 있음 → 스스로 다시 치면 두 번 들어감
+    if not _ty_bare(b.was): return "?칸이 빈 채로예요 — 붙여넣기를 막은 칸일 수 있어요"   # 받자마자 비우는 칸(바코드 등)일 수도 있음 → 스스로 다시 치면 두 번 들어감
     if re.search("[\r\n\t]", s): return "?칸의 글자가 그대로예요 — 붙여넣기를 막은 칸일 수 있어요"
     n = next((i for i, c in enumerate(s) if _ty_letter(c)), len(s) - 1) + 1   # 글자가 있던 칸이 그대로면 못 받은 것 → 키로. 첫 글자(까지)만 먼저 쳐 봄: 늦게 붙는 중이었으면 그 글자만 지움
     _ty_keys(s[:n]); r = _ty_wait_for(b, None, _ty_wait["keys"])
@@ -5357,7 +5376,9 @@ def _ty_after(b, s):   # 붙여넣은 뒤
     if late:
         for _ in range(n): _ty_tap("backspace")
         _ty_nap(0.25); return _ty_same(b, s, False)
-    _ty_keys(s[n:]); return _ty_same(b, s, True) or "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요"
+    _ty_keys(s[n:]); bad = _ty_same(b, s, True)
+    if bad: return bad
+    _ty_typed.add(b.sig); return "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요 (이 칸은 다음부터 바로 키보드로)"   # 되풀이할 때마다 기다리지 않게
 def type_text(s, how=""):   # how: keys = 처음부터 키보드로, paste = 붙여넣기만(확인 안 함)
     s = str(s); again = False
     while s:
@@ -10378,7 +10399,8 @@ public class RecPlayer {
     McType.Quit = Quit;
     TyBox b = McType.FrontIsWeb() ? McType.LookIn(6000) : new TyBox();
     if (b.Kind == "part") return McType.Part(b, s);
-    if (!SetClip(s)) return s.IndexOf('\n') < 0 && McType.TypeKeys(s) ? "" : "클립보드를 쓸 수 없어요";   // 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
+    if (b.Keys) { McType.Type(s); return McType.Typed(b, s); }
+    if (!SetClip(s)) return s.IndexOf('\n') < 0 && McType.Type(s) ? "" : "클립보드를 쓸 수 없어요";   // 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
     Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 });
     string why = b.Kind != "" ? McType.After(b, s) : "";
     return why.StartsWith("?") ? why.Substring(1) + ". 매크로로 만들어 실행하면 키보드로 쳐서 넣을지 물어요" : why;
@@ -11343,7 +11365,7 @@ function genPyBat(l, pyName) {
   // 2) 선택 부품은 따로따로, 하나 실패해도 나머지는 그대로 (전체가 함께 죽지 않게)
   if (img && !cvOpt) L.push('%PY% -m pip install --user --disable-pip-version-check opencv-python pillow');
   if (cvOpt) L.push(`%PY% -c "import sys, sysconfig; sys.exit(sysconfig.get_platform() == 'win-arm64')" >nul 2>nul && %PY% -m pip install --user --disable-pip-version-check opencv-python pillow`);
-  if (web) L.push('%PY% -m pip install --user --disable-pip-version-check uiautomation');
+  if (web || anyStep(l.steps, s => s.type === 'text' || s.type === 'readput')) L.push('%PY% -m pip install --user --disable-pip-version-check uiautomation');   // 글자 입력: 들어갔는지 볼 때 (없어도 붙여넣기는 됨)
   if (xl) L.push('%PY% -m pip install --user --disable-pip-version-check pywin32');
   if (ci && !img) L.push('%PY% -m pip install --user --disable-pip-version-check pillow');
   if (needsAi(l.steps)) L.push('%PY% -m pip install --user --disable-pip-version-check anthropic pillow || echo  [!] AI parts (anthropic) could not be installed - AI steps will ask you instead.');
