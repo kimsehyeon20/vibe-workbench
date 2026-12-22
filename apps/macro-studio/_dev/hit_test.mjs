@@ -1,0 +1,117 @@
+// 겹친 창 위 요소를 정확히 집기 시험 (D17). 사용: node hit_test.mjs [출력폴더]   (ONLY=ps,py,cs 로 일부만)
+// 크로미움은 그 자리를 처음 물으면 겹친 순서를 안 보고 대충 답하고(밑의 것), 정말 보이는 것은 그다음 물음에 알려 줌 → 가짜 화면의 Rough 가 그대로 흉내.
+// 1) 실행할 때: 녹화한 자리(PS·파이썬·녹화기 재생), 값 넣기의 "정말 이 칸이 맨 위인가"  2) 녹화할 때: 미리 묻기·다시 묻기·누르자마자 바뀐 화면·쉬는 동안 묻는 횟수·멈춘 프로그램  3) 🎯 가리키기
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { loadApp } from './harness.mjs';
+import { here, tools, runPy, runPs, runCs, psTree, csTree, keyed } from './uia_harness.mjs';
+
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'hit-')); fs.mkdirSync(out, { recursive: true });
+const ONLY = (process.env.ONLY || 'ps,py,cs').split(','), T = tools(), notes = [];
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
+
+// 뜬 창(pop, z 가 큼)이 소스에선 앞에 있고, 밑의 내용(bg·ck·tx)이 뒤에 옴 → 대충 답 = 밑의 것
+const NODES = [['', 'W', 'Window', '결재 - Chrome', 0, 0, 1000, 800, ''], ['W', 'doc', 'Document', '결재', 0, 0, 1000, 800, ''],
+  ['doc', 'pop', 'Group', '', 100, 100, 300, 200, 'z=5'], ['pop', 'ok', 'Button', '확인', 120, 120, 80, 30, 'lazy'], ['pop', 'no', 'Button', '취소', 220, 120, 80, 30, ''],
+  ['doc', 'bg', 'Button', '조회', 110, 110, 100, 60, 'lazy'], ['doc', 'ck', 'CheckBox', '동의', 220, 200, 100, 40, ''], ['doc', 'tx', 'Edit', '사유', 120, 200, 90, 40, ''],
+  ['doc', 'far', 'Button', '저장', 600, 600, 80, 30, ''], ['', 'mine', 'Window', '녹화기', 5000, 0, 300, 300, '']];
+NODES.slice(1, -1).forEach(n => { n[8] = (n[8] + ' fw=Chrome').trim(); });   // 웹 내용
+const step = o => ({ id: 'a', type: 'webclick', name: '확인', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 3, every: 0.7, notfound: 'pause', saveTo: '', atX: 130, atY: 130, ...o });
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [], activeId: null }), L = { id: 'L', name: '겹친 창', delay: 0, gap: 0, vars: [], steps: [step(), step({ id: 'b', act: 'set', value: '1', name: '동의', ctype: 'checkbox' })] };
+const PS = G.genPS1(L), PY = G.genPY(L), CS = G.REC_CS;
+
+/* ---------- 1) 실행할 때 ---------- */
+const AT = [['ok', '확인', 130, 130, '160,135', '뜬 창 위의 단추'], ['bg', '조회', 130, 130, 'NONE', '밑에 가려진 단추는 안 누름'], ['bgfree', '조회', 113, 165, 'NONE', '가려진 단추의 다른 자리도'], ['far', '저장', 610, 610, '640,615', '안 겹친 단추']];
+if (ONLY.includes('ps') && T.pwsh) {
+  const r = runPs(out, T.pwsh, PS, ['[FakeUia]::Rough = $true', ...AT.map(([k, n, x, y]) => `${psTree(NODES, 'doc')}; $r = WebAtPoint '${n}' 'button' '' ${x} ${y}; '${k} ' + $(if($null -eq $r){ 'NONE' } else { '' + $r[0] + ',' + $r[1] })`)]), g = keyed(r.out);
+  AT.forEach(([k, , , , w, m]) => eq(g[k], w, `PS 녹화한 자리: ${m} ${g[k] === undefined ? r.err.slice(0, 200) : ''}`));
+} else if (ONLY.includes('ps')) notes.push('pwsh 가 없어 PS 건너뜀');
+if (ONLY.includes('py') && T.py) {
+  const ty = PY.split('\n'), fn = n => { const i = ty.findIndex(x => x.startsWith(`def ${n}(`)); let j = i + 1; while (j < ty.length && /^\s|^$/.test(ty[j])) j++; return ty.slice(i, j).join('\n'); };
+  const r = runPy(out, T.py, PY, [
+    'fake_uia.ROUGH[0] = True', `N = ${JSON.stringify(NODES)}`,
+    ...AT.map(([k, n, x, y]) => `build(N, 'doc'); r = g['web_at_point']('${n}', 'button', '', ${x}, ${y}); print('${k}', 'NONE' if r is None else '%d,%d' % (r[0], r[1]))`),
+    "g['_ty_lib'] = [fake_uia, True]", `exec(${JSON.stringify(['_ty_at', '_ty_on_top', '_ty_below', '_ty_under'].map(fn).join('\n'))}, g)`,
+    "I = fake_uia._S; B = lambda i: type('B', (), {'e': I['ids'][i], 'at': (lambda q: (q.left, q.top, q.right, q.bottom))(I['ids'][i]._rect)})()",
+    "for k, i, x, y in [('u_ck', 'ck', 270, 220), ('u_no', 'no', 260, 135), ('u_far', 'far', 640, 615)]: build(N, 'doc'); print(k, g['_ty_under'](I['ids'][i], x, y))",
+    "for i in ['tx', 'far']: build(N, 'doc'); print('t_' + i, g['_ty_on_top'](B(i)))",
+  ].join('\n')), g = keyed(r.out);
+  AT.forEach(([k, , , , w, m]) => eq(g[k], w, `파이썬 녹화한 자리: ${m} ${g[k] === undefined ? r.err.slice(-300) : ''}`));
+  eq([g.u_ck, g.u_no, g.u_far, g.t_tx, g.t_far], ['False', 'True', 'True', 'False', 'True'], '파이썬 값 넣기: 뜬 창에 가려진 칸은 맨 위가 아님 ' + r.err.slice(-300));
+} else if (ONLY.includes('py')) notes.push('python3 가 없어 건너뜀');
+
+/* ---------- 2)·3) 녹화기 ---------- */
+let gcc = false; const so = path.join(out, 'libfakeuser32.so');
+if (ONLY.includes('cs')) try { gcc = spawnSync('gcc', ['-shared', '-fPIC', '-o', so, path.join(here, 'fake_user32.c')], { encoding: 'utf8' }).status === 0; } catch { }
+if (ONLY.includes('cs') && T.cs && gcc) {
+  fs.writeFileSync(path.join(out, 'hit_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
+  const body = [
+    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+    `  static void Tree() { FakeUia.Lag = 0; FakeUia.Rough = true; ${csTree(NODES, 'doc')} }`,
+    '  static void Nap(int ms) { System.Threading.Thread.Sleep(ms); }',
+    '  static string Fw = "fw=Chrome"; static void Old() { Fw = "fw="; On(); foreach (string k in new string[] { "doc", "no", "ck", "tx", "far" }) FakeUia.Flags(k, Fw); FakeUia.Flags("pop", "z=5 fw="); Fw = "fw=Chrome"; }',   // 자기를 Chrome 이라고 안 하는 프로그램
+    '  static RecCore core; static RecHook hook;',
+    '  static void On() { Tree(); core = new RecCore(); hook = new RecHook(core, false); foreach (string k in new string[] { "ok", "bg" }) FakeUia.Flags(k, Fw); FakeCursor(900, 700); if (!hook.Start()) throw new Exception("NOHOOK"); hook.Active = true; Nap(320); FakeUia.Asks = 0; }',
+    '  static string Off() { hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) s += (s.Length > 0 ? "|" : "") + (t.Type == "webclick" ? t.Target.Name : t.Type); return s; }',
+    '  static void Tap(int x, int y, int hold) { int n = FakeUia.Asks; FakeMouse(0x201, x, y); if (hold > 0) { Asked(n + 1); Nap(hold); } FakeMouse(0x202, x, y); }',
+    // 바쁜 PC 에서도 같은 결과가 나오게: 시간 대신 "물었나"·"미리 물은 답이 왔나"를 기다림
+    '  static void Asked(int n) { for (int i = 0; i < 300 && FakeUia.Asks < n; i++) Nap(5); }',
+    '  static object Ready() { return typeof(RecHook).GetField("ready", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
+    '  static void Rest(int x, int y) { FakeCursor(x, y); for (int i = 0; i < 300; i++) { Nap(5); object a = Ready(); if (a != null && (int)a.GetType().GetField("X").GetValue(a) == x) break; } Nap(80); }',
+    '  static bool Priv(string n, params object[] a) { return (bool)typeof(McType).GetMethod(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, a); }',
+    '  static bool Under(string id, int x, int y) { Tree(); return Priv("Under", FakeUia.At(id), x, y); }',
+    '  static bool Top(string id) { Tree(); TyBox b = new TyBox(); b.E = FakeUia.At(id); b.At = b.E.FakeRect; return Priv("OnTop", b); }',
+    '  static string Play(string n, int x, int y) { Tree(); RecTarget t = new RecTarget(); t.Name = n; t.CType = "button"; t.Nth = 1; t.Count = 1; int[] r = RecUia.FindForReplay(t, x, y); return r == null ? "NONE" : r[0] + "," + r[1]; }',
+  ].join('\n');
+  const r = runCs(out, CS, body, [
+    ...AT.map(([k, n, x, y]) => ['at_' + k, `return Play("${n}", ${x}, ${y});`]),
+    ['under', 'return Under("ck", 270, 220) + "," + Under("no", 260, 135) + "," + Under("far", 640, 615) + "," + Top("tx") + "," + Top("far");'],
+    ['point', 'Tree(); return RecUia.CaptureIn(130, 130, 1500).Name;'],
+    // 녹화: 멈췄다 톡 누름(누르자마자 뗌) · 지나가다 0.15초 누름 · 멈췄다가 2px 옆을 누름
+    ['rest', 'On(); Rest(130, 130); Tap(130, 130, 0); return Off();'],
+    ['rest2', 'On(); Rest(130, 130); Tap(132, 131, 0); return Off();'],
+    ['quick', 'On(); Tap(130, 130, 0); return Off();'], ['quick2', 'On(); Rest(900, 700); Tap(130, 130, 0); return Off();'],   // 안 멈추고 톡 · 빈 곳(문서)에 멈췄다 재빨리 가서 톡
+    ['busy', 'On(); Rest(900, 700); FakeUia.Slow = 120; Tap(130, 130, 300); return Off();'],   // 바쁜 페이지: 누르고 있는 동안 조금 더 기다림
+    ['card', 'On(); Rest(900, 700); FakeMouse(0x201, 520, 420); FakeMouse(0x202, 520, 420); Asked(FakeUia.Asks + 1); FakeUia.Add("doc", "m", "Button", "뜬 단추", 500, 400, 120, 60, "z=9 fw=Chrome"); Nap(300); return Off();'],   // 누를 수 있는 것이 아닌 칸을 톡 → 뜬 창의 단추를 적지 않음
+    ['old', 'Old(); Rest(130, 130); Tap(130, 130, 0); return Off();'], ['old2', 'Old(); Tap(130, 130, 300); return Off();'], ['old3', 'Old(); FakeUia.Rough = false; int n = FakeUia.Asks; FakeMouse(0x201, 610, 610); Nap(5); FakeMouse(0x202, 610, 610); Nap(20); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(200); return Off();'],
+    ['hold', 'On(); Tap(130, 130, 300); return Off();'],
+    ['keep', 'On(); Tap(610, 610, 300); return Off();'],
+    // 누르자마자 화면이 바뀜: 누른 단추 위로 새 창이 뜸(떼면 뜨는 것이 보통) / 누른 메뉴가 닫힘 → 누른 것을 적음
+    ['modal', 'On(); Rest(610, 610); FakeMouse(0x201, 610, 610); FakeMouse(0x202, 610, 610); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(200); return Off();'],
+    ['modal2', 'On(); FakeMouse(0x201, 610, 610); Asked(1); FakeMouse(0x202, 610, 610); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(200); return Off();'],
+    ['modal3', 'On(); Rest(610, 610); FakeMouse(0x201, 610, 610); Asked(2); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(200); FakeMouse(0x202, 610, 610); return Off();'],
+    ['menu', 'On(); FakeMouse(0x201, 610, 610); Asked(1); FakeUia.Add("doc", "m", "Button", "밑의 것", 590, 590, 120, 60, "z=9"); FakeUia.Flags("far", "offscreen"); Nap(300); FakeMouse(0x202, 610, 610); hook.Stop(); return core.Steps.Count + "," + core.ToJson("r", 1920, 1080).Contains("밑의 것");'],
+    // 그 자리에 새 창이 뜬 뒤 마우스를 안 움직이고 또 누름 → 새 창의 단추 (누른 뒤엔 다시 물어 봄)
+    ['again', 'On(); Rest(610, 610); Tap(610, 610, 0); Nap(30); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(700); Tap(610, 610, 0); return Off();'],
+    ['key', 'On(); Rest(610, 610); FakeKey(0x74, 1); FakeKey(0x74, 0); FakeUia.Add("doc", "m", "Button", "뜬 단추", 590, 590, 120, 60, "z=9"); Nap(450); Tap(610, 610, 0); string s = Off(); return s.Substring(s.LastIndexOf(\'|\') + 1);'],
+    // 묻는 횟수: 2.2초 가만히 = 몇 번뿐 · 움직이는 동안·누르고 있는 동안·녹화기 창 위·잠깐 멈춤·이름 안 쓰는 녹화 = 0
+    ['idle', 'On(); FakeCursor(130, 130); Nap(2200); int n = FakeUia.Asks; Off(); return "" + n;'],
+    ['move', 'On(); for (int i = 0; i < 40; i++) { FakeCursor(100 + i * 5, 130); Nap(12); } int n = FakeUia.Asks; Off(); return "" + n;'],
+    ['press', 'On(); FakeMouse(0x201, 610, 610); Asked(2); int n = FakeUia.Asks; Nap(400); n = FakeUia.Asks - n; FakeMouse(0x202, 610, 610); Off(); return "" + n;'],
+    ['own', 'On(); FakeCursor(5010, 10); Nap(300); int n = FakeUia.Asks; Off(); return "" + n;'],
+    ['pause', 'On(); hook.Active = false; FakeCursor(130, 130); Nap(300); int n = FakeUia.Asks; Off(); return "" + n;'],
+    ['noname', 'On(); core.UseNames = false; FakeCursor(130, 130); Nap(300); int n = FakeUia.Asks; Off(); return "" + n;'],
+    ['stuck', 'On(); FakeMouse(0x201, 610, 610); hook.Active = false; Nap(300); FakeMouse(0x202, 610, 610); hook.Active = true; int n = FakeUia.Asks; FakeCursor(130, 130); Nap(300); n = FakeUia.Asks - n; Off(); return n > 0 ? "OK" : "0";'],
+    // 멈춘 프로그램: 물음 하나만 걸어 두고 기다리지 않음 → 그 뒤의 누름도 좌표로는 적히고, 끝내기도 안 늦음
+    ['hung', 'On(); FakeUia.Lag = 60000; FakeCursor(130, 130); Nap(900); int t0 = Environment.TickCount; FakeKey(0x74, 1); FakeKey(0x74, 0); hook.Stop(); return (Environment.TickCount - t0 < 1000) + "," + core.Steps.Count;'],
+  ], 'hit'), g = r.got;
+  ok(r.compiled, '녹화기 C#(C# 5) + 가짜 화면 컴파일 ' + (r.err || ''));
+  AT.forEach(([k, , , , w, m]) => eq(g['at_' + k], w, `녹화기 재생: ${m}`));
+  eq(g.under, 'False,True,True,False,True', '값 넣기: 뜬 창에 가려진 칸은 맨 위가 아님 (엉뚱한 것을 안 누름)');
+  eq(g.point, '확인', '🎯 가리키기: 맨 위에 보이는 것');
+  eq([g.rest, g.rest2, g.hold, g.keep], ['확인', '확인', '확인', '저장'], '녹화: 멈췄다 톡 · 2px 옆 · 지나가다 누르고 있기 · 안 겹친 단추');
+  eq([g.quick, g.quick2, g.busy], ['확인', '확인', '확인'], '녹화: 안 멈추고 톡 · 빈 곳에 멈췄다 재빨리 톡(옛 답에 안 속음) · 바쁜 페이지');
+  ok(g.card && !g.card.includes('뜬 단추'), '녹화: 누를 것이 아닌 칸을 톡 눌러 뜬 창 → 그 창의 단추를 적지 않음 ' + g.card);
+  eq([g.old, g.old2, g.old3], ['확인', '확인', '저장'], '녹화: 자기를 Chrome 이라고 안 하는 프로그램 — 멈췄다 톡 · 누르고 있기 · 톡 누른 뒤 뜬 창에 안 속음');
+  eq([g.modal, g.modal2, g.modal3, g.again, g.key], ['저장', '저장', '저장', '저장|뜬 단추', '뜬 단추'], '녹화: 누른 뒤 뜬 창에 안 속고, 그 뜬 창을 누르면 뜬 창의 것');
+  eq(g.menu, '1,false'.replace('false', 'False'), '녹화: 누르자마자 닫힌 메뉴 → 밑에 있던 것을 적지 않음');
+  ok(+g.idle >= 3 && +g.idle <= 6, `가만히 2.2초: 점점 뜸하게 몇 번만 (${g.idle})`);
+  eq([g.move, g.press, g.own, g.pause, g.noname, g.stuck], ['0', '0', '0', '0', '0', 'OK'], '안 물어야 할 때: 움직이는 중·누르고 있는 중·녹화기 창·잠깐 멈춤·이름 안 쓰는 녹화 (누른 채 멈췄다 이어도 다시 물음)');
+  eq(g.hung, 'True,1', '멈춘 프로그램: 기다리지 않음');
+} else if (ONLY.includes('cs')) notes.push('mcs·mono·gcc 가 없어 녹화기 건너뜀');
+console.log(`겹친 창 시험: ${pass} 통과 / ${fail} 실패  (${notes.concat('→ ' + out).join(' · ')})`);
+process.exit(fail ? 1 : 0);

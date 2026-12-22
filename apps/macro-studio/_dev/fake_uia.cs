@@ -207,12 +207,12 @@ namespace System.Windows.Automation {
     public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo, FakeEdit;   // 범위(D19) · 읽기 전용 · 글자를 칠 수 있음
     public void FakeAlive() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
     public void SetFocus() { FakeAlive(); FakeUia.FocusTo(this); }
-    public int FakeHandle;
+    public int FakeHandle, FakeZ;   // FakeZ = 겹친 순서(z-index): 큰 것이 위 (D17)
     public AutomationElement FakeParent;
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
     public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
-    public static AutomationElement FromPoint(System.Windows.Point p) { if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
+    public static AutomationElement FromPoint(System.Windows.Point p) { if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
     public static AutomationElement FromHandle(IntPtr h) { return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
@@ -271,11 +271,12 @@ public static class FakeUia {
   static Dictionary<string, System.Windows.Automation.AutomationElement> byId = new Dictionary<string, System.Windows.Automation.AutomationElement>();
   static int nextHandle = 1000;
   public static void Reset() {
+    hov = null; soon.Clear(); Asks = 0; Slow = 20;
     byId.Clear(); nextHandle = 1000; Focus = null; plan.Clear(); onScroll.Clear(); withScroll.Clear(); Scrolled = ""; Clock = 0; realFrom = Environment.TickCount;
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
-  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval badval notable (띄어 써서 여러 개)
+  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval badval notable z=… (띄어 써서 여러 개)
   public static void Add(string parent, string id, string type, string name, double x, double y, double w, double h, string flags) {
     if (Root == null) Reset();
     System.Windows.Automation.AutomationElement p = parent == "" ? Root : byId[parent];
@@ -305,6 +306,7 @@ public static class FakeUia {
     e.FakeEnabled = f.IndexOf(" disabled ", StringComparison.Ordinal) < 0;
     e.FakeOffscreen = f.IndexOf(" offscreen ", StringComparison.Ordinal) >= 0;
     e.FakeLazy = f.IndexOf(" lazy ", StringComparison.Ordinal) >= 0;
+    { int z = f.IndexOf(" z=", StringComparison.Ordinal); if (z >= 0) e.FakeZ = int.Parse(f.Substring(z + 3).Split(' ')[0]); }
     e.FakePassword = f.IndexOf(" password ", StringComparison.Ordinal) >= 0;
     e.FakeBadName = f.IndexOf(" badname ", StringComparison.Ordinal) >= 0;
     e.FakeBadNext = f.IndexOf(" badnext ", StringComparison.Ordinal) >= 0;
@@ -398,7 +400,18 @@ public static class FakeUia {
   }
   // 그 점에서 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 나중에 넣은 것 = 위에 그려진 것)
   public static int Lag;   // 느린 PC: 그 자리의 요소를 묻는 데 걸리는 ms
-  public static System.Windows.Automation.AutomationElement HitTest(double x, double y) {
+  // 크로미움처럼 (D17): 그 자리를 처음 물으면 겹친 순서를 안 보고(나무에서 뒤에 오는 것) 대충 답하고, 정말 보이는 것은 20ms 쯤 뒤에 알게 됨 → 다음에 그 요소 안을 물으면 그것(그사이 화면이 바뀌었으면 옛 답)
+  public static bool Rough; public static volatile int Asks; public static int Slow = 20;   // Asks = 물은 횟수 · Slow = 바쁜 페이지(정말 보이는 것을 알기까지 ms)
+  static System.Windows.Automation.AutomationElement hov; static readonly List<KeyValuePair<int, System.Windows.Automation.AutomationElement>> soon = new List<KeyValuePair<int, System.Windows.Automation.AutomationElement>>(); static readonly object gate = new object();
+  public static System.Windows.Automation.AutomationElement Guess(double x, double y) {
+    lock (gate) {
+      while (soon.Count > 0 && Environment.TickCount - soon[0].Key >= 0) { hov = soon[0].Value; soon.RemoveAt(0); }
+      System.Windows.Automation.AutomationElement a = hov != null && !hov.FakeDead && Inside(hov, x, y) ? hov : HitTest(x, y, true);
+      soon.Add(new KeyValuePair<int, System.Windows.Automation.AutomationElement>(Environment.TickCount + Slow, HitTest(x, y))); Asks++; return a;
+    }
+  }
+  public static System.Windows.Automation.AutomationElement HitTest(double x, double y) { return HitTest(x, y, false); }
+  static System.Windows.Automation.AutomationElement HitTest(double x, double y, bool flat) {
     if (Root == null) return null;
     foreach (System.Windows.Automation.AutomationElement c in byId.Values) if (c.FakeFold == 1) foreach (System.Windows.Automation.AutomationElement k in byId.Values)   // 펼친 <select> 의 보기: 칸 밖의 다른 창에 그려짐 (맨 위)
       if (k.FakeType == System.Windows.Automation.ControlType.ListItem && !k.FakeDead && (k.FakeParent == c || (k.FakeParent != null && k.FakeParent.FakeParent == c)) && Inside(k, x, y)) return k;
@@ -407,7 +420,7 @@ public static class FakeUia {
       System.Windows.Automation.AutomationElement cur = w;
       while (true) {
         System.Windows.Automation.AutomationElement next = null;
-        for (int i = cur.FakeKids.Count - 1; i >= 0; i--) if (Inside(cur.FakeKids[i], x, y)) { next = cur.FakeKids[i]; break; }
+        for (int i = cur.FakeKids.Count - 1; i >= 0; i--) if (Inside(cur.FakeKids[i], x, y) && (next == null || (!flat && cur.FakeKids[i].FakeZ > next.FakeZ))) next = cur.FakeKids[i];
         if (next == null) return cur;
         cur = next;
       }

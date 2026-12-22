@@ -140,6 +140,7 @@ class Control:
         self._badscroll = 'badscroll' in fl   # ScrollIntoView 가 예외
         self._dead = 'dead' in fl             # 요소가 사라짐: 모든 값 읽기가 예외 (진짜는 COM 오류)
         self._lazy = 'lazy' in fl
+        self._z = int(next((f[2:] for f in fl if f.startswith('z=')), getattr(self, '_z', 0)))   # 겹친 순서(z-index): 큰 것이 위
         self._noscroll = 'noscroll' in fl
         self._pane = 'pane' in fl
         self._notable = 'notable' in fl       # 머리글 목록을 안 알려 주는 표
@@ -233,6 +234,7 @@ _S = {'root': None, 'focus': None, 'ids': {}, 'plan': [], 'on_scroll': {}, 'with
 def build(spec):
     root = Control('#root', 'Pane', '바탕 화면', Rect(0, 0, 100000, 100000), '', None, 0)
     _S['root'], _S['focus'], _S['ids'] = root, None, {}
+    _hov['e'] = _hov['soon'] = None
     _S['plan'], _S['on_scroll'], _S['with'], _S['scrolled'], _S['t0'] = [], {}, {}, [], clock.now
     handle = 1000
     for parent, cid, kind, name, x, y, w, h, flags in spec.get('nodes', []):
@@ -280,7 +282,19 @@ def GetFocusedControl(): sync(); return _S['focus']
 def ControlsAreSame(a, b): return a is b
 
 
-def ControlFromPoint(x, y):   # 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 나중에 넣은 것)
+ROUGH = [False]   # 크로미움처럼 (D17): 그 자리를 처음 물으면 겹친 순서를 안 보고 대충 답하고, 정말 보이는 것은 20ms 쯤 뒤에 알게 됨 → 다음에 그 요소 안을 물으면 그것 (fake_uia.cs 의 Guess 와 같게)
+_hov = {'e': None, 'soon': None, 'at': 0.0}
+
+
+def ControlFromPoint(x, y):
+    if not ROUGH[0]: return _hit(x, y)
+    if _hov['soon'] is not None and clock.now - _hov['at'] >= 0.02: _hov['e'], _hov['soon'] = _hov['soon'], None
+    e = _hov['e']; a = e if e is not None and not e._dead and e._rect.contains(x, y) else _hit(x, y, True)
+    _hov['soon'], _hov['at'] = _hit(x, y), clock.now
+    return a
+
+
+def _hit(x, y, flat=False):   # 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 z= 가 큰 것, 같으면 나중에 넣은 것)
     sync(); root = _S['root']
     if root is None:
         return None
@@ -291,9 +305,8 @@ def ControlFromPoint(x, y):   # 맨 위 창(먼저 넣은 창) 안의 가장 깊
         while True:
             nxt = None
             for k in reversed(cur._kids):
-                if k.BoundingRectangle.contains(x, y):
+                if k.BoundingRectangle.contains(x, y) and (nxt is None or (not flat and k._z > nxt._z)):
                     nxt = k
-                    break
             if nxt is None:
                 return cur
             cur = nxt
