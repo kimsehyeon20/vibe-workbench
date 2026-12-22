@@ -148,11 +148,11 @@
 | D15 📸 실패 사진 + 기록으로 AI 고치기 | 대기 | 아래 "D15" 지시서 |
 | D16 🧭 화면 밖 요소 스크롤해서 찾기 | ✅ 원래 세션 | 커밋 `macro-studio: D16 …` (아래 "D16 결과") |
 | D17 겹친 창 위 요소를 녹화할 때 정확히 | 대기 | 아래 "D17" 지시서 |
-| D18 📊 웹 표를 통째로 읽어 엑셀·클립보드로 | 대기 | 아래 "D18" 지시서 |
+| **D18 📊 웹 표를 통째로 읽어 엑셀·클립보드로** | 🔄 원래 세션 (**지금 이것**) | 아래 "D18" 지시서 + "D18 설계" — 끊기면 마지막 `(진행 중)` 커밋의 "끝난 번호" 확인 |
 | **D19 ✍️ 글자가 정말 들어갔는지 확인 + 칸에 값 넣기** | ✅ 끝남 (원래 세션, 2026-12-22) | 아래 "D19-1 결과"·"D19-2~5 결과" |
-| **D20 🔁 안 되면 녹화 때 본 다른 방법으로 (토큰 0)** | 🔄 원래 세션 (**지금 이것**) | 아래 "D20" 지시서 + "D20 설계" — 끊기면 마지막 `(진행 중)` 커밋의 "끝난 번호" 확인 |
+| **D20 🔁 안 되면 녹화 때 본 다른 방법으로 (토큰 0)** | ✅ 끝남 (원래 세션, 2026-12-22) | 아래 "D20 결과" |
 
-**D1~D14·D16·D19 끝, D20 진행 중(원래 세션).** 듀엣은 표에서 🔄 인 과제의 남은 번호 → 그다음 **D18 → D15 → D17** 순서로, 모두 지시서가 있음.
+**D1~D14·D16·D19·D20 끝, D18 진행 중(원래 세션).** 듀엣은 표에서 🔄 인 과제의 남은 번호 → 그다음 **D15 → D17** 순서로, 모두 지시서가 있음.
 - 🔄 인 과제를 듀엣이 이어받을 땐: 원래 세션의 마지막 커밋(제목 끝 `(진행 중)`)과 위 메모에서 끝난 번호를 확인하고 남은 번호만. 고친 코드가 시험에 안 맞으면 시험부터 다시 돌려 어디까지 됐는지 확인.
 > 기준: 이 지시서가 들어간 `claude/macro-recorder` 최신 커밋(4차 `94dec25` + 지시서). 먼저 이 파일의 "2차·3차·4차" 절과 `_dev/at_test.mjs`·`_dev/fake_uia.*` 를 읽으세요(가짜 UIA 로 C#·PS·파이썬을 같은 나무에서 돌리는 시험 틀 — D1·D2·D3 시험은 여기에 붙이면 됨).
 > 애매하면 멈추지 말고 **더 안전한 쪽(누르지 않기·멈춰 묻기)** 으로 하고 `_dev/DUET.md` 에 적으세요.
@@ -670,6 +670,13 @@
 **하는 순서**: ① `altWays`·생성(PS·파이썬: 누르기·값 넣기) + 진짜 화면 시험 → ② 읽기 → ③ 녹화기 재생 → ④ 편집 창·실행 기록 보기·설명서·흐름 → ⑤ 망가뜨리기·전체 검사.
 나중 후보: 이름이 조금 바뀐 것(`상신` → `상신하기`)을 비슷한 이름으로 찾아 물어보기.
 
+#### D20 결과 (2026-12-22, 판 `2026.12.22-7`)
+- **한 것**: 녹화한 동작이 고른 방법(이름·id·옆 글자)으로 끝내 못 찾으면 녹화 때 본 나머지 방법으로 찾음(PS·파이썬, AI·토큰 0). 저절로/물음 규칙은 위 표 그대로. 편집 창 스위치 `🔁 못 찾으면 다른 방법으로도 찾기`(`alt:false` = 끔)와 지금 어떻게 되는지 알려 주는 글, 실행 기록 보기의 조언과 `🔁 이 방법으로 바꾸기`(편집 창에 바꿔 두기만 하고 저장은 사람), 녹화기 재생이 멈췄을 때 안내, 설명서·동작 점검표.
+- **코드**: `altWays`·`altMust`·`altSay`(app.js), `psAltFns`/`pyAltFns`(만든 매크로의 `AltFind`·`AltStep`·`AltRead`), `altStatusHtml`(편집 창), `rlAltWay`(runlog.js), `RecCore.Other`(녹화기).
+- **찾아 고친 결함**: 파이썬에서 다른 방법을 물을 때 F6 이 안 걸려 있던 것 · **파이썬 시험 실행(`--dry`)이 "마우스를 옮기기만 한다"면서 누를 자리로 안 옮기던 것**(무설치는 옮김 — D20 과 상관없이 예전부터) · [기록 살펴보기] 단추가 좁게 나오던 것.
+- **시험**: `alt_test.mjs`(2,606개 — 장면 60여 개 + 무작위 화면 400개를 두 언어로, 만든 매크로를 통째로 돌림 · 시험 실행 · 진짜로 남은 기록을 기록 보기에 넣음 · 폰 폭 편집 창 · 녹화기 안내를 웹 판단과 600개 견줌). 망가뜨리기 91곳 모두 잡음. 전체 검사 43번(시험 43개) 통과.
+- **실제 PC 에서만 확인되는 것**: EP 에서 정말 이름·id 가 바뀐 날 저절로 찾는지, 물을 때 마우스가 그 칸 위에 있는지.
+
 ### D18. 📊 웹 표를 통째로 읽어 엑셀·클립보드로 (원래 세션이 정함 2026-12-22)
 배경: 결재함·게시판·근태 목록을 엑셀로. 지금은 D13 의 `{번}` 반복으로 한 칸씩(줄 × 열 번 물음).
 고칠 것:
@@ -710,7 +717,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 39개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 43개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 69/69).

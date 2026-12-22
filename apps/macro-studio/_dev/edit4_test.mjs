@@ -690,7 +690,7 @@ const notes = [];
 }
 
 { // 📒 실행 기록 보기의 고칠 거리: 이름으로 못 찾은 동작에만 가리키기를 권함
-  const adv = s => G.rlAdvice({ runs: 3, err: 2, errMsg: '', heal: [], skipRound: 0, skip: 0, cutHere: 0, aiFail: 0, cSkip: 0, stepSkip: 0 }, s, WS([s])).join('\n');
+  const adv = s => G.rlAdvice({ runs: 3, err: 2, errMsg: '', heal: [], alt: [], skipRound: 0, skip: 0, cutHere: 0, aiFail: 0, cSkip: 0, stepSkip: 0 }, s, WS([s])).join('\n');
   ok(adv(web('w')).includes('🎯 가리키기') && !adv(web('w', { act: 'gone' })).includes('🎯') && !adv({ id: 'i', type: 'imgclick', image: 'a.png', act: 'click', notfound: 'pause' }).includes('🎯'), '실행 기록 보기: 못 찾은 웹 요소에 가리키기를 권함');
 }
 /* ---------- 4-6) 편집 창 (진짜 브라우저 — playwright 가 있을 때만) ---------- */

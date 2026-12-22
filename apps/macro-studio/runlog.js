@@ -84,7 +84,7 @@ function rlSummary(parsed, l) {
 
 /* 🔁 저절로 바꿔 찾은 방법이 지금 동작의 어느 방법인가 (D20). 그사이 고쳤거나 이미 그 방법이면 null */
 function rlAltWay(a, step) {
-  const h = a.alt[a.alt.length - 1], w = h && step && step.type === 'webclick' && stepWays(step).some(x => wayIs(x, step)) ? altWays({ ...step, alt: undefined, notfound: 'pause' }).find(x => altSay(x.s) === h.to) : null;
+  const h = a.alt[a.alt.length - 1], w = h && step && step.type === 'webclick' ? altWays({ ...step, alt: undefined, notfound: 'pause' }).find(x => altSay(x.s) === h.to) : null;
   return w ? w.w : null;
 }
 /* 동작별 고칠 거리 (규칙, AI 없음) */
