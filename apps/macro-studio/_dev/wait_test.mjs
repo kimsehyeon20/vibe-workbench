@@ -45,9 +45,9 @@ const SRC = fs.readFileSync(path.join(here, '../app.js'), 'utf8');
 /* ---------- 2) 생성 코드 모양: 회색 건너뛰기 세 곳 · F8 멈춘 시간 ---------- */
 const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), REC = G.genRecorder(), CS = G.REC_CS || '';
 {
-  ok(PS.includes('if($e.Current.IsOffscreen -or -not $e.Current.IsEnabled){ continue }'), 'PS FindWeb: 회색 요소 건너뜀');
-  ok(PY.includes('if c.IsOffscreen or not c.IsEnabled: continue'), 'PY find_web: 회색 요소 건너뜀');
-  ok(CS.includes('if (e.Current.IsOffscreen || !e.Current.IsEnabled) continue;'), '녹화기 Visible(몇 번째 셈): 회색 요소 건너뜀');
+  ok(PS.includes('$en = [bool]$e.Current.IsEnabled') && PS.includes('if(-not $en){ $script:webGray++; continue }'), 'PS FindWeb: 회색 요소 건너뜀(까닭용으로 셈만)');
+  ok(PY.includes('en = bool(c.IsEnabled)') && PY.includes('if not en: _web_gray[0] += 1; continue'), 'PY find_web: 회색 요소 건너뜀(까닭용으로 셈만)');
+  ok(CS.includes('bool en = e.Current.IsEnabled;') && CS.includes('if (!en) { seen.Gray++; continue; }'), '녹화기 Look(몇 번째 셈): 회색 요소 건너뜀(까닭용으로 셈만)');
   ok(REC.includes('if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) }'), '녹화기 F8: 멈춘 시간을 훅 시계로 알림');
   ok(/long gap = Math\.Min\(30000L, t0 - lastEnd - PausedBetween\(lastEnd, t0\)\);/.test(CS), '녹화기: 쉰 시간 = 멈춘 시간 빼고 30초까지');
   ok(/s\.RecWait > 0 \? ",\\"recWait\\":" \+ N\(s\.RecWait\) : ""/.test(CS), '녹화기 JSON: recWait (접었을 때만)');

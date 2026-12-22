@@ -55,9 +55,9 @@ const CASES = [
   ok(/^ {12}Sleep 10 {3}; 빈 바퀴가 CPU[^\n]*\n {12}continue {3}; \[다음 바퀴로\]/m.test(ahk) && /^ {4}Loop 3 \{/m.test(ahk), 'AHK 다음 바퀴로 = Sleep + continue (안쪽 Loop 안)');
   const lo = CASES[6][1], pso = G.genPS1(lo), pyo = G.genPY(lo), ahko = G.genAHK(lo);
   ok(pso.includes('# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)') && pyo.includes('pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)') && ahko.includes('; (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'), '반복문 밖 다음 바퀴로 = 세 언어 모두 주석/pass');
-  const body = s => s.slice(s.search(/^InitVars\r?$/m), s.indexOf('} catch { if("$($_.Exception.Message)" -eq "RESTART")'));
+  const body = s => { const a = s.search(/^InitVars\r?$/m); return s.slice(a, s.indexOf('} catch { if("$($_.Exception.Message)" -eq "RESTART")', a)); };   // 본문 뒤의 것 (웹 찾기 함수 안에도 같은 다시 던지기가 있음)
   ok(!/continue/.test(body(pso)) && !/\$nx/.test(pso) && /if\(\(ErrorPause \$msg\) -eq 'skip'\)\{ break \}/.test(body(pso)), 'PS 반복문 밖 찾기(못 찾으면 next) = 일시정지처럼, continue 없음');
-  const pyBody = pyo.slice(pyo.indexOf('def run():'), pyo.indexOf('except _Restart:'));
+  const pyBody = pyo.slice(pyo.indexOf('def run():'), pyo.indexOf('except _Restart:', pyo.indexOf('def run():')));
   ok(!/\bcontinue\b/.test(pyBody.replace(/^.*time\.sleep\(1\)\n?/gm, '')) && !/_nx/.test(pyo) && /if error_pause\(_msg\) == 'skip': break/.test(pyBody), '파이썬 반복문 밖 찾기 = 일시정지처럼, continue 없음');
   ok(!pso.includes('SkipRounds') && !pyo.includes('_skip_rounds') && !ahko.includes('SkipRounds'), '반복문 안 찾기 next 가 없으면 건너뛴 바퀴 셈도 없음');
   const lf = CASES[3][1], psf = G.genPS1(lf), pyf = G.genPY(lf), ahkf = G.genAHK(lf);
@@ -176,6 +176,7 @@ if (pwsh) {
       'function MousePos(){ return @(5,5) }',
       '$script:finds = New-Object System.Collections.Queue',
       ...(finds || []).map(f => `$script:finds.Enqueue(${f ? `@(${f[0]},${f[1]})` : '$null'})`),
+      "function WebWhy { '' }",
       "function FindWeb { if($script:finds.Count -eq 0){ RunLog 'FIND empty'; return $null }; $v = $script:finds.Dequeue(); if($null -eq $v){ $script:lastErr = 'notfound'; RunLog 'FIND none'; return $null }; RunLog ('FIND ' + $v[0] + ',' + $v[1]); return @($v[0], $v[1]) }",
       "function ErrorPause($msg){ RunLog ('[오류] ' + $msg); RunLog '   → 건너뜀(F7)'; return 'skip' }",
       "Add-Type -TypeDefinition 'public static class U { public static System.IntPtr ShowCon(){ return System.IntPtr.Zero; } public static void HideCon(System.IntPtr p){} public static void HookLearn(){} public static void FreeLearn(){} }'",

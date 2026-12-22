@@ -8,7 +8,7 @@ typedef struct { uint32_t vk, scan, flags, time; intptr_t extra; } KBLL;
 typedef intptr_t (*HOOK)(int, intptr_t, intptr_t);
 static HOOK hMouse, hKey;
 static PT cur;
-static int passed, acted;
+static int passed, acted, clicks, sx, sy, cx, cy, held[256];
 #define MINE 77      /* 녹화기 창 = x 가 5000 이상인 곳 */
 #define OTHER 88
 intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { if (id == 14) hMouse = fn; else hKey = fn; return id; }
@@ -27,9 +27,9 @@ uint32_t GetDoubleClickTime(void) { return 500; }
 int GetSystemMetrics(int i) { return 4; }
 intptr_t SetThreadDpiAwarenessContext(intptr_t v) { return 1; }
 int GetCursorPos(PT *p) { *p = cur; return 1; }
-int16_t GetAsyncKeyState(int k) { return 0; }
-int SetCursorPos(int x, int y) { acted++; return 1; }
-void mouse_event(uint32_t f, uint32_t dx, uint32_t dy, int d, int e) { acted++; }
+int16_t GetAsyncKeyState(int k) { return held[k & 255] ? (int16_t)0x8000 : 0; }
+int SetCursorPos(int x, int y) { acted++; sx = x; sy = y; return 1; }
+void mouse_event(uint32_t f, uint32_t dx, uint32_t dy, int d, int e) { acted++; if (f & 0x2A) { clicks++; cx = sx; cy = sy; } }   /* 왼·오른·가운데 단추를 누름 */
 void keybd_event(uint8_t vk, uint8_t sc, uint32_t f, int e) { acted++; }
 /* 시험이 부름. 돌려주는 값 = 훅의 답(1 = 다른 프로그램에 안 넘김, 0 = 넘김, -1 = 훅이 없음) */
 void FakeCursor(int x, int y) { cur.x = x; cur.y = y; }
@@ -37,3 +37,7 @@ int FakeKey(int vk, int down) { KBLL k = { (uint32_t)vk, 0, 0, 0, 0 }; return hK
 int FakeMouse(int msg, int x, int y) { MSLL m = { { x, y }, 0, 0, 0, 0 }; FakeCursor(x, y); return hMouse ? (int)hMouse(0, msg, (intptr_t)&m) : -1; }
 int FakePassed(void) { return passed; }
 int FakeActed(void) { return acted; }
+void FakeHold(int vk, int down) { held[vk & 255] = down; }   /* 누르고 있는 키 (GetAsyncKeyState) */
+int FakeClicks(void) { int n = clicks; clicks = 0; return n; }   /* 녹화기 재생이 누른 횟수 (읽으면 0으로) · 마지막으로 누른 자리 */
+int FakeClickX(void) { return cx; }
+int FakeClickY(void) { return cy; }

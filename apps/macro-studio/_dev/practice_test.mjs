@@ -144,13 +144,19 @@ async function runTemplate(page, list, url) {
 }
 
 /* 손으로 한 건 (빠른 시험용) */
+/* 안쪽 창의 [확인 완료]: 바깥 표엔 postMessage 로 한 박자 늦게 적히니, '확인됨'이 하나 늘 때까지 기다림 */
+async function confirmOne(page) {
+  const done = () => [...document.querySelectorAll('#rows tr')].filter(t => t.textContent.includes('확인됨')).length, n = await page.evaluate(done);
+  await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+  await page.waitForFunction(n => [...document.querySelectorAll('#rows tr')].filter(t => t.textContent.includes('확인됨')).length > n, n);
+}
 async function save(page, { nm, dp, am, accept = true, confirmRow = true }) {
   await page.fill('#nm', nm); await page.selectOption('#dp', dp); await page.fill('#am', am); await page.fill('#memo', '손');
   page.once('dialog', d => (accept ? d.accept() : d.dismiss()));
   await page.click('#save');
   if (!accept) return;
   await page.locator('#busy').waitFor({ state: 'hidden' });
-  if (confirmRow) await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+  if (confirmRow) await confirmOne(page);
 }
 const result = page => page.locator('#result').textContent();
 /* 알림 창 닫기: close 이벤트는 한 박자 뒤라 결과 글이 바뀔 때까지 기다림 */
@@ -195,13 +201,13 @@ if (pw) {
       const busyNow = await page.locator('#busy').isVisible(), saveOff = await page.locator('#save').isDisabled();
       ok(busyNow && saveOff && !(await page.frames()[1].getByRole('button', { name: '확인 완료' }).isEnabled()), '처리중 동안 저장 막힘 · 안쪽 확인 단추는 저장이 끝나야 눌림');
       await page.locator('#busy').waitFor({ state: 'hidden' });
-      await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+      await confirmOne(page);
       ok(/저장 1건/.test(await result(page)) && (await page.locator('#rows tr').first().textContent()).includes('확인됨'), '저장 끝 → 목록 1줄 · 확인됨 (금액 1,000 도 맞음)');
       await save(page, { ...want(2), nm: '연습2x' });
       await save(page, { ...want(3), dp: '1 총무팀', confirmRow: false });
       let r = await result(page);
       ok(/결과\(중간\) 2\/5 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✖/.test(r) && !(await page.locator('#dlg').isVisible()) && codeOk(r), '틀린 성명·부서·확인 빼먹음 → 2/5 (중간, 알림 창 안 뜸) ' + r);
-      await page.frames()[1].getByRole('button', { name: '확인 완료' }).click();
+      await confirmOne(page);
       await closeDlg(page);
       r = await result(page);
       ok(/^연습장 v1 · 결과 3\/5 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 확인·알림 ✔/.test(r), '3건 다 확인 → 알림 → 닫기 → (중간) 표시 없어지고 3/5 ' + r);

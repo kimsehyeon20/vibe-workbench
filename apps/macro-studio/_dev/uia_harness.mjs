@@ -1,12 +1,12 @@
 // 개발용(배포와 무관): 가짜 화면 요소 나무(fake_uia.cs·fake_uia.py)에서 생성된 웹 찾기(PowerShell·파이썬)와 녹화기 C# 를 실행하는 공용 도구.
-// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password
+// 나무 = [[부모, id, 종류, 이름, x, y, w, h, flags], ...] — 창은 부모 "" (먼저 넣은 창이 맨 위). flags: disabled offscreen lazy password noscroll pane badscroll dead
 // at_test(녹화한 자리)·offset_test(누른 자리 보정)가 같이 씀. 도구가 없으면 그 언어는 건너뜀(tools() 로 확인).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebAtPoint', 'WebOrder', 'FindWeb'];
+export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'FindWeb'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -46,7 +46,8 @@ export function runPy(out, py, PY, code, tag = 'py') {
     'sys.dont_write_bytecode = True   # _dev 에 __pycache__ 를 안 남김',
     'sys.path.insert(0, sys.argv[1])',
     'import fake_uia',
-    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 'control': lambda: None, 'time': time}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
+    'LOG = []',
+    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 'control': lambda: None, 'time': fake_uia.clock, '_Restart': type('_Restart', (Exception,), {}), 'run_log': lambda m: LOG.append(m)}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
     "exec(open(sys.argv[2], encoding='utf-8').read(), g)",
     "def build(nodes, focus): fake_uia.build({'nodes': nodes, 'focus': focus})",
     code,
@@ -63,7 +64,9 @@ export function runPs(out, pwsh, PS, lines, tag = 'ps') {
     "$ErrorActionPreference = 'Stop'",
     `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(fake)}))`,
     '$script:uiaReady = $true; $script:lastErr = ""',
-    'function Pump {}', 'function WaitMs($ms) {}',
+    'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }',
+    'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
+    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false',   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
     "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
     ...PS_WEB_FNS.map(n => psFn(PS, n)),
     ...lines,

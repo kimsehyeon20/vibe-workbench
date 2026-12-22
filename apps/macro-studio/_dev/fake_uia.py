@@ -1,7 +1,10 @@
 # 개발용(배포와 무관): 시험용 가짜 uiautomation (pip 패키지와 이름·형태만 같게, 우리 코드가 쓰는 것만).
 # fake_uia.cs(PowerShell·녹화기용)와 같은 나무를 만듦: build({"nodes": [[부모, id, 종류, 이름, x, y, w, h, flags], ...], "focus": id})
-# 창 = 부모 "" (먼저 넣은 창이 맨 위). 종류 = Button·Hyperlink·Edit·Text·Window… flags: disabled offscreen lazy password (띄어 써서)
+# 창 = 부모 "" (먼저 넣은 창이 맨 위). 종류 = Button·Hyperlink·Edit·Text·Window… flags: disabled offscreen lazy password noscroll pane badscroll dead (띄어 써서)
+# 스크롤(D16): 모든 요소가 ScrollItemPattern 을 지원(noscroll 이면 없음), pane = 스크롤되는 칸(ScrollPattern). 시간은 clock(가짜 time 모듈) — sleep 하면 plan·on_scroll 에 적은 움직임이 일어남
 # lazy = 나무 훑기(WalkControl)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소) — 점으로 묻기(ControlFromPoint)엔 잡힘
+
+from fractions import Fraction
 
 
 class Rect:
@@ -18,20 +21,91 @@ class Rect:
     def contains(self, x, y): return not self._empty and self.left <= x < self.right and self.top <= y < self.bottom
 
 
+class PatternId:
+    ScrollPattern = 10004
+    ScrollItemPattern = 10017
+
+
+class _ScrollItem:
+    def __init__(self, c): self.c = c
+
+    def ScrollIntoView(self, waitTime=0.5):   # 진짜 패키지도 waitTime 만큼 쉼
+        if self.c._badscroll: raise OSError('가짜: 스크롤 못 함')
+        _S['scrolled'].append('%s@%d,' % (self.c.Id, int((clock.now - _S['t0']) * 10) * 100))
+        plan(self.c.Id, _S['on_scroll'].get(self.c.Id, ''))
+        clock.sleep(waitTime)
+        return True
+
+
+class _Clock:   # 가짜 time 모듈: sleep 하면 시계가 가고, 때가 된 움직임이 일어남. 분수(ms 단위)라 0.1초를 여섯 번 더하면 꼭 0.6초
+    now = Fraction(1000)
+
+    def monotonic(self): return self.now
+    def time(self): return self.now
+
+    def sleep(self, s):
+        self.now += Fraction(round(s * 1000), 1000)
+        due = [e for e in _S['plan'] if e[0] <= self.now]
+        _S['plan'] = [e for e in _S['plan'] if e[0] > self.now]
+        for _, cid, to in due:
+            a = to.split(',')
+            c = _S['ids'].get(cid)
+            if c is None:
+                continue
+            r = c._rect
+            c._rect = Rect(int(a[0]), int(a[1]), r.width(), r.height())
+            c._set(a[2] if len(a) > 2 else '')
+
+
+clock = _Clock()
+
+
+def plan(cid, text):   # "0:x,y,깃발;500:x,y" = 지금부터 그 ms 뒤에 그 자리·깃발로 (fake_uia.cs Plan 과 같은 글)
+    for part in str(text or '').split(';'):
+        if part.strip():
+            at, to = part.split(':', 1)
+            _S['plan'].append((clock.now + Fraction(int(at), 1000), cid, to))
+
+
+def on_scroll(cid, text): _S['on_scroll'][cid] = text
+def scrolled(): return ''.join(_S['scrolled'])   # "a@1400,b@2100," (100ms 단위로 내림)
+
+
 class Control:
     def __init__(self, cid, kind, name, rect, flags, parent, handle):
         self.Id = cid
-        self.ControlTypeName = kind + 'Control'
-        self.Name = name
-        self.BoundingRectangle = rect
-        fl = set(str(flags or '').split())
-        self.IsEnabled = 'disabled' not in fl
-        self.IsOffscreen = 'offscreen' in fl
-        self.IsPassword = 'password' in fl
-        self._lazy = 'lazy' in fl
+        self._kind, self._nm, self._rect = kind + 'Control', name, rect
+        self._set(flags)
         self._parent = parent
         self._kids = []
         self.NativeWindowHandle = handle
+
+    def _set(self, flags):
+        fl = set(str(flags or '').split())
+        self._enabled = 'disabled' not in fl
+        self._offscreen = 'offscreen' in fl
+        self.IsPassword = 'password' in fl
+        self._badscroll = 'badscroll' in fl   # ScrollIntoView 가 예외
+        self._dead = 'dead' in fl             # 요소가 사라짐: 모든 값 읽기가 예외 (진짜는 COM 오류)
+        self._lazy = 'lazy' in fl
+        self._noscroll = 'noscroll' in fl
+        self._pane = 'pane' in fl
+
+    def _get(self, v):
+        if self._dead: raise OSError('가짜: 요소가 사라짐')
+        return v
+    ControlTypeName = property(lambda self: self._get(self._kind))
+    Name = property(lambda self: self._get(self._nm))
+    BoundingRectangle = property(lambda self: self._get(self._rect), lambda self, r: setattr(self, '_rect', r))
+    IsEnabled = property(lambda self: self._get(self._enabled))
+    IsOffscreen = property(lambda self: self._get(self._offscreen))
+
+    def GetPattern(self, pid):
+        if pid == PatternId.ScrollItemPattern and not self._noscroll:
+            return _ScrollItem(self)
+        if pid == PatternId.ScrollPattern and self._pane:
+            return object()
+        return None
 
     def GetParentControl(self): return self._parent
     def GetChildren(self): return list(self._kids)
@@ -43,12 +117,13 @@ class Control:
         return None if c is _S['root'] else c
 
 
-_S = {'root': None, 'focus': None, 'ids': {}}
+_S = {'root': None, 'focus': None, 'ids': {}, 'plan': [], 'on_scroll': {}, 'scrolled': [], 't0': 0}
 
 
 def build(spec):
     root = Control('#root', 'Pane', '바탕 화면', Rect(0, 0, 100000, 100000), '', None, 0)
     _S['root'], _S['focus'], _S['ids'] = root, None, {}
+    _S['plan'], _S['on_scroll'], _S['scrolled'], _S['t0'] = [], {}, [], clock.now
     handle = 1000
     for parent, cid, kind, name, x, y, w, h, flags in spec.get('nodes', []):
         p = root if parent == '' else _S['ids'][parent]

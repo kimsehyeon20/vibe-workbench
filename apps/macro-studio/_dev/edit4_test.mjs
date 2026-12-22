@@ -492,7 +492,7 @@ const notes = [];
     ['doc', 'dis', 'Button', '결재 올리기', 700, 100, 100, 30, 'disabled'], ['doc', 'no', 'Image', '', 900, 100, 50, 50, ''],
     ['doc', 'pad', 'Button', ' 조회 ', 1000, 100, 80, 30, ''], ['doc', 'lg', 'Button', LONG, 1100, 100, 80, 30, ''],
   ];
-  const J = (name, ctype, nth, count, dx, dy, atX, atY, o) => Object.assign({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype, win: '', nth, dx, dy, atX, atY, rec: { name, ctype, nth, count, dx, dy, app: 'chrome', title: '전자결재 - Chrome' } }, o || {});
+  const J = (name, ctype, nth, count, dx, dy, atX, atY, o) => Object.assign({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype, win: '', nth, dx, dy, atX, atY, rec: { name, ctype, nth, count, dx, dy, off: 0, app: 'chrome', title: '전자결재 - Chrome' } }, o || {});
   // 가리킬 곳: [키, x, y, 녹화하면 되는 동작, 기대(app 은 시험 프로그램 이름이라 뺌)]
   const AT = [
     ['two2', 370, 125, 'webclick', J('저장', 'button', 2, 2, 30, 10, 370, 125)],

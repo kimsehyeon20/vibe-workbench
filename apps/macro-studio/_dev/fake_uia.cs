@@ -28,6 +28,16 @@ namespace System.Windows.Automation {
   [Flags] public enum PropertyConditionFlags { None = 0, IgnoreCase = 1 }
   public class AutomationIdentifier { public string ProgrammaticName = ""; }
   public class AutomationProperty : AutomationIdentifier { }
+  // 스크롤 (D16): 모든 요소가 ScrollItemPattern 을 지원(크로미움처럼, flag noscroll 이면 없음) · flag pane = 스크롤되는 칸(ScrollPattern)
+  public class AutomationPattern : AutomationIdentifier { }
+  public class BasePattern { }
+  public class ScrollPattern : BasePattern { public static readonly AutomationPattern Pattern = new AutomationPattern(); }
+  public class ScrollItemPattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    readonly AutomationElement e;
+    public ScrollItemPattern(AutomationElement e) { this.e = e; }
+    public void ScrollIntoView() { FakeUia.ScrollTo(e); }
+  }
   public class Condition {
     public static readonly Condition TrueCondition = new Condition();
     public virtual bool FakeMatch(AutomationElement e) { return true; }
@@ -65,11 +75,12 @@ namespace System.Windows.Automation {
   public struct AutomationElementInformation {
     readonly AutomationElement e;
     public AutomationElementInformation(AutomationElement e) { this.e = e; }
-    public string Name { get { if (e.FakeBadName) throw new InvalidOperationException("가짜: 요소가 사라짐"); return e.FakeName; } }
-    public ControlType ControlType { get { return e.FakeType; } }
-    public bool IsOffscreen { get { return e.FakeOffscreen; } }
-    public bool IsEnabled { get { return e.FakeEnabled; } }
-    public System.Windows.Rect BoundingRectangle { get { return e.FakeRect; } }
+    void Alive() { if (e.FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
+    public string Name { get { Alive(); if (e.FakeBadName) throw new InvalidOperationException("가짜: 요소가 사라짐"); return e.FakeName; } }
+    public ControlType ControlType { get { Alive(); return e.FakeType; } }
+    public bool IsOffscreen { get { Alive(); return e.FakeOffscreen; } }
+    public bool IsEnabled { get { Alive(); return e.FakeEnabled; } }
+    public System.Windows.Rect BoundingRectangle { get { Alive(); return e.FakeRect; } }
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool IsPassword { get { return e.FakePassword; } }
     public int NativeWindowHandle { get { return e.FakeHandle; } }
@@ -85,6 +96,7 @@ namespace System.Windows.Automation {
     public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty();
     public string FakeId = "", FakeName = "";
     public ControlType FakeType;
+    public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
     public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids;   // FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
     public System.Windows.Rect FakeRect;
     public int FakeHandle;
@@ -94,7 +106,13 @@ namespace System.Windows.Automation {
     public static AutomationElement FocusedElement { get { return FakeUia.Focus; } }
     public static AutomationElement FromPoint(System.Windows.Point p) { return FakeUia.HitTest(p.X, p.Y); }
     public static AutomationElement FromHandle(IntPtr h) { return null; }
-    public AutomationElementInformation Current { get { return new AutomationElementInformation(this); } }
+    public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
+    public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
+      o = null;
+      if (p == ScrollItemPattern.Pattern && !FakeNoScroll) o = new ScrollItemPattern(this);
+      else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern();
+      return o != null;
+    }
     public AutomationElementCollection FindAll(TreeScope s, Condition c) {
       List<AutomationElement> r = new List<AutomationElement>();
       if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && c.FakeMatch(k)) r.Add(k); }
@@ -127,11 +145,11 @@ public static class FakeUia {
   static Dictionary<string, System.Windows.Automation.AutomationElement> byId = new Dictionary<string, System.Windows.Automation.AutomationElement>();
   static int nextHandle = 1000;
   public static void Reset() {
-    byId.Clear(); nextHandle = 1000; Focus = null;
+    byId.Clear(); nextHandle = 1000; Focus = null; plan.Clear(); onScroll.Clear(); Scrolled = ""; Clock = 0; realFrom = Environment.TickCount;
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
-  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password (띄어 써서 여러 개)
+  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead (띄어 써서 여러 개)
   public static void Add(string parent, string id, string type, string name, double x, double y, double w, double h, string flags) {
     if (Root == null) Reset();
     System.Windows.Automation.AutomationElement p = parent == "" ? Root : byId[parent];
@@ -154,6 +172,42 @@ public static class FakeUia {
     e.FakeBadName = f.IndexOf(" badname ", StringComparison.Ordinal) >= 0;
     e.FakeBadNext = f.IndexOf(" badnext ", StringComparison.Ordinal) >= 0;
     e.FakeBadKids = f.IndexOf(" badkids ", StringComparison.Ordinal) >= 0;
+    e.FakeNoScroll = f.IndexOf(" noscroll ", StringComparison.Ordinal) >= 0;
+    e.FakePane = f.IndexOf(" pane ", StringComparison.Ordinal) >= 0;
+    e.FakeBadScroll = f.IndexOf(" badscroll ", StringComparison.Ordinal) >= 0;
+    e.FakeDead = f.IndexOf(" dead ", StringComparison.Ordinal) >= 0;
+  }
+  // ---- 시간·움직임 (D16): Plan(id, "0:x,y,깃발;500:x,y") = 지금부터 그 ms 뒤에 그 자리·깃발로. OnScroll(id, 같은 글) = ScrollIntoView 를 부르면 그때부터.
+  // 시계는 손으로 돌리는 것(Pass — PowerShell 시험의 WaitMs)이 기본, Real = true 면 진짜 시계(녹화기 C# 의 Thread.Sleep). 읽을 때마다 Tick 이 때가 된 것을 옮김
+  public static bool Real;
+  public static int Clock;
+  public static string Scrolled = "";   // ScrollIntoView 를 부른 요소와 때 ("a@1400,b@2100," — 100ms 단위로 내림)
+  class Ev { public int At; public string Id, To; }
+  static List<Ev> plan = new List<Ev>();
+  static Dictionary<string, string> onScroll = new Dictionary<string, string>();
+  static int realFrom = Environment.TickCount;
+  public static int Now() { return Real ? Environment.TickCount - realFrom : Clock; }
+  public static void Pass(int ms) { Clock += ms; Tick(); }
+  public static void Plan(string id, string text) {
+    foreach (string part in (text ?? "").Split(';')) {
+      if (part.Trim() == "") continue;
+      int c = part.IndexOf(':'); Ev v = new Ev(); v.At = Now() + int.Parse(part.Substring(0, c)); v.Id = id; v.To = part.Substring(c + 1); plan.Add(v);
+    }
+  }
+  public static void OnScroll(string id, string text) { onScroll[id] = text; }
+  public static void ScrollTo(System.Windows.Automation.AutomationElement e) { if (e.FakeBadScroll) throw new InvalidOperationException("가짜: 스크롤 못 함"); Scrolled += e.FakeId + "@" + (Now() / 100 * 100) + ","; string t; if (onScroll.TryGetValue(e.FakeId, out t)) Plan(e.FakeId, t); }
+  public static void Tick() {
+    if (plan.Count == 0) return;
+    int now = Now();
+    List<Ev> due = plan.FindAll(delegate (Ev v) { return v.At <= now; });
+    if (due.Count == 0) return;
+    plan.RemoveAll(delegate (Ev v) { return v.At <= now; });
+    foreach (Ev v in due) {
+      System.Windows.Automation.AutomationElement e; if (!byId.TryGetValue(v.Id, out e)) continue;
+      string[] a = v.To.Split(',');
+      e.FakeRect = new System.Windows.Rect(double.Parse(a[0]), double.Parse(a[1]), e.FakeRect.Width, e.FakeRect.Height);
+      Flags(v.Id, a.Length > 2 ? a[2] : "");
+    }
   }
   public static string IdOf(System.Windows.Automation.AutomationElement e) { return e == null ? "" : e.FakeId; }
   static bool Inside(System.Windows.Automation.AutomationElement e, double x, double y) {
