@@ -5210,6 +5210,57 @@ const SET_CS = String.raw`
   }
 `;
 const TYPE_SET_CS = TYPE_CS.replace(/\}$/, () => SET_CS + '}');
+/* 녹화기에만 (D19-2 ③): 누른 칸이 무엇이고 지금 값이 무엇인지 — RecHook 이 누르기 전·후를 견주어 "누르기" 대신 "그 값으로"로 기록 */
+const REC_VAL_CS = String.raw`
+  // ---- 녹화기만 (D19-2): 누른 체크박스·라디오·고르는 칸의 값 ----
+  public class Grip { public AutomationElement E; public string Kind = "", Was = ""; public int At; public bool Label, Writes, Own, Seen; public List<Grip> Row; }   // Was = 누를 때 값 · At = 그 값을 읽은 때 · Label = 이름표 글자를 눌렀음 · Own = 보기를 스스로 가진 목록(select) · Seen = 펼친 것을 봤음 · Row = 누른 줄의 체크박스·라디오들(그중 무엇이 바뀌었는지는 나중에)
+  public static Grip Hold(AutomationElement e) {   // 웹(크로미움)의 체크박스·라디오·고르는 칸만. 아니면 null
+    try {
+      if (e.Current.FrameworkId != "Chrome") return null;
+      ControlType t = e.Current.ControlType; Grip g = new Grip(); g.E = e; g.Kind = t == ControlType.CheckBox ? "checkbox" : t == ControlType.RadioButton ? "radio" : t == ControlType.ComboBox ? "combobox" : "";
+      if (g.Kind == "") return null; g.Was = Now(g); g.At = Environment.TickCount; return g;
+    } catch { return null; }
+  }
+  public static string Now(Grip g) { try { return g.Kind == "combobox" ? (Text(g.E) ?? "").Trim() : State(g.E).ToString(); } catch { return "?"; } }
+  // 글자를 눌렀으면: 그 글자가 이름인 체크박스·라디오 (이름표를 눌러 켜고 끄기). 가까운 묶음에 딱 하나일 때만
+  public static Grip Near(AutomationElement e) {
+    try {
+      string n = Plain(e.Current.Name); if (n.Length == 0 || e.Current.ControlType != ControlType.Text || e.Current.FrameworkId != "Chrome") return null;
+      AutomationElement up = e; Condition both = new OrCondition(RADIO, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+      for (int i = 0; i < 3 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null && up.Current.ControlType != ControlType.Document; i++) {
+        AutomationElement hit = null; int m = 0; foreach (AutomationElement k in up.FindAll(TreeScope.Descendants, both)) if (Plain(k.Current.Name) == n) { hit = k; m++; }
+        if (m > 0) { Grip g = m == 1 ? Hold(hit) : null; if (g != null) g.Label = true; return g; }
+      }
+    } catch { }
+    return null;
+  }
+  // 크로미움은 체크박스·라디오의 이름표 글자를 따로 안 알려 줌(칸 이름과 같아서) → 누른 것은 그 바깥 묶음. 묶음 안, 같은 줄의 것들을 적어 두고 바뀐 하나를 찾음
+  public static Grip Around(AutomationElement e, int x, int y) {
+    try {
+      ControlType t = e.Current.ControlType; if (e.Current.FrameworkId != "Chrome" || (t != ControlType.Document && t != ControlType.Group && t != ControlType.Pane && t != ControlType.ListItem && t != ControlType.DataItem && t != ControlType.Custom)) return null;
+      Grip g = new Grip(); g.Label = true; g.Row = new List<Grip>(); CacheRequest q = new CacheRequest(); q.Add(AutomationElement.BoundingRectangleProperty); AutomationElementCollection all;
+      q.Push(); try { all = e.FindAll(TreeScope.Descendants, new OrCondition(RADIO, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox))); } finally { q.Pop(); }
+      foreach (AutomationElement k in all) {
+        System.Windows.Rect r = k.Cached.BoundingRectangle; if (r.IsEmpty || Math.Abs(r.Y + r.Height / 2 - y) > r.Height * 0.75 + 4) continue;
+        if (g.Row.Count >= 12) return null;   // 한 줄에 너무 많음 (읽는 동안 손을 뗌)
+        Grip one = Hold(k); if (one != null) g.Row.Add(one);
+      }
+      g.At = Environment.TickCount; return g.Row.Count > 0 ? g : null;
+    } catch { return null; }
+  }
+  // 그 줄에서 바뀐 하나 (체크박스는 켜지거나 꺼짐, 라디오는 골라짐). 없거나 여럿이면 null
+  public static Grip Turned(Grip g) {
+    Grip hit = null; foreach (Grip k in g.Row) { string now = Now(k); if (now == k.Was || (k.Kind == "radio" ? now != "1" : now != "0" && now != "1")) continue; if (hit != null) return null; hit = k; }
+    if (hit != null) hit.Label = true; return hit;
+  }
+  public static bool Peek(Grip g) {   // 고르는 칸이 펼쳐져 있나. 펼친 동안 보기를 스스로 가졌는지도 봐 둠
+    try {
+      object o; g.Writes = Writes(g.E); if (!g.E.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out o) || !Spread((ExpandCollapsePattern)o)) return false;
+      g.Seen = true; if (!g.Own) g.Own = !g.Writes && g.E.FindFirst(TreeScope.Descendants, ITEM) != null; return true;
+    } catch { return false; }
+  }
+  public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
+`;
 const TYPE_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices; using System.Windows.Automation;';
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
@@ -9901,6 +9952,7 @@ public class RecTarget {
   public string By = "name";   // 무엇으로 찾나: name = 이름 · id = 칸 번호 · near = 옆 글자 (웹 동작의 by 와 같은 말)
   public string Aid = "";      // 칸 번호(HTML id → AutomationId) — 쓸 만한 것만(RecUia.IdOk)
   public int AidN, AidI, AidOff;   // 그 번호(·종류)가 보이던 수 · 그중 누른 것이 몇 번째(0 = 못 셈) · 화면 밖 수. 안 세었으면 AidN = -1
+  public object Live;          // 녹화하는 동안만: 누른 체크박스·라디오·목록의 값(McType.Grip) → 누른 뒤 값이 바뀌었으면 '값 넣기'로 (D19)
   public List<NearLabel> Near = new List<NearLabel>();   // 같은 규칙으로 다시 찾아 확인한 기준 글자 (가까운 것부터)
   // 이 정보로 찾기 동작을 만들 수 있나 (이름은 60자까지·몇 번째를 셌을 때만)
   public bool Findable { get { return By == "id" ? Aid.Length > 0 && AidI >= 1 : By == "near" ? Near.Count > 0 : Name.Length > 0 && Name.Length <= 60 && Nth >= 1; } }
@@ -9922,6 +9974,7 @@ public class RecStep {
   public string Button = "left";
   public bool Double;
   public RecTarget Target;
+  public string Act = "", Want = "";   // 요소 동작: "" = 누르기 · "set" = 값 넣기(Want = 넣을 값, D19)
   public string Text = "";
   public string Preset = "";
   public string Combo = "";
@@ -10078,19 +10131,31 @@ public class RecCore {
   public bool InText { get { lock (Gate) { return textStep != null; } } }
 
   // ---------- 마우스 ----------
-  public void MouseClick(long tDown, long tUp, int x, int y, string btn, RecTarget tg) {
+  public RecStep MouseClick(long tDown, long tUp, int x, int y, string btn, RecTarget tg) {   // 돌려주는 것 = 적은 동작 (두 번 클릭으로 합쳤으면 앞의 것)
     lock (Gate) {
       EndTextNoLock();
       RecStep L = Last;
       if (L != null && (L.Type == "click" || L.Type == "webclick") && L.Button == btn && !L.Double
           && tDown - L.T0 <= DblTimeMs && Math.Abs(L.X - x) <= DblDist && Math.Abs(L.Y - y) <= DblDist) {
-        L.Double = true; L.T1 = tUp; lastEnd = tUp; return;
+        if (L.Act != "set") L.Double = true; L.T1 = tUp; lastEnd = tUp; return L;   // 벌써 '값 넣기'가 된 체크박스를 얼른 또 누름 → 마지막 값만 다시 봄 (RecHook)
       }
       RecStep s = new RecStep(); s.X = x; s.Y = y; s.Button = btn;
       bool known = tg != null && (tg.Findable || (tg.Name.Length > 0 && tg.Name.Length <= 60));
       if (UseNames && known && tg.Findable && !tg.Back) { s.Type = "webclick"; s.Target = tg; }
       else { s.Type = "click"; if (known) s.Target = tg; }
-      Place(s, tDown, tUp); lastX = x; lastY = y;
+      Place(s, tDown, tUp); lastX = x; lastY = y; return s;
+    }
+  }
+  public RecStep Latest { get { lock (Gate) { return Last; } } }
+  // ✍️ '값 넣기'로 바꿈 (D19): s 를 누른 것부터 to 까지가 한 칸의 값을 고른 일이었음 → s 하나로 접음. keep = to 는 남김(Tab·다른 단추). t = 누른 글자 대신 그 이름표의 칸(가운데 x, y). 그사이 목록에서 지워졌거나 두 번 클릭이면 그대로 두고 false
+  public bool ToSet(RecStep s, string value, RecStep to, bool keep, RecTarget t, int x, int y) {
+    lock (Gate) {
+      int a = Steps.IndexOf(s), b = Steps.IndexOf(to);
+      if (a < 0 || b < a || s.Button != "left" || s.Double || (t == null && s.Type != "webclick") || (t != null && !t.Findable)) return false;
+      if (textStep != null && Steps.IndexOf(textStep) > a) EndTextNoLock();
+      for (int i = keep ? b - 1 : b; i > a; i--) RemoveStepNoLock(Steps[i]);
+      if (t != null) { s.Target = t; s.X = x; s.Y = y; }
+      s.Type = "webclick"; s.Act = "set"; s.Want = value ?? ""; return true;
     }
   }
   public void MouseDrag(long tDown, long tUp, int x1, int y1, int x2, int y2) {
@@ -10262,7 +10327,7 @@ public class RecCore {
   // ---------- 보여주기 ----------
   public static string Describe(RecStep s) {
     switch (s.Type) {
-      case "webclick": return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
+      case "webclick": if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "combobox" ? "'" + Short(s.Want, 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
       case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
@@ -10319,10 +10384,11 @@ public class RecCore {
       + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
   }
   // 요소를 찾는 칸 — 녹화한 동작(StepJson)과 🎯 가리키기(RecPoint.Json)가 같이 씀 (두 곳이 어긋나지 않게)
-  public static string Who(RecTarget t, int x, int y) {
+  public static string Who(RecTarget t, int x, int y) { return Who(t, ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"atX\":" + x + ",\"atY\":" + y); }
+  static string Who(RecTarget t, string spot) {   // spot = 누를 자리 (값 넣기에는 없음)
     string how = t.By == "id" ? "\"by\":\"id\",\"aid\":" + J(t.Aid) + "," : t.By == "near" ? "\"by\":\"near\",\"near\":" + J(t.Near[0].Text) + ",\"side\":" + J(t.Near[0].Side) + "," : "";
     return how + "\"name\":" + J(t.Name) + ",\"match\":" + J(t.Padded && t.By == "name" ? "has" : "exact") + ",\"ctype\":" + J(t.CType) + ",\"win\":\"\",\"nth\":" + t.Nn
-      + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"atX\":" + x + ",\"atY\":" + y + ",\"rec\":" + Rec(t);
+      + spot + ",\"rec\":" + Rec(t);
   }
   // 화면을 굴리는 키: Space·PageUp·PageDown·End·Home·↑·↓ (Alt·Win 과 같이면 아님) — 웹 movesPage 와 같게
   public static bool MovesPage(int[] vks) {
@@ -10342,7 +10408,7 @@ public class RecCore {
     string note = s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "";
     switch (s.Type) {
       case "webclick":
-        return "{" + id + "\"type\":\"webclick\"," + Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false")
+        return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
           + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\"" + note + "}";
       case "click":
         return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
@@ -10514,8 +10580,9 @@ public static class RecUia {
     }
   }
   // 누를 자리 = 가운데(Geo). 가운데가 창·스크롤 칸 밖이면(끝에 반쯤 걸친 단추 — UIA 네모는 안 잘려 있음) 보이는 부분의 가운데, 보이는 부분이 3px 보다 작거나 안 겹치면 그대로 (PS WebSpot·파이썬 _web_spot 과 같게)
+  public static volatile AutomationElement LastHit;   // 재생이 마지막으로 찾은 요소 (값 넣기가 씀)
   public static int[] Spot(AutomationElement e, AutomationElement top) {
-    System.Windows.Rect q = e.Current.BoundingRectangle;
+    System.Windows.Rect q = e.Current.BoundingRectangle; LastHit = e;
     if (q.IsEmpty || q.Width < 1 || q.Height < 1) return null;
     int[] g = Geo(q);
     try {
@@ -10575,7 +10642,13 @@ public static class RecUia {
   }
   static RecTarget Capture(int x, int y, RecTarget[] box) {
     AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
-    if (e == null) return null;
+    return e == null ? null : Of(e, x, y, box);
+  }
+  // 그 요소를 찾는 방법 (이름표 글자 대신 그 체크박스를 적을 때). at = 가운데 자리. 못 하면 null
+  public static RecTarget CaptureOf(AutomationElement e, int[] at, int ms) {
+    return Within<RecTarget>(delegate () { int[] g = Geo(e.Current.BoundingRectangle); at[0] = g[0]; at[1] = g[1]; return Of(e, g[0], g[1], null); }, ms, null);
+  }
+  static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box) {
     AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
@@ -10583,9 +10656,10 @@ public static class RecUia {
       if (Actionable(cur)) { if (first == null) first = cur; if (nm.Trim().Length > 0) { pick = cur; break; } }
       cur = w.GetParent(cur);
     }
+    object live = first != null ? McType.Hold(first) : McType.Near(e); if (live == null) live = McType.Around(e, x, y);   // 값은 이름을 세기 전에 — 손을 떼면 바뀌므로
     bool blank = first != null && pick == null || pick != null && !Automation.Compare(first, pick);   // 누른 칸 자체는 이름이 없음
     if (pick == null && (e.Current.Name ?? "").Trim().Length > 0) pick = e;
-    RecTarget t = new RecTarget();
+    RecTarget t = new RecTarget(); t.Live = live;
     AutomationElement top = TopOf(pick ?? e);
     try { t.Title = top != null ? (top.Current.Name ?? "") : ""; } catch { }
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
@@ -10610,7 +10684,7 @@ public static class RecUia {
   static RecTarget Other(RecTarget t, AutomationElement e, bool blank, AutomationElement top, int x, int y) {
     if (!e.Current.IsEnabled || e.Current.IsOffscreen) return t;
     RecTarget u = t;
-    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.CType = KindOf(e); Offset(u, e, x, y); }
+    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Live = t.Live; u.CType = KindOf(e); Offset(u, e, x, y); }
     else u = t.Copy();   // 시간이 모자라 t 가 이미 쓰이고 있을 수 있어 따로
     string id = (e.Current.AutomationId ?? "").Trim();
     if (IdOk(id)) { u.Aid = id; u.AidN = -1; }
@@ -10703,7 +10777,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Tick = Environment.TickCount; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
@@ -10841,11 +10915,71 @@ public class RecHook {
   void Work() {
     RecUia.DpiThread();
     while (true) {
-      wake.WaitOne(250);
-      Raw r;
+      wake.WaitOne(deal != null ? 50 : 250);
+      Raw r; bool end = quit;   // 비우기 전에 봐 둠: 비운 뒤 끝나는 사이에 들어온 마지막 사건을 잃지 않게
       while (q.TryDequeue(out r)) { try { Handle(r); } catch { Errors++; } }
-      if (quit) break;
+      try { Later(end); } catch { Errors++; deal = null; }
+      if (end) break;
     }
+  }
+  // ---------- ✍️ 체크박스·라디오·목록은 "누르기" 대신 "그 값으로" (D19) ----------
+  // 뗀 뒤 0.3초에 값을 봐서 바뀐 것이 확실할 때만 바꿈(모르겠으면 누른 그대로). 목록은 누름 → (화살표·글자·휠·끌기) → 보기를 누르거나 Enter·Tab 한 0.3초 뒤에 그 사이를 하나로 접음
+  const int AFTER = 300;
+  class Deal { public RecStep S, End; public McType.Grip G; public string Item = "", Name = "", Mid = ""; public bool Keep, Open, Late, Key; public int Due, MidAt; }   // S = 칸을 누른 동작 · End = 고르기를 끝낸 동작(Keep = 남길 것) · Item = 누른 목록 항목의 이름(Name = 무엇이든 누른 것의 이름) · Mid = 끝내기 직전의 값(Late = 손을 뗀 뒤에야 읽음) · Open = 그때 펼쳐져 있었나
+  Deal deal;
+  static string Read(McType.Grip g) { return RecUia.Within<string>(delegate () { return McType.Now(g); }, 700, "?"); }
+  static bool Peek(McType.Grip g) { return RecUia.Within<bool>(delegate () { return McType.Peek(g); }, 700, false); }
+  void Later(bool end) {   // 때가 됐으면 봄. end = 녹화가 끝남 → 남은 것까지 기다렸다가
+    if (deal == null) return;
+    int left = deal.Due - Environment.TickCount; bool wait = deal.End == null && deal.G.Kind == "combobox";
+    if (wait) { if (left <= 0 && !deal.G.Seen) { Peek(deal.G); deal.Due = Environment.TickCount + AFTER; } if (end) deal = null; return; }   // 아직 고르는 중: 펼친 모습만 한 번 봐 둠
+    if (left > 0) { if (!end) return; Thread.Sleep(left); }
+    Settle();
+  }
+  void Pressed(RecTarget t) {   // 새로 누름 (무엇을 눌렀는지는 이미 읽음)
+    if (deal == null) return;
+    if (deal.End != null || deal.G.Kind != "combobox") { Settle(); return; }
+    deal.Open = Peek(deal.G); deal.Mid = Read(deal.G); deal.MidAt = Environment.TickCount;
+  }
+  void Clicked(RecStep s, RecTarget t, Raw up) {
+    McType.Grip g = t == null || t.Back || up.Data != 0 || s.Double ? null : t.Live as McType.Grip;
+    if (g != null && !g.Label && (s.Type != "webclick" || t.CType != g.Kind)) g = null;   // 그 칸 자체를 찾는 방법이 없었음
+    if (deal != null) {
+      if (s == deal.S) { deal = null; if (s.Act != "set") return; }
+      else {
+        deal.End = s; deal.Late = deal.MidAt - up.Tick >= 0; deal.Name = t == null ? "" : t.Name; deal.Item = s.Type == "webclick" && t.CType == "listitem" ? t.Name : "";
+        deal.Keep = s.Type == "webclick" && t.CType != "listitem" && t.CType != "any" && !deal.Late;   // 단추·링크·다른 칸 = 고르기가 아니라 다음 일
+        deal.Due = Environment.TickCount + AFTER;
+        if (g == null) return;
+        Settle();
+      }
+    }
+    if (g == null) return;
+    deal = new Deal(); deal.S = s; deal.G = g; deal.Late = g.At - up.Tick >= 0; deal.Due = Environment.TickCount + AFTER;
+  }
+  // 키: 목록을 펼친 동안의 화살표·글자는 고르는 중, Enter·Tab 은 고르기 끝, 그 밖(Esc·단축키)은 그만둠. 돌려줌: 이 키로 끝남
+  bool Keyed(int vk, bool plain) {
+    if (deal == null) return false;
+    if (deal.End != null || deal.G.Kind != "combobox") { Settle(); return false; }
+    if (!plain || vk == 0x1B || (vk >= 0x70 && vk <= 0x7B)) { deal = null; return false; }
+    if (!deal.G.Seen) Peek(deal.G);
+    if (deal.G.Writes) { deal = null; return false; }   // 글자를 치며 찾는 칸: 친 글자로 찾는 사이트일 수 있어 그대로 둠
+    return vk == 0x0D || vk == 0x09;   // 펼친 <select> 에서 Tab 은 고르고 접기만 함(다음 칸으로 안 감 — Chromium list_picker.js) → Enter 처럼 접음
+  }
+  void Settle() {
+    Deal d = deal; deal = null; McType.Grip g = d.G;
+    if (g.Row != null) { if (d.Late) return; McType.Grip row = g; g = RecUia.Within<McType.Grip>(delegate () { return McType.Turned(row); }, 700, null); if (g == null) return; }
+    string now = Read(g);
+    if (g.Kind != "combobox") {
+      if (g.Kind == "radio" ? now != "1" || (g.Label && g.Was == "1") : (now != "0" && now != "1") || (d.S.Act != "set" && now == g.Was && (g.Label || !d.Late))) return;
+      int[] at = new int[2]; RecTarget t = null;
+      if (g.Label && d.S.Act != "set") { t = RecUia.CaptureOf(g.E, at, 1500); if (t == null || t.CType != g.Kind) return; }
+      Core.ToSet(d.S, now, d.S, false, t, at[0], at[1]); return;
+    }
+    if (d.End == null || now.Length == 0 || now == "?") return;
+    bool moved = now != g.Was, by = d.Key || d.Late || d.Mid == g.Was;   // by = 마지막 동작이 바꿨음 (그 전에 이미 바뀌어 있었으면 그 동작은 다른 일)
+    if (McType.Alike(now, d.Item, moved) && (moved || d.Open)) Core.ToSet(d.S, d.Item, d.End, false, null, 0, 0);   // 누른 보기의 이름이 그 칸에 보임
+    else if (moved && (g.Own || (by && !d.Key && !d.Keep && !g.Writes && d.Item.Length == 0 && !McType.Alike(now, d.Name, true)))) Core.ToSet(d.S, now, d.End, d.Keep || !by, null, 0, 0);   // 뒤쪽 = 펼친 보기를 안 알려 주는 브라우저 (화면으로 만든 목록이면 누른 것의 이름이 칸에 보임 → 누른 그대로)
   }
   int PendingHangulToggles() { int n = 0; foreach (Raw r in q.ToArray()) if (r.Kind == 4 && !r.Up && r.Vk == 0x15) n++; return n; }
   // 맨 앞 창의 한/영 상태 (한국어 자판이 아니면 영문)
@@ -10882,6 +11016,7 @@ public class RecHook {
       int x = r.X, y = r.Y;
       downTarget = Core.UseNames ? RecUia.CaptureIn(x, y, 1500) : null;
       if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
+      Pressed(downTarget);
       soloAlt = soloWin = false;
       return;
     }
@@ -10889,7 +11024,7 @@ public class RecHook {
       if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
       if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y);
-      else Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget);
+      else Clicked(Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget), downTarget, r);
       down = null; downTarget = null;
       return;
     }
@@ -10919,7 +11054,9 @@ public class RecHook {
       int st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1);   // 오류·시간 초과 = 모름
       pw = st == 1; pwUnk = st < 0;
     }
+    bool done = Keyed(vk, !ctrl && !alt && !win);
     Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
+    if (done && deal != null) { deal.End = Core.Latest; deal.Key = true; deal.Due = Environment.TickCount + AFTER; }
   }
 }
 
@@ -10933,7 +11070,7 @@ public class RecPlayer {
   public volatile string Status = "";
   volatile bool stop;
   public void Stop() { stop = true; }
-  bool F9() { return (GetAsyncKeyState(0x78) & 0x8000) != 0; }
+  bool F9() { return (GetAsyncKeyState(0x78) & 0x8001) != 0; }   // 1 = 지난번에 본 뒤로 눌린 적 있음 — 느린 화면을 읽는 사이 짧게 눌러도 놓치지 않게
   bool Quit() { if (F9()) stop = true; return stop; }
   bool Sleep(int ms) {
     int end = Environment.TickCount + ms;
@@ -10942,7 +11079,7 @@ public class RecPlayer {
   }
   public void Play(RecStep[] steps, int gapMs) {
     if (Running) return;
-    Running = true; stop = false; Status = "재생 준비";
+    Running = true; stop = false; Status = "재생 준비"; F9();   // 재생 전에 누른 것은 잊음
     Thread th = new Thread(delegate () { RecUia.DpiThread(); Run(steps, gapMs); });
     th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
   }
@@ -10968,6 +11105,12 @@ public class RecPlayer {
     string why = b.Kind != "" ? McType.After(b, s) : "";
     return why.StartsWith("?") ? why.Substring(1) + ". 매크로로 만들어 실행하면 키보드로 쳐서 넣을지 물어요" : why;
   }
+  // ✍️ 값 넣기 (D19): 매크로의 SetWeb 과 같은 차례. 돌려주는 글은 Put 과 같고 "~" = 요소가 바뀌었으니 다시 찾기
+  string SetIt(AutomationElement e, string v, int x, int y) {
+    McType.Quit = Quit; string why = McType.Set(e, v, x, y);
+    if (why == "#") { why = Put(v); if (why == "" || why.StartsWith("+")) { string d = McType.Done(e, v); if (d != "") why = d; } }
+    return why;
+  }
   void Run(RecStep[] steps, int gapMs) {
     string note = "";   // 끝에 보여 줄 알림 (입력한 글자가 칸에 든 것과 다름 등)
     int movedAt = Environment.TickCount - 100000;   // 마지막으로 화면을 굴린 때(휠·스크롤 막대·PageDown 등) — 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름
@@ -10979,6 +11122,8 @@ public class RecPlayer {
         switch (s.Type) {
           case "click": Click(s.X, s.Y, s.Button, s.Double); break;
           case "webclick": {
+            string set = "~"; int again = 0;
+          find:
             int[] p = null;
             int tries = Math.Max(1, s.Retries), did = 0;
             bool sure = RecCore.SeeOff(steps, i);
@@ -10989,7 +11134,12 @@ public class RecPlayer {
               if (stop || (p == null && !Sleep(700))) { Status = "멈췄어요"; return; }
             }
             if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s) + (RecUia.LastGray > 0 ? " — 보이지만 회색이에요" : RecUia.LastOff > 0 ? " — 화면 밖에 " + RecUia.LastOff + "개 있어요" : ""); return; }
-            Click(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3]), s.Button, s.Double);   // 찾은 가운데 + 누른 자리 보정(요소 안으로)
+            if (s.Act != "set") { Click(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3]), s.Button, s.Double); break; }   // 찾은 가운데 + 누른 자리 보정(요소 안으로)
+            set = SetIt(RecUia.LastHit, s.Want, p[0], p[1]);
+            if (stop) { Status = "멈췄어요"; return; }
+            if (set == "~" && ++again < 3) { Sleep(400); goto find; }
+            if (set.StartsWith("+")) note = " — " + (i + 1) + "번째 값 넣기: " + set.Substring(1);
+            else if (set != "") { Status = "값을 못 넣어 멈췄어요: " + (set == "~" ? "값을 넣는 동안 화면이 자꾸 다시 그려졌어요" : set); return; }
             break;
           }
           case "drag":
@@ -11014,7 +11164,7 @@ public class RecPlayer {
   }
 }
 // 🧷 옆 글자로 찾기 — 매크로(PowerShell)에 들어가는 것과 글자 그대로 같음 (D14)
-`.replace('__AUTO_ID__', () => AUTO_ID) + REC_NEAR_CS + '\n' + TYPE_SET_CS;
+`.replace('__AUTO_ID__', () => AUTO_ID) + REC_NEAR_CS + '\n' + TYPE_SET_CS.replace(/\}$/, () => REC_VAL_CS + '}');
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',

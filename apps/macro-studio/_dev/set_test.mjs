@@ -208,7 +208,7 @@ const PAGES = {
     ['fix', `${I('text')}<input id=b readonly value=x aria-label=딴칸>`, '홍길동', { v: '홍길동', say: '!읽기 전용 칸', rec: { v: '' } }, { on: '#b', more: 'click' }],
     ['empty', I('text'), '', { v: '', say: '', none: true, looks: 0 }, { mac: 1 }],
     ['f10b', '<p>글</p>', '홍', { say: 'STOP' }, { more: 'f9', on: '', only: 'py' }],
-    ['f9', I('text', NOPASTE), '홍길동', { v: '', say: 'STOP' }, { more: 'f9', mac: 0 }], ['f10', I('text'), '가'.repeat(120), { say: 'STOP' }, { more: 'f9 keys', mac: 1 }],
+    ['f9', I('text', NOPASTE), '홍길동', { v: '', say: 'STOP' }, { more: 'f9', mac: 0 }], ['f9was', I('text'), '홍길동', { v: '홍길동', say: '' }, { more: 'f9was', mac: 0 }], ['f10', I('text'), '가'.repeat(120), { say: 'STOP' }, { more: 'f9 keys', mac: 1 }],
   ],
 };
 // 답이 늦게 보이는 진짜 윈도우처럼 (요소 나무·키가 120ms 늦음, 화면이 바빠도 예전 나무를 바로 답함) + 영어 브라우저 + 진짜 기다리는 시간의 느린 화면

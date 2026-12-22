@@ -212,7 +212,7 @@ namespace System.Windows.Automation {
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
     public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
-    public static AutomationElement FromPoint(System.Windows.Point p) { AutomationElement e = FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
+    public static AutomationElement FromPoint(System.Windows.Point p) { if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
     public static AutomationElement FromHandle(IntPtr h) { return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
@@ -397,8 +397,11 @@ public static class FakeUia {
     return !r.IsEmpty && x >= r.X && y >= r.Y && x < r.X + r.Width && y < r.Y + r.Height;
   }
   // 그 점에서 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 나중에 넣은 것 = 위에 그려진 것)
+  public static int Lag;   // 느린 PC: 그 자리의 요소를 묻는 데 걸리는 ms
   public static System.Windows.Automation.AutomationElement HitTest(double x, double y) {
     if (Root == null) return null;
+    foreach (System.Windows.Automation.AutomationElement c in byId.Values) if (c.FakeFold == 1) foreach (System.Windows.Automation.AutomationElement k in byId.Values)   // 펼친 <select> 의 보기: 칸 밖의 다른 창에 그려짐 (맨 위)
+      if (k.FakeType == System.Windows.Automation.ControlType.ListItem && !k.FakeDead && (k.FakeParent == c || (k.FakeParent != null && k.FakeParent.FakeParent == c)) && Inside(k, x, y)) return k;
     foreach (System.Windows.Automation.AutomationElement w in Root.FakeKids) {
       if (!Inside(w, x, y)) continue;
       System.Windows.Automation.AutomationElement cur = w;

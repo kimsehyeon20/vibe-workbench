@@ -8,7 +8,7 @@ typedef struct { uint32_t vk, scan, flags, time; intptr_t extra; } KBLL;
 typedef intptr_t (*HOOK)(int, intptr_t, intptr_t);
 static HOOK hMouse, hKey;
 static PT cur;
-static int passed, acted, clicks, sx, sy, cx, cy, held[256];
+static int passed, acted, clicks, sx, sy, cx, cy, held[256], tapped[256];
 #define MINE 77      /* 녹화기 창 = x 가 5000 이상인 곳 */
 #define OTHER 88
 intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { if (id == 14) hMouse = fn; else hKey = fn; return id; }
@@ -17,7 +17,8 @@ intptr_t CallNextHookEx(intptr_t h, int code, intptr_t w, intptr_t l) { passed++
 intptr_t GetModuleHandle(void *name) { return 1; }
 intptr_t GetModuleHandleW(void *name) { return 1; }
 intptr_t WindowFromPoint(PT p) { return p.x >= 5000 ? MINE : OTHER; }
-intptr_t GetForegroundWindow(void) { return OTHER; }
+static int back;
+intptr_t GetForegroundWindow(void) { return back ? OTHER + 1 : OTHER; }
 intptr_t GetAncestor(intptr_t h, uint32_t f) { return h; }
 uint32_t GetWindowThreadProcessId(intptr_t h, uint32_t *pid) { *pid = h == MINE ? (uint32_t)getpid() : 1; return 1; }
 intptr_t GetKeyboardLayout(uint32_t th) { return 0x0409; }
@@ -27,7 +28,7 @@ uint32_t GetDoubleClickTime(void) { return 500; }
 int GetSystemMetrics(int i) { return 4; }
 intptr_t SetThreadDpiAwarenessContext(intptr_t v) { return 1; }
 int GetCursorPos(PT *p) { *p = cur; return 1; }
-int16_t GetAsyncKeyState(int k) { return held[k & 255] ? (int16_t)0x8000 : 0; }
+int16_t GetAsyncKeyState(int k) { int t = tapped[k & 255]; tapped[k & 255] = 0; return (int16_t)((held[k & 255] ? 0x8000 : 0) | t); }   /* 1 = 지난번에 본 뒤로 눌린 적 있음 */
 int SetCursorPos(int x, int y) { acted++; sx = x; sy = y; return 1; }
 /* 글자 입력 뒤 확인(D19): 친 키와 누른 자리를 시험에 알림 (vk 또는 유니코드 글자) · 맨 앞 창의 종류 이름 (기본은 브라우저가 아님 → 붙여넣기만) */
 typedef void (*KEYCB)(int vk, int ch, int down);
@@ -56,9 +57,11 @@ void FakeFront(char *name) { int i = 0; for (; name[i] && i < 63; i++) front[i] 
 void FakeCursor(int x, int y) { cur.x = x; cur.y = y; }
 int FakeKey(int vk, int down) { KBLL k = { (uint32_t)vk, 0, 0, 0, 0 }; return hKey ? (int)hKey(0, down ? 0x100 : 0x101, (intptr_t)&k) : -1; }
 int FakeMouse(int msg, int x, int y) { MSLL m = { { x, y }, 0, 0, 0, 0 }; FakeCursor(x, y); return hMouse ? (int)hMouse(0, msg, (intptr_t)&m) : -1; }
+int FakeWheel(int d, int x, int y) { MSLL m = { { x, y }, (uint32_t)d << 16, 0, 0, 0 }; FakeCursor(x, y); return hMouse ? (int)hMouse(0, 0x20A, (intptr_t)&m) : -1; }
+void FakeBack(int on) { back = on; }   /* 누르는 곳이 맨 앞 창이 아님 */
 int FakePassed(void) { return passed; }
 int FakeActed(void) { return acted; }
-void FakeHold(int vk, int down) { held[vk & 255] = down; }   /* 누르고 있는 키 (GetAsyncKeyState) */
+void FakeHold(int vk, int down) { if (down && !held[vk & 255]) tapped[vk & 255] = 1; held[vk & 255] = down; }   /* 누르고 있는 키 (GetAsyncKeyState) */
 int FakeClicks(void) { int n = clicks; clicks = 0; return n; }   /* 녹화기 재생이 누른 횟수 (읽으면 0으로) · 마지막으로 누른 자리 */
 int FakeClickX(void) { return cx; }
 int FakeClickY(void) { return cy; }

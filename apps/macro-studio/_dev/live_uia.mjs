@@ -2,6 +2,7 @@
 // 시험 프로그램과 한 줄씩 주고받음 (프로그램이 "?…" 를 찍으면 여기서 한 줄로 답함):
 //   ?T = 지금 화면의 요소 나무(윈도우가 보는 꼴) · ?K 키번호 1|0 = 키 누름·뗌 · ?U 글자코드 1|0 = 유니코드 글자(SendInput) · ?F id = 그 요소로 키보드 옮기기 · ?M x y = 누르기
 //   ?G id = 켜고 끄기 · ?S id = 고르기 · ?E id = 펼치기 · ?X id = 접기 (요소에 바로 시키는 일)
+//   ?H 일 … = 사람이 하는 일 (녹화 시험): d x y 누름 · u 뗌 · a css 그 칸의 가운데 · b css 그 칸의 왼쪽 위 · i 이름 = 펼친 보기의 가운데 · s 이름 = 펼친 <select> 에서 그 보기를 고름 · v = 칸들의 값 · z 글(%로 쌈) = 화면을 그 글로 다시 그림
 //   ?P 글(%로 쌈) = 클립보드에 · ?C css = 사람이 그 칸을 누름 · ?N = 다음 문제("이름\t글"), 다 끝났으면 빈 줄. "=이름\t답" = 그 문제의 답. 그 밖의 줄은 그대로 모음
 // 키는 진짜 윈도우처럼 "보내 놓고 바로 돌아옴"(차례대로 나중에 처리), 요소 나무도 lag ms 만큼 늦게 보임
 import fs from 'node:fs';
@@ -15,6 +16,8 @@ const KEYS = { 32: 'Space', 188: 'Comma', 189: 'Minus', 190: 'Period', 8: 'Backs
 const keyName = vk => KEYS[vk] || (vk >= 48 && vk <= 57 ? 'Digit' + (vk - 48) : vk >= 65 && vk <= 90 ? 'Key' + String.fromCharCode(vk) : null);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+const VALS = () => ({ v: Object.fromEntries([...document.querySelectorAll('input[id],textarea[id],select[id],[contenteditable][id]')].map(e => [e.id, e.isContentEditable ? e.innerText : e.type === 'checkbox' || e.type === 'radio' ? String(e.checked) : e.tagName === 'SELECT' ? (e.selectedOptions[0] || {}).text : e.value])), ev: (window.ev || []).join(' '), act: (document.activeElement || {}).id || '' });
+const SHOW = html => { document.body.innerHTML = html; window.ev = []; if (!window.evOn) { window.evOn = 1; for (const t of ['input', 'change']) document.addEventListener(t, e => window.ev.push(t[0] + ':' + e.target.id + '=' + (e.target.value ?? '')), true); } document.querySelectorAll('script').forEach(s => { const n = document.createElement('script'); n.textContent = s.textContent; s.replaceWith(n); }); };
 export async function openLive(chromium, { lang = 'ko', locale = 'ko-KR' } = {}) {
   const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end('<!doctype html><title>시험</title>'); }).listen(0, '127.0.0.1');
   await new Promise(r => srv.once('listening', r));
@@ -36,13 +39,13 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
   const finish = async () => {
     if (at < 0) return;
     await queue; await sleep(30); for (let i = cases[at].tab || 0; i--; ) await page.keyboard.press('Tab');
-    const c = cases[at], s = await page.evaluate(() => ({ v: Object.fromEntries([...document.querySelectorAll('input[id],textarea[id],select[id],[contenteditable][id]')].map(e => [e.id, e.isContentEditable ? e.innerText : e.type === 'checkbox' || e.type === 'radio' ? String(e.checked) : e.tagName === 'SELECT' ? (e.selectedOptions[0] || {}).text : e.value])), ev: (window.ev || []).join(' '), act: (document.activeElement || {}).id || '' }));
+    const c = cases[at], s = await page.evaluate(VALS);
     got[c.k] = { r: null, ...got[c.k], ...s, looks, ...(c.read ? { read: await page.evaluate(c.read) } : null), ms: Date.now() - t0 };
   };
   const next = async () => {
     await finish(); if (++at >= cases.length) return '';
     const c = cases[at];
-    await page.evaluate(html => { document.body.innerHTML = html; window.ev = []; if (!window.evOn) { window.evOn = 1; for (const t of ['input', 'change']) document.addEventListener(t, e => window.ev.push(t[0] + ':' + e.target.id + '=' + (e.target.value ?? '')), true); } document.querySelectorAll('script').forEach(s => { const n = document.createElement('script'); n.textContent = s.textContent; s.replaceWith(n); }); }, c.html);
+    await page.evaluate(SHOW, c.html);
     if (c.on) { const m = /^(.*?)@(-?\d+),(-?\d+)$/.exec(c.on); if (m) await page.click(m[1], { position: { x: +m[2], y: +m[3] } }); else await page.focus(c.on); }
     if (c.js) await page.evaluate(c.js);
     await page.evaluate(() => { window.ev = []; });
@@ -68,6 +71,17 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
           else if (await on(function () { return this.tagName === 'SELECT'; })) { const b = await on(function () { const r = this.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); if (op === 'E') await page.mouse.click(...b); else await page.keyboard.press('Escape'); }
           else await on(function () { this.click(); });
         }); return 'ok'; }
+      case 'H': {   // 사람이 하는 일: 화면이 다 그려진 뒤에
+        await queue; const arg = a.slice(2).join(' '), mid = n => (n ? (n[4] + n[6] / 2) + ' ' + (n[5] + n[7] / 2) : 'NONE');
+        if (a[1] === 'd') { await page.mouse.move(+a[2], +a[3]); await page.mouse.down(); }
+        else if (a[1] === 'u') await page.mouse.up();
+        else if (a[1] === 'a') return page.evaluate(q => { const e = document.querySelector(q), b = e && e.getBoundingClientRect(); return b ? Math.round(b.x + b.width / 2) + ' ' + Math.round(b.y + b.height / 2) : 'NONE'; }, arg);
+        else if (a[1] === 'b') return page.evaluate(q => { const b = document.querySelector(q).getBoundingClientRect(); return Math.round(b.x) + ' ' + Math.round(b.y); }, arg);
+        else if (a[1] === 'i') return mid((await uiaNodes(page, { bar: 0, live: true })).nodes.filter(n => n[2] === 'ListItem' && n[3] === arg).pop()).replace(/\.\d+/g, '');
+        else if (a[1] === 's') { await page.evaluate(t => { const e = document.activeElement, i = [...e.options].findIndex(o => o.text === t); if (i !== e.selectedIndex) { e.selectedIndex = i; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k, { bubbles: true })); } }, arg); await page.keyboard.press('Escape'); }
+        else if (a[1] === 'v') return JSON.stringify((await page.evaluate(VALS)).v);
+        else if (a[1] === 'z') { await page.evaluate(SHOW, decodeURIComponent(arg)); await sleep(60); }
+        return 'ok'; }
       case 'M': later(() => page.mouse.click(+a[1], +a[2])); return 'ok';
       case 'C': await queue; await page.evaluate(s => document.querySelector(s).focus(), a[1]); return 'ok';   // 사람이 그 칸을 누름
       case 'J': await queue; await page.evaluate(s => { document.activeElement.value = s; }, decodeURIComponent(line.slice(2))); return 'ok';   // 사람이 손으로 넣음
@@ -99,7 +113,7 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
    문제에 덧붙이는 것(more, 빈칸으로 나눔): keys·paste = 넣는 방법 · f7 = 물으면 F7 · badclip = 클립보드 실패 · notepad = 앞 창이 브라우저가 아님 · f9 = 넣는 동안 F9(녹화기)·F10(매크로) · click = 다시 넣기 전에 사람이 #a 를 누름 · hand = 멈춘 동안 사람이 손으로 넣음 · nokeys = 키가 안 들어감
    답: "¦" 로 이은 일들 — E:멈춘 까닭 → 키 안내 · W:화면 글 · L:실행 기록 · 녹화기는 상태 글 */
 const WAITS = { WaitPaste: 1000, WaitKeys: 700, WaitPart: 700, WaitBox: 900 }, PUTS = { WaitSet: 1000, WaitList: 900 };   // 시험을 빨리: 다리는 진짜보다 빠름 (진짜 시간은 slow 묶음에서)
-const WIRE_CS = `public static class Wire {
+export const WIRE_CS = `public static class Wire {
   delegate void KeyCb(int vk, int ch, int down); delegate void HitCb(int x, int y);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeOnKey(KeyCb k, HitCb h);
   [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void FakeFront(string name);
@@ -114,25 +128,26 @@ const WIRE_CS = `public static class Wire {
   public static string[] Next() { string l = FakeUia.Ask("N"); if (string.IsNullOrEmpty(l)) return null; string[] q = (l + "\\t\\t").Split('\\t'); q[1] = Uri.UnescapeDataString(q[1]); q[2] = " " + q[2] + " "; BadClip = q[2].Contains(" badclip "); FakeMute(q[2].Contains(" nokeys ") ? 1 : 0); FakeFront(q[2].Contains(" notepad ") ? "Notepad" : "Chrome_WidgetWin_1"); return q; }
   public static void Say(string k, string r) { Console.Out.Write("=" + k + "\\t" + r.Replace("\\n", "\u23CE") + "\\n"); Console.Out.Flush(); }
 }`;
-const blockOf = (text, name) => { const m = new RegExp('\\$' + name + " = @'\\r?\\n([\\s\\S]*?)\\r?\\n'@").exec(text); return m ? m[1].replace(/\r/g, '') : ''; };
-const usings = cs => cs.split('\n').filter(x => /^using /.test(x)).join('\n') + '\n', noUsing = cs => cs.split('\n').filter(x => !/^using /.test(x)).join('\n');
+export const blockOf = (text, name) => { const m = new RegExp('\\$' + name + " = @'\\r?\\n([\\s\\S]*?)\\r?\\n'@").exec(text); return m ? m[1].replace(/\r/g, '') : ''; };
+export const usings = cs => cs.split('\n').filter(x => /^using /.test(x)).join('\n') + '\n', noUsing = cs => cs.split('\n').filter(x => !/^using /.test(x)).join('\n');
 export function fakeUser32(out) { for (const n of ['libfakeuser32.so', 'libuser32.dll.so']) { const r = spawnSync('gcc', ['-shared', '-fPIC', '-o', path.join(out, n), path.join(here, 'fake_user32.c')], { encoding: 'utf8' }); if (r.status !== 0) return r.stderr || 'gcc 없음'; } return ''; }
 
-/* 녹화기: RecPlayer 가 "text" 동작 하나를 재생 */
-export function recTyper(out, REC, { waits = WAITS, tag = 'rec', edit = x => x } = {}) {
+/* 녹화기: RecPlayer 가 "text" 동작 하나를 재생. main = 대신 돌릴 것 (녹화 시험 recset_test) */
+export function recTyper(out, REC, { waits = WAITS, tag = 'rec', edit = x => x, main = '' } = {}) {
   const f = n => path.join(out, tag + n), CS = edit(blockOf(REC, 'REC_CS')).replace('System.Windows.Forms.Clipboard.SetText(s); return true;', 'Wire.Clip(s); return true;');
   fs.writeFileSync(f('.cs'), usings(CS) + noUsing(CS) + '\n' + WIRE_CS + `
 public static class Drv {
   public static void Main() {
     Console.OutputEncoding = new System.Text.UTF8Encoding(false); Console.InputEncoding = new System.Text.UTF8Encoding(false); Wire.On();
     ${Object.entries(waits).map(([k, v]) => `McType.${k} = ${v};`).join(' ')}
-    for (string[] q; (q = Wire.Next()) != null; ) {
+    ${main ? '' : `for (string[] q; (q = Wire.Next()) != null; ) {
+      if (q[2].Contains(" f9was ")) { Wire.FakeHold(0x78, 1); Wire.FakeHold(0x78, 0); }   // 재생 전에 누른 F9
       RecStep s = new RecStep(); s.Type = "text"; s.Text = q[1]; RecPlayer p = new RecPlayer(); p.Play(new RecStep[] { s }, 0);
-      if (q[2].Contains(" f9 ")) { System.Threading.Thread.Sleep(350); Wire.FakeHold(0x78, 1); System.Threading.Thread.Sleep(80); Wire.FakeHold(0x78, 0); }
+      if (q[2].Contains(" f9 ")) { System.Threading.Thread.Sleep(350); Wire.FakeHold(0x78, 1); Wire.FakeHold(0x78, 0); }   // 보는 사이에 눌렀다 떼도
       while (p.Running) System.Threading.Thread.Sleep(3);
       Wire.Say(q[0], p.Status);
-    }
-  }
+    }`}
+  ${main || '}'}
 }`);
   const c = spawnSync('mcs', ['-langversion:5', '-nowarn:0168,0169,0414,0219,0649', '-out:' + f('.exe'), '-r:WindowsBase.dll', '-r:System.Windows.Forms.dll', '-r:System.Drawing.dll', f('.cs'), path.join(here, 'fake_uia.cs')], { encoding: 'utf8' });
   if (c.status !== 0) throw new Error('녹화기 C# 컴파일: ' + (c.stdout + c.stderr).split('\n').filter(x => /error/.test(x)).slice(0, 4).join(' | '));
