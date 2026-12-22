@@ -22,7 +22,7 @@ const TYPES = {
   wait:     { ico: '⏱️', label: '대기 (초)' },
   imgclick: { ico: '🖼️', label: '이미지 찾아 클릭' },
   textclick:{ ico: '🔤', label: '글자 찾아 클릭' },
-  webclick: { ico: '🧭', label: '웹 요소 찾아 클릭 (이름)' },
+  webclick: { ico: '🧭', label: '웹 요소 찾아 클릭 (이름·옆 글자)' },
   readput:  { ico: '📋', label: '영역 값 읽어 입력' },
   excel:    { ico: '📗', label: '엑셀 칸에 입력 (파일·시트·칸)' },
   file:     { ico: '📁', label: '파일 옮기기·복사 (폴더 정리)' },
@@ -274,6 +274,36 @@ function webSay(s) {   // 사람에게 보일 말 [앞, 글자, 뒤] — 가운�
   if (b === 'near') return ["'", webText(s), `' ${SIDES[webSide(s)]} ${kind || '칸'}`];
   return ["웹 요소 '", webText(s), "'"];
 }
+function webShort(s, n = 16) {   // 목록·안내에 쓰는 짧은 말: 웹 요소 '저장'(단추) · 입력칸 (id 'empNm') · '성명' 오른쪽 입력칸
+  const [a, t, z] = webSay(s);
+  return a + t.slice(0, n) + z + (webBy(s) === 'name' && CTYPE[s.ctype] && s.ctype !== 'any' ? `(${CTYPE[s.ctype]})` : '');
+}
+function webTidy(s) {   // 저장할 때·불러올 때: 안 쓰는 방법의 칸은 지움 (목록·AI·공유 링크에 남아 헷갈리지 않게)
+  const b = webBy(s), t = v => String(v ?? '').trim().slice(0, 200);
+  if (b === 'name') { delete s.by; delete s.aid; delete s.near; delete s.side; return; }
+  s.name = ''; s.match = 'exact';
+  if (b === 'id') { s.aid = t(s.aid); delete s.near; delete s.side; } else { s.near = t(s.near); s.side = webSide(s); delete s.aid; }
+}
+/* 녹화·가리키기가 적어 둔 찾는 방법들(rec) → [{ by, text, side, nth, one, sure }] — 그대로 쓸 수 있는 것만.
+   one = 화면 밖까지 통틀어 하나뿐이었음 · sure = 그 칸의 진짜 이름표로 본 기준 글자 · cnt = 그 id 가 몇 개인지 세어 봄 */
+function recWays(r) {
+  if (!r || typeof r !== 'object') return [];
+  const n = v => (Number.isInteger(v) ? v : 0), nm = typeof r.name === 'string' ? r.name : '', id = typeof r.aid === 'string' ? r.aid.trim() : '', out = [];
+  if (nm !== '' && nm === nm.trim() && nm.length <= 60 && n(r.nth) >= 1) out.push({ by: 'name', text: nm, nth: r.nth, one: n(r.count) === 1 && r.off === 0 });
+  if (idOk(id) && (r.aidN == null || n(r.aidI) >= 1)) out.push({ by: 'id', text: id, nth: n(r.aidI) || 1, one: n(r.aidN) === 1 && n(r.aidI) === 1 && r.aidOff === 0, cnt: r.aidN != null });
+  recNear({ rec: r }).forEach(x => out.push({ by: 'near', text: x.t, side: x.side, nth: x.nth, one: x.one, sure: x.sure }));
+  return out;
+}
+/* 좌표 클릭을 바꿀 때 고를 방법 — 녹화기(RecUia.Other)와 같은 차례: 이름(여럿이면 하나뿐이고 숫자 없는 id) → 하나뿐인 id → 진짜 이름표 → 여러 개인 id 의 몇 번째 */
+function recBest(r) {
+  const W = recWays(r), nm = W.find(w => w.by === 'name'), id = W.find(w => w.by === 'id' && w.cnt), ne = W.find(w => w.by === 'near' && w.sure);
+  if (nm) return !nm.one && id && id.one && !/\d/.test(id.text) ? id : nm;
+  return (id && id.one ? id : ne) || id || null;
+}
+function waySet(w, r) {   // 그 방법으로 찾게 하는 칸들
+  return { ...(w.by === 'name' ? { name: w.text } : w.by === 'id' ? { by: 'id', aid: w.text, name: '' } : { by: 'near', near: w.text, side: w.side, name: '' }), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', nth: w.nth };
+}
+function wayIs(w, s) { return webBy(s) === w.by && webText(s).trim() === w.text && s.match !== 'has' && (w.by !== 'near' || webSide(s) === w.side) && Math.max(1, num(s.nth) || 1) === w.nth; }   // 지금 그 방법인가
 /* 자동으로 붙은 칸 번호(id)의 무늬: 페이지를 새로 열거나 새로 만들 때마다 바뀌어 기준으로 못 씀. 녹화기 C#(RecUia.IdOk)에도 이 글자 그대로 들어감 (JS·.NET 에서 뜻이 같은 것만).
    숫자뿐 · 숫자 5개 이상 이어짐 · 가운데나 끝의 -123- · UUID·긴 16진수 · Ext·Ember·React·Radix·MUI·Material·Vuetify·jQuery UI·YUI·GWT·SAP WebDynpro·JSF·Element·CKEditor·Dojo·WebSquare */
 const AUTO_ID = String.raw`^\d+$|\d{5,}|-\d{3,}(-|$)|uuid|[0-9a-f]{8}-[0-9a-f]{4}-|(^|[-_:.])(?=[a-f]*\d)[0-9a-f]{8,}($|[-_:.])|^ext-?(gen|comp|element)|^x-auto-|^ember\d|^[:«_]r_?[0-9a-z]*[:»_]|^(radix|headlessui|react-select|cdk|rc)[-_]|^mui-\d|^mat-[a-z-]+-\d|^input-?\d{2,}$|^ui-id-\d|^yui[-_]|^gwt-uid|^isc_|^wd[0-9a-f]{2,}$|(^|:)j_id|^el-id-|^cke_\d|^dijit_|__bvid__`;
@@ -329,10 +359,10 @@ function webSure(s) {   // 녹화할 때 화면 밖까지 통틀어 그 이름(i
   if (webBy(s) === 'near') return recNear(s).some(x => x.one && x.side === webSide(s) && x.nth === Math.max(1, num(s.nth) || 1) && nearKey(x.t) !== '' && nearKey(x.t) === nearKey(webText(s)));
   return s.match !== 'has' && n(r.count) === 1 && n(r.nth) === 1 && n(r.off) === 0 && low(r.name) === low(s.name);
 }
-function recNear(s) {   // 녹화할 때 확인해 둔 기준 글자들 [{ t, side, nth, one }] (모양이 이상한 것은 뺌)
+function recNear(s) {   // 녹화할 때 확인해 둔 기준 글자들 [{ t, side, nth, one, sure }] (모양이 이상한 것은 뺌)
   const a = s && s.rec && Array.isArray(s.rec.near) ? s.rec.near : [];
   return a.filter(x => x && typeof x === 'object' && typeof x.t === 'string' && nearKey(x.t) !== '' && Object.prototype.hasOwnProperty.call(SIDES, x.side) && Number.isInteger(x.nth) && x.nth >= 1)
-    .slice(0, 4).map(x => ({ t: x.t.slice(0, 60), side: x.side, nth: x.nth, one: x.one === true }));
+    .slice(0, 4).map(x => ({ t: x.t.slice(0, 60), side: x.side, nth: x.nth, one: x.one === true, sure: x.sure === true }));
 }
 /* 화면 자리(X·Y·네모)로 하는 동작: 앞에서 저절로 스크롤하면 엉뚱한 곳이 됨. 마우스 이동은 누르지 않아 안 셈 */
 function usesXy(s) {
@@ -387,9 +417,10 @@ function seeStatusHtml(s) {   // 편집 화면: 그 요소가 화면 밖에 있�
   if (s.act === 'gone') return '화면 밖으로 밀려나도 <b>사라진 것</b>으로 봐요 (화면에 보이는지만 봐요).';
   const at = draftPlace(s), v = webSee(s, s.notfound === 'next' && !at.rep ? 'pause' : s.notfound, at.xy), go = s.act === 'move' ? '마우스를 올려요' : '눌러요';
   if (v === -1) return '화면 밖에 있으면: <b>못 찾은 것</b>으로 봐요 ("찾기만"은 화면에 보이는지를 봐요).';
-  if (v === 1) return `화면 밖에 있으면: <b>알아서 스크롤해서</b> ${go} (녹화할 때 이 이름이 하나뿐이었어요).`;
+  const it = { name: '이름', id: '칸 번호', near: '기준 글자' }[webBy(s)];   // 이·그 + 이름/칸 번호/기준 글자
+  if (v === 1) return `화면 밖에 있으면: <b>알아서 스크롤해서</b> ${go} (녹화할 때 이 ${it}${it === '이름' ? '이' : '가'} 하나뿐이었어요).`;
   if (v === 2) return `화면 밖에 있으면: 끝까지 찾아 본 뒤 <b>스크롤해서 보여 주고 물어봐요</b> (${CTRL_KEYS.pauseLabel} 이면 ${go}). `
-    + (webSure(s) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 묻지 않고 스크롤하지는 않아요.' : '🎯 <b>가리킨 대상</b>을 붙여넣으면(그 이름이 하나뿐일 때) 묻지 않고 해요.');
+    + (webSure(s) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 묻지 않고 스크롤하지는 않아요.' : '🎯 <b>가리킨 대상</b>을 붙여넣으면(그 ' + it + (it === '이름' ? '이' : '가') + ' 하나뿐일 때) 묻지 않고 해요.');
   return `화면 밖에 있으면: 스크롤하지 않고 <b>못 찾은 것</b>으로 봐요 — ${Math.max(1, num(s.nth) || 1) !== 1 ? "'몇 번째'가 1이 아니라 어느 것인지 몰라서요. " : "'끝내 못 찾으면'이 일시정지가 아니라 물어볼 수 없어서요. 일시정지로 바꾸거나, "}앞에 🖲️ 스크롤 동작을 넣으세요.`;
 }
 /* 누른 자리 보정(dx·dy): 녹화기는 "누른 자리 − 요소 가운데"를 요소 안으로 잘라 dx·dy 와 rec.dx·rec.dy 에 같이 적음.
@@ -415,10 +446,11 @@ function recWaitHtml(s) {
     + (most > 0 && most < w ? ` <b>지금은 최대 약 ${most}초만 찾아요</b> — 늦게 뜨는 화면이면 횟수를 늘리세요.` : '');
 }
 const subNum = v => (v < 0 ? ` + ${-v}` : ` - ${v}`);   // 생성 코드에 "x - 30"·"x + 30" (빼기 음수 대신)
-/* 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작: 녹화한 자리(atX·atY)와 누른 자리 보정(rec.dx·rec.dy)은 그대로 */
+/* 녹화한 좌표 클릭 → 찾아서 누르는 웹 요소 동작(이름·칸 번호·옆 글자 중 녹화기가 고를 방법): 녹화한 자리(atX·atY)와 누른 자리 보정(rec.dx·rec.dy)은 그대로.
+   몇 번째인지 못 센 옛 녹화면 이름의 1번째로 (사람이 확인). 이름 앞뒤에 빈칸이 있으면 '포함'으로 */
 function webFromClick(c) {
-  const r = c.rec || {};
-  return { type: 'webclick', name: String(r.name || '').trim(), match: 'exact', ctype: CTYPE[r.ctype] ? r.ctype : 'any', win: '', nth: Math.max(1, num(r.nth) || 1),
+  const r = c.rec || {}, w = recBest(r), nm = String(r.name || '');
+  return { type: 'webclick', ...(w ? waySet(w, r) : { name: nm.trim(), match: nm === nm.trim() ? 'exact' : 'has', ctype: CTYPE[r.ctype] ? r.ctype : 'any', nth: Math.max(1, num(r.nth) || 1) }), win: '',
     act: 'click', button: c.button || 'left', double: !!c.double, dx: num(r.dx), dy: num(r.dy), retries: 8, every: 0.7, notfound: 'pause', saveTo: '',
     atX: num(c.x), atY: num(c.y), rec: r, ...(c.note ? { note: c.note } : {}), ...(c.confirm ? { confirm: true } : {}), ...(isOff(c) ? { off: true } : {}) };
 }
@@ -438,26 +470,31 @@ function parseTarget(text) {   // → { t } 또는 { error: 이유 한 줄 }
   const int = (v, min, max) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max, str = (v, n) => typeof v === 'string' && v.length <= n;
   const has = k => typeof k === 'string' && Object.prototype.hasOwnProperty.call(CTYPE, k), r = o.rec, far = 200000;
   const who = x => str(x.name, 2000) && has(x.ctype) && int(x.nth, 0, 99999) && int(x.dx, -far, far) && int(x.dy, -far, far);
+  const side = v => typeof v === 'string' && Object.prototype.hasOwnProperty.call(SIDES, v), no0 = v => v === undefined;   // 🧷 칸 번호(id)·옆 글자 (D14) — 없으면 이름으로
+  const by = no0(o.by) || (o.by === 'id' && str(o.aid, 200) && idOk(o.aid)) || (o.by === 'near' && str(o.near, 60) && nearKey(o.near) !== '' && !/[{}]/.test(o.near) && side(o.side) && int(o.nth, 1, 99999));
+  const ways = x => (no0(x.aid) || str(x.aid, 200)) && ['aidN', 'aidI', 'aidOff'].every(k => no0(x[k]) || int(x[k], 0, 99999))
+    && (no0(x.near) || (Array.isArray(x.near) && x.near.length <= 4 && x.near.every(q => q && typeof q === 'object' && str(q.t, 60) && side(q.side) && int(q.nth, 1, 99999) && typeof q.one === 'boolean' && (no0(q.sure) || typeof q.sure === 'boolean'))));
   if (!who(o) || !['exact', 'has'].includes(o.match) || !str(o.win, 200) || !int(o.atX, -far, far) || !int(o.atY, -far, far)
-    || !r || typeof r !== 'object' || !who(r) || !int(r.count, 0, 99999) || !(r.off === undefined || int(r.off, 0, 99999)) || !str(r.app, 200) || !str(r.title, 200)) return bad('가리킨 대상의 모양이 맞지 않아요 — PC 에서 다시 가리켜 복사하세요.');
-  const rec = { name: r.name, ctype: r.ctype, nth: r.nth, count: r.count, dx: r.dx, dy: r.dy, ...(r.off === undefined ? {} : { off: r.off }), app: r.app, title: r.title };   // 아는 칸만
-  return { t: { name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
+    || !r || typeof r !== 'object' || !who(r) || !int(r.count, 0, 99999) || !(r.off === undefined || int(r.off, 0, 99999)) || !str(r.app, 200) || !str(r.title, 200) || !by || !ways(r)) return bad('가리킨 대상의 모양이 맞지 않아요 — PC 에서 다시 가리켜 복사하세요.');
+  const keep = {}; ['aid', 'aidN', 'aidI', 'aidOff'].forEach(k => { if (r[k] !== undefined) keep[k] = r[k]; }); if (r.near && r.near.length) keep.near = r.near.map(q => ({ t: q.t, side: q.side, nth: q.nth, one: q.one, ...(q.sure ? { sure: true } : {}) }));
+  const rec = { name: r.name, ctype: r.ctype, nth: r.nth, count: r.count, dx: r.dx, dy: r.dy, ...(r.off === undefined ? {} : { off: r.off }), ...keep, app: r.app, title: r.title };   // 아는 칸만
+  return { t: { ...(o.by === 'id' ? { by: 'id', aid: o.aid.trim() } : o.by === 'near' ? { by: 'near', near: o.near, side: o.side } : {}), name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
 }
-/* 이 동작에 넣을 값 → { set: {칸: 값(undefined = 지움)} } 또는 { error }. 이름으로 찾는 동작은 녹화가 '웹 요소'로 만드는 것과 같은 조건일 때만 */
+/* 이 동작에 넣을 값 → { set: {칸: 값(undefined = 지움)} } 또는 { error }. 찾는 동작은 녹화가 '웹 요소'로 만드는 것과 같은 조건일 때만 (이름, 또는 녹화기가 고른 칸 번호·옆 글자) */
 function targetSet(s, t) {
   const named = t.name !== '' && t.name.length <= 60;
-  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named ? t.rec : undefined } };
+  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named || recWays(t.rec).length ? t.rec : undefined } };
   if (s.type !== 'webclick') return { error: '이 동작엔 못 써요 — 웹 요소 찾아 클릭 또는 클릭 동작에서 붙여넣으세요.' };
-  const why = t.name === '' ? '이름이 없는 자리예요' : t.name.length > 60 ? '이름이 너무 길어요(60자 넘음)' : t.match === 'has' ? '이름 앞뒤에 빈칸이 있어 정확히 못 맞춰요' : t.nth < 1 ? '몇 번째인지 못 센 자리예요(회색 단추 등)' : '';
-  if (why) return { error: `${why} — 이름으로 찾는 동작엔 못 써요. 이름 있는 것을 다시 가리키거나, '클릭' 동작에 붙여넣으면 X·Y 로 눌러요.` };
+  const why = t.by ? (t.nth < 1 ? '몇 번째인지 못 센 자리예요(회색 등)' : '') : t.name === '' ? '이름이 없는 자리예요' : t.name.length > 60 ? '이름이 너무 길어요(60자 넘음)' : t.match === 'has' ? '이름 앞뒤에 빈칸이 있어 정확히 못 맞춰요' : t.nth < 1 ? '몇 번째인지 못 센 자리예요(회색 단추 등)' : '';
+  if (why) return { error: `${why} — 찾아서 누르는 동작엔 못 써요. 이름 있는 것을 다시 가리키거나, '클릭' 동작에 붙여넣으면 X·Y 로 눌러요.` };
   // 찾을 창: 녹화처럼 맨 앞 창(비움). 이미 적어 둔 창 제목이 가리킨 창에 들어 있으면(실행할 때와 같은 비교) 그대로 — {변수}가 있거나 제목이 잘려 못 견주면 손대지 않음
   const win = String(s.win || ''), ti = t.rec.title, keep = win.trim() !== '' && (ti === '' || ti.endsWith('…') || win.includes('{') || ti.includes(win));
-  return { set: { name: t.name, match: 'exact', ctype: t.ctype, nth: t.nth, win: t.win || (keep ? win : ''), dx: t.dx, dy: t.dy, atX: t.atX, atY: t.atY, rec: t.rec } };
+  return { set: { by: t.by, aid: t.aid, near: t.near, side: t.side, wayNth: undefined, name: t.by ? '' : t.name, match: 'exact', ctype: t.ctype, nth: t.nth, win: t.win || (keep ? win : ''), dx: t.dx, dy: t.dy, atX: t.atX, atY: t.atY, rec: t.rec } };
 }
 function targetLook(s) {   // 바뀐 칸을 견줄 때 보이는 글
-  const none = '(없음)', r = s.rec && String(s.rec.name || '').trim();
-  if (s.type === 'click') return { '누를 자리': `X ${num(s.x)}, Y ${num(s.y)}`, '그 자리의 요소': r ? `${r}${CTYPE[s.rec.ctype] && s.rec.ctype !== 'any' ? ` (${CTYPE[s.rec.ctype]})` : ''}` : none };
-  const o = { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이', '종류': CTYPE[s.ctype] || CTYPE.any, '몇 번째': String(Math.max(1, num(s.nth) || 1)), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
+  const none = '(없음)', r = s.rec && String(s.rec.name || '').trim(), w = s.rec && recBest(s.rec), b = webBy(s);
+  if (s.type === 'click') return { '누를 자리': `X ${num(s.x)}, Y ${num(s.y)}`, '그 자리의 요소': r ? `${r}${CTYPE[s.rec.ctype] && s.rec.ctype !== 'any' ? ` (${CTYPE[s.rec.ctype]})` : ''}` : w ? webShort(waySet(w, s.rec), 60) : none };
+  const o = { ...(b === 'id' ? { '칸 번호(id)': webText(s) || none } : b === 'near' ? { '옆 글자': `'${webText(s)}' ${SIDES[webSide(s)]}` } : { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이' }), '종류': CTYPE[s.ctype] || CTYPE.any, '몇 번째': String(Math.max(1, num(s.nth) || 1)), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
   if (s.act !== 'none' && s.act !== 'gone') o['위치 보정'] = `X ${num(s.dx)}, Y ${num(s.dy)}`;
   if (s.act !== 'gone') o['녹화한 자리'] = hasAt(s) ? `X ${num(s.atX)}, Y ${num(s.atY)} (${atUsable(s) ? '이름으로 못 찾을 때 씀' : '안 씀'})` : none;
   return o;
@@ -468,8 +505,8 @@ function applyTarget(text) {   // 편집 중인 초안에 넣음 → '' 또는 �
   if (tgtNote) undoTarget();   // 또 붙여넣으면 처음 것과 견줌
   const was = Object.keys(r.set).map(k => [k, k in draft, draft[k]]), before = targetLook(draft);
   Object.keys(r.set).forEach(k => { if (r.set[k] === undefined) delete draft[k]; else draft[k] = r.set[k]; });
-  const after = targetLook(draft);
-  tgtNote = { was, changes: Object.keys(after).filter(k => before[k] !== after[k]).map(k => [k, before[k], after[k]]), title: p.t.rec.title };
+  const after = targetLook(draft), way = ['이름', '칸 번호(id)', '옆 글자'].filter(k => k in before !== k in after);   // 찾는 방법이 바뀌면 '이름: 저장 → (안 씀)' · '옆 글자: (안 씀) → …'
+  tgtNote = { was, changes: [...way.filter(k => k in before).map(k => [k, before[k], '(안 씀)']), ...Object.keys(after).filter(k => (k in before || way.includes(k)) && before[k] !== after[k]).map(k => [k, before[k] ?? '(안 씀)', after[k]])], title: p.t.rec.title };
   return '';
 }
 function undoTarget() { if (!tgtNote) return; tgtNote.was.forEach(([k, had, v]) => { if (had) draft[k] = v; else delete draft[k]; }); tgtNote = null; }
@@ -481,6 +518,7 @@ function targetHtml() {   // 웹 요소·클릭 편집 창 맨 위
 }
 function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (입력 중인 칸은 그대로)
   const sst = body.querySelector('[data-seestat]'); if (sst) sst.innerHTML = seeStatusHtml(draft);
+  const ist = body.querySelector('[data-idstat]'); if (ist) ist.innerHTML = idStatHtml(draft);
   const ast = body.querySelector('[data-atstat]'); if (ast) ast.innerHTML = atStatusHtml(draft);
   const ost = body.querySelector('[data-offstat]'); if (ost) ost.innerHTML = offStatusHtml(draft);
   const rws = body.querySelector('[data-recwait]'); if (rws) rws.innerHTML = recWaitHtml(draft);
@@ -713,6 +751,7 @@ function migrateStep(s) {
     delete s.skipN;
     if (s.notfound === 'skip') s.notfound = 'continue';
     if (!NF[s.notfound]) s.notfound = 'pause';
+    if (s.type === 'webclick') webTidy(s);   // 🧷 찾는 방법 (D14)
   }
   const cl = childListsOf(s);
   if (cl) cl.forEach(c => (s[c.key] || (s[c.key] = [])).forEach(migrateStep));
@@ -900,7 +939,7 @@ function stepDesc(s) {
   switch (s.type) {
     case 'url': return `${s.url || '(주소 없음)'}`;
     case 'move': return `화면 X ${s.x}, Y ${s.y} 로 이동`;
-    case 'click': return `X ${s.x}, Y ${s.y} ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭${s.rec && s.rec.name ? ` · '${String(s.rec.name).slice(0, 16)}'` : ''}`;
+    case 'click': return `X ${s.x}, Y ${s.y} ${s.double ? '더블' : ''}${s.button === 'right' ? '우' : s.button === 'middle' ? '가운데' : ''}클릭${s.rec && s.rec.name ? ` · '${String(s.rec.name).slice(0, 16)}'` : recNear(s).some(x => x.sure) ? ` · '${recNear(s).find(x => x.sure).t.slice(0, 16)}' 칸` : ''}`;
     case 'drag': return `X ${s.x1},${s.y1} → X ${s.x2},${s.y2} 끌기`;
     case 'hotkey': {
       const rk = resolveHotkey(s);
@@ -914,7 +953,7 @@ function stepDesc(s) {
     case 'wait': return `${s.sec}초 기다리기`;
     case 'imgclick': return `이미지 '${cleanImgName(s.img) || '?'}' ${findDesc(s)}`;
     case 'textclick': return `글자 '${String(s.text || '').slice(0, 16)}' ${findDesc(s)}`;
-    case 'webclick': return `웹 요소 '${String(s.name || '').slice(0, 16)}'${CTYPE[s.ctype] && s.ctype !== 'any' ? `(${CTYPE[s.ctype]})` : ''} ${findDesc(s)}${atUsable(s) ? ` · 안 되면 기록 자리 X ${num(s.atX)}, Y ${num(s.atY)} 확인` : ''}`;
+    case 'webclick': return `${webShort(s)} ${findDesc(s)}${atUsable(s) ? ` · 안 되면 기록 자리 X ${num(s.atX)}, Y ${num(s.atY)} 확인` : ''}`;
     case 'readput': return `영역의 ${s.read === 'number' ? '숫자' : '글자'}를 읽어 붙여넣기${s.after && s.after !== 'none' ? ` → ${s.after === 'enter' ? '엔터' : '탭'}` : ''}`;
     case 'excel': {
       const f = String(s.file || '').trim(), fn = f ? f.split(/[\\/]/).pop() : '열린 파일';
@@ -1001,8 +1040,9 @@ function stepIssue(s) {
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
       return areaIssue(s) || nextOut(s);
     case 'webclick':
-      if (!String(s.name || '').trim()) return '찾을 요소 이름을 입력하세요';
-      if (!hasAt(s) && ((s.atX !== '' && s.atX != null) || (s.atY !== '' && s.atY != null))) return '기록한 자리 X·Y 는 둘 다 적거나 둘 다 비우세요';
+      if (!webText(s).trim()) return { name: '찾을 요소 이름을 입력하세요', id: '칸 번호(id)를 입력하세요', near: '기준 글자(칸 옆의 이름표)를 입력하세요' }[webBy(s)];
+      if (webBy(s) === 'near' && !webText(s).includes('{') && !nearKey(webText(s))) return "기준 글자로 못 써요 — '*'·'필수' 같은 표시 말고 '성명' 같은 이름표 글자를 적으세요";
+      if (webBy(s) === 'name' && !hasAt(s) && ((s.atX !== '' && s.atX != null) || (s.atY !== '' && s.atY != null))) return '기록한 자리 X·Y 는 둘 다 적거나 둘 다 비우세요';
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
       return nextOut(s);
@@ -1432,7 +1472,7 @@ function inpT(lbl, k, ph, extra) { return `<label class="field"><span>${lbl}</sp
 function inpN(lbl, k, extra) { return `<label class="field"><span>${lbl}</span><input type="number" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" inputmode="decimal" ${extra || ''}></label>`; }
 /* 음수가 될 수 있는 좌표 칸: ± 단추로 부호 바꾸기 (아이폰 숫자 자판엔 − 키가 없어서) */
 function inpNeg(lbl, k) { return `<label class="field"><span>${lbl}</span><span class="neg-row"><input type="number" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" inputmode="decimal"><button type="button" class="chip-btn pm" data-neg="${k}" aria-label="부호 바꾸기">±</button></span></label>`; }
-function chips(lbl, group, opts) { return `<div class="field">${lbl ? `<span>${lbl}</span>` : ''}<div class="chk-row" data-group="${group}">${Object.entries(opts).map(([v, t]) => chk(group, v, t)).join('')}</div></div>`; }
+function chips(lbl, group, opts, now) { return `<div class="field">${lbl ? `<span>${lbl}</span>` : ''}<div class="chk-row" data-group="${group}">${Object.entries(opts).map(([v, t]) => chk(group, v, t, now === undefined ? undefined : v === now)).join('')}</div></div>`; }
 function toggle(group, label) { return `<div class="field"><div class="chk-row" data-group="${group}">${chk(group, true, label, draft[group] === true)}</div></div>`; }
 function selF(lbl, k, opts) { return `<label class="field"><span>${lbl}</span><select data-k="${k}">${Object.entries(opts).map(([v, t]) => `<option value="${v}"${String(draft[k]) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; }
 function varHint() {
@@ -1547,6 +1587,62 @@ function deleteMyKey(id) {
   state.myKeys = state.myKeys.filter(k => k.id !== id);
 }
 
+/* 🧷 웹 요소 편집 창 (D14): 무엇으로 찾나 = 이름 · 칸 번호(id) · 옆 글자. 고른 방법의 칸만 보임 */
+function wayWord(w) {   // 녹화 때 본 방법 하나를 짧게: 이름 '저장' · id 'empNm' · '성명' 오른쪽
+  const t = w.text.length > 20 ? w.text.slice(0, 20) + '…' : w.text;
+  return (w.by === 'name' ? `이름 '${t}'` : w.by === 'id' ? `id '${t}'` : `'${t}' ${SIDES[w.side]}`) + (w.nth > 1 ? ` ${w.nth}번째` : '') + (w.one ? ' · 하나뿐' : '') + (w.by === 'near' && !w.sure ? ' · 이름표가 아닐 수 있음' : '');
+}
+function wayHtml(s) {   // 녹화·가리키기 때 함께 본 다른 방법: 누르면 그 방법으로 (저장 전)
+  const W = recWays(s.rec);
+  if (!W.some(w => !wayIs(w, s))) return '';
+  return `<div class="field"><span>녹화 때 본 방법 — 눌러서 바꾸기</span><div class="chk-row">${W.map((w, i) => `<button type="button" class="chk${wayIs(w, s) ? ' on' : ''}" data-way="${i}">${escapeHtml(wayWord(w))}</button>`).join('')}</div></div>`;
+}
+function idStatHtml(s) {   // 칸 번호가 저절로 붙은 것처럼 보이면 알려 줌
+  const t = webText(s).trim();
+  return webBy(s) === 'id' && t && !t.includes('{') && !idOk(t) ? '⚠️ <b>저절로 붙은 번호 같아요</b> — 페이지를 새로 열 때마다 바뀌면 못 찾아요. 이름이나 옆 글자로 찾는 게 튼튼해요.' : '';
+}
+function pickBy(v) {   // 방법 바꾸기: 방법마다 적은 글자는 그대로 두고 '몇 번째'는 따로 기억(wayNth — 저장할 땐 지움). 처음 고르는 방법이면 녹화 때 본 것으로 채움
+  const from = webBy(draft); if (v === from) return;
+  const memo = draft.wayNth || (draft.wayNth = {}); memo[from] = draft.nth;
+  draft.by = v;
+  const W = webText(draft).trim() ? [] : recWays(draft.rec).filter(w => w.by === v), w = W.find(x => x.sure) || W[0];
+  if (w) useWay(w); else draft.nth = memo[v] ?? 1;
+}
+function useWay(w) { const set = waySet(w, draft.rec), nm = draft.name; Object.assign(draft, { by: w.by }, set); if (w.by !== 'name') draft.name = nm; }   // 적어 둔 이름은 저장할 때까지 남김(되돌아올 수 있게)
+function recClickHtml(c) {   // 클릭 편집 창: 녹화할 때 누른 요소 + 찾아서 누르게 바꾸기
+  const r = c.rec; if (!r || typeof r !== 'object') return '';
+  const nm = String(r.name || '').trim(), w = recBest(r); if (!nm && !w) return '';
+  const kind = CTYPE[r.ctype] && r.ctype !== 'any' ? CTYPE[r.ctype] : '', by = w ? w.by : 'name';
+  return `<div class="field rec-hint"><span>녹화할 때 누른 요소</span><p class="hint" style="margin:0 0 6px">${nm ? `'<b>${escapeHtml(nm)}</b>'${kind ? ` (${kind})` : ''}` : `<b>이름 없는 ${kind || '칸'}</b>`}${by === 'name' ? '' : ` · ${escapeHtml(wayWord(w))}`}${r.app ? ` · ${escapeHtml(String(r.app))}` : ''}.${r.back === true ? ' 녹화 때 <b>뒤에 있던 창</b>을 눌러 앞으로 가져온 클릭이라 좌표로 기록했어요 — 바꾸려면 그 앞에 그 창을 앞으로 가져오는 동작(🪟 창 앞으로)이 있어야 해요.' : ''} ${WAY_RO[by]} 찾게 바꾸면 화면 배치가 달라져도 찾아요${w ? '' : ' — <b>같은 이름이 여러 개일 수 있어</b> 바꾼 뒤 "몇 번째"를 확인하세요'}.</p><button type="button" class="mini" data-act="to-web">🧭 ${WAY_RO[by]} 찾기로 바꾸기</button></div>`;
+}
+const WAY_RO = { name: '이름으로', id: '칸 번호(id)로', near: '옆 글자로' };
+function webFieldsHtml() {
+  const b = webBy(draft), gone = draft.act === 'gone', near = b === 'near';
+  return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등)의 <b>단추·링크·입력칸</b>을 찾아 눌러요. 화면 배치·위치·테마가 달라도 찾아요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
+    + targetHtml()
+    + chips('무엇으로 찾나요', 'by', WEB_BY, b)
+    + wayHtml(draft)
+    + (b === 'id' ? inpT('칸 번호 (id)', 'aid', '예: empNm, searchDept') + varHint()
+      + `<p class="hint" data-idstat>${idStatHtml(draft)}</p><p class="hint">페이지를 만든 사람이 칸마다 붙인 번호(<code>&lt;input id="empNm"&gt;</code> 의 empNm)예요. <b>이름이 없는 칸</b>에 좋아요. 대소문자까지 똑같이 적으세요. PC 녹화기의 🎯 가리키기나 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>가 알려 줘요.</p>`
+      : near ? inpT('기준 글자 (칸 옆의 이름표)', 'near', '예: 성명, 사번, 금액') + varHint()
+      + chips('찾을 칸이 그 글자의', 'side', SIDES, webSide(draft))
+      + `<p class="hint"><b>이름이 없는 칸</b>을 옆에 보이는 글자로 찾아요. <code>성명 [ 칸 ]</code> = 오른쪽 · 글자가 칸 위에 있으면 아래 · <code>◯ 국내 ◯ 해외</code> 처럼 글자가 뒤에 오면 왼쪽. 띄어쓰기·대소문자와 앞뒤의 <code>*</code>·<code>:</code> 는 무시하고, 나머지 글자는 똑같아야 해요. 같은 글자가 여러 곳에 있어 칸이 갈리면 <b>누르지 않고</b> 못 찾은 것으로 봐요 — 하나뿐인 글자를 쓰세요.</p>`
+      : inpT('요소 이름', 'name', '예: 가이드, 검색, 로그인') + varHint()
+      + `<p class="hint">이름 = F12 소스의 <code>aria-label</code>·<code>title</code>·단추 글자. 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>에 요소를 붙여넣으면 이 동작을 바로 만들어 줘요. 아이콘(svg)만 있는 조각에는 이름이 없으니, 그 아이콘을 감싼 <code>&lt;button&gt;</code>을 복사하세요. <b>이름이 없는 칸</b>이면 위에서 칸 번호(id)나 옆 글자를 고르세요.</p>`
+      + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' }))
+    + chips('요소 종류', 'ctype', CTYPE)
+    + (near ? '<p class="hint">고른 종류의 칸만 셉니다. 아무거나 = 입력칸·콤보·체크·라디오·단추·링크.</p>' : '')
+    + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
+    + inpN(near ? '기준 글자에서 몇 번째 칸' : '여러 개면 몇 번째', 'nth', 'min="1"')
+    + (near ? '<p class="hint"><b>가까운 것부터</b> 셉니다. 예: <code>전화 [010]-[1234]-[5678]</code> 의 가운데 칸 = 2. 회색 칸도 셉니다. 사이에 다른 글자가 끼면(다음 이름표) 거기까지만 봐요.</p>'
+      : '<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>')
+    + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
+    + (gone || b !== 'name' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div><div class="two">${inpNeg('X', 'atX')}${inpNeg('Y', 'atY')}</div>`
+      + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
+      + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`)   // 사라질 때까지 기다리기·칸 번호·옆 글자는 녹화한 자리를 안 씀
+    + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock(`<p class="hint" data-recwait>${recWaitHtml(draft)}</p>`);
+}
+
 function fieldsFor(type) {
   const xy = (lx, ly, vx, vy) => `<div class="two">${inpNeg(lx, vx)}${inpNeg(ly, vy)}</div>`;
   switch (type) {
@@ -1557,7 +1653,7 @@ function fieldsFor(type) {
     case 'click':
       return targetHtml() + xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
         + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭')
-        + (draft.rec && String(draft.rec.name || '').trim() ? `<div class="field rec-hint"><span>녹화할 때 누른 요소</span><p class="hint" style="margin:0 0 6px">'<b>${escapeHtml(String(draft.rec.name))}</b>'${CTYPE[draft.rec.ctype] && draft.rec.ctype !== 'any' ? ` (${CTYPE[draft.rec.ctype]})` : ''}${draft.rec.app ? ` · ${escapeHtml(String(draft.rec.app))}` : ''}.${draft.rec.back === true ? ' 녹화 때 <b>뒤에 있던 창</b>을 눌러 앞으로 가져온 클릭이라 좌표로 기록했어요 — 바꾸려면 그 앞에 그 창을 앞으로 가져오는 동작(🪟 창 앞으로)이 있어야 해요.' : ''} 이름으로 찾게 바꾸면 화면 배치가 달라져도 찾아요${num(draft.rec.nth) >= 1 ? '' : ' — <b>같은 이름이 여러 개일 수 있어</b> 바꾼 뒤 "몇 번째"를 확인하세요'}.</p><button type="button" class="mini" data-act="to-web">🧭 이름으로 찾기로 바꾸기</button></div>` : '');
+        + recClickHtml(draft);
     case 'drag':
       return `<p class="hint">시작 위치에서 누른 채로 끝 위치까지 끌어요.</p>`
         + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint();
@@ -1619,21 +1715,7 @@ function fieldsFor(type) {
         + toggle('sharp', '연한·작은 글씨 또렷하게 (OCR 보정)')
         + `<p class="hint">켜면 처음부터 <b>진하게</b>(더 크게 키우고 대비를 올려) 읽어요 — 연한 회색·얇은·작은 글씨용(흰 배경에 가장 효과적). 꺼 둬도 못 읽으면 자동으로 진하게·굵게·색 반전으로 다시 읽어요.</p>`
         + actBlock() + retryBlock();
-    case 'webclick':
-      return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등)의 <b>단추·링크·입력칸을 이름으로</b> 찾아 눌러요. 화면 배치·위치·테마가 달라도 <b>이름만 같으면</b> 찾아요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
-        + targetHtml()
-        + inpT('요소 이름', 'name', '예: 가이드, 검색, 로그인') + varHint()
-        + `<p class="hint">이름 = F12 소스의 <code>aria-label</code>·<code>title</code>·단추 글자. 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>에 요소를 붙여넣으면 이 동작을 바로 만들어 줘요. 아이콘(svg)만 있는 조각에는 이름이 없으니, 그 아이콘을 감싼 <code>&lt;button&gt;</code>을 복사하세요.</p>`
-        + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' })
-        + chips('요소 종류', 'ctype', CTYPE)
-        + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube')
-        + inpN('여러 개면 몇 번째', 'nth', 'min="1"')
-        + `<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>`
-        + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
-        + (draft.act === 'gone' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div>` + xy('X', 'Y', 'atX', 'atY')
-        + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
-        + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`)   // 사라질 때까지 기다리기는 녹화한 자리를 안 씀
-        + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock(`<p class="hint" data-recwait>${recWaitHtml(draft)}</p>`);
+    case 'webclick': return webFieldsHtml();
     case 'readput':
       return `<p class="hint" style="margin-top:0">화면 영역의 글자/숫자를 읽어 <b>지금 커서가 있는 칸에 붙여넣어요</b>(자료수집용). <b>무설치(윈도우)·파이썬</b>에서 동작(베타). .ahk 는 건너뜁니다.</p>`
         + chips('무엇을 읽나요', 'read', { text: '글자', number: '숫자만' })
@@ -1848,12 +1930,13 @@ function bindFields() {
     b.onclick = () => { captureTarget = captureTarget === b.dataset.capture ? null : b.dataset.capture; renderSheetBody(); };
   });
   const toWeb = body.querySelector('[data-act="to-web"]');
-  if (toWeb) toWeb.onclick = () => {   // 녹화한 좌표 클릭 → 이름으로 찾는 웹 요소 동작 (기록 좌표는 대체로 남김)
-    const r = draft.rec || {};
+  if (toWeb) toWeb.onclick = () => {   // 녹화한 좌표 클릭 → 찾아서 누르는 웹 요소 동작 (기록 좌표는 대체로 남김)
+    const known = !!recBest(draft.rec);
     draft = webFromClick(draft); tgtNote = null;
     renderSheetBody();
-    toast(num(r.nth) >= 1 ? '이름으로 찾게 바꿨어요 — [저장]을 누르세요' : '이름으로 찾게 바꿨어요 — 같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]');
+    toast(`${WAY_RO[webBy(draft)]} 찾게 바꿨어요 — ` + (known ? '[저장]을 누르세요' : '같은 이름이 여러 개면 "몇 번째"를 확인하고 [저장]'));
   };
+  body.querySelectorAll('[data-way]').forEach(b => { b.onclick = () => { const w = recWays(draft.rec)[Number(b.dataset.way)]; if (w) useWay(w); renderSheetBody(); }; });   // 🧷 녹화 때 본 다른 방법으로
   const pasteT = body.querySelector('[data-act="paste-target"]');   // 🎯 가리킨 대상 (D12)
   if (pasteT) {
     const box = () => body.querySelector('[data-tgtbox]');
@@ -1895,10 +1978,11 @@ function bindFields() {
     draft.preset = 'custom'; draft.combo = mk.combo; delete draft.myEdit; delete draft.keyName;
     save(); renderSteps(); renderSheetBody(); toast('내 단축키를 지웠어요');
   };
-  body.querySelectorAll('.chk').forEach(btn => {
+  body.querySelectorAll('.chk[data-group]').forEach(btn => {
     btn.onclick = () => {
       const g = btn.dataset.group, val = btn.dataset.value;
-      if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off') { draft[g] = !draft[g]; }
+      if (g === 'by') pickBy(val);
+      else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off') { draft[g] = !draft[g]; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'read') draft.op = (val === 'text' ? 'has' : 'ge');
@@ -1917,6 +2001,7 @@ function finalizeDraft(d) {
   if (d.type === 'webclick') {   // 기록한 자리: 둘 다 비면 지움, 하나만 적었으면 남겨 "둘 다 적으세요" 경고가 보이게
     const e = v => v === '' || v == null;
     if (e(d.atX) && e(d.atY)) { delete d.atX; delete d.atY; } else if (hasAt(d)) { d.atX = num(d.atX); d.atY = num(d.atY); }
+    delete d.wayNth; webTidy(d);   // 🧷 찾는 방법: 안 쓰는 방법의 칸은 지움
   }
   if (d.img != null) d.img = cleanImgName(d.img);
   if (d.type === 'setvar') { d.name = cleanVarName(d.name); if (d.secret !== true || d.from !== 'ask') delete d.secret; else d.askDefault = ''; }
@@ -2183,10 +2268,10 @@ async function doStepPreview(s, fast) {
       hideRegions();
       if (s.area === 'region') drawRegion('prev-region', 'screen', s.region || {}, 'r1');
       if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 — 미리보기는 "사라짐"으로 가정
-        badge(`⏳ '${s.type === 'imgclick' ? cleanImgName(s.img) : String((s.type === 'webclick' ? s.name : s.text) || '').slice(0, 14)}' 사라질 때까지`); setCap(stepDesc(s) + ' (미리보기는 "사라짐"으로 가정)');
+        badge(`⏳ '${s.type === 'imgclick' ? cleanImgName(s.img) : String((s.type === 'webclick' ? webText(s) : s.text) || '').slice(0, 14)}' 사라질 때까지`); setCap(stepDesc(s) + ' (미리보기는 "사라짐"으로 가정)');
         const r = await wait(c(900)); hideRegions(); return r;
       }
-      badge(s.type === 'imgclick' ? `🖼️ '${cleanImgName(s.img)}' 찾기` : s.type === 'webclick' ? `🧭 '${String(s.name || '').slice(0, 14)}' 찾기` : `🔤 '${String(s.text || '').slice(0, 14)}' 찾기`); setCap(stepDesc(s) + ' (미리보기는 "찾음"으로 가정)');
+      badge(s.type === 'imgclick' ? `🖼️ '${cleanImgName(s.img)}' 찾기` : s.type === 'webclick' ? (webBy(s) === 'name' ? `🧭 '${String(s.name || '').slice(0, 14)}' 찾기` : `🧭 ${webShort(s, 14)} 찾기`) : `🔤 '${String(s.text || '').slice(0, 14)}' 찾기`); setCap(stepDesc(s) + ' (미리보기는 "찾음"으로 가정)');
       const r0 = s.region || {};
       const cx = s.area === 'region' ? (num(r0.x1) + num(r0.x2)) / 2 : state.screen.w * 0.5;
       const cy = s.area === 'region' ? (num(r0.y1) + num(r0.y2)) / 2 : state.screen.h * 0.45;
@@ -2763,7 +2848,7 @@ function emitAHK(steps, L, pad0, ctx) {
       L.push(pad + `; [${s.type === 'webclick' ? '웹 요소 찾아 클릭' : '글자 찾아 클릭'}] 은 .ahk 에서 안 돼 건너뜁니다 — "무설치(윈도우)"나 파이썬으로 받으세요.`);
       if (cleanVarName(s.saveTo)) L.push(pad + `MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := "0"`);
       if (s.notfound !== 'continue') {   // 못 찾으면 멈추게 한 동작 → 그냥 넘어가면 뒤의 글자 입력·단축키가 엉뚱한 창에 들어감
-        const what = s.type === 'webclick' ? `웹 요소 '${String(s.name || '').slice(0, 30)}'` : `글자 '${String(s.text || '').slice(0, 30)}'`;
+        const what = s.type === 'webclick' ? webSay(s).map((x, i) => (i === 1 ? x.slice(0, 30) : x)).join('') : `글자 '${String(s.text || '').slice(0, 30)}'`;
         L.push(pad + `MsgBox("${ahkStr(what + ' 찾기는 .ahk 에서 안 돼요.\n뒤의 입력이 엉뚱한 창에 들어가지 않게 여기서 멈춰요.\n\n"무설치(윈도우)"나 파이썬으로 받아 실행하세요.')}", "매크로 설계소 - 멈춤", "Icon! 0x40000")`);
         L.push(pad + 'ExitApp');
       }
@@ -7298,7 +7383,7 @@ public class RecCore {
   static string N(double v) { return v.ToString("0.###", CultureInfo.InvariantCulture); }
   static string Rec(RecTarget t) {
     string near = "";
-    foreach (NearLabel L in t.Near) near += (near.Length > 0 ? "," : "") + "{\"t\":" + J(L.Text) + ",\"side\":" + J(L.Side) + ",\"nth\":" + L.Nth + ",\"one\":" + (L.One ? "true" : "false") + "}";
+    foreach (NearLabel L in t.Near) near += (near.Length > 0 ? "," : "") + "{\"t\":" + J(L.Text) + ",\"side\":" + J(L.Side) + ",\"nth\":" + L.Nth + ",\"one\":" + (L.One ? "true" : "false") + (L.Sure ? ",\"sure\":true" : "") + "}";
     return "{\"name\":" + J(t.Name) + ",\"ctype\":" + J(t.CType) + ",\"nth\":" + t.Nth + ",\"count\":" + t.Count + ",\"dx\":" + t.DX + ",\"dy\":" + t.DY + ",\"off\":" + t.Off + (t.Back ? ",\"back\":true" : "")
       + (t.Aid.Length > 0 ? ",\"aid\":" + J(t.Aid) + (t.AidN >= 0 ? ",\"aidN\":" + t.AidN + ",\"aidI\":" + t.AidI + ",\"aidOff\":" + t.AidOff : "") : "") + (near.Length > 0 ? ",\"near\":[" + near + "]" : "")
       + ",\"app\":" + J(t.App) + ",\"title\":" + J(Short(t.Title, 80)) + "}";
@@ -9819,10 +9904,16 @@ let genHeal = 'off';   // 생성 중인 작업방의 설정: off | human | ai
 function hasHealSteps(l) { return genHeal !== 'off' && anyStep(l.steps, s => (s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && healOn(s)); }   // F6 = 누를 자리 알려 주기를 쓰는 동작이 있나
 function healMode(l) { return l && (l.aiHeal === 'ai' || l.aiHeal === 'human') ? l.aiHeal : 'off'; }
 function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.act !== 'gone' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
+function healWeb(s) {   // 칸 번호(id)는 화면에 안 보이는 글자라 녹화 때 본 이름·이름표를 같이 알려 줌
+  const kind = CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '', b = webBy(s), r = s.rec && typeof s.rec === 'object' ? s.rec : {}, L = recNear(s)[0];
+  if (b === 'near') return `브라우저의 글자 '${webText(s)}' ${SIDES[webSide(s)]}에 있는 ${kind || '칸'}`;
+  if (b === 'id') return `브라우저의 ${kind || '요소'}${String(r.name || '').trim() ? ` '${String(r.name).trim().slice(0, 60)}'` : L ? ` — 글자 '${L.t}' ${SIDES[L.side]}${L.nth > 1 ? ` ${L.nth}번째` : ''}` : ''} (화면에 안 보이는 칸 번호 id '${webText(s)}')`;
+  return `브라우저의 ${kind || '요소'} '${String(s.name || '')}'`;
+}
 function healDesc(s) {
-  const what = s.type === 'webclick' ? `브라우저의 ${CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '요소'} '${String(s.name || '')}'` : s.type === 'textclick' ? `화면의 글자 '${String(s.text || '')}'` : `미리 찍어 둔 그림 '${cleanImgName(s.img)}' 과 같은 모양`;
+  const what = s.type === 'webclick' ? healWeb(s) : s.type === 'textclick' ? `화면의 글자 '${String(s.text || '')}'` : `미리 찍어 둔 그림 '${cleanImgName(s.img)}' 과 같은 모양`;
   const n = Math.max(1, num(s.nth) || 1), note = cleanNote(s.note);
-  return what + (n > 1 ? ` (위→아래, 왼→오른쪽으로 ${n}번째)` : '') + (note ? ` — 하려는 일: ${note}` : '');
+  return what + (n > 1 ? (s.type === 'webclick' && webBy(s) === 'near' ? ` (그 글자에서 가까운 것부터 ${n}번째)` : ` (위→아래, 왼→오른쪽으로 ${n}번째)`) : '') + (note ? ` — 하려는 일: ${note}` : '');
 }
 const HEAL_LABEL = 'F6 = 누를 자리 알려 주기 (AI 가 찾거나 마우스로 가리켜 확인 → 이번엔 거기를 눌러요)';
 function psHealFuncs() {
@@ -9972,16 +10063,39 @@ const F12_KINDS = [
   ['[role=option]', 'listitem', accName],
   ['[role=treeitem]', 'treeitem', el => { const c = el.cloneNode(true); c.querySelectorAll('[role=group], ul, ol').forEach(x => x.remove()); return accName(c); }],
 ];
+/* 이름 없는 칸의 이름표 짐작 (소스엔 자리가 없어 차례로만): 라디오·체크박스는 바로 뒤 글자(왼쪽 = 칸이 글자의 왼쪽), 나머지는 같은 칸 안의 바로 앞 글자, 표면 같은 줄의 앞 칸 */
+function f12Label(el, ct) {
+  const FIELD = 'input:not([type=hidden]), select, textarea, button, [role=button]', good = t => /\p{L}/u.test(t) && nearKey(t) !== '' && t.length <= 40 && !/[{}]/.test(t);
+  const text = n => String(n.nodeType === 3 ? n.nodeValue : n.nodeType === 1 && !n.matches('script, style, [hidden], [aria-hidden="true"]') ? n.textContent : '').replace(/\s+/g, ' ').trim();
+  const walk = (n, dir) => {   // 같은 부모 안에서 앞(또는 뒤)으로: 다른 칸을 만나기 전의 첫 글자
+    for (let x = n[dir]; x; x = x[dir]) { if (x.nodeType === 1 && (x.matches(FIELD) || x.querySelector(FIELD))) return ''; const t = text(x); if (t) return good(t) ? t : ''; }
+    return '';
+  };
+  if (ct === 'radio' || ct === 'checkbox') { const t = walk(el, 'nextSibling'); if (t) return { near: t, side: 'left', nth: 1 }; }
+  const t = walk(el, 'previousSibling'); if (t) return { near: t, side: 'right', nth: 1 };
+  const cell = el.closest('td, th'); if (!cell) return null;
+  let nth = 1; for (const q of cell.querySelectorAll(FIELD)) { if (q === el) break; if (f12Kind(q) === ct) nth++; }   // 한 칸에 입력칸이 여럿이면 몇 번째
+  for (let c = cell.previousElementSibling; c; c = c.previousElementSibling) { if (c.querySelector(FIELD)) return null; const v = text(c); if (v) return good(v) ? { near: v, side: 'right', nth } : null; }
+  return null;
+}
+function f12Kind(el) { const k = F12_KINDS.find(([sel]) => el.matches(sel)); return k ? k[1] : ''; }
 function analyzeHtml(raw) {
   let doc;
   try { doc = new DOMParser().parseFromString(raw, 'text/html'); } catch { return null; }
   const items = [];
   const hidden = el => !!el.closest('[aria-hidden="true"], [hidden]');
-  const add = (tag, text, kind, ctype) => {
+  const add = (tag, text, kind, ctype, way) => {
     text = String(text || '').replace(/\s+/g, ' ').trim();
-    if (text && text.length <= 80 && !items.some(it => it.text === text && it.kind === kind)) items.push({ tag, text, kind, ctype });
+    if (text && text.length <= 80 && !items.some(it => it.text === text && it.kind === kind)) items.push({ tag, text, kind, ctype, way });
   };
-  F12_KINDS.forEach(([sel, ct, nameOf]) => doc.querySelectorAll(sel).forEach(el => { if (!hidden(el)) add(CTYPE[ct], nameOf(el), 'web', ct); }));
+  F12_KINDS.forEach(([sel, ct, nameOf]) => doc.querySelectorAll(sel).forEach(el => {
+    if (hidden(el)) return;
+    const nm = nameOf(el);
+    if (nm) { add(CTYPE[ct], nm, 'web', ct); return; }
+    const id = String(el.id || '').trim(), L = f12Label(el, ct);   // 🧷 이름 없는 칸 (D14): 칸 번호(id) · 옆 글자
+    if (idOk(id)) add(CTYPE[ct], `id ${id}${L ? ` ('${L.near}' 옆)` : ''}`, 'web', ct, { by: 'id', aid: id });
+    if (L) add(CTYPE[ct], `'${L.near}' ${SIDES[L.side]}`, 'web', ct, { by: 'near', ...L });
+  }));
   doc.querySelectorAll('[aria-label]').forEach(el => { if (!hidden(el)) add('이름표', el.getAttribute('aria-label'), 'web', 'any'); });
   doc.querySelectorAll('[title]').forEach(el => { if (!hidden(el) && el.tagName !== 'TITLE') add('설명', el.getAttribute('title'), 'web', 'any'); });
   doc.querySelectorAll('img[alt]').forEach(el => { if (!hidden(el)) add('그림 설명', el.getAttribute('alt'), 'web', 'any'); });
@@ -10012,12 +10126,12 @@ $('#analyze-btn').onclick = () => {
     d.innerHTML = `<span class="an-tag">${it.tag}</span><span class="an-text">${escapeHtml(it.text)}</span><button class="an-add">${BTN[it.kind]}</button>`;
     d.querySelector('.an-add').onclick = () => {
       const step = it.kind === 'web'
-        ? { type: 'webclick', name: it.text, match: 'exact', ctype: it.ctype || 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' }
+        ? { type: 'webclick', ...(it.way ? { name: '', ...it.way } : { name: it.text }), match: 'exact', ctype: it.ctype || 'any', win: '', nth: it.way && it.way.nth || 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' }
         : it.kind === 'win' ? { type: 'win', title: it.text }
         : { type: 'textclick', text: it.text, area: 'screen', region: { x1: 0, y1: 0, x2: 800, y2: 600 }, nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' };
       activeLoop().steps.push({ id: uid(), ...step });
       save(); renderSteps();
-      toast(it.kind === 'web' ? `"🧭 웹 요소 찾아 클릭: ${it.text}" 동작을 추가했어요` : it.kind === 'win' ? '"창 활성화" 동작을 추가했어요' : '"글자 찾아 클릭" 동작을 추가했어요');
+      toast(it.kind === 'web' ? `"🧭 웹 요소 찾아 클릭: ${it.text}" 동작을 추가했어요${it.way && it.way.by === 'near' ? ' — 옆 글자는 소스만 보고 짐작한 거라 자리(오른쪽·아래·왼쪽)를 확인하세요' : ''}` : it.kind === 'win' ? '"창 활성화" 동작을 추가했어요' : '"글자 찾아 클릭" 동작을 추가했어요');
     };
     box.appendChild(d);
   });
@@ -10072,7 +10186,7 @@ const HELP = `
 <li><b>🪟 창 활성화</b> — 제목으로 창을 찾아 앞으로 가져와요. 제목은 아래 "F12 소스 분석"으로 뽑을 수 있어요.</li>
 <li><b>🖼️ 이미지 찾아 클릭</b> — 찍어 둔 그림을 화면에서 찾아 눌러요(아래 "이미지 찾기").</li>
 <li><b>🔤 글자 찾아 클릭</b> — 화면 글자를 읽어(OCR) "확인" 같은 글자를 찾아 눌러요. 글꼴이 달라도 글자만 같으면 돼요. 못 찾아 멈추면 <b>F6</b>으로 그 글자를 <b>그림으로 기억</b>해 다음부터 그림으로 먼저 찾게 할 수 있어요. 무설치·파이썬.</li>
-<li><b>🧭 웹 요소 찾아 클릭 (이름)</b> — 브라우저의 단추·링크·입력칸을 <b>이름(aria-label·title·단추 글자)</b>으로 찾아 눌러요. 화면 배치·위치·테마가 달라도 돼요. 아이콘만 있는 단추도 이름표(aria-label)가 있으면 찾아요. 페이지 아래쪽이라 <b>화면 밖</b>에 있으면 <b>알아서 스크롤</b>해요 — 녹화·🎯 가리키기로 넣은 하나뿐인 이름이면 바로 누르고, 아니면 보여 주고 물어봐요. 아래 "F12 페이지 소스에서 이름 찾기"에 요소를 붙여넣으면 바로 만들어 줘요. 무설치·파이썬(베타).</li>
+<li><b>🧭 웹 요소 찾아 클릭 (이름·옆 글자)</b> — 브라우저의 단추·링크·입력칸을 <b>이름(aria-label·title·단추 글자)</b>으로 찾아 눌러요. 화면 배치·위치·테마가 달라도 돼요. 아이콘만 있는 단추도 이름표(aria-label)가 있으면 찾아요. <b>이름이 없는 칸</b>(EP 표의 입력칸 등)은 <b>옆 글자</b>('성명' 오른쪽 칸)나 <b>칸 번호(id)</b>로 찾아요 — 녹화하거나 🎯 가리키면 알아서 골라 줘요. 페이지 아래쪽이라 <b>화면 밖</b>에 있으면 <b>알아서 스크롤</b>해요 — 녹화·🎯 가리키기로 넣은 하나뿐인 이름이면 바로 누르고, 아니면 보여 주고 물어봐요. 아래 "F12 페이지 소스에서 이름 찾기"에 요소를 붙여넣으면 바로 만들어 줘요. 무설치·파이썬(베타).</li>
 <li><b>📋 영역 값 읽어 입력</b> — 영역의 글자/숫자를 읽어 지금 커서 칸에 붙여넣어요(자료수집).</li>
 <li><b>📗 엑셀 칸에 입력</b> — 엑셀 <b>파일·시트·칸</b>을 정해 값을 넣어요(이미 열려 있으면 그 파일, 아니면 열어서). <b>값만</b> 넣어 그 칸의 원래 서식을 그대로 따르고, <b>"열의 다음 빈 칸"</b>을 고르면 반복할 때마다 한 줄씩 아래로 쌓여요. 클립보드(복사한 값)도 붙일 수 있어요. 무설치(윈도우)·파이썬 전용, PC에 엑셀 필요.</li>
 <li><b>📥 클립보드 이미지 보관 / 📤 이미지 붙여넣기</b> — 복사한 이미지를 이름 붙여 <b>파일로 보관</b>해 두고, 나중에 <b>몇 번이든 붙여넣어요</b>(중간에 글자 입력으로 클립보드가 바뀌어도 그대로). 미리 찍어 둔 이미지(로고·도장)도 붙일 수 있어요. 무설치(윈도우)·파이썬 전용.</li>

@@ -3,18 +3,22 @@
 // 규칙: 녹화기·PS 는 같은 C#(McNear) 글자 그대로, 파이썬 _near_* 는 옮긴 것 → 여기서 무작위 배치로 세 언어와 "따로 쓴 정답 계산기"(oracle)를 견줌.
 // 시험: 1) 글자 열쇠·쓸 만한 id (JS·PS·파이썬·C#)  2) 정해 둔 표 양식  3) 무작위 배치  4) 스크롤·사라질 때까지·까닭 (FindWeb·find_web)
 //   5) 녹화기: 누른 자리 → 무엇으로 찾나·기준 글자 확인·JSON·재생
+//   6) 웹: 녹화기가 준 것(녹화한 동작·🎯 가리킨 대상·좌표 클릭에 적힌 것)을 받아 → 같은 방법으로 찾는 동작 → 생성한 매크로가 그 칸을 찾나
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadApp } from './harness.mjs';
 import { tools, runCs, runPs, runPy, csTree, psTree, keyed, psNearCs, qPs, qCs } from './uia_harness.mjs';
+import { CELLS, nearOracle } from './near_oracle.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'near-test-'));
 fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
-const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] });
+const joined = path.join(out, 'app+draft.js');
+fs.writeFileSync(joined, fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '../app.js'), 'utf8') + '\n;function setDraft(d) { draft = d; editingId = d.id; origDraft = null; tgtNote = null; } function getDraft() { return JSON.parse(JSON.stringify(draft)); } function getNote() { return tgtNote; }');   // 편집 창 초안을 밖에서 넣고 봄
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined);
 const T = tools(), notes = [];
 if (process.env.ONLY) { const w = process.env.ONLY.split(','); if (!w.includes('ps')) T.pwsh = null; if (!w.includes('py')) T.py = null; if (!w.includes('cs')) T.cs = false; }   // 한 언어만 (ONLY=ps,py,cs)
 
@@ -40,51 +44,7 @@ const IDS_BAD = ['', '   ', '123', '00012', 'a12345', 'field-1045-inputEl', 'ext
 IDS_OK.forEach(v => ok(G.idOk(v) === true, `쓸 만한 id(웹): ${v}`));
 IDS_BAD.forEach(v => ok(G.idOk(v) === false, `못 쓰는 id(웹): ${JSON.stringify(v).slice(0, 60)}`));
 
-/* ---------- 정답 계산기 (구현과 다른 꼴로 — 지시서의 규칙만 보고) ----------
-   모든 방향을 "글자 오른쪽"으로 바꿔서 셈: 아래 = 가로세로를 바꿈, 왼쪽 = 좌우를 뒤집음 */
-const CELLS = { Edit: 'edit', ComboBox: 'combobox', CheckBox: 'checkbox', RadioButton: 'radio', Button: 'button', SplitButton: '', Hyperlink: 'link', MenuItem: 'menuitem', TabItem: 'tab', ListItem: 'listitem', TreeItem: 'treeitem' };
-const ANY = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButton', 'Hyperlink'], SOLID = ['Edit', 'ComboBox', 'CheckBox', 'RadioButton', 'Button', 'SplitButton', 'MenuItem', 'TabItem'];
-function world(nodes) {   // 창 안의 칸·글자만 (눈에 안 보일 만큼 작은 것·안 잡히는 것 뺌)
-  const by = Object.fromEntries(nodes.map(n => [n[1], n])), hidden = n => { for (let p = n; p; p = by[p[0]]) if (/\blazy\b/.test(p[8])) return true; return false; };
-  const all = nodes.filter(n => n[0] !== '' && !hidden(n)).map(n => ({ id: n[1], kind: n[2], name: n[3], x: [n[4], n[4] + n[6]], y: [n[5], n[5] + n[7]], off: /\boffscreen\b/.test(n[8]), on: !/\bdisabled\b/.test(n[8]) }));
-  const cells = all.filter(e => e.kind in CELLS && e.x[1] - e.x[0] >= 4 && e.y[1] - e.y[0] >= 4);
-  const mid = r => Math.floor((r[0] + r[1]) / 2), holds = (c, t) => mid(t.x) >= c.x[0] && mid(t.x) < c.x[1] && mid(t.y) >= c.y[0] && mid(t.y) < c.y[1];
-  const texts = all.filter(e => e.kind === 'Text' && e.x[1] - e.x[0] >= 2 && e.y[1] - e.y[0] >= 4).map(e => ({ ...e, key: G.nearKey(e.name) })).filter(e => e.key !== '')
-    .filter(t => !cells.some(c => SOLID.includes(c.kind) && c.off === t.off && holds(c, t)));
-  return { cells, texts };
-}
-const turn = (e, side) => (side === 'below' ? { ...e, x: e.y, y: e.x } : side === 'left' ? { ...e, x: [-e.x[1], -e.x[0]] } : e);
-const share = (a, b) => { const o = Math.min(a[1], b[1]) - Math.max(a[0], b[0]); return o >= 2 && 3 * o >= Math.min(a[1] - a[0], b[1] - b[0]); };
-function rows(cells, side) {   // 순서: 모두 "아래"로 돌려 놓고(오른쪽 = 가로세로 바꿈, 왼쪽 = 뒤집고 바꿈) 가장 가까운 것을 기준으로 그 두께 안에 가운데가 드는 것들이 한 줄, 줄 안은 앞에서부터
-  const m = r => Math.floor((r[0] + r[1]) / 2);
-  const at = cells.map((c, i) => (side === 'below' ? { c, i, y: m(c.y), end: c.y[1], x: m(c.x) } : side === 'right' ? { c, i, y: m(c.x), end: c.x[1], x: m(c.y) } : { c, i, y: -m(c.x), end: -c.x[0], x: m(c.y) }));
-  let rest = at.slice(); const res = [];
-  while (rest.length) {
-    const first = rest.reduce((p, q) => (q.y - p.y || q.x - p.x || q.i - p.i) < 0 ? q : p), row = rest.filter(e => e.y < first.end);
-    row.sort((p, q) => p.x - q.x || p.y - q.y || p.i - q.i).forEach(e => res.push(e.c)); rest = rest.filter(e => !row.includes(e));
-  }
-  return res;
-}
-function answers(w, key, side, kind, nth, whole) {
-  const texts = w.texts.filter(t => whole || !t.off), found = new Set();
-  texts.filter(t => t.key === key).forEach(a => {
-    const A = turn(a, side), good = w.cells.filter(c => (whole || !c.off) && (kind === 'any' ? ANY.includes(c.kind) : CELLS[c.kind] === kind)).filter(c => {
-      const C = turn(c, side); if (!(C.x[0] >= A.x[1] - 2 && share(A.y, C.y))) return false;
-      return !texts.some(b => { if (b === a) return false; const B = turn(b, side); return B.x[0] >= A.x[1] - 2 && B.x[1] <= C.x[0] + 2 && share(B.y, C.y); });
-    });
-    const n = rows(good, side)[nth - 1]; if (n && n.off === whole) found.add(n);
-  });
-  return [...found];
-}
-function oracle(nodes, text, side, kind, nth) {   // → "누를 칸 화면밖하나 보이는글자수 화면밖수 여러개 회색"
-  const w = world(nodes), key = G.nearKey(text), n = Math.max(1, nth), mine = w.texts.filter(t => t.key === key), seen = mine.filter(t => !t.off).length;
-  if (!key) return '- - 0 0 0 0';
-  const near = answers(w, key, side, kind, n, false);
-  if (near.length > 1) return `- - ${seen} 0 ${near.length} 0`;
-  if (near.length) return near[0].on ? `${near[0].id} - ${seen} 0 0 0` : `- - ${seen} 0 0 1`;
-  const far = answers(w, key, side, kind, n, true);
-  return `- ${far.length === 1 && far[0].on ? far[0].id : '-'} ${seen} ${far.length || (seen ? 0 : mine.length)} 0 0`;
-}
+const { world, oracle } = nearOracle(G.nearKey);   // 정답 계산기 (near_oracle.mjs)
 
 /* ---------- 2) 정해 둔 표 양식 ---------- */
 let seq = 0;
@@ -278,7 +238,7 @@ const RECPAGE = (() => {   // 녹화할 화면: 이름 없는 칸들 + 이름 �
   g.add('doc', 'Text', '아래 이름표', 960, 560, 90, 16); c.under = g.add('doc', 'Edit', '', 960, 580, 120, 24);
   return { nodes: g.nodes, c, at: Object.fromEntries(Object.entries(c).map(([k, id]) => { const n = g.nodes.find(x => x[1] === id); return [k, [n[4] + 5, n[5] + 5, n]]; })) };
 })();
-const N1 = (t, side = 'right', nth = 1, one = true) => ({ t, side, nth, one });
+const N1 = (t, side = 'right', nth = 1, one = true, sure = true) => ({ t, side, nth, one, ...(sure ? { sure } : {}) });
 const REC_WANT = {   // [무엇으로, 찾는 글자, 몇 번째, 종류, rec 의 aid 셈, rec 의 기준 글자]
   id: ['id', 'empNm', 1, 'edit', ['empNm', 1, 1, 0], [N1('성명 *')]],
   near: ['near', '사 번', 1, 'edit', null, [N1('사 번')]],
@@ -327,6 +287,7 @@ const LABELS = (() => {
   mk('offcell', [], g => { t(g, 'doc', '성명', 40, 100); return g.add('doc', 'Edit', '', 100, 96, 80, 24, 'offscreen'); });
   return L;
 })();
+const WEB = {};   // 녹화기가 준 JSON (6 에서 씀)
 if (T.cs) {
   const at = RECPAGE.at, SETUP = csTree(RECPAGE.nodes, 'doc'), cases = Object.keys(at).map(k => ['w_' + k, `T(); return Who(${at[k][0]}, ${at[k][1]});`]);
   cases.push(['ids', `string r = ""; foreach (string s in IDS) r += RecUia.IdOk(s) ? "1" : "0"; return r;`]);
@@ -367,6 +328,7 @@ if (T.cs) {
       if (w[4] !== null) eq([o.rec.aid, o.rec.aidN, o.rec.aidI, o.rec.aidOff].filter(v => v !== undefined), w[4], `녹화 ${k}: 칸 번호 셈`); else if (['near', 'auto', 'from', 'dom'].includes(k)) eq(o.rec.aid, undefined, `녹화 ${k}: 쓸 만하지 않은 id 는 안 적음`);
       if (w[5] !== null) eq(o.rec.near || [], w[5], `녹화 ${k}: 확인한 기준 글자`);
       eq(got['p_' + k], w.play, `재생 ${k}: 그 칸의 가운데 · 화면이 옮겨져도`);
+      delete o._find; delete o._say; WEB[k] = o;
     });
     Object.entries(LABELS).forEach(([k, l]) => SCALE.forEach((z, i) => eq((got[`l_${k}_${i}`] || '').split('|').filter(Boolean), l.want, `이름표 ${k} (화면 배율 ${z * 100}%)`)));
     let cells = 0, sure = 0, bad = []; const sides = {};
@@ -382,6 +344,61 @@ if (T.cs) {
     eq(got.twice, 'webclick:8 wait4.5 webclick:8 wait1.5 webclick:10 ', '같은 기준 글자를 이어 누르면 같은 요소로 봄(대기를 다시 찾기로 안 접음), 다른 칸은 접음');
   }
 } else notes.push('mcs·mono 가 없어 녹화기 C# 실행은 건너뜀');
+
+/* ---------- 6) 웹: 녹화기가 준 JSON 을 받아 ---------- */
+if (Object.keys(WEB).length) {
+  const KEYS6 = ['by', 'aid', 'near', 'side', 'name', 'match', 'ctype', 'nth', 'win', 'dx', 'dy', 'atX', 'atY'], pick = o => Object.fromEntries(KEYS6.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+  const clean = o => { const s = JSON.parse(JSON.stringify(o)); if (s.by) s.name = ''; return s; };   // 저장된 동작: 안 쓰는 이름은 비움
+  const way = s => [G.webBy(s), G.webText(s), s.nth, s.by === 'near' ? s.side : ''];
+  const OTHERS = [['name', { name: '옛 이름', match: 'has', nth: 3 }], ['id', { by: 'id', aid: 'old' }], ['near', { by: 'near', near: '옛 글자', side: 'below', nth: 2 }]];
+  const made = [];
+  Object.entries(WEB).forEach(([k, o]) => {
+    // 6-1) 녹화 파일을 불러옴 → 그대로 (안 쓰는 칸만 정리)
+    const s = { ...web('i_' + k), ...JSON.parse(JSON.stringify(o)) }; G.migrateStep(s);
+    eq(pick(s), pick(clean(o)), `불러오기 ${k}`); ok(!G.stepIssue(s), `불러오기 ${k}: 빨간 표시 없음 ${G.stepIssue(s)}`);
+    eq(way(G.finalizeDraft(JSON.parse(JSON.stringify(s)))), way(s), `저장 ${k}: 방법 그대로`);
+    const want = G.webSure(s); eq(want, (o.by === 'near' ? o.rec.near.some(n => n.one && n.t === o.near) : o.by === 'id' ? o.rec.aidN === 1 : o.rec.count === 1), `불러오기 ${k}: 하나뿐이면 저절로 스크롤`);
+    // 6-2) 좌표로 녹화된 클릭(이름으로 찾기 끔·뒤 창)에 적힌 것 → [찾기로 바꾸기]가 녹화기와 같은 방법을 고름
+    const c = { id: 'c', type: 'click', x: o.atX, y: o.atY, button: 'right', double: true, note: '메모', rec: o.rec }, w = G.webFromClick(c);
+    eq([way(w), w.match, w.ctype, w.dx, w.dy, w.atX, w.atY, w.button, w.double, w.note], [way(s), 'exact', o.ctype, o.dx, o.dy, o.atX, o.atY, 'right', true, '메모'], `클릭 → 찾기 ${k}: 녹화기와 같은 방법`);
+    // 6-3) 🎯 가리킨 대상 붙여넣기: 어떤 방법으로 찾던 동작이든 대상 칸만 바뀌고, 되돌리면 처음 그대로
+    const line = JSON.stringify({ kind: 'macro-studio-target', v: 1, ...o });
+    OTHERS.forEach(([from, old]) => {
+      const d = web('p', { ...old, act: 'move', retries: 33, notfound: 'next', saveTo: '찾음', note: '메모' }); G.setDraft(JSON.parse(JSON.stringify(d)));
+      const why = G.applyTarget(line), now = G.getDraft(), ch = (G.getNote() || { changes: [] }).changes;
+      ok(why === '', `붙여넣기 ${k}(${from}에서): 받음 ${why}`);
+      eq(pick(now), pick(clean(o)), `붙여넣기 ${k}(${from}에서): 대상 칸 = 가리킨 것`); ok(now.act === 'move' && now.retries === 33 && now.saveTo === '찾음' && now.note === '메모' && now.id === 'p', `붙여넣기 ${k}(${from}에서): 나머지는 그대로`);
+      ok(ch.length > 0 && ch.every(x => x.every(v => typeof v === 'string' && v !== '' && v !== 'undefined')) && (from === (o.by || 'name') || ch.some(x => x[2] === '(안 씀)')), `붙여넣기 ${k}(${from}에서): 바뀐 칸을 빠짐없이 보여 줌 ${JSON.stringify(ch)}`);
+      const h = G.fieldsFor('webclick'); ok(!/undefined|\[object/.test(h), `붙여넣기 ${k}(${from}에서): 편집 창에 깨진 글 없음`);
+      G.undoTarget(); eq(Object.entries(G.getDraft()).sort(), Object.entries(d).sort(), `붙여넣기 ${k}(${from}에서): 되돌리기 = 처음 그대로`);
+    });
+    G.setDraft(web('q')); G.applyTarget(line); made.push([k, G.finalizeDraft(JSON.parse(JSON.stringify(G.getDraft())))]);
+    // 좌표 클릭 동작에 붙여넣기: X·Y 와 그 요소
+    G.setDraft({ id: 'c', type: 'click', x: 1, y: 2, button: 'left', double: false }); eq([G.applyTarget(line), G.getDraft().x, G.getDraft().y, G.getDraft().rec && way(G.webFromClick(G.getDraft()))], ['', o.atX, o.atY, way(s)], `클릭 동작에 붙여넣기 ${k}`);
+    ok(G.fieldsFor('click').includes('data-act="to-web"'), `클릭 동작에 붙여넣기 ${k}: 찾기로 바꾸기 단추`);
+  });
+  // 6-4) 붙여넣은 동작 → 생성한 매크로가 그 칸을 찾아 가리킨 자리를 누름
+  const l = LOOP(made.map(([k, s]) => ({ ...s, id: 'm_' + k }))), PS2 = G.genPS1(l), PY2 = G.genPY(l), call = s => [G.webText(s), G.webMatch(s), s.ctype, s.win, s.nth];
+  made.forEach(([k, s]) => ok(PS2.includes(`FindWeb ${G.psFill(G.webText(s))} ${G.psStr(G.webMatch(s))} ${G.psStr(s.ctype)} `), `생성 ${k}: 고른 방법으로 찾음`));
+  if (T.py) {
+    const g = keyed(runPy(out, T.py, PY2, [`NODES = json.loads(${JSON.stringify(JSON.stringify(RECPAGE.nodes))})`, `C = json.loads(${JSON.stringify(JSON.stringify(made.map(([k, s]) => [k, call(s), s.dx, s.dy])))})`, 'build(NODES, "doc")',
+      'for k, c, dx, dy in C:', '    p = g["find_web"](*c, 1, 0); o = g["_off"]', '    print("%s %s" % (k, "NONE" if not p else "%d,%d" % (o(p, 0, dx), o(p, 1, dy))))'].join('\n'), 'web_py').out);
+    made.forEach(([k, s]) => eq(g[k], `${s.atX},${s.atY}`, `왕복(파이썬) ${k}: 가리킨 자리를 누름`));
+  }
+  if (T.pwsh) {
+    const tf = path.join(out, 'recpage.txt'); fs.writeFileSync(tf, ['#', ...RECPAGE.nodes.map(n => n.join('\t'))].join('\n') + '\n');
+    const g = keyed(runPs(out, T.pwsh, PS2, [`[FakeUia]::Load(${qPs(tf)}); [FakeUia]::Use(0, 'doc')`, ...made.map(([k, s]) => `$p = FindWeb ${call(s).slice(0, 4).map(qPs).join(' ')} ${s.nth} 1 0; '${k} ' + $(if($null -eq $p){ 'NONE' } else { '' + (OffAt $p 0 ${s.dx}) + ',' + (OffAt $p 1 ${s.dy}) })`)], 'web_ps').out);
+    made.forEach(([k, s]) => eq(g[k], `${s.atX},${s.atY}`, `왕복(PS) ${k}: 가리킨 자리를 누름`));
+  }
+  // 6-5) 거절: 모양이 틀린 것은 통째로 (초안은 그대로)
+  const base = { kind: 'macro-studio-target', v: 1, ...WEB.near }, idb = { kind: 'macro-studio-target', v: 1, ...WEB.id }, mod = (b, f) => { const o = JSON.parse(JSON.stringify(b)); f(o); return JSON.stringify(o); };
+  [['모르는 방법', mod(base, o => { o.by = 'xpath'; })], ['방법이 숫자', mod(base, o => { o.by = 1; })], ['기준 글자 없음', mod(base, o => { delete o.near; })], ['기준 글자가 기호뿐', mod(base, o => { o.near = '*'; })], ['기준 글자에 중괄호', mod(base, o => { o.near = '값{n}'; })], ['기준 글자가 김', mod(base, o => { o.near = '가'.repeat(61); })],
+    ['모르는 쪽', mod(base, o => { o.side = 'above'; })], ['쪽 constructor', mod(base, o => { o.side = 'constructor'; })], ['쪽 없음', mod(base, o => { delete o.side; })], ['0번째', mod(base, o => { o.nth = 0; })], ['id 없음', mod(idb, o => { delete o.aid; })], ['id 가 저절로 붙은 것', mod(idb, o => { o.aid = 'ember12'; })], ['id 에 중괄호', mod(idb, o => { o.aid = 'a{b}'; })], ['id 가 묶음', mod(idb, o => { o.aid = ['x']; })],
+    ['적힌 id 가 숫자', mod(idb, o => { o.rec.aid = 5; })], ['적힌 셈이 글자', mod(idb, o => { o.rec.aidN = '1'; })], ['적힌 기준 글자가 묶음 아님', mod(base, o => { o.rec.near = 'x'; })], ['적힌 기준 글자가 많음', mod(base, o => { o.rec.near = Array(5).fill(o.rec.near[0]); })], ['적힌 기준 글자의 쪽이 이상함', mod(base, o => { o.rec.near[0].side = 'x'; })], ['적힌 기준 글자의 몇 번째가 글자', mod(base, o => { o.rec.near[0].nth = '1'; })], ['적힌 기준 글자가 null', mod(base, o => { o.rec.near = [null]; })], ['하나뿐이 글자', mod(base, o => { o.rec.near[0].one = 'true'; })],
+  ].forEach(([nm, t]) => { const d = web('r', { name: '저장' }); G.setDraft(JSON.parse(JSON.stringify(d))); const why = G.applyTarget(t); ok(/모양이 맞지/.test(why) && JSON.stringify(G.getDraft()) === JSON.stringify(d), `거절(${nm}): ${why}`); });
+  { const d = web('r', { name: '저장' }); G.setDraft(d); G.applyTarget(mod(base, o => { o.act = 'none'; o.evil = 1; o.rec.near[0].evil = 1; o.rec.evil = 2; o.aid = 'zzz'; })); const now = JSON.stringify(G.getDraft()); ok(!/evil|zzz/.test(now) && G.getDraft().act === 'click', '모르는 칸은 안 들어감 ' + now.slice(0, 200)); }
+  notes.push(`녹화기 JSON ${made.length}개를 웹에서 받아 생성까지`);
+}
 
 notes.forEach(n => console.log('  · ' + n));
 console.log(`이름 없는 칸 시험: ${pass} 통과 / ${fail} 실패  (→ ${out})`);

@@ -72,11 +72,15 @@ function aiStepSpec() {
     },
     textclick: { text: { t: 'str', d: '', h: '화면에 보이는 글자(OCR 로 찾음)' }, sharp: { t: 'bool', d: false }, ...aiFindBase() },
     webclick: {
-      name: { t: 'str', d: '', h: '브라우저 단추·링크·입력칸의 이름(aria-label·단추 글자)' },
+      by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name', h: '무엇으로 찾나: name=이름(name 칸) · id=HTML id(aid 칸) · near=칸 옆에 보이는 글자(near·side 칸). 이름 없는 입력칸은 near 나 id' },
+      name: { t: 'str', d: '', h: 'by=name: 브라우저 단추·링크·입력칸의 이름(aria-label·단추 글자)' },
+      aid: { t: 'str', d: '', h: 'by=id: HTML id 그대로(대소문자 구분)' },
+      near: { t: 'str', d: '', h: 'by=near: 칸 옆의 이름표 글자(예: 성명). 화면에 하나뿐인 글자' },
+      side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
       ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' },
-      nth: { t: 'int', d: 1 }, act: { t: 'enum', e: Object.keys(ACT), d: 'click' }, button: AI_BTN, double: { t: 'bool', d: false },
+      nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(ACT), d: 'click' }, button: AI_BTN, double: { t: 'bool', d: false },
       dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 }, retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7 },
       notfound: AI_NF(), saveTo: { t: 'str', d: '' },
       atX: { t: 'num', d: '', h: '녹화한 자리(모르면 비움)' }, atY: { t: 'num', d: '' },
@@ -219,7 +223,8 @@ function aiOutline(l, masker, spec = aiStepSpec()) {
       if (f.t === 'bool' && cur !== true) return;
       fv[k] = f.sec ? masker.mask(cur) : String(cur);
     });
-    if (s.type === 'click' && s.rec && s.rec.name) fv['(녹화한 요소)'] = String(s.rec.name).slice(0, 60);
+    if (s.type === 'click' && s.rec) { const w = recBest(s.rec); if (w && w.by !== 'name') fv['(녹화한 요소)'] = wayWord(w); else if (s.rec.name) fv['(녹화한 요소)'] = String(s.rec.name).slice(0, 60); }
+    if (s.type === 'webclick') { const W = recWays(s.rec).filter(w => !wayIs(w, s)); if (W.length) fv['(녹화 때 본 다른 방법)'] = W.slice(0, 3).map(wayWord).join(' / '); }
     o.fields = fv;
     (childListsOf(s) || []).forEach(c => { o[c.key] = (s[c.key] || []).map(one); });
     return o;
@@ -309,6 +314,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
+- 이름이 없는 입력칸은 Tab 으로 옮겨 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. HTML id 를 알 때만 by=id(지어내지 마세요). "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
@@ -397,9 +403,17 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     if (!base) Object.entries(fields).forEach(([k, f]) => { if (!(k in AI_COMMON) && f.d !== undefined) aiSet(s, k, f.d); });
     if (!base && st.type === 'imgclick') s.img = '';
     (CONTAINERS[st.type] || []).forEach(c => { if (!Array.isArray(s[c.key])) s[c.key] = []; });
+    const was = webBy(s);
     if (!setFields(s, st.fields, fields, what)) return null;
+    webWay(s, st.fields, was);
     return s;
   };
+  function webWay(s, list, was) {   // 🧷 찾는 방법(by)을 안 적고 칸만 적었으면 그 칸의 방법으로, 방법이 바뀌었는데 몇 번째를 안 적었으면 1
+    if (s.type !== 'webclick') return;
+    const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
+    if (!g.has('by') && w.length === 1) s.by = w[0][1];
+    if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
+  }
   function setFields(s, list, fields, what) {
     if (!Array.isArray(list)) { errs.push(`${what}: 칸 목록(fields/set)이 없어요`); return false; }
     let ok = true;
@@ -451,7 +465,8 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
       case 'update': {
         const s = ref(o.target, what); if (!s) return;
         const fields = aiFieldsOf(s.type, spec);
-        if (setFields(s, o.set, fields, what)) mark.changed.add(s.id);
+        const was = webBy(s);
+        if (setFields(s, o.set, fields, what)) { webWay(s, o.set, was); mark.changed.add(s.id); }
         return;
       }
       case 'replace': {

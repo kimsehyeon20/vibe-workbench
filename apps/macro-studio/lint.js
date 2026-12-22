@@ -9,7 +9,11 @@ const LINT_IRREVERSIBLE = /(보내기|전송|발송|삭제|지우기|결재|상�
 const LINT_SECRET = /(비밀\s*번호|비번|암호|password|passwd|pin\b|인증\s*번호|otp)/i;
 const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 
-function lintTargetName(s) { return s.type === 'webclick' ? String(s.name || '') : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
+// 그 동작이 무엇을 누르는지 말해 주는 글자. 칸 번호(id)로 찾으면 id + 녹화 때 본 이름, 옆 글자면 그 이름표(칸의 뜻)
+function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name' ? String(s.name || '') : webText(s) + ' ' + String((s.rec || {}).name || '')) : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
+// 되돌릴 수 없는 동작인지 볼 글자: 옆 글자는 누를 것의 이름이 아니라 이름표라 뺌 ('확정일' 오른쪽 입력칸을 누르는 건 괜찮음) — 단추·링크를 누를 때만 봄
+function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
+function lintKnown(s) { return !!s.rec && (String(s.rec.name || '').trim() !== '' || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
 function lintRun(l) {
   const out = [];
   let schedTold = false;
@@ -18,14 +22,27 @@ function lintRun(l) {
     const arr = all.filter(x => !isOff(x));   // ⏸ 꺼 둔 동작(묶음이면 안까지)은 안 봄 — 앞뒤 동작도 꺼 둔 것을 빼고 셈 (고치기는 진짜 목록 all 에)
     arr.forEach((s, i) => {
       const next = arr[i + 1], prev = arr[i - 1];
-      // 1) 녹화한 좌표 클릭 → 이름으로 찾기
-      if (s.type === 'click' && s.rec && String(s.rec.name || '').trim()) {
-        add(s, 'tip', '좌표 대신 이름으로 찾게 하기', `녹화할 때 누른 요소 '${String(s.rec.name).slice(0, 30)}' 가 기록돼 있어요. 이름으로 찾으면 창 위치·화면 크기가 바뀌어도 찾아요.`,
+      // 1) 녹화한 좌표 클릭 → 이름(칸 번호·옆 글자)으로 찾기
+      if (s.type === 'click' && lintKnown(s)) {
+        const w = recBest(s.rec), how = WAY_RO[w ? w.by : 'name'];
+        add(s, 'tip', `좌표 대신 ${how} 찾게 하기`, `녹화할 때 누른 요소 ${w && w.by !== 'name' ? wayWord({ ...w, one: false }) : `'${String(s.rec.name).slice(0, 30)}'`} 가 기록돼 있어요. ${how} 찾으면 창 위치·화면 크기가 바뀌어도 찾아요.`,
           () => {
-            const w = webFromClick(s), id = s.id;   // 편집 화면의 [이름으로 찾게 바꾸기]와 같게: 누른 단추·두 번 클릭·녹화한 자리·누른 자리 보정·메모·확인 그대로
+            const w = webFromClick(s), id = s.id;   // 편집 화면의 [이름으로 찾기로 바꾸기]와 같게: 누른 단추·두 번 클릭·녹화한 자리·누른 자리 보정·메모·확인 그대로
             Object.keys(s).forEach(k => delete s[k]);
             Object.assign(s, w, { id });
           });
+      }
+      // 1-2) 이름이 여러 개인데 녹화 때 본 칸 번호(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
+      if (s.type === 'webclick' && webBy(s) === 'name' && s.rec) {
+        const w = recBest(s.rec), n = recWays(s.rec).find(x => x.by === 'name');
+        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 칸 번호(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 칸 번호 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
+          () => { Object.assign(s, waySet(w, s.rec)); webTidy(s); });
+      }
+      // 1-3) 저절로 붙은 칸 번호(id): 페이지를 새로 열면 바뀜
+      if (s.type === 'webclick' && idStatHtml(s)) {
+        const w = recWays(s.rec).find(x => x.by !== 'id' && (x.by === 'name' ? x.one : x.sure));
+        add(s, 'warn', '칸 번호(id)가 저절로 붙은 것 같아요', `id '${webText(s).trim().slice(0, 40)}' 는 페이지를 새로 열 때마다 바뀌는 모양이라 다음엔 못 찾을 수 있어요. ${w ? `녹화 때 본 ${wayWord({ ...w, one: false })} 로 바꿔요.` : '이름이나 옆 글자로 찾게 바꾸세요.'}`,
+          w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
       if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone') {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간일 수 있어 그대로
@@ -33,12 +50,12 @@ function lintRun(l) {
           () => { const ev = Number(next.every) || 0.7; next.retries = Math.max(1, num(next.retries) || 8) + Math.ceil((Number(s.sec) - 0.5) / ev); s.sec = 0.5; });
       }
       // 3) 주소 연 바로 뒤 클릭·입력
-      if (s.type === 'url' && next && ['click', 'text', 'hotkey', 'move', 'drag'].includes(next.type) && !(next.type === 'click' && next.rec && String(next.rec.name || '').trim())) {   // 녹화 클릭은 1번(이름으로 찾기)이 기다림까지 해결
+      if (s.type === 'url' && next && ['click', 'text', 'hotkey', 'move', 'drag'].includes(next.type) && !(next.type === 'click' && lintKnown(next))) {   // 녹화 클릭은 1번(이름으로 찾기)이 기다림까지 해결
         add(s, 'warn', '페이지가 뜨기 전에 누를 수 있어요', '주소를 연 바로 다음 동작이 기다리지 않아요. 3초 대기를 넣어요(더 좋게는 "찾기만" 동작으로 화면이 뜰 때까지).',
           () => { all.splice(all.indexOf(s) + 1, 0, { id: uid(), type: 'wait', sec: 3, note: '페이지가 뜰 때까지' }); });
       }
       // 4) 되돌릴 수 없는 동작인데 확인 없음
-      const nm = lintTargetName(s) + ' ' + String(s.note || '');
+      const nm = lintPressName(s) + ' ' + String(s.note || '');
       const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && LINT_IRREVERSIBLE.test(nm))
         || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
       if (irreversible && !s.confirm) {
@@ -148,7 +165,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win'], textclick: ['text'], if: ['value', 'text'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
