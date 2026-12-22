@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { tools, psFn, qPs } from './uia_harness.mjs';
@@ -13,7 +14,7 @@ const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv
 fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
-const eq = (a, b, m) => { const d = a.filter(x => !b.includes(x)), e = b.filter(x => !a.includes(x)); ok(JSON.stringify(a) === JSON.stringify(b), `${m}: 더 있음 ${JSON.stringify(d.slice(0, 6)).slice(0, 300)} · 없음 ${JSON.stringify(e.slice(0, 6)).slice(0, 300)}`); };
+const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: 나온 것 ${JSON.stringify(a)} · 기대 ${JSON.stringify(b)}`), eq = (a, b, m) => { const d = a.filter(x => !b.includes(x)), e = b.filter(x => !a.includes(x)); ok(JSON.stringify(a) === JSON.stringify(b), `${m}: 더 있음 ${JSON.stringify(d.slice(0, 6)).slice(0, 300)} · 없음 ${JSON.stringify(e.slice(0, 6)).slice(0, 300)}`); };
 const X = o => ({ id: 'x', type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '{표}', save: false, many: true, ...o }), LOOP = steps => ({ id: 'L', name: '표', delay: 0, gap: 0, vars: [{ name: '표', value: '' }], steps });
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [LOOP([X({})])] }, path.join(here, '../app.js')), T = tools(), want = l => !ONLY || ONLY.split(',').includes(l), notes = [];
 
@@ -157,9 +158,11 @@ class Book:
 `;
 const FNS = ['XlBusy', 'XlNo', 'XlLtr', 'XlLast', 'XlAddr', 'XlConv', 'XlVal', 'XlRows', 'ExcelTable'], json = path.join(out, 'cases.json'), step = c => LOOP([X(c.s)]).steps[0];
 fs.writeFileSync(json, JSON.stringify(LIST.map(c => ({ ...c, want: undefined, say: undefined }))));
+const DRY = [['', '', 'cell', 'A1', 'A', 'a\tb\nc\td\te', false, false, false], ['x.xlsx', '', 'next', 'A1', 'B', 'a', true, false, false], ['', '', 'cell', 'A1', 'A', '', false, false, true], ['', '', 'cell', 'A1', 'A', '', false, true, false]], DRYSAY = ['표 2줄 × 3칸', 'B열 다음 줄 ← 표 1줄 × 1칸', '빈 표 — 넣을 줄 없음', '클립보드의 표'];
 function ps() {
   const PS = G.genPS1(LOOP([X({})])).replace(/\r/g, ''), body = LIST.map((c, i) => `if($i -eq ${i}){\n${G.psExcelStep(step(c)).join('\n')}\n}`).join('\n');
   fs.writeFileSync(path.join(out, 'fx.cs'), FAKE_CS);
+  const dry = G.genPS1(LOOP([X({})]), { dry: true }).replace(/\r/g, '').split('\n').find(x => x.includes('function script:ExcelTable('));
   const f = path.join(out, 'put.ps1'); fs.writeFileSync(f, '\ufeff' + [`$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false`, `Add-Type -TypeDefinition ([IO.File]::ReadAllText(${qPs(path.join(out, 'fx.cs'))}))`, ...FNS.map(n => psFn(PS, n)),
     `function Say($s){ [void]$script:LOG.Add([string]$s) }; function Write-Host($Object, $ForegroundColor){ Say $Object }; function RunLog($m){ Say $m }; function Start-Sleep($Milliseconds){}`,
     `function XlApp(){ return $script:APP }; function XlBook($a, $f){ return $script:WB }; function XlSheet($wb, $sh){ return $script:WS }; function GetClip(){ return $script:CLIP }`,
@@ -169,18 +172,20 @@ function ps() {
     `  $script:WS = New-Object FxSheet; foreach($p in $c.sheet.cells.PSObject.Properties){ $script:WS.Cells[$p.Name] = $p.Value }; foreach($p in $c.sheet.fmt.PSObject.Properties){ $script:WS.Fmt[$p.Name] = $p.Value }; foreach($m in @($c.sheet.merged)){ if($m){ [void]$script:WS.Merged.Add($m) } }`,
     `  $script:WS.Busy = [int]$c.busy; $script:WS.Half = [bool]$c.half; $script:WB = New-Object FxBook; $script:WB.Bad = [int]$c.unsaved; $err = ''`, `  try {`, body, `  } catch { $err = [string]$_ }`,
     `  $o = @{ i = $i; cells = @{}; fmt = @{}; log = @($script:LOG); saved = $script:WB.Saved; left = $script:KEYS.Count; err = $err }; foreach($k in $script:WS.Cells.Keys){ $o.cells[$k] = $script:WS.Cells[$k] }; foreach($k in $script:WS.Fmt.Keys){ $o.fmt[$k] = $script:WS.Fmt[$k] }`,
-    `  [Console]::Out.WriteLine('@@' + ($o | ConvertTo-Json -Compress -Depth 4))`, `}`].join('\n'));
+    `  [Console]::Out.WriteLine('@@' + ($o | ConvertTo-Json -Compress -Depth 4))`, `}`, "$script:LOG = @(); function DrySay($m){ $script:LOG += $m }", dry || "throw '시험 실행 함수 없음'", ...DRY.map(a => `[void](ExcelTable ${a.map(v => (v === true ? '$true' : v === false ? '$false' : qPs(v).replace(/\n/g, "' + [char]10 + '").replace(/^(.*\+.*)$/, '($1)'))).join(' ')})`), "[Console]::Out.WriteLine('##' + ($script:LOG | ConvertTo-Json -Compress))"].join('\n'));
   return spawnSync(T.pwsh, ['-NoProfile', '-NonInteractive', '-File', f], { encoding: 'utf8', timeout: 110000, maxBuffer: 1 << 28 });
 }
 function py() {
   const PY = G.genPY(LOOP([X({})])).replace(/\r/g, ''), a = PY.indexOf('# ===== 엑셀 칸에 입력'), b = PY.indexOf('def excel_get(', a), ind = s => s.split('\n').map(x => '            ' + x).join('\n');
   fs.writeFileSync(path.join(out, 'fx_block.py'), PY.slice(a, b));
+  const dry = G.genPY(LOOP([X({})]), { dry: true }).split('\n').find(x => x.includes('g["excel_table"] = lambda')).trim().replace('g["excel_table"] = ', '');
   const f = path.join(out, 'put.py'); fs.writeFileSync(f, FAKE_PY + [`import datetime, os, time`, `sys.stdout.reconfigure(encoding='utf-8'); _out = sys.stdout; time.sleep = lambda s: None; _last_err = ['']; V = {}; LOG = []; KEYS = []`, `exec(open(${JSON.stringify(path.join(out, 'fx_block.py'))}, encoding='utf-8').read())`,
     `_w32 = True; APP = Obj(WorksheetFunction=Obj(CountA=lambda r: float(sum(1 for k, _, _ in r.each() if k in r.S.cells))))`, `print = lambda *a: LOG.append(' '.join(str(x) for x in a)); run_log = lambda m: LOG.append(m); fill = lambda s: s.replace('{표}', V['표'])`,
     `def error_pause(m, **k): LOG.append('[멈춤] ' + m); return KEYS.pop(0)`, `for i, c in enumerate(json.load(open(${JSON.stringify(json)}, encoding='utf-8'))):`,
     `    LOG.clear(); KEYS[:] = c.get('keys') or []; V['표'] = c.get('v') or ''; WS = Sheet(c); WB = Book(c.get('unsaved') or 0); err = ''`, `    _xl = lambda: APP; _xl_book = lambda a, f: WB; _xl_sheet = lambda w, s: WS; get_clip = lambda: c.get('clip')`, `    try:`,
     ...LIST.map((c, i) => `        if i == ${i}:\n${ind(G.pyExcelStep(step(c)).join('\n'))}`), `    except Exception as e: err = repr(e)`,
-    `    _out.write('@@' + json.dumps({'i': i, 'cells': WS.cells, 'fmt': WS.fmt, 'log': LOG, 'saved': WB.saved, 'left': len(KEYS), 'err': err}, ensure_ascii=False) + '\\n')`].join('\n'));
+    `    _out.write('@@' + json.dumps({'i': i, 'cells': WS.cells, 'fmt': WS.fmt, 'log': LOG, 'saved': WB.saved, 'left': len(KEYS), 'err': err}, ensure_ascii=False) + '\\n')`,
+    `LOG.clear(); _dry_log = LOG.append; dt = eval(${JSON.stringify(dry)})`, `for a in ${JSON.stringify(DRY).replace(/true/g, 'True').replace(/false/g, 'False')}: dt(*a)`, `_out.write('##' + json.dumps(LOG, ensure_ascii=False) + '\\n')`].join('\n'));
   return spawnSync(T.py, ['-I', f], { encoding: 'utf8', timeout: 110000, maxBuffer: 1 << 28 });
 }
 const got = {};
@@ -188,12 +193,68 @@ for (const [lang, on, run] of [['PS', T.pwsh && want('ps'), ps], ['파이썬', T
   if (!on) { notes.push(lang + ' 건너뜀'); continue; }
   const r = run(), g = got[lang] = {}; (r.stdout || '').split(/\r?\n/).filter(l => l.startsWith('@@')).forEach(l => { const o = JSON.parse(l.slice(2)); o.log = o.log.map(x => x.replace(/Exception calling "\w+" with "\d+" argument\(s\): "(.*?)"/, '$1')); g[o.i] = o; });   // PS 가 .NET 물건의 오류에만 덧붙이는 말 (진짜 엑셀은 COM 이라 안 붙음)
   ok(Object.keys(g).length === LIST.length, `${lang}: 다 돌았나 ${Object.keys(g).length}/${LIST.length} ${(r.stderr || '').slice(0, 900)}`);
+  { const d = (r.stdout || '').split(/\r?\n/).find(l => l.startsWith('##')), L = d ? JSON.parse(d.slice(2)) : []; ok(L.length === DRY.length && DRYSAY.every((w, i) => L[i].includes(w)), `${lang} 시험 실행: ${JSON.stringify(L)} ${(r.stderr || '').slice(-400)}`); }
   LIST.forEach((c, i) => {
     const o = g[i]; if (!o) return; const m = `${lang} ${c.n}`, log = o.log.join('\n'); if (o.err) return ok(false, `${m}: 오류 ${o.err.slice(0, 300)}`);
     eq(dump(o), dump(c.want), m + ': 시트'); (c.say || []).forEach(s => ok(log.includes(s), `${m}: '${s}' 이(가) 없음 — ${log.slice(0, 400)}`)); (c.not || []).forEach(s => ok(!log.includes(s), `${m}: '${s}' 이(가) 있음 — ${log.slice(0, 400)}`)); ok(o.left === 0 && (c.saved === undefined ? !c.s.save || !c.v : o.saved === c.saved), `${m}: 저장 ${o.saved}번 · 남은 키 ${o.left}`);
   });
 }
 if (got.PS && got.파이썬) { const d = LIST.map((c, i) => i).filter(i => JSON.stringify(got.PS[i] && got.PS[i].log) !== JSON.stringify(got.파이썬[i] && got.파이썬[i].log)); ok(!d.length, `PS = 파이썬 안내 말: 다름 ${d.length} ${d.slice(0, 3).map(i => `${LIST[i].n}\n    ${JSON.stringify((got.PS[i] || {}).log)}\n    ${JSON.stringify((got.파이썬[i] || {}).log)}`).join('\n')}`); }
+/* ---------- 곁가지: 이름·빨간 표시·저장 정리·점검·흐름·설명서·AI ---------- */
+if (want('ui')) {
+  const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, ''), joined = path.join(out, 'all.js');
+  fs.writeFileSync(joined, [strip('app.js'), strip('flow.js'), strip('lint.js').replace(/\nlintInjectUI\(\);\s*$/, ''), strip('doc.js'), strip('ai.js')].join('\n;') + '\n;globalThis.__t = { flowRun, lintRun, docBuild, aiStepSpec, aiSystemPrompt, aiOutline, aiMasker, aiApplyOps, aiRiskOf };');
+  const J = loadApp({ screen: { w: 1920, h: 1080 }, loops: [LOOP([X({})])] }, joined), t = J.__t, R = o => ({ id: 'r', type: 'webclick', act: 'read', by: 'near', near: '번호', side: 'right', ctype: 'table', win: '', nth: 1, name: '', match: 'exact', readTo: '표', read: 'text', retries: 5, every: 0.7, notfound: 'pause', saveTo: '', ...o }), CL = o => ({ id: 'c', type: 'webclick', name: '다음', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 3, every: 0.7, notfound: 'continue', saveTo: '', ...o }), REP = kids => ({ id: 'p', type: 'repeat', count: 3, alias: '', children: kids });
+  // 이름·정리
+  same([J.stepDesc(X({ file: 'C:\\a\\b.xlsx', clear: true, save: true })), J.stepDesc(X({ pos: 'next', clear: true })), J.stepDesc(X({ many: false }))], ['엑셀 b.xlsx › A1 부터 ← "{표}" 📊 표로 나눠(아래 옛 자료 지우고) (저장)', '엑셀 열린 파일 › A열 다음 빈 줄부터 ← "{표}" 📊 표로 나눠', '엑셀 열린 파일 › A1 ← "{표}"'], '동작 이름');
+  ok(/'번호' 이\(가\) 든 표 읽기 → \{표\} \(머리글 빼고, 줄이 뜰 때까지, 달라질 때까지, 못 읽으면 일시정지\)/.test(J.stepDesc(R({ head: false, fill: true, fresh: true }))), '읽기 이름: ' + J.stepDesc(R({ head: false, fill: true, fresh: true })));
+  const fin = o => { const d = X(o); J.finalizeDraft(d); return ['many' in d, 'clear' in d]; }; same([fin({ clear: true }), fin({ clear: true, pos: 'next' }), fin({ many: false, clear: true }), fin({ clear: false })], [[true, true], [true, false], [false, false], [true, false]], '저장할 때 안 쓰는 켜기는 지움');
+  const tidy = o => { const d = R(o); J.webTidy(d); return ['head', 'fresh', 'fill', 'read', 'ctype'].map(k => (k in d ? d[k] : null)); };
+  same([tidy({ head: false, fresh: true, read: 'number' }), tidy({ head: true, fresh: false }), tidy({ ctype: 'cell', head: false, fresh: true }), tidy({ by: 'name', name: 'x' }), tidy({ act: 'click', head: false, fresh: true })], [[false, true, null, 'text', 'table'], [null, null, null, 'text', 'table'], [null, true, null, 'text', 'cell'], [null, null, null, 'text', 'any'], [null, null, null, null, 'any']], '읽기 정리: 표가 아니면 머리글 칸을 지우고 숫자만은 표에 없음');
+  ok(J.needsTable([REP([X({})])]) && !J.needsTable([X({ many: false })]) && !J.needsTable([X({ off: true })]), '표 넣는 함수는 쓸 때만');
+  { const a = J.genPS1(LOOP([X({ many: false })])), b = J.genPY(LOOP([X({ many: false })])); ok(!/^ *function (ExcelTable|XlRows)/m.test(a) && !/^def (excel_table|_xl_rows)/m.test(b) && /ExcelTable '' '' 'cell'/.test(J.genPS1(LOOP([X({})]))) && /건너뜁니다/.test(J.genAHK(LOOP([X({})]))), '안 쓰면 코드도 안 들어감'); }
+  // 점검
+  const lint = steps => { const l = LOOP(steps); return { l, out: t.lintRun(l) }; }, has = (o, w) => o.out.find(x => x.title.includes(w)), LAST = [{ id: 'i', type: 'if', what: 'var', varName: '읽음', read: 'text', op: 'eq', value: '0', src: 'const', children: [{ id: 'b', type: 'break' }], elseChildren: [] }], NX = o => X({ id: 'n', pos: 'next', ...o });
+  let o = lint([REP([CL(), R({ head: false }), NX()])]), f = has(o, '넘기기 전 쪽'); ok(f && f.level === 'warn', '점검: 넘기고 표 읽기에 "달라질 때까지"가 없음'); f && f.fix(); ok(o.l.steps[0].children[1].fresh === true && o.l.steps[0].children[1].fill === true && !['넘기기 전 쪽', '빈 표가 잠깐'].some(w => t.lintRun(o.l).some(x => x.title.includes(w))), '점검: 고치면 다시 안 나옴');
+  o = lint([REP([CL(), R({ head: false, fresh: true }), NX()])]); f = has(o, '빈 표가 잠깐'); ok(f, '점검: 빈 표를 한 쪽으로 볼 수 있음'); f && f.fix(); ok(o.l.steps[0].children[1].fill === true, '점검: 줄이 뜰 때까지 켬');
+  ok(!has(lint([REP([CL({ off: true }), R({}), NX()])]), '넘기기 전 쪽') && !has(lint([CL(), R({ fill: true })]), '넘기기 전 쪽'), '점검: 누르는 것이 없거나 반복 밖이면 조용');
+  ok(has(lint([CL(), R({})]), '누른 바로 뒤라'), '점검: 반복 밖에서는 예전 귀띔(채워질 때까지)');
+  o = lint([R({}), X({ many: false })]); f = has(o, '한 칸에 다'); ok(f, '점검: 표를 한 칸에'); f && f.fix(); ok(o.l.steps[1].many === true && !t.lintRun(o.l).some(x => x.title.includes('한 칸에 다')), '점검: 나눠 넣기 켬');
+  ok(!has(lint([R({ ctype: 'cell' }), X({ many: false })]), '한 칸에 다') && !has(lint([R({}), X({ many: false, value: '{표} 끝' })]), '한 칸에 다') && !has(lint([R({}), X({ many: false, value: '{다른}' })]), '한 칸에 다'), '점검: 표가 아니거나 글자에 섞었으면 조용');
+  o = lint([REP([R({}), X({ cell: '$c$5', clear: true })])]); f = has(o, '같은 자리에 덮어'); ok(f, '점검: 돌 때마다 같은 자리'); f && f.fix(); same([o.l.steps[0].children[1].pos, o.l.steps[0].children[1].col, 'clear' in o.l.steps[0].children[1]], ['next', 'C', false], '점검: 마지막 줄 아래로');
+  ok(!has(lint([REP([R({}), X({ cell: 'A{줄}' })])]), '같은 자리에 덮어') && !has(lint([REP([R({}), X({ sheet: '{월}' })])]), '같은 자리에 덮어') && !has(lint([X({})]), '같은 자리에 덮어'), '점검: 자리가 바뀌면 조용');
+  o = lint([R({}), X({}), REP([CL(), R({ head: false, fresh: true, fill: true, notfound: 'continue', saveTo: '읽음' }), ...LAST, NX()])]); f = has(o, '옛 자료가 남아'); ok(f && f.level === 'tip', '점검: 첫 쪽 뒤에 이어 붙이기'); f && f.fix(); ok(o.l.steps[1].clear === true && !t.lintRun(o.l).some(x => /표|쪽|엑셀 한 칸|빈 값이 그대로/.test(x.title)), '점검: 고치면 조용 ' + t.lintRun(o.l).map(x => x.title));
+  ok(!has(lint([X({}), NX({ sheet: '2월' })]), '옛 자료가 남아'), '점검: 다른 시트면 조용');
+  // 흐름
+  const FL = LOOP([R({ fill: true }), X({}), REP([CL(), R({ id: 'r2', head: false, fresh: true, notfound: 'continue', saveTo: '읽음' }), ...LAST, NX()])]); let r = t.flowRun(FL, []); ok(r.need && /표를 읽을 수 있을까요\?$/.test(r.need.label), '흐름: 표를 물음 ' + (r.need && r.need.label));
+  r = t.flowRun(FL, ['읽음', '번호|제목 / 1 | 휴가', '찾음', '읽음', '2|출장 / 3|품의 / 4|교육', '못 찾음', '못 읽음']); const say = r.trace.map(x => x.text).join('\n');
+  ok(r.end === 'done' && say.includes('표 2줄 × 2칸') && say.includes('📊 표로 나눠 — 2줄 × 2칸') && say.includes('📊 표로 나눠 — 3줄 × 2칸') && r.vars['읽음'] === '0', '흐름: 첫 쪽 → 다음 쪽 → 끝 ' + r.end + say.slice(0, 900)); r = t.flowRun(FL, ['읽음', 'a', '찾음']); ok(/마지막 쪽이면 "못 읽음"/.test(r.need.label), '흐름: 달라질 때까지의 물음'); r = t.flowRun(FL, ['읽음', '']); ok(r.trace.some(x => x.kind === 'warn' && x.text.includes('넣을 줄이 없어요')), '흐름: 빈 표');
+  // 설명서·AI
+  const doc = t.docBuild(LOOP([R({ fresh: true }), X({ clear: true })])); ok(/옛 자료 지움/.test(JSON.stringify(doc)) && /달라질 때까지/.test(JSON.stringify(doc)), '설명서에 적힘');
+  const sp = t.aiStepSpec(); ok(sp.excel.many && sp.excel.clear && sp.webclick.fresh && sp.webclick.head && sp.webclick.ctype.e.includes('table') && t.aiSystemPrompt().length < 20000, 'AI: 칸 목록·길이 ' + t.aiSystemPrompt().length); same([t.aiRiskOf(X({ clear: true })), t.aiRiskOf(X({}))], ['엑셀의 옛 자료 지우기', null], 'AI: 지우기는 빨갛게 + 실행 전 확인');
+  { const L0 = LOOP([X({ many: false })]), m = t.aiMasker(), ol = t.aiOutline(L0, m), F = q => Object.entries(q).map(([k, v]) => ({ k, v: String(v) })), a = t.aiApplyOps(L0, ol, { summary: '', todo: [], ops: [{ op: 'insert', tmp: 'N1', ref: 'S1', where: 'before', list: 'children', step: { type: 'webclick', fields: F({ act: 'read', by: 'near', near: '번호', ctype: 'table', head: 'false', fresh: 'true', readTo: '표', note: '읽기' }) } }, { op: 'update', target: 'S1', set: F({ many: 'true', clear: 'true' }) }] }, m), S = (a.work || L0).steps, w = S.find(x => x.type === 'webclick'), e = S.find(x => x.type === 'excel');
+    ok(w && w.head === false && w.fresh === true && w.ctype === 'table' && e && e.many === true && e.clear === true && e.confirm === true, 'AI 가 만든 표 읽기·넣기 ' + JSON.stringify({ err: a.errs, S }).slice(0, 700)); }
+  await sheet();
+}
+/* 편집 창 (폰 폭) */
+async function sheet() {
+  let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { notes.push('playwright 가 없어 편집 창 건너뜀'); return; }
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.setDefaultTimeout(8000);
+  try {
+    const seed = { screen: { w: 1920, h: 1080 }, loops: [LOOP([{ id: 'r', type: 'webclick', act: 'read', by: 'near', near: '번호', side: 'below', ctype: 'cell', win: '', nth: 2, name: '', match: 'exact', readTo: '표', read: 'number', retries: 5, every: 0.7, notfound: 'pause', saveTo: '' }, X({ many: false })])] };
+    await p.route(/^https?:/, r => r.abort()); await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify(seed)); await p.goto('file://' + path.join(here, '../index.html'));
+    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); }, n = g => p.locator(`#sheet-body .chk-row[data-group="${g}"]`).count(), hit = (g, v) => p.click(`#sheet-body [data-group="${g}"] [data-value="${v}"]`), body = () => p.textContent('#sheet-body'), shot = async k => { if (process.env.SHOT) await p.locator('#sheet-body').screenshot({ path: path.join(out, k + '.png') }); };
+    const saved = i => p.evaluate(i => state.loops[0].steps[i], i), wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sheet-body').scrollWidth <= document.querySelector('#sheet-body').clientWidth);
+    await open('r'); same([await n('head'), await n('side'), await n('read')], [0, 1, 1], '편집 창: 표가 아니면 머리글 칸이 없음'); await hit('ctype', 'table');
+    same([await n('head'), await n('side'), await n('read'), await n('ctype'), await p.locator('[data-k="nth"]').count(), await wide()], [1, 0, 0, 1, 0, true], '편집 창: 표면 방향·숫자만·몇 번째가 사라지고 머리글이 나옴'); ok(/표 안에 있는 글자/.test(await body()) && /탭/.test(await body()), '편집 창: 표 안내');
+    await hit('head', 'no'); await hit('fresh', 'true'); ok(/⚠️ 다음 쪽을 불러오는 동안/.test(await body()), '편집 창: 줄이 뜰 때까지도 켜라는 귀띔'); await hit('fill', 'true'); ok(!/⚠️ 다음 쪽을/.test(await body()) && await wide(), '편집 창: 켜면 귀띔이 사라짐'); await shot('read'); await keep();
+    { const w = await saved(0); same([w.ctype, w.head, w.fresh, w.fill, w.read], ['table', false, true, true, 'text'], '편집 창: 저장된 값'); } await open('r'); await hit('head', 'yes'); await keep(); same('head' in await saved(0), false, '편집 창: 머리글까지로 되돌림');
+    await open('x'); same([await n('many'), await n('clear')], [1, 0], '편집 창: 지우기는 표로 넣을 때만'); await hit('many', 'true'); ok(/표의 왼쪽 위 칸/.test(await body()) && await n('clear') === 1 && await wide(), '편집 창: 표로 나눠 넣기'); await hit('clear', 'true'); await shot('excel'); await keep(); same([(await saved(1)).many, (await saved(1)).clear], [true, true], '편집 창: 엑셀 저장된 값');
+    ok(/표로 나눠\(아래 옛 자료 지우고\)/.test(await p.textContent('#steps')), '목록에 보임'); await open('x'); await hit('pos', 'next'); same([await n('clear'), /왼쪽 첫 열/.test(await body()), await wide()], [0, true, true], '편집 창: 마지막 줄 아래면 지우기 없음'); await keep(); same('clear' in await saved(1), false, '편집 창: 이어 붙이면 지우기도 지워짐');
+    same(errs, [], '편집 창: 화면 오류 없음');
+  } catch (e) { ok(false, '편집 창 실행 실패 ' + e.message.split('\n').slice(0, 3).join(' ')); }
+  await b.close();
+}
 notes.push(`시험거리 ${LIST.length}`);
 console.log(`엑셀에 표로 넣기 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')})`);
 process.exit(fail ? 1 : 0);

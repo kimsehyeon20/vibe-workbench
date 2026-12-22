@@ -49,7 +49,7 @@ const TEMPLATES = [
   },
   {
     id: 'web-to-excel', ico: '🌐→📗', name: '웹 목록을 읽어 엑셀에 한 줄씩 옮기기',
-    desc: '결재함·접수 목록 같은 웹 표를 위에서부터 한 줄씩 읽어 엑셀 2번째 줄부터 넣어요. 복사·붙여넣기나 화면 인식 없이 브라우저가 알려 주는 글자 그대로라 오타가 없고, 목록이 끝나면 알아서 끝나요. 표의 머리글 두 개와 창 제목, 엑셀 파일만 채우면 돼요.',
+    desc: '결재함·접수 목록 같은 웹 표를 위에서부터 한 줄씩 읽어 엑셀 2번째 줄부터 넣어요. 복사·붙여넣기나 화면 인식 없이 브라우저가 알려 주는 글자 그대로라 오타가 없고, 목록이 끝나면 알아서 끝나요. 표의 머리글 두 개와 창 제목, 엑셀 파일만 채우면 돼요. (표 전체면 아래 "웹 표를 통째로 엑셀로"가 빨라요)',
     vars: [],
     steps: () => [
       { type: 'repeat', alias: '한 줄씩', count: 50, indexVar: '번', indexFrom: 1, note: '최대 50줄 — 목록이 더 없으면 빠져나가요', children: [
@@ -60,6 +60,23 @@ const TEMPLATES = [
         { type: 'setvar', name: '줄', from: 'calc', value: '{번} + 1', note: '엑셀 줄 번호 (1번째 줄은 머리글)' },
         { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'A{줄}', col: 'A', src: 'text', value: '{첫값}', save: false, note: '엑셀 파일 경로를 적거나 엑셀에 열어 두세요' },
         { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '{둘째값}', save: true, note: '넣고 저장' },
+      ] },
+    ],
+  },
+  {
+    id: 'web-table-to-excel', ico: '📊→📗', name: '웹 표를 통째로 엑셀로 (여러 쪽 이어 붙이기)',
+    desc: '목록 화면의 표를 한 번에 읽어 엑셀에 칸칸이 넣고, "다음" 단추를 눌러 가며 마지막 쪽까지 이어 붙여요. 다음 쪽이 정말 떴는지 확인하고 읽어서 같은 쪽이 두 번 들어가지 않아요. 표의 머리글 글자 하나, 창 제목, 엑셀 파일만 채우면 돼요.',
+    vars: [],
+    steps: () => [
+      { type: 'win', title: '', note: '목록이 떠 있는 브라우저 창 제목 일부를 적으세요 (예: 그룹웨어)' },
+      tplRead('', '표', { ctype: 'table', fill: true, note: '표 머리글 글자 하나 (예: 문서번호) — 첫 쪽은 머리글까지' }),
+      { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '{표}', save: false, many: true, note: '엑셀 파일 경로를 적거나 열어 두세요. 빈 시트에서 시작하세요 — 옛 자료가 남아 있으면 다음 쪽이 그 아래에 붙어요' },
+      { type: 'repeat', alias: '다음 쪽', count: 100, note: '최대 100쪽 — 마지막 쪽이면 빠져나가요', children: [
+        { type: 'win', title: '', note: '위와 같은 창 제목' },
+        tplWeb('다음', { retries: 3, notfound: 'continue', note: '다음 쪽 단추의 이름 (다음 · 다음 페이지 · >) — 마지막 쪽에선 없거나 회색이라 넘어가요' }),
+        tplRead('', '표', { ctype: 'table', head: false, fill: true, fresh: true, notfound: 'continue', saveTo: '읽음', note: '위와 같은 머리글 글자. 쪽이 바뀔 때까지 기다려 자료만 읽어요. 안 바뀌면 마지막 쪽 = {읽음} 0' }),
+        { type: 'if', alias: '마지막 쪽', what: 'var', varName: '읽음', read: 'text', op: 'eq', value: '0', src: 'const', children: [{ type: 'break', note: '더 넘길 쪽이 없음' }], elseChildren: [] },
+        { type: 'excel', file: '', sheet: '', pos: 'next', cell: 'A1', col: 'A', src: 'text', value: '{표}', save: true, many: true, note: '위와 같은 파일 — 마지막 줄 아래에 이어 붙이고 저장' },
       ] },
     ],
   },

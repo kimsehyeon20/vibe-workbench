@@ -26,6 +26,7 @@ const AI_PRESETS = {
   '🤖 판단 단계 넣기': '사람이 화면을 보고 판단하던 곳이 있으면 AI에게 묻기(aiask) + 조건(if what=var)으로 바꿔 줘. 정해진 규칙으로 되는 판단은 그대로 둬.',
   '🔁 반복으로 묶기': '같은 동작이 되풀이되는 부분을 반복문(repeat)으로 묶고, 바뀌는 값은 변수로 바꿔 줘.',
   '📗 엑셀 한 줄씩으로': '엑셀에서 복사(Ctrl+C)해 클립보드로 붙이는 반복이나, 멈출 때까지 반복 + 엑셀 칸 읽기 + 비었으면 break 모양이 있으면, 창 전환 없이 엑셀 칸을 직접 읽는 repeat mode=rows(col=A, indexFrom=2, indexVar=줄, rowVar=값 — 빈 칸이면 알아서 끝)로 바꿔 줘. 다른 열은 그 안에서 setvar from=excel cell=B{줄}. 엑셀 열·첫 줄을 모르면 todo 에 적어 줘.',
+  '📊 표 통째로 엑셀에': '웹 표를 한 줄·한 칸씩 읽거나 복사해서 엑셀에 옮기는 반복이 있으면, 표를 통째로 읽는 webclick act=read ctype=table(readTo=표)과 excel many=true 두 동작으로 바꿔 줘. 여러 쪽이면 다음 쪽은 head=false·fill=true·fresh=true 로 읽어 마지막 줄 아래(pos=next)에 이어 붙여 줘. 표 머리글 글자를 모르면 todo 에 적어 줘.',
   '📖 복사 대신 읽기로': '브라우저 화면에서 글자를 복사(Ctrl+C)하거나 화면 글자 읽기(OCR: setvar from=read·readput)로 가져오는 곳을 웹 글자 읽기(webclick act=read, by=near, readTo=변수)로 바꿔 줘. 값 옆의 이름표 글자를 모르면 todo 에 적어 줘.',
   '❓ 설명해 줘': '동작은 바꾸지 말고(ops 는 빈 목록) summary 에 이 매크로가 처음부터 끝까지 무엇을 하는지 쉬운 말로 설명하고, todo 에 고치면 좋을 점을 적어 줘.',
 };
@@ -80,12 +81,13 @@ function aiStepSpec() {
       near: { t: 'str', d: '', h: 'by=near: 칸 옆의 이름표 글자(예: 성명). 화면에 하나뿐인 글자' },
       side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
-      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
+      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' },
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
       value: { t: 'str', d: '', sec: true, h: 'act=set: 넣을 값. 글자·날짜(2026-12-22)=바꿔 씀, 목록·라디오=고를 이름, 체크박스=1/0, 비우면 칸을 비움' }, how: AI_HOW,
       readTo: { t: 'str', d: '', h: 'act=read: 읽은 글자를 담을 변수(꼭)' }, read: { t: 'enum', e: ['text', 'number'], d: 'text', h: 'act=read: number=숫자만(쉼표 뺌)' },
-      fill: { t: 'bool', d: false, h: 'act=read: 비어 있으면 채워질 때까지 다시 읽기' }, nthVar: { t: 'str', d: '', h: 'act=read: 몇 번째 줄·칸을 변수로 — "{번}" 처럼(비우면 nth)' },
+      fill: { t: 'bool', d: false, h: 'act=read: 비어 있으면 채워질 때까지 다시 읽기' }, fresh: { t: 'bool', d: false, h: 'act=read: 같은 readTo 에 전에 담은 것과 달라질 때까지 다시 읽기(다음 쪽·다시 조회). 끝내 같으면 못 읽음' }, head: { t: 'bool', d: true, h: 'ctype=table: false=머리글 줄 빼고' },
+      nthVar: { t: 'str', d: '', h: 'act=read: 몇 번째 줄·칸을 변수로 — "{번}" 처럼(비우면 nth)' },
       dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 }, retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7 },
       notfound: AI_NF(), saveTo: { t: 'str', d: '' },
       atX: { t: 'num', d: '', h: '녹화한 자리(모르면 비움)' }, atY: { t: 'num', d: '' },
@@ -103,10 +105,11 @@ function aiStepSpec() {
     },
     excel: {
       file: { t: 'str', d: '', sec: true, h: '엑셀 파일 경로(비우면 지금 열린 파일)' }, sheet: { t: 'str', d: '' },
-      pos: { t: 'enum', e: ['cell', 'next'], d: 'cell', h: 'cell=정한 칸, next=열의 다음 빈 칸' },
+      pos: { t: 'enum', e: ['cell', 'next'], d: 'cell', h: 'cell=정한 칸, next=열의 다음 빈 칸(many 면 마지막 줄 아래)' },
       cell: { t: 'str', d: 'A1' }, col: { t: 'str', d: 'A' },
       src: { t: 'enum', e: ['text', 'clip'], d: 'text', h: 'text=value 값, clip=클립보드' },
       value: { t: 'str', d: '', sec: true }, save: { t: 'bool', d: false, h: '넣을 때마다 파일 저장' },
+      many: { t: 'bool', d: false, h: '표(탭·줄바꿈)를 칸칸이 나눠 넣기. cell·col = 왼쪽 위' }, clear: { t: 'bool', d: false, h: 'many·pos=cell: 넣은 표 아래 옛 값 지우기(시킬 때만)' },
     },
     clipsave: { img: { t: 'str', d: '복사이미지1', h: '보관할 이름' } },
     imgpaste: { img: { t: 'str', d: '', h: '붙여넣을 이미지 이름' } },
@@ -324,7 +327,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
-- 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.
+- 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 표·목록 전체를 엑셀로면 한 줄씩 돌지 말고 ctype=table, near=머리글 글자 하나 → excel(many=true, value="{표}", cell=A1). 여러 쪽이면 그 뒤 repeat 안에 다음 단추(notfound=continue) → 같은 readTo 로 head=false, fill=true, fresh=true, notfound=continue, saveTo=읽음 → if(읽음 eq 0) break → excel(many=true, pos=next, col=A). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.
 - 되돌릴 수 없는 동작(보내기·결재·삭제·저장·제출·결제)에는 confirm=true 를 붙이고 note 에 이유를 적으세요.
 - off=true 인 동작은 사용자가 꺼 둔(실행하지 않는) 동작입니다. 지우지 말고, 켜 달라는 요청이 있을 때만 off=false 로 바꾸세요. 잠깐 빼 달라는 요청엔 delete 대신 off=true 를 쓰세요.
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
@@ -375,6 +378,7 @@ function aiRiskOf(s) {
     if (s.preset === 'winr' || s.preset === 'close' || /win/i.test(combo) || /alt\s*\+\s*f4/i.test(combo)) return '창 닫기·실행 창 같은 단축키';
   }
   if (s.type === 'text' && AI_RISKY_TEXT.test(String(s.text || ''))) return '명령어처럼 보이는 글자';
+  if (s.type === 'excel' && s.many === true && s.clear === true && s.pos !== 'next') return '엑셀의 옛 자료 지우기';
   if (s.type === 'excel' && s.save === true) return '엑셀 파일 저장';
   if (s.type === 'excel' && String(s.file || '').trim()) return '엑셀 파일 경로';
   if (s.type === 'aiask' && s.who !== 'human' && s.see !== 'none') return '실행 중 화면을 AI 서버(Anthropic)로 보냄 — 회사 보안 규정 확인';

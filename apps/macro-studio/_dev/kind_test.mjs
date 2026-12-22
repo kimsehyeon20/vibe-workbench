@@ -61,7 +61,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 /* ---------- 2) 앱: AI·편집 화면·안내서 ---------- */
 {
   const f = K.aiStepSpec().webclick.ctype;
-  ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'cell', 'text']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자 ' + f.e.join(','));
+  ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'cell', 'text', 'table']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자·표 ' + f.e.join(','));
   ok(Object.entries(LABEL).filter(([k]) => k !== 'any').every(([k, v]) => f.h.includes(`${k}(${v})`)), 'AI: 종류 설명에 새 종류 ' + f.h);
   ok(K.aiParseVal(f, 'treeitem').v === 'treeitem' && !!K.aiParseVal(f, 'tree').err, 'AI: 새 종류는 받고 모르는 값은 거절');
   ok(K.aiSpecText().includes('combobox(콤보 상자)'), 'AI 지시문에 새 종류');

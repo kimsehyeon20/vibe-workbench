@@ -62,6 +62,7 @@ function flowDate(part, off, now) {
     datek: `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`, HH: p2(d.getHours()), mm: p2(d.getMinutes()), time: `${p2(d.getHours())}:${p2(d.getMinutes())}` })[part] || '';
 }
 
+function flowTable(v) { const L = String(v).split('\n'); return v ? `${L.length}줄 × ${Math.max(...L.map(x => x.split('\t').length))}칸` : '0줄'; }
 /* 따라가기. answers = 지금까지 고른 답(순서대로). 돌려줌: { trace, vars, need(더 고를 것 | null), end: done|stop|limit|need, warns } */
 function flowRun(l, answers, opts) {
   opts = opts || {};
@@ -189,9 +190,16 @@ function flowRun(l, answers, opts) {
             break;
           }
           if (isReadStep(s)) {   // 📖 글자 읽기 — PC 생성 코드와 같게: 못 읽으면 변수는 빈 값, 결과 변수는 0
-            const sv = cleanVarName(s.saveTo), num1 = s.read === 'number', a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — 글자를 읽을 수 있을까요?`, options: ['읽음', '못 읽음'] });
+            const sv = cleanVarName(s.saveTo), tb = isTableRead(s), num1 = s.read === 'number' && !tb, a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — ${tb ? '표를' : '글자를'} 읽을 수 있을까요?${s.fresh === true ? ' (지난번과 똑같으면 = 마지막 쪽이면 "못 읽음")' : ''}`, options: ['읽음', '못 읽음'] });
             const none = how => { setV(depth, s, s.readTo, '', '못 읽어 빈 값'); if (sv) setV(depth, s, sv, '0', how || '못 읽음 = 0'); };
             if (a === '읽음') {
+              if (tb) {   // 📊 표: 칸은 | 로, 줄은 / 로 적게 하고 PC 와 같은 모양(탭·줄바꿈)으로
+                const t = ask({ id: s.id, kind: 'text', label: `읽을 표를 적어 주세요 — 칸은 |, 줄은 / 로 나눠요${s.head === false ? ' (머리글 빼고)' : ''}`, placeholder: s.head === false ? '예: 1|휴가|홍길동 / 2|출장|김철수' : '예: 번호|제목|기안자 / 1|휴가|홍길동' });
+                const v = String(t).trim() ? String(t).split('/').map(x => x.split('|').map(y => y.trim()).join('\t')).join('\n') : '';
+                put(depth, s, 'step', base); setV(depth, s, s.readTo, v, `표 ${flowTable(v)}`); if (sv) setV(depth, s, sv, '1', '읽음 = 1');
+                if (!v) put(depth, s, 'warn', '찾았지만 비어 있어요 — PC에선 [주의]만 띄우고 계속');
+                break;
+              }
               const t = ask({ id: s.id, kind: 'text', label: `읽을 ${num1 ? '글자(숫자만 뽑아요)' : '글자'}를 적어 주세요`, placeholder: num1 ? '예: 1,250원' : '예: 2026-0412' });
               const v = num1 ? flowNumStr(readKind(s) === 'text' ? '가' + t : t) : String(t).trim();
               put(depth, s, 'step', base); setV(depth, s, s.readTo, v, num1 && v !== t ? `읽은 글자 "${t}" 에서 숫자만` : '웹에서 읽음'); if (sv) setV(depth, s, sv, '1', '읽음 = 1');
@@ -240,7 +248,14 @@ function flowRun(l, answers, opts) {
         }
         case 'text': checkUnknown(depth, s, s.text); put(depth, s, 'step', `"${fill(s.text)}" 입력`); break;
         case 'url': checkUnknown(depth, s, s.url); put(depth, s, 'step', `${fill(s.url)} 열기`); break;
-        case 'excel': if ((s.src || 'text') === 'text') checkUnknown(depth, s, s.value); put(depth, s, 'step', base + ((s.src || 'text') === 'text' ? ` ← "${fill(s.value)}"` : '')); break;
+        case 'excel':
+          if ((s.src || 'text') === 'text') checkUnknown(depth, s, s.value);
+          if (s.many === true) {   // 📊 표로 나눠 넣기: 몇 줄 × 몇 칸인지. 빈 표면 아무것도 안 넣음 (PC 와 같게)
+            const v = (s.src || 'text') === 'text' ? fill(s.value) : null;
+            if (v !== null && !v.trim()) put(depth, s, 'warn', `${base} → 넣을 줄이 없어요(빈 표) — 그냥 넘어가요`); else put(depth, s, 'step', base + (v === null ? '' : ` — ${flowTable(v)}`));
+            break;
+          }
+          put(depth, s, 'step', base + ((s.src || 'text') === 'text' ? ` ← "${fill(s.value)}"` : '')); break;
         default: put(depth, s, 'step', base);
       }
     }

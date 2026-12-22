@@ -13,7 +13,9 @@ function docFlags(s) {
   if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') { const w = s.act === 'gone' ? '안 사라지면' : isReadStep(s) ? '못 읽으면' : isSetStep(s) ? '못 넣으면' : '못 찾으면'; f.push(s.notfound === 'continue' ? w + ' 넘어감' : s.notfound === 'stop' ? w + ' 끝' : s.notfound === 'next' ? w + ' 이번 바퀴 건너뜀' : w + ' 멈춤'); if (altWays(s).length) f.push('🔁 못 찾으면 녹화 때 본 다른 방법으로도 (다르면 물음)'); }
   if (s.type === 'setvar' && s.from === 'ask' && s.secret === true) f.push('🔒 가려서 물음');
   if (s.type === 'file') f.push(s.fileAct === 'copy' ? '📁 복사(원본 그대로)' : '📁 옮김(지우지 않음)');
+  if (s.type === 'excel' && s.many === true && s.clear === true && s.pos !== 'next') f.push('🧹 넣은 표 아래의 옛 자료 지움');
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
+  if (isReadStep(s) && s.fresh === true) f.push('🔄 지난번과 달라질 때까지 기다림');
   if (isRowsLoop(s)) f.push('📗 빈 칸에서 끝 · 못 읽으면 멈춰 물음(F7 = 반복 끝)');
   return f;
 }

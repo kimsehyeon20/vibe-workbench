@@ -1073,9 +1073,9 @@ function stepDesc(s) {
     case 'readput': return `영역의 ${s.read === 'number' ? '숫자' : '글자'}를 읽어 붙여넣기${typeHowDesc(s)}${s.after && s.after !== 'none' ? ` → ${s.after === 'enter' ? '엔터' : '탭'}` : ''}`;
     case 'excel': {
       const f = String(s.file || '').trim(), fn = f ? f.split(/[\\/]/).pop() : '열린 파일';
-      const where = s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 칸` : String(s.cell || '?').toUpperCase();
+      const where = s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 ${s.many === true ? '줄부터' : '칸'}` : String(s.cell || '?').toUpperCase() + (s.many === true ? ' 부터' : '');
       const v = s.src === 'clip' ? '클립보드' : `"${String(s.value ?? '').slice(0, 16)}"`;
-      return `엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${where} ← ${v}${s.save ? ' (저장)' : ''}`;
+      return `엑셀 ${fn}${String(s.sheet || '').trim() ? ` › ${String(s.sheet).trim()}` : ''} › ${where} ← ${v}${s.many === true ? ` 📊 표로 나눠${s.clear === true && s.pos !== 'next' ? '(아래 옛 자료 지우고)' : ''}` : ''}${s.save ? ' (저장)' : ''}`;
     }
     case 'file': return `${s.which === 'newest' ? '가장 최근 ' : s.which === 'oldest' ? '가장 오래된 ' : ''}${String(s.pattern || '*').trim() || '*'} 파일을 ${String(s.from || '?').trim() || '?'} → ${String(s.to || '?').trim() || '?'} 로 ${s.fileAct === 'copy' ? '복사' : '옮기기'}${cleanVarName(s.saveTo) ? ` → {${cleanVarName(s.saveTo)}}` : ''}`;
     case 'clipsave': return `복사한 이미지를 '${cleanImgName(s.img) || '?'}' 로 보관`;
@@ -1113,7 +1113,7 @@ function findDesc(s) {
   }
   if (isReadStep(s)) {   // 📖 글자 읽기 → 변수
     const nf = s.notfound === 'continue' ? '빈 값' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', n = String(s.nthVar ?? '').trim();
-    return `${readNth(s) ? (n || num(s.nth) > 1 ? `${n || num(s.nth)}번째 ` : '') : ''}${s.read === 'number' ? '숫자만 ' : ''}읽기 → {${cleanVarName(s.readTo) || '?'}} (${isTableRead(s) && s.head === false ? '머리글 빼고, ' : ''}${s.fill === true ? '채워질 때까지, ' : ''}${s.fresh === true ? '달라질 때까지, ' : ''}못 읽으면 ${nf})`;
+    return `${readNth(s) ? (n || num(s.nth) > 1 ? `${n || num(s.nth)}번째 ` : '') : ''}${s.read === 'number' ? '숫자만 ' : ''}읽기 → {${cleanVarName(s.readTo) || '?'}} (${isTableRead(s) && s.head === false ? '머리글 빼고, ' : ''}${s.fill === true ? (isTableRead(s) ? '줄이 뜰 때까지, ' : '채워질 때까지, ') : ''}${s.fresh === true ? '달라질 때까지, ' : ''}못 읽으면 ${nf})`;
   }
   if (isSetStep(s)) {   // ✍️ 값 넣기: ← "값" (비밀번호 칸에 그대로 적은 값은 가림 — 이 글이 실행 기록에도 남음)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', k = setKind(s), v = String(s.value ?? ''), on = setOnOff(v);
@@ -1675,9 +1675,11 @@ function readBlock() {
   return chips('찾으면', 'act', WEB_ACT)
     + `<p class="hint"><b>글자 읽기</b>는 누르지 않고 글자만 읽어 변수에 담아요. 화면 글자 인식(OCR)이 아니라 브라우저가 알려 주는 글자라 <b>한 글자도 안 틀리고</b>, 화면 밖에 있어도 읽어요. 방금 누르거나 입력한 바로 뒤면 화면이 바뀔 틈을 두고 두 번 같은 글자일 때 믿어요.</p>`
     + inpT('읽은 글자를 담을 변수', 'readTo', '예: 접수번호', 'list="dl-var"')
-    + chips('무엇을 담나요', 'read', { text: '글자 그대로', number: '숫자만' }, draft.read === 'number' ? 'number' : 'text')
-    + `<p class="hint">뒤의 동작에서 <code>{변수이름}</code> 으로 써요 — 다른 칸에 입력, 엑셀 칸에 넣기, 조건 비교. 비워 두면 위에 적은 글자를 이름으로 써요(접수번호 → <code>{접수번호}</code>). <b>숫자만</b> = 처음 나오는 숫자(쉼표는 뺌): "결재 대기 3건" → 3.</p>`
-    + toggle('fill', '⏳ 채워질 때까지 기다리기 (비어 있으면 못 읽은 것으로)');
+    + (isTableRead(draft) ? '' : chips('무엇을 담나요', 'read', { text: '글자 그대로', number: '숫자만' }, draft.read === 'number' ? 'number' : 'text')
+    + `<p class="hint">뒤의 동작에서 <code>{변수이름}</code> 으로 써요 — 다른 칸에 입력, 엑셀 칸에 넣기, 조건 비교. 비워 두면 위에 적은 글자를 이름으로 써요(접수번호 → <code>{접수번호}</code>). <b>숫자만</b> = 처음 나오는 숫자(쉼표는 뺌): "결재 대기 3건" → 3.</p>`)
+    + toggle('fill', isTableRead(draft) ? '⏳ 줄이 뜰 때까지 기다리기 (머리글뿐이면 못 읽은 것으로)' : '⏳ 채워질 때까지 기다리기 (비어 있으면 못 읽은 것으로)')
+    + toggle('fresh', '🔄 지난번과 달라질 때까지 기다리기 (다음 쪽·다시 조회)')
+    + (draft.fresh === true ? '<p class="hint">' + (isTableRead(draft) && draft.fill !== true ? '⚠️ 다음 쪽을 불러오는 동안 표가 잠깐 비는 화면이면 그 쪽을 지나칠 수 있어요 — 위의 <b>줄이 뜰 때까지</b>도 켜세요. ' : '') + '같은 변수에 <b>바로 전에 담은 것과 똑같으면</b> 아직 안 바뀐 것으로 보고 다시 읽어요. 끝내 똑같으면 못 읽은 것이에요 — 여러 쪽을 도는 반복에서는 <b>마지막 쪽</b>이라는 뜻이니, 아래에서 "그냥 넘어가기" + 결과 변수로 반복을 끝내세요. 이 실행에서 처음 읽을 땐 견줄 것이 없어 바로 읽어요.</p>' : '');
 }
 /* 다시 찾기·못 찾을 때·결과 저장 */
 function retryBlock(extra = '') {
@@ -1809,20 +1811,25 @@ function recClickHtml(c) {   // 클릭 편집 창: 녹화할 때 누른 요소 +
 }
 const WAY_RO = { name: '이름으로', id: '칸 번호(id)로', near: '옆 글자로' };
 function webFieldsHtml() {
-  const b = webBy(draft), gone = draft.act === 'gone', near = b === 'near', rd = isReadStep(draft), rk = rd ? readKind(draft) : '', nm = rd ? '여러 개면 몇 번째' : '';
+  const b = webBy(draft), gone = draft.act === 'gone', near = b === 'near', rd = isReadStep(draft), rk = rd ? readKind(draft) : '', tb = rk === 'table', nm = rd ? '여러 개면 몇 번째' : '';
   if (rd) return `<p class="hint" style="margin-top:0">브라우저(크롬·엣지 등) 화면의 <b>글자를 읽어 변수에</b> 담아요 — 접수번호, 결재 대기 건수, 표의 칸, 입력칸에 든 값. PC 녹화기의 🎯 가리키기로 <b>값(또는 그 이름표) 위</b>에서 F8 을 누르면 읽는 방법까지 골라 줘요. <b>무설치(윈도우)·파이썬</b> 전용(베타).</p>`
     + targetHtml()
     + chips('무엇으로 찾나요', 'by', WEB_BY, b)
     + wayHtml(draft)
-    + (b === 'id' ? inpT('칸 번호 (id)', 'aid', '예: docNo, waitCnt') + varHint() + `<p class="hint" data-idstat>${idStatHtml(draft)}</p><p class="hint">그 번호가 붙은 곳의 글자를 읽어요(<code>&lt;span id="docNo"&gt;</code> 의 docNo). 대소문자까지 똑같이 적으세요.</p>`
+    + (tb ? chips('읽을 것', 'ctype', readKinds(draft), rk) : '')
+    + (b === 'id' ? inpT('칸 번호 (id)', 'aid', '예: docNo, waitCnt') + varHint() + `<p class="hint" data-idstat>${idStatHtml(draft)}</p><p class="hint">${tb ? '그 번호가 붙은 표, 또는 그 번호가 붙은 곳 안에 하나뿐인 표를 읽어요.' : ''}그 번호가 붙은 곳의 글자를 읽어요(<code>&lt;span id="docNo"&gt;</code> 의 docNo). 대소문자까지 똑같이 적으세요.</p>`
+      : near && tb ? inpT('기준 글자 (표 안에 있는 글자 — 머리글이 좋아요)', 'near', '예: 문서번호') + varHint()
+      + '<p class="hint">그 글자가 <b>칸 하나에 그대로 들어 있는 표</b>를 통째로 읽어요. 줄마다 바뀌는 값보다 <b>머리글</b>을 적으세요. 그런 표가 둘 이상이면 <b>읽지 않고 알려요</b> — 한 표에만 있는 글자를 쓰거나 칸 번호(id)로 찾으세요.</p>'
       : near ? inpT('기준 글자 (읽을 글자 옆의 이름표)', 'near', '예: 접수번호, 결재 대기, 금액') + varHint()
       + chips('읽을 글자가 그 글자의', 'side', SIDES, webSide(draft))
       + `<p class="hint"><code>접수번호 | 2026-1234</code> = 오른쪽 · 표의 <b>머리글</b>이면 아래. 띄어쓰기·대소문자와 앞뒤의 <code>*</code>·<code>:</code> 는 무시해요. 같은 글자가 여러 곳에 있고 읽은 글자가 서로 다르면 <b>읽지 않고 알려요</b>.</p>`
       : inpT('이름', 'name', '예: 비고, 결재 대기') + varHint()
       + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' })
       + `<p class="hint"><b>똑같이</b> = 그 이름의 입력칸·고르는 칸·체크박스의 값. <b>포함</b> = 그런 칸이 없으면 그 글자가 든 <b>줄 전체</b>(결재 대기 → "결재 대기 3건"). 표의 칸은 위에서 <b>옆 글자</b>로 찾으세요.</p>`)
-    + chips('읽을 것', 'ctype', readKinds(draft), rk)
-    + (near ? `<p class="hint">${rk === 'cell' ? '<b>옆 칸</b> = 표의 옆·아래 칸, <code>이름표 / 값</code>으로 놓인 목록의 값 자리. <b>칸이 비어 있어도</b> 그 칸으로 보고 빈 값을 돌려줘요.' : rk === 'text' ? '<b>같은 줄 글자</b> = 기준 글자 바로 뒤에 이어진 글자 — <code>결재번호 : 2026-1234</code>, <code>결재 대기 3건</code>. 아래를 고르면 다음 줄이에요.' : rk === 'any' ? '<b>알아서</b> = 표·목록이면 그 칸, 입력칸이 있으면 그 값, 아니면 같은 줄에 이어진 글자나 바로 옆 묶음. 어느 글자인지(값이 비어 다음 이름표를 집는 건 아닌지) 확실하지 않으면 엉뚱한 글자를 담지 않고 <b>멈춰서 까닭을 알려요</b> — 그때 옆 칸이나 같은 줄 글자로 고르세요.' : '그 종류의 칸만 봐요. 체크박스·라디오는 골라져 있으면 1, 아니면 0.'}</p>` : '')
+    + (tb ? chips('머리글 줄', 'head', { yes: '머리글까지', no: '빼고 자료만' }, draft.head === false ? 'no' : 'yes')
+      + '<p class="hint">변수에 표가 통째로 들어가요: 칸 사이는 탭, 줄 사이는 줄바꿈. 📗 <b>엑셀 칸에 입력</b>에서 <b>📊 표로 나눠 넣기</b>를 켜면 칸칸이 나뉘어 들어가요. <b>화면 밖으로 밀린 줄까지</b> 읽지만, 굴려야 새로 불러오는 표(아래로 내리면 줄이 더 생기는 표)는 <b>지금 불러온 줄까지만</b> 읽어요. 여러 쪽이면 첫 쪽은 머리글까지, 다음 쪽부터는 자료만 읽으세요.</p>'
+      : chips('읽을 것', 'ctype', readKinds(draft), rk))
+    + (near && !tb ? `<p class="hint">${rk === 'cell' ? '<b>옆 칸</b> = 표의 옆·아래 칸, <code>이름표 / 값</code>으로 놓인 목록의 값 자리. <b>칸이 비어 있어도</b> 그 칸으로 보고 빈 값을 돌려줘요.' : rk === 'text' ? '<b>같은 줄 글자</b> = 기준 글자 바로 뒤에 이어진 글자 — <code>결재번호 : 2026-1234</code>, <code>결재 대기 3건</code>. 아래를 고르면 다음 줄이에요.' : rk === 'any' ? '<b>알아서</b> = 표·목록이면 그 칸, 입력칸이 있으면 그 값, 아니면 같은 줄에 이어진 글자나 바로 옆 묶음. 어느 글자인지(값이 비어 다음 이름표를 집는 건 아닌지) 확실하지 않으면 엉뚱한 글자를 담지 않고 <b>멈춰서 까닭을 알려요</b> — 그때 옆 칸이나 같은 줄 글자로 고르세요.' : '그 종류의 칸만 봐요. 체크박스·라디오는 골라져 있으면 1, 아니면 0.'}</p>` : '')
     + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: 전자결재')
     + (readNth(draft) ? `<div class="two">${inpN(near ? (webSide(draft) === 'below' ? '아래로 몇 번째 줄' : '기준 글자에서 몇 번째 칸') : nm, 'nth', 'min="1"')}${inpT('또는 변수로 (선택)', 'nthVar', '예: {번}')}</div>
       <p class="hint">${near && webSide(draft) === 'below' ? '표를 한 줄씩 읽으려면 반복의 번호 변수를 오른쪽에 적으세요: 1바퀴 = 첫 줄, 2바퀴 = 둘째 줄.' : '오른쪽에 적으면 왼쪽 대신 그 변수의 값을 써요(반복에서 하나씩 읽을 때).'}</p>` : '')
@@ -1939,17 +1946,22 @@ function fieldsFor(type) {
     case 'excel': {
       if (draft.pos !== 'next') draft.pos = 'cell';
       if (draft.src !== 'clip') draft.src = 'text';
-      let h = `<p class="hint" style="margin-top:0">PC의 <b>엑셀 파일을 열어</b> 정한 <b>시트·칸</b>에 값을 넣어요. <b>값만</b> 넣어서 그 칸의 <b>원래 서식(숫자 형식·글꼴·테두리)을 그대로 따라요</b>(대상 서식에 맞추기). <b>무설치(윈도우)·파이썬</b> 전용이고 PC에 <b>엑셀이 설치</b>돼 있어야 해요.</p>`
+      const many = draft.many === true; let h = `<p class="hint" style="margin-top:0">PC의 <b>엑셀 파일을 열어</b> 정한 <b>시트·칸</b>에 값을 넣어요. <b>값만</b> 넣어서 그 칸의 <b>원래 서식(숫자 형식·글꼴·테두리)을 그대로 따라요</b>(대상 서식에 맞추기). <b>무설치(윈도우)·파이썬</b> 전용이고 PC에 <b>엑셀이 설치</b>돼 있어야 해요.</p>`
         + inpT('엑셀 파일', 'file', '예: C:\\업무\\보고서.xlsx  (비우면 지금 열린 파일)')
         + `<p class="hint">이미 열려 있으면 그 파일에 넣고, 아니면 열어요. 이름만 쓰면(예: 보고서) 열린 파일 중에서 먼저 찾아요. {변수} 가능.</p>`
         + inpT('시트 이름', 'sheet', '예: 1월  (비우면 지금 보이는 시트)')
-        + chips('어느 칸에', 'pos', { cell: '정한 칸', next: '열의 다음 빈 칸' });
-      if (draft.pos === 'next') h += inpT('열', 'col', '예: B')
+        + chips('어느 칸에', 'pos', { cell: '정한 칸', next: many ? '마지막 줄 아래' : '열의 다음 빈 칸' });
+      if (draft.pos === 'next') h += many ? inpT('왼쪽 첫 열', 'col', '예: A') + '<p class="hint">표가 들어갈 <b>모든 열에서 마지막으로 채워진 줄 바로 아래</b>부터 넣어요(한 열만 빈칸이어도 덮어쓰지 않게). 여러 쪽을 이어 붙일 때 써요.</p>'
+        : inpT('열', 'col', '예: B')
         + `<p class="hint">그 열에서 <b>마지막으로 채워진 칸 바로 아래</b>에 넣어요. 반복문과 함께 쓰면 한 줄씩 아래로 쌓여요(자료수집).</p>`;
-      else h += inpT('칸 주소', 'cell', '예: B3');
+      else h += inpT(many ? '표의 왼쪽 위 칸' : '칸 주소', 'cell', many ? '예: A1' : '예: B3');
       h += chips('넣을 값', 'src', { text: '직접 입력 / 변수', clip: '클립보드 붙여넣기' });
       if (draft.src === 'clip') h += `<p class="hint">바로 앞에 <b>단축키 "복사"</b>로 복사해 둔 값을 넣어요. 복사한 곳의 서식은 버리고 <b>이 칸의 서식에 맞춰</b> 값만 붙여요.</p>`;
       else h += inpT('값', 'value', '예: 완료  또는 {금액}') + varHint();
+      h += toggle('many', '📊 표로 나눠 넣기 (탭 = 옆 칸, 줄바꿈 = 아랫줄)')
+        + `<p class="hint">${many ? '📖 웹 글자 읽기의 <b>표 통째로</b>나 표를 복사한 클립보드를 칸칸이 나눠 <b>한 번에</b> 넣어요. 정말 다 들어갔는지 세어 보고, 모자라면 멈춰 알려요. 빈 표면 아무것도 안 넣고 넘어가요.' : '웹에서 <b>표 통째로</b> 읽은 변수나 복사한 표를 넣을 때 켜세요. 끄면 한 칸에 다 들어가요.'}</p>`;
+      if (many && draft.pos !== 'next') h += toggle('clear', '🧹 넣은 표 아래의 옛 자료 지우기')
+        + `<p class="hint">어제 10줄, 오늘 7줄이면 아래 3줄이 남아 섞여요. 켜면 <b>표가 들어간 열에서, 넣은 줄 아래의 값을 모두</b> 지워요(서식·옆의 열은 그대로). 표 아래에 합계나 다른 표가 있으면 <b>켜지 마세요</b>. 끄면 남은 줄 수만 알려 줘요.</p>`;
       return h + toggle('save', '넣은 뒤 파일 저장')
         + `<p class="hint">켜면 넣을 때마다 저장해요(저장만 실패하면 F8 은 저장만 다시 — 두 번 넣지 않아요). 끄면 엑셀이 열린 채로 남아 직접 확인하고 저장할 수 있어요.</p>`
         + `<p class="hint">넣는 방식: 숫자처럼 보이면 <b>숫자</b>(1,234 → 1234, 75% → 75%), 2026-10-12 같은 건 <b>날짜</b>, 그 밖의 글자는 엑셀이 수식·날짜로 멋대로 바꾸지 않게 <b>글자 그대로</b>(00123·=합계·3-2 도 그대로). "열의 다음 빈 칸"은 <b>필터로 숨긴 줄까지</b> 보고 맨 아래를 찾아요. 경로를 적었는데 <b>같은 이름의 다른 폴더 파일</b>이 열려 있거나, 파일이 <b>읽기 전용</b>이면 잘못 넣지 않게 멈추고 알려줘요.</p>`;
@@ -2205,7 +2217,8 @@ function bindFields() {
       const g = btn.dataset.group, val = btn.dataset.value;
       if (g === 'by') pickBy(val);
       else if (g === 'alt') { if (draft.alt === false) delete draft.alt; else draft.alt = false; }
-      else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off' || g === 'fill') { draft[g] = !draft[g]; }
+      else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off' || g === 'fill' || g === 'fresh' || g === 'many' || g === 'clear') { draft[g] = !draft[g]; }
+      else if (g === 'head') { if (val === 'no') draft.head = false; else delete draft.head; }
       else {
         draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
         if (g === 'act') webFill(draft);
@@ -2248,6 +2261,7 @@ function finalizeDraft(d) {
       d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d);
     }
   }
+  if (d.type === 'excel') { if (d.many !== true) delete d.many; if (d.clear !== true || !d.many || d.pos === 'next') delete d.clear; }   // 📊 표로 나눠 넣기 (D18)
   if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
   if (d.type === 'hotkey') {
     if (String(d.preset).startsWith('my:')) {
@@ -4079,6 +4093,7 @@ public static class McNear {
 const READ_HIT_CS = String.raw`public class ReadHit {
   public bool Ok; public string Text = "", Why = "";   // 읽을 곳을 찾음 · 그 글자(비어 있으면 빈 글) · 못 읽은 까닭
   public bool Bare;                                     // 📊 표: 머리글뿐이고 본문 줄이 없음
+  public string Same;                                   // 📊 표: 본문 줄만 (표가 아니면 null) — '지난번과 달라질 때까지'가 견줌: 머리글까지 읽은 첫 쪽과 머리글 빼고 읽은 다음 쪽을 견줄 수 있게
   public bool Cell;                                     // 표 칸이나 입력칸에서 읽음 → 숫자만 뽑을 때 (1,200) 은 회계식 음수. 그 밖의 (12) 는 개수
   public AutomationElement Box; public int[] At;        // 읽은 요소 · 그 네모 {왼, 위, 오른, 아래}
   public List<int> From = new List<int>();              // 읽은 조각·칸의 번호들 (녹화기가 가리킨 것과 견줌)
@@ -4699,21 +4714,21 @@ const READ_CS = String.raw`  // ==== 📖 글자 읽기 (D13) ====
     Lay(t, M, 1); int head = H.Count; L = new List<int>(H); L.AddRange(M); int from = all ? 0 : row >= 0 ? L.IndexOf(t.Up[at]) + cut - row : head;
     List<int> x = new List<int>(), edge = new List<int>(); foreach (int l in L) foreach (int c in Kids(t, l)) if (Wide(t, c)) x.Add(t.R[c][0]); x.Sort();
     foreach (int v in x) if (edge.Count == 0 || v > edge[edge.Count - 1] + 6) edge.Add(v);   // 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
-    List<string[]> g = new List<string[]>(); bool[] used = new bool[edge.Count]; int body = 0;
+    List<string[]> g = new List<string[]>(); List<string> same = new List<string>(); bool[] used = new bool[edge.Count]; int body = 0;
     for (int i = 0; i < L.Count; i++) {
       string[] w = new string[edge.Count]; bool any = false;
       foreach (int c in Kids(t, L[i])) {
         if (!Wide(t, c)) continue; int k = edge.Count - 1; while (k > 0 && edge[k] > t.R[c][0]) k--;
         string v = Face(t, c, i < head); used[k] |= i >= head || v.Length > 0; any |= v.Length > 0; w[k] = string.IsNullOrEmpty(w[k]) ? v : (w[k] + " " + v).Trim();
       }
-      if (any && i >= head) body++; if (any && i >= from) g.Add(w);   // 빈 줄(굴림 자리를 채운 줄)은 뺌
+      if (any && i >= head) { body++; same.Add(string.Join("\t", w)); } if (any && i >= from) g.Add(w);   // 빈 줄(굴림 자리를 채운 줄)은 뺌
     }
     StringBuilder o = new StringBuilder();
     for (int i = 0; i < g.Count; i++) {
       if (i > 0) o.Append('\n'); bool first = true;
       for (int k = 0; k < edge.Count; k++) { if (up >= 0 && body > 0 && !used[k]) continue; if (!first) o.Append('\t'); first = false; o.Append(g[i][k] ?? ""); }   // 머리글 표에만 있는 빈 칸(스크롤 막대 자리)은 뺌
     }
-    r.Ok = true; r.Text = o.ToString(); r.Box = t.E[b]; r.At = t.R[b]; r.From.Add(b); r.Bare = body == 0;
+    r.Ok = true; r.Text = o.ToString(); r.Same = string.Join("\n", same.ToArray()); r.Box = t.E[b]; r.At = t.R[b]; r.From.Add(b); r.Bare = body == 0;
   }
   static bool Wide(Tree t, int c) { return t.R[c][2] - t.R[c][0] >= 2; }
   static ReadHit Whole(Tree t, string key, bool all) {   // 옆 글자로: 그 글자가 든 칸의 표. 보이는 것부터, 표가 여럿이면 안 읽음
@@ -6227,7 +6242,7 @@ def set_web(name, match, ctype, win, nth, retries, every, see, v, how, hide):   
 function psReadFuncs() {
   return [
     '# ---- 📖 웹 글자 읽기 (D13): 누르거나 굴리지 않고 글자만 ----',
-    '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:webBare = $false; $script:readOld = @{}   # 마지막으로 누르거나 입력한 때 · 읽은 글자 · 표 칸이나 입력칸에서 읽었나 · 머리글뿐인 표 · 동작마다 지난번에 읽은 글자',
+    '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:webBare = $false; $script:webSame = ""; $script:readOld = @{}   # 마지막으로 누르거나 입력한 때 · 읽은 글자 · 표 칸이나 입력칸에서 읽었나 · 머리글뿐인 표 · 표의 본문 줄만(표가 아니면 읽은 글자) · 변수마다 지난번에 읽은 것',
     '# 읽었으면 $true (칸은 찾았는데 비어 있으면 webText = 빈 글), 못 읽으면 $false + $script:lastErr · 까닭 $script:webNear. $fill = 채워질 때까지',
     'function ReadWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $fill, $old = $null){   # $old = 지난번에 읽은 글자(있으면 달라질 때까지)',
     '  $script:lastErr = ""; $script:webNear = ""; $script:webText = ""; $script:webCell = $false; $script:webBare = $false',
@@ -6241,9 +6256,9 @@ function psReadFuncs() {
     '    try {',
     '      $top = WebTopWindow $win; $script:lastErr = $(if($null -eq $top){ "nowin" } else { "notfound" })',
     '      if($null -ne $top){',
-    '        $a = [McNear]::ReadText($top, $t, [string]$match, [string]$ctype, $n); $script:webNear = $a.Why',
-    '        if($a.Ok -and $fill -and ($a.Text.Length -eq 0 -or $a.Bare)){ $script:webNear = $(if($a.Bare){ " — 표는 있는데 아직 줄이 없어요" } else { " — 찾았지만 아직 비어 있어요" }) }',
-    '        elseif($a.Ok -and $null -ne $old -and $a.Text.Equals([string]$old)){ $script:webNear = " — 지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)" }',
+    '        $a = [McNear]::ReadText($top, $t, [string]$match, [string]$ctype, $n); $script:webNear = $a.Why; $script:webSame = $(if($null -ne $a.Same){ $a.Same } else { $a.Text })',
+    '        if($a.Ok -and $fill -and ($a.Text.Length -eq 0 -or $a.Bare)){ $script:webNear = $(if($a.Bare){ " — 표는 있는데 아직 줄이 없어요" } else { " — 찾았지만 아직 비어 있어요" }); if($ctype -eq "table" -or $ctype -eq "body"){ $fresh = $true } }   # 막 뜬 표는 줄이 덜 찼을 수 있어 두 번 같아야 믿음',
+    '        elseif($a.Ok -and $null -ne $old -and $script:webSame.Equals([string]$old)){ $script:webNear = " — 지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)"; if($ctype -eq "table" -or $ctype -eq "body"){ $fresh = $true } }',
     '        elseif($a.Ok){',
     '          if(($a.Text.Length -gt 0 -and -not $fresh) -or ($null -ne $was -and $a.Text.Equals($was)) -or $k -eq $retries){ $script:webText = $a.Text; $script:webCell = $a.Cell; $script:webBare = $a.Bare; $script:lastErr = ""; return $true }',
     '          $was = $a.Text; $again = $true   # 방금 누른 뒤이거나 비어 있음 → 한 번 더 봐서 같으면',
@@ -6276,7 +6291,9 @@ function psReadFuncs() {
   ];
 }
 function needsRead(steps) { return anyStep(steps, isReadStep); }
-function hasFresh(steps) { return anyStep(steps, s => isReadStep(s) && s.fresh === true); }
+/* 🔄 '지난번과 달라질 때까지'(fresh)가 견줄 변수들: 그 변수에 담는 읽기는 모두 읽은 것을 적어 둠 (머리글까지 읽은 첫 쪽 → 반복 안의 다음 쪽) */
+let genFresh = new Set();
+function freshVars(steps) { const o = new Set(); walkOn(steps, s => { if (isReadStep(s) && s.fresh === true && cleanVarName(s.readTo)) o.add(cleanVarName(s.readTo)); }); return o; }
 /* 화면을 바꿀 수 있는 동작: 바로 뒤의 글자 읽기는 바뀐 뒤의 글자인지 한 번 더 봄 (D13) */
 const ACT_TYPES = new Set(['url', 'click', 'drag', 'hotkey', 'text', 'win', 'scroll', 'imgpaste', 'readput']);
 function actsPage(s) { return ACT_TYPES.has(s.type) || (isFindStep(s) && !['none', 'gone', 'move', 'read'].includes(s.act)); }
@@ -6571,7 +6588,7 @@ function psAltFns(read) {
       "        $v = [regex]::Replace($o.T, '\\s+', ' ').Trim(); if($v.Length -gt 60){ $v = $v.Substring(0, 60) + '…' }",
       "        if(-not (AltAsk $a $o.W (' 읽은 값: ' + $(if($hide){ '(가림)' } else { \"'\" + $v + \"'\" }) + ' — 이 값이 맞으면 F8.'))){ $script:altSkip = $true; return $false }",
       '      }',
-      '      AltNote $a $o.W; $script:webText = $o.T; $script:webCell = $o.C; $script:lastErr = ""; return $true',
+      '      AltNote $a $o.W; $script:webText = $o.T; $script:webSame = $o.T; $script:webCell = $o.C; $script:lastErr = ""; return $true',
       '    }',
       '    if($i -lt $tries - 1){ WaitMs $everyMs }',
       '  }',
@@ -6640,7 +6657,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
       '            if (not o[3] or a["Must"]) and a["Id"] + "~alt" not in _confirm_all:',
       '                t = re.sub(r"\\s+", " ", o[0]).strip(); t = t[:60] + "…" if len(t) > 60 else t',
       '                if not _alt_ask(a, o[2], " 읽은 값: " + ("(가림)" if hide else "\'" + t + "\'") + " — 이 값이 맞으면 F8."): _alt_skip[0] = True; return None',
-      '            _alt_note(a, o[2]); _rd_cell[0] = o[1]; _last_err[0] = ""; return o[0]',
+      '            _alt_note(a, o[2]); _rd_cell[0] = o[1]; _rd_body[0] = o[0]; _last_err[0] = ""; return o[0]',
       '        if i < tries - 1: time.sleep(every)',
       '    _last_err[0], _web_near[0] = was; return None'] : []),
   ];
@@ -6721,7 +6738,7 @@ function pyNearFuncs() {
 /* 📖 웹 글자 읽기 (파이썬, D13): C# McNear.ReadText 와 같은 규칙 (read_test 가 무작위 화면으로 견줌) */
 const PY_READ = String.raw`# ---- 📖 웹 글자 읽기 (D13, PS·녹화기의 McNear.ReadText 와 같은 규칙) ----
 # 원칙: 읽을 곳은 기준 글자가 어떤 구조 안에 있나로만 정함(값이 있나 없나로 자리가 바뀌면 빈 칸일 때 다음 이름표를 조용히 읽게 됨). 확실하지 않으면 안 읽고 까닭을 알림
-_rd_why = [""]; _rd_cell = [False]; _rd_bare = [False]; _read_old = {}   # (_rd_bare = 머리글뿐인 표 · _read_old = 동작마다 지난번에 읽은 글자) 못 읽은 까닭 · 표 칸이나 입력칸에서 읽었나(숫자만 뽑을 때 (1,200) 은 회계식 음수, 그 밖의 (12) 는 개수)
+_rd_why = [""]; _rd_cell = [False]; _rd_bare = [False]; _rd_body = [None]; _read_old = {}   # (_rd_bare = 머리글뿐인 표 · _rd_body = 표의 본문 줄만(표가 아니면 읽은 글자) · _read_old = 변수마다 지난번에 읽은 것) 못 읽은 까닭 · 표 칸이나 입력칸에서 읽었나(숫자만 뽑을 때 (1,200) 은 회계식 음수, 그 밖의 (12) 는 개수)
 def _rd_clean(s): return str(s or '').replace('\u00a0', ' ').replace('\u200b', '').replace('\ufeff', '').replace('\r\n', '\n').replace('\r', '\n').strip()
 def _rd_big(r): return r[2] - r[0] >= 2 and r[3] - r[1] >= 4   # 눈에 안 보이게 숨겨 둔 1px 짜리가 아님
 def _rd_same(a, b): return _near_over(a[1], a[3], b[1], b[3])   # 같은 줄
@@ -7338,7 +7355,7 @@ def _rd_above(t, b):   # 바로 위에 붙은, 머리글뿐인 표
     a = t.whole(t.up[c])
     if t.end[a] > b or not _rd_stuck(t, a, b): return -1
     L = t.lines(a); return a if L and _rd_tops(t, L) == len(L) else -1
-def _rd_sheet(t, b, at, whole):   # 표 b 를 글로. at = 기준 글자가 든 칸 (-1 = id 로 찾음) → (글, 본문 줄 수)
+def _rd_sheet(t, b, at, whole):   # 표 b 를 글로. at = 기준 글자가 든 칸 (-1 = id 로 찾음) → (글, 본문 줄들)
     tall = lambda x: t.r(x)[3] - t.r(x)[1]
     L = t.lines(b); lead = _rd_tops(t, L); row = L.index(t.up[at]) if at >= 0 and t.up[at] in L else -1; cut = row + 1; up = _rd_above(t, b) if lead == 0 else -1
     if row >= 0:   # cut = 기준 글자가 든 줄까지의 수 (여러 줄에 걸친 칸이면 그 줄들까지)
@@ -7355,20 +7372,20 @@ def _rd_sheet(t, b, at, whole):   # 표 b 를 글로. at = 기준 글자가 든 
     K = [[c for c in t.kids(l) if t.r(c)[2] - t.r(c)[0] >= 2] for l in L]; edge = []
     for v in sorted(t.r(c)[0] for k in K for c in k):   # 열 = 칸들의 왼쪽 끝 (합쳐진 칸은 맨 앞 열에만)
         if not edge or v > edge[-1] + 6: edge.append(v)
-    g, used, body = [], [False] * len(edge), 0
+    g, used, body = [], [False] * len(edge), []
     for i, cs in enumerate(K):
         w = [''] * len(edge); some = False
         for c in cs:
             k = len(edge) - 1
             while k > 0 and edge[k] > t.r(c)[0]: k -= 1
             v = _rd_face(t, c, i < head); used[k] = used[k] or i >= head or bool(v); some = some or bool(v); w[k] = (w[k] + ' ' + v).strip() if w[k] else v
-        if some and i >= head: body += 1
+        if some and i >= head: body.append('\t'.join(w))
         if some and i >= start: g.append(w)   # 빈 줄(굴림 자리를 채운 줄)은 뺌
-    drop = up >= 0 and body > 0   # 머리글 표에만 있는 빈 칸(스크롤 막대 자리)은 뺌
-    return '\n'.join('\t'.join(v for k, v in enumerate(w) if used[k] or not drop) for w in g), body
+    drop = up >= 0 and body   # 머리글 표에만 있는 빈 칸(스크롤 막대 자리)은 뺌
+    return '\n'.join('\t'.join(v for k, v in enumerate(w) if used[k] or not drop) for w in g), body   # body = 본문 줄들 (머리글 빼고)
 def _rd_table(top, name, by_id, n, whole):   # 옆 글자(그 글자가 든 칸의 표. 여럿이면 안 읽음) 또는 id(그 요소가 표이거나, 안에 표가 하나뿐이거나, 표 안에 든 요소)로
     t = _Rd(top)
-    def done(b, at): s, body = _rd_sheet(t, b, at, whole); _rd_bare[0] = body == 0; return s
+    def done(b, at): s, body = _rd_sheet(t, b, at, whole); _rd_bare[0] = not body; _rd_body[0] = '\n'.join(body); return s
     if by_id:
         at = []
         for i, c in enumerate(t.e):
@@ -7425,9 +7442,10 @@ def read_web(name, match, ctype, win, nth, retries, every, fill=False, old=None)
         try:
             top = _web_top(win); _last_err[0] = "notfound" if top else "nowin"
             if top:
-                v = _rd_text(top, t, match, ctype, int(n)); _web_near[0] = _rd_why[0]
-                if fill and v is not None and (v == "" or _rd_bare[0]): _web_near[0] = " — 표는 있는데 아직 줄이 없어요" if _rd_bare[0] else " — 찾았지만 아직 비어 있어요"
-                elif v is not None and v == old: _web_near[0] = " — 지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)"
+                _rd_body[0] = None; v = _rd_text(top, t, match, ctype, int(n)); _web_near[0] = _rd_why[0]
+                if _rd_body[0] is None: _rd_body[0] = v
+                if fill and v is not None and (v == "" or _rd_bare[0]): _web_near[0] = " — 표는 있는데 아직 줄이 없어요" if _rd_bare[0] else " — 찾았지만 아직 비어 있어요"; fresh = fresh or ctype in ('table', 'body')   # 막 뜬 표는 줄이 덜 찼을 수 있어 두 번 같아야 믿음
+                elif v is not None and _rd_body[0] == old: _web_near[0] = " — 지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)"; fresh = fresh or ctype in ('table', 'body')
                 elif v is not None:
                     if (v and not fresh) or v == was or k == retries: _last_err[0] = ""; return v
                     was = v; again = True   # 방금 누른 뒤이거나 비어 있음 → 한 번 더 봐서 같으면
@@ -7454,8 +7472,8 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   const alt = altWays(s).length > 0, altArgs = `${retries}, ${every}, ${s.fill === true ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}`;   // PS 와 같게 (D20)
   const L = [(alt ? pyAltData(s) + '; ' : '') + '_t = None' + (nf === 'next' ? '; _nx = False' : ''), 'while True:',
     ...(alt ? [`    _t = alt_read(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`, '    if _t is not None or _alt_skip[0]: break'] : []),
-    `    _t = read_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(readPass(s))}, ${pyFill(s.win || '')}, ${nth}, ${retries}, ${every}${s.fill === true ? ', True' : ''}${s.fresh === true ? `, old=_read_old.get(${pyJ(s.id)})` : ''})`,
-    s.fresh === true ? `    if _t is not None: _read_old[${pyJ(s.id)}] = _t; break   # 다음에 이 동작은 이 글자와 달라질 때까지 기다림` : '    if _t is not None: break',
+    `    _t = read_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(readPass(s))}, ${pyFill(s.win || '')}, ${nth}, ${retries}, ${every}${s.fill === true ? ', True' : ''}${s.fresh === true ? `, old=_read_old.get(${pyJ(to)})` : ''})`,
+    '    if _t is not None: break',
     ...(alt ? [`    _t = alt_read(_alt, False, ${altArgs})`, '    if _t is not None or _alt_skip[0]: break'] : []),
     `    _msg = ${readSay(s, pyFill, pyJ, ' + ')}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
@@ -7464,6 +7482,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(READ_KEYS)}) == 'skip': break`);
+  if (genFresh.has(to)) L.push(`if _t is not None: _read_old[${pyJ(to)}] = _rd_body[0]   # '지난번과 달라질 때까지'가 견줄 것`);
   L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}${isTableRead(s) ? ', True' : ''})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "0" if _t is None else "1"`);
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 변수는 위에서 빈 값`);
@@ -7717,7 +7736,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   genHeal = healMode(l);
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -8007,7 +8026,7 @@ function genPS1(l, opts = {}) {
   P.push('InitVars');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
   if (genAlt) P.push('$script:altKeep = @{}');
-  if (hasFresh(l.steps)) P.push('$script:readOld = @{}   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음');
+  if (genFresh.size) P.push('$script:readOld = @{}   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음');
   const nxF = hasNextFind(l.steps);
   if (nxF) P.push('$script:SkipRounds = 0   # 못 찾아 건너뛴 바퀴 수 (F10 으로 다시 하면 새로)');
   emitPS(l.steps, P, '', { g: gapMs(l), n: 0, loops: [] });
@@ -8185,8 +8204,8 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   const alt = altWays(s).length > 0, altArgs = `${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}`;   // 🔁 녹화 때 본 다른 방법 (D20)
   const L = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), 'while($true){',
     ...(alt ? [`  $ok = AltRead $alt $true ${altArgs}; if($ok -or $script:altSkip){ break }   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`] : []),
-    `  $ok = ReadWeb ${psFill(webText(s))} '${webMatch(s)}' '${readPass(s)}' ${psFill(s.win || '')} ${nth} ${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'}${s.fresh === true ? ` $script:readOld[${psStr(s.id)}]` : ''}`,
-    s.fresh === true ? `  if($ok){ $script:readOld[${psStr(s.id)}] = $script:webText; break }   # 다음에 이 동작은 이 글자와 달라질 때까지 기다림` : '  if($ok){ break }',
+    `  $ok = ReadWeb ${psFill(webText(s))} '${webMatch(s)}' '${readPass(s)}' ${psFill(s.win || '')} ${nth} ${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'}${s.fresh === true ? ` $script:readOld[${psStr(to)}]` : ''}`,
+    '  if($ok){ break }',
     ...(alt ? [`  $ok = AltRead $alt $false ${altArgs}; if($ok -or $script:altSkip){ break }`] : []),
     `  $msg = ${readSay(s, psFill, psStr, ' + ')}`,
     ...psErrMsgs(null).map(x => '  ' + x),
@@ -8195,7 +8214,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(READ_KEYS)}) -eq 'skip'){ break }`);
-  L.push('}', `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}${isTableRead(s) ? ' $true' : ''}`);
+  L.push('}', ...(genFresh.has(to) ? [`if($ok){ $script:readOld[${psStr(to)}] = $script:webSame }   # '지난번과 달라질 때까지'가 견줄 것`] : []), `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}${isTableRead(s) ? ' $true' : ''}`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
   if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 변수는 위에서 빈 값`);
   return L;
@@ -8844,7 +8863,7 @@ function pyConf(s) {
 function genPY(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -9315,7 +9334,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(hasFresh(l.steps) ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -13367,7 +13386,7 @@ function psDryFns() {
     "  function script:AltTab(){ DrySay 'Alt+Tab' }",
     "  function script:Scroll($dir,$amt){ DrySay ('스크롤 ' + $dir + ' ' + $amt) }",
     "  if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut($f, $sh, $pos, $cell, $col, $val, $save, $clip){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 칸' } else { [string]$cell }; if($clip){ $val = '(클립보드)' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $val); return ($where + ' (시험)') } }",
-    "  if(Get-Command ExcelTable -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelTable($f, $sh, $pos, $cell, $col, $val, $save, $clip, $clear){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 줄' } else { [string]$cell }; $what = if($clip){ '(클립보드의 표)' } else { $L = XlRows $val $false; '표 ' + $L.Count + '줄 × ' + $L[0].Length + '칸' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $what); return $true } }",
+    "  if(Get-Command ExcelTable -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelTable($f, $sh, $pos, $cell, $col, $val, $save, $clip, $clear){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 줄' } else { [string]$cell }; $what = if($clip){ '(클립보드의 표)' } elseif(([string]$val).Trim() -eq ''){ '(빈 표 — 넣을 줄 없음)' } else { $L = XlRows $val $false; $w = 0; foreach($r in $L){ $w = [Math]::Max($w, $r.Length) }; '표 ' + $L.Count + '줄 × ' + $w + '칸' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $what); return $true } }",
     "  if(Get-Command FileMoveStep -CommandType Function -ErrorAction SilentlyContinue){ function script:FileMoveStep($act, $from, $pat, $to, $which){ $w = if($act -eq 'copy'){ '복사' } else { '옮기기' }; DrySay ('파일 ' + $pat + ' : ' + $from + ' → ' + $to + ' ' + $w); return (Join-Path ([string]$to) '(시험)') } }",
     "  if((Get-Command AiAsk -CommandType Function -ErrorAction SilentlyContinue) -and (Get-Command HumanAsk -CommandType Function -ErrorAction SilentlyContinue)){ function script:AiAsk($q, $kind, $opts, $who, $see, $x1, $y1, $x2, $y2, $model){ return (HumanAsk ('[시험 — AI 대신 사람에게] ' + [string]$q) $kind $opts) } }",
     '}',
@@ -13437,7 +13456,7 @@ function pyDryFns() {
     '    if "excel_put" in g:',
     '        g["excel_put"] = lambda f, sh, pos, cell, col, val, save, clip=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + str(cell if pos != "next" else col + "열 다음 칸") + " ← " + str(val)), (cell if pos != "next" else col + "?"))[1]',
     '    if "excel_table" in g:',
-    '        g["excel_table"] = lambda f, sh, pos, cell, col, val, save, clip=False, clear=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + (str(col) + "열 다음 줄" if pos == "next" else str(cell)) + " ← " + ("(클립보드의 표)" if clip else (lambda L: "표 " + str(len(L)) + "줄 × " + str(len(L[0])) + "칸")(_xl_rows(val, False)))), True)[1]',
+    '        g["excel_table"] = lambda f, sh, pos, cell, col, val, save, clip=False, clear=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + (str(col) + "열 다음 줄" if pos == "next" else str(cell)) + " ← " + ("(클립보드의 표)" if clip else (lambda L: "표 " + str(len(L)) + "줄 × " + str(max(map(len, L))) + "칸")(_xl_rows(val, False)) if str(val).strip() else "(빈 표 — 넣을 줄 없음)")), True)[1]',
     '    if "file_move" in g:',
     '        g["file_move"] = lambda act, src, pat, dst, which: (_dry_log("   [시험] 파일 " + str(pat) + " : " + str(src) + " → " + str(dst) + (" 복사" if act == "copy" else " 옮기기")), os.path.join(str(dst), "(시험)"))[1]',
     '    if "ai_ask" in g and "human_ask" in g:',

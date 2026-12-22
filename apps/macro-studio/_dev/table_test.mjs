@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { loadApp } from './harness.mjs';
-import { tools, runCs, runPs, runPy, keyed, qPs, qCs } from './uia_harness.mjs';
+import { tools, runCs, runPs, runPy, psFn, keyed, qPs, qCs } from './uia_harness.mjs';
 import { uiaNodes } from './dom_nodes.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'table-')), ONLY = process.env.ONLY || '';
@@ -53,6 +53,10 @@ const PAGES = [
     ['구분', 'right', 'table', 1, /같은 글자가 든 표가 2개/], ['금액', 'right', 'table', 1, S('구분|금액\n가|100')], ['인원', 'right', 'body', 1, S('나|5')], ['a', 'id', 'table', 1, S('구분|금액\n가|100')], ['box', 'id', 'table', 1, S('구분|인원\n나|5')], ['two', 'id', 'table', 1, /안에 표가 2개/], ['p', 'id', 'table', 1, /표가 아니에요/], ['cell', 'id', 'table', 1, S('칸 안|옆')], ['none', 'id', 'table', 1, /그 칸 번호\(id\)가 창에 없어요/]]],
   ['빈목록', `<table class=t id=e><thead><tr><th>신청일</th><th>사원</th><th>합계액</th></tr></thead><tbody></tbody></table><p>-</p><table class=t id=m><thead><tr><th>번호</th><th>제목</th></tr></thead><tbody id=tb><tr><td colspan=2>조회된 자료가 없습니다</td></tr></tbody></table>`, [
     ['신청일', 'right', 'table', 1, S('신청일|사원|합계액')], ['신청일', 'right', 'body', 1, []], ['제목', 'right', 'body', 1, S('조회된 자료가 없습니다|')], ['tb', 'id', 'table', 1, S('번호|제목\n조회된 자료가 없습니다|')]]],
+  ['빈표', `<table class=t><thead><tr><th>번호</th><th>제목</th><th>기안자</th><th>금액</th></tr></thead><tbody></tbody></table>`, [['번호', 'right', 'table', 1, S('번호|제목|기안자|금액')], ['번호', 'right', 'body', 1, []]]],
+  ['쪽2', `<table class=t><thead><tr><th>번호</th><th>제목</th><th>기안자</th><th>금액</th></tr></thead><tbody><tr><td>4</td><td>교육 신청</td><td>이영희</td><td>50</td></tr><tr><td>5</td><td>비품 구매</td><td>박</td><td></td></tr></tbody></table>`, [['번호', 'right', 'body', 1, S('4|교육 신청|이영희|50\n5|비품 구매|박|')]]],
+  ['쪽2반', `<table class=t><thead><tr><th>번호</th><th>제목</th><th>기안자</th><th>금액</th></tr></thead><tbody><tr><td>4</td><td>교육 신청</td><td>이영희</td><td>50</td></tr></tbody></table>`, [['번호', 'right', 'body', 1, S('4|교육 신청|이영희|50')]]],
+  ['반쯤', `<table class=t><thead><tr><th>번호</th><th>제목</th><th>기안자</th><th>금액</th></tr></thead><tbody><tr><td>1</td><td><a href="#">휴가 신청</a></td><td>홍길동</td><td>1,200</td></tr></tbody></table>`, [['번호', 'right', 'body', 1, S('1|휴가 신청|홍길동|1,200')]]],
   ['안쪽표', `<table style="width:700px"><tr><td>기안 정보</td></tr><tr><td><table class=t><tr><th>기안자</th><th>품목</th></tr><tr><td>홍길동</td><td><table><tr><td>노트북</td><td>2대</td></tr><tr><td>모니터</td><td>1대</td></tr></table></td></tr></table></td></tr></table>`, [
     ['기안자', 'right', 'table', 1, S('기안자|품목\n홍길동|노트북 2대 모니터 1대')]]],
   ['머리글없음', `<table class=t><tr><td>번호</td><td>제목</td></tr><tr><td>1</td><td>가</td></tr><tr><td>2</td><td>나</td></tr></table>`, [
@@ -152,13 +156,16 @@ const FLOW = [
   [['머리글 빼기', RD({ head: false }), P1, [], [], Ab, ['표 3줄 × 4칸 — 첫 줄: 1 | 휴가 신청'], [], 0]],
   [['머리글뿐', RD({ near: '신청일' }), '빈목록', [], [], M, ['표 1줄 × 3칸', '[주의] {표}: 표에 머리글만 있고 줄이 없어요'], [], 0]],
   [['머리글뿐인데 머리글 빼기', RD({ near: '신청일', head: false }), '빈목록', [], [], '', ['[주의] {표}: 찾았지만 비어 있어요 (빈 값)'], [], 700]],   // 빈 글이라 한 번 더 봄
-  [['줄이 뜰 때까지', RD({ id: 'b', by: 'id', aid: 'e', near: '', fill: true, retries: 5 }), '빈목록', [[1400, '입력칸']], ['skip'], '', ['[멈춤] 표 (id \'e\') 을(를) 읽을 수 없어요 (5번 시도)'], [], 2800]],
+  [['줄이 뜰 때까지: 표가 없어짐', RD({ by: 'id', aid: 'e', near: '', fill: true, retries: 5 }), '빈목록', [[1400, '입력칸']], ['skip'], '', ['[멈춤] 표 (id \'e\') 을(를) 읽을 수 없어요 (5번 시도)'], [], 2800]],
   [['줄이 뜰 때까지: 끝내 안 뜸', RD({ near: '신청일', fill: true, retries: 3 }), '빈목록', [], ['skip'], '', ['표는 있는데 아직 줄이 없어요'], [], 1400]],
-  [['줄이 뜰 때까지: 뜸', RD({ fill: true, retries: 5 }), '입력칸', [[1400, P1]], [], A, ['표 4줄'], ['멈춤'], 1400]],
-  [['달라질 때까지: 처음', RD({ fresh: true, retries: 3 }), P1, [], [], A, [], ['멈춤'], 0], ['달라질 때까지: 바뀜', RD({ fresh: true, by: 'near', near: '번호', retries: 4 }), P1, [[1400, '머리글없음']], [], clean(txt('머리글없음', 'table')), ['표 3줄 × 2칸'], ['멈춤'], 1400],
-    ['달라질 때까지: 안 바뀜', RD({ fresh: true, retries: 3 }), '머리글없음', [], ['skip'], '', ['지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)'], [], 1400], ['달라질 때까지: 못 읽은 뒤에도 지난번을 기억', RD({ fresh: true, retries: 2 }), '머리글없음', [], ['skip'], '', ['똑같아요'], [], 700],
-    ['달라질 때까지: 다른 동작은 따로 기억', RD({ id: 'z', fresh: true, retries: 2 }), '머리글없음', [], [], clean(txt('머리글없음', 'table')), [], ['멈춤'], 0], ['달라질 때까지: 멈춘 뒤 F8', RD({ fresh: true, retries: 2 }), '머리글없음', [[1000, P1]], ['retry'], A, ['똑같아요', '표 4줄'], [], 1400]],
-  [['마지막 쪽이면 빈 값으로 넘어감', RD({ fresh: true, retries: 2, notfound: 'continue', saveTo: '됨' }), P1, [], [], A, [], [], 0], ['마지막 쪽이면 빈 값으로 넘어감 2', RD({ fresh: true, retries: 2, notfound: 'continue', saveTo: '됨' }), P1, [], [], '', ['빈 값으로 두고 넘어가요', '됨=0'], ['멈춤'], 700]],
+  [['줄이 뜰 때까지: 처음부터 있음', RD({ fill: true, retries: 5 }), P1, [], [], A, ['표 4줄'], ['멈춤'], 0]],
+  [['줄이 뜰 때까지: 두 번 같을 때 믿음', RD({ near: '번호', fill: true, retries: 8 }), '빈표', [[1400, '반쯤'], [2100, P1]], [], A, ['표 4줄'], ['멈춤'], 2800]],   // 줄이 하나씩 그려지는 중(반쯤)에는 안 읽음
+  [['달라질 때까지: 처음 (머리글까지)', RD({ retries: 3 }), P1, [], [], A, [], ['멈춤'], 0], ['달라질 때까지: 바뀜', RD({ id: 'b', head: false, fresh: true, retries: 5 }), P1, [[1400, '머리글없음']], [], clean(txt('머리글없음', 'body')), ['표 2줄 × 2칸'], ['멈춤'], 2100],
+    ['달라질 때까지: 안 바뀜', RD({ id: 'b', head: false, fresh: true, retries: 3 }), '머리글없음', [], ['skip'], '', ['지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)'], [], 1400], ['달라질 때까지: 못 읽은 뒤에도 지난번을 기억', RD({ id: 'b', fresh: true, retries: 2 }), '머리글없음', [], ['skip'], '', ['똑같아요'], [], 700],
+    ['달라질 때까지: 멈춘 뒤 F8', RD({ id: 'b', fresh: true, retries: 2 }), '머리글없음', [[1000, P1]], ['retry'], A, ['똑같아요', '표 4줄'], [], 1400]],
+  [['다른 변수는 따로 기억', RD({}), P1, [], [], A, [], [], 0], ['다른 변수는 따로 기억 2', RD({ readTo: '표2', fresh: true, retries: 2 }), P1, [], [], A, [], ['멈춤'], 0]],
+  [['표가 아닌 글자도 달라질 때까지', RD({ near: '번호', side: 'below', ctype: 'cell', readTo: '첫줄' }), P1, [], [], '1', [], [], 0], ['표가 아닌 글자도 2', RD({ near: '번호', side: 'below', ctype: 'cell', readTo: '첫줄', fresh: true, retries: 4 }), P1, [[700, '격자']], [], '3', [], ['멈춤'], 700]],
+  [['마지막 쪽이면 빈 값으로 넘어감', RD({ fresh: true, retries: 2, notfound: 'continue', saveTo: '됨' }), P1, [], [], A, ['됨=1'], [], 0], ['마지막 쪽이면 빈 값으로 넘어감 2', RD({ fresh: true, retries: 2, notfound: 'continue', saveTo: '됨' }), P1, [], [], '', ['빈 값으로 두고 넘어가요', '됨=0'], ['멈춤'], 700]],
   [['비밀 이름의 변수', RD({ readTo: '비밀번호' }), P1, [], [], A, ['{비밀번호} = 표 4줄 × 4칸 (가림)'], ['첫 줄'], 0]],
 ];
 { const L = FLOW.flat(), to = s => s.readTo, FL = st => ({ ...LOOP, steps: st }), ind = (t, n) => t.map(x => ' '.repeat(n) + x).join('\n'), sw = f => f[3].map(([ms, pg]) => [ms, at(pg)]);
@@ -166,7 +173,7 @@ const FLOW = [
   const judge3 = (lang, R) => { ok(R.length === L.length, `${lang} 흐름: 다 돌았나 ${R.length}/${L.length}`); L.forEach((f, i) => { const o = R[i]; if (!o) return; const m = `${lang} 흐름 ${f[0]}`, log = o.log.join('\n'); ok(o.v === f[5], `${m}: {표} ${JSON.stringify(o.v)} (기대 ${JSON.stringify(f[5])})`); f[6].forEach(x => ok(log.includes(x), `${m}: '${x}' 없음 — ${log}`)); f[7].forEach(x => ok(!log.includes(x), `${m}: '${x}' 있음 — ${log}`)); ok(o.ms === f[8], `${m}: 기다린 ${o.ms}ms (기대 ${f[8]})`); }); };
   if (T.pwsh && want('ps')) {
     const C = code(G.genPS1, G.psReadStep), body = L.map((f, i) => `$script:LOG = @(); $script:KEYS = @(${f[4].map(qPs).join(', ')}); $script:W = 0; $script:SW = @(${sw(f).map(x => `,@(${x.join(', ')})`).join('; ')}); [FakeUia]::Use(${at(f[2])}, 'doc')${FLOW.some(g => g[0] === f) ? "; $script:readOld = @{}" : ''}\n${C[i].join('\n')}\n'@@' + (ConvertTo-Json -Compress @{ v = [string]$script:MacroVars[${qPs(to(f[1]))}]; log = @($script:LOG${f[1].saveTo ? `; '됨=' + $script:MacroVars['됨']` : ''}); ms = $script:W })`);
-    const g = runPs(out, T.pwsh, G.genPS1(FL([RD({ fresh: true })])), [`[FakeUia]::Load(${qPs(tf)})`, '$script:readOld = @{}; $script:webBare = $false', 'function Write-Host($Object, $ForegroundColor){ $script:LOG += [string]$Object }', "function ErrorPause($m){ $script:LOG += '[멈춤] ' + $m; $k = $script:KEYS[0]; $script:KEYS = @($script:KEYS | Select-Object -Skip 1); return $k }",
+    const g = runPs(out, T.pwsh, G.genPS1(FL([RD({ fresh: true })])), [`[FakeUia]::Load(${qPs(tf)})`, '$script:readOld = @{}; $script:webBare = $false; $script:webSame = ""', 'function Write-Host($Object, $ForegroundColor){ $script:LOG += [string]$Object }', "function ErrorPause($m){ $script:LOG += '[멈춤] ' + $m; $k = $script:KEYS[0]; $script:KEYS = @($script:KEYS | Select-Object -Skip 1); return $k }",
       "function WaitMs($ms){ $script:W += [int]$ms; foreach($x in $script:SW){ if($script:W -ge $x[0]){ [FakeUia]::Use($x[1], 'doc') } } }", ...body]);
     ok(!g.err.trim(), 'PS 흐름: 오류 없이 ' + g.err.slice(0, 500)); judge3('PS', g.out.split(/\r?\n/).filter(x => x.startsWith('@@')).map(x => JSON.parse(x.slice(2))));
   }
@@ -179,6 +186,33 @@ const FLOW = [
   }
   const f1 = FL([RD({ fresh: true })]), f0 = FL([RD({})]); ok(/InitVars[\s\S]*\$script:readOld = @\{\}   # F10/.test(G.genPS1(f1)) && /init_vars\(\)[\s\S]*_read_old\.clear\(\)   # F10/.test(G.genPY(f1)) && !/readOld = @\{\}   # F10/.test(G.genPS1(f0)) && !/_read_old\.clear/.test(G.genPY(f0)), 'F10 으로 처음부터면 지난번에 읽은 글자도 잊음');
 }
+/* ---------- 4) 견본 "웹 표를 통째로 엑셀로" 끝까지: 다음 쪽이 늦게(빈 표 → 한 줄 → 다) 떠도 쪽마다 한 번씩, 빠지거나 겹치지 않음 ---------- */
+{ const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, ''), joined = path.join(out, 'app+tpl.js');
+  fs.writeFileSync(joined, strip('app.js') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '') + '\n;globalThis.__t = { TEMPLATES, tplBuild };');
+  const H = loadApp({ screen: { w: 1920, h: 1080 }, loops: [LOOP] }, joined), mk = () => { const st = H.__t.tplBuild(H.__t.TEMPLATES.find(t => t.id === 'web-table-to-excel')); H.walkSteps(st, s => { if (s.type === 'win') s.title = '목록'; if (s.near === '') s.near = '번호'; ok(!H.stepIssue(s), `견본: 빈칸을 채우면 빨간 표시가 없음 (${s.type} ${H.stepIssue(s)})`); }); return { ...LOOP, steps: st }; };
+  const l = mk(), sched = [[[600, '빈표'], [2000, '쪽2반'], [2800, '쪽2']], [[400, '빈표'], [1500, '반쯤']], []].map(x => x.map(([ms, p]) => [ms, at(p)])), body = n => clean(txt(n, 'body', '번호'));   // 다음을 누를 때마다: 화면이 바뀌는 차례. 셋째부터는 '다음' 단추가 없음
+  const wantPut = [`cell|A1|${A}`, `next|A|${body('쪽2')}`, `next|A|${body('반쯤')}`, '읽음=0'];
+  if (T.pwsh && want('ps')) {
+    const PS = H.genPS1(l).replace(/\r/g, ''), P = []; H.emitPS(l.steps, P, '', { g: 0 });
+    const g = runPs(out, T.pwsh, PS, [`[FakeUia]::Load(${qPs(tf)})`, `[FakeUia]::Use(${at(P1)}, 'doc'); $script:readOld = @{}; $script:webBare = $false; $script:webSame = ''; $script:W = 0; $script:T0 = 0; $script:SW = @(); $script:NO = 0; $script:PUT = @()`, ...['SetVar', 'GetVar', 'Fill', 'TextCmp'].map(n => psFn(PS, n)),
+      'function Write-Host($Object, $ForegroundColor){}; function StepGate($b){ $true }; function ActivateWin($t){}; function WebNow { return $script:W }', "function ErrorPause($m){ throw ('멈춤 ' + $m) }", "function WaitMs($ms){ $script:W += [int]$ms; foreach($x in $script:SW){ if($script:W - $script:T0 -ge $x[0]){ [FakeUia]::Use($x[1], 'doc') } } }",
+      `$script:ALL = @(${sched.map(q => `,@(${q.map(x => `,@(${x.join(', ')})`).join('; ')})`).join('; ')})`, "function FindWeb { if($script:NO -ge 2){ $script:lastErr = 'notfound'; return $null }; return @(5, 5) }; function WebWhy { '' }; function ClickAt { $script:SW = $script:ALL[$script:NO]; $script:NO++; $script:T0 = $script:W }",
+      "function ExcelTable($f, $sh, $pos, $cell, $col, $val){ $script:PUT += ($pos + '|' + $(if($pos -eq 'next'){ $col } else { $cell }) + '|' + $val); return $true }", ...P, "'@@' + (ConvertTo-Json -Compress @($script:PUT; '읽음=' + (GetVar '읽음')))"], 'tpl');
+    const o = g.out.split(/\r?\n/).find(x => x.startsWith('@@')); ok(!g.err.trim() && o && JSON.stringify(JSON.parse(o.slice(2))) === JSON.stringify(wantPut), `PS 견본 끝까지: ${o} ${g.err.slice(0, 500)}\n   기대 ${JSON.stringify(wantPut)}`);
+  }
+  if (T.py && want('py')) {
+    const PY = H.genPY(l).replace(/\r/g, ''), P = []; H.emitPY(l.steps, P, { g: 0 }); const def = n => { const m = new RegExp(`^def ${n}\\([\\s\\S]*?(?=^\\S)`, 'm').exec(PY); return m[0]; }, sf = path.join(out, 'flow.json'); fs.writeFileSync(sf, JSON.stringify({ trees: TREES }));
+    const g = runPy(out, T.py, PY, [`TR = json.load(open(${JSON.stringify(sf)}, encoding='utf-8'))["trees"]`, `ST = dict(w=0, t0=0, sw=[], no=0); PUT = []; ALL = ${JSON.stringify(sched)}; build(TR[${at(P1)}], "doc")`, `exec(${JSON.stringify(['get_var', 'fill', 'text_cond'].map(def).join('\n'))}, g)`,
+      'def slp(s):\n    ST["w"] += round(s * 1000)\n    for ms, no in ST["sw"]:\n        if ST["w"] - ST["t0"] >= ms: build(TR[no], "doc")', 'class TM:\n    sleep = staticmethod(slp)\n    monotonic = staticmethod(lambda: ST["w"] / 1000)', 'class PG:\n    @staticmethod\n    def click(*a, **k): ST["sw"] = ALL[ST["no"]]; ST["no"] += 1; ST["t0"] = ST["w"]',
+      'def ep(m, **k): raise RuntimeError("멈춤 " + m)', 'def et(f, sh, pos, cell, col, val, *a): PUT.append(pos + "|" + (col if pos == "next" else cell) + "|" + val); return True', 'def fw(*a):\n    if ST["no"] < 2: return (5, 5)\n    g["_last_err"][0] = "notfound"; return None',
+      'g.update(time=TM, print=lambda *a: None, step_gate=lambda b=False: True, activate_window=lambda t: None, error_pause=ep, excel_table=et, find_web=fw, web_why=lambda: "", pyautogui=PG, _xy=lambda x, y: (x, y), _xl_pend=[None], _xl_spot=[None], _xl_msg=[""])', `exec(${JSON.stringify(P.join('\n'))}, g)`, "print('@@' + json.dumps(PUT + ['읽음=' + g['V']['읽음']], ensure_ascii=False))"].join('\n'), 'pytpl');
+    const o = g.out.split(/\r?\n/).find(x => x.startsWith('@@')); ok(!g.err.trim() && o && JSON.stringify(JSON.parse(o.slice(2))) === JSON.stringify(wantPut), `파이썬 견본 끝까지: ${o} ${g.err.slice(-600)}\n   기대 ${JSON.stringify(wantPut)}`);
+  }
+}
+/* 생성된 파이썬에서 같은 이름을 두 번 정하면 앞의 것이 조용히 덮임 (PS·C# 은 갈래가 달라 안 겹침) — 함수·전역·클래스 안의 함수 */
+{ const py = G.genPY({ ...LOOP, steps: [RD({ fresh: true }), RD({ id: 'n', act: 'set', ctype: 'any', value: '1' }), { id: 'x', type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '{표}', save: false, many: true }] }), names = [...py.matchAll(/^(?:def|class) (\w+)|^((?:\w+ = [^;\n]*; )*\w+ = )/gm)].flatMap(m => (m[1] ? ['def ' + m[1]] : [...m[2].matchAll(/(\w+) = /g)].map(x => x[1])));
+  const defs = names.filter(n => n.startsWith('def ')).map(n => n.slice(4)), cls = [...py.matchAll(/^class (\w+)[^\n]*\n((?: [^\n]*\n|\r?\n)+)/gm)].flatMap(m => [...m[2].matchAll(/^    def (\w+)\(/gm)].map(x => m[1] + '.' + x[1])), twice = L => L.filter((n, i) => L.indexOf(n) !== i);
+  ok(defs.length > 60 && !twice(defs).length && !twice(cls).length && !defs.filter(d => names.includes(d)).length, `파이썬: 겹치는 이름 ${[...twice(defs), ...twice(cls), ...defs.filter(d => names.includes(d))]} (함수 ${defs.length})`); }
 notes.push(`화면 ${PAGES.length}가지 · 무작위 ${RAND.length} · 물음 ${ASK.length}`);
 console.log(`표 통째로 읽기 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')})`);
 process.exit(fail ? 1 : 0);

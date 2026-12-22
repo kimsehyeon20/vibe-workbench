@@ -93,9 +93,30 @@ function lintRun(l) {
           () => { s.notfound = 'pause'; });
       }
       // 5-5) 📖 누른 바로 뒤 읽기 → 바뀌기 전 글자를 읽을 수 있음
-      if (to && s.fill !== true && prev && (prev.type === 'click' || prev.type === 'hotkey' || (LINT_FIND.has(prev.type) && prev.act === 'click'))) {
+      if (to && s.fill !== true && s.fresh !== true && !(inRepeat && isTableRead(s)) && prev && (prev.type === 'click' || prev.type === 'hotkey' || (LINT_FIND.has(prev.type) && prev.act === 'click'))) {
         add(s, 'tip', '누른 바로 뒤라 바뀌기 전 글자를 읽을 수 있어요', '누르고 나서 값이 채워지는 화면(접수번호 등)이면 "채워질 때까지 기다리기"를 켜요. 누르기 전부터 다른 값이 보이는 화면(다시 조회 등)이면 이 동작 앞에 처리중 표시가 "사라질 때까지 기다리기"를 넣으세요.',
           () => { s.fill = true; });
+      }
+      // 5-5b) 📊 표 (D18): 쪽을 넘기는 반복에서 옛 쪽을 또 읽음 · 표가 한 칸에 다 들어감 · 돌 때마다 같은 자리에 덮어씀
+      const pressed = x => x && !isOff(x) && (x.type === 'click' || x.type === 'hotkey' || (LINT_FIND.has(x.type) && x.act === 'click'));
+      if (inRepeat && isTableRead(s) && s.fresh !== true && arr.some(pressed)) {
+        add(s, 'warn', '넘기기 전 쪽의 표를 또 읽을 수 있어요', '반복 안에서 누르고 표를 읽어요. 다음 쪽이 늦게 뜨면 같은 쪽이 두 번 들어가요. "지난번과 달라질 때까지 기다리기"를 켜요. 끝내 안 달라지면 마지막 쪽이니, "그냥 넘어가기" + 결과 변수(예: 읽음)와 조건 "읽음 = 0 → 반복 빠져나가기"로 끝내세요.',
+          () => { s.fresh = true; s.fill = true; });
+      } else if (inRepeat && isTableRead(s) && s.fresh === true && s.fill !== true && arr.some(pressed)) {
+        add(s, 'warn', '빈 표가 잠깐 보이면 한 쪽을 건너뛸 수 있어요', '다음 쪽을 불러오는 동안 표가 비었다가 채워지는 화면이면, 빈 표를 읽고 그 쪽을 지나쳐요. "줄이 뜰 때까지 기다리기"도 켜요.', () => { s.fill = true; });
+      }
+      const oneCell = s.type === 'excel' && s.src !== 'clip' && /^\s*\{([^{}]+)\}\s*$/.exec(String(s.value ?? ''));
+      if (oneCell && s.many !== true && anyStep(l.steps, x => isTableRead(x) && cleanVarName(x.readTo) === cleanVarName(oneCell[1]))) {
+        add(s, 'warn', '표가 엑셀 한 칸에 다 들어가요', `{${cleanVarName(oneCell[1])}} 에는 표가 통째로 들어 있어요. "📊 표로 나눠 넣기"를 켜서 칸칸이 넣어요.`, () => { s.many = true; });
+      }
+      if (inRepeat && s.type === 'excel' && s.many === true && s.pos !== 'next' && !/\{[^{}]+\}/.test(`${s.cell || ''}${s.sheet || ''}${s.file || ''}`)) {
+        const c = /^\s*\$?([A-Za-z]{1,3})\$?\d+\s*$/.exec(String(s.cell || ''));
+        add(s, 'warn', '돌 때마다 같은 자리에 덮어써요', '반복 안에서 표를 늘 같은 칸부터 넣어 앞에 넣은 표가 지워져요. "마지막 줄 아래"에 이어 붙이게 바꿔요.', c ? () => { s.pos = 'next'; s.col = c[1].toUpperCase(); delete s.clear; } : null);
+      }
+      if (s.type === 'excel' && s.many === true && s.pos !== 'next' && s.clear !== true) {   // 첫 쪽은 정한 칸, 다음 쪽은 마지막 줄 아래 → 어제 자료가 더 길면 그 아래에 붙음
+        const same = x => ['file', 'sheet'].every(k => String(x[k] ?? '').trim().toLowerCase() === String(s[k] ?? '').trim().toLowerCase());
+        if (anyStep(arr.slice(i + 1), x => x.type === 'excel' && x.many === true && x.pos === 'next' && same(x))) add(s, 'tip', '옛 자료가 남아 있으면 다음 쪽이 그 아래에 붙어요', '전에 돌린 자료가 이번 첫 쪽보다 길면, 다음 쪽부터는 옛 자료 아래에 이어져 섞여요. 늘 빈 시트에서 시작하거나, "넣은 표 아래의 옛 자료 지우기"를 켜세요(표 아래에 합계나 다른 표가 없을 때만).',
+          () => { s.clear = true; });
       }
       // 5-6) 웹 화면을 다루는 매크로에서 화면 글자(OCR)로 변수 읽기 → 웹 글자 읽기가 더 정확
       if (s.type === 'setvar' && s.from === 'read' && anyStep(l.steps, x => x.type === 'webclick')) {
