@@ -3,12 +3,14 @@
 // 2) 한 단계씩에서 F6 = 이 동작(묶음이면 통째로)만 건너뛰기: F8·F7·F9 는 그대로, 결과 변수는 '못 찾음/빈 값', 길게 눌러도 다음 동작으로 안 넘어감
 // 3) 📌 녹화 끼울 자리: 동작 앞/뒤·묶음 안 맨 끝에 녹화를 끼움(끝에 붙이기와 같은 되돌리기·비밀번호 묻기·변수 합치기), 반복 안이면 묻기는 반복 앞에서 한 번
 // 4) 🎯 가리키기: 녹화기에서 마우스를 올리고 F8 → 그 요소를 '녹화한 것과 똑같은 칸'으로 복사(누르지 않음), 웹 편집 창에 붙여넣으면 대상 칸만 바뀜(거절·되돌리기)
-//    녹화기 C# 은 가짜 화면(fake_uia.cs) + 가짜 user32(fake_user32.c, gcc)로 진짜 훅 함수까지 mono 로 실행. 도구가 없으면 웹 쪽만.
+//    녹화기 C# 은 가짜 화면(fake_uia.cs) + 가짜 user32(fake_user32.c, gcc)로 진짜 훅 함수까지 mono 로 실행. 편집 창은 playwright 가 있으면 진짜 브라우저로. 도구가 없으면 나머지만.
 // - 파이썬: 받은 묶음 파일 전체를 --step 으로 실행(가짜 PC·가짜 keyboard — 길게 누르기까지 흉내). keyboard 가 없을 때의 콘솔 입력도.
 // - PowerShell: pwsh 가 있으면 진짜 TakeKey·StepGate·ConfirmStep 과 생성된 동작 코드를 가짜 키(U.Pressed)로 실행.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { tools, runPy, runPs, runCs, csTree, psTree, keyed, qPs, qCs, psFn } from './uia_harness.mjs';
@@ -446,17 +448,22 @@ for (const [nm, keys, typed] of [
     ok(g.recAtInfo(g.getState().loops[0]).label === '4번 동작 뒤', '정한 동작을 옮기면 자리도 따라감');
     g.setRecAt(null); ok(g.recAtInfo(g.getState().loops[0]) === null, '[취소]로 자리를 지움');
   }
+  { // 아이디가 같은 동작이 다른 작업방에 있어도(백업을 합친 경우) 정한 작업방에서만
+    const g = boot([{ id: 'L', name: '작업', delay: 0, gap: 0, steps: BASE(), vars: [] }, { id: 'M', name: '다른', delay: 0, gap: 0, steps: [say('a', '같은 아이디')], vars: [] }]); g.toast = () => {}; g.setRecAt({ loopId: 'L', id: 'a' });
+    ok(!!g.recAtInfo(g.getState().loops[0]) && g.recAtInfo(g.getState().loops[1]) === null, '자리는 정한 작업방에서만');
+  }
   // 비밀번호 자리: 끼운 자리 바로 앞에서 묻되, 반복 안이면 반복 앞에서 한 번. 이미 쓰는 이름(꺼 둔 동작 것까지)은 새 번호로
   for (const [nm, pin, want, o] of [
     ['밖', { loopId: 'L', id: 'a' }, 'a +setvar +click +text +wait r[b i[c/d]] e[] z', {}],
     ['반복 안', { loopId: 'L', id: 'b' }, 'a +setvar r[b +click +text +wait i[c/d]] e[] z', {}],
     ['반복 안의 조건 안', { loopId: 'L', id: 'd' }, 'a +setvar r[b i[c/d +click +text +wait]] e[] z', {}],
+    ['반복 안의 반복 안 → 맨 바깥 반복 앞', { loopId: 'L', id: 'y' }, 'x +setvar r[q[y +click +text +wait]]', { steps: [say('x', '가'), rep('r', 2, [rep('q', 2, [say('y', '나')])])], back: 'x r[q[y]]' }],
     ['꺼 둔 반복 안 → 안 물을 자리라 그대로', { loopId: 'L', id: 'b' }, 'a r[b +setvar +click +text +wait i[c/d]] e[] z', { steps: (() => { const b = BASE(); b[1].off = true; return b; })() }],
   ]) {
     const r = go(pin, RPW(), o); let ask; r.g.walkSteps(r.L.steps, x => { if (x.type === 'setvar') ask = x; });
     ok(shape(r.L.steps) === want && ask && ask.from === 'ask' && ask.secret === true && ask.name === '비밀번호', `비밀번호 묻기(${nm}): ${shape(r.L.steps)} (기대 ${want})`);
     if (nm === '반복 안') ok(r.undo.m.includes('반복 앞에서 한 번 물어요'), '비밀번호 묻기: 반복 앞으로 뺐다고 알려 줌');
-    r.undo.cb(); ok(shape(r.st().loops[0].steps) === S0, `비밀번호 묻기(${nm}): 되돌리기`);
+    r.undo.cb(); ok(shape(r.st().loops[0].steps) === (o.back || S0), `비밀번호 묻기(${nm}): 되돌리기`);
   }
   { const b = BASE(); b.unshift(off({ id: 'p', type: 'setvar', name: '비밀번호', from: 'ask', secret: true, askText: '' }));
     const r = go({ loopId: 'L', id: 'a' }, RPW(), { steps: b }); let ask, txt; r.g.walkSteps(r.L.steps, x => { if (x.type === 'setvar' && x.id !== 'p') ask = x; if (x.type === 'text' && /비밀번호/.test(x.text)) txt = x; });
@@ -467,7 +474,8 @@ for (const [nm, keys, typed] of [
     eq(x.typed, ['가', '나', '끼움', '나', '끼움', '끝'], '끼운 매크로를 실제로 돌리면 그 순서대로');
   }
   // 변수 합치기: 끝에 붙이기와 같게(같은 이름은 그대로)
-  { const r = go({ loopId: 'L', id: 'a' }, REC([say('r1', '{v}{새}')], [{ name: 'v', value: '9' }, { name: '새', value: '2' }])); eq(r.L.vars.map(v => v.name + '=' + v.value), ['v=1', '새=2'], '끼워 넣기: 변수 합치기'); }
+  { const r = go({ loopId: 'L', id: 'a' }, REC([say('r1', '{v}{새}')], [{ name: 'v', value: '9' }, { name: '새', value: '2' }])); eq(r.L.vars.map(v => v.name + '=' + v.value), ['v=1', '새=2'], '끼워 넣기: 변수 합치기');
+    r.undo.cb(); eq(r.st().loops[0].vars.map(v => v.name + '=' + v.value), ['v=1'], '끼워 넣기: 되돌리면 새 변수도 빠짐'); }
 }
 
 /* ========== 4) 🎯 가리키기 ========== */
@@ -526,6 +534,10 @@ const notes = [];
       // 꾹 누르면 되풀이해 들어오는 F8: 녹화 중엔 멈춤/계속이 한 번만, 가리키기도 한 번만 읽음(누른 때의 자리)
       ['hold', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.Start(); h.Active = true; string s = ""; for (int i = 0; i < 3; i++) { FakeKey(0x77, 1); s += h.Signal; h.Signal = 0; } FakeKey(0x77, 0); FakeKey(0x77, 1); s += h.Signal; s += h.Held ? "H" : "-"; FakeKey(0x77, 0); s += h.Held ? "H" : "-"; h.Signal = 0; FakeKey(0x78, 1); s += h.Signal; h.Stop(); h.Signal = 0; h.Start(); FakeKey(0x78, 1); s += h.Signal; h.Stop(); return s;'],
       ['hold2', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); FakeCursor(110, 105); FakeKey(0x77, 1); FakeCursor(530, 110); FakeKey(0x77, 1); FakeKey(0x77, 1); RecPoint p = Wait(h); System.Threading.Thread.Sleep(60); bool more = h.Pointed != null; int sig = h.Signal; h.StopPoint(); return (p == null ? "?" : p.X + "," + p.Y) + "|" + more + "|" + sig;'],
+      // 누른 적 없이 떼는 신호만 옴(다른 창에서 누르고 있던 키) → 아무 일 없음 · 마우스가 움직이는 동안엔 안 읽음 · 가리키기를 끝내고 녹화하면 F8 은 다시 멈춤/계속
+      ['orphan', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.Start(); FakeKey(0x78, 0); string s = "" + h.Signal; FakeKey(0x77, 0); s += h.Signal; h.Stop(); h.StartPoint(); FakeCursor(110, 105); FakeKey(0x77, 0); System.Threading.Thread.Sleep(60); s += (h.Pointed == null) + "" + h.Signal; h.StopPoint(); return s;'],
+      ['moving', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); string s = ""; for (int i = 0; i < 4; i++) { FakeCursor(110 + i, 105); h.Look(); System.Threading.Thread.Sleep(30); s += h.Hover == null ? "-" : "H"; } h.Look(); for (int i = 0; i < 300 && h.Hover == null; i++) System.Threading.Thread.Sleep(10); s += h.Hover == null ? "-" : "H" + h.Hover.X; h.StopPoint(); return s;'],
+      ['after', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); h.StopPoint(); h.Start(); h.Active = true; FakeCursor(110, 105); FakeKey(0x77, 1); FakeKey(0x77, 0); System.Threading.Thread.Sleep(60); string s = h.Signal + "" + (h.Pointed == null); h.Stop(); return s;'],
       ['off', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); h.StopPoint(); FakeCursor(110, 105); h.Look(); h.Look(); System.Threading.Thread.Sleep(50); return FakeKey(0x77, 1) + "|" + (h.Hover == null) + "|" + h.Installed;'],
     ], 'point');
     ok(r.compiled, '녹화기 C#(C# 5) + 가짜 user32 컴파일 ' + (r.err || ''));
@@ -545,6 +557,9 @@ const notes = [];
     eq(g.quiet, '0,2,0,1111,2,0,0,True,-1', '가리키는 동안: 클릭·글자는 그대로 넘어가고 기록 안 함, F8·F9 는 안 넘김, F9 = 그만, 아무것도 안 누름, 끝나면 훅 풂');
     eq(g.hold, '1001H-22', '꾹 누른 F8 은 한 번(녹화 잠깐 멈춤이 깜빡이지 않게), 뗐다 누르면 다시, 새로 시작하면 처음부터');
     eq(g.hold2, '110,105|False|0', '가리키기에서 꾹 누른 F8 도 한 번 — 누른 때의 자리');
+    eq(g.orphan, '00True0', '누른 적 없이 뗀 신호만 오면 아무 일 없음');
+    eq(g.moving, '----H113', '마우스가 움직이는 동안엔 안 읽고, 멈추면 그 자리를 읽음');
+    eq(g.after, '1True', '가리키기를 끝내고 녹화하면 F8 = 잠깐 멈춤으로 돌아옴');
     eq(g.off, '-1|True|False', '그만두면 훅이 풀리고 더 안 읽음');
     notes.push('녹화기 훅 실행: mono + 가짜 user32');
   } else notes.push('mcs·mono·gcc 가 없어 녹화기 실행은 건너뜀');
@@ -601,10 +616,11 @@ const notes = [];
     G.applyTarget(TXT('two2')); eq(T.getNote().changes, [['몇 번째', '1', '2'], ['위치 보정', 'X 0, Y 0', 'X 30, Y 10'], ['녹화한 자리', '(없음)', 'X 370, Y 125 (안 씀)']], '바뀐 칸만 보여 줌');
     G.applyTarget(TXT('text')); eq(T.getNote().changes.map(c => c[0] + ':' + c[1] + '→' + c[2]), ['이름:저장→임시저장', '위치 보정:X 0, Y 0→X -30, Y -5', '녹화한 자리:(없음)→X 530, Y 110 (이름으로 못 찾을 때 씀)'], '또 붙여넣으면 처음 것과 견줌');
     const h = T.fieldsFor('webclick'); ok(h.includes('<s>저장</s> → <b>임시저장</b>') && h.includes('data-act="undo-target"') && h.includes('아직 저장 전') && h.includes('가리킨 창: 전자결재 - Chrome'), '편집 창에 전 → 뒤와 되돌리기');
-    G.undoTarget(); eq(T.getDraft(), d, '되돌리면 처음 것(없던 칸은 다시 없음)'); ok(T.getNote() === null && !T.fieldsFor('webclick').includes('undo-target'), '되돌리면 안내도 사라짐');
+    G.undoTarget(); eq(T.getDraft(), d, '되돌리면 처음 것(없던 칸은 다시 없음)'); ok(!('atX' in T.getDraft()) && !('rec' in T.getDraft()), '되돌리면 없던 칸은 이름도 안 남음'); ok(T.getNote() === null && !T.fieldsFor('webclick').includes('undo-target'), '되돌리면 안내도 사라짐');
     G.applyTarget(TXT('text')); G.applyTarget(TXT('text')); G.undoTarget(); T.setDraft(Object.assign(JSON.parse(JSON.stringify(d)), pick(OBJ('text'), K))); G.applyTarget(TXT('text'));
     ok(T.getNote().changes.length === 0 && T.fieldsFor('webclick').includes('지금 대상과 같아요'), '같은 대상이면 바뀐 칸 없음');
     T.setDraft(web('w3')); G.applyTarget(TXT('hard')); const hh = T.fieldsFor('webclick'); ok(!hh.includes('<b>&amp;</b>') && !/→ <b>[^<]*<b>/.test(hh) && hh.includes('&lt;b&gt;&amp;amp;'), '이름의 < > & 는 글자로만 보임');
+    { const o = OBJ('text'); o.rec.title = '<img src=x>창'; T.setDraft(web('w3')); G.applyTarget(JSON.stringify(o)); const t = T.fieldsFor('webclick'); ok(t.includes('가리킨 창: &lt;img src=x&gt;창') && !t.includes('<img src=x>'), '창 제목의 < > 도 글자로만 보임'); }
     for (const [act, no] of [['none', ['위치 보정']], ['gone', ['위치 보정', '녹화한 자리']]]) { T.setDraft(web('w4', { name: '저장', act })); G.applyTarget(TXT('text')); ok(T.getNote().changes.every(c => !no.includes(c[0])) && T.getNote().changes.some(c => c[0] === '이름') && T.getDraft().act === act, `찾으면=${act}: 안 쓰는 칸은 안 보임`); }
   }
   // 찾을 창: 실행할 때와 같은 비교(대소문자 그대로 들어 있나)로 맞으면 그대로, 아니면 비움(맨 앞 창). 견줄 수 없으면 안 건드림
@@ -635,6 +651,7 @@ const notes = [];
       ['이름이 숫자', mod(o => { o.name = 5; }), /모양이 맞지/], ['이름이 묶음', mod(o => { o.name = { a: 1 }; }), /모양이 맞지/], ['모르는 종류', mod(o => { o.ctype = 'weird'; }), /모양이 맞지/], ['종류 constructor', mod(o => { o.ctype = 'constructor'; }), /모양이 맞지/],
       ['몇 번째가 글자', mod(o => { o.nth = '1'; }), /모양이 맞지/], ['몇 번째 소수', mod(o => { o.nth = 1.5; }), /모양이 맞지/], ['몇 번째 음수', mod(o => { o.nth = -1; }), /모양이 맞지/], ['자리 없음', mod(o => { delete o.atX; }), /모양이 맞지/], ['자리가 너무 큼', mod(o => { o.atY = 1e9; }), /모양이 맞지/],
       ['보정이 글자', mod(o => { o.dx = '3; Remove-Item'; }), /모양이 맞지/], ['맞추기가 이상함', mod(o => { o.match = 'x'; }), /모양이 맞지/], ['창이 숫자', mod(o => { o.win = 1; }), /모양이 맞지/], ['녹화 정보 없음', mod(o => { delete o.rec; }), /모양이 맞지/], ['녹화 정보 개수가 글자', mod(o => { o.rec.count = '1'; }), /모양이 맞지/], ['녹화 정보 제목이 묶음', mod(o => { o.rec.title = {}; }), /모양이 맞지/],
+      ['녹화 정보 이름이 숫자', mod(o => { o.rec.name = 1; }), /모양이 맞지/], ['녹화 정보 종류를 모름', mod(o => { o.rec.ctype = 'x'; }), /모양이 맞지/], ['녹화 정보 보정이 글자', mod(o => { o.rec.dx = '1); evil('; }), /모양이 맞지/],
       ['이름 없는 자리', TXT('none'), /이름이 없는 자리예요/], ['앞뒤 빈칸', TXT('pad'), /앞뒤에 빈칸/], ['긴 이름', TXT('long'), /너무 길어요/], ['못 센 자리', mod(o => { o.nth = 0; o.rec.nth = 0; }), /못 센 자리/],
     ];
     for (const [nm, text, re] of bad) {
@@ -668,6 +685,46 @@ const notes = [];
     }
   }
 }
+
+{ // 📒 실행 기록 보기의 고칠 거리: 이름으로 못 찾은 동작에만 가리키기를 권함
+  const adv = s => G.rlAdvice({ runs: 3, err: 2, errMsg: '', heal: [], skipRound: 0, skip: 0, cutHere: 0, aiFail: 0, cSkip: 0, stepSkip: 0 }, s, WS([s])).join('\n');
+  ok(adv(web('w')).includes('🎯 가리키기') && !adv(web('w', { act: 'gone' })).includes('🎯') && !adv({ id: 'i', type: 'imgclick', image: 'a.png', act: 'click', notfound: 'pause' }).includes('🎯'), '실행 기록 보기: 못 찾은 웹 요소에 가리키기를 권함');
+}
+/* ---------- 4-6) 편집 창 (진짜 브라우저 — playwright 가 있을 때만) ---------- */
+let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { }
+if (pw) {
+  const T1 = (name, title) => JSON.stringify({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype: 'button', win: '', nth: 1, dx: 3, dy: 4, atX: 640, atY: 222, rec: { name, ctype: 'button', nth: 1, count: 1, dx: 3, dy: 4, app: 'chrome', title } });
+  const steps = [web('w1', { win: '메일' }), web('w2', { name: '취소' }), click('c1', 1, 2), say('z', '끝')], browser = await pw.chromium.launch(), errs = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); await ctx.route(/^https?:/, r => r.abort());
+    const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps, vars: [] }] }));
+    await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+    // 클립보드: 거절(직접 붙여넣기) · 바로 읽힘 · 늦게 읽힘을 골라서 흉내
+    await p.evaluate(() => { window.__clip = { mode: 'no' }; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: () => (__clip.mode === 'no' ? Promise.reject(new Error('막힘')) : __clip.mode === 'late' ? new Promise(r => { __clip.done = r; }) : Promise.resolve(__clip.text)) } }); });
+    const clip = o => p.evaluate(x => { window.__clip = x; }, o), open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('[data-act="paste-target"]'); }, close = () => p.click('#sheet-close');
+    const paste = () => p.click('[data-act="paste-target"]'), note = () => p.locator('.tgt-note').count(), saved = i => p.evaluate(n => state.loops[0].steps[n], i), name = () => p.evaluate(() => draft.name);
+    await open('w1'); await paste(); await p.waitForSelector('[data-tgtin]:visible');
+    ok(/바로 읽을 수 없어요/.test(await p.textContent('[data-tgterr]')) && await p.evaluate(() => document.activeElement.hasAttribute('data-tgtin')), '브라우저: 클립보드가 막히면 직접 붙여넣을 칸이 열리고 바로 칠 수 있음');
+    await p.fill('[data-tgtin]', '엉뚱한 글'); ok(/가리킨 대상이 아니에요/.test(await p.textContent('[data-tgterr]')) && await name() === '저장' && await note() === 0, '브라우저: 엉뚱한 글은 까닭만');
+    await p.fill('[data-tgtin]', T1('상신', '전자결재')); await p.waitForSelector('.tgt-note');
+    ok(/이름: 저장 → 상신/.test(await p.innerText('.tgt-note')) && /찾을 창: 메일 → 지금 맨 앞 창/.test(await p.innerText('.tgt-note')) && (await saved(0)).name === '저장', '브라우저: 바뀐 칸을 보여 주고 아직 저장 안 함');
+    ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '브라우저: 폰 폭에서 옆으로 안 넘침');
+    await close(); await open('w1'); ok(await note() === 0 && await name() === '저장', '브라우저: 저장 없이 닫으면 그대로, 다시 열면 안내도 없음');
+    await clip({ mode: 'ok', text: T1('상신', '전자결재') }); await paste(); await p.waitForSelector('.tgt-note'); await p.click('[data-type="click"]'); ok(await note() === 0, '브라우저: 종류를 바꾸면 안내가 사라짐');
+    await p.click('[data-type="webclick"]'); ok(await note() === 0 && await name() === '저장', '브라우저: 종류를 되돌리면 처음 것');
+    await paste(); await p.waitForSelector('.tgt-note'); await p.click('[data-act="undo-target"]'); ok(await note() === 0 && await p.evaluate(() => draft.win) === '메일', '브라우저: [되돌리기]');
+    await paste(); await p.waitForSelector('.tgt-note'); await p.click('#sheet-save'); await p.waitForFunction(() => state.loops[0].steps[0].name === '상신');
+    const w = await saved(0); ok(w.name === '상신' && w.win === '' && w.atX === 640 && w.rec.title === '전자결재' && w.notfound === 'pause' && (await p.innerText('#steps .step[data-id="w1"]')).includes("'상신'"), '브라우저: [저장]하면 목록에도 새 이름');
+    await clip({ mode: 'late' }); await open('w1'); await paste(); await close(); await open('w2'); await p.evaluate(t => __clip.done(t), T1('늦음', '창')); await p.waitForTimeout(80);
+    ok(await name() === '취소' && await note() === 0, '브라우저: 클립보드를 기다리는 사이 다른 동작을 열면 거기엔 안 들어감'); await close();
+    await clip({ mode: 'ok', text: T1('올리기', '창') }); await open('c1'); await paste(); await p.waitForSelector('.tgt-note'); await p.click('[data-act="to-web"]');
+    ok(await note() === 0 && await p.evaluate(() => draft.type === 'webclick' && draft.name === '올리기' && draft.atX === 640 && draft.dx === 3), '브라우저: 클릭에 붙여넣고 [이름으로 찾게 바꾸기]'); await close();
+    ok(errs.length === 0, '브라우저: 화면 오류 없음 ' + JSON.stringify(errs));
+    notes.push('편집 창: playwright 크로미움');
+  } catch (e) { ok(false, '편집 창 브라우저 실행 실패 ' + e.message.split('\n')[0]); }
+  finally { await browser.close(); }
+} else notes.push('playwright 가 없어 편집 창 실행은 건너뜀');
 
 console.log(`편집 네 가지 시험: ${pass} 통과 / ${fail} 실패  (${PW ? 'PowerShell 실행까지 확인' : 'pwsh 가 없어 PowerShell 실행은 건너뜀'}${notes.length ? ' · ' + notes.join(' · ') : ''} → ${out})`);
 process.exit(fail ? 1 : 0);
