@@ -25,6 +25,7 @@ class Rect:
 
 class PatternId:
     ValuePattern = 10002
+    TablePattern = 10012
     ScrollPattern = 10004
     SelectionItemPattern = 10010
     TogglePattern = 10015
@@ -101,6 +102,7 @@ class Control:
         self._lazy = 'lazy' in fl
         self._noscroll = 'noscroll' in fl
         self._pane = 'pane' in fl
+        self._notable = 'notable' in fl       # 머리글 목록을 안 알려 주는 표
         self._on = 'on' in fl                 # 체크·고름
         self._noval = 'noval' in fl           # 값을 알려 주지 않음
         self._badval = 'badval' in fl         # 값·고름을 물으면 예외 (요소가 막 사라짐)
@@ -120,7 +122,18 @@ class Control:
     BoundingRectangle = property(lambda self: self._get(self._rect), lambda self, r: setattr(self, '_rect', r))
     IsEnabled = property(lambda self: self._get(self._enabled))
     IsOffscreen = property(lambda self: self._get(self._offscreen))
-    LocalizedControlType = property(lambda self: self._get(self._lct or self._kind))
+    LocalizedControlType = property(lambda self: self._get(self._kindname()))
+
+    def _grid(self): return self._kind in ('TableControl', 'DataGridControl')
+    def _kindname(self):   # 종류 이름: 크로미움은 행 머리글에만 '행 헤더'를 붙이고 열 머리글·칸·줄은 윈도우의 기본값에 맡김 → 여기선 모두 '항목'. notable 표는 깃발에 적은 말 그대로
+        p = self._parent
+        while p is not None and not p._grid(): p = p._parent
+        return self._kind if not self._lct else self._lct if p is None or p._notable else '행 헤더' if self._lct == '행머리글' else '항목'
+    def _caps(self, lct):   # 표의 머리글 칸들 (안쪽 표의 것은 빼고)
+        for k in self._kids:
+            if k._lct == lct: yield k
+            if not k._grid(): yield from k._caps(lct)
+    def GetRuntimeId(self): return self._get([42, abs(hash(self.Id)) % 10 ** 9])
     ClassName = property(lambda self: self._get(self._cls))
 
     def GetPattern(self, pid):
@@ -131,6 +144,8 @@ class Control:
             return object()
         if pid == PatternId.ValuePattern and not self._noval and self._kind in ('EditControl', 'ComboBoxControl', 'SpinnerControl', 'HyperlinkControl', 'DocumentControl'):
             return _Held(Value='https://fake.example/' + self.Id if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val)   # 링크·문서는 진짜처럼 주소(URL)
+        if pid == PatternId.TablePattern and self._grid() and not self._notable:   # 표가 알려 주는 머리글 칸 목록
+            return _Held(GetColumnHeaders=lambda: list(self._caps('열머리글')), GetRowHeaders=lambda: list(self._caps('행머리글')))
         if pid == PatternId.TogglePattern and self._kind == 'CheckBoxControl':
             return _Held(ToggleState=1 if self._on else 0)
         if pid == PatternId.SelectionItemPattern and self._kind in ('RadioButtonControl', 'ListItemControl', 'TabItemControl', 'DataItemControl'):

@@ -1,6 +1,12 @@
 // 개발용: 📖 웹 글자 읽기(D13)의 규칙과 흐름을 브라우저 없이 시험.  node apps/macro-studio/_dev/read_test.mjs [출력폴더]
 // 진짜 브라우저가 그린 화면은 read_page_test 가 봄. 여기는
 //   1) 규칙: 손으로 그린 작은 화면(read_trees.mjs — 규칙 하나에 화면 하나). 적어 둔 정답 = 녹화기 C#(McNear.ReadText) = PS(ReadWeb) = 파이썬(read_web)
+//   2) 무작위 화면: 정답은 모르지만 세 언어의 답이 같아야 함 (N=화면 수, SEED=씨앗)
+//   3) 가짜 시계: 언제 다시 보고 언제 끝나나 · 읽은 글자 담기(숫자만·가림)
+//   4) 매크로 통째로: 같은 설계도를 파이썬·PS·흐름 보기로 돌려 같은 줄기로 가나
+//   5) 웹 화면 쪽: 목록 설명·빨간 표시·편집 창·점검·기록 보기·설명서·AI·공유·붙여넣기
+//   6) 가리키기: 녹화기가 권하는 방법이 보여 준 글자 = 매크로가 읽는 글자인지, 규칙마다 첫 추천이 맞는지 (LIST=1 이면 추천을 모두 적음)
+// 고른 부분만: ONLY=cs,py,ps,clock,run,web,rec · SHOW=틀린 것을 몇 개까지 보일지
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +15,7 @@ import { loadApp } from './harness.mjs';
 import { tools, runCs, runPs, runPy, keyed, qPs, qCs, psFn } from './uia_harness.mjs';
 import { PAGES, makeWild, tree, X, D, L, B, E, btn, edit, mark, tbl, cl, val } from './read_trees.mjs';
 
-const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'read-test-')), ONLY = process.env.ONLY || '';   // ONLY=cs,py,ps,flow,web,rec 처럼 고른 부분만
+const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'read-test-')), ONLY = process.env.ONLY || '';
 fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
@@ -296,6 +302,75 @@ if (want('web')) {
   ok(/확실하게 읽을 방법을 못 찾았어요/.test(paste({}, TG([]))[0]) && /확실하게 읽을 방법을 못 찾았어요/.test(paste({}, TG(null))[0]), '붙여넣기: 읽는 방법이 없으면 까닭을 말하고 안 바꿈'); ok([[{ ...OKS[0], side: 'up' }], [OKS[0], OKS[0], OKS[0], OKS[0], OKS[0]], 'x', { 0: OKS[0] }].every(r => /모양이 맞지 않아요/.test(paste({}, TG(r))[0])), '붙여넣기: 이상한 방법이 하나라도 있으면 거절');
   { const [e, s] = paste({}, TG(null, { name: '비고', ctype: 'edit' }, { name: '비고', ctype: 'edit' })); eq([e, keys(s, 'by', 'name', 'ctype', 'nth')], ['', { by: null, name: '비고', ctype: 'edit', nth: 1 }], '붙여넣기: 옛 녹화기라도 입력칸이면 그 칸으로'); }
   { const s = RD({ rec: REC({ read: [OKS[0], OKS[1], OKS[2]] }) }); eq(G.readWays(s.rec).map(w => G.wayIs(w, s)), [true, false, false], '지금 방법'); eq([RD({ nthVar: '{번}', rec: s.rec }), RD({ ctype: 'cell', rec: s.rec }), RD({ nth: 2, rec: s.rec }), RD({ side: 'left', rec: s.rec })].map(x => G.wayIs(G.readWays(x.rec)[0], x)), [false, false, false, false], '지금 방법: 읽을 것·몇 번째·쪽·변수까지 같아야'); eq(G.readWays({ ctype: 'any', name: '2026', nth: 1 }), [], '누른 녹화의 글자(칸이 아님)는 읽는 방법이 없음'); }
+}
+
+/* ---------- 6) 🎯 가리키기: 녹화기가 권하는 읽는 방법 (진짜 화면에서 다음 문서까지 읽히나는 read_page_test 가 봄) ---------- */
+if (T.cs && want('rec')) {
+  // 손으로 그린 화면의 모든 조각·칸의 한가운데 + 무작위 화면의 아무 곳. 줄 = 화면 번호, x, y
+  const PT = [], shown = n => !/ (offscreen|lazy) /.test(` ${n[8]} `) && !['Window', 'Document'].includes(n[2]) && n[6] > 2 && n[7] > 2;
+  PAGES.forEach(([name], no) => { const t = TREES[no], up = new Set(t.map(n => n[0])); t.forEach(n => { if (shown(n) && (!up.has(n[1]) || ['Edit', 'ComboBox', 'CheckBox', 'RadioButton'].includes(n[2]))) PT.push({ no, name, n, x: Math.round(n[4] + n[6] / 2), y: Math.round(n[5] + n[7] / 2) }); }); });
+  const fixed = PT.length; TREES.slice(PAGES.length).forEach((t, i) => t.filter(shown).forEach((n, j) => { if ((i + j) % 3 === 0) PT.push({ no: PAGES.length + i, name: '무작위 ' + i, n, x: Math.round(n[4] + n[6] * ((i * 7 + j * 3) % 10) / 10), y: Math.round(n[5] + n[7] * ((i * 3 + j) % 5) / 5) }); }));
+  const pf = path.join(out, 'points.txt'); fs.writeFileSync(pf, PT.map(p => [p.no, p.x, p.y].join('\t')).join('\n') + '\n');
+  // 답 한 줄 = 권한 방법마다 [찾기, 글자, 방향, 종류, 맞추기, 몇 번째, 이름표를 가리킴, 읽힌 글자, 그 방법으로 매크로처럼 다시 읽은 답] ␟ … ␞ 녹화기 창의 글 ␞ 복사되는 글
+  const r = runCs(out, G.REC_CS, String.raw`  static string Q(string s) { return (s ?? "null").Replace("\\", "\\\\").Replace("\n", "\\n"); }
+  static string Points(string tf, string pf) { FakeUia.Load(tf); int last = -1, i = 0, slow = 0; foreach (string l in System.IO.File.ReadAllLines(pf)) { string[] q = l.Split('\t'); string v = ""; int no = int.Parse(q[0]); if (no != last) { FakeUia.Use(no, "doc"); last = no; }
+    try { int t0 = Environment.TickCount; RecPoint p = new RecPoint(); p.X = int.Parse(q[1]); p.Y = int.Parse(q[2]); p.Target = RecUia.Capture(p.X, p.Y); p.Reads = RecUia.WaysIn(p.X, p.Y, 4000); slow = Math.Max(slow, Environment.TickCount - t0);
+      foreach (ReadWay w in p.Reads) { ReadHit h = McNear.ReadText(System.Windows.Automation.AutomationElement.RootElement.FakeKids[0], w.Text, w.By == "near" ? w.Side : w.By == "id" ? "id" : w.Match, w.Kind, w.Nth);
+        v += string.Join("\u241f", new string[] { w.By, Q(w.Text), w.Side, w.Kind, w.Match, w.Nth + "", w.Own ? "1" : "", Q(w.Value), h.Ok ? "=" + Q(h.Text) : "!" + h.Why, w.Mark }) + "\u241e"; }
+      v += "\u241d" + Q(p.ReadLine()) + "\u241d" + (p.Target == null ? "null" : p.Json()) + "\u241d" + (p.Again ? "1" : ""); } catch (Exception e) { v = "ERR " + Q(e.ToString()); } Console.WriteLine("p" + (i++) + " " + v); } return slow + ""; }
+  // 녹화기 창에 보이는 글: 방법의 생김새마다
+  static string Line(string by, string text, string side, string kind, string match, int n, string value, bool own) { RecPoint p = new RecPoint(); if (by.Length > 0) { ReadWay w = new ReadWay(); w.By = by; w.Text = text; w.Side = side; w.Kind = kind; w.Match = match; w.Nth = n; w.Value = value; w.Own = own; p.Reads.Add(w); } return p.ReadLine(); }
+  // 다시 가리키게 하나: 못 읽음 · 이름은 있는데 순번을 못 셈 · 그래도 읽는 방법이 있으면 씀
+  static string Again(bool target, string name, int nth, bool way, bool mine) { RecPoint p = new RecPoint(); p.Mine = mine; if (target) { p.Target = new RecTarget(); p.Target.Name = name; p.Target.Nth = nth; } if (way) p.Reads.Add(new ReadWay()); return p.Again ? "1" : "0"; }`,
+  [['points', `return Points(${qCs(tf)}, ${qCs(pf)});`], ['none', 'return "[" + Line("", "", "", "", "", 1, "", false) + "]";'], ['near', 'return Line("near", "접수번호", "right", "any", "exact", 1, "2026-1", false);'], ['cell', 'return Line("near", "금액", "below", "cell", "exact", 3, "1,200", false);'],
+    ['left', 'return Line("near", "합계", "left", "text", "exact", 1, "", true);'], ['edit', 'return Line("near", "성명", "right", "edit", "exact", 1, "가\\n나", false);'], ['id', 'return Line("id", "docNo", "", "any", "exact", 1, "1", false);'], ['name', 'return Line("name", "비고", "", "edit", "exact", 1, "없음", false);'], ['has', 'return Line("name", "결재 대기", "", "any", "has", 1, "결재 대기 3건", false);'],
+    ['again', 'return Again(false, "", 0, false, false) + Again(true, "저장", 1, false, true) + Again(true, "저장", 0, false, false) + Again(true, "저장", 0, true, false) + Again(true, "저장", 1, false, false) + Again(true, "", 0, false, false);']]);
+  ok(r.compiled && /^\d+$/.test(r.got.points || ''), '녹화기 C# 컴파일·실행 ' + (r.err || r.got.points || '').slice(0, 400));
+  eq(['none', 'near', 'cell', 'left', 'edit', 'id', 'name', 'has', 'again'].map(k => r.got[k]), ['[]', "'접수번호' 오른쪽 글자 → '2026-1'", "'금액' 아래 3번째 칸 → '1,200'", "'합계' 왼쪽 글자 (가리킨 것이 이름표 같아서 그 옆을 읽어요) → (지금은 비어 있음)", "'성명' 오른쪽 입력칸 → '가 나'", "칸 번호 'docNo' → '1'", "'비고' 입력칸 → '없음'", "'결재 대기' 이(가) 든 글자 → '결재 대기 3건'", '111000'], '녹화기 창에 보이는 글 · 다시 가리키게 하는 때');
+  const bad = { 오류: [], 다름: [], 못씀: [], 비밀: [], 겹침: [], 느림: [] }; let any = 0, ways = 0;
+  PT.forEach((p, i) => {
+    const g = r.got['p' + i] || '', at = `${p.name} [${p.n[2]} '${p.n[3]}' ${p.x},${p.y}]`; if (!g.includes('\u241d')) { bad.오류.push(at + ' ' + g.slice(0, 160)); return; }
+    const [w, line, json, again] = g.split('\u241d'); p.W = w.split('\u241e').slice(0, -1).map(x => { const [by, t, side, kind, match, nth, own, v, re, mk] = x.split('\u241f'); return { by, t: un(t), side, kind, match, nth: +nth, own: !!own, v: un(v), re, mk }; }); p.line = un(line); p.json = json; p.again = again; any += p.W.length > 0; ways += p.W.length;
+    if (p.W.length > 4) bad.오류.push(at + ' 넷이 넘음'); if (new Set(p.W.map(x => [x.by, x.t, x.side, x.nth, x.by === 'near' ? '' : x.kind].join('|'))).size < p.W.length) bad.겹침.push(at + ' ' + p.W.map(x => x.by + x.t + x.side + x.nth).join(' / '));
+    p.W.forEach(x => {
+      if (x.re !== '=' + x.v.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')) bad.다름.push(`${at} ${x.by}:${x.t},${x.side},${x.kind},${x.nth} 보여 준 것 ${JSON.stringify(x.v)} ↔ 매크로 ${x.re}`);   // 녹화기가 보여 준 글자 = 매크로가 읽는 글자
+      const q = { by: x.by, t: x.t, ...(x.by === 'near' ? { side: x.side } : {}), kind: x.kind, ...(x.match === 'has' ? { match: 'has' } : {}), nth: x.nth }; if (!G.readWayOk(q)) bad.못씀.push(at + ' ' + JSON.stringify(q)); if (/•/.test(x.v)) bad.비밀.push(at);
+      if ((x.v === '1' || x.v === '0') && p.n[2] === 'CheckBox' && x.kind === 'checkbox' && x.mk !== (x.v === '1' ? '체크됨' : '체크 안 됨')) bad.다름.push(at + ' 뜻 ' + x.mk);
+    });
+    if (p.W.length && json !== 'null' && !again) {   // 복사한 한 줄 → 웹의 📖 동작
+      const t = G.parseTarget(json), st = t.error ? t : G.targetSet(RD({}), t.t); if (t.error || st.error) bad.못씀.push(at + ' ' + (t.error || st.error)); else { const n = { ...RD({}), ...st.set }, w0 = p.W[0]; if (G.webText(n) !== w0.t || G.webMatch(n) !== (w0.by === 'near' ? w0.side : w0.by === 'id' ? 'id' : w0.match) || G.readKind(n) !== w0.kind || +n.nth !== w0.nth || n.act !== 'read') bad.못씀.push(at + ' 붙여넣은 동작이 다름'); }
+      const odd = (JSON.parse(json).read || []).flatMap(q => Object.keys(q)).filter(k => !['by', 't', 'side', 'kind', 'match', 'nth'].includes(k)); if (odd.length) bad.비밀.push(at + ' 방법 말고 다른 것이 복사됨 ' + odd);
+    }
+  });
+  Object.entries({ 오류: '예외·빠진 답 없음', 다름: '보여 준 글자 = 매크로가 읽는 글자', 못씀: '웹이 받는 방법만', 비밀: '비밀번호·읽은 값은 안 나감', 겹침: '같은 방법이 두 번 안 나옴' }).forEach(([k, m]) => ok(!bad[k].length, `가리키기: ${m} — ${bad[k].length}곳 ${bad[k].slice(0, Number(process.env.SHOW) || 4).join(' | ')}`));
+  const some = PT.slice(0, fixed).filter(p => p.W && p.W.length).length; ok(some > fixed * 0.75 && any > PT.length / 2 && +r.got.points < 1500, `가리키기: 손으로 그린 화면은 넷에 셋 넘게 방법이 나오고 빠름 ${some}/${fixed} · 모두 ${any}/${PT.length} · ${ways}가지 · ${r.got.points}ms`);
+  // 규칙마다 하나씩: [화면 이름의 앞, 가리킨 것(글자 또는 [글자, 몇 번째 것]), 첫 방법('*' = 이름표로 봄, '-' = 없음)]
+  const WANT = [
+    // 표: 이름표 칸 + 값 칸
+    ['양식 표', '부서', '*부서 right any = 총무팀'], ['양식 표', '홍길동', '성명 right cell = 홍길동'], ['양식 표', '금액', '*금액 right any = '], ['양식 표', 'DataItem ', '금액 right cell = '], ["이름표 | ':' | 값", '홍길동', '성명 right cell = 홍길동'], ["이름표 | ':' | 값", '비고', '*비고 below any = '],
+    ['배치용 표', '비고', '*비고 right any = '], ['배치용 표', '2026-12-22', '기안일 right cell = 2026-12-22'], ['단위·필수', '(원)', '*금액 (원) right any = 1,200'], ['단위·필수', '*', '*사유 right any = 출장'], ['표 칸 하나에', '담당 :', '*담당 right any = 홍길동'], ['표 칸 하나에', '부서 : 총무팀', '부서 right any = 총무팀'], ['표 칸의 이름표는', '이름', '*이름 참고 right any = 옆 칸'],
+    // 표: 머리글 + 줄
+    ['목록 표', '거래처', '*거래처 below any = 가나상사'], ['목록 표', '(350)', '금액 below cell 2 = (350)'], ['목록 표', 'DataItem ', '금액 below cell 3 = '], ['머리글이 중간에', '직원', '*직원 below any = 홍길동'], ['머리글이 중간에', '3', '인원 below cell = 3'], ['두 줄 머리글', '신청', '-'], ['두 줄 머리글', '12/23', '일자 below cell 2 = 12/23'], ['머리글 표와 본문 표가 따로', '금액', '*금액 below any = 1,200'],
+    ['합쳐진 칸이 든 줄', '일자', '-'], ['합쳐진 칸이 든 줄', '12월 합계', '-'], ['합계 줄', '합계', '*합계 right any = 1,550'], ['여러 조각', '일자', '*신청 일자 below any = 12/22'], ['누르면 정렬', '일자 ▲', '*일자 below any = 12/22'], ['누르면 정렬', '원', '*금액 below any = 500'], ['누르면 정렬', '진행', '상태 below cell = 진행'], ['단추 머리글 옆에', '▲', '*거래처 below any = 가나상사'], ['단추 머리글 옆에', '비고', '*비고 below any = 없음'], ['단추 머리글 옆에', '다라물산', '거래처 below cell 2 = 다라물산'],
+    ['가로세로 머리글', '1월', '*1월 below any = 100'], ['가로세로 머리글', '매출', '*매출 right any = 100'], ['가로세로 머리글', '200', '매출 right cell 2 = 200'], ['게시판', '회의 안내', '제목 below cell = 회의 안내'], ['게시판', '1', '번호 below cell 2 = 1'], ['머리글뿐인 표', '거래처', '-'], ['표 안의 표', '볼펜', '품목 below cell = 볼펜'], ['나무 모양', '영업팀', '부서 below cell 2 = 영업팀'],
+    ['<td> 뿐인 목록: 맨', '담당', '*담당 below any = 홍길동'], ['<td> 뿐인 목록: 줄', '금액', '*금액 below any = 500'], ['<td> 뿐인 목록: 줄', '거래처별 금액', '-'], ['<td> 뿐인 양식: 첫', '부서', '*부서 right any = 총무팀'], ['<td> 뿐인 양식: 첫', '홍길동', '성명 right cell = 홍길동'], ['<td> 뿐인 양식: 둘째', '담당', '*담당 right any = 홍길동'], ['줄마다 번갈아', '과장', '직급 right cell = 과장'], ['줄마다 번갈아', '성명', '*성명 right any = 홍길동'],
+    // 글: 이름표 : 값
+    ['한 글자 덩어리에', '접수번호 : 2026-1 | 기안자 : 홍길동 | 부서 : | 비고 :', '기안자 right any = 홍길동'], ["'이름표 :' 뒤에", '총무팀', '부서 right any = 총무팀'], ['굵은 이름표 줄', '직급', '*직급 right any = 과장'], ['굵은 이름표 줄', '총무팀', '부서 right any = 총무팀'], ['이름표 목록', '김철수', '담당 right any 2 = 김철수'], ['이름표 목록', '비고', '*비고 right any = '], ['점 목록', '총무팀', '-'],
+    ['id 붙은 빈 칸', '부서', '*부서 right any = '], ['id 붙은 빈 칸', '사유', '*사유 below any = '], ['빈 칸이 다른 쪽', '성명', '-'], ['카드', '대기', '*대기 below any = 3'], ['그림뿐인 값: 견줄', '상태', '*상태 right any = 승인'], ['그림뿐인 값(', '상태', '-'], ['class 없는 묶음: 간격이 다', '부서', '-'], ['이어진 줄: 같은', '서울시 중구', '주소 right any = 서울시 중구⏎세종대로 1⏎2층'],
+    // 같은 글자가 여러 곳
+    ['여러 곳에서 다른', '부서', '-'], ['여러 곳에서 다른', '총무팀', '-'], ['여러 곳에서 같은', ['부서', 2], '*부서 right any = 총무팀'], ['표에서 나온 답', ['부서', 2], '-'], ['보이는 곳에 답이', ['부서', 1], '-'],
+    // 칸: 입력칸·고르는 칸·비밀번호
+    ['칸의 종류마다', '이름', '*이름 right any = 홍길동'], ['칸의 종류마다', 'Edit ', '이름 right edit = 홍길동'], ['칸의 종류마다', 'ComboBox ', '부서 right combobox = 총무팀'], ['칸의 종류마다', 'CheckBox ', '동의 right checkbox = 0'], ['칸의 종류마다', ['Edit ', 2], '-'], ['칸의 종류마다', '암호', '-'], ['표 칸 안의', ['Edit ', 3], '기간 right edit 2 = 12/5'], ['표 칸 안의', '~', '기간 right cell = 12/1 ~ 12/5'], ['이름으로: 입력칸', 'Edit 담당자', 'name 담당자 edit = 홍길동'], ['이름으로: 몇', 'Edit 수량', 'name 수량 edit 3 = 아래'],
+    // 라디오·체크: 묶음에서 고른 것 / 하나하나
+    ['라디오 묶음 = ', '구분', '*구분 right any = 긴급'], ['라디오 묶음 = ', '일반', '구분 right any = 긴급'], ['라디오의 글자가', 'RadioButton 보통', 'name 보통 radio = 1'], ['라디오가 두 줄: 바로', '구분', '*구분 right any = 일반'], ['라디오가 두 줄: 바로', '전체', '등급 below any = 일부'], ['체크 묶음', 'CheckBox 메일', 'name 메일 checkbox = 0'], ['체크 묶음', '도면', '도면 left checkbox = 0'], ['앞에 붙음: 칸', '(선택)', '수신 right checkbox = 0'], ['앞에 붙음: 칸', 'CheckBox ', '동의 right checkbox = 1'],
+    ['간격이 같고', '첨부', '-'], ['간격이 같고', '도면', '도면 left checkbox = 0'], ["'기타' 체크", 'Edit ', '기타 right edit = 교육'], ['title 이 칸마다', 'CheckBox 선택', '도면 left checkbox = 1'], ['title 이 칸마다', '긴급', '구분 right any = 긴급'], ['글자와 통하는', '문자', 'name 문자 받기 checkbox = 0'], ['체크·라디오의 이름표 글자는', '동의', 'name 동의 checkbox = 1'], ['체크·라디오의 이름표 글자는', '메일', 'id b any = 문자'],
+    // 칸 번호 · 못 쓰는 자리
+    ['칸 번호(id)로', 'Edit ', 'id nm any = 홍길동'], ['칸 번호(id)로', '(1,200)', 'id sum any = (1,200)'], ['단추·메뉴', '저장', '-'], ['안쪽 창', '안쪽 글', '-'], ['비슷한 글자', '사업장(본점)', '-'],
+  ];
+  const say = w => !w ? '-' : (w.own ? '*' : '') + (w.by === 'near' ? '' : w.by + ' ') + w.t + (w.by === 'near' ? ' ' + w.side : '') + ' ' + w.kind + (w.match === 'has' ? ' has' : '') + (w.nth > 1 ? ' ' + w.nth : '') + ' = ' + w.v.replace(/\n/g, '⏎');
+  const miss = WANT.map(([page, x, w]) => { const [t, n] = Array.isArray(x) ? x : [x, 1], L = PT.slice(0, fixed).filter(p => p.name.startsWith(page) && (p.n[3].trim() === t || p.n[2] + ' ' + p.n[3] === t)), p = L[n - 1]; const g = p ? say(p.W && p.W[0]) : '그런 자리 없음'; return g === w ? '' : `${page} — ${t}: ${g} (기대 ${w})`; }).filter(Boolean);
+  if (process.env.LIST) PT.slice(0, fixed).forEach(p => console.log(`${p.name}\t${p.n[2]} ${p.n[3]}\t${say(p.W && p.W[0])}`));
+  ok(!miss.length, `가리키기: 규칙마다 첫 방법 ${WANT.length - miss.length}/${WANT.length}\n  ` + miss.slice(0, Number(process.env.SHOW) || 8).join('\n  '));
 }
 
 console.log(`\n웹 글자 읽기 규칙·흐름 시험: ${pass} 통과 / ${fail} 실패  (화면 ${PAGES.length}개·질문 ${ASK.length}개 → ${out})`);

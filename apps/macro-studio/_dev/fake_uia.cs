@@ -51,6 +51,17 @@ namespace System.Windows.Automation {
     readonly AutomationElement e; public SelectionItemPattern(AutomationElement e) { this.e = e; }
     public SelectionItemPatternInformation Current { get { SelectionItemPatternInformation i = new SelectionItemPatternInformation(); i.IsSelected = e.FakeOn; return i; } }
   }
+  // 표 (D13): 표(Table·DataGrid)는 머리글 칸의 목록을 알려 줌 = 깃발 lct=열머리글·lct=행머리글 로 그린 칸들 (안쪽 표의 것은 빼고). 깃발 notable = 이 통로가 없는 표
+  public class TablePattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern();
+    public struct TablePatternInformation {
+      public AutomationElement FakeOf;
+      public AutomationElement[] GetRowHeaders() { return FakeOf.FakeCaps("행머리글"); }
+      public AutomationElement[] GetColumnHeaders() { return FakeOf.FakeCaps("열머리글"); }
+    }
+    readonly AutomationElement e; public TablePattern(AutomationElement e) { this.e = e; }
+    public TablePatternInformation Current { get { TablePatternInformation i = new TablePatternInformation(); i.FakeOf = e; return i; } }
+  }
   public class ScrollPattern : BasePattern { public static readonly AutomationPattern Pattern = new AutomationPattern(); }
   public class ScrollItemPattern : BasePattern {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
@@ -126,7 +137,7 @@ namespace System.Windows.Automation {
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
     public string ClassName { get { if (s != null) { s.Need(AutomationElement.ClassNameProperty); return s.Cls; } Alive(); return e.FakeCls; } }   // 깃발 "cls=…"(글자는 %로 싼 것) = HTML 의 class
-    public string LocalizedControlType { get { Alive(); return e.FakeLct != "" ? e.FakeLct : e.FakeType.ProgrammaticName; } }   // 깃발 "lct=열머리글" (크로미움은 열 머리글·행 머리글·칸을 다르게 부름)
+    public string LocalizedControlType { get { Alive(); return e.FakeKindName; } }
     public int NativeWindowHandle { get { return e.FakeHandle; } }
   }
   public class FakeSnap {
@@ -150,6 +161,11 @@ namespace System.Windows.Automation {
     public string FakeId = "", FakeName = "", FakeAid = "", FakeFw = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
     public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
     public string FakeVal = "", FakeLct = "", FakeCls = ""; public bool FakeOn, FakeNoVal;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
+    // 종류 이름: 크로미움은 행 머리글에만 '행 헤더'를 붙이고 열 머리글·칸·줄은 윈도우의 기본값에 맡김 → 여기선 모두 '항목'(표의 머리글 목록을 안 쓰면 못 가림). notable 표는 깃발에 적은 말 그대로
+    public bool FakeNoTable; public bool FakeGrid { get { return FakeType == ControlType.Table || FakeType == ControlType.DataGrid; } }
+    public string FakeKindName { get { if (FakeLct == "") return FakeType.ProgrammaticName; AutomationElement p = FakeParent; while (p != null && !p.FakeGrid) p = p.FakeParent; return p == null || p.FakeNoTable ? FakeLct : FakeLct == "행머리글" ? "행 헤더" : "항목"; } }
+    public AutomationElement[] FakeCaps(string lct) { List<AutomationElement> r = new List<AutomationElement>(); FakeUia.Finds++; Caps(lct, r); return r.ToArray(); }
+    void Caps(string lct, List<AutomationElement> r) { foreach (AutomationElement k in FakeKids) { if (k.FakeLct == lct) r.Add(k); if (!k.FakeGrid) k.Caps(lct, r); } }
     FakeSnap snap;
     // 나무 통째로 한 번에 (D13): 진짜는 새 요소들을 돌려주지만 여기선 같은 것에 사본을 붙임. 안 적은 것을 읽으면 예외
     public AutomationElement GetUpdatedCache(CacheRequest q) { FakeUia.Tick(); FakeUia.Finds++; if (FakeUia.RawDelay > 0) System.Threading.Thread.Sleep(FakeUia.RawDelay); Snap(q); return this; }
@@ -175,6 +191,7 @@ namespace System.Windows.Automation {
       o = null; if (FakeBadVal) throw new InvalidOperationException("가짜: 요소가 사라짐(값)");
       if (p == ScrollItemPattern.Pattern && !FakeNoScroll) o = new ScrollItemPattern(this);
       else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern();
+      else if (p == TablePattern.Pattern && FakeGrid && !FakeNoTable) o = new TablePattern(this);
       else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
       else if (p == TogglePattern.Pattern && FakeType == ControlType.CheckBox) o = new TogglePattern(this);
       else if (p == SelectionItemPattern.Pattern && (FakeType == ControlType.RadioButton || FakeType == ControlType.ListItem || FakeType == ControlType.TabItem || FakeType == ControlType.DataItem)) o = new SelectionItemPattern(this);
@@ -225,7 +242,7 @@ public static class FakeUia {
     Root = new System.Windows.Automation.AutomationElement();
     Root.FakeId = "#root"; Root.FakeName = "바탕 화면"; Root.FakeType = System.Windows.Automation.ControlType.Pane; Root.FakeRect = new System.Windows.Rect(0, 0, 100000, 100000);
   }
-  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval badval (띄어 써서 여러 개)
+  // parent "" = 창(바탕 화면 바로 아래). flags: disabled offscreen lazy password noscroll pane badscroll dead raw aid=… val=… on lct=… noval badval notable (띄어 써서 여러 개)
   public static void Add(string parent, string id, string type, string name, double x, double y, double w, double h, string flags) {
     if (Root == null) Reset();
     System.Windows.Automation.AutomationElement p = parent == "" ? Root : byId[parent];
@@ -261,6 +278,7 @@ public static class FakeUia {
     e.FakeBadKids = f.IndexOf(" badkids ", StringComparison.Ordinal) >= 0;
     e.FakeNoScroll = f.IndexOf(" noscroll ", StringComparison.Ordinal) >= 0;
     e.FakePane = f.IndexOf(" pane ", StringComparison.Ordinal) >= 0;
+    e.FakeNoTable = f.IndexOf(" notable ", StringComparison.Ordinal) >= 0;
     e.FakeBadScroll = f.IndexOf(" badscroll ", StringComparison.Ordinal) >= 0;
     e.FakeDead = f.IndexOf(" dead ", StringComparison.Ordinal) >= 0;
     e.FakeNoVal = f.IndexOf(" noval ", StringComparison.Ordinal) >= 0;

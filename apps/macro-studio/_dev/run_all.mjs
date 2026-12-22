@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SLOW = ['edit4', 'inject', 'pccheck', 'practice', 'gone', 'rows', 'next', 'confirm', 'fuzz'];   // 오래 걸리는 것부터 시작해야 전체가 빨리 끝남
+const SLOW = ['read_page', 'edit4', 'inject', 'pccheck', 'practice', 'read', 'gone', 'rows', 'next', 'confirm', 'fuzz'];   // 오래 걸리는 것부터 시작해야 전체가 빨리 끝남
 const rank = f => { const i = SLOW.findIndex(s => f.startsWith(s + '_')); return i < 0 ? SLOW.length : i; };
 const want = process.argv.slice(2);
 const tests = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs') && (!want.length || want.some(w => f.includes(w)))).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
