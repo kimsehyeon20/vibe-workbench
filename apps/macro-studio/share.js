@@ -34,6 +34,7 @@ function shareDesign(l, opt = {}) {
   if (opt.dropValues) {
     const spec = aiStepSpec();
     walkSteps(d.loop.steps, s => {
+      if (s.rec && typeof s.rec === 'object') delete s.rec.title;   // 녹화한 창의 제목 (문서 이름·사람 이름이 들어 있을 수 있음)
       Object.entries(spec[s.type] || {}).forEach(([k, f]) => {
         if (!f.sec) return;
         const cur = aiGet(s, k);
@@ -92,7 +93,7 @@ function shareOpen() {
   const l = activeLoop(), body = document.getElementById('share-body');
   body.innerHTML = `<p class="hint" style="margin-top:0"><b>"${escapeHtml(l.name || '작업방')}"</b> 의 동작 ${countSteps(l)}개를 링크로 만들어요. 링크 안에 설계도가 들어 있어 <b>이 사이트 서버로는 아무것도 안 가요</b>. 찍어 둔 이미지·PC의 variables.txt 는 안 들어가요.</p>
     <label class="ai-remember"><input type="checkbox" id="share-novar" checked> 변수 값 빼기 (이름만)</label>
-    <label class="ai-remember"><input type="checkbox" id="share-noval"> 입력 글자·값·파일 경로·주소도 비우기 (받는 쪽에서 채움)</label>
+    <label class="ai-remember"><input type="checkbox" id="share-noval"> 입력 글자·값·파일 경로·주소·녹화한 창 제목도 비우기 (받는 쪽에서 채움)</label>
     <p class="hint">⚠ 회사 업무 화면 이름·주소·값이 들어 있을 수 있어요. 회사 밖으로 보내지 말고, 필요하면 위 칸을 켜세요.</p>
     <button type="button" class="btn" id="share-make">링크 만들기</button>
     <div id="share-out"></div>`;

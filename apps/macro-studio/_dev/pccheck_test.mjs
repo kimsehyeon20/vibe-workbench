@@ -2,6 +2,7 @@
 // - 리눅스 pwsh 로 실제 실행(-Quick): 윈도우 전용 항목은 "?"로 끝까지, 보고서 형식, 보고서에 사용자·PC 이름·경로가 없음, 쓰기 시험 파일이 안 남음.
 // - 제한 모드(ConstrainedLanguage)에서도 끝까지 돌고 "제한 모드"를 알려 줌(회사 PC 의 AppLocker·WDAC 대비).
 // - 지금 창 요소 요약은 가짜 UIA 나무(fake_uia.cs)로: 종류별 개수·이름 있는 개수·숨은(lazy) 요소·이름 읽기 예외·도는 중 사라진 요소(형제·자식 예외)·최대 개수·시간·이름 목록.
+// - 이름 없는 칸(D14): 매크로와 같은 부품(McNear)으로 세기 — 칸 번호·옆 글자·둘 다 안 됨·겹친/저절로 붙은 번호·시간 모자람·부품을 못 만듦.
 //   (속성 읽기 예외는 PowerShell 이 스스로 삼켜 결과로는 안 보여서, 요소를 읽는 줄이 모두 try 안인지 모양으로도 봄)
 // - 해석 줄(PcEnvHints·PcUiaHints)의 규칙과 경계(이름 비율 50%), 가림(PcScrub)·오류 글(PcWhy), 묶음·메뉴·따로 받기·안내서.
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
-import { tools, psTree, qPs } from './uia_harness.mjs';
+import { tools, psTree, qPs, psNearCs } from './uia_harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'pccheck-test-'));
@@ -93,11 +94,14 @@ if (pwsh) {
 
   // 가짜 UIA 로 요소 요약·해석 줄·가림·오류 글
   const fake = path.join(out, 'fake_uia_own.cs');
-  fs.writeFileSync(fake, '#define OWN_GEOM\n' + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'));
+  const near = psNearCs(PS), nl = near.indexOf('\n'), fakeCs = fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8');   // 점검 안의 C#(McNear)은 가짜 UIA 와 한 묶음으로 → 점검은 이미 있는 것으로 봄. bare = 가짜 UIA 만 (부품을 못 만드는 PC 흉내)
+  ok(near.includes('public static int[] Census(') && near.replace(/\n {2}public static int\[\] Census\([\s\S]*$/, '\n}').trim() === ('using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;\n' + psNearCs(G.genPS1({ id: 'L', name: 'n', delay: 0, gap: 0, vars: [], steps: [{ id: 'a', type: 'webclick', by: 'near', near: '성명', side: 'right', name: '', match: 'exact', ctype: 'edit', win: '', nth: 1, act: 'click', button: 'left', dx: 0, dy: 0, retries: 2, every: 0.7, notfound: 'pause', saveTo: '' }] })).split('\n').slice(1).join('\n')).trim(), '이름 없는 칸 세기: 매크로에 들어가는 부품 그대로 + 세기만 덧붙임');
+  fs.writeFileSync(fake, '#define OWN_GEOM\n' + near.slice(0, nl).replace(/using System; using System\.Collections\.Generic; /, '') + '\n' + fakeCs + '\n' + near.slice(nl + 1));
+  fs.writeFileSync(fake + '.bare.cs', '#define OWN_GEOM\n' + fakeCs);
   const FNS = PS.slice(PS.indexOf('function Put('), PS.indexOf('# ==== PC-CHECK-MAIN'));
-  const runFake = (lines, tag) => {
+  const runFake = (lines, tag, bare) => {
     const sp = path.join(out, tag + '.ps1');
-    fs.writeFileSync(sp, '\ufeff' + ["$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(fake)}))`,
+    fs.writeFileSync(sp, '\ufeff' + ["$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(bare ? fake + '.bare.cs' : fake)}))`,
       '$script:isWin = $true; $script:full = $true; $script:lines = @(); $script:st = @{}; $script:info = @{ isWin = $true; gpo = ""; pyMiss = ""; screens = 0; lang = "" }',
       FNS, ...lines].join('\n'));
     const r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 180000 });
@@ -128,7 +132,7 @@ if (pwsh) {
   let R = runFake([psTree(A_TREE, 'e2'), ...SUM(3000, 10000, 'msedge')], 'sumA');
   ok(R.got.TOP === 'w' && R.got.N === '18 False', `요약: 맨 앞 창 = 포커스의 창 · 요소 18개(숨은 것 빼고, 이름 읽기 예외도 셈) — ${JSON.stringify(R.got)} ${R.err.slice(0, 300)}`);
   ok(R.got.KIND === '단추 4 (이름 3) · 입력칸 6 (이름 1) · 표 칸 2 (이름 1) · 표 1 (이름 0) · 글자 2 (이름 2) · 문서 2 (이름 1) · 판 1 (이름 1)', '요약 줄: 종류 순서·이름 있는 개수 ' + R.got.KIND);
-  ok(R.got.HINT === '입력칸 6개 중 이름 있는 건 1개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화한 자리·이미지로 찾으세요.', '해석: 입력칸 이름 1/6 → 알림, 단추 3/4 → 없음, 문서 있음 → 없음 ' + R.got.HINT);
+  ok(R.got.HINT === '입력칸 6개 중 이름 있는 건 1개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화기(가리키기)가 칸 번호(id)·옆 글자로 잡아 줘요. 그래도 안 되면 녹화한 자리·이미지로 찾으세요.', '해석: 입력칸 이름 1/6 → 알림, 단추 3/4 → 없음, 문서 있음 → 없음 ' + R.got.HINT);
   ok(R.got.KEEP === 'Pane\t도구 | Document\t포털 | Button\t뒤로 | Text\t성명 | Text\t부서 | Edit\t검색 | Button\t저장 | Button\t취소 | DataItem\t1', '이름 목록(이 PC 파일용): 이름 있는 것만·너비 우선 ' + R.got.KEEP);
   ok(R.got.OFF === '', '화면 밖 단추·칸이 없으면 그 줄도 없음 ' + R.got.OFF);
   // 화면 밖(스크롤해야 보임) 단추·칸·링크: 스크롤 기능이 있는 것만 매크로가 알아서 스크롤 (글자·표 칸·숨은 것은 안 셈)
@@ -139,11 +143,24 @@ if (pwsh) {
   ok(R.got.OFF === '화면 밖(스크롤해야 보임) 단추·칸·링크 3개 중 스크롤 되는 것 1개' && R.got.HINT.includes('화면 밖 단추·칸·링크 2개는 매크로가 알아서 스크롤하지 못해요 — 그걸 누르는 동작 앞에 스크롤 동작을 넣으세요.'), '스크롤 기능이 없는 것 2개 → 할 일 알림 ' + JSON.stringify(R.got));
   // 본문의 [지금 창 요소] 부분을 그대로 (묻지 않는 -Quick): 보고서에 적히는 줄
   const seg = PS.slice(PS.indexOf('# 12) 지금 창 요소 요약'), PS.indexOf('# 13)'));
-  const body12 = (tree, focus) => runFake([psTree(tree, focus), '$Quick = $true; $Names = $false; $dir = ""; $script:uiaHints = @(); $script:st["uia"] = "ok"', seg, 'Write-Output ("LINES " + ($script:lines -join " / ")); Write-Output ("HINTS " + (@($script:uiaHints) -join " / "))'], 'seg12');
+  const body12 = (tree, focus, bare) => runFake([psTree(tree, focus), '$Quick = $true; $Names = $false; $dir = ""; $script:uiaHints = @(); $script:st["uia"] = "ok"', seg, 'Write-Output ("LINES " + ($script:lines -join " / ")); Write-Output ("HINTS " + (@($script:uiaHints) -join " / "))'], 'seg12' + (bare ? 'bare' : ''), bare);
   R = body12([...A_TREE, ...OFFS.map((o, i) => (i === 0 ? [...o.slice(0, 8), 'offscreen noscroll'] : o))], 'e2');
-  ok(seg.length > 500 && /^\[지금 창 요소\] \/ ✔ 맨 앞 창 \S+ · 요소 22개 · [\d.]+초 \/   단추 5 \(이름 4\) · .* \/   화면 밖\(스크롤해야 보임\) 단추·칸·링크 3개 중 스크롤 되는 것 2개$/.test(R.got.LINES || '') && /화면 밖 단추·칸·링크 1개는/.test(R.got.HINTS || ''), '보고서: 맨 앞 창 · 종류별 · 화면 밖 줄, 할 일에도 ' + JSON.stringify(R.got) + ' ' + R.err.slice(0, 300));
+  ok(seg.length > 500 && /^\[지금 창 요소\] \/ ✔ 맨 앞 창 \S+ · 요소 22개 · [\d.]+초 \/   단추 5 \(이름 4\) · .* \/   이름 없는 입력칸·고르는 칸 4개 — 칸 번호\(id\)로 0개 · 옆 글자로 2개 찾을 수 있음 · 둘 다 안 되는 칸 2개 · [\d.]+초 \/   화면 밖\(스크롤해야 보임\) 단추·칸·링크 3개 중 스크롤 되는 것 2개$/.test(R.got.LINES || '') && /화면 밖 단추·칸·링크 1개는/.test(R.got.HINTS || '') && /이름 없는 칸 2개는 칸 번호\(id\)·옆 글자로도 못 찾아요 — 녹화한 자리·이미지로 찾거나, 찾아지는 칸을 누른 뒤 Tab 으로 옮겨 가세요\./.test(R.got.HINTS || ''), '보고서: 맨 앞 창 · 종류별 · 이름 없는 칸 · 화면 밖 줄, 할 일에도 ' + JSON.stringify(R.got) + ' ' + R.err.slice(0, 300));
   R = body12(A_TREE, 'e2');
-  ok(/ \/   단추 4 \(이름 3\) · [^/]*$/.test(R.got.LINES || '') && !/화면 밖/.test((R.got.LINES || '') + (R.got.HINTS || '')), '보고서: 화면 밖 것이 없으면 그 줄도 없음 ' + JSON.stringify(R.got));
+  ok(/ \/   단추 4 \(이름 3\) · [^/]* \/   이름 없는 [^/]*$/.test(R.got.LINES || '') && !/화면 밖/.test((R.got.LINES || '') + (R.got.HINTS || '')), '보고서: 화면 밖 것이 없으면 그 줄도 없음 ' + JSON.stringify(R.got));
+  // 이름 없는 칸 (D14): 칸 번호 = 쓸 만하고 하나뿐인 것만 · 옆 글자 = 진짜 이름표만 · 회색·숫자 칸도 셈, 화면 밖·이름 있는 것·단추는 안 셈
+  const U = (i, label, type, flags) => [...(label ? [['d', 't' + i, 'Text', label, 10, 60 + i * 30, 60, 20, '']] : []), ['d', 'u' + i, type, '', 100, 60 + i * 30, 120, 20, flags]];
+  const N_TREE = [A_TREE[0], ['w', 'd', 'Document', '신청', 0, 0, 1000, 800, 'fw=Chrome pane'], ...U(0, '성명', 'Edit', 'fw=Chrome aid=empNm'), ...U(1, '부서', 'ComboBox', 'fw=Chrome'), ...U(2, '', 'Edit', 'fw=Chrome aid=memo'), ...U(3, '', 'Edit', 'fw=Chrome aid=ext-gen1045'), ...U(4, '', 'Edit', 'fw=Chrome aid=row'), ...U(5, '', 'Edit', 'fw=Chrome aid=row'), ...U(6, '금액', 'Spinner', 'fw=Chrome disabled'), ...U(7, '', 'Button', 'fw=Chrome'), ...U(30, '비고', 'Edit', 'fw=Chrome offscreen'), ['d', 'nm', 'Edit', '검색', 400, 60, 100, 20, 'fw=Chrome']];
+  const NEAR = ['$c = PcNear (PcTopWindow)', 'Write-Output ("C " + $c.n + "," + $c.id + "," + $c.near + "," + $c.any + "," + $c.cut + "," + $c.err)', 'Write-Output ("LINE " + (PcNearLine $c))', 'Write-Output ("HINT " + (@(PcUiaHints @{ n = 20; cnt = @{ Document = 1 }; named = @{}; cut = $false; lost = 0; off = 0; scr = 0 } "msedge" $c) -join " | "))'];
+  R = runFake([psTree(N_TREE, 'u0'), ...NEAR, '$c.cut = $true; Write-Output ("CUT " + (PcNearLine $c)); Write-Output ("CUTHINT " + (@(PcUiaHints @{ n = 20; cnt = @{ Document = 1 }; named = @{}; cut = $false; lost = 0; off = 0; scr = 0 } "msedge" $c) -join " | "))', `$a = [McNear]::Census((PcTopWindow), 'x', -1); Write-Output ("LATE " + ($a -join ","))`], 'near');
+  ok(R.got.C === '7,2,3,4,False,' && /^이름 없는 입력칸·고르는 칸 7개 — 칸 번호\(id\)로 2개 · 옆 글자로 3개 찾을 수 있음 · 둘 다 안 되는 칸 3개 · [\d.]+초$/.test(R.got.LINE || '') && R.got.HINT === '이름 없는 칸 3개는 칸 번호(id)·옆 글자로도 못 찾아요 — 녹화한 자리·이미지로 찾거나, 찾아지는 칸을 누른 뒤 Tab 으로 옮겨 가세요.', '이름 없는 칸: 번호 2(저절로 붙은·겹친 번호는 뺌) · 옆 글자 3(회색 숫자 칸도) · 하나라도 4 ' + JSON.stringify(R.got) + ' ' + R.err.slice(0, 300));
+  ok(/\(시간이 모자라 일부만 봄\)/.test(R.got.CUT || '') && !/안 되는 칸/.test(R.got.CUT) && R.got.CUTHINT === '' && R.got.LATE === '7,0,0,0,1', '이름 없는 칸: 시간이 모자라면 일부만 봤다고 하고 할 일은 안 적음 ' + JSON.stringify([R.got.CUT, R.got.CUTHINT, R.got.LATE]));
+  R = runFake([psTree(N_TREE.filter(n => !/^[tu]([2-7]|30)$/.test(n[1])), 'u0'), ...NEAR], 'nearAll');
+  ok(R.got.C === '2,1,2,2,False,' && / · 안 되는 칸 없음 · /.test(R.got.LINE || '') && R.got.HINT === '', '이름 없는 칸: 다 되면 할 일 없음 ' + JSON.stringify(R.got));
+  R = runFake([psTree([A_TREE[0], ['w', 'd', 'Document', '글', 0, 0, 1000, 800, ''], ['d', 'nm', 'Edit', '검색', 400, 60, 100, 20, '']], 'nm'), ...NEAR], 'nearNone');
+  ok(R.got.C === '0,0,0,0,False,' && R.got.LINE === '' && R.got.HINT === '', '이름 없는 칸이 없으면 줄도 없음 ' + JSON.stringify(R.got));
+  R = body12(A_TREE, 'e2', true);
+  ok(/ \/   이름 없는 칸: 옆 글자 찾기 부품을 못 만들었어요 — /.test(R.got.LINES || '') && !/옆 글자로도 못 찾아요/.test(R.got.HINTS || '') && /^\[지금 창 요소\] \/ ✔ 맨 앞 창/.test(R.got.LINES || ''), '옆 글자 부품을 못 만드는 PC: 까닭만 적고 나머지는 그대로 ' + JSON.stringify(R.got) + ' ' + R.err.slice(0, 300));
   R = runFake([psTree(A_TREE, 'e2'), ...SUM(5, 10000, 'msedge')], 'sumCap');
   ok(R.got.N === '5 True' && R.got.KIND === '단추 2 (이름 1) · 글자 1 (이름 1) · 문서 1 (이름 1) · 판 1 (이름 1)' && R.got.HINT.includes('요소가 많아 5개까지만 셌어요'), '최대 개수: 5개에서 멈추고 "일부만" ' + JSON.stringify(R.got));
   R = runFake([psTree(A_TREE, 'e2'), ...SUM(3000, 0, 'msedge')], 'sumTime');

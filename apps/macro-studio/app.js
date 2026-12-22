@@ -3738,12 +3738,13 @@ public static class McNear {
   // 이 칸의 기준 글자들 (녹화기): 왼쪽 글자·위 글자, 라디오·체크박스는 오른쪽 글자까지 — 같은 규칙으로 다시 찾아 이 칸이 나오는 것만.
   // 나무에서 가장 가까운 것(같으면 왼쪽 먼저 — 바로 위에 붙은 이름표면 위, 라디오·체크박스는 붙어 있는 쪽 먼저)이 진짜 이름표(Sure). 진짜 이름표가 겹쳐서 못 쓰면 다른 글자를 대신 믿지 않음 — 뒤에 적어만 둠(웹에서 고르게)
   public static List<NearLabel> Labels(AutomationElement top, AutomationElement e) {
-    List<NearLabel> r = new List<NearLabel>(); if (top == null || e == null) return r;
-    Scan s = Read(top); int me = -1;
-    for (int c = 0; c < s.C.Count && me < 0; c++) if (Automation.Compare(s.CE[c], e)) me = c;
-    if (me < 0 || s.C[me][4] == 1) return r;
+    if (top != null && e != null) { Scan s = Read(top); for (int c = 0; c < s.C.Count; c++) if (Automation.Compare(s.CE[c], e)) return Labels(s, c); }
+    return new List<NearLabel>();
+  }
+  static List<NearLabel> Labels(Scan s, int me) {
+    List<NearLabel> r = new List<NearLabel>(); if (s.C[me][4] == 1) return r;
     int[] C = s.C[me]; string kind = KIND[C[5]].Length > 0 ? KIND[C[5]] : "any"; bool mark = C[5] == CHECK || C[5] == RADIO;
-    List<string> up = new List<string>(); try { AutomationElement p = e; for (int i = 0; i < 60 && p != null; i++) { up.Add(Rid(p)); p = TreeWalker.RawViewWalker.GetParent(p); } } catch { }
+    List<string> up = new List<string>(); try { AutomationElement p = s.CE[me]; for (int i = 0; i < 60 && p != null; i++) { up.Add(Rid(p)); p = TreeWalker.RawViewWalker.GetParent(p); } } catch { }
     int[] at = { -1, -1, -1 }, nth = { 0, 0, 0 }, far = { 99, 99, 99 }; int real = -1;
     foreach (int d in mark ? new int[] { 2, 0, 1 } : new int[] { 0, 1 }) {
       int a = Closest(s, C, d); if (a < 0 || !Letter(s.Key[a])) continue;   // 숫자·날짜만이면 다음엔 바뀔 글자
@@ -3767,17 +3768,39 @@ public static class McNear {
     return r;
   }
 }`;
+/* 🩺 PC 점검에만 붙이는 것: 창을 한 번 읽어 보이는 입력칸·콤보·체크·라디오 가운데
+   {이름 없는 것 · 그중 쓸 만하고 하나뿐인 칸 번호(id)가 있는 것 · 진짜 이름표(옆 글자)로 찾아지는 것 · 둘 중 하나라도 되는 것 · 시간이 모자라 덜 봤으면 1} */
+const PC_NEAR_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public static int[] Census(AutomationElement top, string auto, int ms) {
+    int[] r = new int[5]; if (top == null) return r;
+    int t = Environment.TickCount; Scan s = Read(top); List<int> at = new List<int>(); List<string> ids = new List<string>();
+    for (int c = 0; c < s.C.Count; c++) {
+      if (s.C[c][4] == 1 || s.C[c][5] > RADIO || (s.CE[c].Cached.Name ?? "").Trim().Length > 0) continue;
+      string id = ""; try { id = (s.CE[c].Current.AutomationId ?? "").Trim(); } catch { }
+      at.Add(c); ids.Add(id.Length > 200 || System.Text.RegularExpressions.Regex.IsMatch(id, auto, System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "" : id);
+    }
+    r[0] = at.Count;
+    for (int i = 0; i < at.Count; i++) {
+      if (Environment.TickCount - t > ms) { r[4] = 1; break; }
+      bool id = ids[i].Length > 0 && ids.IndexOf(ids[i]) == ids.LastIndexOf(ids[i]), near = false;
+      foreach (NearLabel L in Labels(s, at[i])) if (L.Sure) near = true;
+      if (id) r[1]++; if (near) r[2]++; if (id || near) r[3]++;
+    }
+    return r;
+  }
+}`;
+const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
+const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
 /* 🧷 옆 글자로 찾기(McNear)를 매크로에 넣기: 녹화기와 같은 C# 글자 그대로. 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서) */
 function psNearFuncs() {
   return [
     '# ---- 🧷 이름 없는 칸을 옆 글자로 찾기 (D14, 녹화기와 같은 규칙) ----',
     '$script:nearReady = $false',
     "$nearCs = @'",
-    'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;',
+    NEAR_USING,
     ...NEAR_CS.split('\n'),
     "'@",
     'if($script:uiaReady){ try {',
-    '  Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop',
+    '  ' + PS_NEAR_ADD,
     '  $script:nearReady = $true',
     '} catch { Write-Host ("[주의] 이 PC에서 옆 글자로 찾기를 쓸 수 없어요: " + $_.Exception.Message) -ForegroundColor Yellow } }',
   ];
@@ -8262,7 +8285,7 @@ function genRecorder() {
    읽기만 함(설치·설정 변경·엑셀 새로 띄우기 없음), 항목마다 try — 하나가 실패해도 끝까지.
    회사 PC 의 제한 모드(ConstrainedLanguage)에서도 끝까지 돌게 .NET 직접 호출은 FullLanguage 일 때만, 나머지는 명령(cmdlet)·배열·해시표만.
    보고서엔 사용자 이름·PC 이름·경로·창 제목·요소 이름을 넣지 않음(끝에 PcScrub 로 한 번 더 가림). 정책을 우회하는 방법은 안내하지 않음. */
-const PC_CHECK_MAX = 3000, PC_CHECK_MS = 10000;   // 요소 요약: 최대 개수·시간
+const PC_CHECK_MAX = 3000, PC_CHECK_MS = 10000, PC_NEAR_MS = 5000;   // 요소 요약: 최대 개수·시간 · 이름 없는 칸 살펴보기 시간
 function genPcCheck() {
   return [
     '# -*- 매크로 설계소 PC 점검 -*-  (이 PC 에서 무엇이 되는지 + 지금 창 요소 요약 · 설치 불필요 · 아무것도 바꾸지 않아요)',
@@ -8333,15 +8356,35 @@ function genPcCheck() {
     '# 화면 밖(스크롤해야 보임)에 있는 누를 것 수 → 한 줄 (없으면 빈 글자). 매크로의 "화면 밖이면 알아서 스크롤"이 이 창에서 되는지 보는 용도 (D16)',
     '$script:PRESS = @("Button", "SplitButton", "Edit", "ComboBox", "CheckBox", "RadioButton", "Hyperlink")',
     'function PcOffLine($r){ if([int]$r.off -eq 0){ return "" }; return ("화면 밖(스크롤해야 보임) 단추·칸·링크 " + [int]$r.off + "개 중 스크롤 되는 것 " + [int]$r.scr + "개") }',
-    '# 요소 요약 → 이렇게 하세요 (순수). 이름 비율 50% 미만이면 알림',
-    'function PcUiaHints($r, $proc){',
+    '# 이름 없는 칸을 칸 번호(id)·옆 글자로 찾을 수 있나 (D14): 매크로·녹화기가 쓰는 부품(McNear) 그대로 만들어 셈 — 개수만 (이름·글자는 보고서에 안 적음)',
+    "$nearCs = @'",
+    NEAR_USING,
+    ...PC_NEAR_CS.split('\n'),
+    "'@",
+    'function PcNear($top){',
+    '  $c = @{ n = 0; id = 0; near = 0; any = 0; cut = $false; ms = 0; err = "" }',
+    '  if($null -eq $top){ return $c }',
+    `  try { if($null -eq ("McNear" -as [type])){ ${PS_NEAR_ADD} } } catch { $c.err = "옆 글자 찾기 부품을 못 만들었어요 — " + (PcWhy $_); return $c }`,
+    '  $t0 = Get-Date',
+    `  try { $a = [McNear]::Census($top, ${psStr(AUTO_ID)}, ${PC_NEAR_MS}); $c.n = [int]$a[0]; $c.id = [int]$a[1]; $c.near = [int]$a[2]; $c.any = [int]$a[3]; $c.cut = [int]$a[4] -eq 1 } catch { $c.err = "못 살펴봤어요 — " + (PcWhy $_) }`,
+    '  $c.ms = [int]((Get-Date) - $t0).TotalMilliseconds',
+    '  return $c',
+    '}',
+    'function PcNearLine($c){',
+    '  if($c.err -ne ""){ return ("이름 없는 칸: " + $c.err) }',
+    '  if([int]$c.n -eq 0){ return "" }',
+    '  return ("이름 없는 입력칸·고르는 칸 " + $c.n + "개 — 칸 번호(id)로 " + $c.id + "개 · 옆 글자로 " + $c.near + "개 찾을 수 있음" + $(if($c.cut){ " (시간이 모자라 일부만 봄)" } elseif($c.any -lt $c.n){ " · 둘 다 안 되는 칸 " + ($c.n - $c.any) + "개" } else { " · 안 되는 칸 없음" }) + " · " + [Math]::Round($c.ms / 1000.0, 1) + "초")',
+    '}',
+    '# 요소 요약 → 이렇게 하세요 (순수). 이름 비율 50% 미만이면 알림 · $nc = PcNear 의 결과(있으면)',
+    'function PcUiaHints($r, $proc, $nc){',
     '  $h = @()',
     '  $part = $r.cut -or [int]$r.lost -gt 0',
     '  if([int]$r.n -eq 0 -and -not $part){ $h += "요소를 하나도 못 읽었어요 — 그 창이 관리자 권한으로 떠 있거나(이 점검은 보통 권한) 보안 프로그램이 막았을 수 있어요. 이름으로 찾기 대신 이미지·글자(OCR) 찾기로 하세요."; return $h }',
     '  foreach($k in @("Edit", "Button")){',
     '    $c = [int]$r.cnt[$k]; $nn = [int]$r.named[$k]',
-    '    if($c -gt 0 -and ($nn * 2) -lt $c){ $h += ($script:KIND[$k] + " " + $c + "개 중 이름 있는 건 " + $nn + "개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화한 자리·이미지로 찾으세요.") }',
+    '    if($c -gt 0 -and ($nn * 2) -lt $c){ $h += ($script:KIND[$k] + " " + $c + "개 중 이름 있는 건 " + $nn + "개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화기(가리키기)가 칸 번호(id)·옆 글자로 잡아 줘요. 그래도 안 되면 녹화한 자리·이미지로 찾으세요.") }',
     '  }',
+    '  if($null -ne $nc -and -not $nc.cut -and [int]$nc.any -lt [int]$nc.n){ $h += ("이름 없는 칸 " + ([int]$nc.n - [int]$nc.any) + "개는 칸 번호(id)·옆 글자로도 못 찾아요 — 녹화한 자리·이미지로 찾거나, 찾아지는 칸을 누른 뒤 Tab 으로 옮겨 가세요.") }',
     '  if(-not $part -and ([string]$proc) -match "^(msedge|chrome|iexplore|firefox|whale|opera|brave)$" -and [int]$r.cnt["Document"] -eq 0){ $h += "브라우저 내용(문서)을 UIA 가 못 봐요 — 웹 요소 찾기(이름) 대신 이미지·글자(OCR) 찾기로 하세요." }',
     '  if([int]$r.off -gt [int]$r.scr){ $h += ("화면 밖 단추·칸·링크 " + ([int]$r.off - [int]$r.scr) + "개는 매크로가 알아서 스크롤하지 못해요 — 그걸 누르는 동작 앞에 스크롤 동작을 넣으세요.") }',
     '  if($r.cut){ $h += ("요소가 많아 " + [int]$r.n + "개까지만 셌어요(비율은 참고용).") }',
@@ -8504,8 +8547,9 @@ function genPcCheck() {
     '      $keep = $null; if($Names){ $keep = New-Object System.Collections.ArrayList }',
     `      $r = PcUiaSummary $top ${PC_CHECK_MAX} ${PC_CHECK_MS} $keep`,
     '      Put $(if($r.n -gt 0){ "ok" } else { "no" }) "win" ("맨 앞 창 " + $proc + " · 요소 " + $r.n + "개" + $(if($r.cut -or [int]$r.lost -gt 0){ " (일부만)" } else { "" }) + " · " + [Math]::Round($r.ms / 1000.0, 1) + "초")',
-    '      foreach($kl in @((PcKindLine $r), (PcOffLine $r))){ if($kl){ $script:lines += ("  " + $kl); Write-Host ("  " + $kl) } }',
-    '      $script:uiaHints = PcUiaHints $r $proc',
+    '      $nc = PcNear $top',
+    '      foreach($kl in @((PcKindLine $r), (PcNearLine $nc), (PcOffLine $r))){ if($kl){ $script:lines += ("  " + $kl); Write-Host ("  " + $kl) } }',
+    '      $script:uiaHints = PcUiaHints $r $proc $nc',
     '      if($null -ne $keep -and $keep.Count -gt 0){',
     '        $nf = Join-Path $dir ("요소이름-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".txt")',
     '        try { Set-Content -Path $nf -Value ($keep -join "`r`n") -Encoding UTF8 -ErrorAction Stop; Write-Host ("   요소 이름 " + $keep.Count + "개를 이 PC 에 저장했어요 (보고서엔 안 들어가요): " + $nf) -ForegroundColor Gray } catch {}',

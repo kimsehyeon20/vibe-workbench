@@ -3,7 +3,7 @@
 //   견본 '연습장 끝까지'는 시험 해석기가 아는 동작만.
 // - Playwright(미리 깔린 Chromium)로 file:// 로 열어, 작은 노트북 화면(1000×560)에서:
 //   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 6/6 · 코드 맞음 · 클립보드에 결과
-//      (웹 요소 = 접근성 이름으로 찾기, 회색은 못 찾음, 화면 밖은 앱의 webSee 가 1 이고 딱 하나일 때만 스크롤 = 매크로 FindWeb 과 같게 · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
+//      (웹 요소 = 접근성 이름으로 찾기 · 이름 없는 칸 = 진짜 화면을 요소 나무로 바꿔(dom_nodes) 정답 계산기(near_oracle)로, 회색은 못 찾음, 화면 밖은 앱의 webSee 가 1 이고 딱 하나일 때만 스크롤 = 매크로 FindWeb 과 같게 · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
 //       저장 뒤 브라우저 확인 창은 Enter 단계가 받음 — 확인 창이 떠 있는데 다른 동작을 하면 실패)
 //   ② 틀린 값·더 저장·확인 빼먹기·확인 창 취소·처리중 동안 저장 → 채점이 맞게 깎임 (빠르게 ?fast)
 //   ③ 접근성 이름: 성명·부서·금액은 이름 없음(왼쪽 칸 글자로 이름이 생기지 않음), 비고·단추는 이름 있음 · 단추 이름은 한 곳씩 · 네트워크 요청 0
@@ -14,6 +14,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { loadApp } from './harness.mjs';
+import { uiaNodes, nodeHandle } from './dom_nodes.mjs';
+import { nearOracle } from './near_oracle.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'practice-test-'));
@@ -30,6 +32,7 @@ const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 'x', 
 const T = G.__t;
 const tpl = T.TEMPLATES.find(t => t.id === 'practice');
 const steps = tpl ? T.tplBuild(tpl) : [];
+const { oracle } = nearOracle(G.nearKey), isNear = s => s.type === 'webclick' && G.webBy(s) === 'near';
 const flat = []; (function walk(a) { (a || []).forEach(s => { flat.push(s); walk(s.children); walk(s.elseChildren); }); })(steps);
 
 /* 채점 코드: practice.html 의 code() 와 같은 계산 (FNV-1a 32비트의 위 16비트, 16진수 4자리) */
@@ -49,6 +52,7 @@ const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0
   ok(flat.filter(s => s.type !== 'url').every(s => !T.stepIssue(s)), '견본: 주소 말고는 빨간 표시 없음 ' + flat.filter(s => s.type !== 'url' && T.stepIssue(s)).map(s => s.type + ':' + T.stepIssue(s)).join(' / '));
   ok(flat.filter(s => s.type === 'webclick').every(s => ['button', 'edit'].includes(s.ctype) || (s.act === 'gone' && s.match === 'has')), '견본: 웹 요소는 단추·입력칸으로 좁혀 찾음 (처리중만 글자 포함·사라질 때까지)');
   ok(flat.filter(s => s.type === 'text').every(s => !/^\{?[0-9]\}?$/.test(s.text)) && flat.some(s => s.type === 'hotkey' && s.combo === '2'), '견본: 고르는 칸은 붙여넣기 대신 키(2)로');
+  ok(flat.filter(isNear).map(s => `${s.near} ${s.side} ${s.ctype} ${s.nth}`).join() === '성명 right edit 1,금액 right edit 1', '견본: 이름 없는 두 칸(성명·금액)은 왼쪽 글자로 찾음');
   ok(flat.filter(s => s.confirm).map(s => s.name).join() === '저장', '견본: 저장만 실행 전 확인 (확인 연습)');
   const lst = JSON.parse(JSON.stringify(steps)); lst[0].url = 'https://example.test/practice.html';
   const lint = T.lintRun({ id: 'P', name: 'p', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: lst });
@@ -70,6 +74,11 @@ async function runTemplate(page, list, url) {
   const vp = page.viewportSize(), xy = G.xyAfterSet(list);
   async function hits(s) {   // → 보이는 것들. 화면 밖(스크롤해야 보임 = UIA IsOffscreen)은 found.off 에
     const name = fill(s.name), exact = s.match !== 'has', found = []; found.off = [];
+    if (isNear(s)) {   // 이름 없는 칸: 답은 많아야 하나
+      const r = await uiaNodes(page), [hit, one] = oracle(r.nodes, fill(s.near), G.webSide(s), s.ctype, Math.max(1, Number(s.nth) || 1)).split(' ');
+      if (hit !== '-') found.push(await nodeHandle(page, r.back, hit)); else if (one !== '-') found.off.push(await nodeHandle(page, r.back, one));
+      return found;
+    }
     for (const fr of page.frames()) {
       const loc = s.ctype === 'button' ? fr.getByRole('button', { name, exact }) : s.ctype === 'edit' ? fr.getByRole('textbox', { name, exact }) : fr.getByText(name, { exact });
       const n = await loc.count().catch(() => 0);
@@ -95,7 +104,7 @@ async function runTemplate(page, list, url) {
     for (let k = 0; k < tries; k++) {
       let h = await hits(s);
       if (!h.length && h.off.length === 1 && see === 1) { trace.push('스크롤:' + s.name); await h.off[0].evaluate(n => n.scrollIntoView({ block: 'center' })); h = await hits(s); }
-      const e = h[Math.max(1, Number(s.nth) || 1) - 1];
+      const e = h[isNear(s) ? 0 : Math.max(1, Number(s.nth) || 1) - 1];
       if (e) {
         if (s.act === 'none') return;
         const p = e.click({ timeout: 5000 });
@@ -106,10 +115,10 @@ async function runTemplate(page, list, url) {
       }
       await page.waitForTimeout(every);
     }
-    throw new Error(`'${fill(s.name)}'(${s.ctype}) 를 못 찾음`);
+    throw new Error(`'${fill(G.webText(s))}'(${s.ctype}) 를 못 찾음`);
   }
   async function step(s) {
-    trace.push(s.type + (s.name ? ':' + fill(s.name) : '') + (s.combo ? ':' + s.combo : ''));
+    trace.push(s.type + (isNear(s) ? ':' + fill(s.near) + ' 옆' : s.name ? ':' + fill(s.name) : '') + (s.combo ? ':' + s.combo : ''));
     if (dialog && !(s.type === 'wait' || (s.type === 'hotkey' && s.preset === 'enter'))) throw new Error('확인 창이 떠 있는데 다른 동작: ' + trace.at(-1));
     switch (s.type) {
       case 'url': await page.goto(url); break;
@@ -188,6 +197,7 @@ if (pw) {
       const rows = await page.locator('#rows tr').allTextContents();
       ok(rows.length === 3 && rows.every((t, i) => t.includes('연습' + (i + 1)) && t.includes('2 인사팀') && t.includes(String((i + 1) * 1000)) && t.includes('확인됨')), '저장 목록 3줄 ' + JSON.stringify(rows));
       ok(run && run.vars['번'] === '3' && run.vars['금액'] === '3000', '변수: {번} 1→3 · {금액} = 번×1000');
+      ok(run && run.trace.filter(x => / 옆$/.test(x)).join() === Array(3).fill('webclick:성명 옆,webclick:금액 옆').join(), '이름 없는 칸을 옆 글자로 3바퀴 모두 찾음 ' + JSON.stringify(run && run.trace.filter(x => / 옆$/.test(x))));
       await page.close();
     }
     // ② 채점이 맞게 깎임 (빠르게)
@@ -242,6 +252,12 @@ if (pw) {
       const tb = snap.split('\n').filter(x => /^\s*- textbox/.test(x)).map(x => x.trim());
       ok(JSON.stringify(tb) === JSON.stringify(['- textbox', '- textbox', '- textbox "비고"']) && /^\s*- combobox:$/m.test(snap), '이름 없는 칸: 성명·금액·부서는 이름 없음, 비고만 이름 ' + JSON.stringify(tb));
       ok((await page.getByRole('textbox', { name: '성명' }).count()) === 0 && (await page.getByRole('textbox', { name: '금액' }).count()) === 0, '왼쪽 칸 글자(성명·금액)로 입력칸 이름이 생기지 않음');
+      // 옆 글자 → 그 칸 (여러 창 크기·배율에서). 저장 목록에도 성명·부서·금액 글자가 있지만 옆에 칸이 없어 안 헷갈림
+      for (const [w, h, scale] of [[1000, 560, 1.25], [500, 700, 1], [1920, 1080, 1.5]]) {
+        await page.setViewportSize({ width: w, height: h }); const r = await uiaNodes(page, { scale }), id = async (t, k) => { const a = oracle(r.nodes, t, 'right', k, 1).split(' ')[0]; return a === '-' ? a : (await nodeHandle(page, r.back, a)).evaluate(e => e.id); };
+        ok([await id('성명', 'edit'), await id('부서', 'combobox'), await id('금액', 'edit'), await id('비고', 'edit')].join() === 'nm,dp,am,memo', `이름 없는 칸: 옆 글자(성명·부서·금액)로 제 칸 — ${w}×${h}`);
+      }
+      await page.setViewportSize({ width: 1000, height: 560 });
       const one = async (fr, nm) => (await fr.getByRole('button', { name: nm, exact: true }).count()) === 1;
       ok(await one(page, '연습 시작') && await one(page, '저장') && await one(page, '결과 복사') && await one(page, '처음부터') && await one(page, '맨 아래 확인') && await one(page.frames()[1], '확인 완료') && (await page.getByRole('button', { name: '확인 완료' }).count()) === 0, '단추 이름은 한 곳씩 (확인 완료는 안쪽 창에만)');
       const inView = async loc => { const b = await loc.boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= 560 && b.x >= 0 && b.x + b.width <= 1000; };

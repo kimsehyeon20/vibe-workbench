@@ -6,6 +6,7 @@
 
 const TPL_FIND = { match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 10, every: 0.7, notfound: 'pause', saveTo: '' };
 function tplWeb(name, o = {}) { return { type: 'webclick', name, ...TPL_FIND, ...o }; }
+function tplNear(near, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', ...TPL_FIND, ctype: 'edit', ...o }; }   // 이름 없는 칸: 왼쪽 글자로 (D14)
 function tplKey(combo, note) { return { type: 'hotkey', preset: 'custom', combo, note }; }
 /* 🎯 연습장 주소: 이 앱과 같은 곳의 practice.html (견본을 부를 때의 주소 기준 — 복사해 간 사이트에서도 맞게). 모르면 빈칸(빨간 표시) */
 function tplPracticeUrl() { try { return /^https?:|^file:/.test(location.href) ? new URL('practice.html', location.href).href : ''; } catch { return ''; } }
@@ -174,21 +175,21 @@ const TEMPLATES = [
   },
   {
     id: 'practice', ico: '🎯', name: '연습장 끝까지 (회사 PC 시험용)',
-    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸·고르는 칸·확인 창·처리중·안쪽 창·알림·화면 밖 단추)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 저장 때마다 실행 창이 "실행할까요?" 물으면 F8(F6 = 이번 실행 동안 다시 안 묻기). 끝나면 결과가 클립보드에 있어요.',
+    desc: '이 앱의 연습장 페이지(EP 흉내: 이름 없는 칸(옆 글자로 찾기)·고르는 칸·확인 창·처리중·안쪽 창·알림·화면 밖 단추)에서 3건을 저장하고 스스로 채점해요. 회사 EP 를 건드리지 않고 이 PC 에서 매크로가 끝까지 도는지 먼저 보세요. 저장 때마다 실행 창이 "실행할까요?" 물으면 F8(F6 = 이번 실행 동안 다시 안 묻기). 끝나면 결과가 클립보드에 있어요.',
     vars: [],
     steps: () => [
       { type: 'url', url: tplPracticeUrl(), note: '연습장 열기 — 회사망에서 막히면 연습장 아래 [파일로 받기]로 옮긴 파일 경로로 바꾸세요' },
       tplWeb('연습 시작', { ctype: 'button', retries: 30, every: 0.5, note: '페이지가 뜰 때까지 기다렸다가 누름' }),
       { type: 'repeat', alias: '3건 저장', count: 3, indexVar: '번', indexFrom: 1, note: '{번} = 1, 2, 3', children: [
-        tplWeb('비고', { ctype: 'edit', note: '이름 있는 칸(비고)을 눌러 자리 잡기 — 양식이 나타날 때까지 기다림' }),
-        { type: 'text', text: '매크로 {번}', note: '비고' },
-        tplKey('Shift+Tab', '앞 칸(금액)으로 — 이름 없는 칸은 이름 있는 칸에서 Tab 으로 옮겨 가요'),
+        tplNear('성명', { note: '이름 없는 칸을 왼쪽 글자(성명)로 찾아 누름 — 양식이 나타날 때까지 기다림' }),
+        { type: 'text', text: '연습{번}', note: '성명' },
+        tplKey('Tab', '다음 칸(부서)으로 — 칸에서 칸으로는 Tab 으로도 옮겨 가요'),
+        tplKey('2', '부서 "2 인사팀" — 고르는 칸은 붙여넣기가 안 돼서 첫 글자 키로 골라요'),
+        tplNear('금액', { note: '금액 칸도 이름이 없어 왼쪽 글자(금액)로' }),
         { type: 'setvar', name: '금액', from: 'calc', value: '{번} * 1000', note: '금액 = 번 × 1000' },
         { type: 'text', text: '{금액}', note: '금액' },
-        tplKey('Shift+Tab', '앞 칸(부서)으로'),
-        tplKey('2', '부서 "2 인사팀" — 고르는 칸은 붙여넣기가 안 돼서 첫 글자 키로 골라요'),
-        tplKey('Shift+Tab', '앞 칸(성명)으로'),
-        { type: 'text', text: '연습{번}', note: '성명' },
+        tplWeb('비고', { ctype: 'edit', note: '이름 있는 칸은 이름으로' }),
+        { type: 'text', text: '매크로 {번}', note: '비고' },
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 → 브라우저 확인 창이 떠요. 실행 전 확인 연습: 실행 창에서 F8 (F6 = 이번 실행 동안 다시 안 묻기)' }),
         { type: 'wait', sec: 0.5, note: '확인 창이 뜰 틈' },
         { type: 'hotkey', preset: 'enter', combo: '', note: '확인 창에서 확인 (Enter)' },

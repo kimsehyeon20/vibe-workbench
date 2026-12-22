@@ -104,6 +104,14 @@ try {
   ok(has(g, /회색\(아직 못 누름\)이었어요.*빠뜨린 입력/) && no(g, /🎯/, /화면 밖/), '회색이었음 → 앞 입력 확인 ' + JSON.stringify(g));
   ok(has(o1, /화면 밖에 있었는데 어느 것인지.*🖲️ 스크롤 동작을 넣고.*몇 번째/) && has(o2, /'찾기만'은 화면에 보이는지를.*🖲️ 스크롤 동작을 넣으세요/) && no(o2, /몇 번째/), '화면 밖인데 스크롤 안 함 → 앞에 스크롤 ' + JSON.stringify([o1, o2]));
   ok(has(lg, /스크롤해 보여 주고 물었어요/), '이름이 길어도 까닭을 읽음');
+  // 🧷 옆 글자로 못 찾은 까닭 (D14) — 생성된 파이썬 _near_why 를 그대로 (PS 와 같은지는 near_test). 답 = (누를 칸, 화면 밖 하나, 보이는 글자, 화면 밖 글자, 여러 칸, 회색)
+  const NS = { id: 'w1', type: 'webclick', name: '', by: 'near', near: '성명', side: 'below', ...F({ ctype: 'edit' }) }, pyN = G.genPY({ ...L, steps: [NS] }).replace(/\r/g, '');
+  const fn = /def _near_why\(a, match\):[\s\S]*?\n    return " — [^\n]*\n/.exec(pyN)[0], blank = /_web_near\[0\] = ("[^"]+")/.exec(pyN)[1];
+  Object.assign(why, JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', fn, `print(json.dumps({"many": _near_why((None, None, 2, 0, 2, 0), "below"), "nocell": _near_why((None, None, 1, 0, 0, 0), "below"), "nolabel": _near_why((None, None, 0, 0, 0, 0), "below"), "badlabel": ${blank}, "hit": _near_why((1, None, 1, 0, 0, 0), "below")}))`].join('\n')], { encoding: 'utf8' })));
+  const na = k => adv(k, { ...NS }, '성명'), NA = Object.fromEntries(['many', 'nocell', 'nolabel', 'badlabel'].map(k => [k, na(k)]));
+  ok(why.hit === '' && Object.values(NA).every(x => x.length === 1 && /^1번 중 1번 못 찾았어요\. /.test(x[0]) && !/단추 이름이 바뀌었으면|F6으로/.test(x[0])), '옆 글자: 까닭이 있으면 그것만 ' + JSON.stringify(NA));
+  ok(/같은 기준 글자가 여러 곳에 있어 어느 칸인지 몰라 누르지 않았어요/.test(NA.many[0]) && /기준 글자는 보였는데 그 아래에 맞는 칸이 없었어요/.test(NA.nocell[0]) && /기준 글자가 화면에 안 보였어요/.test(NA.nolabel[0]) && /기준 글자가 비었거나 기호뿐이었어요/.test(NA.badlabel[0]), '옆 글자: 여러 곳·칸 없음·글자 없음·빈 글자에 맞는 조언');
+  ok(has(T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 웹 요소  #w1\n10:00:09\t[오류] 웹 요소를 창에서 찾을 수 없어요 (8번 시도)\n10:00:11\t=== 끝까지\n`), { ...L, steps: [{ ...NS, by: 'id', aid: 'empNm', near: undefined, side: undefined }] }).all[0].advice, /칸 번호\(id\)가 바뀌었으면: .*🎯 가리키기/), '칸 번호로 못 찾음 → 번호가 바뀌었는지');
   const err = T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 글자  #t1\n10:00:09\t[오류] ${'나'.repeat(500)}\n`), L).all[0].advice[0];
   ok(/오류로 멈췄어요: 나{160}\.$/.test(err), '긴 오류 글은 160자까지만 보여 줌 ' + err.length);
 } catch (e) { ok(false, '까닭별 조언: ' + e.message); }
