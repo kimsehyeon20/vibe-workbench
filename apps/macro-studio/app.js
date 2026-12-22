@@ -311,6 +311,7 @@ function webFill(s) {   // '찾으면'을 바꾼 뒤: 그 동작이 쓰는 칸�
 }
 function webTidy(s) {   // 저장할 때·불러올 때: 안 쓰는 방법의 칸은 지움 (목록·AI·공유 링크에 남아 헷갈리지 않게)
   const b = webBy(s), t = v => String(v ?? '').trim().slice(0, 200);
+  if (s.alt !== false) delete s.alt;   // 🔁 다른 방법으로도 찾기(D20): 안 적음 = 켬
   if (isReadStep(s)) {   // 📖 글자 읽기 (D13)
     s.ctype = readKind(s); s.readTo = cleanVarName(s.readTo); s.read = s.read === 'number' ? 'number' : 'text'; s.nthVar = t(s.nthVar).slice(0, 60);
     if (s.fill !== true) delete s.fill;
@@ -363,6 +364,22 @@ function wayIs(w, s) {   // 지금 그 방법인가
   if (w.kind && (readKind(s) !== w.kind || String(s.nthVar ?? '').trim() !== '')) return false;   // 📋 읽을 것까지 같고 '변수로' 세지 않을 때
   return Math.max(1, num(s.nth) || 1) === w.nth;
 }
+/* 🔁 안 되면 녹화 때 본 다른 방법으로 (D20, 토큰 0). 못 찾은 까닭이 "사이트가 이름·id 를 바꿈"이면 다른 방법이 맞지만, "그 이름이 오늘은 없는 자료"(목록의 홍길동·12월 근태)면 남의 줄을 누르게 됨
+   → 녹화한 그대로인 동작에서만, 찾은 것이 모두 같은 칸이고 보이는 글자(이름·진짜 이름표)가 녹화 때와 같을 때만 저절로. 나머지는 마우스를 올려 두고 물음.
+   돌려줌: [{ w: 방법, s: 그 방법으로 바꾼 동작, sure: 보이는 글자로 찾는 방법인가 }] — 비었으면 안 씀(생성 코드도 예전 그대로) */
+const IRREVERSIBLE = '(보내기|전송|발송|삭제|지우기|결재|상신|승인|반려|제출|결제|송금|이체|확정|등록|저장|send|submit|delete|remove|approve|pay)';   // 되돌릴 수 없는 말 — 점검(lint.js)도 같은 것. JS·.NET·파이썬에서 뜻이 같은 것만
+function altWays(s) {
+  if (s.type !== 'webclick' || s.act === 'none' || s.act === 'gone' || s.alt === false || !['pause', 'stop'].includes(s.notfound || 'pause')) return [];   // 넘어감·이번 바퀴 건너뛰기 = "없을 수도 있다"는 뜻
+  const r = s.rec, rd = isReadStep(s), W = stepWays(s), now = W.find(w => wayIs(w, s));
+  if (!now || /[{}]/.test(now.text) || (!rd && (!CTYPE[r.ctype] || r.ctype === 'any' || (CTYPE[s.ctype] && s.ctype !== 'any' && s.ctype !== r.ctype)))) return [];   // 사람이 고쳤으면 녹화한 것과 다른 일
+  return W.filter(w => w !== now && (rd || w.one || w.sure)).map(w => ({ w, s: { ...s, by: undefined, aid: undefined, near: undefined, side: undefined, name: '', ...waySet(w, r) }, sure: rd ? w.by === 'name' || (w.by === 'near' && w.side !== 'below') : w.by === 'name' || w.sure === true }));
+}
+function altSay(s) { const n = Math.max(1, num(s.nth) || 1); return webShort(s, 60) + (n > 1 && (!isReadStep(s) || readNth(s)) ? ` ${n}번째` : ''); }   // 실행 기록의 [고침] 줄에 남는 말 — 기록 보기가 이 말로 어느 방법인지 앎
+function altMust(s) {   // 저절로는 안 되고 늘 물어볼 것: 이름표가 아닌 옆 글자(줄 이름 같은 자료)로 찾던 것 · 되돌릴 수 없는 말이 든 누르기
+  const now = stepWays(s).find(w => wayIs(w, s)) || {}, r = s.rec || {};
+  return (now.by === 'near' && !now.sure) || (altRisk(s) && new RegExp(IRREVERSIBLE, 'i').test([r.name, webText(s), s.note, ...recNear(s).filter(x => x.sure).map(x => x.t)].join('\n')));
+}
+function altRisk(s) { return !isReadStep(s) && !isSetStep(s) && s.act !== 'move'; }   // 누르기 = 지금 그 칸의 이름에 되돌릴 수 없는 말이 있어도 물음
 /* 자동으로 붙은 칸 번호(id)의 무늬: 페이지를 새로 열거나 새로 만들 때마다 바뀌어 기준으로 못 씀. 녹화기 C#(RecUia.IdOk)에도 이 글자 그대로 들어감 (JS·.NET 에서 뜻이 같은 것만).
    숫자뿐 · 숫자 5개 이상 이어짐 · 가운데나 끝의 -123- · UUID·긴 16진수 · Ext·Ember·React·Radix·MUI·Material·Vuetify·jQuery UI·YUI·GWT·SAP WebDynpro·JSF·Element·CKEditor·Dojo·WebSquare */
 const AUTO_ID = String.raw`^\d+$|\d{5,}|-\d{3,}(-|$)|uuid|[0-9a-f]{8}-[0-9a-f]{4}-|(^|[-_:.])(?=[a-f]*\d)[0-9a-f]{8,}($|[-_:.])|^ext-?(gen|comp|element)|^x-auto-|^ember\d|^[:«_]r_?[0-9a-z]*[:»_]|^(radix|headlessui|react-select|cdk|rc)[-_]|^mui-\d|^mat-[a-z-]+-\d|^input-?\d{2,}$|^ui-id-\d|^yui[-_]|^gwt-uid|^isc_|^wd[0-9a-f]{2,}$|(^|:)j_id|^el-id-|^cke_\d|^dijit_|__bvid__`;
@@ -3248,7 +3265,7 @@ function batPick(fileName, suffix) {
 /* 찾기 실패 이유별 안내 (파일 없음·이미지 기능 없음·OCR 없음) → $msg 덮어쓰기 */
 let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 만드는 중인지 → 안내 문구가 달라짐
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
-let genXy = new Set(), genWeb = false, genRead = false, genSet = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
+let genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -5378,37 +5395,47 @@ const SET_FAIL = '에 값을 못 넣었어요 — ';
 function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k));
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000), xy = genXy.has(s.id);
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}`, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
+  const put = `$ok = SetWeb ${psFill(webText(s))} '${webMatch(s)}' '${setFind(s)}' ${psFill(s.win || '')} ${Math.max(1, num(s.nth) || 1)} ${retries} ${everyMs} ${see} ${tail}`;
   const L = ['while($true){',
-    `  $ok = SetWeb ${psFill(webText(s))} '${webMatch(s)}' '${setFind(s)}' ${psFill(s.win || '')} ${Math.max(1, num(s.nth) || 1)} ${retries} ${everyMs} ${webSee(s, nf, xy)} ${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}`,
-    '  if($ok){ break }',
+    ...(alt ? [`  $p = AltStep $alt $true ${altArgs}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
+      `  if($null -eq $p -and -not $script:altSkip){ ${put}; if($ok){ break }; $p = AltStep $alt $false ${altArgs} }`,
+      `  if($null -ne $p){ $w = $script:altWay; $ok = SetWeb $w.T $w.M $w.K $alt.Win $w.N 3 ${everyMs} 0 ${tail} }`,
+      '  if($ok -or $script:altSkip){ break }'] : ['  ' + put, '  if($ok){ break }']),
     `  $msg = ${setSay(s, psFill, psStr, ' + ', setLost(s))}`,
     ...psErrMsgs(null).map(x => '  ' + x),
     `  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${xy ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
+    ...(alt ? ['  $msg += $script:altWhy'] : []),
     `  if($script:lastErr -eq 'set'){ $msg = ${setSay(s, psFill, psStr, ' + ', SET_FAIL)} + $script:setWhy }`];
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(SET_KEYS)}) -eq 'skip'){ break }`);
   L.push('}');
-  const out = ['$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), ...(refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){`, ...L.map(x => '  ' + x), '}'] : L)];
+  const out = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), ...(refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){`, ...L.map(x => '  ' + x), '}'] : L)];
   if (cleanVarName(s.saveTo)) out.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
   if (nf === 'next') out.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
   return out;
 }
 function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k)), xy = genXy.has(s.id);
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'}`, retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7, altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
+  const put = `_ok = set_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(setFind(s))}, ${pyFill(s.win || '')}, ${Math.max(1, num(s.nth) || 1)}, ${retries}, ${every}, ${see}, ${tail})`;
   const L = ['while True:',
-    `    _ok = set_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(setFind(s))}, ${pyFill(s.win || '')}, ${Math.max(1, num(s.nth) || 1)}, ${Math.max(1, num(s.retries) || 8)}, ${Number(s.every) || 0.7}, ${webSee(s, nf, xy)}, ${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'})`,
-    '    if _ok: break',
+    ...(alt ? [`    _p = alt_step(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
+      '    if not _p and not _alt_skip[0]:', '        ' + put, '        if _ok: break', `        _p = alt_step(_alt, False, ${altArgs})`,
+      `    if _p: _w = _alt_way[0]; _ok = set_web(_w["T"], _w["M"], _w["K"], _alt["Win"], _w["N"], 3, ${every}, 0, ${tail})`,
+      '    if _ok or _alt_skip[0]: break'] : ['    ' + put, '    if _ok: break']),
     `    _msg = ${setSay(s, pyFill, pyJ, ' + ', setLost(s))}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
     `    if _last_err[0] == 'notfound': _msg += web_why(${xy ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
+    ...(alt ? ['    _msg += _alt_why[0]'] : []),
     `    if _last_err[0] == 'set': _msg = ${setSay(s, pyFill, pyJ, ' + ', SET_FAIL)} + _set_why[0]`];
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(SET_KEYS)}) == 'skip': break`);
-  const out = ['_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
+  const out = [(alt ? pyAltData(s) + '; ' : '') + '_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
   if (cleanVarName(s.saveTo)) out.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _ok else "0"`);
   if (nf === 'next') out.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
   return out;
@@ -6063,8 +6090,9 @@ function needsRead(steps) { return anyStep(steps, isReadStep); }
 /* 화면을 바꿀 수 있는 동작: 바로 뒤의 글자 읽기는 바뀐 뒤의 글자인지 한 번 더 봄 (D13) */
 const ACT_TYPES = new Set(['url', 'click', 'drag', 'hotkey', 'text', 'win', 'scroll', 'imgpaste', 'readput']);
 function actsPage(s) { return ACT_TYPES.has(s.type) || (isFindStep(s) && !['none', 'gone', 'move', 'read'].includes(s.act)); }
-function needsNear(steps) { return anyStep(steps, s => s.type === 'webclick' && webBy(s) === 'near'); }
-function psWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음 (있을 때만 C# 을 넣음) · set = 값 넣기가 있음
+function needsNear(steps) { return anyStep(steps, s => s.type === 'webclick' && (webBy(s) === 'near' || altWays(s).some(a => a.w.by === 'near'))); }
+function needsAlt(steps) { return anyStep(steps, s => altWays(s).length > 0); }
+function psWebFuncs(near, read, set, alt) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음 (있을 때만 C# 을 넣음) · set = 값 넣기가 있음
   return [
     '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) =====',
     '$script:uiaReady = $false',
@@ -6251,15 +6279,16 @@ function psWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작�
     '          } catch {}',
     '        } }',
     '        $sorted = @(WebOrder $hits)',
+    ...(alt ? ['        $script:webMany = -not $near -and ($sorted.Count + $script:webOff + $script:webGray) -gt 1   # 다른 방법으로 찾을 때: 지금 하나뿐인가'] : []),
     '        if($sorted.Count -ge $nth){',
     '          $h = $sorted[$nth - 1]; if($see -lt 0){ return $h.G }',
     '          $gone = $false; if($k -gt 0 -or ((WebNow) - $script:movedAt) -lt 1500){ $gone = (WebSettle $h.E).Off }   # 방금 나타났거나 방금 스크롤했으면 자리가 멈춘 뒤에',
-    `          if(-not $gone){ ${set ? '$script:webEl = $h.E; ' : ''}$g = WebSpot $h.E $top; if($null -ne $g){ return $g } }`,
+    `          if(-not $gone){ ${set || alt ? '$script:webEl = $h.E; ' : ''}$g = WebSpot $h.E $top; if($null -ne $g){ return $g } }`,
     '        } elseif($see -gt 0 -and $nth -eq 1 -and $sc -lt 2 -and $script:webOff -eq 1 -and $null -ne $one -and $script:webGray -eq 0 -and ($see -eq 1 -or $k -eq $retries - 1)){',
     '          $sc++; $did = WebScroll $one',
     '          if($near -and $did -gt 0){ $one = [McNear]::Look($top, $key, [string]$match, [string]$ctype, $cell).Hit; if($null -eq $one){ $did = 0 } }   # 굴린 뒤 같은 규칙으로 다시 봐서 나온 칸만',
     '          if($did -eq 2 -and $see -eq 2){ $script:webShown = $true }',
-    `          elseif($did -gt 0){ ${set ? '$script:webEl = $one; ' : ''}$g = WebSpot $one $top; if($null -ne $g){ return $g } }`,
+    `          elseif($did -gt 0){ ${set || alt ? '$script:webEl = $one; ' : ''}$g = WebSpot $one $top; if($null -ne $g){ return $g } }`,
     '        }',
     '      }',
     '    } catch { if("$_" -eq "RESTART"){ throw }; $script:findEx = $true }   # 자리가 멈추길 기다리는 동안의 F10(다시 시작)은 넘겨주고, 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
@@ -6269,6 +6298,163 @@ function psWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작�
     '}',
     ...(read ? psReadFuncs() : []),
     ...(set ? psSetFns() : []),
+    ...(alt ? psAltFns(read) : []),
+  ];
+}
+/* 🔁 안 되면 녹화 때 본 다른 방법으로 (D20) — 동작마다 넘기는 것(psAltData·pyAltData): Ways = 다른 방법들(T 글자 · M 맞추기 · K 종류 · N 몇 번째 · S 보이는 글자로 찾는가 · Say 사람에게 보일 말),
+   Must = 늘 물어볼 것 · Risk = 누르기(지금 이름에 되돌릴 수 없는 말이 있으면 물어볼 것) · Conf = 실행 전 확인이 따로 있음(거기서 한 번만 물음). 규칙은 AltFind·AltStep·AltRead 와 _alt_find·alt_step·alt_read 한 곳씩 */
+function altKind(s) { return isReadStep(s) ? readKind(s) : isSetStep(s) ? setFind(s) : CTYPE[s.ctype] ? s.ctype : 'any'; }
+function psAltData(s) {
+  const T = v => (v ? '$true' : '$false');
+  return `$alt = @{ Id = ${psStr(s.id)}; Say = ${psStr(altSay(s))}; Do = ${psStr('▶ ' + stepDesc(s))}; Win = ${psFill(s.win || '')}; Must = ${T(altMust(s))}; Risk = ${T(altRisk(s))}; Conf = ${T(s.confirm)}; Ways = @(${altWays(s).map(a => `@{ T = ${psStr(webText(a.s))}; M = '${webMatch(a.s)}'; K = '${altKind(a.s)}'; N = ${Math.max(1, num(a.s.nth) || 1)}; S = ${T(a.sure)}; Say = ${psStr(altSay(a.s))} }`).join(', ')}) }`;
+}
+function pyAltData(s) {
+  const T = v => (v ? 'True' : 'False');
+  return `_alt = {"Id": ${pyJ(s.id)}, "Say": ${pyJ(altSay(s))}, "Do": ${pyJ('▶ ' + stepDesc(s))}, "Win": ${pyFill(s.win || '')}, "Must": ${T(altMust(s))}, "Risk": ${T(altRisk(s))}, "Conf": ${T(s.confirm)}, "Ways": [${altWays(s).map(a => `{"T": ${pyJ(webText(a.s))}, "M": ${pyJ(webMatch(a.s))}, "K": ${pyJ(altKind(a.s))}, "N": ${Math.max(1, num(a.s.nth) || 1)}, "S": ${T(a.sure)}, "Say": ${pyJ(altSay(a.s))}}`).join(', ')}]}`;
+}
+const ALT_SPLIT = ' (녹화 때 본 다른 방법들은 서로 다른 곳을 가리켜서 안 썼어요)', ALT_NONE = [' (녹화 때 본 다른 방법 ', '가지로도 없었어요)'];
+const ALT_ASK = ['원래 방법으로는 못 찾고, 녹화 때 본 다른 방법(', ')으로 찾았어요.', ' 지금 이름: '];
+const READ_GONE = '^ — (기준 글자가 창에|그 글자가 창에|그 칸 번호[(]id[)]가 창에|그 이름의 입력칸이) 없어요';   // 읽기: "아예 없음"일 때만 다른 방법으로 (비어 있음·어느 것인지 모름·비밀번호 칸은 있는 것)
+function psAltFns(read) {
+  return [
+    '# ===== 🔁 안 되면 녹화 때 본 다른 방법으로 (D20): 원래 방법으로 끝내 없을 때만. 찾은 것이 모두 같은 칸이어야 하고, 보이는 글자가 녹화 때와 달라졌으면 저절로 안 하고 물음 =====',
+    '$script:altKeep = @{}; $script:altSkip = $false; $script:altWhy = ""; $script:altWay = $null   # 이번 실행에서 바꿔 찾은 동작들 · 사람이 건너뜀 · 안 쓴 까닭 · 찾은 방법',
+    'function AltFind($a, $see){   # 다른 방법들을 한 번씩 → @{ P 자리; E 요소; W 방법; S 보이는 글자로도 찾았나 } 또는 $null',
+    '  $o = $null; $script:altWhy = ' + psStr(ALT_NONE[0]) + ' + $a.Ways.Count + ' + psStr(ALT_NONE[1]),
+    '  foreach($w in $a.Ways){',
+    '    $script:webMany = $false; $p = FindWeb $w.T $w.M $w.K $a.Win $w.N 1 0 $see',
+    '    if($null -eq $p -or $script:webMany){ continue }   # 지금 둘 이상 나오는 방법은 안 믿음',
+    '    if($null -eq $o){ $o = @{ P = $p; E = $script:webEl; W = $w; S = $w.S } }',
+    '    elseif(-not [System.Windows.Automation.Automation]::Compare($o.E, $script:webEl)){ $script:altWhy = ' + psStr(ALT_SPLIT) + '; return $null }',
+    '    else { $o.P = $p; if($w.S -and -not $o.S){ $o.W = $w; $o.S = $true } }   # 뒤에 찾은 자리로 (그사이 스크롤했을 수 있음)',
+    '  }',
+    '  return $o',
+    '}',
+    'function AltAsk($a, $w, $more){ return (ConfirmStep ($a.Id + "~alt") $a.Do (' + psStr(ALT_ASK[0]) + ' + $w.Say + ' + psStr(ALT_ASK[1]) + ' + $more) 0) }',
+    'function AltNote($a, $w){',
+    '  $script:altWay = $w; if($script:altKeep.ContainsKey($a.Id)){ return }',
+    "  $script:altKeep[$a.Id] = $true; $m = '[고침] 다른 방법으로 찾음: ' + $w.Say + '  (못 찾은 것: ' + $a.Say + ')'",
+    "  Write-Host ($m + '  — 웹의 실행 기록 보기에서 이 방법으로 바꿀 수 있어요') -ForegroundColor Cyan; RunLog $m",
+    '}',
+    'function AltStep($a, $kept, $retries, $everyMs, $see){   # 찾은 자리(FindWeb 과 같은 꼴) 또는 $null. $kept = 이번 실행에서 이미 바꿔 찾은 동작이면 그것부터',
+    '  $script:altSkip = $false; $script:altWhy = ""; $tries = 1; $again = 0',
+    '  if($kept){ if(-not $script:altKeep.ContainsKey($a.Id)){ return $null }; $tries = [Math]::Min($retries, 3) }',
+    "  elseif($script:lastErr -ne 'notfound' -or $script:webOff -gt 0 -or $script:webGray -gt 0 -or $script:webShown){ return $null }   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음",
+    '  $was = @($script:lastErr, $script:webNear)',
+    '  for($i = 0; $i -lt $tries; $i++){',
+    '    $o = AltFind $a $see',
+    '    while($null -ne $o){',
+    '      $nm = ""; try { $nm = [string]$o.E.Current.Name } catch {}',
+    '      $ask = -not $o.S -or $a.Must -or ($a.Risk -and $nm -match ' + psStr(IRREVERSIBLE) + ')',
+    '      if($a.Conf -and -not $script:ConfirmAll.ContainsKey($a.Id)){ $ask = $false }   # 바로 뒤의 실행 전 확인에서 한 번만 물음',
+    '      if($ask -and -not $script:ConfirmAll.ContainsKey($a.Id + "~alt")){',
+    '        $c = MousePos; MoveMouse $o.P[0] $o.P[1]   # 어느 칸인지 마우스로 보여 줌',
+    '        if(-not (AltAsk $a $o.W (' + psStr(' 마우스가 있는 곳이 맞으면 F8.') + ' + $(if($nm.Trim() -ne ""){ ' + psStr(ALT_ASK[2]) + " + \"'\" + $nm.Trim().Substring(0, [Math]::Min(60, $nm.Trim().Length)) + \"'\" })))){ $script:altSkip = $true; return $null }",
+    '        MoveMouse $c[0] $c[1]; $q = AltFind $a 0',
+    '        if($null -eq $q -or -not [System.Windows.Automation.Automation]::Compare($q.E, $o.E) -or [math]::Abs($q.P[0] - $o.P[0]) -gt 12 -or [math]::Abs($q.P[1] - $o.P[1]) -gt 12){',
+    "          Write-Host '> 묻는 동안 화면이 바뀌었어요 — 다시 찾아요' -ForegroundColor Yellow; $o = $(if(++$again -lt 3){ $q } else { $null }); continue",
+    '        }',
+    '        $o = $q',
+    '      }',
+    '      AltNote $a $o.W; return $o.P',
+    '    }',
+    '    if($i -lt $tries - 1){ WaitMs $everyMs }',
+    '  }',
+    '  $script:lastErr = $was[0]; $script:webNear = $was[1]; $script:webOff = 0; $script:webGray = 0; return $null',
+    '}',
+    ...(read ? [
+      'function AltRead($a, $kept, $retries, $everyMs, $fill, $hide){   # 다른 방법들로 읽은 글자가 모두 같을 때만 → $true (글자는 ReadWeb 처럼 $script:webText)',
+      '  $script:altSkip = $false; $script:altWhy = ""; $tries = 1',
+      '  if($kept){ if(-not $script:altKeep.ContainsKey($a.Id)){ return $false }; $tries = [Math]::Min($retries, 3) }',
+      `  elseif($script:lastErr -ne 'notfound' -or $script:webNear -notmatch ${psStr(READ_GONE)}){ return $false }   # 있는데 못 읽은 것이면 다른 곳을 읽지 않음`,
+      '  $was = @($script:lastErr, $script:webNear)',
+      '  for($i = 0; $i -lt $tries; $i++){',
+      '    $o = $null; $script:altWhy = ' + psStr(ALT_NONE[0]) + ' + $a.Ways.Count + ' + psStr(ALT_NONE[1]),
+      '    foreach($w in $a.Ways){',
+      '      if(-not (ReadWeb $w.T $w.M $w.K $a.Win $w.N 1 0 $fill)){ continue }',
+      '      if($null -eq $o){ $o = @{ T = $script:webText; C = $script:webCell; W = $w; S = $w.S } }',
+      '      elseif(-not $o.T.Equals($script:webText)){ $o = $null; $script:altWhy = ' + psStr(ALT_SPLIT) + '; break }',
+      '      elseif($w.S -and -not $o.S){ $o = @{ T = $script:webText; C = $script:webCell; W = $w; S = $true } }',
+      '    }',
+      '    if($null -ne $o){',
+      '      if((-not $o.S -or $a.Must) -and -not $script:ConfirmAll.ContainsKey($a.Id + "~alt")){',
+      "        $v = [regex]::Replace($o.T, '\\s+', ' ').Trim(); if($v.Length -gt 60){ $v = $v.Substring(0, 60) + '…' }",
+      "        if(-not (AltAsk $a $o.W (' 읽은 값: ' + $(if($hide){ '(가림)' } else { \"'\" + $v + \"'\" }) + ' — 이 값이 맞으면 F8.'))){ $script:altSkip = $true; return $false }",
+      '      }',
+      '      AltNote $a $o.W; $script:webText = $o.T; $script:webCell = $o.C; $script:lastErr = ""; return $true',
+      '    }',
+      '    if($i -lt $tries - 1){ WaitMs $everyMs }',
+      '  }',
+      '  $script:lastErr = $was[0]; $script:webNear = $was[1]; return $false',
+      '}'] : []),
+  ];
+}
+function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
+  return [
+    '# ===== 🔁 안 되면 녹화 때 본 다른 방법으로 (D20): 원래 방법으로 끝내 없을 때만. 찾은 것이 모두 같은 칸이어야 하고, 보이는 글자가 녹화 때와 달라졌으면 저절로 안 하고 물음 =====',
+    '_alt_keep = set(); _alt_skip = [False]; _alt_why = [""]; _alt_way = [None]   # 이번 실행에서 바꿔 찾은 동작들 · 사람이 건너뜀 · 안 쓴 까닭 · 찾은 방법',
+    'def _alt_find(a, see):   # 다른 방법들을 한 번씩 → [자리, 요소, 방법, 보이는 글자로도 찾았나] 또는 None',
+    '    o = None; _alt_why[0] = ' + pyJ(ALT_NONE[0]) + ' + str(len(a["Ways"])) + ' + pyJ(ALT_NONE[1]),
+    '    for w in a["Ways"]:',
+    '        _web_many[0] = False; p = find_web(w["T"], w["M"], w["K"], a["Win"], w["N"], 1, 0, see)',
+    '        if not p or _web_many[0]: continue   # 지금 둘 이상 나오는 방법은 안 믿음',
+    '        if not o: o = [p, _web_el[0], w, w["S"]]',
+    '        elif not _uia.ControlsAreSame(o[1], _web_el[0]): _alt_why[0] = ' + pyJ(ALT_SPLIT) + '; return None',
+    '        else:',
+    '            o[0] = p   # 뒤에 찾은 자리로 (그사이 스크롤했을 수 있음)',
+    '            if w["S"] and not o[3]: o[2] = w; o[3] = True',
+    '    return o',
+    'def _alt_ask(a, w, more): return confirm_step(a["Id"] + "~alt", a["Do"], ' + pyJ(ALT_ASK[0]) + ' + w["Say"] + ' + pyJ(ALT_ASK[1]) + ' + more)',
+    'def _alt_note(a, w):',
+    '    _alt_way[0] = w',
+    '    if a["Id"] in _alt_keep: return',
+    '    _alt_keep.add(a["Id"]); m = "[고침] 다른 방법으로 찾음: " + w["Say"] + "  (못 찾은 것: " + a["Say"] + ")"',
+    '    print(m + "  — 웹의 실행 기록 보기에서 이 방법으로 바꿀 수 있어요"); run_log(m)',
+    'def alt_step(a, kept, retries, every, see):   # 찾은 자리(find_web 과 같은 꼴) 또는 None. kept = 이번 실행에서 이미 바꿔 찾은 동작이면 그것부터',
+    '    _alt_skip[0] = False; _alt_why[0] = ""; again = 0',
+    '    if kept:',
+    '        if a["Id"] not in _alt_keep: return None',
+    '    elif _last_err[0] != "notfound" or _web_off[0] or _web_gray[0] or _web_shown[0]: return None   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음',
+    '    was = (_last_err[0], _web_near[0]); tries = min(retries, 3) if kept else 1',
+    '    for i in range(tries):',
+    '        o = _alt_find(a, see)',
+    '        while o:',
+    '            try: nm = (o[1].Name or "").strip()',
+    '            except Exception: nm = ""',
+    '            ask = not o[3] or a["Must"] or (a["Risk"] and re.search(' + pyJ(IRREVERSIBLE) + ', nm, re.I))',
+    '            if a["Conf"] and a["Id"] not in _confirm_all: ask = False   # 바로 뒤의 실행 전 확인에서 한 번만 물음',
+    '            if ask and a["Id"] + "~alt" not in _confirm_all:',
+    '                c = pyautogui.position(); pyautogui.moveTo(*_xy(o[0][0], o[0][1]), duration=0.2)   # 어느 칸인지 마우스로 보여 줌',
+    '                if not _alt_ask(a, o[2], ' + pyJ(' 마우스가 있는 곳이 맞으면 F8.') + ' + (' + pyJ(ALT_ASK[2]) + ' + "\'" + nm[:60] + "\'" if nm else "")): _alt_skip[0] = True; return None',
+    '                pyautogui.moveTo(*_xy(c[0], c[1])); q = _alt_find(a, 0)',
+    '                if not q or not _uia.ControlsAreSame(q[1], o[1]) or abs(q[0][0] - o[0][0]) > 12 or abs(q[0][1] - o[0][1]) > 12:',
+    '                    print("> 묻는 동안 화면이 바뀌었어요 — 다시 찾아요"); again += 1; o = q if again < 3 else None; continue',
+    '                o = q',
+    '            _alt_note(a, o[2]); return o[0]',
+    '        if i < tries - 1: time.sleep(every)',
+    '    _last_err[0], _web_near[0] = was; _web_off[0] = _web_gray[0] = 0; return None',
+    ...(read ? [
+      'def alt_read(a, kept, retries, every, fill, hide):   # 다른 방법들로 읽은 글자가 모두 같을 때만 그 글자, 아니면 None',
+      '    _alt_skip[0] = False; _alt_why[0] = ""',
+      '    if kept:',
+      '        if a["Id"] not in _alt_keep: return None',
+      '    elif _last_err[0] != "notfound" or not re.search(' + pyJ(READ_GONE) + ', _web_near[0]): return None   # 있는데 못 읽은 것이면 다른 곳을 읽지 않음',
+      '    was = (_last_err[0], _web_near[0]); tries = min(retries, 3) if kept else 1',
+      '    for i in range(tries):',
+      '        o = None; _alt_why[0] = ' + pyJ(ALT_NONE[0]) + ' + str(len(a["Ways"])) + ' + pyJ(ALT_NONE[1]),
+      '        for w in a["Ways"]:',
+      '            v = read_web(w["T"], w["M"], w["K"], a["Win"], w["N"], 1, 0, fill)',
+      '            if v is None: continue',
+      '            if not o: o = [v, _rd_cell[0], w, w["S"]]',
+      '            elif o[0] != v: o = None; _alt_why[0] = ' + pyJ(ALT_SPLIT) + '; break',
+      '            elif w["S"] and not o[3]: o = [v, _rd_cell[0], w, True]',
+      '        if o:',
+      '            if (not o[3] or a["Must"]) and a["Id"] + "~alt" not in _confirm_all:',
+      '                t = re.sub(r"\\s+", " ", o[0]).strip(); t = t[:60] + "…" if len(t) > 60 else t',
+      '                if not _alt_ask(a, o[2], " 읽은 값: " + ("(가림)" if hide else "\'" + t + "\'") + " — 이 값이 맞으면 F8."): _alt_skip[0] = True; return None',
+      '            _alt_note(a, o[2]); _rd_cell[0] = o[1]; _last_err[0] = ""; return o[0]',
+      '        if i < tries - 1: time.sleep(every)',
+      '    _last_err[0], _web_near[0] = was; return None'] : []),
   ];
 }
 /* 🧷 옆 글자로 찾기 (파이썬): C# McNear 와 같은 규칙 (near_test 가 무작위 배치로 견줌). uiautomation 은 원래 전체 보기(RawView)로 걸어서 표 칸 안의 글자도 보임 */
@@ -6953,12 +7139,15 @@ def read_put(to, raw, number=False, hide=False):   # 읽은 글자를 변수에 
 function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, to = cleanVarName(s.readTo) || '읽은글', n = String(s.nthVar ?? '').trim();
   const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7, nth = !readNth(s) ? 1 : n ? pyFill(n) : Math.max(1, num(s.nth) || 1);
-  const L = ['_t = None' + (nf === 'next' ? '; _nx = False' : ''), 'while True:',
+  const alt = altWays(s).length > 0, altArgs = `${retries}, ${every}, ${s.fill === true ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}`;   // PS 와 같게 (D20)
+  const L = [(alt ? pyAltData(s) + '; ' : '') + '_t = None' + (nf === 'next' ? '; _nx = False' : ''), 'while True:',
+    ...(alt ? [`    _t = alt_read(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`, '    if _t is not None or _alt_skip[0]: break'] : []),
     `    _t = read_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(readKind(s))}, ${pyFill(s.win || '')}, ${nth}, ${retries}, ${every}${s.fill === true ? ', True' : ''})`,
     '    if _t is not None: break',
+    ...(alt ? [`    _t = alt_read(_alt, False, ${altArgs})`, '    if _t is not None or _alt_skip[0]: break'] : []),
     `    _msg = ${readSay(s, pyFill, pyJ, ' + ')}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
-    "    if _last_err[0] == 'notfound': _msg += _web_near[0]   # 까닭"];
+    `    if _last_err[0] == 'notfound': _msg += _web_near[0]${alt ? ' + _alt_why[0]' : ''}   # 까닭`];
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 빈 값으로 두고 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
@@ -6968,7 +7157,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 변수는 위에서 빈 값`);
   return L;
 }
-function pyWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음(옆 글자 규칙을 같이 씀)
+function pyWebFuncs(near, read, set, alt) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음(옆 글자 규칙을 같이 씀)
   near = near || read;
   return [
     '', '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) — pip install uiautomation =====',
@@ -6977,7 +7166,7 @@ function pyWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작�
     'except Exception:',
     '    _uia = None',
     '    print("(웹 요소 찾기엔  pip install uiautomation  필요. 없으면 웹 요소 동작에서 오류로 멈춰요)")',
-    ...(set ? ['_web_el = [None]   # 방금 찾은 요소 (값 넣기용)'] : []),
+    ...(set || alt ? ['_web_el = [None]   # 방금 찾은 요소'] : []), ...(alt ? ['_web_many = [False]   # 다른 방법으로 찾을 때: 지금 둘 이상인가'] : []),
     'def _web_top(win):',
     '    if win:',
     '        for w in _uia.GetRootControl().GetChildren():',
@@ -7116,12 +7305,13 @@ function pyWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작�
     '                        g = _web_geo(r); hits.append((g[0], g[1], r.top, r.bottom, i, g, c))',
     '                    except Exception: continue',
     '                hits = _web_order(hits)',
+    ...(alt ? [`                _web_many[0] = ${near ? 'not near and ' : ''}len(hits) + _web_off[0] + _web_gray[0] > 1`] : []),
     '                if len(hits) >= nth:',
     '                    h = hits[nth - 1]',
     '                    if see < 0: return h[5]',
     '                    gone = _web_settle(h[6])[1] if k > 0 or time.monotonic() - _moved_at[0] < 1.5 else False   # 방금 나타났거나 방금 스크롤했으면 자리가 멈춘 뒤에',
     '                    g = None if gone else _web_spot(h[6], top)',
-    ...(set ? ['                    if g: _web_el[0] = h[6]'] : []),
+    ...(set || alt ? ['                    if g: _web_el[0] = h[6]'] : []),
     '                    if g: return g',
     '                elif see > 0 and nth == 1 and sc < 2 and _web_off[0] == 1 and one and not _web_gray[0] and (see == 1 or k == retries - 1):',
     '                    sc += 1; did = _web_scroll(one)',
@@ -7129,7 +7319,7 @@ function pyWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작�
     '                    if did == 2 and see == 2: _web_shown[0] = True',
     '                    elif did:',
     '                        g = _web_spot(one, top)',
-    ...(set ? ['                        if g: _web_el[0] = one'] : []),
+    ...(set || alt ? ['                        if g: _web_el[0] = one'] : []),
     '                        if g: return g',
     '        except _Restart: raise',
     '        except Exception:',
@@ -7137,6 +7327,7 @@ function pyWebFuncs(near, read, set) {   // near = 옆 글자로 찾는 동작�
     '        if k < retries - 1: time.sleep(every)',
     '    _last_err[0] = "nowin" if no_win else "notfound"; return None',
     ...(read ? PY_READ.split('\n') : []),
+    ...(alt ? pyAltFns(read) : []),
   ];
 }
 /* 화면 글자 읽기(OCR)·이미지 찾기가 필요한 동작이 있는지 */
@@ -7214,7 +7405,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   genHeal = healMode(l);
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -7441,7 +7632,7 @@ function genPS1(l, opts = {}) {
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet));
+  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt));
   if (needsExcel(l.steps)) P.push(...psExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -7452,7 +7643,7 @@ function genPS1(l, opts = {}) {
   P.push(`$script:ImgsNeeded = @(${need.map(psStr).join(', ')})   # 이 매크로가 찾는 이미지 이름`);
   P.push('function MissingImages(){ return @($script:ImgsNeeded | Where-Object { -not (Test-Path -LiteralPath (ImgPath $_)) }) }');
   P.push(...psAskTop());
-  if (anyStep(l.steps, s => s.confirm)) P.push(...psConfirmFn(l));
+  if (genAlt || anyStep(l.steps, s => s.confirm)) P.push(...psConfirmFn(l));
   if (need.length) P.push(...psCaptureFns());
   else if (needsTextFind(l.steps)) P.push(...psSnipFn());   // 글자를 그림으로 기억할 때 드래그 덮개
   P.push(...psVarsFileFns(l, pack));
@@ -7502,7 +7693,8 @@ function genPS1(l, opts = {}) {
   P.push('while($true){   # F10 재실행 바깥 루프');
   P.push('try {');
   P.push('InitVars');
-  if (anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
+  if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
+  if (genAlt) P.push('$script:altKeep = @{}');
   const nxF = hasNextFind(l.steps);
   if (nxF) P.push('$script:SkipRounds = 0   # 못 찾아 건너뛴 바퀴 수 (F10 으로 다시 하면 새로)');
   emitPS(l.steps, P, '', { g: gapMs(l), n: 0, loops: [] });
@@ -7677,12 +7869,15 @@ const READ_KEYS = 'F8 = 다시 읽기 / F7 = 이 동작 건너뛰기 (빈 값) /
 function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, to = cleanVarName(s.readTo) || '읽은글', n = String(s.nthVar ?? '').trim();
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000), nth = !readNth(s) ? 1 : n ? psFill(n) : Math.max(1, num(s.nth) || 1);
-  const L = ['$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), 'while($true){',
+  const alt = altWays(s).length > 0, altArgs = `${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}`;   // 🔁 녹화 때 본 다른 방법 (D20)
+  const L = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), 'while($true){',
+    ...(alt ? [`  $ok = AltRead $alt $true ${altArgs}; if($ok -or $script:altSkip){ break }   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`] : []),
     `  $ok = ReadWeb ${psFill(webText(s))} '${webMatch(s)}' '${readKind(s)}' ${psFill(s.win || '')} ${nth} ${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'}`,
     '  if($ok){ break }',
+    ...(alt ? [`  $ok = AltRead $alt $false ${altArgs}; if($ok -or $script:altSkip){ break }`] : []),
     `  $msg = ${readSay(s, psFill, psStr, ' + ')}`,
     ...psErrMsgs(null).map(x => '  ' + x),
-    "  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear }   # 까닭"];
+    `  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear${alt ? ' + $script:altWhy' : ''} }   # 까닭`];
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 빈 값으로 두고 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
@@ -7706,16 +7901,19 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   const src = k => conf ? ` $psrc = '${k}';` : '';   // 확인 뒤 다시 볼지: 이름·그림으로 찾은 것만 다시 찾아 볼 수 있음
   const dx = num(s.dx), dy = num(s.dy);
   const healSet = dx || dy ? `$p = @(($script:HealXY[0]${subNum(dx)}), ($script:HealXY[1]${subNum(dy)}))` : '$p = $script:HealXY';   // 알려 준 자리 = 누를 자리 그 자체 → 뒤에서 더할 보정을 미리 뺌
-  const init = '$p = $null' + (nf === 'next' ? '; $nx = $false' : '');   // $nx = 못 찾아 이번 바퀴 건너뛰기
-  const L = [init, 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `  $p = ${call}`];
+  const alt = isWeb && altWays(s).length > 0, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
+  const init = (alt ? psAltData(s) + '; ' : '') + '$p = $null' + (nf === 'next' ? '; $nx = $false' : '');   // $nx = 못 찾아 이번 바퀴 건너뛰기
+  const L = [init, 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), ...(alt ? [`  $p = AltStep $alt $true ${altArgs}${conf ? "; if($null -ne $p){ $psrc = 'alt' }" : ''}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`, `  if($null -eq $p -and -not $script:altSkip){ $p = ${call} }`] : [`  $p = ${call}`])];
   // 녹화한 자리: 스크롤해서 보여 주고 묻기(webShown)로 했으면 안 씀 — 굴러온 다른 것이 우연히 그 자리에 와서 묻지 않고 눌릴 수 있음
   const atOn = isWeb && atUsable(s), atCall = atOn ? `WebAtPoint ${psFill(name)} '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${num(s.atX)} ${num(s.atY)}` : '';
-  if (atOn) L.push(`  if($null -eq $p -and $script:lastErr -eq 'notfound'${see === 2 ? ' -and -not $script:webShown' : ''}){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
-  L.push('  if($null -ne $p){ break }');
+  if (atOn) L.push(`  if($null -eq $p${alt ? ' -and -not $script:altSkip' : ''} -and $script:lastErr -eq 'notfound'${see === 2 ? ' -and -not $script:webShown' : ''}){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
+  if (alt) L.push(`  if($null -eq $p -and -not $script:altSkip){ $p = AltStep $alt $false ${altArgs}${conf ? "; if($null -ne $p){ $psrc = 'alt' }" : ''} }`);
+  L.push(alt ? '  if($null -ne $p -or $script:altSkip){ break }' : '  if($null -ne $p){ break }');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = "${say[0]}" + ${psFill(name)} + ${psStr(say[2] + tail)}`);
   psErrMsgs(isImg ? name : null).forEach(x => L.push('  ' + x));
   if (isWeb) L.push(`  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${genXy.has(s.id) ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
+  if (alt) L.push('  $msg += $script:altWhy');
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
@@ -7733,9 +7931,9 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
       `  if($script:ConfirmAll.ContainsKey(${psStr(s.id)})){ break }   # F6: 이번 실행 동안 묻지 않기`,
       ...(show ? ['  $c0 = MousePos', `  MoveMouse ${pos}   # 누를 자리를 마우스로 먼저 보여 줌`] : []),
       `  if(-not (${conf})){ $p = $null; break }`,
-      `  if($psrc -ne 'find'${atOn ? " -and $psrc -ne 'at'" : ''}){ break }`,
+      `  if($psrc -ne 'find'${atOn ? " -and $psrc -ne 'at'" : ''}${alt ? " -and $psrc -ne 'alt'" : ''}){ break }`,
       ...(show ? ['  MoveMouse $c0[0] $c0[1]   # 찾을 때와 같은 화면으로 (마우스를 올리면 모양이 바뀌는 단추가 있어서)'] : []),
-      atOn ? `  if($psrc -eq 'at'){ $q = ${atCall} } else { $q = ${again} }   # 녹화한 자리로 찾았으면 그 자리 요소를 다시 확인` : `  $q = ${again}`,
+      atOn ? `  if($psrc -eq 'at'){ $q = ${atCall} } else { $q = ${again} }   # 녹화한 자리로 찾았으면 그 자리 요소를 다시 확인` : `  $q = ${again}`, ...(alt ? ["  if($psrc -eq 'alt'){ $o = AltFind $alt 0; $q = $(if($null -ne $o){ $o.P }) }"] : []),
       '  if($null -ne $q -and [math]::Abs($q[0] - $p[0]) -le 12 -and [math]::Abs($q[1] - $p[1]) -le 12){ $p = $q; break }',
       "  Write-Host '> 묻는 동안 화면이 바뀌었어요 — 다시 찾고 다시 물어요' -ForegroundColor Yellow; RunLog '   → 묻는 동안 화면이 바뀜: 다시 찾음'",
       '}');
@@ -8333,7 +8531,7 @@ function pyConf(s) {
 function genPY(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -8395,7 +8593,7 @@ function genPY(l, opts = {}) {
   P.push("    def _on_f6():   # F6 은 멈춰서 물을 때만 받음(글자 기억·자리 알려 주기·확인의 '이번 실행 동안'·한 단계씩의 건너뛰기) (그 밖엔 앞 프로그램으로 그대로)");
   P.push('        if _ign["v"] or not (_in_err["v"] and _learn_on["v"]): return True');
   P.push('        _ev["f6"] = True; return False');
-  const f6Start = needsTextFind(l.steps) || hasHealSteps(l) || anyStep(l.steps, s => s.confirm);   // 시작할 때 F6 을 걸 매크로. 아니면 한 단계씩(--step)일 때만 걺
+  const f6Start = needsTextFind(l.steps) || hasHealSteps(l) || genAlt || anyStep(l.steps, s => s.confirm);   // 시작할 때 F6 을 걸 매크로. 아니면 한 단계씩(--step)일 때만 걺
   if (f6Start) P.push("    keyboard.add_hotkey('f6', _on_f6, suppress=True)");
   P.push(`    print("단축키: ${CTRL_KEYS.pauseLabel} 일시정지/재생, ${CTRL_KEYS.stopLabel} 종료, ${CTRL_KEYS.restartLabel} 재실행")`);
   P.push('except Exception:');
@@ -8560,7 +8758,7 @@ function genPY(l, opts = {}) {
   P.push('            _wpos(h, ctypes.c_void_p(prev), 0x13)');
   P.push('        if mn: u.ShowWindow(ctypes.c_void_p(h), 7)');
   P.push('    except Exception: pass');
-  if (anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn(l));
+  if (genAlt || anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn(l));
   P.push('def focus_console():   # 멈춤으로 끝날 때 실행 창을 앞으로');
   P.push('    try:');
   P.push('        import ctypes; u = ctypes.windll.user32; h = _con()');
@@ -8776,7 +8974,7 @@ function genPY(l, opts = {}) {
   if (!pack && needsTextFind(l.steps)) P.push(...pyDragBoxFn());   // 글자를 그림으로 기억할 때 씀
   if (needsOcr(l.steps)) P.push(...pyOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet));
+  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt));
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs());
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -8804,7 +9002,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -9176,20 +9374,23 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   const src = k => conf ? ` _psrc = '${k}';` : '';   // 확인 뒤 다시 볼지: 이름·그림으로 찾은 것만 다시 찾아 볼 수 있음
   const dx = num(s.dx), dy = num(s.dy);
   const healSet = dx || dy ? `_p = (_heal_xy[0][0]${subNum(dx)}, _heal_xy[0][1]${subNum(dy)})` : '_p = _heal_xy[0]';   // PS 와 같게: 알려 준 자리 그대로 누름
-  const init = '_p = None' + (nf === 'next' ? '; _nx = False' : '');   // _nx = 못 찾아 이번 바퀴 건너뛰기
-  const L = [init, 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), `    _p = ${call}`];
+  const alt = isWeb && altWays(s).length > 0, altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;   // PS 와 같게 (D20)
+  const init = (alt ? pyAltData(s) + '; ' : '') + '_p = None' + (nf === 'next' ? '; _nx = False' : '');   // _nx = 못 찾아 이번 바퀴 건너뛰기
+  const L = [init, 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), ...(alt ? [`    _p = alt_step(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`, ...(conf ? ["    if _p: _psrc = 'alt'"] : []), `    if not _p and not _alt_skip[0]: _p = ${call}`] : [`    _p = ${call}`])];
   const atOn = isWeb && atUsable(s);
   if (atOn) {
     const at = pyAtCall(s, name), say = 'print("   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)")';
-    const when = "if not _p and _last_err[0] == 'notfound'" + (see === 2 ? ' and not _web_shown[0]' : '') + ':';   // 스크롤해서 보여 주고 묻기로 했으면 안 씀: 굴러온 다른 것이 우연히 그 자리에 올 수 있음
+    const when = "if not _p" + (alt ? ' and not _alt_skip[0]' : '') + " and _last_err[0] == 'notfound'" + (see === 2 ? ' and not _web_shown[0]' : '') + ':';   // 스크롤해서 보여 주고 묻기로 했으면 안 씀: 굴러온 다른 것이 우연히 그 자리에 올 수 있음
     if (conf) L.push('    ' + when, `        _p = ${at}`, `        if _p:${src('at')} ${say}`);
     else L.push(`    ${when} _p = ${at}; _p and ${say}`);
   }
-  L.push('    if _p: break');
+  if (alt) L.push('    if not _p and not _alt_skip[0]:', `        _p = alt_step(_alt, False, ${altArgs})`, ...(conf ? ["        if _p: _psrc = 'alt'"] : []));
+  L.push(alt ? '    if _p or _alt_skip[0]: break' : '    if _p: break');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = "${say[0]}" + ${pyFill(name)} + ${pyJ(say[2] + tail)}`);
   pyErrMsgs(isImg ? name : null).forEach(x => L.push('    ' + x));
   if (isWeb) L.push(`    if _last_err[0] == 'notfound': _msg += web_why(${genXy.has(s.id) ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
+  if (alt) L.push('    _msg += _alt_why[0]');
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
@@ -9206,9 +9407,9 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
       `    if ${pyJ(s.id)} in _confirm_all: break   # F6: 이번 실행 동안 묻지 않기`,
       ...(show ? ['    _c0 = pyautogui.position()', `    pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)   # 누를 자리를 마우스로 먼저 보여 줌`] : []),
       `    if not ${conf}: _p = None; break`,
-      `    if _psrc != 'find'${atOn ? " and _psrc != 'at'" : ''}: break`,
+      `    if _psrc != 'find'${atOn ? " and _psrc != 'at'" : ''}${alt ? " and _psrc != 'alt'" : ''}: break`,
       ...(show ? ['    pyautogui.moveTo(*_xy(_c0[0], _c0[1]))   # 찾을 때와 같은 화면으로 (마우스를 올리면 모양이 바뀌는 단추가 있어서)'] : []),
-      atOn ? `    _q = ${pyAtCall(s, name)} if _psrc == 'at' else ${again}   # 녹화한 자리로 찾았으면 그 자리 요소를 다시 확인` : `    _q = ${again}`,
+      atOn ? `    _q = ${pyAtCall(s, name)} if _psrc == 'at' else ${again}   # 녹화한 자리로 찾았으면 그 자리 요소를 다시 확인` : `    _q = ${again}`, ...(alt ? ["    if _psrc == 'alt': _o = _alt_find(_alt, 0); _q = _o[0] if _o else None"] : []),
       '    if _q and abs(_q[0] - _p[0]) <= 12 and abs(_q[1] - _p[1]) <= 12: _p = _q; break',
       '    print("> 묻는 동안 화면이 바뀌었어요 — 다시 찾고 다시 물어요"); run_log("   → 묻는 동안 화면이 바뀜: 다시 찾음")');
   }

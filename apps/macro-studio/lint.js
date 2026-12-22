@@ -5,7 +5,7 @@
    되돌릴 수 없는 동작 확인 없음, 못 찾고 넘어간 뒤 입력, 비밀번호를 파일에 적음, 끝나지 않는 반복 등.
    app.js 다음에 읽혀 같은 전역을 씀. app.js 는 안 고침. */
 
-const LINT_IRREVERSIBLE = /(보내기|전송|발송|삭제|지우기|결재|상신|승인|반려|제출|결제|송금|이체|확정|등록|저장|send|submit|delete|remove|approve|pay)/i;
+const LINT_IRREVERSIBLE = new RegExp(IRREVERSIBLE, 'i');   // 되돌릴 수 없는 말 (app.js)
 const LINT_SECRET = /(비밀\s*번호|비번|암호|password|passwd|pin\b|인증\s*번호|otp)/i;
 const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 

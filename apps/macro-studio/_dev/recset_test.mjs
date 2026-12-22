@@ -217,7 +217,7 @@ function app() {
     const D = JSON.parse(j), L = { ...D.loop, id: 'X', imgDir: 'images' }; G.walkSteps(L.steps, G.migrateStep);
     const sets = L.steps.filter(s => s.act === 'set'); ok(L.steps.every(s => !G.stepIssue(s)), `앱 ${k}: 받자마자 빈칸 경고 없음 ` + L.steps.map(G.stepIssue).filter(Boolean));
     ok(sets.every(s => G.isSetStep(s) && s.rec && !('dx' in s)), `앱 ${k}: 값 넣기로 받고 녹화 때 본 것도 남음`);
-    const ps = G.genPS1(L), py = G.genPY(L); ok((ps.match(/\$ok = SetWeb /g) || []).length === sets.length && (py.match(/_ok = set_web\(/g) || []).length === sets.length, `앱 ${k}: 값 넣기 ${sets.length}개가 두 언어에 그대로`);
+    const ps = G.genPS1(L), py = G.genPY(L); ok((ps.match(/\$ok = SetWeb (?!\$w\.)/g) || []).length === sets.length && (py.match(/_ok = set_web\((?!_w\[)/g) || []).length === sets.length, `앱 ${k}: 값 넣기 ${sets.length}개가 두 언어에 그대로`);
   }
 }
 const T = { cs: tool('mcs') && tool('mono') }, gcc = T.cs ? fakeUser32(out) : 'mono 없음';
