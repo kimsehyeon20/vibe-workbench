@@ -150,5 +150,11 @@ for (let i = 0; i < rejects.length; i += 2) {
   console.log('schema → ' + path.join(path.dirname(joined), 'schema.json'));
 }
 
+// 웹 요소에 칸만 적고 '찾으면'(act)을 빠뜨린 답 → 적은 칸에 맞게 (D13·D19)
+for (const [f, want] of [[{ near: '성명', value: '홍길동' }, 'set'], [{ near: '접수번호', readTo: '접수' }, 'read'], [{ near: '성명', value: '홍길동', act: 'click' }, 'click'], [{ name: '확인' }, 'click']]) {
+  const keep = snap(), r = run({ summary: '', todo: [], ops: [{ op: 'insert', tmp: 'N1', ref: 'S1', where: 'after', list: 'children', step: { type: 'webclick', fields: F(f) } }] }), s = (r.work || {}).steps?.[1];
+  ok(s && s.type === 'webclick' && s.act === want && (want !== 'set' || s.value === '홍길동'), `AI 가 ${Object.keys(f)}만 적으면 ${want}: ${JSON.stringify(s)}`); ok(snap() === keep, '적용 전 원본은 그대로');
+}
+
 console.log(`AI 도우미 시험: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

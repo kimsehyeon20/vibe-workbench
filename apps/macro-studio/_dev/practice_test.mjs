@@ -2,7 +2,7 @@
 // - 모양: 한 파일(바깥 주소·요청·저장·비밀번호 칸 없음), '처리중' 글자는 덮개 한 곳뿐(사라질 때까지 기다리기가 끝나게),
 //   견본 '연습장 끝까지'는 시험 해석기가 아는 동작만.
 // - Playwright(미리 깔린 Chromium)로 file:// 로 열어, 작은 노트북 화면(1000×560)에서:
-//   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 7/7 · 코드 맞음 · 클립보드에 결과
+//   ① 견본 동작을 그대로 해석해 진짜 속도로 끝까지 → 9/9 · 코드 맞음 · 클립보드에 결과
 //      (웹 요소 = 접근성 이름으로 찾기 · 이름 없는 칸 = 진짜 화면을 요소 나무로 바꿔(dom_nodes) 정답 계산기(near_oracle)로, 회색은 못 찾음, 화면 밖은 앱의 webSee 가 1 이고 딱 하나일 때만 스크롤 = 매크로 FindWeb 과 같게 · 값 넣기 = 누르고 모두 골라 바꿔 쓰기·목록 고르기(진짜 넣는 코드는 put_test) · 글자 = 붙여넣기 · 단축키 · 기다리기 · 계산 · 반복 ·
 //       저장 뒤 브라우저 확인 창은 Enter 단계가 받음 — 확인 창이 떠 있는데 다른 동작을 하면 실패)
 //   ② 틀린 값·더 저장·확인 빼먹기·확인 창 취소·처리중 동안 저장 → 채점이 맞게 깎임 (빠르게 ?fast)
@@ -52,7 +52,7 @@ const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0
   ok(flat.filter(s => s.type !== 'url').every(s => !T.stepIssue(s)), '견본: 주소 말고는 빨간 표시 없음 ' + flat.filter(s => s.type !== 'url' && T.stepIssue(s)).map(s => s.type + ':' + T.stepIssue(s)).join(' / '));
   ok(flat.filter(s => s.type === 'webclick').every(s => s.ctype === 'button' || isSet(s) || (s.act === 'gone' && s.match === 'has') || isRead(s)), '견본: 누르는 것은 단추로 좁혀 찾고, 칸에는 값 넣기로 (처리중만 글자 포함·사라질 때까지, 접수번호는 읽기만)');
   { const i = flat.findIndex(isRead), rd = flat.filter(isRead); ok(rd.length === 1 && [rd[0].near, rd[0].side, rd[0].nthVar, rd[0].readTo, rd[0].notfound].join() === '접수번호,below,{번},접수,pause' && flat[i - 1].act === 'gone' && flat[i + 1].name === '확인 완료' && tpl.vars.some(v => v.name === '접수' && v.value) && flat.some(s => isSet(s) && s.name === '비고' && s.value === '{접수}'), '견본: 처리중이 사라진 뒤 접수번호를 읽어 다음 건의 비고에 (알림 창이 뜨기 전에)'); }
-  ok(flat.filter(isNear).map(s => `${s.near} ${s.side} ${s.ctype} ${s.nth} ${s.value}`).join() === '성명 right any 1 연습{번},부서 right combobox 1 2 인사팀,금액 right any 1 {금액}' && flat.filter(isSet).length === 4 && !flat.some(s => s.type === 'text'), '견본: 이름 없는 세 칸(성명·부서·금액)은 왼쪽 글자로 찾아 값 넣기, 비고는 이름으로');
+  ok(flat.filter(isNear).map(s => `${s.near} ${s.side} ${s.ctype} ${s.nth} ${s.value}`).join() === '성명 right any 1 연습{번},부서 right combobox 1 2 인사팀,희망일 right any 1 2027-01-0{번},금액 right any 1 {금액}' && flat.filter(isSet).length === 6 && !flat.some(s => s.type === 'text'), '견본: 이름 없는 네 칸(성명·부서·희망일·금액)은 왼쪽 글자로 찾아 값 넣기, 비고는 이름으로');
   ok(flat.filter(s => s.confirm).map(s => s.name).join() === '저장', '견본: 저장만 실행 전 확인 (확인 연습)');
   const lst = JSON.parse(JSON.stringify(steps)); lst[0].url = 'https://example.test/practice.html';
   const lint = T.lintRun({ id: 'P', name: 'p', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: lst });
@@ -80,7 +80,7 @@ async function runTemplate(page, list, url) {
       return found;
     }
     for (const fr of page.frames()) {
-      const loc = s.ctype === 'button' ? fr.getByRole('button', { name, exact }) : s.ctype === 'edit' ? fr.getByRole('textbox', { name, exact }) : fr.getByText(name, { exact });
+      const loc = s.ctype === 'button' ? fr.getByRole('button', { name, exact }) : s.ctype === 'edit' || s.ctype === 'checkbox' ? fr.getByRole(s.ctype === 'edit' ? 'textbox' : 'checkbox', { name, exact }) : fr.getByText(name, { exact });
       const n = await loc.count().catch(() => 0);
       for (let i = 0; i < n; i++) {
         const e = loc.nth(i);
@@ -117,7 +117,8 @@ async function runTemplate(page, list, url) {
       if (e) {
         if (s.act === 'none') return;
         if (isSet(s)) {
-          const v = fill(s.value); if (await e.evaluate(n => n.tagName === 'SELECT')) await e.selectOption({ label: v }); else { await e.click({ timeout: 5000 }); await page.keyboard.press('Control+A'); await page.keyboard.insertText(v); }
+          const v = fill(s.value), kind = await e.evaluate(n => (n.tagName === 'SELECT' ? 'select' : n.type)); if (kind === 'checkbox') { if (await e.isChecked() !== (v === '1')) { trace.push('체크 누름'); await e.click(); } return; }
+          if (kind === 'select') await e.selectOption({ label: v }); else if (kind === 'date') await e.fill(v); else { await e.click({ timeout: 5000 }); await page.keyboard.press('Control+A'); await page.keyboard.insertText(v); }
           const now = await e.evaluate(n => (n.tagName === 'SELECT' ? n.selectedOptions[0].text : n.value)); if (now !== v) throw new Error(`'${fill(G.webText(s))}' 칸에 '${v}' 대신 '${now}'`); return;
         }
         const p = e.click({ timeout: 5000 });
@@ -177,8 +178,8 @@ async function confirmOne(page) {
   await page.waitForFunction(n => [...document.querySelectorAll('#rows tr')].filter(t => t.textContent.includes('확인됨')).length > n, n);
 }
 const lastNo = page => page.locator('#rows tr').last().locator('td').nth(1).textContent().catch(() => '');
-async function save(page, { nm, dp, am, memo = '손', accept = true, confirmRow = true }) {
-  await page.fill('#nm', nm); await page.selectOption('#dp', dp); await page.fill('#am', am); await page.fill('#memo', memo);
+async function save(page, { nm, dp, dt, ur = true, am, memo = '손', accept = true, confirmRow = true }) {
+  await page.fill('#nm', nm); await page.selectOption('#dp', dp); await page.fill('#dt', dt); await page.setChecked('#ur', ur); await page.fill('#am', am); await page.fill('#memo', memo);
   page.once('dialog', d => (accept ? d.accept() : d.dismiss()));
   await page.click('#save');
   if (!accept) return;
@@ -203,31 +204,31 @@ if (pw) {
       const t0 = Date.now(); let err = '', run = null;
       try { run = await runTemplate(page, steps, pathToFileURL(PAGE).href); } catch (e) { err = e.message; }
       const r = await result(page).catch(() => '');
-      ok(!err && /^연습장 v3 · 결과 7\/7 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 금액 ✔ · 읽기 ✔ · 확인·알림 ✔ · 스크롤 ✔ · 저장 3건 · \d+\.\d초 · 코드 [0-9A-F]{4}$/.test(r), `견본 그대로 끝까지 → 7/7 (${((Date.now() - t0) / 1000).toFixed(1)}초) ${err} | ${r} | ${run ? run.trace.slice(-4).join(' > ') : ''}`);
+      ok(!err && /^연습장 v4 · 결과 9\/9 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 날짜 ✔ · 체크 ✔ · 금액 ✔ · 읽기 ✔ · 확인·알림 ✔ · 스크롤 ✔ · 저장 3건 · \d+\.\d초 · 코드 [0-9A-F]{4}$/.test(r), `견본 그대로 끝까지 → 9/9 (${((Date.now() - t0) / 1000).toFixed(1)}초) ${err} | ${r} | ${run ? run.trace.slice(-4).join(' > ') : ''}`);
       ok(codeOk(r), '결과 코드 = 결과 글의 FNV 16비트 ' + r);
       ok(run && run.trace.filter(x => x.startsWith('스크롤:')).join() === '스크롤:맨 아래 확인', '스크롤이 필요한 것은 [맨 아래 확인] 하나뿐 (눌러서 결과로 돌아오니 [결과 복사]는 보임) ' + JSON.stringify(run && run.trace.filter(x => x.startsWith('스크롤:'))));
       const clip = await Promise.race([page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message), new Promise(r => setTimeout(() => r('ERR 시간 초과'), 5000))]);
       ok(clip === r, '결과 복사 → 클립보드 = 결과 글 ' + clip);
       const rows = await page.locator('#rows tr').allTextContents();
       ok(rows.length === 3 && rows.every((t, i) => t.includes('연습' + (i + 1)) && t.includes('2 인사팀') && t.includes(String((i + 1) * 1000)) && t.includes('확인됨')), '저장 목록 3줄 ' + JSON.stringify(rows));
-      const nos = await page.locator('#rows tr').evaluateAll(R => R.map(r => [r.cells[1].textContent, r.cells[5].textContent]));
+      const nos = await page.locator('#rows tr').evaluateAll(R => R.map(r => [r.cells[1].textContent, r.cells[7].textContent]));
       ok(nos.length === 3 && nos[0][1] === '첫 신청' && nos[1][1] === nos[0][0] && nos[2][1] === nos[1][0] && run && run.vars['접수'] === nos[2][0], '읽은 접수번호를 다음 건의 비고에 옮겨 적음 ' + JSON.stringify(nos));
       ok(run && run.vars['번'] === '3' && run.vars['금액'] === '3000', '변수: {번} 1→3 · {금액} = 번×1000');
-      ok(run && run.trace.filter(x => / 옆$/.test(x)).join() === Array(3).fill('webclick:성명 옆,webclick:부서 옆,webclick:금액 옆').join(), '이름 없는 칸을 옆 글자로 3바퀴 모두 찾음 ' + JSON.stringify(run && run.trace.filter(x => / 옆$/.test(x))));
+      ok(run && run.trace.filter(x => / 옆$/.test(x)).join() === Array(3).fill('webclick:성명 옆,webclick:부서 옆,webclick:희망일 옆,webclick:금액 옆').join() && run.trace.filter(x => x === '체크 누름').length === 1, '이름 없는 칸을 옆 글자로 3바퀴 모두 찾음 · 체크는 첫 바퀴에만 누름 ' + JSON.stringify(run && run.trace.filter(x => / 옆$/.test(x))));
       await page.close();
     }
     // ② 채점이 맞게 깎임 (빠르게)
     {
       const page = await freshPage(ctx); page.setDefaultTimeout(8000);
       const start = async () => { await page.click('#start'); await page.locator('#nm').waitFor({ state: 'visible' }); };
-      const want = i => ({ nm: '연습' + i, dp: '2 인사팀', am: String(i * 1000) });
+      const want = i => ({ nm: '연습' + i, dp: '2 인사팀', dt: '2027-01-0' + i, am: String(i * 1000) });
       await start();
       ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'nm', '양식이 나타나면 성명 칸에 커서');
       // 확인 창 취소 → 저장 안 됨
       await save(page, { ...want(1), accept: false });
       ok((await page.locator('#rows tr').count()) === 0 && await page.locator('#busy').isHidden(), '확인 창 취소 → 저장 안 됨');
       // 처리중 동안 저장 막힘 + 안쪽 단추 회색
-      await page.fill('#nm', '연습1'); await page.selectOption('#dp', '2 인사팀'); await page.fill('#am', '1,000');
+      await page.fill('#nm', '연습1'); await page.selectOption('#dp', '2 인사팀'); await page.fill('#dt', '2027-01-01'); await page.check('#ur'); await page.fill('#am', '1,000');
       page.once('dialog', d => d.accept()); await page.click('#save');
       const busyNow = await page.locator('#busy').isVisible(), saveOff = await page.locator('#save').isDisabled();
       ok(busyNow && saveOff && !(await page.frames()[1].getByRole('button', { name: '확인 완료' }).isEnabled()), '처리중 동안 저장 막힘 · 안쪽 확인 단추는 저장이 끝나야 눌림');
@@ -237,29 +238,33 @@ if (pw) {
       await save(page, { ...want(2), nm: '연습2x' });
       await save(page, { ...want(3), dp: '1 총무팀', confirmRow: false });
       let r = await result(page);
-      ok(/결과\(중간\) 2\/7 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✖ · 스크롤 ✖/.test(r) && !(await page.locator('#dlg').isVisible()) && codeOk(r), '틀린 성명·부서·접수번호·확인 빼먹음 → 2/7 (중간, 알림 창 안 뜸) ' + r);
+      ok(/결과\(중간\) 4\/9 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 날짜 ✔ · 체크 ✔ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✖ · 스크롤 ✖/.test(r) && !(await page.locator('#dlg').isVisible()) && codeOk(r), '틀린 성명·부서·접수번호·확인 빼먹음 → 4/9 (중간, 알림 창 안 뜸) ' + r);
       await confirmOne(page);
       await closeDlg(page);
       r = await result(page);
-      ok(/^연습장 v3 · 결과 3\/7 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✔ · 스크롤 ✖/.test(r), '3건 다 확인 → 알림 → 닫기 → (중간) 표시 없어지고 3/7 ' + r);
+      ok(/^연습장 v4 · 결과 5\/9 · 저장 3건 ✔ · 성명 ✖ · 부서 ✖ · 날짜 ✔ · 체크 ✔ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✔ · 스크롤 ✖/.test(r), '3건 다 확인 → 알림 → 닫기 → (중간) 표시 없어지고 5/9 ' + r);
       await save(page, want(3));
       r = await result(page);
-      ok(/결과 2\/7 · 저장 3건 ✖ · 성명 ✖ · 부서 ✖ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✔ · 스크롤 ✖ · 저장 4건 · /.test(r), '더 저장 → 저장 3건 ✖ (나머지는 처음 3건으로) ' + r);
+      ok(/결과 4\/9 · 저장 3건 ✖ · 성명 ✖ · 부서 ✖ · 날짜 ✔ · 체크 ✔ · 금액 ✔ · 읽기 ✖ · 확인·알림 ✔ · 스크롤 ✖ · 저장 4건 · /.test(r), '더 저장 → 저장 3건 ✖ (나머지는 처음 3건으로) ' + r);
       // 처음부터 → 깨끗
       await page.click('#reset');
       ok((await result(page)) === '아직 시작 전이에요.' && (await page.locator('#rows tr').count()) === 0 && await page.locator('#work').isHidden() && await page.locator('#start').isEnabled(), '처음부터 → 시작 전으로');
       await page.click('#bottom'); ok((await result(page)) === '아직 시작 전이에요.', '시작 전에 누른 [맨 아래 확인]은 안 셈');
       // 접수번호를 하나만 틀리게(셋째에 첫 건의 번호) → 읽기만 ✖
       await start(); await save(page, want(1)); const no1 = await lastNo(page); await save(page, { ...want(2), memo: '앞 건 ' + no1 }); await save(page, { ...want(3), memo: no1 });
-      ok(/결과\(중간\) 4\/7 .*금액 ✔ · 읽기 ✖ · 확인/.test(await result(page)) && JSON.stringify(await page.locator('#rows tr').evaluateAll(R => R.map(r => r.cells[5].className))) === '["y","y","n"]', '바로 앞 건이 아닌 접수번호 → 읽기만 ✖ · 목록에서 그 줄만 빨강 ' + await result(page));
+      ok(/결과\(중간\) 6\/9 .*금액 ✔ · 읽기 ✖ · 확인/.test(await result(page)) && JSON.stringify(await page.locator('#rows tr').evaluateAll(R => R.map(r => r.cells[7].className))) === '["y","y","n"]', '바로 앞 건이 아닌 접수번호 → 읽기만 ✖ · 목록에서 그 줄만 빨강 ' + await result(page));
       await page.click('#dlgClose'); await page.click('#reset');
-      // 손으로 다 맞게 → 6/7 (맨 아래를 빼먹음) → 7/7
+      // 날짜 하나 틀림 + 체크를 누르기로 해서 두 번째에 꺼짐 → 날짜·체크만 ✖. 긴급 체크는 저장해도 남음
+      await start(); await save(page, want(1)); const kept = await page.isChecked('#ur'), cleared = await page.inputValue('#dt'); await save(page, { ...want(2), memo: await lastNo(page), ur: false }); await save(page, { ...want(3), memo: await lastNo(page), dt: '2027-03-01' });
+      ok(kept && cleared === '' && /결과\(중간\) 5\/9 · 저장 3건 ✔ · 성명 ✔ · 부서 ✔ · 날짜 ✖ · 체크 ✖ · 금액 ✔ · 읽기 ✔/.test(await result(page)) && JSON.stringify(await page.locator('#rows tr').evaluateAll(R => R.map(r => r.cells[4].className + r.cells[5].className))) === '["yy","yn","ny"]', '틀린 날짜·꺼진 체크 → 그 둘만 ✖ · 체크는 저장해도 남고 날짜는 비워짐 ' + await result(page));
+      await page.click('#dlgClose'); await page.click('#reset'); ok(!(await page.isChecked('#ur')), '처음부터 → 체크도 꺼짐');
+      // 손으로 다 맞게 → 8/9 (맨 아래를 빼먹음) → 9/9
       await start(); for (const i of [1, 2, 3]) await save(page, { ...want(i), memo: i > 1 ? await lastNo(page) : '' });
       await closeDlg(page);
       r = await result(page);
-      ok(/^연습장 v3 · 결과 6\/7 .*읽기 ✔ .*스크롤 ✖/.test(r) && codeOk(r) && (await page.evaluate(() => document.activeElement.id)) === 'copy', '맨 아래를 빼먹음 → 6/7 · 알림 닫으면 결과 복사에 커서(화면 밖이어도 보이게) ' + r);
+      ok(/^연습장 v4 · 결과 8\/9 .*읽기 ✔ .*스크롤 ✖/.test(r) && codeOk(r) && (await page.evaluate(() => document.activeElement.id)) === 'copy', '맨 아래를 빼먹음 → 8/9 · 알림 닫으면 결과 복사에 커서(화면 밖이어도 보이게) ' + r);
       const sec = x => Number((/ · ([\d.]+)초 · 코드/.exec(x) || [])[1]); await page.waitForTimeout(400); await page.click('#bottom'); const r6 = await result(page);
-      ok(/^연습장 v3 · 결과 7\/7 /.test(r6) && codeOk(r6) && sec(r6) >= sec(r) + 0.3, '맨 아래까지 → 7/7 · 걸린 시간에 넣음 ' + r6);
+      ok(/^연습장 v4 · 결과 9\/9 /.test(r6) && codeOk(r6) && sec(r6) >= sec(r) + 0.3, '맨 아래까지 → 9/9 · 걸린 시간에 넣음 ' + r6);
       await page.waitForTimeout(300); await page.evaluate(() => render()); ok((await result(page)) === r6, '끝난 뒤엔 시간이 멈춤');
       await page.click('#reset'); ok((await page.evaluate(() => scrollY)) === 0 && await page.locator('#start').isEnabled(), '처음부터 → 맨 위로');
       await page.close();
@@ -270,12 +275,12 @@ if (pw) {
       await page.click('#start'); await page.locator('#nm').waitFor({ state: 'visible' });
       const snap = await page.locator('table.ep').ariaSnapshot();
       const tb = snap.split('\n').filter(x => /^\s*- textbox/.test(x)).map(x => x.trim());
-      ok(JSON.stringify(tb) === JSON.stringify(['- textbox', '- textbox', '- textbox "비고"']) && /^\s*- combobox:$/m.test(snap), '이름 없는 칸: 성명·금액·부서는 이름 없음, 비고만 이름 ' + JSON.stringify(tb));
+      ok(JSON.stringify(tb) === JSON.stringify(['- textbox', '- textbox', '- textbox', '- textbox "비고"']) && /^\s*- combobox:$/m.test(snap) && /- checkbox "긴급"/.test(snap), '이름 없는 칸: 성명·희망일·금액·부서는 이름 없음, 비고·긴급만 이름 ' + JSON.stringify(tb));
       ok((await page.getByRole('textbox', { name: '성명' }).count()) === 0 && (await page.getByRole('textbox', { name: '금액' }).count()) === 0, '왼쪽 칸 글자(성명·금액)로 입력칸 이름이 생기지 않음');
       // 옆 글자 → 그 칸 (여러 창 크기·배율에서). 저장 목록에도 성명·부서·금액 글자가 있지만 옆에 칸이 없어 안 헷갈림
       for (const [w, h, scale] of [[1000, 560, 1.25], [500, 700, 1], [1920, 1080, 1.5]]) {
         await page.setViewportSize({ width: w, height: h }); const r = await uiaNodes(page, { scale }), id = async (t, k) => { const a = oracle(r.nodes, t, 'right', k, 1).split(' ')[0]; return a === '-' ? a : (await nodeHandle(page, r.back, a)).evaluate(e => e.id); };
-        ok([await id('성명', 'edit'), await id('부서', 'combobox'), await id('금액', 'edit'), await id('비고', 'edit')].join() === 'nm,dp,am,memo', `이름 없는 칸: 옆 글자(성명·부서·금액)로 제 칸 — ${w}×${h}`);
+        ok([await id('성명', 'edit'), await id('부서', 'combobox'), await id('희망일', 'field'), await id('금액', 'edit'), await id('비고', 'edit')].join() === 'nm,dp,dt,am,memo', `이름 없는 칸: 옆 글자(성명·부서·희망일·금액)로 제 칸 — ${w}×${h}`);
       }
       await page.setViewportSize({ width: 1000, height: 560 });
       const one = async (fr, nm) => (await fr.getByRole('button', { name: nm, exact: true }).count()) === 1;

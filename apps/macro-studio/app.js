@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-5';
+const APP_VERSION = '2026.12.22-6';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -5194,6 +5194,7 @@ const SET_CS = String.raw`
     for (int t0 = Environment.TickCount; (Text(e) ?? "").Length > 0; ) if (Environment.TickCount - t0 >= WaitKeys || Nap(40)) return Plain(Text(e)).Length == 0 ? "" : "칸을 비우지 못했어요";
     return "";
   }
+  public static bool Still(AutomationElement e) { try { return Held(e); } catch { return false; } }   // 글자를 넣기 바로 전: 키보드가 아직 그 칸에 있나 (누르는 순간 칸을 새로 그리는 사이트 → 엉뚱한 곳에 넣지 않게)
   static bool Held(AutomationElement e) { return e.Current.HasKeyboardFocus || Below(AutomationElement.FocusedElement, e); }
   public static string Done(AutomationElement e, string v) {   // 글자를 넣은 뒤: 원래 글자가 남아 있으면 지우고 한 번 더. 자동 완성 칸이면 나온 보기 중 이름이 같은 것을 고름
     try {
@@ -5203,9 +5204,9 @@ const SET_CS = String.raw`
         if (!Focus(e, false)) return TAIL; for (int n = now.Length; n > 0; n--) { Tap(8); Tap(46); if (Quit != null && Quit()) return ""; } Type(v);
         for (int t0 = Environment.TickCount; !Equal(Text(e), v); ) if (Environment.TickCount - t0 >= WaitKeys || Nap(40)) return TAIL;
       }
-      if (e.Current.ControlType != ControlType.ComboBox) return "";
+      if (Nap(120)) return ""; if (e.Current.ControlType != ControlType.ComboBox) return "";   // 잠깐 뒤 한 번 더: 넣자마자 화면을 새로 그리는 사이트면 칸이 사라져 있음(예외 → "~")
       string name = Plain(v); for (int t0 = Environment.TickCount; Environment.TickCount - t0 < WaitList / 2; ) { List<AutomationElement> l = Items(TopOf(e), name); if (l.Count > 1) return "+같은 이름의 보기가 여러 개라 고르지 않고 글자만 넣었어요"; if (l.Count == 1) return Tapped(l[0]) == "" ? "" : "+글자만 넣고 보기는 고르지 못했어요"; if (Nap(60)) break; }
-    } catch { }
+    } catch { return "~"; }   // 넣은 뒤 칸이 새로 그려짐 → 다시 찾아 값이 남았는지 봄
     return "";
   }
 `;
@@ -5222,14 +5223,15 @@ const REC_VAL_CS = String.raw`
     } catch { return null; }
   }
   public static string Now(Grip g) { try { return g.Kind == "combobox" ? (Text(g.E) ?? "").Trim() : State(g.E).ToString(); } catch { return "?"; } }
-  // 글자를 눌렀으면: 그 글자가 이름인 체크박스·라디오 (이름표를 눌러 켜고 끄기). 가까운 묶음에 딱 하나일 때만
+  // 글자를 눌렀으면: 그 글자가 이름인 체크박스·라디오 (이름표를 눌러 켜고 끄기). 가까운 묶음에 여럿이면(동의 ×3) 나중에 바뀐 하나로
   public static Grip Near(AutomationElement e) {
     try {
       string n = Plain(e.Current.Name); if (n.Length == 0 || e.Current.ControlType != ControlType.Text || e.Current.FrameworkId != "Chrome") return null;
       AutomationElement up = e; Condition both = new OrCondition(RADIO, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
       for (int i = 0; i < 3 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null && up.Current.ControlType != ControlType.Document; i++) {
-        AutomationElement hit = null; int m = 0; foreach (AutomationElement k in up.FindAll(TreeScope.Descendants, both)) if (Plain(k.Current.Name) == n) { hit = k; m++; }
-        if (m > 0) { Grip g = m == 1 ? Hold(hit) : null; if (g != null) g.Label = true; return g; }
+        List<AutomationElement> same = new List<AutomationElement>(); foreach (AutomationElement k in up.FindAll(TreeScope.Descendants, both)) if (Plain(k.Current.Name) == n) same.Add(k);
+        if (same.Count == 1) { Grip g = Hold(same[0]); if (g != null) g.Label = true; return g; }
+        if (same.Count > 1) return Many(same);
       }
     } catch { }
     return null;
@@ -5238,19 +5240,15 @@ const REC_VAL_CS = String.raw`
   public static Grip Around(AutomationElement e, int x, int y) {
     try {
       ControlType t = e.Current.ControlType; if (e.Current.FrameworkId != "Chrome" || (t != ControlType.Document && t != ControlType.Group && t != ControlType.Pane && t != ControlType.ListItem && t != ControlType.DataItem && t != ControlType.Custom)) return null;
-      Grip g = new Grip(); g.Label = true; g.Row = new List<Grip>(); CacheRequest q = new CacheRequest(); q.Add(AutomationElement.BoundingRectangleProperty); AutomationElementCollection all;
+      List<AutomationElement> row = new List<AutomationElement>(); CacheRequest q = new CacheRequest(); q.Add(AutomationElement.BoundingRectangleProperty); AutomationElementCollection all;
       q.Push(); try { all = e.FindAll(TreeScope.Descendants, new OrCondition(RADIO, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox))); } finally { q.Pop(); }
-      foreach (AutomationElement k in all) {
-        System.Windows.Rect r = k.Cached.BoundingRectangle; if (r.IsEmpty || Math.Abs(r.Y + r.Height / 2 - y) > r.Height * 0.75 + 4) continue;
-        if (g.Row.Count >= 12) return null;   // 한 줄에 너무 많음 (읽는 동안 손을 뗌)
-        Grip one = Hold(k); if (one != null) g.Row.Add(one);
-      }
-      g.At = Environment.TickCount; return g.Row.Count > 0 ? g : null;
+      foreach (AutomationElement k in all) { System.Windows.Rect r = k.Cached.BoundingRectangle; if (!r.IsEmpty && Math.Abs(r.Y + r.Height / 2 - y) <= r.Height * 0.75 + 4) row.Add(k); }
+      return Many(row);
     } catch { return null; }
   }
   // 그 줄에서 바뀐 하나 (체크박스는 켜지거나 꺼짐, 라디오는 골라짐). 없거나 여럿이면 null
   public static Grip Turned(Grip g) {
-    Grip hit = null; foreach (Grip k in g.Row) { string now = Now(k); if (now == k.Was || (k.Kind == "radio" ? now != "1" : now != "0" && now != "1")) continue; if (hit != null) return null; hit = k; }
+    Grip hit = null; foreach (Grip k in g.Row) { string now = Now(k); if (now == k.Was || (k.Kind == "radio" && now != "1")) continue; if (hit != null) return null; hit = k; }
     if (hit != null) hit.Label = true; return hit;
   }
   public static bool Peek(Grip g) {   // 고르는 칸이 펼쳐져 있나. 펼친 동안 보기를 스스로 가졌는지도 봐 둠
@@ -5258,6 +5256,11 @@ const REC_VAL_CS = String.raw`
       object o; g.Writes = Writes(g.E); if (!g.E.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out o) || !Spread((ExpandCollapsePattern)o)) return false;
       g.Seen = true; if (!g.Own) g.Own = !g.Writes && g.E.FindFirst(TreeScope.Descendants, ITEM) != null; return true;
     } catch { return false; }
+  }
+  static Grip Many(List<AutomationElement> l) {   // 이 중 하나 — 지금 값들을 적어 둠
+    if (l.Count == 0 || l.Count > 12) return null;   // 너무 많으면 읽는 동안 손을 뗌
+    Grip g = new Grip(); g.Label = true; g.Row = new List<Grip>(); foreach (AutomationElement k in l) { Grip one = Hold(k); if (one != null) g.Row.Add(one); }
+    g.At = Environment.TickCount; return g.Row.Count > 0 ? g : null;
   }
   public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
 `;
@@ -5308,8 +5311,9 @@ function psTypeFns(set) {   // set = 웹 칸에 값 넣기(D19-2)도 있음
     '  for($i = 0; $i -lt $t.Length; $i += 50){ Pump; if(-not [U]::TypeKeys($t.Substring($i, [Math]::Min(50, $t.Length - $i)))){ return $false } }',
     '  return $true',
     '}',
-    'function TypeTry($s, $how, $again){   # 한 번 넣어 봄 → McType 의 약속대로 글 하나 ("" = 됨). 어느 칸이었는지는 $script:tyBox',
+    'function TypeTry($s, $how, $again' + (set ? ', $only' : '') + '){   # 한 번 넣어 봄 → McType 의 약속대로 글 하나 ("" = 됨). 어느 칸이었는지는 $script:tyBox' + (set ? ' · $only = 이 칸에 키보드가 있을 때만(아니면 "~")' : ''),
     '  $b = $null; if($how -ne "paste" -and (TypeReady)){ $b = [McType]::LookIn(6000) }; $script:tyBox = $b',
+    ...(set ? ['  if($null -ne $only -and -not [McType]::Still($only)){ return "~" }'] : []),
     '  $kind = $(if($null -eq $b){ "" } else { $b.Kind })',
     '  if($again -and $kind -eq "text" -and [McType]::Has($b.Was, $s)){ return "" }   # 멈춘 동안 늦게 들어왔거나 사람이 넣음',
     '  if($kind -eq "part"){ return [McType]::Part($b, $s) }',
@@ -5343,18 +5347,21 @@ function psSetFns() {
     '# ---- ✍️ 웹 칸에 값 넣기 (D19) ----',
     '# 됐으면 $true (이미 그 값이면 아무것도 안 하고 됨). 못 했으면 $false + $script:lastErr — 칸은 찾았는데 못 넣었으면 "set" + 까닭 $script:setWhy',
     'function SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide){   # $hide = 비밀 값(클립보드 기록에 안 남게, 확인 안 함)',
-    '  $script:setWhy = ""; $v = [string]$v',
+    '  $script:setWhy = ""; $v = [string]$v; $sent = 0   # $sent = 글자를 넣어 본 횟수',
     "  if(-not $script:uiaReady){ $script:lastErr = 'nouia'; return $false }",
     `  if(-not (TypeLoad)){ $script:lastErr = 'set'; $script:setWhy = "이 PC에서는 값 넣기 도구를 켤 수 없어요. '웹 요소 찾아 클릭'과 '글자 입력' 두 동작으로 나눠 주세요"; return $false }`,
     '  for($n = 0; $n -lt 3; $n++){   # 넣는 사이 화면이 다시 그려져 칸이 새것으로 바뀌면 다시 찾아서 (이미 들어갔으면 그대로 끝)',
-    '    $p = FindWeb $name $match $ctype $win $nth $retries $everyMs $see; if($null -eq $p){ return $false }',
+    '    $p = FindWeb $name $match $ctype $win $nth $(if($sent){ [Math]::Min($retries, 3) } else { $retries }) $everyMs $see',
+    '    if($null -eq $p){ if(-not $sent){ return $false }; $why = "+값을 넣자 화면이 바뀌어 그 칸이 없어졌어요 — 제대로 들어갔는지 한 번 확인하세요"; $script:lastErr = "" }',
+    '    else {',
     "    $script:lastErr = 'set'; $why = [McType]::Set($script:webEl, $v, [int]$p[0], [int]$p[1])",
     '    if($why -eq "#"){',
-    '      if($hide){ TypeSecret $v; $script:lastErr = ""; return $true }',
-    '      $why = [string](TypeTry $v $how $false)',
-    '      if($why.StartsWith("?")){ [McType]::UseKeys($script:tyBox); $why = [string](TypeTry $v "keys" $false) }   # 비운 칸이 그대로 비었음 = 붙여넣기를 막은 칸 → 키보드로',
-    '      if($why -eq "" -or $why[0] -eq "+"){ $d = [McType]::Done($script:webEl, $v); if($d -ne ""){ $why = $d } }',
-    '    }',
+    '      if($sent -ge 2){ $script:setWhy = "값을 넣으면 칸이 새로 그려지면서 값이 지워져요 (칸을 떠날 때 비우는 사이트일 수 있어요)"; return $false }',
+    '      if($hide -and [McType]::Still($script:webEl)){ TypeSecret $v; $script:lastErr = ""; return $true }',
+    '      $why = $(if($hide){ "~" } else { [string](TypeTry $v $how $false $script:webEl) })',
+    '      if($why.StartsWith("?")){ [McType]::UseKeys($script:tyBox); $why = [string](TypeTry $v "keys" $false $script:webEl) }   # 비운 칸이 그대로 비었음 = 붙여넣기를 막은 칸 → 키보드로',
+    '      if($why -eq "" -or $why[0] -eq "+"){ $sent++; $d = [McType]::Done($script:webEl, $v); if($d -ne ""){ $why = $d } }',
+    '    } }',
     '    if($why -eq "~"){ Pump; Start-Sleep -Milliseconds 400; continue }',
     '    if($why -ne "" -and $why[0] -ne "+"){ $script:setWhy = $why; if([McType]::Seen -ne ""){ Write-Host ("   (있는 보기: " + [McType]::Seen + ")") }; return $false }',
     '    if($why -ne ""){ Write-Host ("[주의] " + $why.Substring(1)) -ForegroundColor Yellow; RunLog ("   → [주의] " + $why.Substring(1)) }',
@@ -5732,8 +5739,9 @@ def _ty_after(b, s):   # 붙여넣은 뒤
     _ty_keys(s[n:]); bad = _ty_same(b, s, True)
     if bad: return bad
     _ty_typed.add(b.sig); return "+붙여넣기를 안 받는 칸이라 키보드로 쳤어요 (이 칸은 다음부터 바로 키보드로)"   # 되풀이할 때마다 기다리지 않게
-def _ty_try(s, how, again=False):   # 한 번 넣어 봄 → (어느 칸, 위의 약속대로 글 하나)
+def _ty_try(s, how, again=False, only=None):   # 한 번 넣어 봄 → (어느 칸, 위의 약속대로 글 하나). only = 이 칸에 키보드가 있을 때만(아니면 "~")
     b = _ty_look_in() if how != "paste" and _ty_ready() else _TyBox()
+    if only and not _ty_still(only): return b, "~"
     if again and b.kind == "text" and _ty_has(b.was, s): return b, ""   # 멈춘 동안 늦게 들어왔거나 사람이 넣음
     if b.kind == "part": return b, _ty_part(b, s)
     if how == "keys" or b.keys: return b, "+키보드로 넣을 수 없는 글자예요 (pip install keyboard 가 필요해요)" if not _ty_keys(s) else _ty_typed_ok(b, s) if b.kind else ""
@@ -5960,6 +5968,9 @@ def _ty_open(e, v, x, y):   # 글자 칸: 누르고 모두 고르기까지. 넣�
     _ty_tap("delete")
     if blind or _ty_until(lambda: not _ty_text(e), _ty_wait["keys"]): return ""
     return "" if not _ty_plain(_ty_text(e)) else "칸을 비우지 못했어요"
+def _ty_still(e):   # 글자를 넣기 바로 전: 키보드가 아직 그 칸에 있나 (누르는 순간 칸을 새로 그리는 사이트 → 엉뚱한 곳에 넣지 않게)
+    try: return _ty_held(e)
+    except Exception: return False
 def _ty_held(e):
     return bool(e.HasKeyboardFocus) or _ty_below(_ty_lib[0].GetFocusedControl(), e)
 def _ty_done(e, v):   # 글자를 넣은 뒤: 원래 글자가 남아 있으면 지우고 한 번 더. 자동 완성 칸이면 나온 보기 중 이름이 같은 것을 고름
@@ -5971,6 +5982,7 @@ def _ty_done(e, v):   # 글자를 넣은 뒤: 원래 글자가 남아 있으면 
             for i in range(len(now)): _ty_tap("backspace"); _ty_tap("delete"); control()
             _ty_keys(v)
             if not _ty_until(lambda: _ty_equal(_ty_text(e), v), _ty_wait["keys"]): return _TY_TAIL
+        _ty_nap(0.12)   # 잠깐 뒤 한 번 더: 넣자마자 화면을 새로 그리는 사이트면 칸이 사라져 있음(예외 → "~")
         if e.ControlTypeName != "ComboBoxControl": return ""
         t0 = time.monotonic()
         while time.monotonic() - t0 < _ty_wait["list"] / 2:
@@ -5979,21 +5991,22 @@ def _ty_done(e, v):   # 글자를 넣은 뒤: 원래 글자가 남아 있으면 
             if l: return "+글자만 넣고 보기는 고르지 못했어요" if _ty_tapped(l[0]) else ""
             _ty_nap(0.06)
     except _Restart: raise
-    except Exception: pass
+    except Exception: return "~"   # 넣은 뒤 칸이 새로 그려짐 → 다시 찾아 값이 남았는지 봄
     return ""
 _set_why = [""]
 def set_web(name, match, ctype, win, nth, retries, every, see, v, how, hide):   # 찾아서 넣기. 됐으면 True(이미 그 값이면 아무것도 안 하고 됨). 못 했으면 False + _last_err — 칸은 찾았는데 못 넣었으면 "set" + 까닭 _set_why
-    _set_why[0] = ""; v = str(v)
+    _set_why[0] = ""; v = str(v); sent = 0   # sent = 글자를 넣어 본 횟수
     if not _uia or not _ty_load(): _last_err[0] = "nouia"; return False
     for n in range(3):   # 넣는 사이 화면이 다시 그려져 칸이 새것으로 바뀌면 다시 찾아서 (이미 들어갔으면 그대로 끝)
-        p = find_web(name, match, ctype, win, nth, retries, every, see)
-        if not p: return False
-        _last_err[0] = "set"; why = _ty_set(_web_el[0], v, int(p[0]), int(p[1]))
+        p = find_web(name, match, ctype, win, nth, min(retries, 3) if sent else retries, every, see)
+        if not p and not sent: return False
+        _last_err[0] = "set"; why = _ty_set(_web_el[0], v, int(p[0]), int(p[1])) if p else "+값을 넣자 화면이 바뀌어 그 칸이 없어졌어요 — 제대로 들어갔는지 한 번 확인하세요"
         if why == "#":
-            if hide: type_secret(v); _last_err[0] = ""; return True
-            b, why = _ty_try(v, how)
-            if why[:1] == "?": _ty_typed.add(b.sig); why = _ty_try(v, "keys")[1]   # 비운 칸이 그대로 비었음 = 붙여넣기를 막은 칸 → 키보드로
-            if why[:1] in ("", "+"): why = _ty_done(_web_el[0], v) or why
+            if sent >= 2: _set_why[0] = "값을 넣으면 칸이 새로 그려지면서 값이 지워져요 (칸을 떠날 때 비우는 사이트일 수 있어요)"; return False
+            if hide and _ty_still(_web_el[0]): type_secret(v); _last_err[0] = ""; return True
+            b, why = (None, "~") if hide else _ty_try(v, how, False, _web_el[0])
+            if why[:1] == "?": _ty_typed.add(b.sig); why = _ty_try(v, "keys", False, _web_el[0])[1]   # 비운 칸이 그대로 비었음 = 붙여넣기를 막은 칸 → 키보드로
+            if why[:1] in ("", "+"): sent += 1; why = _ty_done(_web_el[0], v) or why
         if why == "~": _ty_nap(0.4); continue
         if why and why[0] != "+":
             _set_why[0] = why
@@ -10968,7 +10981,7 @@ public class RecHook {
   }
   void Settle() {
     Deal d = deal; deal = null; McType.Grip g = d.G;
-    if (g.Row != null) { if (d.Late) return; McType.Grip row = g; g = RecUia.Within<McType.Grip>(delegate () { return McType.Turned(row); }, 700, null); if (g == null) return; }
+    if (g.Row != null) { McType.Grip row = g; g = RecUia.Within<McType.Grip>(delegate () { return McType.Turned(row); }, 700, null); if (g == null) return; }
     string now = Read(g);
     if (g.Kind != "combobox") {
       if (g.Kind == "radio" ? now != "1" || (g.Label && g.Was == "1") : (now != "0" && now != "1") || (d.S.Act != "set" && now == g.Was && (g.Label || !d.Late))) return;
@@ -11095,9 +11108,9 @@ public class RecPlayer {
   }
   bool SetClip(string s) { for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); return true; } catch { Thread.Sleep(150); } } return false; }
   // 글자 넣기: 매크로의 TypeText 와 같은 규칙(McType). 돌려주는 글: "" = 됨 · "+…" = 됐지만 알릴 것 · 그 밖 = 못 넣은 까닭
-  string Put(string s) {
+  string Put(string s, AutomationElement only) {   // only = 이 칸에 키보드가 있을 때만(아니면 "~")
     McType.Quit = Quit;
-    TyBox b = McType.FrontIsWeb() ? McType.LookIn(6000) : new TyBox();
+    TyBox b = McType.FrontIsWeb() ? McType.LookIn(6000) : new TyBox(); if (only != null && !McType.Still(only)) return "~";
     if (b.Kind == "part") return McType.Part(b, s);
     if (b.Keys) { McType.Type(s); return McType.Typed(b, s); }
     if (!SetClip(s)) return s.IndexOf('\n') < 0 && McType.Type(s) ? "" : "클립보드를 쓸 수 없어요";   // 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
@@ -11106,9 +11119,10 @@ public class RecPlayer {
     return why.StartsWith("?") ? why.Substring(1) + ". 매크로로 만들어 실행하면 키보드로 쳐서 넣을지 물어요" : why;
   }
   // ✍️ 값 넣기 (D19): 매크로의 SetWeb 과 같은 차례. 돌려주는 글은 Put 과 같고 "~" = 요소가 바뀌었으니 다시 찾기
+  int sent;   // 이 동작에서 글자를 넣어 본 횟수
   string SetIt(AutomationElement e, string v, int x, int y) {
     McType.Quit = Quit; string why = McType.Set(e, v, x, y);
-    if (why == "#") { why = Put(v); if (why == "" || why.StartsWith("+")) { string d = McType.Done(e, v); if (d != "") why = d; } }
+    if (why == "#") { if (sent >= 2) return "값을 넣으면 칸이 새로 그려지면서 값이 지워져요"; why = Put(v, e); if (why == "" || why.StartsWith("+")) { sent++; string d = McType.Done(e, v); if (d != "") why = d; } }
     return why;
   }
   void Run(RecStep[] steps, int gapMs) {
@@ -11122,7 +11136,7 @@ public class RecPlayer {
         switch (s.Type) {
           case "click": Click(s.X, s.Y, s.Button, s.Double); break;
           case "webclick": {
-            string set = "~"; int again = 0;
+            string set = "~"; int again = 0; sent = 0;
           find:
             int[] p = null;
             int tries = Math.Max(1, s.Retries), did = 0;
@@ -11133,6 +11147,7 @@ public class RecPlayer {
               if (RecUia.Tried) did++;
               if (stop || (p == null && !Sleep(700))) { Status = "멈췄어요"; return; }
             }
+            if (p == null && sent > 0) { note = " — " + (i + 1) + "번째 값 넣기: 값을 넣자 화면이 바뀌어 그 칸이 없어졌어요. 제대로 들어갔는지 확인하세요"; break; }
             if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s) + (RecUia.LastGray > 0 ? " — 보이지만 회색이에요" : RecUia.LastOff > 0 ? " — 화면 밖에 " + RecUia.LastOff + "개 있어요" : ""); return; }
             if (s.Act != "set") { Click(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3]), s.Button, s.Double); break; }   // 찾은 가운데 + 누른 자리 보정(요소 안으로)
             set = SetIt(RecUia.LastHit, s.Want, p[0], p[1]);
@@ -11149,7 +11164,7 @@ public class RecPlayer {
           case "scroll": for (int k = 0; k < s.Amount; k++) { mouse_event(0x800, 0, 0, s.Dir == "up" ? 120 : -120, 0); Thread.Sleep(50); } movedAt = Environment.TickCount; break;
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
-            string why = Put(s.Text);
+            string why = Put(s.Text, null);
             if (stop) { Status = "멈췄어요"; return; }
             if (why.StartsWith("+")) note = " — " + (i + 1) + "번째 입력: " + why.Substring(1); else if (why != "") { Status = "글자를 못 넣어 멈췄어요: " + why; return; }
             break;

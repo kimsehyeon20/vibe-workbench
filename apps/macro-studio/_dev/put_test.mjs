@@ -40,7 +40,7 @@ const PAGES = {
     ['clear', IN('text', 'value=홍길동'), '', { v: { a: '' }, say: '', ev: 'i:a=' }], ['clear0', IN('text'), '', { v: { a: '' }, say: '', none: 1 }], ['clearsym', IN('text', 'value="-"'), '', { v: { a: '' }, say: '' }],
     ['num', IN('number', 'value=3'), '1250000', { v: { a: '1250000' }, say: '' }], ['numbad', IN('number', 'value=3'), '홍길동', { v: { a: '3' }, say: '!숫자만 받는 칸', none: 1 }],
     ['fmt', IN('text', `value=99 ${COMMA}`), '1250000', { v: { a: '1,250,000' }, say: '' }], ['max', IN('text', 'maxlength=5'), '1234567', { v: { a: '12345' }, say: '+넣은 것과 달라요' }],
-    ['ro', IN('text', 'readonly value=x'), '홍길동', { v: { a: 'x' }, say: '!읽기 전용', none: 1 }], ['rosame', IN('text', 'readonly value=홍길동'), '홍길동', { say: '', none: 1 }],
+    ['ro', IN('text', 'readonly value=x onclick="ev.push(\'달력\')"'), '홍길동', { v: { a: 'x' }, say: '!읽기 전용', none: 1 }], ['rosame', IN('text', 'readonly value=홍길동'), '홍길동', { say: '', none: 1 }],
     ['block', IN('text', NOPASTE + ' size=31'), '홍길동', { v: { a: '홍길동' }, say: '' }], ['block2', IN('text', NOPASTE + ' value=기존 size=32'), '홍길동', { v: { a: '홍길동' }, say: '+키보드로 쳤어요' }], ['block3', IN('text', NOPASTE + ' value=기존 size=32'), '둘째', { v: { a: '둘째' }, say: '' }],
     ['nosel', IN('text', `value=기존 onkeydown="if(event.ctrlKey&&event.key=='a')event.preventDefault()"`), '홍길동', { v: { a: '홍길동' }, say: '' }], ['noselk', IN('text', `value=기존 onkeydown="if(event.ctrlKey&&event.key=='a')event.preventDefault()"`), '홍길동', { v: { a: '홍길동' }, say: '' }, { more: 'keys' }],
     ['area', lab('<textarea id=a>기존\n둘째</textarea>'), '첫 줄\n둘째 줄', { v: { a: '첫 줄\n둘째 줄' }, say: '' }], ['keys', IN('text', NOPASTE + ' value=기존'), '홍길동', { v: { a: '홍길동' }, say: '' }, { more: 'keys' }],
@@ -66,22 +66,42 @@ const PAGES = {
     ['slow', IN('checkbox', 'onclick="event.preventDefault();setTimeout(()=>{this.checked=!this.checked},500)"'), '1', { v: { a: 'true' }, say: '' }], ['back', IN('checkbox', 'onchange="setTimeout(()=>{this.checked=false},60)"'), '1', { v: { a: 'false' }, say: '!바뀌지 않았어요' }],
   ],
   radio: [
-    ['one', RAD(['일반', '긴급', '보류']), '긴급', { v: { r0: 'false', r1: 'true', r2: 'false' }, say: '' }, NEAR], ['move', RAD(['일반', '긴급', '보류'], 0), '보류', { v: { r0: 'false', r1: 'false', r2: 'true' }, say: '' }, NEAR], ['same', RAD(['일반', '긴급'], 1), '긴급', { v: { r0: 'false', r1: 'true' }, say: '', none: 1 }, NEAR],
+    ['one', RAD(['일반', '긴급', '보류']), '긴급', { v: { r0: 'false', r1: 'true', r2: 'false' }, say: '' }, NEAR], ['move', RAD(['일반', '긴급', '보류'], 0), '보류', { v: { r0: 'false', r1: 'false', r2: 'true' }, say: '' }, NEAR], ['same', RAD(['일반', '긴급'], 1), '긴급', { v: { r0: 'false', r1: 'true' }, say: '', none: 1 }, { ...NEAR, js: 'r1.onmousedown=()=>ev.push("누름")' }],
     ['self', RAD(['일반', '긴급']), '1', { v: { r0: 'false', r1: 'true' }, say: '' }, { ...NEAR, i: 2 }], ['self2', RAD(['일반', '긴급']), '1', { v: { r0: 'false', r1: 'true' }, say: '' }, { n: '긴급', k: 'radio' }], ['score', RAD(['1', '2', '3']), '1', { v: { r0: 'false', r1: 'false', r2: 'true' }, say: '' }, { ...NEAR, i: 3 }], ['score2', RAD(['1', '2', '3']), '2', { v: { r0: 'false', r1: 'true', r2: 'false' }, say: '' }, NEAR],
     ['yes', RAD(['예', '아니요']), '아니요', { v: { r0: 'false', r1: 'true' }, say: '' }, NEAR], ['off', RAD(['일반', '긴급'], 0), '0', { v: { r0: 'true', r1: 'false' }, say: '!라디오는 끌 수 없어요', none: 1 }, NEAR], ['bad', RAD(['일반', '긴급']), '특급', { v: { r0: 'false', r1: 'false' }, say: '!그 이름의 라디오가 없어요', seen: '일반, 긴급', none: 1 }, NEAR], ['nil', RAD(['일반', '긴급']), '', { say: '!비었어요', none: 1 }, NEAR],
     ['far', RAD(['일반', '특급']) + '<div><label><input type=radio name=z id=z0>일반</label><label><input type=radio name=z id=z1>긴급</label></div>', '긴급', { v: { r0: 'false', r1: 'false', z0: 'false', z1: 'false' }, say: '!그 이름의 라디오가 없어요' }, NEAR], ['twin', RAD(['긴급', '일반', '긴급']), '긴급', { say: '', v: { r0: 'true', r1: 'false', r2: 'false' } }, NEAR], ['twin2', RAD(['일반', '긴급', '긴급']), '긴급', { say: '!둘 이상', none: 1 }, NEAR],
     ['gray', '<table><tr><th>값<td><label><input type=radio name=k id=r0>일반</label><label><input type=radio name=k id=r1 disabled>긴급</label></table>', '긴급', { v: { r0: 'false', r1: 'false' }, say: '!회색', none: 1 }, NEAR], ['cover', RAD(['일반', '긴급']) + '<div style="position:fixed;inset:0" onclick="ev.push(\'막힘\')"></div>', '긴급', { v: { r0: 'false', r1: 'true' }, say: '', ev: 'i:r1=on c:r1=on' }, NEAR], ['stuck', '<table><tr><th>값<td><input type=radio id=r0 onclick="return false"></table>', '1', { v: { r0: 'false' }, say: '!바뀌지 않았어요' }, NEAR],
   ],
   list: [
-    ['pick', SEL(), '부산 지점', { v: { a: '부산 지점' }, say: '', ev: 'i:a=부산 지점 c:a=부산 지점' }], ['same', SEL(), '선택하세요', { say: '', none: 1 }], ['space', SEL(), ' 서울  본사 ', { v: { a: '서울 본사' }, say: '' }], ['part', SEL(), '부산', { v: { a: '부산 지점' }, say: '' }], ['many', SEL(), '지점', { v: { a: '선택하세요' }, say: '!여러 개', none: 1 }],
+    ['pick', SEL(), '부산 지점', { v: { a: '부산 지점' }, say: '', ev: 'i:a=부산 지점 c:a=부산 지점' }], ['same', SEL('', 'onmousedown="ev.push(\'누름\')"'), '선택하세요', { say: '', none: 1 }], ['space', SEL(), ' 서울  본사 ', { v: { a: '서울 본사' }, say: '' }], ['part', SEL(), '부산', { v: { a: '부산 지점' }, say: '' }], ['many', SEL(), '지점', { v: { a: '선택하세요' }, say: '!여러 개', none: 1 }],
     ['miss', SEL(), '광주 지점', { v: { a: '선택하세요' }, say: '!보기가 없어요', seen: '서울 본사', none: 1 }], ['gray', SEL(), '제주 지점', { v: { a: '선택하세요' }, say: '!회색', none: 1 }], ['nil', SEL(), '', { say: '!비었어요', none: 1 }], ['dup', SEL('<option>선택<option>기타<option>기타'), '기타', { say: '!여러 개', none: 1 }],
-    ['group', SEL('<option>선택<optgroup label=지점><option>부산<option>대전</optgroup>'), '대전', { v: { a: '대전' }, say: '' }], ['late', SEL('<option>선택'), '부산', { v: { a: '부산' }, say: '' }, { js: 'setTimeout(()=>a.add(new Option("부산")),700)' }], ['back', SEL('', 'onchange="this.selectedIndex=0"'), '부산 지점', { v: { a: '선택하세요' }, say: '!바뀌지 않았어요' }], ['shut', SEL(), '부산 지점', { say: '', act: 'a' }],
+    ['group', SEL('<option>선택<optgroup label=지점><option>부산<option>대전</optgroup>'), '대전', { v: { a: '대전' }, say: '' }], ['late', SEL('<option>선택'), '부산', { v: { a: '부산' }, say: '' }, { js: 'setTimeout(()=>a.add(new Option("부산")),700)' }], ['back', SEL('', 'onchange="this.selectedIndex=0"'), '부산 지점', { v: { a: '선택하세요' }, say: '!바뀌지 않았어요' }], ['shut', SEL(), '부산 지점', { say: '', act: 'a', read: "a.matches(':open')", want: false }],
     ['long', SEL('<option>선택' + Array.from({ length: 60 }, (_, i) => '<option>부서 ' + (i + 1)).join('')), '부서 57', { v: { a: '부서 57' }, say: '' }], ['hop', SEL('', 'onchange="document.body.append(\'끝\');this.remove()"'), '부산 지점', { say: '?' }],
     ['div', DROP(), '부산 지점', { say: '', ev: '골라짐=부산 지점' }], ['divsame', DROP('').replace('>선택</div>', '>부산 지점</div>'), '부산 지점', { say: '', none: 1 }], ['divslow', DROP('', '서울 본사,부산 지점', 400), '부산 지점', { say: '', ev: '골라짐=부산 지점' }], ['divdown', DROP('', '서울 본사,부산 지점', 0, 'mousedown'), '부산 지점', { say: '', ev: '골라짐=부산 지점' }], ['divmiss', DROP(), '광주', { say: '!보기가 없어요', none: 1 }], ['divtwin', DROP('', '부산,부산'), '부산', { say: '!여러 개', none: 1 }],
-    ['divmenu', '<ul><li onclick="ev.push(\'메뉴\')">부산 지점</ul>' + DROP(), '부산 지점', { say: '', ev: '골라짐=부산 지점' }], ['divopen', DROP(), '부산 지점', { say: '', ev: '골라짐=부산 지점' }, { js: 'a.click();new Promise(r=>setTimeout(r,50))' }], ['divmute', DROP().replace('a.textContent=t;', ''), '부산 지점', { say: '+칸에 그 이름이 안 보여요' }],
+    ['divmenu', '<ul><li aria-label="부산 지점" onclick="ev.push(\'메뉴\')">부산 지점</ul>' + DROP(), '부산 지점', { say: '', ev: '골라짐=부산 지점' }], ['divopen', DROP(), '부산 지점', { say: '', ev: '골라짐=부산 지점' }, { js: 'a.click();new Promise(r=>setTimeout(r,50))' }], ['divmute', DROP().replace('a.textContent=t;', ''), '부산 지점', { say: '+칸에 그 이름이 안 보여요' }],
     ['auto', `<label for=a>값</label><input id=a role=combobox aria-expanded=false oninput="pop.innerHTML='<ul role=listbox>'+['김하늘','김하나','이하늘'].filter(x=>x.includes(this.value)).map(x=>'<li role=option>'+x+'</li>').join('')+'</ul>';pop.querySelectorAll('li').forEach(l=>l.onclick=()=>{a.value=l.textContent;pop.innerHTML='';ev.push('골라짐='+l.textContent)})"><div id=pop></div>`, '김하늘', { v: { a: '김하늘' }, say: '', read: 'ev.includes("골라짐=김하늘")', want: true }], ['data', lab('<input id=a list=q><datalist id=q><option>사과</datalist>'), '배', { v: { a: '배' }, say: '' }],
   ],
 };
+// 연습장(practice.html)의 진짜 양식: 견본이 하는 값 넣기 그대로
+const FORM = fs.readFileSync(path.join(here, '../practice.html'), 'utf8').match(/<table class="ep">[\s\S]*?<\/table>/)[0], AT = (n, k = 'field') => ({ n, m: 'right', k });
+PAGES.practice = [
+  ['nm', FORM, '연습1', { v: { nm: '연습1' }, say: '' }, AT('성명')], ['dp', FORM, '2 인사팀', { v: { dp: '2 인사팀' }, say: '' }, AT('부서', 'combobox')], ['dt', FORM, '2027-01-02', { v: { dt: '2027-01-02', ur: 'false' }, say: '' }, AT('희망일')],
+  ['ur', FORM, '1', { v: { ur: 'true' }, say: '' }, { n: '긴급', m: 'exact', k: 'checkbox' }], ['ur2', FORM.replace('id="ur"', 'id="ur" checked'), '1', { v: { ur: 'true' }, say: '', none: 1 }, { n: '긴급', m: 'exact', k: 'checkbox' }],
+  ['am', FORM, '3000', { v: { am: '3000' }, say: '' }, AT('금액')], ['memo', FORM, 'P-1234', { v: { memo: 'P-1234' }, say: '' }, { n: '비고', m: 'exact', k: 'edit' }],
+];
+// 넣는 사이 사이트가 칸을 새로 그림: 언제 그리든 값이 들어가거나, 못 들어갔으면 말해야 함 (조용히 빠지면 안 됨)
+const DRAW = (js, more = '') => `<div id=w><label for=a>값</label><input id=a></div><button>다음</button><script>{const W=document.getElementById('w');let once=0;${js}}<\/script>${more}`, ONFOCUS = f => DRAW(`W.addEventListener("focusin",()=>{if(!once){once=1;${f('W.innerHTML=W.innerHTML')}}})`);
+const ONKEY = DRAW('document.body.onkeydown=e=>{if(e.target===document.body)ev.push("딴 데에 넣음")};W.addEventListener("keyup",e=>{if(e.key==="Control"&&!once){once=1;W.innerHTML=W.innerHTML}})');
+PAGES.draw = [
+  ['now', ONFOCUS(x => x), '홍길동', { v: { a: '홍길동' }, say: '' }],
+  ...[0, 10, 30, 60, 100, 160, 250].map(t => ['t' + t, ONFOCUS(x => `setTimeout(()=>{${x}},${t})`), '홍길동', { v: { a: '홍길동' }, say: '' }]),
+  ['twice', DRAW('W.addEventListener("focusin",()=>{if(once<2){once++;setTimeout(()=>{W.innerHTML=W.innerHTML},0)}})'), '홍길동', { v: { a: '홍길동' }, say: '' }],
+  ['keep', DRAW('W.addEventListener("input",e=>{const v=e.target.value;setTimeout(()=>{W.innerHTML=W.innerHTML;W.querySelector("input").value=v},50)})'), '홍길동', { v: { a: '홍길동' }, say: '' }],
+  ['lose', DRAW('W.addEventListener("input",()=>setTimeout(()=>{W.innerHTML=W.innerHTML},50))'), '홍길동', { v: { a: '' }, say: '!칸이 새로 그려지면서 값이 지워져요' }],
+  ['gone', DRAW('W.addEventListener("input",()=>setTimeout(()=>{W.innerHTML="<p>받았어요</p>"},50))'), '홍길동', { say: '+화면이 바뀌어 그 칸이 없어졌어요' }],
+  ['keyup', ONKEY, '홍길동', { v: { a: '홍길동' }, ev: 'i:a=홍길동', say: '' }],   // 모두 고르기까지 끝난 바로 뒤에 새로 그림 = 넣기 직전에만 알 수 있음
+  ['secret', ONKEY, '홍길동', { v: { a: '홍길동' }, ev: 'i:a=홍길동', say: 'SECRET' }, { hide: 1 }],
+];
 PAGES.lag = [['text', 'empty swap same clear block nosel'], ['date', 'date dclear time'], ['check', 'on1 off0 mix hid slow'], ['radio', 'one move'], ['list', 'pick miss div divslow']].flatMap(([g, ks]) => ks.split(' ').map(k => PAGES[g].find(c => c[0] === k)));
 const NAME = { ps: '무설치', py: '파이썬' };
 
