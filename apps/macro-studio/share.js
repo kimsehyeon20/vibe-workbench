@@ -34,7 +34,7 @@ function shareDesign(l, opt = {}) {
   if (opt.dropValues) {
     const spec = aiStepSpec();
     walkSteps(d.loop.steps, s => {
-      if (s.rec && typeof s.rec === 'object') delete s.rec.title;   // 녹화한 창의 제목 (문서 이름·사람 이름이 들어 있을 수 있음)
+      if (s.rec && typeof s.rec === 'object') { delete s.rec.title; delete s.rec.read; }   // 녹화한 창의 제목(문서 이름·사람 이름이 들어 있을 수 있음) · 가리킨 글자의 다른 기준 글자(옆 칸의 값일 수 있음)
       Object.entries(spec[s.type] || {}).forEach(([k, f]) => {
         if (!f.sec) return;
         const cur = aiGet(s, k);

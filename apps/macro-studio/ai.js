@@ -227,7 +227,7 @@ function aiOutline(l, masker, spec = aiStepSpec()) {
       fv[k] = f.sec ? masker.mask(cur) : String(cur);
     });
     if (s.type === 'click' && s.rec) { const w = recBest(s.rec); if (w && w.by !== 'name') fv['(녹화한 요소)'] = wayWord(w); else if (s.rec.name) fv['(녹화한 요소)'] = String(s.rec.name).slice(0, 60); }
-    if (s.type === 'webclick') { const W = recWays(s.rec).filter(w => !wayIs(w, s)); if (W.length) fv['(녹화 때 본 다른 방법)'] = W.slice(0, 3).map(wayWord).join(' / '); }
+    if (s.type === 'webclick') { const W = stepWays(s).filter(w => !wayIs(w, s) && (!isReadStep(s) || w.by === 'id')); if (W.length) fv['(녹화 때 본 다른 방법)'] = W.slice(0, 3).map(wayWord).join(' / '); }
     o.fields = fv;
     (childListsOf(s) || []).forEach(c => { o[c.key] = (s[c.key] || []).map(one); });
     return o;

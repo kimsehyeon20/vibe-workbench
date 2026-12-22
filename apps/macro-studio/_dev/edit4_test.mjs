@@ -492,7 +492,7 @@ const notes = [];
     ['doc', 'dis', 'Button', '결재 올리기', 700, 100, 100, 30, 'disabled'], ['doc', 'no', 'Image', '', 900, 100, 50, 50, ''],
     ['doc', 'pad', 'Button', ' 조회 ', 1000, 100, 80, 30, ''], ['doc', 'lg', 'Button', LONG, 1100, 100, 80, 30, ''],
   ];
-  const J = (name, ctype, nth, count, dx, dy, atX, atY, o) => Object.assign({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype, win: '', nth, dx, dy, atX, atY, rec: { name, ctype, nth, count, dx, dy, off: 0, app: 'chrome', title: '전자결재 - Chrome' } }, o || {});
+  const J = (name, ctype, nth, count, dx, dy, atX, atY, o) => Object.assign({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype, win: '', nth, dx, dy, atX, atY, rec: { name, ctype, nth, count, dx, dy, off: 0, app: 'chrome', title: '전자결재 - Chrome' }, read: [] }, o || {});
   // 가리킬 곳: [키, x, y, 녹화하면 되는 동작, 기대(app 은 시험 프로그램 이름이라 뺌)]
   const AT = [
     ['two2', 370, 125, 'webclick', J('저장', 'button', 2, 2, 30, 10, 370, 125)],
@@ -506,7 +506,10 @@ const notes = [];
   const noApp = o => { const c = JSON.parse(JSON.stringify(o)); if (c.rec) delete c.rec.app; return c; };
   const TL = tools(), got = {};   // got[키] = 녹화기가 준 가리킨 글(없으면 기대값으로 웹 쪽만)
   const CS = G.REC_CS, REC = G.genRecorder();
-  ok(!/ValuePattern|TextPattern|LegacyIAccessible|\.Value\b/.test(CS), '녹화기: 칸의 내용(값)을 읽는 코드가 없음 — 비밀번호 칸도 이름·자리만');
+  // 값을 읽는 코드는 글자 읽기(D13)의 공용 부분에만 있고, 그것을 부르는 곳은 F8 뿐 (녹화 중에는 칸의 내용을 안 읽음). 읽은 글자는 이 창에만 — JSON 에는 안 넣음(read_test 가 실제로 돌려 봄)
+  { const own = CS.slice(0, CS.indexOf('public class ReadWay ')), json = own.slice(own.indexOf('public string Json()'), own.indexOf('public static class RecUia'));
+    ok(own.length > 1000 && !/ValuePattern|TextPattern|LegacyIAccessible/.test(own) && (own.match(/WaysIn\(/g) || []).length === 2 && own.includes('if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);'), '녹화기: 칸의 내용(값)은 가리키기 F8 에서만 읽음 — 녹화·미리 보기는 이름·자리만');
+    ok((own.match(/\.Value\b/g) || []).length === 2 && json.length > 100 && !/\.Value\b/.test(json), '녹화기: 읽은 값은 이 창에 보여 주기만(ReadLine) — 복사하는 글(Json)에는 안 넣음'); }
 
   /* ---------- 4-1) 녹화기 C#: 진짜 훅 함수로 녹화한 것과 가리킨 것이 같은 칸 ---------- */
   const so = path.join(out, 'libfakeuser32.so');
@@ -563,7 +566,7 @@ const notes = [];
     eq(g.off, '-1|True|False', '그만두면 훅이 풀리고 더 안 읽음');
     notes.push('녹화기 훅 실행: mono + 가짜 user32');
   } else notes.push('mcs·mono·gcc 가 없어 녹화기 실행은 건너뜀');
-  const TXT = k => got[k] || JSON.stringify(AT.find(a => a[0] === k)[4]), OBJ = k => JSON.parse(TXT(k));
+  const TXT = k => got[k] || JSON.stringify(AT.find(a => a[0] === k)[4]), OBJ = k => { const o = JSON.parse(TXT(k)); if (o.read) o.rec.read = o.read; return o; };   // 웹은 읽는 방법(read)을 rec 안에 둠
 
   /* ---------- 4-2) 녹화기 화면(PowerShell) 모양 + TakePoint 실제 실행 ---------- */
   {
@@ -594,7 +597,7 @@ const notes = [];
         ok(x.stops === 1 && x.waited === 3 && x.point === false && x.btn === '🎯 가리키기', `녹화기 F8 뒤(${k}): F8 을 뗄 때까지 기다렸다 훅을 풂 ${JSON.stringify([x.stops, x.waited, x.point, x.btn])}`);
       }
       ok(o('two2').said.startsWith("복사했어요: '저장' 단추 · 같은 이름 2개 중 2번째\n창: 전자결재 - Chrome") && o('two2').said.includes('[📋 가리킨 대상 붙여넣기]'), '알림: 무엇을 복사했고 다음에 할 일 ' + o('two2').said.slice(0, 80));
-      ok(/^이름이 없는 자리예요\. 이름으로 찾는 동작에는 못 써요\./.test(o('none').said) && o('none').said.includes('X 910, Y 120') && o('none').said.includes("'클릭' 동작"), '알림: 이름 없는 곳은 클릭 동작에 X·Y 로 ' + o('none').said.slice(0, 80));
+      ok(/^이름이 없는 자리예요\. 찾아서 누르는 동작에는 못 써요\./.test(o('none').said) && o('none').said.includes('X 910, Y 120') && o('none').said.includes("'클릭' 동작"), '알림: 이름 없는 곳은 클릭 동작에 X·Y 로 ' + o('none').said.slice(0, 80));
     }
   }
 

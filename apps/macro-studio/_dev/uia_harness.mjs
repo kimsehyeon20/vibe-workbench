@@ -105,10 +105,10 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
   (r.stdout || '').split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^(\w+) (.*)$/); if (m) got[m[1]] = m[2]; });
   return { compiled: true, err: r.stderr || '', got };
 }
-/* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel 은 값만 든 작은 클래스라 같이 */
+/* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel·ReadWay 는 값만 든 작은 클래스라 같이 */
 export function recCoreCs(CS) {
   const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
-  return (cut > 0 ? CS.slice(0, cut) + (/^public class NearLabel .*$/m.exec(CS) || [''])[0] : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
+  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay) .*$/gm) || []).join('\n') : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
 }
 /* 출력 줄 "키 값" → {키: 값} */
 export function keyed(text) {

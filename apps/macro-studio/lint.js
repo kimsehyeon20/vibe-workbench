@@ -33,14 +33,14 @@ function lintRun(l) {
           });
       }
       // 1-2) 이름이 여러 개인데 녹화 때 본 칸 번호(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
-      if (s.type === 'webclick' && webBy(s) === 'name' && s.rec) {
+      if (s.type === 'webclick' && webBy(s) === 'name' && s.rec && !isReadStep(s)) {
         const w = recBest(s.rec), n = recWays(s.rec).find(x => x.by === 'name');
-        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 칸 번호(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 ${isReadStep(s) ? '읽어요' : '눌러요'}. 칸 번호 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
+        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 칸 번호(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 칸 번호 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
           () => { Object.assign(s, waySet(w, s.rec)); webTidy(s); });
       }
       // 1-3) 저절로 붙은 칸 번호(id): 페이지를 새로 열면 바뀜
       if (s.type === 'webclick' && idStatHtml(s)) {
-        const w = recWays(s.rec).find(x => x.by !== 'id' && (x.by === 'name' ? x.one : x.sure));
+        const w = stepWays(s).find(x => x.by !== 'id' && (Array.isArray(s.rec.read) && isReadStep(s) ? true : x.by === 'name' ? x.one : x.sure));
         add(s, 'warn', '칸 번호(id)가 저절로 붙은 것 같아요', `id '${webText(s).trim().slice(0, 40)}' 는 페이지를 새로 열 때마다 바뀌는 모양이라 다음엔 못 찾을 수 있어요. ${w ? `녹화 때 본 ${wayWord({ ...w, one: false })} 로 바꿔요.` : '이름이나 옆 글자로 찾게 바꾸세요.'}`,
           w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
