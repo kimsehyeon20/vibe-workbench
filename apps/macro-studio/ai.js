@@ -147,15 +147,17 @@ function aiStepSpec() {
     },
     if: {
       alias: { t: 'str', d: '' },
-      what: { t: 'enum', e: Object.keys(WHAT), d: 'region', h: 'region=화면 영역 글자·숫자, var=변수 값, img=그림이 보이는지, text=글자가 보이는지' },
+      what: { t: 'enum', e: Object.keys(WHAT), d: 'region', h: 'region=화면 영역 글자·숫자, var=변수 값, web=웹 요소가 있는지(webclick 처럼 by·name… 칸), img=그림이 보이는지, text=글자가 보이는지. 브라우저 화면이면 web' },
       read: { t: 'enum', e: ['text', 'number'], d: 'number' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
       ...aiRegion('region', '', '', '', ''),
       src: { t: 'enum', e: ['const', 'region2'], d: 'const' },
-      op: { t: 'enum', e: [...new Set([...Object.keys(OPS_NUM), ...Object.keys(OPS_TEXT), ...Object.keys(OPS_SEE)])], d: 'ge',
-            h: 'what=img/text → yes|no · read=text → has|eq|ne|empty · 숫자 → gt|lt|ge|le|eq|ne|empty' },
+      op: { t: 'enum', e: [...new Set([...Object.keys(OPS_NUM), ...Object.keys(OPS_TEXT), ...Object.keys(OPS_SEE), ...Object.keys(OPS_WEB)])], d: 'ge',
+            h: 'what=img/text → yes|no · web → yes(있음)|no|able(누를 수 있음)|gray(없거나 회색, 예: 마지막 쪽의 [다음]. ctype 꼭) · read=text → has|eq|ne|empty · 숫자 → gt|lt|ge|le|eq|ne|empty' },
       value: { t: 'str', d: '', sec: true }, mode2: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' }, ...aiRegion('region2', '', '', '', ''),
       varName: { t: 'str', d: '' }, img: { t: 'str', d: '' }, text: { t: 'str', d: '' }, area: { t: 'enum', e: ['screen', 'region'], d: 'screen' },
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false }, sharp: { t: 'bool', d: false },
+      by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name' }, name: { t: 'str', d: '' }, aid: { t: 'str', d: '' }, near: { t: 'str', d: '' }, side: { t: 'enum', e: Object.keys(SIDES), d: 'right' },
+      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, nth: { t: 'int', d: 1 },
     },
     break: {},
     next: {},
@@ -420,10 +422,11 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     return s;
   };
   function webWay(s, list, was) {   // 🧷 찾는 방법(by)을 안 적고 칸만 적었으면 그 칸의 방법으로, 방법이 바뀌었는데 몇 번째를 안 적었으면 1
-    if (s.type !== 'webclick') return;
+    if (s.type !== 'webclick' && s.type !== 'if') return;
     const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
+    if (s.type === 'if') { if (!g.has('what') && w.length && s.what !== 'web') { s.what = 'web'; if (!g.has('op')) s.op = 'yes'; } return; }   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21)
     if (g.has('readTo') && !g.has('act')) s.act = 'read';   // 📖 담을 변수를 적었으면 글자 읽기
     if (g.has('value') && !g.has('act')) s.act = 'set';     // ✍️ 넣을 값을 적었으면 값 넣기
     webFill(s);
@@ -574,7 +577,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     finalizeDraft(s);
     if (s.type === 'if') {
       const w = s.what || 'region';
-      const okOps = (w === 'img' || w === 'text') ? OPS_SEE : s.read === 'text' ? OPS_TEXT : OPS_NUM;
+      const okOps = (w === 'img' || w === 'text') ? OPS_SEE : w === 'web' ? OPS_WEB : s.read === 'text' ? OPS_TEXT : OPS_NUM;
       if (!okOps[s.op]) errs.push(`조건 "${stepDesc(s)}": op "${s.op}" 은(는) ${w}/${s.read} 에 맞지 않아요 (가능: ${Object.keys(okOps).join(', ')})`);
     }
     if (s.type === 'hotkey' && s.preset === 'custom') { const e = parseCombo(s.combo).error; if (e) errs.push(`단축키 "${s.combo}": ${e}`); }

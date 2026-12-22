@@ -133,6 +133,11 @@ function flowRun(l, answers, opts) {
             const val = V[cleanVarName(s.varName)] ?? '';
             if (!(cleanVarName(s.varName) in V)) { const ww = `조건의 변수 {${cleanVarName(s.varName) || '?'}} 가 아직 없어요 — 빈 값으로 비교해요`; put(depth, s, 'warn', ww); warns.push({ id: s.id, text: ww }); }
             ok = flowCond(s, val, fill(s.value)); how = `{${cleanVarName(s.varName)}} = "${val}"`;
+          } else if (w === 'web') {
+            [webText(s), s.win].forEach(t => checkUnknown(depth, s, t));
+            const [y, n] = ifAble(s) ? ['누를 수 있음', '누를 수 없음'] : ['있음', '없음'];
+            const a = ask({ id: s.id, kind: 'pick', label: `${webSay(s).map((x, i) => (i === 1 ? fill(x) : x)).join('')} ${ifAble(s) ? '을(를) 누를 수 있을까요? (회색이 아님)' : '이(가) 있을까요?'}`, options: [y, n] });
+            ok = (a === y) !== ifNot(s); how = a;
           } else if (w === 'img' || w === 'text') {
             const a = ask({ id: s.id, kind: 'pick', label: `${w === 'img' ? `그림 '${cleanImgName(s.img)}'` : `글자 '${fill(s.text)}'`} 이(가) 화면에 보일까요?`, options: ['보임', '안 보임'] });
             ok = (a === '보임') !== (s.op === 'no'); how = a;
