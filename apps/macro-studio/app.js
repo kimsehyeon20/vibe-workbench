@@ -3548,7 +3548,8 @@ function psVarsFileFns(l, pack) {
 const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '콤보 상자' };   // 녹화기 KindOf·PS WebTypes·파이썬 _WEB_TYPES 와 같은 이름
 function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick'); }
 /* 엑셀 칸에 입력 (실제 Excel 을 COM 으로). 범위(Range) 객체는 함수 밖으로 돌려주지 않음 → PowerShell 이 칸 단위로 풀어 버리는 일 방지 */
-function psExcelFuncs() {
+function needsTable(steps) { return anyStep(steps, s => s.type === 'excel' && s.many === true); }   // 📊 표로 나눠 넣기 (D18)
+function psExcelFuncs(table) {
   return [
     '# ===== 엑셀 칸에 입력 (실제 Excel 을 열어 COM 으로 넣음) =====',
     "$script:xlApp = $null; $script:xlMsg = ''; $script:xlPend = $null; $script:xlRead = $false   # xlPend: 넣기는 됐는데 저장만 실패한 (파일, 칸)",
@@ -3624,31 +3625,33 @@ function psExcelFuncs() {
     '  foreach($ws in @($wb.Worksheets)){ $n = [string]$ws.Name; if($n.Trim().ToLower() -eq $sh.ToLower()){ return $ws }; $names += $n }',
     "  throw (\"시트 '\" + $sh + \"' 이(가) 없어요. 있는 시트: \" + ($names -join ', '))",
     '}',
-    'function XlAddr($ws, $pos, $cell, $col){   # 넣을 칸 주소(B3) — 정한 칸 또는 그 열의 다음 빈 칸',
+    "function XlNo($c){ $n = 0; foreach($x in $c.ToCharArray()){ $n = $n * 26 + [int]$x - 64 }; return $n }   # AB → 28",
+    "function XlLtr($n){ $s = ''; while($n -gt 0){ $m = ($n - 1) % 26; $s = [string][char](65 + $m) + $s; $n = ($n - 1 - $m) / 26 }; return $s }   # 28 → AB",
+    'function XlLast($ws, $c, $z){ $hit = $ws.Range($c + ":" + $z).Find("*", $ws.Range($c + "1"), -4123, 2, 1, 2); if($null -eq $hit){ return 0 }; return [int]$hit.Row }   # 그 열들에서 맨 아래 채워진 줄 (필터로 숨긴 줄까지 봄)',
+    'function XlAddr($ws, $pos, $cell, $col, $w = 1){   # 넣을 칸 주소(B3) — 정한 칸 또는 그 열(부터 $w 열)의 다음 빈 칸',
     "  if($pos -eq 'next'){",
     '    $c = ([string]$col).Trim().ToUpper()',
     "    if($c -cnotmatch '^[A-Z]{1,3}$'){ throw ('열 이름이 이상해요: ' + $col + ' (예: B)') }",
-    "    $hit = $ws.Range($c + ':' + $c).Find('*', $ws.Range($c + '1'), -4123, 2, 1, 2)   # 필터로 숨긴 줄까지 보고 맨 아래 채워진 칸",
-    "    if($null -eq $hit){ return ($c + '1') }",
-    '    return ($c + [string]([int]$hit.Row + 1))',
+    '    return ($c + [string]((XlLast $ws $c (XlLtr ((XlNo $c) + $w - 1))) + 1))',
     '  }',
     "  $a = ([string]$cell).Trim().ToUpper().Replace('$', '')",
     "  if($a -cnotmatch '^[A-Z]{1,3}[1-9][0-9]{0,6}$'){ throw ('칸 주소가 이상해요: ' + $cell + ' (예: B3)') }",
     '  return $a',
     '}',
-    'function XlConv($rng, $s){   # 칸 서식에 맞춘 @{ V = 값; F = 새 서식 }. 숫자→숫자, 날짜→날짜, 그 밖의 글자는 엑셀이 수식·날짜로 바꾸지 않게 글자 그대로',
-    '  $s = [string]$s',
-    "  $fmt = ''; try { $fmt = [string]$rng.NumberFormat } catch {}",
+    "function XlConv($rng, $s){ $fmt = ''; try { $fmt = [string]$rng.NumberFormat } catch {}; return (XlVal $fmt $s) }",
+    "function XlVal($fmt, $s){   # 칸 서식에 맞춘 @{ V = 값; F = 새 서식 }. 숫자→숫자, 날짜→날짜, 그 밖의 글자는 엑셀이 수식·날짜로 바꾸지 않게 글자 그대로. 일반 서식 칸이면 직접 쳤을 때처럼 %·쉼표·날짜 서식도",
+    "  $s = [string]$s; $gen = $fmt -eq 'General' -or $fmt -eq ''; $nf = $null",
     "  if($fmt -eq '@'){ return @{ V = $s; F = $null } }   # 텍스트 서식 칸",
     "  $t = $s.Trim(); $pct = $t.EndsWith('%'); if($pct){ $t = $t.Substring(0, $t.Length - 1).Trim() }",
-    "  if($t -match '^[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?$'){ $t = $t.Replace(',', '') }   # 1,234 → 1234",
+    "  if($t -match '^[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?$'){ $t = $t.Replace(',', ''); if($gen){ $nf = $(if($t.Contains('.')){ '#,##0.00' } else { '#,##0' }) } }   # 1,234 → 1234",
     "  if($t -match '^[+-]?(0|[1-9]\\d{0,14})(\\.\\d+)?$'){",
     '    $n = [double]::Parse($t, [Globalization.CultureInfo]::InvariantCulture)',
     "    if($pct){ $n = $n / 100 } elseif((($fmt -replace '\"[^\"]*\"', '') -match '%') -and [Math]::Abs($n) -ge 1){ $n = $n / 100 }   # 75% → 0.75, 퍼센트 서식 칸에 75 → 75%",
-    '    return @{ V = $n; F = $null }',
+    "    if($pct -and $gen){ $nf = $(if($t.Contains('.')){ '0.00%' } else { '0%' }) }",
+    '    return @{ V = $n; F = $nf }',
     '  }',
     "  if(-not $pct -and $t -match '^(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})$'){   # 2026-10-12 → 진짜 날짜 (일반 서식 칸이면 엑셀에 직접 쳤을 때처럼 날짜 서식)",
-    "    try { $d = New-Object DateTime ([int]$Matches[1]), ([int]$Matches[2]), ([int]$Matches[3]); $nf = $null; if($fmt -eq 'General' -or $fmt -eq ''){ $nf = 'yyyy-mm-dd' }; return @{ V = $d.ToOADate(); F = $nf } } catch {}",
+    "    try { $d = New-Object DateTime ([int]$Matches[1]), ([int]$Matches[2]), ([int]$Matches[3]); if($gen){ $nf = 'yyyy-mm-dd' }; return @{ V = $d.ToOADate(); F = $nf } } catch {}",
     '  }',
     "  if($s -eq ''){ return @{ V = $s; F = $null } }",
     "  return @{ V = (\"'\" + $s); F = $null }   # 00123·=SUM·3-2·1E3 같은 글자도 그대로 (앞의 ' 는 칸에 안 보임)",
@@ -3676,6 +3679,7 @@ function psExcelFuncs() {
     '  }',
     '  return $null',
     '}',
+    ...(table ? psExcelTable() : []),
     'function ExcelGet($f, $sh, $cell){   # 칸에 보이는 글자(서식 그대로). 실패하면 $null ($script:xlMsg 에 이유)',
     "  $script:lastErr = ''; $script:xlMsg = ''",
     '  for($try = 0; $try -lt 3; $try++){',
@@ -3696,9 +3700,76 @@ function psExcelFuncs() {
     '}',
   ];
 }
+/* 📊 표를 한 번에 (D18): 칸 = 탭 · 줄 = 줄바꿈. 칸마다 XlVal 로 바꾼 뒤 두 차원 배열로 씀. 파이썬 excel_table 과 같은 규칙 */
+function psExcelTable() {
+  return [
+    'function XlRows($t, $clip){   # 글 → 줄마다 칸들. 엑셀에서 복사한 글이면 줄바꿈·탭이 든 칸만 따옴표로 싸여 있음',
+    "  $t = ([string]$t) -replace '[\\r\\n]+$', ''; $o = New-Object System.Collections.ArrayList",
+    "  if(-not $clip -or -not $t.Contains('\"')){ foreach($l in ($t -split '\\r?\\n')){ [void]$o.Add($l.Split([char]9)) }; return ,$o }",
+    '  $row = New-Object System.Collections.ArrayList',
+    `  foreach($m in [regex]::Matches($t, '(?:"((?:[^"]|"")*[\\t\\n](?:[^"]|"")*)"|([^\\t\\r\\n]*))(\\t|\\r?\\n|\\z)')){`,
+    `    [void]$row.Add($(if($m.Groups[1].Success){ $m.Groups[1].Value.Replace('""', '"').Replace([string][char]13, '') } else { $m.Groups[2].Value }))`,
+    '    if($m.Groups[3].Value -ne [string][char]9){ [void]$o.Add([string[]]$row.ToArray()); $row.Clear(); if($m.Groups[3].Length -eq 0){ break } }',
+    '  }',
+    '  return ,$o',
+    '}',
+    'function ExcelTable($f, $sh, $pos, $cell, $col, $val, $save, $clip, $clear){   # 넣었으면(넣을 줄이 없어도) $true, 실패하면 $false ($script:xlMsg 에 이유)',
+    "  $script:lastErr = ''; $script:xlMsg = ''",
+    '  for($try = 0; $try -lt 3; $try++){',
+    '    try {',
+    "      if($null -ne $script:xlPend){ $script:xlPend[0].Save(); Write-Host ('   엑셀 ' + $script:xlPend[1] + ' 저장했어요'); $script:xlPend = $null; return $true }   # 넣기는 됐고 저장만 실패했던 표 → 저장만 다시",
+    '      if($clip){ $val = [string](GetClip) }',
+    "      $L = XlRows $val $clip; $h = $L.Count; $w = 0; $n = 0; foreach($r in $L){ $w = [Math]::Max($w, $r.Length); foreach($c in $r){ if($c.Trim() -ne ''){ $n++ } } }   # 줄 · 칸 · 글자가 든 칸 수",
+    '      if($n -eq 0){',
+    "        if($clip){ throw '클립보드가 비었어요 — 표를 다시 복사한 뒤 F8' }",
+    "        Write-Host '[주의] 넣을 줄이 없어요(빈 표) — 엑셀은 그대로 두고 넘어가요' -ForegroundColor Yellow; RunLog '   → 엑셀: 넣을 줄이 없음'; return $true",
+    '      }',
+    '      $app = XlApp; $wb = XlBook $app $f; $ws = XlSheet $wb $sh',
+    '      $a = $(if($null -ne $script:xlSpot){ $script:xlSpot } else { XlAddr $ws $pos $cell $col $w })   # F8 로 다시 하면 아까 그 자리에 (두 번 붙지 않게)',
+    "      $c = $a -replace '\\d', ''; $r0 = [int]($a -replace '\\D', ''); $r1 = $r0 + $h - 1; $c0 = XlNo $c; $z = XlLtr ($c0 + $w - 1); $to = $a + ':' + $z + $r1",
+    "      if($r1 -gt $ws.Rows.Count -or $c0 + $w - 1 -gt $ws.Columns.Count){ throw ('시트 끝을 넘어요 (' + $a + ' 부터 ' + $h + '줄 × ' + $w + '칸)') }",
+    "      $g = New-Object 'object[,]' $h, $w; $long = @(); $script:xlSpot = $a",
+    '      for($x = 0; $x -lt $w; $x++){',
+    "        $k = XlLtr ($c0 + $x); $fmt = $ws.Range($k + $r0 + ':' + $k + $r1).NumberFormat; $run = $null; $at = 0   # 열 서식은 한 번만 물음 (칸마다 다르면 글자가 아님 → 칸마다). run = 이어진 줄에 줄 새 서식",
+    '        for($y = 0; $y -le $h; $y++){',
+    '          $nf = $null',
+    "          if($y -lt $h -and $x -lt $L[$y].Length -and $L[$y][$x].Trim() -ne ''){",
+    '            $v = XlVal $(if($fmt -is [string]){ $fmt } else { [string]$ws.Range($k + ($r0 + $y)).NumberFormat }) $L[$y][$x]; $nf = $v.F',
+    '            if($v.V -is [string] -and $v.V.Length -gt 8000){ $long += ,@(($k + ($r0 + $y)), $v.V) } else { $g[$y, $x] = $v.V }   # 아주 긴 글자는 배열로 못 넣음',
+    '          }',
+    "          if($nf -ne $run){ if($null -ne $run){ $ws.Range($k + ($r0 + $at) + ':' + $k + ($r0 + $y - 1)).NumberFormat = $run }; $run = $nf; $at = $y }",
+    '        }',
+    '      }',
+    '      $rng = $ws.Range($to); $rng.Value2 = $g; foreach($q in $long){ $ws.Range($q[0]).Value2 = $q[1] }',
+    "      $in = [int]$app.WorksheetFunction.CountA($rng); if($in -ne $n){ throw ($to + ' 에 ' + $n + '칸 가운데 ' + $in + '칸만 들어갔어요 — 그 자리에 합쳐진 칸이나 필터가 있으면 푼 뒤 F8 (같은 자리에 다시 넣어요)') }",
+    "      $say = $to + ' (' + $h + '줄 × ' + $w + '칸)'",
+    "      if($pos -ne 'next'){",
+    '        $old = (XlLast $ws $c $z) - $r1',
+    "        if($old -gt 0 -and $clear){ [void]$ws.Range($c + ($r1 + 1) + ':' + $z + ($r1 + $old)).ClearContents(); $say += ' · 아래 옛 자료 ' + $old + '줄 지움' }",
+    "        elseif($old -gt 0){ Write-Host ('[주의] 넣은 표 아래에 전에 있던 자료가 ' + $old + '줄 남아 있어요') -ForegroundColor Yellow; $say += ' · 아래에 옛 자료 ' + $old + '줄' }",
+    '      }',
+    "      RunLog ('   → 엑셀 ' + $say); Write-Host ('   엑셀 ' + $say + ' 넣었어요')",
+    "      if($save){ try { $wb.Save() } catch { $script:xlPend = @($wb, $to); throw ('엑셀 ' + $to + ' 에는 넣었지만 저장을 못 했어요: ' + $_.Exception.Message + '  (F8 = 저장만 다시)') } }",
+    '      return $true',
+    '    } catch {',
+    '      if((XlBusy $_) -and $try -lt 2){ Start-Sleep -Milliseconds 500; continue }',
+    "      $script:lastErr = 'excel'; $script:xlMsg = $_.Exception.Message",
+    "      if(XlBusy $_){ $script:xlMsg = '엑셀이 지금 바빠요 (칸에 글자를 입력하는 중이거나 엑셀에 창이 떠 있어요) — 엑셀에서 Enter 나 Esc 를 누르거나 창을 닫은 뒤 F8' }",
+    '      return $false',
+    '    }',
+    '  }',
+    '  return $false',
+    '}',
+  ];
+}
 function psExcelStep(s) {
   const clip = s.src === 'clip';
-  const v = clip ? "''" : psFill(s.value ?? '');
+  const v = clip ? "''" : psFill(s.value ?? ''), T = x => (x ? '$true' : '$false');
+  if (s.many === true) return ['$script:xlPend = $null; $script:xlSpot = $null', 'while($true){',
+    `  if(ExcelTable ${psFill(s.file || '')} ${psFill(s.sheet || '')} '${s.pos === 'next' ? 'next' : 'cell'}' ${psFill(s.cell || '')} ${psFill(s.col || '')} ${v} ${T(s.save)} ${T(clip)} ${T(s.clear === true && s.pos !== 'next')}){ break }`,
+    "  $msg = $(if($null -ne $script:xlPend){ $script:xlMsg } else { '엑셀에 표를 넣지 못했어요: ' + $script:xlMsg })",
+    "  if((ErrorPause $msg) -eq 'skip'){ $script:xlPend = $null; break }",
+    '}'];
   return ['$script:xlPend = $null', 'while($true){',
     `  $xa = ExcelPut ${psFill(s.file || '')} ${psFill(s.sheet || '')} '${s.pos === 'next' ? 'next' : 'cell'}' ${psFill(s.cell || '')} ${psFill(s.col || '')} ${v} $${s.save ? 'true' : 'false'} $${clip ? 'true' : 'false'}`,
     '  if($xa){ Write-Host ("   엑셀 " + $xa + " 칸에 넣었어요"); break }',
@@ -7874,7 +7945,7 @@ function genPS1(l, opts = {}) {
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
   if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt));
-  if (needsExcel(l.steps)) P.push(...psExcelFuncs());
+  if (needsExcel(l.steps)) P.push(...psExcelFuncs(needsTable(l.steps)));
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...psAiFuncs());
@@ -9217,7 +9288,7 @@ function genPY(l, opts = {}) {
   if (needsOcr(l.steps)) P.push(...pyOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
   if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt));
-  if (needsExcel(l.steps)) P.push(...pyExcelFuncs());
+  if (needsExcel(l.steps)) P.push(...pyExcelFuncs(needsTable(l.steps)));
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...pyAiFuncs());
@@ -9916,7 +9987,7 @@ function pyOcrFuncs() {
   ];
 }
 /* 엑셀 칸에 입력 (실제 Excel 을 COM 으로 조작 — pywin32). 값만 넣어 칸의 원래 서식을 그대로 씀 */
-function pyExcelFuncs() {
+function pyExcelFuncs(table) {
   return [
     '', '# ===== 엑셀 칸에 입력 (실제 Excel 을 열어 COM 으로 넣음) — pip install pywin32 =====',
     'try:',
@@ -10014,35 +10085,46 @@ function pyExcelFuncs() {
     '        if n.strip().lower() == sh.lower(): return ws',
     '        names.append(n)',
     '    raise RuntimeError("시트 \'" + sh + "\' 이(가) 없어요. 있는 시트: " + ", ".join(names))',
-    'def _xl_target(ws, pos, cell, col):   # (칸, "B3") — 정한 칸 또는 그 열의 다음 빈 칸',
+    'def _xl_no(c):   # AB → 28',
+    '    n = 0',
+    '    for x in c: n = n * 26 + ord(x) - 64',
+    '    return n',
+    'def _xl_ltr(n):   # 28 → AB',
+    '    s = ""',
+    '    while n > 0: m = (n - 1) % 26; s = chr(65 + m) + s; n = (n - 1 - m) // 26',
+    '    return s',
+    'def _xl_last(ws, c, z): hit = ws.Range(c + ":" + z).Find("*", ws.Range(c + "1"), -4123, 2, 1, 2); return 0 if hit is None else int(hit.Row)   # 그 열들에서 맨 아래 채워진 줄 (필터로 숨긴 줄까지 봄)',
+    'def _xl_target(ws, pos, cell, col, w=1):   # (칸, "B3") — 정한 칸 또는 그 열(부터 w 열)의 다음 빈 칸',
     '    if pos == "next":',
     '        c = str(col or "").strip().upper()',
     '        if not re.fullmatch(r"[A-Z]{1,3}", c): raise RuntimeError("열 이름이 이상해요: " + str(col) + " (예: B)")',
-    '        hit = ws.Range(c + ":" + c).Find("*", ws.Range(c + "1"), -4123, 2, 1, 2)   # 필터로 숨긴 줄까지 보고 맨 아래 채워진 칸',
-    '        a = c + str(1 if hit is None else int(hit.Row) + 1)',
+    '        a = c + str(_xl_last(ws, c, _xl_ltr(_xl_no(c) + w - 1)) + 1)',
     '    else:',
     '        a = str(cell or "").strip().upper().replace("$", "")',
     '        if not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", a): raise RuntimeError("칸 주소가 이상해요: " + str(cell) + " (예: B3)")',
     '    return ws.Range(a), a',
-    'def _xl_conv(rng, s):   # 칸 서식에 맞춘 (값, 새 서식). 숫자→숫자, 날짜→날짜, 그 밖의 글자는 엑셀이 수식·날짜로 바꾸지 않게 글자 그대로',
-    '    s = "" if s is None else str(s)',
+    'def _xl_conv(rng, s):',
     '    try: fmt = str(rng.NumberFormat)',
     '    except Exception: fmt = ""',
+    '    return _xl_val(fmt, s)',
+    'def _xl_val(fmt, s):   # 칸 서식에 맞춘 (값, 새 서식). 숫자→숫자, 날짜→날짜, 그 밖의 글자는 엑셀이 수식·날짜로 바꾸지 않게 글자 그대로. 일반 서식 칸이면 직접 쳤을 때처럼 %·쉼표·날짜 서식도',
+    '    s = "" if s is None else str(s); gen = fmt in ("General", ""); nf = None',
     '    if fmt == "@": return s, None   # 텍스트 서식 칸',
     '    t = s.strip(); pct = t.endswith("%")',
     '    if pct: t = t[:-1].strip()',
-    '    if re.fullmatch(r"[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?", t): t = t.replace(",", "")   # 1,234 → 1234',
+    '    if re.fullmatch(r"[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?", t): t = t.replace(",", ""); nf = ("#,##0.00" if "." in t else "#,##0") if gen else None   # 1,234 → 1234',
     '    if re.fullmatch(r"[+-]?(0|[1-9]\\d{0,14})(\\.\\d+)?", t):',
     '        n = float(t)',
     '        if pct: n = n / 100   # 75% → 0.75',
     '        elif "%" in re.sub(r\'"[^"]*"\', "", fmt) and abs(n) >= 1: n = n / 100   # 퍼센트 서식 칸에 75 → 75%',
     '        elif "." not in t and abs(n) < 2 ** 31: n = int(n)',
-    '        return n, None',
+    '        if pct and gen: nf = "0.00%" if "." in t else "0%"',
+    '        return n, nf',
     '    m = None if pct else re.fullmatch(r"(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})", t)',
     '    if m:   # 2026-10-12 → 진짜 날짜 (일반 서식 칸이면 엑셀에 직접 쳤을 때처럼 날짜 서식)',
     '        try:',
     '            d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))',
-    '            return float((d - datetime.date(1899, 12, 30)).days), ("yyyy-mm-dd" if fmt in ("General", "") else None)',
+    '            return float((d - datetime.date(1899, 12, 30)).days), ("yyyy-mm-dd" if gen else None)',
     '        except ValueError: pass',
     '    return (("\'" + s) if s else s), None   # 00123·=SUM·3-2·1E3 같은 글자도 그대로 (앞의 \' 는 칸에 안 보임)',
     'def excel_put(f, sh, pos, cell, col, val, save, clip=False):   # 성공하면 넣은 칸 주소, 실패하면 None (_xl_msg 에 이유)',
@@ -10071,6 +10153,7 @@ function pyExcelFuncs() {
     '            if _xl_busy(_e) and _try < 2: time.sleep(0.5); continue',
     '            _last_err[0] = "excel"; _xl_msg[0] = _xl_err(_e); return None',
     '    return None',
+    ...(table ? pyExcelTable() : []),
     'def excel_get(f, sh, cell):   # 칸에 보이는 글자(서식 그대로). 실패하면 None (_xl_msg 에 이유)',
     '    _last_err[0] = ""; _xl_msg[0] = ""',
     '    if not _w32: _last_err[0] = "nowin32"; return None',
@@ -10091,9 +10174,77 @@ function pyExcelFuncs() {
     '    return None',
   ];
 }
+/* 📊 표를 한 번에 (D18) — PS ExcelTable 과 같은 규칙 */
+function pyExcelTable() {
+  return String.raw`_xl_spot = [None]   # 이번 동작이 표를 넣기 시작한 자리
+def _xl_rows(t, clip):   # 글 → 줄마다 칸들. 엑셀에서 복사한 글이면 줄바꿈·탭이 든 칸만 따옴표로 싸여 있음
+    t = re.sub(r'[\r\n]+$', '', str(t or ""))
+    if not clip or '"' not in t: return [l.split('\t') for l in re.split(r'\r?\n', t)]
+    out, row = [], []
+    for m in re.finditer(r'(?:"((?:[^"]|"")*[\t\n](?:[^"]|"")*)"|([^\t\r\n]*))(\t|\r?\n|\Z)', t):
+        row.append(m.group(2) if m.group(1) is None else m.group(1).replace('""', '"').replace('\r', ''))
+        if m.group(3) != '\t':
+            out.append(row); row = []
+            if not m.group(3): break
+    return out
+def excel_table(f, sh, pos, cell, col, val, save, clip=False, clear=False):   # 넣었으면(넣을 줄이 없어도) True, 실패하면 False (_xl_msg 에 이유)
+    _last_err[0] = ""; _xl_msg[0] = ""
+    if not _w32: _last_err[0] = "nowin32"; return False
+    for _try in range(3):
+        try:
+            if _xl_pend[0] is not None:   # 넣기는 됐고 저장만 실패했던 표 → 저장만 다시
+                wb, a = _xl_pend[0]; wb.Save(); _xl_pend[0] = None; print("   엑셀 " + a + " 저장했어요"); return True
+            if clip: val = get_clip() or ""
+            L = _xl_rows(val, clip); h = len(L); w = max(len(r) for r in L); n = sum(1 for r in L for c in r if c.strip())   # 줄 · 칸 · 글자가 든 칸 수
+            if not n:
+                if clip: raise RuntimeError("클립보드가 비었어요 — 표를 다시 복사한 뒤 F8")
+                print("[주의] 넣을 줄이 없어요(빈 표) — 엑셀은 그대로 두고 넘어가요"); run_log("   → 엑셀: 넣을 줄이 없음"); return True
+            app = _xl(); wb = _xl_book(app, f); ws = _xl_sheet(wb, sh)
+            a = _xl_spot[0] or _xl_target(ws, pos, cell, col, w)[1]   # F8 로 다시 하면 아까 그 자리에 (두 번 붙지 않게)
+            c = re.sub(r'\d', '', a); r0 = int(re.sub(r'\D', '', a)); r1 = r0 + h - 1; c0 = _xl_no(c); z = _xl_ltr(c0 + w - 1); to = a + ":" + z + str(r1)
+            if r1 > ws.Rows.Count or c0 + w - 1 > ws.Columns.Count: raise RuntimeError("시트 끝을 넘어요 (" + a + " 부터 " + str(h) + "줄 × " + str(w) + "칸)")
+            g = [[None] * w for _ in range(h)]; long = []; _xl_spot[0] = a
+            for x in range(w):
+                k = _xl_ltr(c0 + x); fmt = ws.Range(k + str(r0) + ":" + k + str(r1)).NumberFormat; run, at = None, 0   # 열 서식은 한 번만 물음 (칸마다 다르면 글자가 아님 → 칸마다). run = 이어진 줄에 줄 새 서식
+                for y in range(h + 1):
+                    nf = None
+                    if y < h and x < len(L[y]) and L[y][x].strip():
+                        v, nf = _xl_val(fmt if isinstance(fmt, str) else str(ws.Range(k + str(r0 + y)).NumberFormat or ""), L[y][x])
+                        if isinstance(v, str) and len(v) > 8000: long.append((k + str(r0 + y), v))   # 아주 긴 글자는 배열로 못 넣음
+                        else: g[y][x] = v
+                    if nf != run:
+                        if run is not None: ws.Range(k + str(r0 + at) + ":" + k + str(r0 + y - 1)).NumberFormat = run
+                        run, at = nf, y
+            rng = ws.Range(to); rng.Value2 = tuple(tuple(r) for r in g)
+            for q, v in long: ws.Range(q).Value2 = v
+            got = int(app.WorksheetFunction.CountA(rng))
+            if got != n: raise RuntimeError(to + " 에 " + str(n) + "칸 가운데 " + str(got) + "칸만 들어갔어요 — 그 자리에 합쳐진 칸이나 필터가 있으면 푼 뒤 F8 (같은 자리에 다시 넣어요)")
+            say = to + " (" + str(h) + "줄 × " + str(w) + "칸)"
+            if pos != "next":
+                old = _xl_last(ws, c, z) - r1
+                if old > 0 and clear: ws.Range(c + str(r1 + 1) + ":" + z + str(r1 + old)).ClearContents(); say += " · 아래 옛 자료 " + str(old) + "줄 지움"
+                elif old > 0: print("[주의] 넣은 표 아래에 전에 있던 자료가 " + str(old) + "줄 남아 있어요"); say += " · 아래에 옛 자료 " + str(old) + "줄"
+            run_log("   → 엑셀 " + say); print("   엑셀 " + say + " 넣었어요")
+            if save:
+                try: wb.Save()
+                except Exception as _e:
+                    _xl_pend[0] = (wb, to)
+                    raise RuntimeError("엑셀 " + to + " 에는 넣었지만 저장을 못 했어요: " + _xl_err(_e) + "  (F8 = 저장만 다시)")
+            return True
+        except Exception as _e:
+            if _xl_busy(_e) and _try < 2: time.sleep(0.5); continue
+            _last_err[0] = "excel"; _xl_msg[0] = _xl_err(_e); return False
+    return False`.split('\n');
+}
 function pyExcelStep(s) {
   const clip = s.src === 'clip';
   const v = clip ? '""' : pyFill(s.value ?? '');
+  const T = x => (x ? 'True' : 'False');
+  if (s.many === true) return ['_xl_pend[0] = None; _xl_spot[0] = None', 'while True:',
+    `    if excel_table(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(s.pos === 'next' ? 'next' : 'cell')}, ${pyFill(s.cell || '')}, ${pyFill(s.col || '')}, ${v}, ${T(s.save)}, ${T(clip)}, ${T(s.clear === true && s.pos !== 'next')}): break`,
+    '    _msg = _xl_msg[0] if _xl_pend[0] is not None else "엑셀에 표를 넣지 못했어요: " + _xl_msg[0]',
+    "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 입력엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
+    "    if error_pause(_msg) == 'skip': _xl_pend[0] = None; break"];
   const call = `excel_put(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(s.pos === 'next' ? 'next' : 'cell')}, ${pyFill(s.cell || '')}, ${pyFill(s.col || '')}, ${v}, ${s.save ? 'True' : 'False'}, ${clip ? 'True' : 'False'})`;
   return ['_xl_pend[0] = None', 'while True:', `    _a = ${call}`,
     '    if _a: print("   엑셀 " + _a + " 칸에 넣었어요"); break',
@@ -13216,6 +13367,7 @@ function psDryFns() {
     "  function script:AltTab(){ DrySay 'Alt+Tab' }",
     "  function script:Scroll($dir,$amt){ DrySay ('스크롤 ' + $dir + ' ' + $amt) }",
     "  if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut($f, $sh, $pos, $cell, $col, $val, $save, $clip){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 칸' } else { [string]$cell }; if($clip){ $val = '(클립보드)' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $val); return ($where + ' (시험)') } }",
+    "  if(Get-Command ExcelTable -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelTable($f, $sh, $pos, $cell, $col, $val, $save, $clip, $clear){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 줄' } else { [string]$cell }; $what = if($clip){ '(클립보드의 표)' } else { $L = XlRows $val $false; '표 ' + $L.Count + '줄 × ' + $L[0].Length + '칸' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $what); return $true } }",
     "  if(Get-Command FileMoveStep -CommandType Function -ErrorAction SilentlyContinue){ function script:FileMoveStep($act, $from, $pat, $to, $which){ $w = if($act -eq 'copy'){ '복사' } else { '옮기기' }; DrySay ('파일 ' + $pat + ' : ' + $from + ' → ' + $to + ' ' + $w); return (Join-Path ([string]$to) '(시험)') } }",
     "  if((Get-Command AiAsk -CommandType Function -ErrorAction SilentlyContinue) -and (Get-Command HumanAsk -CommandType Function -ErrorAction SilentlyContinue)){ function script:AiAsk($q, $kind, $opts, $who, $see, $x1, $y1, $x2, $y2, $model){ return (HumanAsk ('[시험 — AI 대신 사람에게] ' + [string]$q) $kind $opts) } }",
     '}',
@@ -13284,6 +13436,8 @@ function pyDryFns() {
     '        g["text_guard"] = _tg',
     '    if "excel_put" in g:',
     '        g["excel_put"] = lambda f, sh, pos, cell, col, val, save, clip=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + str(cell if pos != "next" else col + "열 다음 칸") + " ← " + str(val)), (cell if pos != "next" else col + "?"))[1]',
+    '    if "excel_table" in g:',
+    '        g["excel_table"] = lambda f, sh, pos, cell, col, val, save, clip=False, clear=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + (str(col) + "열 다음 줄" if pos == "next" else str(cell)) + " ← " + ("(클립보드의 표)" if clip else (lambda L: "표 " + str(len(L)) + "줄 × " + str(len(L[0])) + "칸")(_xl_rows(val, False)))), True)[1]',
     '    if "file_move" in g:',
     '        g["file_move"] = lambda act, src, pat, dst, which: (_dry_log("   [시험] 파일 " + str(pat) + " : " + str(src) + " → " + str(dst) + (" 복사" if act == "copy" else " 옮기기")), os.path.join(str(dst), "(시험)"))[1]',
     '    if "ai_ask" in g and "human_ask" in g:',

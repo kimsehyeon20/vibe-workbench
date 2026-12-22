@@ -145,6 +145,40 @@ for (const [lang, on] of [['C#', T.cs && want('cs')], ['PS', T.pwsh && want('ps'
 }
 for (const [a, b] of [['C#', '파이썬'], ['C#', 'PS'], ['PS', '파이썬']]) { const L = ASK.filter(x => x[a] !== undefined && x[b] !== undefined), d = L.filter(x => x[a] !== x[b]); if (L.length) ok(!d.length, `${a} = ${b}: 다름 ${d.length}/${L.length} ${d.slice(0, 3).map(x => `${x.say} ${x.q.join(' ')}: ${x[a]} ↔ ${x[b]}`).join(' | ')}`); }
 { const l = ASK.find(a => a.파이썬 !== undefined) ? '파이썬' : 'C#', b = ASK.filter(a => a.tag === '화면' && /^빈목록/.test(a.say) && a[l]).map(a => a[l].slice(-1)); if (b.length) ok(b.slice(0, 6).every(x => x === '1') && b.slice(6).every(x => x === '0'), '머리글뿐인 표만 "줄 없음" ' + b.join('')); }
+/* ---------- 3) 기다리기와 변수에 담기: 생성된 동작 그대로, 화면이 도중에 바뀜 ---------- [이름, 동작, 처음 화면, [[그 ms 뒤, 화면]], 누를 키, 기대 {표}, 화면·기록에 있을 말, 없을 말, 기다린 ms]. 같은 묶음 안에서는 이어서 실행 (fresh 가 지난번을 기억) */
+const P1 = '기본', P2 = '합친칸', at = (name, k = 0) => ASK.find(a => a.say === `${name}/${k}`).no, txt = (name, kind, t) => PAGES.find(p => p[0] === name)[2].find(q => q[2] === kind && (!t || q[0] === t))[4], A = clean(txt(P1, 'table', '번호')), Ab = clean(txt(P1, 'body', '번호')), M = clean(txt('빈목록', 'table', '신청일'));
+const FLOW = [
+  [['그냥 읽기', RD({}), P1, [], [], A, ['   {표} = 표 4줄 × 4칸 — 첫 줄: 번호 | 제목 | 기안자 | 금액', '   → {표} 읽음 (표 4줄 × 4칸)'], ['홍길동'], 0]],
+  [['머리글 빼기', RD({ head: false }), P1, [], [], Ab, ['표 3줄 × 4칸 — 첫 줄: 1 | 휴가 신청'], [], 0]],
+  [['머리글뿐', RD({ near: '신청일' }), '빈목록', [], [], M, ['표 1줄 × 3칸', '[주의] {표}: 표에 머리글만 있고 줄이 없어요'], [], 0]],
+  [['머리글뿐인데 머리글 빼기', RD({ near: '신청일', head: false }), '빈목록', [], [], '', ['[주의] {표}: 찾았지만 비어 있어요 (빈 값)'], [], 700]],   // 빈 글이라 한 번 더 봄
+  [['줄이 뜰 때까지', RD({ id: 'b', by: 'id', aid: 'e', near: '', fill: true, retries: 5 }), '빈목록', [[1400, '입력칸']], ['skip'], '', ['[멈춤] 표 (id \'e\') 을(를) 읽을 수 없어요 (5번 시도)'], [], 2800]],
+  [['줄이 뜰 때까지: 끝내 안 뜸', RD({ near: '신청일', fill: true, retries: 3 }), '빈목록', [], ['skip'], '', ['표는 있는데 아직 줄이 없어요'], [], 1400]],
+  [['줄이 뜰 때까지: 뜸', RD({ fill: true, retries: 5 }), '입력칸', [[1400, P1]], [], A, ['표 4줄'], ['멈춤'], 1400]],
+  [['달라질 때까지: 처음', RD({ fresh: true, retries: 3 }), P1, [], [], A, [], ['멈춤'], 0], ['달라질 때까지: 바뀜', RD({ fresh: true, by: 'near', near: '번호', retries: 4 }), P1, [[1400, '머리글없음']], [], clean(txt('머리글없음', 'table')), ['표 3줄 × 2칸'], ['멈춤'], 1400],
+    ['달라질 때까지: 안 바뀜', RD({ fresh: true, retries: 3 }), '머리글없음', [], ['skip'], '', ['지난번에 읽은 것과 똑같아요 (아직 안 바뀌었거나 마지막 쪽이에요)'], [], 1400], ['달라질 때까지: 못 읽은 뒤에도 지난번을 기억', RD({ fresh: true, retries: 2 }), '머리글없음', [], ['skip'], '', ['똑같아요'], [], 700],
+    ['달라질 때까지: 다른 동작은 따로 기억', RD({ id: 'z', fresh: true, retries: 2 }), '머리글없음', [], [], clean(txt('머리글없음', 'table')), [], ['멈춤'], 0], ['달라질 때까지: 멈춘 뒤 F8', RD({ fresh: true, retries: 2 }), '머리글없음', [[1000, P1]], ['retry'], A, ['똑같아요', '표 4줄'], [], 1400]],
+  [['마지막 쪽이면 빈 값으로 넘어감', RD({ fresh: true, retries: 2, notfound: 'continue', saveTo: '됨' }), P1, [], [], A, [], [], 0], ['마지막 쪽이면 빈 값으로 넘어감 2', RD({ fresh: true, retries: 2, notfound: 'continue', saveTo: '됨' }), P1, [], [], '', ['빈 값으로 두고 넘어가요', '됨=0'], ['멈춤'], 700]],
+  [['비밀 이름의 변수', RD({ readTo: '비밀번호' }), P1, [], [], A, ['{비밀번호} = 표 4줄 × 4칸 (가림)'], ['첫 줄'], 0]],
+];
+{ const L = FLOW.flat(), to = s => s.readTo, FL = st => ({ ...LOOP, steps: st }), ind = (t, n) => t.map(x => ' '.repeat(n) + x).join('\n'), sw = f => f[3].map(([ms, pg]) => [ms, at(pg)]);
+  const code = (gen, fn) => FLOW.map(g => { const l = FL(g.map(f => f[1])); gen(l); return g.map(f => fn(f[1], null)); }).flat();   // gen 을 먼저 불러 비밀 변수 목록을 채움
+  const judge3 = (lang, R) => { ok(R.length === L.length, `${lang} 흐름: 다 돌았나 ${R.length}/${L.length}`); L.forEach((f, i) => { const o = R[i]; if (!o) return; const m = `${lang} 흐름 ${f[0]}`, log = o.log.join('\n'); ok(o.v === f[5], `${m}: {표} ${JSON.stringify(o.v)} (기대 ${JSON.stringify(f[5])})`); f[6].forEach(x => ok(log.includes(x), `${m}: '${x}' 없음 — ${log}`)); f[7].forEach(x => ok(!log.includes(x), `${m}: '${x}' 있음 — ${log}`)); ok(o.ms === f[8], `${m}: 기다린 ${o.ms}ms (기대 ${f[8]})`); }); };
+  if (T.pwsh && want('ps')) {
+    const C = code(G.genPS1, G.psReadStep), body = L.map((f, i) => `$script:LOG = @(); $script:KEYS = @(${f[4].map(qPs).join(', ')}); $script:W = 0; $script:SW = @(${sw(f).map(x => `,@(${x.join(', ')})`).join('; ')}); [FakeUia]::Use(${at(f[2])}, 'doc')${FLOW.some(g => g[0] === f) ? "; $script:readOld = @{}" : ''}\n${C[i].join('\n')}\n'@@' + (ConvertTo-Json -Compress @{ v = [string]$script:MacroVars[${qPs(to(f[1]))}]; log = @($script:LOG${f[1].saveTo ? `; '됨=' + $script:MacroVars['됨']` : ''}); ms = $script:W })`);
+    const g = runPs(out, T.pwsh, G.genPS1(FL([RD({ fresh: true })])), [`[FakeUia]::Load(${qPs(tf)})`, '$script:readOld = @{}; $script:webBare = $false', 'function Write-Host($Object, $ForegroundColor){ $script:LOG += [string]$Object }', "function ErrorPause($m){ $script:LOG += '[멈춤] ' + $m; $k = $script:KEYS[0]; $script:KEYS = @($script:KEYS | Select-Object -Skip 1); return $k }",
+      "function WaitMs($ms){ $script:W += [int]$ms; foreach($x in $script:SW){ if($script:W -ge $x[0]){ [FakeUia]::Use($x[1], 'doc') } } }", ...body]);
+    ok(!g.err.trim(), 'PS 흐름: 오류 없이 ' + g.err.slice(0, 500)); judge3('PS', g.out.split(/\r?\n/).filter(x => x.startsWith('@@')).map(x => JSON.parse(x.slice(2))));
+  }
+  if (T.py && want('py')) {
+    const C = code(G.genPY, G.pyReadStep), sf = path.join(out, 'flow.json'); fs.writeFileSync(sf, JSON.stringify({ trees: TREES }));
+    const g = runPy(out, T.py, G.genPY(FL([RD({ fresh: true })])), [`TR = json.load(open(${JSON.stringify(sf)}, encoding='utf-8'))["trees"]`, 'ST = {}', 'def slp(s):', '    ST["w"] += round(s * 1000)', '    for ms, no in ST["sw"]:', '        if ST["w"] >= ms: build(TR[no], "doc")',
+      'class TM:\n    sleep = staticmethod(slp)\n    monotonic = staticmethod(lambda: 0.0)', 'g["time"] = TM; g["print"] = lambda *a: LOG.append(" ".join(map(str, a)))', 'def ep(m, **k): LOG.append("[멈춤] " + m); return ST["keys"].pop(0)', 'g["error_pause"] = ep; g["run_log"] = lambda m: LOG.append(m)',
+      ...L.map((f, i) => `LOG.clear(); ST.update(w=0, sw=${JSON.stringify(sw(f))}, keys=${JSON.stringify(f[4])}); build(TR[${at(f[2])}], "doc")${FLOW.some(x => x[0] === f) ? '; g["_read_old"].clear()' : ''}\nexec(${JSON.stringify(C[i].join('\n'))}, g)\nprint('@@' + json.dumps({'v': g['V'][${JSON.stringify(to(f[1]))}], 'log': list(LOG)${f[1].saveTo ? " + ['됨=' + g['V']['됨']]" : ''}, 'ms': ST['w']}, ensure_ascii=False))`)].join('\n'));
+    ok(!g.err.trim(), '파이썬 흐름: 오류 없이 ' + g.err.slice(-600)); judge3('파이썬', g.out.split(/\r?\n/).filter(x => x.startsWith('@@')).map(x => JSON.parse(x.slice(2))));
+  }
+  const f1 = FL([RD({ fresh: true })]), f0 = FL([RD({})]); ok(/InitVars[\s\S]*\$script:readOld = @\{\}   # F10/.test(G.genPS1(f1)) && /init_vars\(\)[\s\S]*_read_old\.clear\(\)   # F10/.test(G.genPY(f1)) && !/readOld = @\{\}   # F10/.test(G.genPS1(f0)) && !/_read_old\.clear/.test(G.genPY(f0)), 'F10 으로 처음부터면 지난번에 읽은 글자도 잊음');
+}
 notes.push(`화면 ${PAGES.length}가지 · 무작위 ${RAND.length} · 물음 ${ASK.length}`);
 console.log(`표 통째로 읽기 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')})`);
 process.exit(fail ? 1 : 0);
