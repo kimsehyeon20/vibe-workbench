@@ -1,5 +1,6 @@
 // 개발용: 편집 네 가지(D12) 시험.  node apps/macro-studio/_dev/edit4_test.mjs [출력폴더]
 // 1) ⏸ 동작 끄기(off): 지우지 않고 빼 둠 — 세 언어 모두 "(꺼 둠) …" 한 줄만, 묶음을 끄면 안의 동작까지, 점검·변수·설명서·AI·흐름·미리보기·기록도 같은 뜻
+// 3) 📌 녹화 끼울 자리: 동작 앞/뒤·묶음 안 맨 끝에 녹화를 끼움(끝에 붙이기와 같은 되돌리기·비밀번호 묻기·변수 합치기), 반복 안이면 묻기는 반복 앞에서 한 번
 // 2) 한 단계씩에서 F6 = 이 동작(묶음이면 통째로)만 건너뛰기: F8·F7·F9 는 그대로, 결과 변수는 '못 찾음/빈 값', 길게 눌러도 다음 동작으로 안 넘어감
 // - 파이썬: 받은 묶음 파일 전체를 --step 으로 실행(가짜 PC·가짜 keyboard — 길게 누르기까지 흉내). keyboard 가 없을 때의 콘솔 입력도.
 // - PowerShell: pwsh 가 있으면 진짜 TakeKey·StepGate·ConfirmStep 과 생성된 동작 코드를 가짜 키(U.Pressed)로 실행.
@@ -388,6 +389,82 @@ for (const [nm, keys, typed] of [
   const l3 = ABC(); l3.steps[1].off = true;
   const P3 = T.rlSummary(T.rlParse(r.log), l3), b3 = P3.all.find(x => x.id === 'b');
   ok(b3 && b3.advice.some(x => x.includes('꺼 둔 동작')), '실행 기록 보기: 지금은 꺼 둔 동작이라고 알려 줌 ' + JSON.stringify(b3 && b3.advice));
+}
+
+/* ========== 3) 📌 녹화를 원하는 자리에 끼워 넣기 ========== */
+{
+  const REC = (steps, vars) => JSON.stringify({ kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: '녹화', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: vars || [], steps }, myKeys: [] });
+  const R2 = () => REC([click('r1', 10, 10), { id: 'r2', type: 'url', url: 'https://example.com' }]), RPW = () => REC([click('r1', 10, 10), say('r2', '{비밀번호}'), { id: 'r3', type: 'wait', sec: 1 }]);
+  const BASE = () => [say('a', '가'), rep('r', 3, [say('b', '나'), ifEq('i', 'v', '1', [say('c', '다')], [say('d', '라')])]), rep('e', 2, []), say('z', '끝')];
+  /* 끼운 뒤 모양: 원래 동작은 아이디, 녹화한 건 종류. 묶음은 [ ] · 아니면 칸은 / 뒤 */
+  const shape = arr => arr.map(x => (/^[a-z]$/.test(x.id) ? x.id : '+' + x.type) + (x.type === 'repeat' ? `[${shape(x.children)}]` : x.type === 'if' ? `[${shape(x.children)}/${shape(x.elseChildren)}]` : '')).join(' ');
+  const S0 = 'a r[b i[c/d]] e[] z';
+  const go = (pin, rec, { steps, vars, yes = true, other } = {}) => {
+    const g = boot([{ id: 'L', name: '작업', delay: 0, gap: 0, steps: steps || BASE(), vars: vars || [{ name: 'v', value: '1' }] }, { id: 'M', name: '다른', delay: 0, gap: 0, steps: [say('m', '다른')], vars: [] }]);
+    let asked = '', undo = null; g.confirm = m => { asked = m; return yes; }; g.toastAction = (m, l, cb) => { undo = { m, cb }; }; g.toast = () => {};
+    if (pin) g.setRecAt(pin);
+    if (other) g.setActive('M');
+    const done = g.importDesignText(rec), st = () => g.getState();
+    return { g, done, asked, undo, L: st().loops.find(x => x.id === 'L'), st };
+  };
+  for (const [nm, pin, want, label] of [
+    ['끝에 붙이기(자리를 안 정함)', null, `${S0} +click +url`, '끝에 붙이기'],
+    ['중간 동작 뒤', { loopId: 'L', id: 'a' }, 'a +click +url r[b i[c/d]] e[] z', '1번 동작 뒤에 끼워 넣기'],
+    ['맨 앞 동작 앞', { loopId: 'L', id: 'a', before: true }, `+click +url ${S0}`, '1번 동작 앞에 끼워 넣기'],
+    ['마지막 동작 뒤', { loopId: 'L', id: 'z' }, `${S0} +click +url`, '4번 동작 뒤에 끼워 넣기'],
+    ['묶음 뒤(안이 아니라 밖)', { loopId: 'L', id: 'r' }, 'a r[b i[c/d]] +click +url e[] z', '2번 동작 뒤에 끼워 넣기'],
+    ['묶음 안 동작 뒤', { loopId: 'L', id: 'b' }, 'a r[b +click +url i[c/d]] e[] z', '2번 안 1번 동작 뒤에 끼워 넣기'],
+    ['조건의 "아니면" 안 동작 앞', { loopId: 'L', id: 'd', before: true }, 'a r[b i[c/+click +url d]] e[] z', '2번 안 2번의 "아니면" 안 1번 동작 앞에 끼워 넣기'],
+    ['묶음 안 맨 끝', { loopId: 'L', parentId: 'r', key: 'children' }, 'a r[b i[c/d] +click +url] e[] z', '2번 묶음의 "반복할 동작" 맨 끝에 끼워 넣기'],
+    ['빈 묶음 안', { loopId: 'L', parentId: 'e', key: 'children' }, 'a r[b i[c/d]] e[+click +url] z', '3번 묶음의 "반복할 동작" 맨 끝에 끼워 넣기'],
+    ['지워진 동작 → 끝에', { loopId: 'L', id: '없음' }, `${S0} +click +url`, '끝에 붙이기'],
+    ['그 묶음에 없는 칸 → 끝에', { loopId: 'L', parentId: 'r', key: 'elseChildren' }, `${S0} +click +url`, '끝에 붙이기'],
+  ]) {
+    const r = go(pin, R2());
+    ok(r.done && shape(r.L.steps) === want && r.asked.includes(label), `끼워 넣기 ${nm}: ${shape(r.L.steps)} (기대 ${want}) · 물음 "${(r.asked.match(/\[확인\][^\n]*/) || [''])[0]}"`);
+    ok(r.g.recAtInfo(r.L) === null || !pin || label === '끝에 붙이기', `끼워 넣기 ${nm}: 한 번 쓰면 자리를 지움`);
+    const ids = []; r.g.walkSteps(r.L.steps, x => ids.push(x.id)); ok(new Set(ids).size === ids.length && !ids.includes('r1'), `끼워 넣기 ${nm}: 새 아이디(겹침 없음)`);
+    r.undo.cb();
+    const back = r.st().loops.find(x => x.id === 'L');
+    ok(shape(back.steps) === S0 && back.vars.length === 1, `끼워 넣기 ${nm}: 되돌리기 → 예전 그대로`);
+    if (pin && label !== '끝에 붙이기') ok(!!r.g.recAtInfo(back), `끼워 넣기 ${nm}: 되돌리면 정한 자리도 돌아옴`);
+  }
+  { // [취소] = 새 작업방: 지금 작업방은 그대로, 정해 둔 자리도 남음
+    const r = go({ loopId: 'L', id: 'a' }, R2(), { yes: false });
+    ok(shape(r.L.steps) === S0 && r.st().loops.length === 3 && r.st().loops[2].steps.length === 2 && !!r.g.recAtInfo(r.L), '끼워 넣기 [취소] → 새 작업방, 지금 작업방은 그대로');
+  }
+  { // 다른 작업방에서 불러오면 그 작업방 끝에 (자리는 정한 작업방에서만)
+    const r = go({ loopId: 'L', id: 'a' }, R2(), { other: true });
+    ok(shape(r.L.steps) === S0 && r.st().loops[1].steps.length === 3 && r.asked.includes('"다른" 끝에 붙이기'), '다른 작업방에서 불러오면 그쪽 끝에 붙음 ' + r.asked.split('\n')[2]);
+  }
+  { // 옮기면 따라감
+    const g = boot([{ id: 'L', name: '작업', delay: 0, gap: 0, steps: BASE(), vars: [] }]); g.toast = () => {};
+    g.setRecAt({ loopId: 'L', id: 'a' }); g.moveAfter('a', 'z');
+    ok(g.recAtInfo(g.getState().loops[0]).label === '4번 동작 뒤', '정한 동작을 옮기면 자리도 따라감');
+    g.setRecAt(null); ok(g.recAtInfo(g.getState().loops[0]) === null, '[취소]로 자리를 지움');
+  }
+  // 비밀번호 자리: 끼운 자리 바로 앞에서 묻되, 반복 안이면 반복 앞에서 한 번. 이미 쓰는 이름(꺼 둔 동작 것까지)은 새 번호로
+  for (const [nm, pin, want, o] of [
+    ['밖', { loopId: 'L', id: 'a' }, 'a +setvar +click +text +wait r[b i[c/d]] e[] z', {}],
+    ['반복 안', { loopId: 'L', id: 'b' }, 'a +setvar r[b +click +text +wait i[c/d]] e[] z', {}],
+    ['반복 안의 조건 안', { loopId: 'L', id: 'd' }, 'a +setvar r[b i[c/d +click +text +wait]] e[] z', {}],
+    ['꺼 둔 반복 안 → 안 물을 자리라 그대로', { loopId: 'L', id: 'b' }, 'a r[b +setvar +click +text +wait i[c/d]] e[] z', { steps: (() => { const b = BASE(); b[1].off = true; return b; })() }],
+  ]) {
+    const r = go(pin, RPW(), o); let ask; r.g.walkSteps(r.L.steps, x => { if (x.type === 'setvar') ask = x; });
+    ok(shape(r.L.steps) === want && ask && ask.from === 'ask' && ask.secret === true && ask.name === '비밀번호', `비밀번호 묻기(${nm}): ${shape(r.L.steps)} (기대 ${want})`);
+    if (nm === '반복 안') ok(r.undo.m.includes('반복 앞에서 한 번 물어요'), '비밀번호 묻기: 반복 앞으로 뺐다고 알려 줌');
+    r.undo.cb(); ok(shape(r.st().loops[0].steps) === S0, `비밀번호 묻기(${nm}): 되돌리기`);
+  }
+  { const b = BASE(); b.unshift(off({ id: 'p', type: 'setvar', name: '비밀번호', from: 'ask', secret: true, askText: '' }));
+    const r = go({ loopId: 'L', id: 'a' }, RPW(), { steps: b }); let ask, txt; r.g.walkSteps(r.L.steps, x => { if (x.type === 'setvar' && x.id !== 'p') ask = x; if (x.type === 'text' && /비밀번호/.test(x.text)) txt = x; });
+    ok(ask && ask.name === '비밀번호2' && txt.text === '{비밀번호2}', '꺼 둔 동작이 쓰는 이름과도 안 겹침 ' + (ask && ask.name)); }
+  { // 반복 안에 끼운 결과를 실제로 돌려 봄: 비밀번호는 한 번만 묻고, 끼운 동작은 바퀴마다
+    const r = go({ loopId: 'L', id: 'b' }, REC([say('r1', '끼움')]), { steps: [say('a', '가'), rep('r', 2, [say('b', '나')]), say('z', '끝')] });
+    const x = pyRun(Object.assign({}, r.L, { gap: 0, delay: 0 }), []);
+    eq(x.typed, ['가', '나', '끼움', '나', '끼움', '끝'], '끼운 매크로를 실제로 돌리면 그 순서대로');
+  }
+  // 변수 합치기: 끝에 붙이기와 같게(같은 이름은 그대로)
+  { const r = go({ loopId: 'L', id: 'a' }, REC([say('r1', '{v}{새}')], [{ name: 'v', value: '9' }, { name: '새', value: '2' }])); eq(r.L.vars.map(v => v.name + '=' + v.value), ['v=1', '새=2'], '끼워 넣기: 변수 합치기'); }
 }
 
 console.log(`편집 네 가지 시험: ${pass} 통과 / ${fail} 실패  (${PW ? 'PowerShell 실행까지 확인' : 'pwsh 가 없어 PowerShell 실행은 건너뜀'} → ${out})`);

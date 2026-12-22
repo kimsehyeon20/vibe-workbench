@@ -590,6 +590,49 @@ function listOf(parentId, key) {
   if (!r) return null;
   return r.step[key] || (r.step[key] = []);
 }
+/* 📌 녹화 끼울 자리 (D12): 메모리에만(새로고침하면 사라짐). 동작 앞/뒤, 또는 묶음 안 맨 끝(빈 묶음에도 넣게).
+   동작의 번호가 아니라 아이디로 기억 → 옮겨도 따라가고, 지웠거나 다른 작업방이면 없는 것 */
+let recAt = null;   // { loopId, id, before } 또는 { loopId, parentId, key }
+function stepNo(id, steps) {   // "3번" · 묶음 안이면 "2번 안 1번"
+  for (let i = 0; i < (steps || []).length; i++) {
+    if (steps[i].id === id) return `${i + 1}번`;
+    for (const c of childListsOf(steps[i]) || []) { const r = stepNo(id, steps[i][c.key]); if (r) return `${i + 1}번${c.key === 'elseChildren' ? '의 "아니면"' : ''} 안 ${r}`; }
+  }
+  return '';
+}
+function recAtInfo(l) {   // { arr, at, label } 또는 null
+  if (!recAt || !l || recAt.loopId !== l.id) return null;
+  if (recAt.parentId) {
+    const p = locate(recAt.parentId, l.steps), c = p && (childListsOf(p.step) || []).find(x => x.key === recAt.key);
+    if (!c) return null;
+    const arr = p.step[c.key] || (p.step[c.key] = []);
+    return { arr, at: arr.length, label: `${stepNo(recAt.parentId, l.steps)} 묶음의 "${c.label.replace(/\s*\(.*\)/, '')}" 맨 끝` };
+  }
+  const r = locate(recAt.id, l.steps);
+  return r ? { arr: r.arr, at: r.idx + (recAt.before ? 0 : 1), label: `${stepNo(recAt.id, l.steps)} 동작 ${recAt.before ? '앞' : '뒤'}` } : null;
+}
+function setRecAt(v) {
+  recAt = v; renderSteps();
+  const at = recAtInfo(activeLoop());
+  toast(at ? `📌 ${at.label} — 녹화 파일을 [불러오기]로 고르면 여기에 들어가요` : '녹화 끼울 자리를 지웠어요');
+}
+/* list(배열)를 담은 묶음들, 바깥 → 안 [{ arr, idx, step }]. 못 찾으면 null */
+function listPath(list, steps) {
+  if (steps === list) return [];
+  for (let i = 0; i < steps.length; i++) for (const c of childListsOf(steps[i]) || []) {
+    const r = listPath(list, steps[i][c.key] || []);
+    if (r) return [{ arr: steps, idx: i, step: steps[i] }, ...r];
+  }
+  return null;
+}
+/* 녹화한 동작 add 를 at 자리에. 앞쪽 asked 개(비밀번호 묻기)는 반복 안이면 그 반복 앞으로 — 안 그러면 바퀴마다 물음.
+   꺼 둔 묶음 안이면 그대로(안 돌아서 물을 일이 없음). 돌려줌: 묻기를 반복 앞으로 뺐나 */
+function insertRecorded(l, at, add, asked) {
+  const path = listPath(at.arr, l.steps) || [], out = asked && !path.some(p => isOff(p.step)) ? path.find(p => p.step.type === 'repeat') : null;
+  if (out) out.arr.splice(out.idx, 0, ...add.splice(0, asked));
+  at.arr.splice(at.at, 0, ...add);
+  return !!out;
+}
 function flatChildren(s) { const out = []; const cl = childListsOf(s); if (cl) cl.forEach(c => walkSteps(s[c.key] || [], x => out.push(x))); return out; }
 
 function uid() { return Math.random().toString(36).slice(2, 9); }
@@ -890,6 +933,15 @@ function renderSteps() {
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   $('#steps-count').textContent = l.steps.length ? `${l.steps.length}개${offN ? ` · ⏸ ${offN}개 꺼 둠` : ''}` : '';   // 꺼 둔 걸 잊지 않게
   $('#empty-steps').hidden = l.steps.length > 0;
+  const ra = recAtInfo(l), rb = $('#rec-at');
+  if (rb) {   // 📌 녹화 끼울 자리 (D12)
+    rb.hidden = !ra; rb.textContent = '';
+    if (ra) {
+      const t = document.createElement('span'); t.textContent = `📌 녹화 끼울 자리: ${ra.label}`;
+      const x = document.createElement('button'); x.textContent = '취소'; x.onclick = () => setRecAt(null);
+      rb.append(t, x);
+    }
+  }
 
   let n = 0; walkOn(l.steps, s => { if (stepIssue(s)) n++; });   // 꺼 둔 동작은 안 셈
   const w = $('#step-warn');
@@ -916,6 +968,19 @@ function offAbove(id, steps) {
   return rec(steps || activeLoop().steps) && path.some(isOff);
 }
 
+/* 묶음 칸의 머리줄: 이름 · 📌(녹화를 이 칸 맨 끝에) · + 동작 넣기 */
+function childHead(s, c) {
+  const head = document.createElement('div'); head.className = 'child-head';
+  const lbl = document.createElement('span'); lbl.textContent = c.label;
+  const on = !!recAt && recAt.parentId === s.id && recAt.key === c.key && recAt.loopId === activeLoop().id;
+  const pin = document.createElement('button'); pin.className = 'child-pin' + (on ? ' on' : ''); pin.textContent = on ? '📌 여기에 녹화' : '📌';
+  pin.title = '녹화한 동작을 이 칸 맨 끝에 끼우기'; pin.setAttribute('aria-label', pin.title); pin.setAttribute('aria-pressed', String(on));
+  pin.onclick = () => setRecAt(on ? null : { loopId: activeLoop().id, parentId: s.id, key: c.key });
+  const add = document.createElement('button'); add.className = 'child-add'; add.textContent = '+ 동작 넣기';
+  add.onclick = () => openStepSheet(null, s.id, c.key);
+  head.append(lbl, pin, add);
+  return head;
+}
 function stepLi(s, i, offUp) {
   const t = TYPES[s.type] || { ico: '•', label: s.type };
   const off = !!offUp || isOff(s);
@@ -930,7 +995,7 @@ function stepLi(s, i, offUp) {
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       <div class="st-main">
-        <div class="st-type"><span class="st-ico">${t.ico}</span>${title}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}</div>
+        <div class="st-type"><span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
         <div class="st-desc">${escapeHtml(stepDesc(s))}</div>
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
@@ -958,11 +1023,7 @@ function stepLi(s, i, offUp) {
     cl.forEach(c => {
       const kids = s[c.key] || (s[c.key] = []);
       const sec = document.createElement('div'); sec.className = 'child-sec';
-      const head = document.createElement('div'); head.className = 'child-head';
-      const lbl = document.createElement('span'); lbl.textContent = c.label;
-      const add = document.createElement('button'); add.className = 'child-add'; add.textContent = '+ 동작 넣기';
-      add.onclick = () => openStepSheet(null, s.id, c.key);
-      head.append(lbl, add);
+      const head = childHead(s, c);
       const sub = document.createElement('ol'); sub.className = 'steps child-list';
       sub.dataset.parent = s.id; sub.dataset.key = c.key;
       renderInto(sub, kids, s.id, off);
@@ -1093,11 +1154,7 @@ function renderPanel() {
   if (issue) { const w = document.createElement('p'); w.className = 'step-warn'; w.textContent = '⚠ ' + issue; body.appendChild(w); }
   (childListsOf(s) || []).forEach(c => {
     const sec = document.createElement('section'); sec.className = 'panel-sec';
-    const head = document.createElement('div'); head.className = 'child-head';
-    const lbl = document.createElement('span'); lbl.textContent = c.label;
-    const add = document.createElement('button'); add.className = 'child-add'; add.textContent = '+ 동작 넣기';
-    add.onclick = () => openStepSheet(null, s.id, c.key);
-    head.append(lbl, add);
+    const head = childHead(s, c);
     const ol = document.createElement('ol'); ol.className = 'steps child-list';
     ol.dataset.parent = s.id; ol.dataset.key = c.key;
     renderInto(ol, s[c.key] || (s[c.key] = []), s.id, offHere);
@@ -1141,11 +1198,18 @@ function renderSheetBody() {
     + `<p class="hint">켜면 이 동작 직전에 검은 실행 창에서 물어요: <b>F8</b> 실행 · <b>F7</b> 건너뛰기 · <b>F6</b> 이번 실행 동안 다시 안 묻기 · <b>F9</b> 끝내기 (엔터로는 실행 안 됨). 쓰던 창의 키보드는 그대로라 열린 메뉴가 안 닫혀요. 찾기 동작은 찾은 자리에 마우스를 먼저 옮겨 보여 주고 물어요. {변수}는 그때 값으로 보여 줘요(비밀번호는 ●●●●). .ahk 는 [예]/[아니요]/[취소] 창(기본 = 취소).</p>`
     + toggle('off', '⏸ 이 동작 끄기 (지우지 않고 건너뜀)')
     + `<p class="hint">잠깐 빼 두고 싶을 때. 받은 매크로에는 <code># (꺼 둠) …</code> 주석 한 줄만 남고 실행하지 않아요${isContainer(draft) ? ' — <b>묶음이라 안의 동작까지 통째로</b> 안 해요' : ''}. 점검·"없는 변수" 경고도 이 동작은 안 봐요. 다시 켜면 그대로 돌아와요.</p></details>`;
+  if (editingId != null) html += `<div class="rec-pin"><span>📌 녹화를 여기에 끼우기</span><button type="button" data-recat="before">이 동작 앞</button><button type="button" data-recat="after">이 동작 뒤</button></div>`;
   // 이름 고르기 목록 (이미 쓰는 변수·이미지 이름)
   html += `<datalist id="dl-var">${varNames(l, true).map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
   html += `<datalist id="dl-img">${[...new Set([...clipImgNames(l, true), ...imgNames(l, true)])].map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
   body.innerHTML = html;
   body.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => setType(b.dataset.type); });
+  const pins = body.querySelectorAll('[data-recat]'), pinShow = () => pins.forEach(b => { const on = !!recAt && recAt.id === editingId && !!recAt.before === (b.dataset.recat === 'before'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  pins.forEach(b => { b.onclick = () => {   // 메모리에만: 편집 중인 칸은 그대로 두고 자리만 기억 (한 번 더 누르면 지움)
+    const before = b.dataset.recat === 'before', same = !!recAt && recAt.id === editingId && !!recAt.before === before;
+    setRecAt(same ? null : { loopId: activeLoop().id, id: editingId, before }); pinShow();
+  }; });
+  pinShow();
   bindFields();
 }
 
@@ -8341,22 +8405,24 @@ function importDesignText(text) {
     return true;
   }
   if (o.kind === 'macro-studio-design' && o.loop && o.recorded === true && Array.isArray(o.loop.steps) && o.loop.steps.length) {
-    // 녹화기로 만든 파일: 지금 작업방 끝에 붙이거나(되돌리기 가능) 새 작업방으로
-    const cur = activeLoop(), n = o.loop.steps.length;
-    if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}" 끝에 붙이기\n[취소] 새 작업방으로 만들기`)) {
-      const before = JSON.stringify({ steps: cur.steps, vars: cur.vars });
+    // 녹화기로 만든 파일: 지금 작업방의 📌 자리(정해 뒀으면)나 끝에 넣거나(되돌리기 가능) 새 작업방으로
+    const cur = activeLoop(), n = o.loop.steps.length, at = recAtInfo(cur);
+    if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}"${at ? `의 ${at.label}에 끼워 넣기` : ' 끝에 붙이기'}\n[취소] 새 작업방으로 만들기`)) {
+      const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt;
       const rl = JSON.parse(JSON.stringify(o.loop));
       const asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
       const add = rl.steps;
       walkSteps(add, x => { x.id = uid(); });
       add.forEach(migrateStep);
-      cur.steps.push(...add);
+      let askOut = false; const first = add[asked] || add[0];
+      if (at) { askOut = insertRecorded(cur, at, add, asked); recAt = null; } else cur.steps.push(...add);
       (Array.isArray(rl.vars) ? rl.vars : []).forEach(v => {
         const nm = cleanVarName(v && v.name);
         if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
       });
       save(); renderAll();
-      toastAction(`녹화한 동작 ${n}개를 끝에 붙였어요${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 실행할 때 물어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+      if (at) { const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
+      toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
       return true;
     }
     recSecretPrep(o.loop, []);   // 새 작업방으로: 아래 일반 불러오기로
