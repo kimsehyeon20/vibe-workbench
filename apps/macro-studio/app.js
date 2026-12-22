@@ -3298,6 +3298,7 @@ let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
 let genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
+let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
   const L = [];
@@ -3340,6 +3341,7 @@ function psTypeSecretFns() {
     "  if(-not $ok){ Write-Host '[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요' -ForegroundColor Yellow; return }",
     "  Start-Sleep -Milliseconds 90; Keys '^v'; Start-Sleep -Milliseconds 400   # 붙여넣기를 다 읽을 때까지",
     "  try { if([System.Windows.Forms.Clipboard]::ContainsData('ExcludeClipboardContentFromMonitorProcessing')){ [System.Windows.Forms.Clipboard]::Clear() } } catch {}   # 그사이 다른 걸 복사했으면 그대로 둠",
+    '  ShotSecret',
     '}',
   ];
 }
@@ -5619,7 +5621,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
     `  if($script:lastErr -eq 'set'){ $msg = ${setSay(s, psFill, psStr, ' + ', SET_FAIL)} + $script:setWhy }`];
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(SET_KEYS)}) -eq 'skip'){ break }`);
   L.push('}');
   const out = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), ...(refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){`, ...L.map(x => '  ' + x), '}'] : L)];
@@ -5643,7 +5645,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
     `    if _last_err[0] == 'set': _msg = ${setSay(s, pyFill, pyJ, ' + ', SET_FAIL)} + _set_why[0]`];
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(SET_KEYS)}) == 'skip': break`);
   const out = [(alt ? pyAltData(s) + '; ' : '') + '_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
   if (cleanVarName(s.saveTo)) out.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _ok else "0"`);
@@ -7509,7 +7511,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
     `    if _last_err[0] == 'notfound': _msg += _web_near[0]${alt ? ' + _alt_why[0]' : ''}   # 까닭`];
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 빈 값으로 두고 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(READ_KEYS)}) == 'skip': break`);
   if (genFresh.has(to)) L.push(`if _t is not None: _read_old[${pyJ(to)}] = _rd_body[0]   # '지난번과 달라질 때까지'가 견줄 것`);
   L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}${isTableRead(s) ? ', True' : ''})`);
@@ -7765,7 +7767,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   genHeal = healMode(l);
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -7853,18 +7855,18 @@ function genPS1(l, opts = {}) {
   P.push('function KeyDown($vk){ return (([int][U]::GetAsyncKeyState($vk)) -band 0x8000) -ne 0 }');
   P.push('function TakeKey($bit){ $script:kq = $script:kq -bor [U]::Pressed(); if($script:kq -band $bit){ $script:kq = $script:kq -band (-bnot $bit); return $true }; return $false }');
   P.push('function Pump(){');
-  P.push('  if(TakeKey 4){ Write-Host "[] 종료"; exit }   # F9');
+  P.push('  if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }   # F9');
   P.push('  if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }   # F10 재실행');
   P.push('  if(TakeKey 2){ $script:paused = $true; Write-Host "|| 일시정지 (F8로 재생)" }   # F8');
   P.push('  while($script:paused){');
   P.push('    Start-Sleep -Milliseconds 100');
-  P.push('    if(TakeKey 4){ Write-Host "[] 종료"; exit }');
+  P.push('    if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
   P.push('    if((TakeKey 8) -and $script:canRestart){ $script:paused = $false; throw "RESTART" }');
   P.push('    if(TakeKey 2){ $script:paused = $false; Write-Host "> 재생" }');
   P.push('  }');
   P.push('}');
   P.push('function PumpQuit(){   # 화면을 읽는 도중엔 종료(F9)·재실행(F10)만. F8 일시정지는 다음 Pump(새로 찍기 전)에서 — 재개하면 새 화면으로 찾게');
-  P.push('  if(TakeKey 4){ Write-Host "[] 종료"; exit }');
+  P.push('  if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
   P.push('  if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }');
   P.push('}');
   P.push('function WaitMs($ms){ $sw = [System.Diagnostics.Stopwatch]::StartNew(); while($sw.ElapsedMilliseconds -lt $ms){ Pump; Start-Sleep -Milliseconds 80 } }   # TickCount 는 켠 지 24.9일에 음수로 넘어가면 끝나지 않아 안 씀');
@@ -7906,7 +7908,7 @@ function genPS1(l, opts = {}) {
   P.push(...psRunLogFns(l));
   P.push('# 찾기 실패 등 오류: 실행 창을 맨 위에 띄우고 멈춤. F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료');
   P.push('function ErrorPause($msg, $learn = $null, $learnLabel = $null, $keys = $null){   # $learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), $keys = 찾기가 아닌 멈춤의 키 안내');
-  P.push('  RunLog ("[오류] " + $msg)');
+  P.push('  RunLog ("[오류] " + $msg); FailShot   # 검은 창을 앞으로 띄우기 전에 찍음');
   P.push('  Write-Host ""');
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
@@ -7919,7 +7921,7 @@ function genPS1(l, opts = {}) {
   P.push('    $r = ""');
   P.push('    while($r -eq ""){');
   P.push('      Start-Sleep -Milliseconds 80');
-  P.push('      if(TakeKey 4){ Write-Host "[] 종료"; exit }');
+  P.push('      if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
   P.push('      if((TakeKey 8) -and $script:canRestart){ [U]::HideCon($prevWin); throw "RESTART" }');
   P.push('      if(TakeKey 2){ Write-Host $(if($keys){ "> 계속해요" } else { "> 다시 찾아요" }); $r = "retry" }');
   P.push('      elseif(TakeKey 1){ Write-Host "> 이 동작은 건너뛰어요"; $r = "skip" }');
@@ -8059,7 +8061,7 @@ function genPS1(l, opts = {}) {
   const nxF = hasNextFind(l.steps);
   if (nxF) P.push('$script:SkipRounds = 0   # 못 찾아 건너뛴 바퀴 수 (F10 으로 다시 하면 새로)');
   emitPS(l.steps, P, '', { g: gapMs(l), n: 0, loops: [] });
-  P.push('} catch { if("$($_.Exception.Message)" -eq "RESTART"){ Write-Host "↻ 처음부터 다시 실행"; continue } else { throw } }');
+  P.push('} catch { if("$($_.Exception.Message)" -eq "RESTART"){ Write-Host "↻ 처음부터 다시 실행"; continue } else { RunDie $_; throw } }');
   P.push('break');
   P.push('}');
   if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
@@ -8078,6 +8080,7 @@ function emitPS(steps, P, pad0, ctx) {
     if (note) P.push(pad + '# 메모: ' + note);
     P.push(pad + 'Pump');
     P.push(pad + `Write-Host ${psStr('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))}`);
+    if (genShot && showsSecret(s)) P.push(pad + '$script:ShotHide = $true   # 비밀 값을 쓰는 동작: 화면에 보일 수 있어 이 뒤로는 화면 사진을 안 찍음');
     P.push(pad + `RunLog ${psStr('▶ ' + stepDesc(s) + logTag(s))}`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
     // 한 단계씩이면 여기서 멈춤. 건너뛰면(F6) 이 동작 — 묶음이면 안의 동작까지 — 을 통째로 안 함 (D12)
     P.push(pad + (isContainer(s) ? 'if(StepGate 1){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 묶음 통째로 건너뛰기)' : 'if(StepGate){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 동작 건너뛰기)'));
@@ -8117,7 +8120,7 @@ function emitPS(steps, P, pad0, ctx) {
     } else if (s.type === 'next') {   // 반복문 밖 continue 는 F10 재실행 루프를 다시 돌려 처음부터 시작함 → 생성할 때의 실제 깊이로 판단
       P.push(pad + (loops.length ? 'Start-Sleep -Milliseconds 10; continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
     } else if (s.type === 'stop') {
-      P.push(pad + 'Write-Host "[] 멈춤"; exit');
+      P.push(pad + 'RunEnd "[멈춤] 매크로 종료"; Write-Host "[] 멈춤"; exit');
     } else if (s.type === 'file') {
       psFileStep(s).forEach(x => P.push(pad + x));
     } else if (s.type === 'setvar') {
@@ -8213,7 +8216,7 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   if (blank) L.push("  if($script:lastErr -eq 'noname'){ $msg = '찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)' }");
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push("  if((ErrorPause $msg $null $null $(if($null -ne $p){ 'F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료' } else { $null })) -eq 'skip'){ break }   # F8 = 처음부터 다시 기다리기");
   L.push('}');
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($gone){'1'}else{'0'})`);
@@ -8241,7 +8244,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
     `  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear${alt ? ' + $script:altWhy' : ''} }   # 까닭`];
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 빈 값으로 두고 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(READ_KEYS)}) -eq 'skip'){ break }`);
   L.push('}', ...(genFresh.has(to) ? [`if($ok){ $script:readOld[${psStr(to)}] = $script:webSame }   # '지난번과 달라질 때까지'가 견줄 것`] : []), `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}${isTableRead(s) ? ' $true' : ''}`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
@@ -8278,7 +8281,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else if (s.type === 'textclick' && nth === 1) L.push(`  if((ErrorPause $msg $(if($script:imgReady){ { TextRemember ${psFill(name)} } } else { $null })) -eq 'skip'){ break }   # F6 = 이 글자를 그림으로 기억 (그림 찾기를 쓸 수 있을 때)`);
   else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))})${dx || dy ? ` ${dx} ${dy}` : ''} } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
   else L.push("  if((ErrorPause $msg) -eq 'skip'){ break }");
@@ -8892,7 +8895,7 @@ function pyConf(s) {
 function genPY(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -9127,7 +9130,7 @@ function genPY(l, opts = {}) {
   P.push('    except Exception: pass');
   P.push(...pyRunLogFns(l));
   P.push('def _error_pause(msg, learn=None, learn_label=None, keys=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), keys = 찾기가 아닌 멈춤의 키 안내');
-  P.push('    run_log("[오류] " + msg)');
+  P.push('    run_log("[오류] " + msg); fail_shot()   # 검은 창을 앞으로 띄우기 전에 찍음');
   P.push('    print(); print("[오류] " + msg)');
   P.push('    print("   -> " + (keys or "화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료"))');
   P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
@@ -9382,10 +9385,11 @@ function genPY(l, opts = {}) {
     '        run_log("=== 멈춤: " + str(e.code or ""))',
     '        if e.code not in (None, 0): print(e.code)',
     '    except KeyboardInterrupt:',
-    '        print("중단했어요.")',
+    '        run_log("=== 멈춤: 중단(Ctrl+C)"); print("중단했어요.")',
     '    except pyautogui.FailSafeException:   # 마우스를 왼쪽 위 구석으로 = 비상 정지',
-    '        print("마우스를 화면 왼쪽 위 구석으로 옮겨 안전 정지했어요.")',
-    '    except Exception:',
+    '        run_log("=== 멈춤: 비상 정지(마우스를 왼쪽 위 구석으로)"); print("마우스를 화면 왼쪽 위 구석으로 옮겨 안전 정지했어요.")',
+    '    except Exception as e:',
+    '        run_die(e)',
     '        import traceback; traceback.print_exc(); print("[오류] 위 내용을 확인하세요.")',
   ];
   P.push("if __name__ == '__main__':");
@@ -9427,6 +9431,7 @@ function emitPY(steps, out0, ctx) {
     if (note) out0.push('# 메모: ' + note);
     out0.push('control()');
     out0.push(`print(${pyJ('▶ ' + stepDesc(s) + (note ? '  — ' + note : ''))})`);
+    if (genShot && showsSecret(s)) out0.push('_shot["hide"] = True   # 비밀 값을 쓰는 동작: 화면에 보일 수 있어 이 뒤로는 화면 사진을 안 찍음');
     out0.push(`run_log(${pyJ('▶ ' + stepDesc(s) + logTag(s))})`);   // 끝의 #id = 웹 [실행 기록 보기]가 어느 동작인지 찾는 표
     const body = [];   // 이 동작 코드 전체 → 아래에서 if step_gate(): 안에 넣음 (한 단계씩에서 F6 이면 통째로 건너뜀, D12)
     const cf = s.confirm && asksFirst(s);   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
@@ -9591,6 +9596,7 @@ function pyTypeSecretFns() {
     '    if not r: print("[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요"); return',
     '    time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); time.sleep(0.4)   # 붙여넣기를 다 읽을 때까지',
     '    if _clip_clear_secret() is None and get_clip() == s: set_clip("")',
+    '    shot_secret()',
   ];
 }
 /* 입력 전 확인 (파이썬): PS TextGuard 와 같음 */
@@ -9715,7 +9721,7 @@ function pyGoneStep(s, rnd) {
   if (blank) L.push(`    if _last_err[0] == 'noname': _msg = "찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)"`);
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys="F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료" if _p else None) == 'skip': break   # F8 = 처음부터 다시 기다리기`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _gone else "0"`);
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
@@ -9755,7 +9761,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
   else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})${dx || dy ? `, ${dx}, ${dy}` : ''}), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
   else L.push("    if error_pause(_msg) == 'skip': break");
@@ -12742,7 +12748,7 @@ function genPyBat(l, pyName) {
   if (cvOpt) L.push(`%PY% -c "import sys, sysconfig; sys.exit(sysconfig.get_platform() == 'win-arm64')" >nul 2>nul && %PY% -m pip install --user --disable-pip-version-check opencv-python pillow`);
   if (web || anyStep(l.steps, s => s.type === 'text' || s.type === 'readput')) L.push('%PY% -m pip install --user --disable-pip-version-check uiautomation');   // 글자 입력: 들어갔는지 볼 때 (없어도 붙여넣기는 됨)
   if (xl) L.push('%PY% -m pip install --user --disable-pip-version-check pywin32');
-  if (ci && !img) L.push('%PY% -m pip install --user --disable-pip-version-check pillow');
+  if ((ci || (!ocr && l.noShot !== true)) && !img) L.push('%PY% -m pip install --user --disable-pip-version-check pillow');   // 오류 화면 사진(D15)은 없어도 돌아감 → 다 깔렸나 볼 때는 안 셈
   if (needsAi(l.steps)) L.push('%PY% -m pip install --user --disable-pip-version-check anthropic pillow || echo  [!] AI parts (anthropic) could not be installed - AI steps will ask you instead.');
   if (ocr) L.push('%PY% -c "import sys; sys.exit(0 if sys.version_info[:2] <= (3, 14) else 1)" >nul 2>nul && (%PY% -m pip install --user --disable-pip-version-check winocr pillow) || echo  [!] Screen-text reader (winocr) needs Python 3.14 or lower - skipped. Other actions still work.');
   L.push(
@@ -13434,7 +13440,7 @@ function psStepFns() {
     '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     '    while($true){',
     '      Start-Sleep -Milliseconds 80',
-    '      if(TakeKey 4){ Write-Host "[] 종료"; exit }',
+    '      if(TakeKey 4){ RunEnd "한 단계씩: 종료했어요"; Write-Host "[] 종료"; exit }',
     '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
     '      if(TakeKey 16){ $go = $false; break }   # 옆 키가 같이 눌렸으면 더 안전한 쪽: 건너뛰기 > 이 동작만 > 끝까지',
     '      if(TakeKey 2){ break }',
@@ -13493,7 +13499,71 @@ function pyDryFns() {
   ];
 }
 function logTag(s) { const id = String((s && s.id) || '').replace(/[^0-9A-Za-z_-]/g, ''); return id ? '  #' + id : ''; }   // 실행 기록 한 줄 끝 표
-function psRunLogFns() {
+const SHOT_KEEP = 30;   // 📷 실패 사진은 최근 몇 장까지
+/* 비밀 값이 화면에 보일 수 있는 동작 (글자 입력·값 넣기는 넣은 칸이 비밀번호 칸인지 실행할 때 봄) */
+function showsSecret(s) {
+  if (!genSecrets.size || s.type === 'text' || isSetStep(s) || CONTAINERS[s.type]) return false;
+  return Object.entries(s).some(([k, v]) => k !== 'note' && typeof v === 'string' && textRefs(v).some(n => genSecrets.has(n)));
+}
+/* 📷 오류로 멈춘 화면 사진 (D15): 이 PC 의 실행기록\사진 에만. 비밀 값이 보일 수 있으면 안 찍음. 파이썬 pyShotFns 와 같은 규칙 */
+function psShotFns(l) {
+  if (l && l.noShot === true) return ['function FailShot(){}   # 화면 사진은 꺼 둠 (작업방 설정)', 'function ShotSecret(){}'];
+  return [
+    `# ---- 📷 오류로 멈춘 화면을 실행기록\\사진 에 (이 PC 에만, 최근 ${SHOT_KEEP}장). 실패해도 매크로는 계속 ----`,
+    '$script:ShotHide = $false; $script:ShotSaid = $false   # 비밀 값이 화면에 보일 수 있으면 그 뒤로 안 찍음',
+    'function ShotSave($f){',
+    '  $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height',
+    '  try {',
+    '    $g = [System.Drawing.Graphics]::FromImage($bmp); try { $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size) } finally { $g.Dispose() }',
+    '    $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Png)',
+    '  } finally { $bmp.Dispose() }',
+    '}',
+    'function FailShot(){',
+    "  if($script:ShotHide){ if(-not $script:ShotSaid){ $script:ShotSaid = $true; RunLog '📷 사진은 안 찍음 — 비밀 값이 화면에 보일 수 있음' }; return }",
+    '  try {',
+    "    $d = Join-Path (Join-Path $PSScriptRoot '실행기록') '사진'; if(-not (Test-Path -LiteralPath $d)){ $null = New-Item -ItemType Directory -Path $d -Force }",
+    "    $n = (Get-Date).ToString('yyyy-MM-dd-HHmmss'); $f = Join-Path $d ($n + '.png'); for($i = 2; Test-Path -LiteralPath $f; $i++){ $f = Join-Path $d ($n + '-' + $i + '.png') }",
+    "    ShotSave $f; RunLog ('📷 사진: ' + (Split-Path -Leaf $f)); Write-Host ('   (화면 사진: 실행기록\\사진\\' + (Split-Path -Leaf $f) + ')') -ForegroundColor DarkGray",
+    `    @(Get-ChildItem -LiteralPath $d | Where-Object { $_.Name -match '^\\d{4}-\\d\\d-\\d\\d-\\d{6}(-\\d+)?\\.png$' } | Sort-Object LastWriteTime -Descending | Select-Object -Skip ${SHOT_KEEP}) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }   # 이 매크로가 만든 이름만`,
+    '  } catch {}',
+    '}',
+    'function ShotSecret(){   # 비밀 값을 넣은 바로 뒤: 그 칸이 비밀번호 칸(●●●)이면 사진에 안 보임. 아니거나 모르면 이번 실행은 사진을 안 찍음',
+    '  if($script:ShotHide){ return }',
+    '  try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; if([System.Windows.Automation.AutomationElement]::FocusedElement.Current.IsPassword){ return } } catch {}',
+    '  $script:ShotHide = $true',
+    '}',
+  ];
+}
+function pyShotFns(l) {
+  if (l && l.noShot === true) return ['def fail_shot(): pass   # 화면 사진은 꺼 둠 (작업방 설정)', 'def shot_secret(): pass'];
+  return [
+    `# ---- 📷 오류로 멈춘 화면을 실행기록\\사진 에 (이 PC 에만, 최근 ${SHOT_KEEP}장). 실패해도 매크로는 계속 ----`,
+    '_shot = {"hide": False, "said": False}   # 비밀 값이 화면에 보일 수 있으면 그 뒤로 안 찍음',
+    'def shot_save(f):',
+    '    from PIL import ImageGrab',
+    '    ImageGrab.grab(all_screens=True).save(f)',
+    'def fail_shot():',
+    '    if _shot["hide"]:',
+    '        if not _shot["said"]: _shot["said"] = True; run_log("📷 사진은 안 찍음 — 비밀 값이 화면에 보일 수 있음")',
+    '        return',
+    '    try:',
+    '        d = os.path.join(BASE_DIR, "실행기록", "사진"); os.makedirs(d, exist_ok=True)',
+    '        n = time.strftime("%Y-%m-%d-%H%M%S"); f = os.path.join(d, n + ".png"); i = 2',
+    '        while os.path.exists(f): f = os.path.join(d, n + "-" + str(i) + ".png"); i += 1',
+    '        shot_save(f); run_log("📷 사진: " + os.path.basename(f)); print("   (화면 사진: 실행기록\\\\사진\\\\" + os.path.basename(f) + ")")',
+    '        mine = [os.path.join(d, x) for x in os.listdir(d) if re.fullmatch(r"\\d{4}-\\d\\d-\\d\\d-\\d{6}(-\\d+)?\\.png", x)]   # 이 매크로가 만든 이름만',
+    `        for x in sorted(mine, key=os.path.getmtime, reverse=True)[${SHOT_KEEP}:]: os.remove(x)`,
+    '    except Exception: pass',
+    'def shot_secret():   # 비밀 값을 넣은 바로 뒤: 그 칸이 비밀번호 칸(●●●)이면 사진에 안 보임. 아니거나 모르면 이번 실행은 사진을 안 찍음',
+    '    if _shot["hide"]: return',
+    '    try:',
+    '        import uiautomation',
+    '        if uiautomation.GetFocusedControl().IsPassword: return',
+    '    except Exception: pass',
+    '    _shot["hide"] = True',
+  ];
+}
+function psRunLogFns(l) {
   return [
     '# 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩 (시작·동작·오류·확인·AI 답). 실패해도 매크로는 계속',
     '$script:RunLogFile = $null',
@@ -13503,9 +13573,14 @@ function psRunLogFns() {
     "    [System.IO.File]::AppendAllText($script:RunLogFile, ((Get-Date).ToString('HH:mm:ss') + \"`t\" + ([string]$msg -replace '[\\r\\n]+', ' ') + \"`r`n\"), (New-Object System.Text.UTF8Encoding $true))",
     '  } catch {}',
     '}',
+    'function RunEnd($why){ if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
+    'function RunDie($e){   # 예상 못 한 오류로 끝날 때. 글에는 값이 섞일 수 있어 종류와 줄 번호만',
+    "  RunLog ('[오류] 예상 못 한 오류 (' + $e.Exception.GetType().Name + ', ' + $e.InvocationInfo.ScriptLineNumber + '번째 줄)'); FailShot; RunEnd '예상 못 한 오류'",
+    '}',
+    ...psShotFns(l),
   ];
 }
-function pyRunLogFns() {
+function pyRunLogFns(l) {
   return [
     '_runlog = [None]',
     'def run_log(msg):   # 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩. 실패해도 매크로는 계속',
@@ -13515,6 +13590,13 @@ function pyRunLogFns() {
     "            _runlog[0] = os.path.join(d, datetime.date.today().isoformat() + '.log')",
     "        with open(_runlog[0], 'a', encoding='utf-8-sig') as f: f.write(time.strftime('%H:%M:%S') + '\\t' + re.sub(r'[\\r\\n]+', ' ', str(msg)) + '\\n')",
     '    except Exception: pass',
+    'def run_die(e):   # 예상 못 한 오류로 끝날 때. 글에는 값이 섞일 수 있어 종류와 줄 번호만',
+    '    t = e.__traceback__; n = 0',
+    '    while t:',
+    '        if t.tb_frame.f_code.co_filename == __file__: n = t.tb_lineno   # 이 파일에서 난 맨 안쪽 줄',
+    '        t = t.tb_next',
+    '    run_log("[오류] 예상 못 한 오류 (" + type(e).__name__ + ", " + str(n) + "번째 줄)"); fail_shot(); run_log("=== 멈춤: 예상 못 한 오류")',
+    ...pyShotFns(l),
   ];
 }
 
