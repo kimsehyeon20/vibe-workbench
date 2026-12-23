@@ -155,9 +155,11 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Write-Host ('  [단추 종류] 그냥: ' + $seen[0] + ' · 먼저 켜고: ' + $seen[1]); Ok ($seen[1] -match 'ControlType\.Button') '옛날식 프로그램의 단추를 단추로 봄'
   Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 7 } 15) '새 작업방이 저장됨'
   # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
-  function TestRec(){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {')
-  Ok (-not $r2.Contains('(m.flags & 3) == 0') -and -not $r2.Contains('(k.flags & 0x10) == 0 && (down') -and $r2.Length -lt $rt.Length) '(시험용 녹화기로 바꿈)'; [System.IO.File]::WriteAllText($rf, $r2, (New-Object System.Text.UTF8Encoding $true)) }   # [▶ 실행]할 때마다 원래 것으로 다시 써지므로 녹화 전마다 부름
-  TestRec
+  # -Slow = 느린 PC 흉내: 첫 동작이 적힌 바로 뒤 녹화 창(화면 줄기)이 3초 멈춤 → 그사이의 클릭·키도 다 적혀야 함
+  function TestRec([switch]$Slow){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {'); $n0 = $rt.Length
+  if($Slow){ $tick = '    $sig = $hook.Signal'; Ok ($r2.Contains($tick)) '(느린 PC 흉내를 넣을 자리)'; $r2 = $r2.Replace($tick, '    if($script:rec -and -not $script:slow -and $core.Snapshot().Length -ge 2){ $script:slow = 1; [System.Threading.Thread]::Sleep(3000) }' + "`r`n" + $tick); $n0 = $r2.Length + 1 }
+  Ok (-not $r2.Contains('(m.flags & 3) == 0') -and -not $r2.Contains('(k.flags & 0x10) == 0 && (down') -and $r2.Length -lt $n0) '(시험용 녹화기로 바꿈)'; [System.IO.File]::WriteAllText($rf, $r2, (New-Object System.Text.UTF8Encoding $true)) }   # [▶ 실행]할 때마다 원래 것으로 다시 써지므로 녹화 전마다 부름
+  TestRec -Slow
   Ok (Push '● 녹화') '[● 녹화]'; $rw = Until { Win '동작 녹화 — 매크로 설계소' } 40; Ok $rw '녹화 창이 뜸'; Start-Sleep 3; Shot 'record'
   $r = (Part $tw '시험 단추' 'Button').Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
   $r = (Part $tw '시험 칸').Current.BoundingRectangle; [Hand]::Click([int]($r.X + 40), [int]($r.Y + $r.Height / 2))
