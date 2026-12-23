@@ -18,7 +18,10 @@ let asked = 0; (function walk(a) { for (const s of a || []) { if (s.confirm) { s
 // 두 번째 작업방: 연습장에 없는 칸 종류 (시간·날짜와 시각·달·주·숫자·목록·체크) → times.html
 const set = (near, value, ctype = 'any') => ({ type: 'webclick', name: '', by: 'near', near, side: 'right', match: 'exact', ctype, win: '칸 시험', nth: 1, act: 'set', value, retries: 6, every: 0.7, notfound: 'pause', saveTo: '' });
 const times = [{ type: 'url', url: page.replace(/[^/]*$/, '_dev/win/times.html') }, { type: 'wait', sec: 3 }, ...[['시작 시각', '09:30'], ['오후 시각', '14:05'], ['날짜', '2026-12-22'], ['날짜와 시각', '2027-01-04 18:20'], ['달', '2026-11'], ['주', '2026-W07'], ['수량', '42'], ['부서', '회계팀'], ['동의', '1']].map(x => set(...x))].map((s, i) => ({ id: 'tm' + i, ...s }));
-const web = { screen: { w: 1920, h: 1080 }, folderSeq: 2, packLang: process.argv[4] === 'py' ? 'py' : 'ps', loops: [loop('win1', '연습장', steps, t.vars.map(v => ({ ...v }))), { ...loop('win2', '칸 시험', times, []), folder: 'macro-2' }] };
+// 세 번째 작업방: 🚩 시작 화면 맞추기(J1) · 자리로 누르기 전에 같은 웹 페이지인지(J2). 맨 끝은 일부러 다른 주소 → 멈춰야 함 (시험이 F7 로 넘김)
+const scene = o => ({ type: 'scene', on: 'web', url: page, win: '', diff: 'fix', fit: false, ...o }), spot = url => ({ type: 'click', x: 140, y: 800, button: 'left', double: false, rec: { name: '', ctype: 'any', nth: 0, count: 0, dx: 0, dy: 0, zone: 'page', url, app: 'msedge', title: '매크로 연습장' } });
+const start = [scene({ fit: true, x: 120, y: 40, w: 900, h: 900 }), scene({ on: 'desktop' }), { type: 'wait', sec: 2 }, scene({ fit: true, x: 120, y: 40, w: 900, h: 900 }), spot(page), scene({ on: 'app', win: '매크로 연습장' }), spot('https://example.com/other')].map((s, i) => ({ id: 'st' + i, ...s }));
+const web = { screen: { w: 1920, h: 1080 }, folderSeq: 3, packLang: process.argv[4] === 'py' ? 'py' : 'ps', loops: [loop('win1', '연습장', steps, t.vars.map(v => ({ ...v }))), { ...loop('win2', '칸 시험', times, []), folder: 'macro-2' }, { ...loop('win3', '시작 시험', start, []), folder: 'macro-3' }] };
 const files = await T.deskZipFiles(async p => new Uint8Array(fs.readFileSync(path.join(app, p))));
 let n = 0; for (const f of files) {
   const p = path.join(out, f.name); if (!f.data) { fs.mkdirSync(p, { recursive: true }); continue; }

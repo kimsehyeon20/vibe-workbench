@@ -54,6 +54,7 @@ const CASES = [
   ['알림창에 페이지가 같이 있어도 페이지', [...EDGE, ...PAGE, ...DIALOG.slice(2)], 'doc', '닫기', 'exact', 'button', 'page', 1, P, ''],
   ['페이지가 아직 안 뜸 → 안 누름', [...EDGE, HOST], 'root', '닫기', 'exact', 'button', 'page', 1, 'NONE', 'NOPAGE'],
   ['개발자 도구가 옆에 있으면 큰 쪽', TOOLS, 'doc', '닫기', 'exact', 'button', 'page', 1, P, ''],
+  ['전체 보기에만 있는 빈 문서는 페이지가 아님', [...EDGE, HOST, ['host', 'ghost', 'Document', '', 10, 92, 945, 930, 'raw fw=Chrome'], ...PAGE.slice(1)], 'doc', '닫기', 'exact', 'button', 'page', 1, P, ''],
   ['옛 IE 모드 페이지', IE, 'root', '닫기', 'exact', 'button', 'page', 1, P, ''],
   ['다른 프로그램은 예전처럼 창 전체', APP, 'c', '닫기', 'exact', 'button', 'page', 2, '140,315,39,14', ''],
 ];

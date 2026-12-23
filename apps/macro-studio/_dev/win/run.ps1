@@ -1,5 +1,5 @@
 ﻿# 개발용(E4): 진짜 윈도우에서 사람처럼 써 보는 시험 (Windows PowerShell 5.1).  powershell -STA -File _dev\win\run.ps1 -App <...\macro-studio> -Out <결과 폴더>
-# - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ⑤ 닫으면 저장
+# - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9, 칸 값 넣기, 시작 화면 맞추기 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ⑤ 닫으면 저장
 # - 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것 (GitHub 의 빌린 윈도우용)
 param([string]$App, [string]$Out, [string]$How = 'py', [string]$Lang = 'ps')   # How: py = MacroStudio.pyw(파이썬), bat = STUDIO.bat · Lang = 매크로 종류(ps 무설치 · py 파이썬)
 $ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
@@ -52,28 +52,23 @@ function Dates(){   # 진짜 엣지의 날짜 조각이 어떻게 보이는지 (
       Write-Host ("  [조각] '" + $e.Current.Name + "' 범위 $g · 글 '$v' · 키보드 " + $e.Current.HasKeyboardFocus + ' · 크기 ' + $e.Current.BoundingRectangle + "`n     형제(FindAll) $kids · 형제(하나씩) $sib`n     위로 $chain")
     } catch { Write-Host ('  [조각] ' + $_.Exception.Message) } } }
 }
-function Pages(){   # 떠 있는 창(위에서부터)과 브라우저의 쪽 주소가 어떻게 보이는지
-  Add-Type @"
-using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
-public class Wl { delegate bool EP(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
- [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i); [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
- public static string[] All() { List<string> r = new List<string>(); EnumWindows(delegate (IntPtr h, IntPtr l) { if (IsWindowVisible(h)) { StringBuilder c = new StringBuilder(80), t = new StringBuilder(200); GetClassName(h, c, 80); GetWindowText(h, t, 200); int k = 0; DwmGetWindowAttribute(h, 14, out k, 4); r.Add(h.ToInt64() + " " + c + " '" + t + "' 내려짐=" + IsIconic(h) + " 가려둠=" + k + " ex=" + GetWindowLong(h, -20).ToString("x")); } return true; }, IntPtr.Zero); return r.ToArray(); } }
-"@
-  Start-Process 'https://example.com/a/b?menuId=3&token=abc#/list?x=1'; Start-Sleep 6
-  $dc = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
-  foreach($x in [Wl]::All()){ Write-Host ('  [보이는 창] ' + $x); if($x -notmatch '^(\d+) Chrome_WidgetWin_'){ continue }
-    $sw = [Diagnostics.Stopwatch]::StartNew(); $e = $AE::FromHandle([IntPtr][long]$Matches[1]); $d = $e.FindFirst($TS::Descendants, $dc); $ms = $sw.ElapsedMilliseconds
-    if($d){ $o = $null; $v = '(값 없음)'; if($d.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)){ $v = $o.Current.Value }; Write-Host ("     [문서] '" + $d.Current.Name + "' 주소 '" + $v + "' · 화면 밖 " + $d.Current.IsOffscreen + " · id '" + $d.Current.AutomationId + "' · 창 이름 '" + $e.Current.Name + "' · ${ms}ms") } else { Write-Host "     [문서 없음] ${ms}ms" } }
-  $sh = New-Object -ComObject Shell.Application; $sh.MinimizeAll(); Start-Sleep 2; Write-Host '  -- 모두 내린 뒤'; foreach($x in [Wl]::All()){ Write-Host ('  [보이는 창] ' + $x) }; $sh.UndoMinimizeALL(); Start-Sleep 2
-}
-function Chain($e){ $w = [System.Windows.Automation.TreeWalker]::RawViewWalker; $o = ''; for($i = 0; $i -lt 40 -and $e; $i++){ $c = $e.Current; $o += $c.ControlType.ProgrammaticName.Replace('ControlType.', '') + '/' + $c.ClassName + $(if($c.NativeWindowHandle){ '#' + $c.NativeWindowHandle }) + ' < '; $e = $w.GetParent($e) }; return $o }
-function Furniture(){   # 브라우저 창의 단추와 쪽의 단추가 나무에서 어떻게 다른지 · 알림창(confirm)이 떠 있을 때의 키보드 자리
-  $h = Join-Path $Out 'ask.html'; [System.IO.File]::WriteAllText($h, '<!doctype html><html lang="ko"><meta charset="utf-8"><title>가구 시험</title><p>내용</p><button>닫기</button> <button>확인</button><script>setTimeout(function(){ confirm("정말 할까요?") }, 2500)</script>', $utf8)
-  Start-Process $h; $true1 = [System.Windows.Automation.Condition]::TrueCondition; $bt = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-  foreach($t in 2, 5){ Start-Sleep $t; Write-Host "  == $t 초 뒤 · 키보드: $(try { $AE::FocusedElement.Current.Name } catch {}) | $(try { Chain $AE::FocusedElement } catch {})"
-    foreach($w in $AE::RootElement.FindAll($TS::Children, $true1)){ if($w.Current.ClassName -notlike 'Chrome_WidgetWin_*'){ continue }; Write-Host ("  [브라우저 창] '" + $w.Current.Name + "' " + $w.Current.ClassName + '#' + $w.Current.NativeWindowHandle + ' ' + $w.Current.FrameworkId)
-      foreach($b in $w.FindAll($TS::Descendants, $bt)){ if($b.Current.Name -match '닫기|확인|취소|최소화|Close|OK|Cancel|새로|Refresh'){ Write-Host ("     '" + $b.Current.Name + "' 화면 밖 " + $b.Current.IsOffscreen + ' ' + $b.Current.FrameworkId + ' ' + $b.Current.BoundingRectangle + ' | ' + (Chain $b)) } } } }
-  [Hand]::Key(0x1B)
+function PyDocs(){   # 파이썬 부품에 보이는 브라우저의 문서들 (PowerShell 과 다르게 전체 보기로 걸음)
+  $f = Join-Path $Out 'docs.py'; [System.IO.File]::WriteAllText($f, @'
+import sys, time
+sys.stdout.reconfigure(encoding='utf-8')
+import uiautomation as u
+u.SetGlobalSearchTimeout(1)
+for w in u.GetRootControl().GetChildren():
+    if not (w.ClassName or '').startswith('Chrome_WidgetWin_1'): continue
+    print("  [파이썬이 본 창] '%s' %s" % (w.Name, w.BoundingRectangle)); path = {}; t0 = time.time(); n = 0
+    for c, d in u.WalkControl(w, maxDepth=40):
+        n += 1; path[d] = '%s/%s' % (c.ControlTypeName[:-7], c.ClassName)
+        if c.ControlTypeName == 'DocumentControl' or c.ClassName == 'Chrome_RenderWidgetHostHWND':
+            p = c.GetPattern(u.PatternId.ValuePattern) if c.ControlTypeName == 'DocumentControl' else None
+            print("     %s '%s' id '%s' %s 화면 밖 %s · 보통 보기 %s · 자식 %d · 주소 '%s' | %s" % (path[d], c.Name, c.AutomationId, c.BoundingRectangle, c.IsOffscreen, c.IsControlElement, len(c.GetChildren()), p.Value if p else '', ' > '.join(path[i] for i in range(max(1, d - 4), d))))
+    print('     모두 %d개 · %.1f초' % (n, time.time() - t0))
+'@, $utf8)
+  & (Get-Command python).Source $f 2>&1 | ForEach-Object { Write-Host ('' + $_) }
 }
 function Tail([string]$dir, [int]$n = 14){ Write-Host "  --- 실행 기록 끝 ($dir)"; foreach($x in @((LogText $dir) -split '\r?\n' | Where-Object { $_ -ne '' } | Select-Object -Last $n)){ Write-Host ('     ' + $x) } }
 function RunEnd([string]$dir, [double]$sec){   # 끝난 줄을 돌려줌. 기록이 60초 동안 그대로면 멈춘 것으로 보고 화면·기록을 남김
@@ -107,12 +102,21 @@ try {
   $c = ''; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch {}; Ok ($c -match '9/9') ('연습장 채점 9/9: ' + $c)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '프로그램에 결과가 나옴'; Shot 'result'
   [System.IO.File]::WriteAllText((Join-Path $Out 'practice-log.txt'), (LogText 'macro-1'), $utf8)
-  try { Pages; Furniture } catch { Write-Host $_.Exception.Message }
+  if($Lang -eq 'py'){ try { PyDocs } catch { Write-Host $_.Exception.Message } }
   Write-Host '② -2 날짜·시간·숫자·목록·체크 칸'
   Ok (Push '칸 시험*') '[칸 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-2' 150; Shot 'times'; Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e)
   $want = '09:30 | 14:05 | 2026-12-22 | 2027-01-04T18:20 | 2026-11 | 2026-W07 | 42 | 회계팀 | 켜짐'; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '칸 시험 |*'){ $tt = $w.Current.Name } }
   Ok ($tt.Contains($want)) ('값이 정말 들어감: ' + $tt)
   if($e -notlike '=== 끝까지*'){ try { Dates } catch { Write-Host $_.Exception.Message }; [Hand]::Key(0x78); [void](Until { (LogText 'macro-2') -match '(?m)=== 멈춤' } 20) }
+  [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Write-Host '② -3 시작 화면 맞추기'
+  Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
+  $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''
+  foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '매크로 연습장*' -and $w.Current.ClassName -like 'Chrome_WidgetWin_*'){ $r = $w.Current.BoundingRectangle; $box += "$($r.X),$($r.Y),$($r.Width),$($r.Height) " } }
+  Ok ($box.Contains('120,40,900,900')) ('창 크기·자리를 맞춤: ' + $box); Ok ($x -match '녹화할 때와 다른 화면이라[^\r\n]*example\.com/other[^\r\n]*지금: file:') '다른 페이지면 자리를 안 누르고 멈춤 (지금 주소도 알려 줌)'
+  if($x -match '녹화할 때와 다른'){ [Hand]::Key(0x76) }; $e = RunEnd 'macro-3' 60; Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e)
+  $x = LogText 'macro-3'; $sc = @([regex]::Matches($x, '→ 시작 화면: ([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value }); Ok (($sc -join ' | ') -match '^(주소를 열었어요|이미 떠 있는 웹 페이지) \| 바탕화면 \| 이미 떠 있는 웹 페이지 \| 떠 있는 창을 앞으로$') ('시작 화면 기록: ' + ($sc -join ' | ')); Tail 'macro-3' 24
+  if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-3') -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
   Write-Host '③ 녹화'
   $flag = Join-Path $Out 'target.txt'; $tp = Join-Path $Out 'target.ps1'
@@ -131,7 +135,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $ask = 'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase; WAKE; foreach($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll(2, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ProcessId -eq ' + $q.Id + '){ foreach($e in $w.FindAll(4, [System.Windows.Automation.Condition]::TrueCondition)){ [Console]::Write($e.Current.ControlType.ProgrammaticName + '' '') } } }'
   $seen = foreach($k in '', $wake){ $c = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($ask.Replace('WAKE', $k))); (& powershell -NoProfile -EncodedCommand $c 2>$null | Out-String).Trim() }
   Write-Host ('  [단추 종류] 그냥: ' + $seen[0] + ' · 먼저 켜고: ' + $seen[1]); Ok ($seen[1] -match 'ControlType\.Button') '옛날식 프로그램의 단추를 단추로 봄'
-  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 3 } 15) '새 작업방이 저장됨'
+  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 4 } 15) '새 작업방이 저장됨'
   # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
   $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {')
   Ok (-not $r2.Contains('(m.flags & 3) == 0') -and -not $r2.Contains('(k.flags & 0x10) == 0 && (down') -and $r2.Length -lt $rt.Length) '(시험용 녹화기로 바꿈)'; [System.IO.File]::WriteAllText($rf, $r2, (New-Object System.Text.UTF8Encoding $true))
@@ -139,15 +143,15 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $r = (Part $tw '시험 단추' 'Button').Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
   $r = (Part $tw '시험 칸').Current.BoundingRectangle; [Hand]::Click([int]($r.X + 40), [int]($r.Y + $r.Height / 2))
   foreach($k in 0x41, 0x42, 0x43){ [Hand]::Key($k) }; Start-Sleep 1; Shot 'recorded'; [Hand]::Key(0x78)
-  $s = Until { $x = @((Ws).loops[2].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress
-  Ok ($j -match '시험 단추') ('단추를 이름으로 녹화: ' + $j); Ok ($j -match '(?i)"abc"') '친 글자를 녹화'; Shot 'recorded-end'
+  $s = Until { $x = @((Ws).loops[3].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress
+  Ok ($j -match '시험 단추') ('단추를 이름으로 녹화: ' + $j); Ok ($j -match '(?i)"abc"') '친 글자를 녹화'; Ok (@($s)[0].type -eq 'scene' -and @($s)[0].on -eq 'app' -and @($s)[0].win -eq '시험 창') '맨 앞에 시작 화면(누른 창)을 적음'; Shot 'recorded-end'
   Write-Host '④ 녹화한 것을 실행'
-  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[2].folder; $e = RunEnd $dir 90; Shot 'replay'
+  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[3].folder; $e = RunEnd $dir 90; Shot 'replay'
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $got = [System.IO.File]::ReadAllText($flag, $utf8); Ok ($got -match 'click' -and $got -match '(?i)text=abc') ('단추가 눌리고 글자가 들어감: ' + ($got -replace '\r?\n', ' / '))
   [System.IO.File]::WriteAllText((Join-Path $Out 'replay-log.txt'), (LogText $dir), $utf8)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '녹화한 것도 결과가 나옴'   # 도는 중에 닫으면 한 번 물으므로 끝난 것을 보고 닫음
   Write-Host '⑤ 닫기'
-  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq 3) '작업방이 남아 있음'
+  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq 4) '작업방이 남아 있음'
 } catch { $script:fail++; Write-Host ('✗ 시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stopped'; try { Look '멈춘 때' } catch {} }
 finally {
   foreach($x in @($q, $p)){ if($x -and -not $x.HasExited){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null } }   # 이 시험이 켠 것만

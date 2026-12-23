@@ -45,7 +45,7 @@ export function loadApp(seedState, appPath = new URL('../app.js', import.meta.ur
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   const tail = `\n;globalThis.__h = { getState: () => state, setState: s => { state = s; }, active: () => activeLoop(), setActive: id => { activeId = id; },
-    TYPES, HOTKEYS, CTYPE, IMG_CORE_CS: typeof IMG_CORE_CS !== 'undefined' ? IMG_CORE_CS : null, REC_CS: typeof REC_CS !== 'undefined' ? REC_CS : null };`;
+    TYPES, HOTKEYS, CTYPE, IMG_CORE_CS: typeof IMG_CORE_CS !== 'undefined' ? IMG_CORE_CS : null, REC_CS: typeof REC_CS !== 'undefined' ? REC_CS : null, VIEW_CS: typeof VIEW_CS !== 'undefined' ? VIEW_CS : '' };`;
   vm.runInContext(src + tail, sandbox, { filename: 'app.js' });
   const h = sandbox.__h;
   return new Proxy(sandbox, { get(t, k) { if (k === 'getState') return h.getState; if (k in h) return h[k]; return t[k]; } });

@@ -439,10 +439,12 @@ function atWhyNot(s) {
   return '';
 }
 function atUsable(s) { return hasAt(s) && !atWhyNot(s); }
+/* 🎯 자리 먼저 (J3): 누르는 동작은 녹화한 자리를 맨 먼저 봄 — 그 자리에 녹화한 것(이름·종류·창이 같고 누를 수 있음)이 그대로 있을 때만 누르고, 아니면 이름으로 찾음 (창이 옮겨지거나 화면이 밀려도 다른 것을 안 누르게) */
+function atFirst(s) { return atUsable(s) && (s.act || 'click') === 'click'; }
 function atStatusHtml(s) {   // 편집 화면: 지금 이 동작에서 녹화한 자리를 쓰는지
   if (!hasAt(s)) return '';
   const why = atWhyNot(s);
-  return why ? `지금: <b>안 씀</b> — ${escapeHtml(why)}` : '지금: <b>씀</b> (이름으로 하나도 못 찾을 때만)';
+  return why ? `지금: <b>안 씀</b> — ${escapeHtml(why)}` : `지금: <b>씀</b> (${atFirst(s) ? '이 자리를 먼저 보고, 그 단추가 없으면 이름으로 찾아요' : '이름으로 하나도 못 찾을 때만'})`;
 }
 /* 🧭 화면 밖이면 스크롤해서 찾기 (D16) — 확실할 때만 저절로, 아니면 보여 주고 물음, 애매하면 안 함.
    -1 = 있나만 봄(찾기만·사라질 때까지: 화면에 보이는 것만) · 0 = 스크롤 안 함 · 1 = 보이는 게 없으면 바로 스크롤해서 누름 · 2 = 끝까지 없으면 스크롤해서 보여 주고 멈춰 물음.
@@ -620,7 +622,7 @@ function targetLook(s) {   // 바뀐 칸을 견줄 때 보이는 글
   const o = { ...(b === 'id' ? { '칸 번호(id)': webText(s) || none } : b === 'near' ? { '옆 글자': `'${webText(s)}' ${SIDES[webSide(s)]}` } : { '이름': String(s.name || '') || none, '이름 맞추기': s.match === 'has' ? '포함' : '똑같이' }), ...(isReadStep(s) ? { '읽을 것': READ_KIND[readKind(s)] } : isSetStep(s) ? { '칸 종류': SET_KIND[setKind(s)], '넣을 값': String(s.value ?? '') || none } : { '종류': CTYPE[s.ctype] || CTYPE.any }), ...(isWebIf(s) && b !== 'near' ? {} : { '몇 번째': (isReadStep(s) && String(s.nthVar || '').trim()) || String(Math.max(1, num(s.nth) || 1)) }), '찾을 창': String(s.win || '').trim() || '지금 맨 앞 창' };
   if (isSetStep(s) || isWebIf(s)) return o;
   if (s.act !== 'none' && s.act !== 'gone' && s.act !== 'read') o['위치 보정'] = `X ${num(s.dx)}, Y ${num(s.dy)}`;
-  if (s.act !== 'gone' && s.act !== 'read') o['녹화한 자리'] = hasAt(s) ? `X ${num(s.atX)}, Y ${num(s.atY)} (${atUsable(s) ? '이름으로 못 찾을 때 씀' : '안 씀'})` : none;
+  if (s.act !== 'gone' && s.act !== 'read') o['녹화한 자리'] = hasAt(s) ? `X ${num(s.atX)}, Y ${num(s.atY)} (${atFirst(s) ? '먼저 봄' : atUsable(s) ? '이름으로 못 찾을 때 씀' : '안 씀'})` : none;
   return o;
 }
 function applyTarget(text) {   // 편집 중인 초안에 넣음 → '' 또는 거절 이유 한 줄(그러면 아무것도 안 바뀜)
@@ -842,7 +844,7 @@ function migrateStep(s) {
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
   if (s.type === 'scene') {   // 🚩 시작 화면 (J1)
     if (!['web', 'app', 'desktop'].includes(s.on)) s.on = 'web'; if (!['fix', 'ask', 'new'].includes(s.diff) || (s.diff === 'new' && s.on !== 'web')) s.diff = 'fix';
-    s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; s.max = s.max === true;
+    s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; if (s.max !== true) delete s.max;
     ['x', 'y', 'w', 'h'].forEach(k => { if (s[k] != null && s[k] !== '' && !Number.isFinite(Number(s[k]))) delete s[k]; });
   }
   if (s.button != null && btnOf(s) !== s.button) s.button = 'left';   // 불러온·공유받은 설계도의 이상한 단추 값
@@ -1976,8 +1978,8 @@ function webFieldsHtml() {
     + (near ? '<p class="hint"><b>가까운 것부터</b> 셉니다. 예: <code>전화 [010]-[1234]-[5678]</code> 의 가운데 칸 = 2. 회색 칸도 셉니다. 사이에 다른 글자가 끼면(다음 이름표) 거기까지만 봐요.</p>'
       : '<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>')
     + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
-    + (gone || st || b !== 'name' ? '' : `<div class="field"><span>이름으로 못 찾으면 — 녹화한 자리 (선택)</span></div><div class="two">${inpNeg('X', 'atX')}${inpNeg('Y', 'atY')}</div>`
-      + `<p class="hint">녹화로 만든 동작에 들어 있어요. 이름으로 <b>하나도</b> 못 찾을 때만, 이 자리의 요소가 <b>이름·종류·창이 같고 누를 수 있는지</b>(회색 아님) 확인하고 눌러요 — 아니면 누르지 않고 아래 "끝내 못 찾으면"대로. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
+    + (gone || st || b !== 'name' ? '' : `<div class="field"><span>녹화한 자리 (선택)</span></div><div class="two">${inpNeg('X', 'atX')}${inpNeg('Y', 'atY')}</div>`
+      + `<p class="hint">녹화로 만든 동작에 들어 있어요. <b>이 자리를 먼저 보고</b>, 녹화한 것이 그대로 있으면(<b>이름·종류·창이 같고 누를 수 있음</b>) 바로 눌러요. 창이 옮겨졌거나 화면이 밀려 다른 것이 있으면 누르지 않고 이름으로 찾아요. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
       + `<p class="hint" data-atstat>${atStatusHtml(draft)}</p>`)   // 사라질 때까지 기다리기·칸 번호·옆 글자는 녹화한 자리를 안 씀
     + actBlock(`<p class="hint" data-offstat>${offStatusHtml(draft)}</p>`) + retryBlock(`<p class="hint" data-recwait>${recWaitHtml(draft)}</p>`);
 }
@@ -5689,7 +5691,7 @@ const PAGE_CS = String.raw`public static class McPage {
   static void Widest(AutomationElement e, int depth, ref AutomationElement best) {   // 맨 바깥 쪽들만 (쪽 안으로는 안 들어감). 이름을 Main 으로 짓지 말 것: 윈도우의 PowerShell 5.1 은 경고(CS0028)도 오류로 봄
     if (depth > 60) return;
     for (AutomationElement k = TreeWalker.RawViewWalker.GetFirstChild(e); k != null; k = TreeWalker.RawViewWalker.GetNextSibling(k)) {
-      if (k.Current.ControlType != ControlType.Document && k.Current.ClassName != "Internet Explorer_Server") Widest(k, depth + 1, ref best);
+      if ((k.Current.ControlType != ControlType.Document || !k.Current.IsControlElement) && k.Current.ClassName != "Internet Explorer_Server") Widest(k, depth + 1, ref best);
       else if (best == null || Area(k) > Area(best)) best = k;
     }
   }
@@ -6807,7 +6809,7 @@ function pyPageBoot(view) {
     'def _web_docs(c, enough, depth=0):   # 맨 바깥 쪽들 (쪽 안으로는 안 들어감). 넉넉히 큰 것이 나오면 거기서 끝',
     '    out = []',
     '    for k in c.GetChildren() if depth < 60 else []:',
-    "        out += [k] if k.ControlTypeName == 'DocumentControl' or k.ClassName == 'Internet Explorer_Server' else _web_docs(k, enough, depth + 1)",
+    "        out += [k] if (k.ControlTypeName == 'DocumentControl' and k.IsControlElement) or k.ClassName == 'Internet Explorer_Server' else _web_docs(k, enough, depth + 1)",
     '        if out and _web_area(out[-1]) >= enough: return [out[-1]]',
     '    return out',
     'def _web_page(top):   # 이름을 찾을 곳. None = 쪽이 아직 안 보임(막 켰거나 여는 중)',
@@ -7101,7 +7103,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  if($script:webOff -gt 0){ return " — 화면 밖에 " + $script:webOff + "개 있어요. 이 동작 앞에 스크롤 동작(창이 최소화돼 있으면 창 활성화)을 넣어 보이게 하세요" }',
     '  return $script:webNear',
     '}',
-    '# 이름으로 하나도 못 찾을 때(이름 똑같이·첫 번째): 녹화한 자리에서 위로 올라가며 처음 만나는 "누를 수 있는" 이름 있는 요소(녹화기와 같은 규칙)가',
+    '# 🎯 녹화한 자리 (맨 먼저 · 이름으로 하나도 못 찾을 때 한 번 더. 이름 똑같이·첫 번째): 그 자리에서 위로 올라가며 처음 만나는 "누를 수 있는" 이름 있는 요소(녹화기와 같은 규칙)가',
     '# 이름·종류가 같고, 쓸 수 있고(회색 아님), 찾는 창(맨 앞 창 또는 win) 안이면 그 요소의 지금 가운데 @(x, y, 반너비, 반높이) (FindWeb 과 같은 꼴), 아니면 $null (다른 걸 누르지 않게)',
     'function WebAtPoint($name, $ctype, $win, $x, $y){',
     '  if(-not $script:uiaReady){ return $null }',
@@ -8390,7 +8392,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        if not p: break',
     "        if p.ControlTypeName == 'EditControl': return False",
     '    return True',
-    'def web_at_point(name, ctype, win, x, y):   # 이름으로 하나도 못 찾을 때: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 요소의 가운데)',
+    'def web_at_point(name, ctype, win, x, y):   # 🎯 녹화한 자리: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 요소의 가운데)',
     '    if not _uia: return None',
     '    t = str(name).strip().lower()',
     '    if not t: return None',
@@ -9092,8 +9094,10 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   const dx = num(s.dx), dy = num(s.dy);
   const healSet = dx || dy ? `$p = @(($script:HealXY[0]${subNum(dx)}), ($script:HealXY[1]${subNum(dy)}))` : '$p = $script:HealXY';   // 알려 준 자리 = 누를 자리 그 자체 → 뒤에서 더할 보정을 미리 뺌
   const alt = isWeb && altWays(s).length > 0, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
+  const spot = isWeb && atFirst(s), atCall0 = spot ? psZone(s, `WebAtPoint ${psFill(name)} '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${num(s.atX)} ${num(s.atY)}`) : '';
+  const first = spot ? [`  $p = $(if(((WebNow) - $script:movedAt) -ge 1500){ ${atCall0} } else { $null })${conf ? "; if($null -ne $p){ $psrc = 'at' }" : ''}   # 🎯 녹화한 자리에 그것이 그대로 있으면 바로 (방금 화면을 굴렸으면 이름으로)`] : [], or = spot ? 'if($null -eq $p){ ' : '', ro = spot ? ' }' : '';
   const init = (alt ? psAltData(s) + '; ' : '') + '$p = $null' + (nf === 'next' ? '; $nx = $false' : '');   // $nx = 못 찾아 이번 바퀴 건너뛰기
-  const L = [init, 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), ...(alt ? [`  $p = ${psZone(s, `AltStep $alt $true ${altArgs}`)}${conf ? "; if($null -ne $p){ $psrc = 'alt' }" : ''}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`, `  if($null -eq $p -and -not $script:altSkip){ $p = ${call} }`] : [`  $p = ${call}`])];
+  const L = [init, 'while($true){', ...(healOn(s) ? [`  if($script:HealXY){ ${healSet}; $script:HealXY = $null;${src('heal')} break }   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), ...first, ...(alt ? [`  ${or}$p = ${psZone(s, `AltStep $alt $true ${altArgs}`)}${conf ? "; if($null -ne $p){ $psrc = 'alt' }" : ''}${ro}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`, `  if($null -eq $p -and -not $script:altSkip){ $p = ${call} }`] : [`  ${or}$p = ${call}${ro}`])];
   // 녹화한 자리: 스크롤해서 보여 주고 묻기(webShown)로 했으면 안 씀 — 굴러온 다른 것이 우연히 그 자리에 와서 묻지 않고 눌릴 수 있음
   const atOn = isWeb && atUsable(s), atCall = atOn ? psZone(s, `WebAtPoint ${psFill(name)} '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${num(s.atX)} ${num(s.atY)}`) : '';
   if (atOn) L.push(`  if($null -eq $p${alt ? ' -and -not $script:altSkip' : ''} -and $script:lastErr -eq 'notfound'${see === 2 ? ' -and -not $script:webShown' : ''}){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
@@ -10585,8 +10589,10 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   const dx = num(s.dx), dy = num(s.dy);
   const healSet = dx || dy ? `_p = (_heal_xy[0][0]${subNum(dx)}, _heal_xy[0][1]${subNum(dy)})` : '_p = _heal_xy[0]';   // PS 와 같게: 알려 준 자리 그대로 누름
   const alt = isWeb && altWays(s).length > 0, altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;   // PS 와 같게 (D20)
+  const spot = isWeb && atFirst(s), or = spot ? 'if not _p: ' : '';
+  const first = spot ? [`    _p = ${pyAtCall(s, name)} if time.monotonic() - _moved_at[0] >= 1.5 else None   # 🎯 녹화한 자리에 그것이 그대로 있으면 바로 (방금 화면을 굴렸으면 이름으로)`, ...(conf ? ["    if _p: _psrc = 'at'"] : [])] : [];
   const init = (alt ? pyAltData(s) + '; ' : '') + '_p = None' + (nf === 'next' ? '; _nx = False' : '');   // _nx = 못 찾아 이번 바퀴 건너뛰기
-  const L = [init, 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), ...(alt ? [`    _p = ${pyZone(s, `alt_step(_alt, True, ${altArgs})`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`, ...(conf ? ["    if _p: _psrc = 'alt'"] : []), `    if not _p and not _alt_skip[0]: _p = ${call}`] : [`    _p = ${call}`])];
+  const L = [init, 'while True:', ...(healOn(s) ? [`    if _heal_xy[0]: ${healSet}; _heal_xy[0] = None;${src('heal')} break   # F6 으로 알려 준 자리${dx || dy ? ' (그 자리를 그대로 누르게 위치 보정을 미리 뺌)' : ''}`] : []), ...first, ...(alt ? [spot ? `    _q0 = None if _p else ${pyZone(s, `alt_step(_alt, True, ${altArgs})`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터` : `    _p = ${pyZone(s, `alt_step(_alt, True, ${altArgs})`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`, ...(spot ? [`    if _q0: _p = _q0${conf ? "; _psrc = 'alt'" : ''}`] : conf ? ["    if _p: _psrc = 'alt'"] : []), `    if not _p and not _alt_skip[0]: _p = ${call}`] : [`    ${or}_p = ${call}`])];
   const atOn = isWeb && atUsable(s);
   if (atOn) {
     const at = pyAtCall(s, name), say = 'print("   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)")';

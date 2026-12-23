@@ -54,16 +54,18 @@ const web = o => Object.assign({ id: 'w', type: 'webclick', name: '확인', matc
 
 /* ---------- 2) 생성 코드 모양 ---------- */
 const LOOP = { id: 'L', name: '자리', delay: 0, gap: 0, vars: [], steps: [web({ id: 'u' }), web({ id: 'n', rec: { ...REC, count: 2 } }), web({ id: 'c', confirm: true, win: '메일 {창}' })] };
-const PS = G.genPS1(LOOP), PY = G.genPY(LOOP);
+const PS = G.genPS1(LOOP), PY = G.genPY(LOOP), LOOP1 = steps => ({ ...LOOP, steps });
 {
   const psCalls = PS.split('\n').filter(x => /WebAtPoint '/.test(x));
-  ok(psCalls.length === 3 && psCalls.every(x => /\$script:lastErr -eq 'notfound'|\$psrc -eq 'at'/.test(x)), 'PS: 쓰는 동작만(2개, 확인 뒤 다시 보기 1) · 이름으로 하나도 못 찾았을 때만 ' + psCalls.length);
+  ok(psCalls.length === 5 && psCalls.filter(x => /\$script:lastErr -eq 'notfound'|\$psrc -eq 'at'/.test(x)).length === 3 && psCalls.filter(x => /^\s*\$p = \$\(if\(\(\(WebNow\) - \$script:movedAt\) -ge 1500\)\{/.test(x)).length === 2, 'PS: 쓰는 동작만(2개): 맨 먼저 · 이름으로 하나도 못 찾았을 때 · 확인 뒤 다시 보기 ' + psCalls.length);
+  ok((PS.match(/^\s*if\(\$null -eq \$p\)\{ \$p = \(InWin \{ FindWeb '확인'/gm) || []).length === 2 && (PY.match(/^\s*if not _p: _p = _in_win\(lambda: find_web\("확인"/gm) || []).length === 2, '자리에 없을 때만 이름으로 찾음');
+  { const o = t => LOOP1([web({ id: 'k', act: t })]); ok(!G.atFirst(web({ act: 'none' })) && G.atFirst(web()) && !/-ge 1500\)\{ \(InWin/.test(G.genPS1(o('none'))) && !/if time\.monotonic\(\) - _moved_at/.test(G.genPY(o('move'))), '누르는 동작만 자리를 먼저 봄 (찾기만·옮기기는 이름으로)'); }
   ok(!/#n'[\s\S]*?WebAtPoint[\s\S]*?#c'/.test(PS.slice(PS.indexOf("#n'"))) && PS.indexOf("#n'") > 0, 'PS: 못 쓰는 동작엔 안 넣음');
   ok(/WebAtPoint '확인' 'button' \(Fill '메일 \{창\}'\) 120 215/.test(PS), 'PS: 찾을 창도 같이 넘김');
   ok(/if\(\$psrc -ne 'find' -and \$psrc -ne 'at'\)\{ break \}/.test(PS) && /if\(\$psrc -eq 'at'\)\{ \$q = \(InWin \{ WebAtPoint /.test(PS), 'PS: 확인(F8) 뒤 녹화한 자리 요소를 다시 확인');
   ok(/^function WebAtPoint\(\$name, \$ctype, \$win, \$x, \$y\)\{/m.test(PS), 'PS: WebAtPoint(이름, 종류, 창, x, y)');
   const pyCalls = PY.split('\n').filter(x => /web_at_point\("/.test(x));
-  ok(pyCalls.length === 3, 'PY: 쓰는 동작만 ' + pyCalls.length);
+  ok(pyCalls.length === 5 && pyCalls.filter(x => /if time\.monotonic\(\) - _moved_at\[0\] >= 1\.5 else None/.test(x)).length === 2, 'PY: 쓰는 동작만 ' + pyCalls.length);
   ok((PY.match(/if not _p and _last_err\[0\] == 'notfound'/g) || []).length === 2, 'PY: 이름으로 하나도 못 찾았을 때만');
   ok(/_q = _in_win\(lambda: web_at_point\("확인", "button", fill\("메일 \{창\}"\), 120, 215\)\) if _psrc == 'at' else _in_win\(lambda: find_web/.test(PY) && /if _psrc != 'find' and _psrc != 'at': break/.test(PY), 'PY: 확인 뒤 다시 확인');
   ok(/^def web_at_point\(name, ctype, win, x, y\):/m.test(PY), 'PY: web_at_point(이름, 종류, 창, x, y)');
@@ -142,7 +144,7 @@ const flowNodes = f => NODES.map(n => (n[1] === 'b1' ? [...n.slice(0, 8), f[7]] 
 /* ---------- 4-1) 파이썬 ---------- */
 const py = ['python3', 'python'].find(p => { try { return spawnSync(p, ['-c', '1']).status === 0; } catch { return false; } });
 if (py) {
-  const a = PY.indexOf('def _web_top(win):'), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
+  const a = PY.indexOf("_web_zone = ['page']"), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
   const b = PY.indexOf('\n', PY.indexOf(endMark, a));
   ok(a > 0 && b > a, 'PY: 웹 찾기 함수를 꺼냄');
   fs.writeFileSync(path.join(out, 'at_fns.py'), PY.slice(a, b) + '\n');

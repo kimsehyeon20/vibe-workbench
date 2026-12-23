@@ -96,7 +96,7 @@ const LOOP = steps => ({ id: 'L', name: '스크롤', delay: 0, gap: 0, vars: [],
   const l0 = LOOP([{ id: 's', type: 'scroll', dir: 'down', amount: 3 }, click('c')]);
   ok(!/movedAt|WebNow/.test(G.genPS1(l0)) && !/_moved_at/.test(G.genPY(l0)), '웹 요소가 없는 매크로엔 안 들어감');
   const xy = LOOP([web('a'), click('c')]);
-  ok(/FindWeb '상신' 'exact' 'button' '' 1 3 700 2\r?$/m.test(G.genPS1(xy)) && G.genPS1(xy).includes('(WebWhy $true)') && G.genPY(xy).includes('web_why(True)'), '뒤에 X·Y 동작 → 물음 + 까닭에 알림');
+  ok(/FindWeb '상신' 'exact' 'button' '' 1 3 700 2(?: \}\))?(?: \})?\r?$/m.test(G.genPS1(xy)) && G.genPS1(xy).includes('(WebWhy $true)') && G.genPY(xy).includes('web_why(True)'), '뒤에 X·Y 동작 → 물음 + 까닭에 알림');
   ok(G.genPS1(l).includes('$msg += (WebWhy)') && G.genPY(l).includes('web_why()'), 'X·Y 동작이 없으면 알림 없음');
   ok(!/movedAt = \[Environment\]|\[Environment\]::TickCount/.test(ps), 'PS: 켠 지 24.9일에 음수로 넘어가는 시계(TickCount)를 안 씀');
   const at = LOOP([web('a', { atX: 700, atY: 500 }), web('b', { atX: 700, atY: 500, rec: { ...REC, off: 1 } }), web('c', { atX: 700, atY: 500, rec: { ...REC, off: 1 }, confirm: true })]);
