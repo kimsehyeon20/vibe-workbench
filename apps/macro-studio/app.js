@@ -3037,6 +3037,7 @@ function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이
       if (mk) { s.combo = mk.combo; s.keyName = mk.name; if (!used.some(u => u.id === mk.id)) used.push({ ...mk }); }
     }
   });
+  if ((loop.vars || []).some(v => v.secret === true && v.value)) loop.vars = loop.vars.map(v => (v.secret === true ? { ...v, value: '' } : v));   // 🔒 (M1): 원래 비어 있지만 한 번 더
   return { kind: 'macro-studio-design', v: 1, screen: state.screen, loop, myKeys: used };
 }
 /* 설계도는 "읽을 수 있는 JSON 글자" 그대로 넣음.
@@ -9022,12 +9023,12 @@ function genPS1(l, opts = {}) {
   P.push('param([switch]$Capture, [switch]$EditVars, [switch]$Dry, [switch]$Step)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기, -Dry = 시험 실행, -Step = 한 단계씩 (START 메뉴가 씀)');
   P.push('try { chcp 65001 > $null } catch {}');
   P.push('try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}');
+  const secAsk = needsSecAsk(l), secUsed = secVarUsed(l), secAll = secVarAll(l);   // 🔒 (M1): Add-Type 이 컴파일러를 띄우기 전에 받아서 지움
+  if (secAsk) P.push(...psSecTake());
   // 🖥️ (K7) 단축키는 두 번 누르기 쉬움 → 아이콘으로 켰는데 다른 매크로가 돌고 있으면 시작 안 함. 앞 창을 안 뺏으려고 소리로만 알림. 키보드를 빨리 돌려주려고 맨 먼저
   const mutex = `$mcOne = New-Object System.Threading.Mutex $false, "Local\\${ONE_NAME}"; $mcMine = $false; try { $mcMine = $mcOne.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mcMine = $true } catch { $mcMine = $true }`;
   if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){', '  ' + mutex, '  try { Add-Type @"', ...ICON_CS.split('\n'), '"@', '    [McIcon]::Ready() } catch {}',
     '  if(-not $mcMine){ Write-Host "다른 매크로가 돌고 있어 시작하지 않았어요."; try { [console]::Beep(330, 350) } catch {}; exit 0 }', '  try { [console]::Beep(880, 120) } catch {}', '}');
-  const secAsk = needsSecAsk(l), secUsed = secVarUsed(l), secAll = secVarAll(l);   // 🔒 (M1)
-  if (secAsk) P.push(...psSecTake());
   P.push(...psDpiFix());
   P.push('Add-Type @"');
   P.push('using System; using System.Runtime.InteropServices;');

@@ -43,7 +43,8 @@ function secPre(l, steps) {
 /* 실행이 끝난 뒤: 암호를 친 다음에 멈췄으면 다음에 한 번 더 물음 */
 function secAfter(r, last, l) {
   if (!r.sec || !r.sec.length) return;
-  const fine = last.result === 'done' || (last.result === 'stopped' && RL_MEANT.test(last.stopReason));
+  let endless = false; walkOn(l.steps, s => { if (s.type === 'repeat' && s.mode !== 'rows' && num(s.count) === 0) endless = true; });   // 멈출 때까지 도는 것은 F9 로 끝내는 게 보통
+  const fine = last.result === 'done' || (last.result === 'stopped' && (RL_MEANT.test(last.stopReason) || (endless && /F9/.test(last.stopReason))));
   last.stat.forEach(st => { const h = stepHome(st.id, l), s = h && h.step; if (!s) return; textRefs(s.type === 'text' ? s.text : isSetStep(s) ? s.value : '').forEach(n => { if (r.sec.includes(n)) secAgain[fine ? 'delete' : 'add'](secKey(l.id, n)); }); });
 }
 

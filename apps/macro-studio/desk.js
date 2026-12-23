@@ -298,7 +298,7 @@ function deskAiHtml() {
       <label class="field"><span>모델 이름${kind === 'openai' ? ' (안내에 없으면 비워 두기)' : ''}</span><input type="text" id="desk-ai-model" autocomplete="off" spellcheck="false" list="desk-ai-models" value="${escapeHtml(same ? a.model : kind === 'anthropic' ? aiModel() : '')}"></label>
       ${kind === 'anthropic' ? `<datalist id="desk-ai-models">${Object.entries(AI_MODELS).map(([v, t]) => `<option value="${v}">${escapeHtml(t)}</option>`).join('')}</datalist>` : ''}
       <label class="field"><span>API 키${same && a.has ? ' (비워 두면 지금 키 그대로)' : ''}</span><input type="password" id="desk-ai-k" autocomplete="one-time-code"></label>
-      <label class="field"><span>키를 어디까지 기억할까요?</span><select id="desk-ai-keep"><option value="mem"${keep === 'mem' ? ' selected' : ''}>${secHours() > 0 ? `${secHours()}시간만` : '끌 때까지만'} — 프로그램을 끄면 잊음</option><option value="disk"${keep === 'disk' ? ' selected' : ''}>이 PC 에 잠가서 저장 — 다음에 켜도 안 물음</option></select></label>
+      <label class="field"><span>키를 언제까지 기억할까요?</span><select id="desk-ai-keep"><option value="mem"${keep === 'mem' ? ' selected' : ''}>${secHours() > 0 ? `${secHours()}시간만` : '끌 때까지만'} — 프로그램을 끄면 잊음</option><option value="disk"${keep === 'disk' ? ' selected' : ''}>이 PC 에 잠가서 저장 — 다음에 켜도 안 물음</option></select></label>
       <div class="ai-row"><button type="button" class="mini" id="desk-ai-save">저장하고 확인</button>${a.has ? '<button type="button" class="mini ghost" id="desk-ai-cancel">그만두기</button>' : ''}</div>
       <p class="hint">키는 <b>윈도우 계정으로 잠가 이 PC 에만</b> 두고(저장하지 않으면 메모리에만), 위 주소로만 보내요. 작업방 파일·공유 링크에는 안 들어가요. 쓴 만큼 요금이 나갈 수 있어요.</p></div>`;
 }
