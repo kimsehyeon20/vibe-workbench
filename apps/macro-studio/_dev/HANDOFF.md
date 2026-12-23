@@ -181,10 +181,23 @@
 |---|---|---|
 | G1 | `desktop/studio.py` 다리(정해 둔 일) — `desk_test` 의 다리·화면 시험을 `DESK_HOST=py` 로 똑같이 통과 | 됨 (177) |
 | G2 | 서버·표·쿠키·host.js·창 닫기·다시 열기 — `pyhost_test.mjs`(진짜 크로미움 앱 창) | 됨 |
-| G3 | 윈도우 쪽(DPAPI·WinHTTP·뮤텍스·창) — Wine + 진짜 윈도우용 파이썬 3.8·3.14 로 (`win_py_test.py`, 45개씩) | 됨 |
+| G3 | 윈도우 쪽(DPAPI·WinHTTP·뮤텍스·창) — Wine + 진짜 윈도우용 파이썬 3.8·3.14 로 (`win_py_test.py`, 51개씩) | 됨 |
 | G4 | `MacroStudio.pyw`, zip·받기 안내·안내서·새 판 확인 글 | 됨 |
-| G5 | 일부러 깨 보기 · 전체 검사 · 판 올리기 · PR · 배포 확인 | |
-| G6 | 처음부터 끝까지 기능 전체 버그 시험 (사용자: "다끝나면 처음부터끝까지 기능부터 버그테스트해줘") — 화면의 모든 단추·동작 종류를 처음 쓰는 사람 순서로 | |
+| G5 | 일부러 깨 보기(18/18) · 전체 검사 · 판 올리기 · PR · 배포 확인 | 됨 (배포는 G6 과 한 번에) |
+| G6 | 처음부터 끝까지 기능 전체 버그 시험 (사용자: "다끝나면 처음부터끝까지 기능부터 버그테스트해줘") — 화면의 모든 단추·동작 종류를 처음 쓰는 사람 순서로 | 됨 |
+
+#### G6 결과 (원래 세션, 2026-12-23)
+새 시험 4개(모두 `run_all` 이 저절로 돌림): `field_test`(모든 칸 × 이상한 값 + 따로 정한 확인) · `load_test`(저장·불러오기 왕복, 망가진 파일) · `monkey_test`(아무거나 누르기, 폰·PC 프로그램. 가짜 PC 는 늦게·실패하게·엉뚱한 글로 답함) · `aifuzz_test`(AI 의 엉뚱한 답 → 미리보기·적용·되돌리기). 더 오래: `node _dev/monkey_test.mjs 60 300 1000`, `node _dev/aifuzz_test.mjs 6000`.
+
+**찾아서 고친 것**
+- 안전: [강제로 끝내기]가 파이썬 방식에서 검은 창만 끄고 매크로는 계속 돌았음 → 안의 파이썬까지(`Win.stop`/`inside`, ps1 `DoRunStop`). 매크로가 연 엑셀·브라우저는 안 끔.
+- 안전: 반복 횟수를 비우면 끝없이 돌았음 → 빈칸·글자·음수는 1번, `0` 만 멈출 때까지. 모르는 종류의 동작을 말없이 건너뛰던 것 → 그 자리에서 멈춤.
+- 잃어버림: 빈 백업을 불러오면 작업방이 지워짐 / 녹화 중 새로 고침하면 녹화가 사라짐 / 고치는 중 다른 작업방의 녹화가 끝나면 고친 것이 사라짐 / 저장이 한 번 막히면 다음에 고칠 때까지 다시 안 함(→ 3초 뒤 다시).
+- 표시: 크기 0 영역에 ⚠ 없음, 망가진 파일을 불러올 때 아무 말 없음, 긴 안내 글이 1.8초 만에 사라짐, 첫 화면 단추 줄이 카드에 붙음.
+- 그 밖: 같은 동작 번호가 겹치거나 비는 길 3개(AI 가 두 번 감싸기, 지운 동작 [저장하기]), `constructor` 라는 종류 이름에 AI 도우미가 죽음, 두 폴더의 프로그램이 한 엣지를 나눠 써 창이 헷갈림(→ `edge-<폴더 번호>`), 화면이 잠깐 끊기면 프로그램이 꺼짐.
+
+**시험을 믿을 수 있나**: 고친 것을 되돌리면 새 확인이 실패하는지, 일부러 심은 버그를 잡는지 봄. 심은 글(XSS)은 onerror 를 기다리면 놓침 → `[onerror]` 가 화면에 있는지 바로 봄. `recset`·`set` 은 다른 시험과 겹치면 시간 때문에 흔들려 `run_all` 이 맨 끝에 따로 돌림.
+**못 본 것**: ps1 쪽 강제 종료의 진짜 프로세스 찾기(가짜 목록으로 고르는 규칙만 봄). 진짜 윈도우 전부(위와 같음).
 
 ### F. 처음 쓰는 사람이 바로 알아보게 (2026-12-23)
 사용자 요청: "UI나 기능에서 사용자가 좀 더 손쉽게 이해하고 사용할 수 있도록 전문가들 방식이나 프로그램들 벤치마킹".
@@ -944,7 +957,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 48개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 56개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 69/69).

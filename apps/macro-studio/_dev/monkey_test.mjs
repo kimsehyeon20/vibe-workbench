@@ -42,7 +42,7 @@ const MONKEY = async ([seed, K]) => {
   const tick = () => new Promise(r => setTimeout(r, 0)); const used = {};
   const check = deep => {
     const W = document.documentElement; if (W.scrollWidth > innerWidth + 1) bad.push(`옆으로 넘침 ${W.scrollWidth} > ${innerWidth}`);
-    if (window.__xss) { bad.push('넣은 글이 코드로 돎'); window.__xss = 0; }
+    if (window.__xss || document.querySelector('[onerror]')) { bad.push('넣은 글이 코드로 돎'); window.__xss = 0; }
     const ids = []; state.loops.forEach(l => walkSteps(l.steps, s => ids.push(s.id))); if (new Set(ids).size !== ids.length) bad.push('동작 번호가 겹침'); if (!state.loops.length || !state.loops.some(l => l.id === activeId)) bad.push('연 작업방이 없음');
     const t = document.body.innerText.replace(/\{[^}]*\}/g, ''); const m = /[^\n]*(?:\bundefined\b|\bNaN\b|\[object )[^\n]*/.exec(t); if (m) bad.push('이상한 글: ' + m[0].slice(0, 120));
     const open = [...document.querySelectorAll('[role="dialog"], .sheet')].filter(e => !e.hidden && e.checkVisibility()); if (!open.length && getComputedStyle(document.body).overflow === 'hidden') bad.push('창이 없는데 화면이 안 움직임');

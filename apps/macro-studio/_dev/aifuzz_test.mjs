@@ -21,7 +21,7 @@ const work = async ([from, step, N]) => {
     try {
       const txt = JSON.stringify(ans); aiParseAnswer(txt.slice(0, Math.floor(rnd() * txt.length))); aiParseAnswer('네! ' + txt + ' 끝 }'); const pa = aiParseAnswer('```json\n' + txt + '\n```');
       ai.pending = { loopId: l.id, snap: p.snap, outline: p.outline, masker: p.masker, spec: p.spec, answer: null, result: null }; if (pa.err) { cnt.refused++; continue; } aiTakeAnswer(ai.pending, pa.obj);
-      if (window.__xss) { bad('넣은 글이 코드로 돎'); window.__xss = 0; } if (JSON.stringify(state.loops) !== before) bad('미리보기만 했는데 바뀜');
+      if (window.__xss || document.querySelector('[onerror]')) { bad('넣은 글이 코드로 돎'); window.__xss = 0; } if (JSON.stringify(state.loops) !== before) bad('미리보기만 했는데 바뀜');
       if (!ai.pending.result || ai.pending.result.errs) { cnt.refused++; if (!document.getElementById('ai-preview').innerText.trim() && !document.getElementById('ai-status').innerText.trim()) bad('왜 안 되는지 안 알려 줌'); continue; }
       aiApply(); cnt.applied++; const L = activeLoop(), ids = []; walkSteps(L.steps, s => ids.push(s.id)); if (new Set(ids).size !== ids.length) bad('동작 번호가 겹침'); let odd = ''; walkSteps(L.steps, s => { if (!TYPES[s.type]) odd = s.type; }); if (odd) bad('모르는 종류가 들어감 ' + odd);
       const n = normalize(JSON.parse(JSON.stringify(state))).loops[0]; for (const f of [genPS1, genPY, genAHK]) { refreshOrphans(L); const x = cut(f(L)).split('\n'); refreshOrphans(n); const y = cut(f(n)).split('\n'), i = x.findIndex((q, j) => q !== y[j]); if (i >= 0) { bad(`다시 열면 ${f.name} 이 다름: ${x[i].trim().slice(0, 90)} ⇒ ${(y[i] || '').trim().slice(0, 90)}`); break; } }
