@@ -34,7 +34,7 @@ const table = async () => {   // ① 네 칸의 말
   ];
   for (const [s, want] of T) eq(await say(s), want, `네 칸: ${JSON.stringify(s).slice(0, 120)}`);
   const all = await p.evaluate(() => { const o = {}; for (const k of [...Object.keys(TYPES), 'webset', 'webread']) { draft = null; origDraft = null; kindOpen = false; editingId = null; setType(k); o[k] = stepCols(draft); } draft = null; return o; });
-  ok(Object.keys(all).length === 27 && Object.values(all).every(c => c.length === 3 && c[0] && !/undefined|null|NaN/.test(c.join('|'))), '모든 종류: 처음 모습도 네 칸이 말이 됨 ' + JSON.stringify(all));
+  ok(Object.keys(all).length >= 28 && Object.values(all).every(c => c.length === 3 && c[0] && !/undefined|null|NaN/.test(c.join('|'))), '모든 종류: 처음 모습도 네 칸이 말이 됨 ' + JSON.stringify(all));
   await put(p, [{ id: 'x', ...web({ name: '<img src=x onerror=window.__bad=1>', rec: { title: '<b>창</b>' } }) }]); await p.waitForTimeout(80); ok(await p.evaluate(() => !window.__bad && !document.querySelector('#steps img, #steps b')), '이름에 든 태그는 글자로만'); await p.context().close();
 };
 

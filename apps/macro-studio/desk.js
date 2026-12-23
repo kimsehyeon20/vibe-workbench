@@ -81,6 +81,7 @@ async function deskRun(mode = 'run') {
    그 부분만 담은 매크로를 part.ps1 로 따로 만들어 돌림 — 동작 id 가 같아 표시·결과·고치기가 그대로 됨. */
 const DESK_ALONE = { break: 1, next: 1, stop: 1 };
 function deskSlice(l, id, onward) {   // onward: false = 이것만 · true = 여기부터(그 동작이 든 맨 바깥 동작부터 끝까지) · 'to' = 처음부터 여기까지(묶음 안이면 그 묶음까지)
+  if (Array.isArray(onward)) { const m = new Map(); walkSteps(l.steps, x => m.set(x.id, x)); return onward.map(x => m.get(x)).filter(Boolean); }   // 고른 것만 (K2, pick.js)
   if (!onward) { let s = null; walkSteps(l.steps, x => { if (x.id === id) s = x; }); return s ? [s] : []; }
   const i = l.steps.findIndex(x => { let hit = false; walkSteps([x], y => { if (y.id === id) hit = true; }); return hit; });
   return i < 0 ? [] : onward === 'to' ? l.steps.slice(0, i + 1) : l.steps.slice(i);
@@ -104,7 +105,7 @@ async function deskPart(id, onward, look) {
     if (v === null) return; pre.push({ id: 'partvar' + pre.length, type: 'setvar', name: n, from: 'value', value: v.replace(/[{}]/g, '') });
   }
   if (look) steps.push({ id: 'partvar99', type: 'wait', sec: 1.5 });
-  desk.run = { loopId: l.id, mode: look ? 'look' : 'part', text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), what: onward === 'to' ? stepNo(steps[steps.length - 1].id, l.steps) + '까지' : onward ? stepNo(steps[0].id, l.steps) + '부터' : look ? stepNo(id, l.steps) + ' 자리 보기' : stepNo(id, l.steps) + '만' }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
+  desk.run = { loopId: l.id, mode: look ? 'look' : 'part', text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), what: Array.isArray(onward) ? `고른 ${steps.length}개` : onward === 'to' ? stepNo(steps[steps.length - 1].id, l.steps) + '까지' : onward ? stepNo(steps[0].id, l.steps) + '부터' : look ? stepNo(id, l.steps) + ' 자리 보기' : stepNo(id, l.steps) + '만' }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([]);
@@ -174,7 +175,7 @@ function deskRunEnd(m) {
 /* 지금 도는 동작·멈춘 동작을 목록에 표시 */
 function deskMark() {
   document.querySelectorAll('#steps .step.desk-now, #steps .step.desk-bad').forEach(e => e.classList.remove('desk-now', 'desk-bad'));
-  const r = desk.run, one = (id, c) => { const e = id && document.querySelector(`#steps .step[data-id="${CSS.escape(id)}"]`); if (e) e.classList.add(c); };
+  const r = desk.run, one = (id, c) => { const e = id && document.querySelector(`#steps .step[data-id="${CSS.escape(shownRow(id))}"]`); if (e) e.classList.add(c); };
   if (r) { if (r.loopId === activeLoop().id) one(r.bad || r.cur, r.bad ? 'desk-bad' : 'desk-now'); } else if (desk.msg && desk.msg.kind === 'bad') one(desk.msg.step, 'desk-bad');
   document.querySelectorAll('.step > .step-head .desk-res').forEach(e => e.remove());
   const s = desk.res, l = activeLoop(); if (!s || r || s.loopId !== l.id) return;
@@ -415,7 +416,7 @@ function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 �
 
 /* ---------- PC 프로그램 zip 만들기: 웹 첫 화면(index.html + site.js)의 [프로그램 받기]가 이 화면을 숨은 틀로 열어 deskZip() 을 부름 ---------- */
 const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서는 app/index.html
-const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
+const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
 const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";

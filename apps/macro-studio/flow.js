@@ -90,6 +90,8 @@ function flowRun(l, answers, opts) {
   };
   const skipClean = (depth, s) => skipSets(s).forEach(([v, x]) => setV(depth, s, v, x, x ? '확인에서 건너뛰면 0' : '건너뛰어 빈 값'));   // 건너뛸 때 뒷정리 (PC 생성 코드와 같게)
 
+  const groups = [];   // 📂 '안 되면 처음부터 다시' 묶음 (K3), 바깥부터 { t: 지금 몇 번째, n: 모두 몇 번, name }
+  const again = (depth, s, base, why) => { if (s.notfound === 'continue') return; for (let i = groups.length - 1; i >= 0; i--) { const g = groups[i]; if (g.t < g.n) { put(depth, s, 'skip', `${base} → ${why} 묶음 '${g.name}' 처음부터 다시 (${g.t + 1}/${g.n}번째)`); throw g; } } };   // PC 생성 코드와 같게 안쪽 묶음부터
   const run = (steps, depth, inLoop) => {
     for (const s of steps || []) {
       if (++count > FLOW_MAX_STEPS) throw LIMIT;
@@ -124,6 +126,12 @@ function flowRun(l, answers, opts) {
             try { run(s.children, depth + 1, true); } catch (e) { if (e === BREAK) { put(depth + 1, null, 'brk', '반복을 빠져나옴'); break; } if (e === NEXT) { put(depth + 1, null, 'skip', '이번 바퀴를 건너뛰고 다음 바퀴로'); continue; } throw e; }
           }
           if (!n && k >= cap) { const w = `${FLOW_MAX_LOOP}번 돌아도 안 끝났어요. 빠져나가기(⏏️)나 멈춤(🛑)이 맞는 조건 안에 있는지 확인하세요.`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); throw LIMIT; }
+          break;
+        }
+        case 'group': {
+          const g = { t: 1, n: groupTries(s), name: groupName(s) }; put(depth, s, 'loop', base);
+          if (g.n < 2) { run(s.children, depth + 1, inLoop); break; }
+          for (;; g.t++) { const keep = groups.length; groups.push(g); try { run(s.children, depth + 1, inLoop); break; } catch (e) { if (e !== g) throw e; put(depth + 1, null, 'round', `${g.t + 1}번째 다시`); } finally { groups.length = keep; } }
           break;
         }
         case 'if': {
@@ -187,6 +195,7 @@ function flowRun(l, answers, opts) {
           if (s.act === 'gone') {   // ⏳ 사라질 때까지 기다리기 — PC 생성 코드와 같게: 사라지면 1, 끝내 안 사라지면 "끝내 안 사라지면" 처리(0)
             const sv = cleanVarName(s.saveTo), most = `${Math.max(1, num(s.retries) || 8)}번 × ${Number(s.every) || 0.7}초`;
             const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 이(가) 사라졌나요? (최대 ${most} 확인)`, options: ['사라짐', '아직 보임'] });
+            if (a !== '사라짐') again(depth, s, base, '끝내 안 사라져');
             if (a === '사라짐') { put(depth, s, 'step', `${base} → 사라짐`); if (sv) setV(depth, s, sv, '1', '사라짐 = 1'); }
             else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 끝내 안 사라져 넘어감`); if (sv) setV(depth, s, sv, '0', '안 사라짐 = 0'); }
             else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 끝내 안 사라져 이번 바퀴 건너뜀 (다음 바퀴로)`); if (sv) setV(depth, s, sv, '0', '안 사라짐 = 0'); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
@@ -197,6 +206,7 @@ function flowRun(l, answers, opts) {
           if (isReadStep(s)) {   // 📖 글자 읽기 — PC 생성 코드와 같게: 못 읽으면 변수는 빈 값, 결과 변수는 0
             const sv = cleanVarName(s.saveTo), tb = isTableRead(s), num1 = s.read === 'number' && !tb, a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — ${tb ? '표를' : '글자를'} 읽을 수 있을까요?${s.fresh === true ? ' (지난번과 똑같으면 = 마지막 쪽이면 "못 읽음")' : ''}`, options: ['읽음', '못 읽음'] });
             const none = how => { setV(depth, s, s.readTo, '', '못 읽어 빈 값'); if (sv) setV(depth, s, sv, '0', how || '못 읽음 = 0'); };
+            if (a !== '읽음') again(depth, s, base, '못 읽어');
             if (a === '읽음') {
               if (tb) {   // 📊 표: 칸은 | 로, 줄은 / 로 적게 하고 PC 와 같은 모양(탭·줄바꿈)으로
                 const t = ask({ id: s.id, kind: 'text', label: `읽을 표를 적어 주세요 — 칸은 |, 줄은 / 로 나눠요${s.head === false ? ' (머리글 빼고)' : ''}`, placeholder: s.head === false ? '예: 1|휴가|홍길동 / 2|출장|김철수' : '예: 번호|제목|기안자 / 1|휴가|홍길동' });
@@ -220,6 +230,7 @@ function flowRun(l, answers, opts) {
             const sv = cleanVarName(s.saveTo), v = fill(s.value), miss = how => { if (sv) setV(depth, s, sv, '0', how || '못 넣음 = 0'); };
             checkUnknown(depth, s, s.value);
             const a = ask({ id: s.id, kind: 'pick', label: `${findSays.webclick(s)} — 값${v && !textRefs(s.value).some(k => secretVarNames(l).includes(k)) ? ` "${v.slice(0, 40)}"` : ''}을(를) 넣을 수 있을까요?`, options: ['넣음', '못 넣음'] });
+            if (a !== '넣음') again(depth, s, base, '못 넣어');
             if (a === '넣음') { put(depth, s, 'step', fill(base)); if (sv) setV(depth, s, sv, '1', '넣음 = 1'); }
             else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 넣어 넘어감`); miss(); }
             else if (s.notfound === 'next' && inLoop) { put(depth, s, 'skip', `${base} → 못 넣어 이번 바퀴 건너뜀 (다음 바퀴로)`); miss(); throw NEXT; }   // 반복문 밖이면 아래 일시정지처럼
@@ -229,6 +240,7 @@ function flowRun(l, answers, opts) {
           }
           const a = ask({ id: s.id, kind: 'pick', label: `${findSays[s.type](s)} 을(를) 찾을까요?`, options: ['찾음', '못 찾음'] });
           const sv = cleanVarName(s.saveTo);   // 결과 변수 = 찾으면 1, 못 찾으면 0 (PC 의 생성 코드와 같음)
+          if (a !== '찾음') again(depth, s, base, '못 찾아');
           if (a === '찾음' && s.confirm && !confirmAsk(depth, s, base + (s.act === 'none' || s.act === 'move' ? '' : ' (찾은 자리에 마우스를 먼저 옮겨 보여 줌)'), inLoop)) { if (sv) setV(depth, s, sv, '0', '확인에서 건너뛰면 0'); }
           else if (a === '찾음') { put(depth, s, 'step', base); if (sv) setV(depth, s, sv, '1', '찾음 = 1'); }
           else if (s.notfound === 'continue') { put(depth, s, 'skip', `${base} → 못 찾아 넘어감`); if (sv) setV(depth, s, sv, '0', '못 찾음 = 0'); }

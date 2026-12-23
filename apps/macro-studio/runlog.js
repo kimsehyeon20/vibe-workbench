@@ -14,7 +14,7 @@ function rlParse(text) {
   const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
   const statOf = (key, desc, id) => {
     let st = cur.stat.get(key);
-    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, die: 0, dieMsg: '', shot: '', errMsg: '', noteMsg: '' }; cur.stat.set(key, st); }
+    if (!st) { st = { key, id, desc, runs: 0, err: 0, retry: 0, again: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, die: 0, dieMsg: '', shot: '', errMsg: '', noteMsg: '' }; cur.stat.set(key, st); }
     return st;
   };
   String(text || '').replace(/\uFEFF/g, '').split(/\r?\n/).forEach(line => {
@@ -45,6 +45,7 @@ function rlParse(text) {
     else if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 600); }
     else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 F6 으로 이 동작만 건너뜀 (오류 아님)
     else if (msg.startsWith('→ [주의]')) { st.note++; st.noteMsg = msg.slice(6).trim().slice(0, 300); }   // ⌨ 멈추지 않고 알리기만 한 것 (D19)
+    else if (msg.startsWith('→ [다시]')) { st.again++; const w = /번째\) — (.*)$/.exec(msg); if (w) st.againMsg = w[1].slice(0, 300); }   // 📂 묶음의 처음부터 다시 (K3)
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
@@ -62,9 +63,9 @@ function rlParse(text) {
 function rlSummary(parsed, l) {
   const map = new Map();
   parsed.runs.forEach(r => r.stat.forEach(st => {
-    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, die: 0, dieMsg: '', shot: '', errMsg: '', noteMsg: '', cutHere: 0 };
-    ['runs', 'err', 'retry', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip', 'note', 'die'].forEach(k => { a[k] += st[k] || 0; });
-    a.heal.push(...st.heal); a.alt.push(...st.alt); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg; if (st.dieMsg) a.dieMsg = st.dieMsg; if (st.shot) a.shot = st.shot;
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, again: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, die: 0, dieMsg: '', shot: '', errMsg: '', noteMsg: '', cutHere: 0 };
+    ['runs', 'err', 'retry', 'again', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip', 'note', 'die'].forEach(k => { a[k] += st[k] || 0; });
+    a.heal.push(...st.heal); a.alt.push(...st.alt); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg; if (st.againMsg) a.againMsg = st.againMsg; if (st.dieMsg) a.dieMsg = st.dieMsg; if (st.shot) a.shot = st.shot;
     map.set(st.key, a);
   }));
   parsed.runs.forEach(r => { if ((r.result === 'cut' || (r.result === 'stopped' && !RL_MEANT.test(r.stopReason))) && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
@@ -77,7 +78,7 @@ function rlSummary(parsed, l) {
     if (!step && l) step = byDesc.get(a.desc) || null;
     return Object.assign(a, { step, advice: rlAdvice(a, step, l) });
   });
-  const score = a => a.err * 3 + a.die * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.note + a.heal.length + a.alt.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
+  const score = a => a.err * 3 + a.die * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.note + a.again + a.heal.length + a.alt.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
   list.sort((x, y) => score(y) - score(x));
   const runs = parsed.runs;
   return {
@@ -142,6 +143,7 @@ function rlAdvice(a, step, l) {
   }
   if (a.die) out.push(`매크로가 여기서 예상 못 한 오류로 ${a.die}번 끝났어요(${a.dieMsg}). ` + ((step && (step.type === 'excel' || rows)) ? '엑셀이 떠 있는지, 칸을 고치는 중이거나 알림 창이 떠 있지 않은지 보세요. ' : '') + '한 번 더 실행해 보고, 또 그러면 위의 [🤖 이 기록으로 고쳐 달라기]로 물어보세요.');
   if (a.note) out.push(`멈추지 않고 ${a.note}번 알렸어요: ${a.noteMsg}.`);
+  if (a.again) out.push(`여기서 안 돼 묶음의 처음부터 ${a.again}번 다시 했어요. 마지막 까닭: ${String(a.againMsg || '').slice(0, 160) || '기록에 없음'}. 자주 그러면 이 동작의 찾는 방법을 고치거나 기다리는 횟수를 늘리는 게 빨라요.`);
   if (a.heal.length) {
     const h = a.heal[a.heal.length - 1];
     out.push(`F6으로 알려 준 자리(${h.how}): X ${h.x}, Y ${h.y}${a.heal.length > 1 ? ` 외 ${a.heal.length - 1}번` : ''}. 이 동작의 찾을 이름·그림을 그 자리에 맞게 고치면 다음엔 안 멈춰요.`);

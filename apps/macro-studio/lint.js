@@ -14,6 +14,11 @@ function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name'
 // 되돌릴 수 없는 동작인지 볼 글자: 옆 글자는 누를 것의 이름이 아니라 이름표라 뺌 ('확정일' 오른쪽 입력칸을 누르는 건 괜찮음) — 단추·링크를 누를 때만 봄
 function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
 function lintKnown(s) { return !!s.rec && (String(s.rec.name || '').trim() !== '' || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
+// 두 번 하면 안 되는(되돌릴 수 없는) 동작: 보내기·결재·저장 같은 이름을 누름 · 창 닫기 · 엑셀 저장
+function lintNoTwice(s) {
+  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s) + ' ' + String(s.note || '')))
+    || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
+}
 function lintRun(l) {
   const out = [];
   let schedTold = false;
@@ -55,9 +60,7 @@ function lintRun(l) {
           () => { all.splice(all.indexOf(s) + 1, 0, { id: uid(), type: 'wait', sec: 3, note: '페이지가 뜰 때까지' }); });
       }
       // 4) 되돌릴 수 없는 동작인데 확인 없음
-      const nm = lintPressName(s) + ' ' + String(s.note || '');
-      const irreversible = (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(nm))
-        || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
+      const irreversible = lintNoTwice(s);
       if (irreversible && !s.confirm) {
         add(s, 'warn', '되돌릴 수 없는 동작 같아요 — 실행 전 확인 켜기', `보내기·삭제·결재·저장처럼 보여요. 확인을 켜면 직전에 실행 창에서 물어요(F8 실행 · F7 건너뛰기 · F9 끝, 엔터로는 실행 안 됨).${inRepeat ? ' 반복문 안이라 돌 때마다 물어요 — 믿을 만하면 그때 F6 으로 "이번 실행 동안 다시 안 묻기".' : ''}`,
           () => { s.confirm = true; });
@@ -161,6 +164,14 @@ function lintRun(l) {
       if (s.type === 'setvar' && (s.from === 'text' || !s.from) && LINT_SECRET.test(cleanVarName(s.name)) && String(s.value ?? '') !== '' && !String(s.value).includes('{')) {
         add(s, 'warn', '비밀번호를 파일에 적지 마세요', `변수 {${cleanVarName(s.name)}} 에 값을 그대로 적어 뒀어요. 받은 매크로 파일·백업·공유 링크에 그대로 남아요. 실행할 때 가려서 묻게 바꿔요.`,
           () => { Object.assign(s, { from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true }); });
+      }
+      // 17) 📂 '안 되면 처음부터 다시' 묶음: 되돌릴 수 없는 동작 뒤에서 처음으로 돌아가면 두 번 함 · 다시 시작할 화면이 안 정해짐
+      if (groupTries(s) > 1) {
+        const inn = []; walkOn(s.children, x => inn.push(x));
+        const once = inn.findIndex(x => lintNoTwice(x)), after = once < 0 ? null : inn.slice(once + 1).find(x => isFindStep(x) && x.notfound !== 'continue');
+        if (after) add(inn[once], 'warn', '묶음을 다시 하면 두 번 하게 돼요', `이 동작을 한 뒤 "${stepSay(after).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 이 동작을 한 번 더 해요. 이 동작부터는 묶음 밖으로 빼세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
+        const first = (s.children || []).find(x => !isOff(x));
+        if (!after && first && !['scene', 'url', 'win'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
       }
       // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
       if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
