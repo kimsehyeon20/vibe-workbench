@@ -1194,6 +1194,43 @@ function stepSay(s) {
     default: return { t: stepDesc(s) || stepType(s).label, d: '' };
   }
 }
+/* ===== 표로 보기 (J4): 넓은 프로그램 창에서 한 줄 = 번호 | 명령 | 대상 | 값 (Selenium IDE 의 Command·Target·Value). 뜻은 stepSay 와 같고, 켜고 끄는 것은 desk.js 의 deskWide */
+let TABLE = false;
+function pressSay(s) { return s.double ? '두 번 누르기' : s.button === 'right' ? '오른쪽 클릭' : s.button === 'middle' ? '가운데 클릭' : '누르기'; }
+function stepCols(s) {   // → [명령, 대상, 값]
+  const x = stepSay(s), act = { none: '보일 때까지', gone: '사라질 때까지', move: '마우스 올리기' }[s.act] || pressSay(s), q = (v, n) => `"${sayCut(v, n)}"`;
+  switch (s.type) {
+    case 'scene': return ['시작 화면', sceneSay(s), x.d];
+    case 'url': return ['열기', urlSay(s.url, 70), ''];
+    case 'move': return ['마우스 옮기기', `X ${s.x}, Y ${s.y}`, ''];
+    case 'click': return [pressSay(s), s.rec && sayCut(s.rec.name) ? `'${sayCut(s.rec.name)}' 자리` : '화면의 한 곳', `X ${s.x}, Y ${s.y}`];
+    case 'drag': return ['끌어서 놓기', `X ${s.x1}, Y ${s.y1}`, `→ X ${s.x2}, Y ${s.y2}`];
+    case 'hotkey': return ['키 누르기', '', stepDesc(s)];
+    case 'text': return ['글자 입력', '커서가 있는 칸', [q(s.text, 60), x.d].filter(Boolean).join(' · ')];
+    case 'win': return ['창 앞으로', `'${sayCut(s.title) || '?'}'`, ''];
+    case 'scroll': return ['스크롤', '', `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸`];
+    case 'wait': return ['기다리기', '', `${s.sec}초`];
+    case 'imgclick': return [act, `'${cleanImgName(s.img) || '?'}' 그림`, x.d];
+    case 'textclick': return [act, `글자 '${sayCut(s.text) || '?'}'`, x.d];
+    case 'webclick': {
+      const w = sayWhat(s); if (isReadStep(s)) return ['읽기', w, [`→ {${cleanVarName(s.readTo) || '?'}}`, x.d].filter(Boolean).join(' · ')];
+      if (!isSetStep(s)) return [act, w, x.d];
+      const v = String(s.value ?? ''), k = setKind(s), on = setOnOff(v), d = x.d ? ' · ' + x.d : '';
+      return k === 'checkbox' && on >= 0 ? [on ? '켜기' : '끄기', w, x.d] : k === 'radio' && v.trim() === '1' ? ['고르기', w, x.d] : v === '' ? ['비우기', w, x.d]
+        : [k === 'combobox' || k === 'radio' ? '고르기' : '값 넣기', w, (setMasked(s) ? '●●●●' : q(v, 60)) + d];
+    }
+    case 'readput': return ['읽어 넣기', '화면 영역', s.read === 'number' ? '숫자' : '글자'];
+    case 'excel': return ['엑셀에 넣기', s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 ${s.many === true ? '줄' : '칸'}` : `${String(s.cell || '?').toUpperCase()} 칸`, s.src === 'clip' ? '복사한 값' : (s.many === true ? '표 ' : '') + q(s.value, 40)];
+    case 'file': return [s.fileAct === 'copy' ? '파일 복사' : '파일 옮기기', `${sayCut(s.pattern, 20) || '*'} · ${sayCut(s.from, 40)}`, `→ ${sayCut(s.to, 40)}`];
+    case 'clipsave': return ['그림 보관', `'${cleanImgName(s.img) || '?'}'`, '복사한 그림'];
+    case 'imgpaste': return ['그림 붙여넣기', `'${cleanImgName(s.img) || '?'}'`, ''];
+    case 'setvar': { const d = stepDesc(s), i = d.indexOf(' ← '); return ['변수에 담기', i > 0 ? d.slice(0, i) : d, i > 0 ? d.slice(i + 3) : '']; }
+    case 'aiask': return [s.who === 'human' ? '사람에게 묻기' : 'AI에게 묻기', x.d, `→ {${cleanVarName(s.saveTo) || '?'}}`];
+    case 'repeat': return ['반복', x.t, x.d];
+    case 'if': return ['조건', x.t, x.d];
+    default: return [x.t, '', x.d];
+  }
+}
 /* 🪟 어느 창에서 하는 동작인가: 창이 바뀌는 동작에만 적음 */
 function whereName(s) {
   const t = String(s.win || (s.rec && s.rec.title) || (s.type === 'win' ? s.title : '') || '').replace(/[\u200b\u200e\u200f]/g, '');
@@ -1451,12 +1488,13 @@ function stepLi(s, i, offUp) {
   const say = stepSay(s), where = WHERE.get(s.id) || '';
   const title = s.alias ? escapeHtml(s.alias) : escapeHtml(say.t), desc = [s.alias ? say.t : '', say.d].filter(Boolean).join(' · ');
   li.title = ''; if (editingId === s.id && !$('#sheet').hidden) li.classList.add('sel');
-  li.innerHTML = `
+  const col = TABLE ? stepCols(s) : null, cell = (c, v) => `<span class="${c}" title="${escapeHtml(v)}">${escapeHtml(v)}</span>`;
+  li.innerHTML = `${col && where ? `<div class="st-page">${escapeHtml(where)}</div>` : ''}
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       <div class="st-main">
-        <div class="st-type"><span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
-        ${where || desc ? `<div class="st-desc">${where ? `<span class="st-where">${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
+        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', (s.alias ? s.alias + ' · ' : '') + col[1])}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
+        ${!col && (where || desc) ? `<div class="st-desc">${where ? `<span class="st-where">${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
       </div>

@@ -223,11 +223,21 @@ class Win:
         if not exe:   # 엣지도 크롬도 없으면 평소 쓰는 브라우저의 탭으로
             self.open(url)
             return
-        self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=1040,860', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
+        w, h = self.size()
+        self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
                                       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] + self.more())
 
     def more(self):
         return []
+
+    def size(self):   # 넓은 배치(1100 넘음)가 되는 크기. 작은 화면이면 화면 안에 들어가게 (브라우저는 확대 비율을 뺀 크기로 셈)
+        w, h = self.screen(); k = 1.0
+        if WIN:
+            try:
+                k = max(1.0, self.u.GetDpiForSystem() / 96.0)
+            except Exception:
+                pass   # 옛 윈도우 10 이전
+        return min(1280, int(w / k)) if w else 1280, min(860, int(h / k) - 40) if h else 860
 
     def window(self):   # 우리 창 찾기: 우리가 켠 브라우저의 창, 없으면 제목으로 (한 번 우리 창을 봤으면 그 뒤로는 제목만 같은 다른 폴더의 창을 안 봄)
         if not WIN:

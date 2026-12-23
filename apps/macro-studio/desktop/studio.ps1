@@ -335,7 +335,7 @@ $form = New-Object System.Windows.Forms.Form
 $form.Text = '매크로 설계소'; $form.StartPosition = 'CenterScreen'
 $k = 1.0; try { $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = [Math]::Max(1.0, $g.DpiX / 96.0); $g.Dispose() } catch {}
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$form.Size = New-Object System.Drawing.Size ([int][Math]::Min($wa.Width, 1040 * $k)), ([int][Math]::Min($wa.Height, 860 * $k))
+$form.Size = New-Object System.Drawing.Size ([int][Math]::Min($wa.Width, 1280 * $k)), ([int][Math]::Min($wa.Height, 860 * $k))
 $form.MinimumSize = New-Object System.Drawing.Size ([int](420 * $k)), ([int](420 * $k))
 $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'; $form.Controls.Add($view)
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp

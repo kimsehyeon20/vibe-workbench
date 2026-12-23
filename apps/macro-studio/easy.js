@@ -120,7 +120,7 @@ function stepMenu(btn, id) {
   const open = document.getElementById('st-menu'), same = open && open.dataset.id === id; stepMenuClose(); if (same) return;
   if (!btn.isConnected) btn = document.querySelector(`.step[data-id="${CSS.escape(id)}"] > .step-head [data-act="menu"]`) || btn;   // 누르는 순간 저장되어 목록이 다시 그려졌으면 새 단추
   const r = locate(id); if (!r) return; const s = r.step, on = typeof deskOn === 'function' && deskOn(), top = !offAbove(id) || isOff(s);
-  const items = [...(on ? [['one', '▶', '이 동작만 해 보기'], ...(deskCanLook(s) ? [['look', '👀', '어디인지 보기 (안 누름)']] : []), ['on', '⏩', '여기부터 끝까지'], null] : []),
+  const items = [...(on ? [['one', '▶', '이 동작만 해 보기'], ...(deskCanLook(s) ? [['look', '👀', '어디인지 보기 (안 누름)']] : []), ['on', '⏩', '여기부터 끝까지'], ...(activeLoop().steps[0] !== s ? [['to', '⏬', '처음부터 여기까지']] : []), null] : []),
     ['after', '＋', '이 뒤에 동작 넣기'], ['rec', '●', on ? '이 뒤에 녹화해 넣기' : '이 뒤를 녹화 자리로'], null,
     ...(top ? [['off', isOff(s) ? '▶' : '⏸', isOff(s) ? '다시 켜기' : '잠깐 끄기']] : []), ['dup', '⧉', '복제'], ...(r.idx > 0 ? [['up', '↑', '위로']] : []), ...(r.idx < r.arr.length - 1 ? [['down', '↓', '아래로']] : []), ['del', '🗑', '지우기']];
   const m = document.createElement('div'); m.className = 'st-menu'; m.id = 'st-menu'; m.dataset.id = id; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', '이 동작으로 할 일');
@@ -135,13 +135,13 @@ function stepMenu(btn, id) {
 }
 function stepMenuDo(k, id) {
   const r = locate(id); if (!r) return;
-  if (k === 'one') deskPart(id, false); else if (k === 'on') deskPart(id, true); else if (k === 'look') deskPart(id, false, true);
+  if (k === 'one') deskPart(id, false); else if (k === 'on') deskPart(id, true); else if (k === 'to') deskPart(id, 'to'); else if (k === 'look') deskPart(id, false, true);
   else if (k === 'after') openStepSheet(null, null, null, id);
   else if (k === 'rec') { setRecAt({ loopId: activeLoop().id, id, before: false }); if (typeof deskOn === 'function' && deskOn()) deskRec(); else toast('📌 다음에 가져오는 녹화가 이 뒤에 들어가요'); }
   else stepAction(k, id);
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#st-menu, [data-act="menu"]')) stepMenuClose(); }, true);
-window.addEventListener('scroll', () => { const b = document.querySelector('[data-act="menu"][aria-expanded="true"]'); if (b && Math.abs(b.getBoundingClientRect().top - menuTop) > 24) stepMenuClose(); }, { passive: true });   // 정말 움직였을 때만 (누르기 직전 스크롤이 늦게 알려져도 닫히지 않게)
+window.addEventListener('scroll', () => { const b = document.querySelector('[data-act="menu"][aria-expanded="true"]'); if (b && Math.abs(b.getBoundingClientRect().top - menuTop) > 24) stepMenuClose(); }, { passive: true, capture: true });   // 정말 움직였을 때만 (누르기 직전 스크롤이 늦게 알려져도 닫히지 않게)
  window.addEventListener('resize', () => stepMenuClose());
 
 /* ---------- ↶ 되돌리기 / ↷ 다시 (F8): 이 창을 연 뒤 고친 것 50번까지. 더 예전은 🕘 바꾼 기록 ---------- */
