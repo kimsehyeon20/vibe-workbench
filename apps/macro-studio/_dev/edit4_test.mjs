@@ -508,8 +508,10 @@ const notes = [];
   const TL = tools(), got = {};   // got[키] = 녹화기가 준 가리킨 글(없으면 기대값으로 웹 쪽만)
   const CS = G.REC_CS, REC = G.genRecorder();
   // 값을 읽는 코드는 글자 읽기(D13)의 공용 부분에만 있고, 그것을 부르는 곳은 F8 뿐 (녹화 중에는 칸의 내용을 안 읽음). 읽은 글자는 이 창에만 — JSON 에는 안 넣음(read_test 가 실제로 돌려 봄)
-  { const own = CS.slice(0, CS.indexOf('public class ReadWay ')), json = own.slice(own.indexOf('public string Json()'), own.indexOf('public static class RecUia'));
-    ok(own.length > 1000 && !/ValuePattern|TextPattern|LegacyIAccessible/.test(own) && (own.match(/WaysIn\(/g) || []).length === 2 && own.includes('if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);'), '녹화기: 칸의 내용(값)은 가리키기 F8 에서만 읽음 — 녹화·미리 보기는 이름·자리만');
+  // 시작 화면·웹 주소(VIEW_CS, J1·J2)는 쪽(Document)의 주소만 읽음 → 따로 봄
+  ok(CS.includes(G.VIEW_CS) && (G.VIEW_CS.match(/ValuePattern\.Pattern/g) || []).length === 1 && (CS.match(/DocUrl\(/g) || []).length === 3 && CS.includes('DocUrl(McPage.In(top))') && CS.includes('if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top));'), '녹화기: 주소는 웹 페이지(Document)에서만 읽음');
+  { const part = CS.replace(G.VIEW_CS, ''), own = part.slice(0, part.indexOf('public class ReadWay ')), json = own.slice(own.indexOf('public static string WaysJson('), own.indexOf('public static class RecUia'));
+    ok(own.length > 1000 && !/ValuePattern|TextPattern|LegacyIAccessible/.test(own) && (own.match(/WaysIn\(/g) || []).length === 3 && own.includes('if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);') && own.includes('if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }\n      if (ask7 == r.Data) Menu = o;'), '녹화기: 칸의 내용(값)은 가리키기 F8 과 녹화 중 F7 에서만 읽음 — 누르기·미리 보기는 이름·자리만');
     ok((own.match(/\.Value\b/g) || []).length === 2 && json.length > 100 && !/\.Value\b/.test(json), '녹화기: 읽은 값은 이 창에 보여 주기만(ReadLine) — 복사하는 글(Json)에는 안 넣음'); }
 
   /* ---------- 4-1) 녹화기 C#: 진짜 훅 함수로 녹화한 것과 가리킨 것이 같은 칸 ---------- */
@@ -551,7 +553,7 @@ const notes = [];
       got[k] = g['pt_' + k];
       eq(p && noApp(p), noApp(want), `가리키기 ${k}`);
       if (type === 'webclick') eq(pick(step, K), pick(p || {}, K), `가리키기 ${k}: 같은 곳을 녹화한 것과 똑같은 칸`);
-      else eq([step.type, step.x, step.y, step.rec && step.rec.name], ['click', p && p.atX, p && p.atY, k === 'pad' ? '조회' : undefined], `가리키기 ${k}: 이름으로 못 찾는 곳은 녹화도 좌표`);
+      else eq([step.type, step.x, step.y, step.rec && step.rec.name], ['click', p && p.atX, p && p.atY, k === 'pad' ? '조회' : ''], `가리키기 ${k}: 이름으로 못 찾는 곳은 녹화도 좌표 (어느 창인지만 적고 글자는 안 적음)`);
       ok(p && p.rec.app && p.rec.app === (step.rec ? step.rec.app : p.rec.app), `가리키기 ${k}: 프로그램 이름도 같음`);
     }
     eq([g.why_two2, g.why_text, g.why_none, g.why_pad], ["'저장' 단추 · 같은 이름 2개 중 2번째|", "'임시저장' 단추 · 같은 이름 1개|", '(이름 없음) X 910, Y 120|이름이 없는 자리예요.', "'조회' 단추|이름 앞뒤에 빈칸이 있어요."], '가리킨 것을 한 줄로');
@@ -618,7 +620,7 @@ const notes = [];
   { // 바뀐 칸 보이기 · 두 번 붙여넣기 · 없던 칸은 되돌리면 다시 없음
     const d = web('w2', { name: '저장' }); T.setDraft(JSON.parse(JSON.stringify(d)));
     G.applyTarget(TXT('two2')); eq(T.getNote().changes, [['몇 번째', '1', '2'], ['위치 보정', 'X 0, Y 0', 'X 30, Y 10'], ['녹화한 자리', '(없음)', 'X 370, Y 125 (안 씀)']], '바뀐 칸만 보여 줌');
-    G.applyTarget(TXT('text')); eq(T.getNote().changes.map(c => c[0] + ':' + c[1] + '→' + c[2]), ['이름:저장→임시저장', '위치 보정:X 0, Y 0→X -30, Y -5', '녹화한 자리:(없음)→X 530, Y 110 (이름으로 못 찾을 때 씀)'], '또 붙여넣으면 처음 것과 견줌');
+    G.applyTarget(TXT('text')); eq(T.getNote().changes.map(c => c[0] + ':' + c[1] + '→' + c[2]), ['이름:저장→임시저장', '위치 보정:X 0, Y 0→X -30, Y -5', '녹화한 자리:(없음)→X 530, Y 110 (먼저 봄)'], '또 붙여넣으면 처음 것과 견줌');
     const h = T.fieldsFor('webclick'); ok(h.includes('<s>저장</s> → <b>임시저장</b>') && h.includes('data-act="undo-target"') && h.includes('아직 저장 전') && h.includes('가리킨 창: 전자결재 - Chrome'), '편집 창에 전 → 뒤와 되돌리기');
     G.undoTarget(); eq(T.getDraft(), d, '되돌리면 처음 것(없던 칸은 다시 없음)'); ok(!('atX' in T.getDraft()) && !('rec' in T.getDraft()), '되돌리면 없던 칸은 이름도 안 남음'); ok(T.getNote() === null && !T.fieldsFor('webclick').includes('undo-target'), '되돌리면 안내도 사라짐');
     G.applyTarget(TXT('text')); G.applyTarget(TXT('text')); G.undoTarget(); T.setDraft(Object.assign(JSON.parse(JSON.stringify(d)), pick(OBJ('text'), K))); G.applyTarget(TXT('text'));

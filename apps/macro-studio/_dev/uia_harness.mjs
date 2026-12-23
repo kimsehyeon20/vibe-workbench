@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'NumStr', 'SetVar', 'ReadPut'];
+export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'WebRoot', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'NumStr', 'SetVar', 'ReadPut'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -27,9 +27,11 @@ export function psFn(ps, name) {
 }
 /* 생성된 PS 안의 옆 글자 찾기 C#(McNear) 글자 그대로 (D14). 옆 글자로 찾는 동작이 없으면 '' */
 export function psNearCs(ps) { const m = /\$nearCs = @'\r?\n([\s\S]*?)\r?\n'@/.exec(ps); return m ? m[1].replace(/\r/g, '') : ''; }
+/* 생성된 PS 안의 '웹 페이지 안에서만 찾기' C#(McPage) 글자 그대로 (J0) */
+export function psPageCs(ps) { const m = /\$pageCs = @'\r?\n([\s\S]*?)\r?\n'@/.exec(ps); return m ? m[1].replace(/\r/g, '') : ''; }
 /* 생성된 파이썬에서 웹 찾기 함수 묶음(_web_top ~ find_web 끝, 글자 읽기(D13)가 있으면 read_put 끝까지 + 숫자 뽑기) */
 export function pyWebBlock(py) {
-  const a = py.indexOf('def _web_top(win):'), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
+  const a = py.indexOf("_web_zone = ['page']"), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
   let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
   const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
   if (r) { b += r.index + r[0].length - 1; num = n ? n[0] : ''; }
@@ -63,17 +65,23 @@ export function runPy(out, py, PY, code, tag = 'py') {
   return { out: r.stdout || '', err: r.stderr || '', status: r.status };
 }
 
+/* 가짜 UIA + 매크로 안의 C#(옆 글자 찾기·웹 페이지 가르기)을 한 묶음으로 (첫 줄 = using) */
+export function psFakeCs(PS) {
+  const parts = [psNearCs(PS), psPageCs(PS)].filter(Boolean), nl = parts.length ? parts[0].indexOf('\n') : 0;
+  return '#define OWN_GEOM\n' + (parts.length ? parts[0].slice(0, nl).replace(/using System; using System\.Collections\.Generic; /, '') + '\n' : '') + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8') + parts.map(x => '\n' + x.slice(x.indexOf('\n') + 1)).join('');
+}
+
 /* PowerShell: 가짜 UIA(Add-Type) + 생성된 웹 찾기 함수 + lines */
 export function runPs(out, pwsh, PS, lines, tag = 'ps') {
-  const fake = path.join(out, tag + '_fake_uia_own.cs'), near = psNearCs(PS), nl = near.indexOf('\n');   // 매크로 안의 C#(옆 글자 찾기)은 가짜 UIA 와 한 묶음으로 (첫 줄 = using)
-  fs.writeFileSync(fake, '#define OWN_GEOM\n' + (near ? near.slice(0, nl).replace(/using System; using System\.Collections\.Generic; /, '') + '\n' : '') + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8') + (near ? '\n' + near.slice(nl + 1) : ''));
+  const fake = path.join(out, tag + '_fake_uia_own.cs'), nearOnly = psNearCs(PS);
+  fs.writeFileSync(fake, psFakeCs(PS));
   const script = [
     "$ErrorActionPreference = 'Stop'",
     `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(fake)}))`,
     '$script:uiaReady = $true; $script:lastErr = ""',
     'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }', 'function FailShot(){}', 'function RunEnd($w){}', 'function RunDie($e){}',
     'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
-    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (near ? 'true' : 'false'),   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
+    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (nearOnly ? 'true' : 'false') + '; $webZone = "page"; $script:NOPAGE = "[쪽 없음]"; $script:ONLYWIN = "[창에만]"',   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
     '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:MacroVars = @{}',   // 글자 읽기 (D13)
     "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
     ...PS_WEB_FNS.map(n => psFn(PS, n)),
@@ -109,9 +117,11 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
   return { compiled: true, err: r.stderr || '', got };
 }
 /* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel·ReadWay 는 값만 든 작은 클래스라 같이 */
+const FAKE_VIEW = `public static class McWin { public static List<McTop> Fake = new List<McTop>(); public static List<McTop> All() { return Fake; } }
+public static class McView { public static bool Ours(string t) { return false; } public static bool IsWeb(string a) { return a == "msedge"; } public static string Clean(string u) { return u; } public static void Read(List<McTop> l, int ms) { } public static McTop Front() { foreach (McTop w in McWin.Fake) if (!w.Min) return w; return null; } }`;
 export function recCoreCs(CS) {
   const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
-  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay) .*$/gm) || []).join('\n') : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
+  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay|McTop) .*$/gm) || []).join('\n') + '\n' + FAKE_VIEW : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
 }
 /* 출력 줄 "키 값" → {키: 값} */
 export function keyed(text) {

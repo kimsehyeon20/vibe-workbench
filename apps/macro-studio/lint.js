@@ -133,6 +133,11 @@ function lintRun(l) {
             webTidy(s); all.splice(at, 1);
           });
       }
+      // 5-7b) 브라우저 창 전체에서 '닫기'를 찾음 → 창의 X 단추 이름도 '닫기' (J0)
+      if (s.type === 'webclick' && s.act === 'click' && webBy(s) === 'name' && webZone(s) === 'win' && /^(닫기|최소화|최대화|이전 크기로 복원|close|minimize|maximize|restore)$/i.test(webText(s).trim()) && !(s.rec && s.rec.zone === 'win') && (!s.rec || /chrome|msedge|whale|brave|opera|vivaldi|firefox/i.test(s.rec.app || ''))) {
+        add(s, 'warn', '브라우저 창이 닫힐 수 있어요', `창을 닫는 X 단추의 이름도 '${webText(s).trim()}'일 수 있어요. 페이지 안의 단추를 누르려던 것이면 "찾을 곳"을 웹 페이지 안으로 바꿔요.`,
+          () => { s.zone = 'page'; s.nth = 1; });
+      }
       // 5-8) ☑ 체크박스를 누르기 → 켜져 있으면 꺼짐
       if (s.type === 'webclick' && s.act === 'click' && s.ctype === 'checkbox') {
         add(s, 'tip', '체크박스는 누를 때마다 뒤집혀요', '이미 켜져 있으면 눌러서 꺼져요. "켜기"로 바꾸면 꺼져 있을 때만 눌러요. (끄려던 것이면 바꾼 뒤 열어서 끄기를 고르세요)',
@@ -223,7 +228,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });

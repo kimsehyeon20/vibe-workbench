@@ -10,7 +10,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { uiaNodes } from './dom_nodes.mjs';
-import { here, psFn, psNearCs, pyWebBlock, PS_WEB_FNS } from './uia_harness.mjs';
+import { here, psFn, psNearCs, psPageCs, pyWebBlock, PS_WEB_FNS } from './uia_harness.mjs';
 
 const KEYS = { 32: 'Space', 188: 'Comma', 189: 'Minus', 190: 'Period', 8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Control', 18: 'Alt', 27: 'Escape', 35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 46: 'Delete' };
 const keyName = vk => KEYS[vk] || (vk >= 48 && vk <= 57 ? 'Digit' + (vk - 48) : vk >= 65 && vk <= 90 ? 'Key' + String.fromCharCode(vk) : null);
@@ -159,7 +159,7 @@ public static class Drv {
    만든 매크로에 값 넣기(SetWeb, D19-2)가 있으면 그것을 돌림: 문제의 글 = SetWeb 에 줄 것 JSON {n 찾을 글자, m 맞추기, k 종류, i 몇 번째, s 화면 밖(see), v 값, how, hide} · 답의 첫머리 = OK 또는 못 넣은 까닭(NO:까닭) */
 export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => x, noUia = false } = {}) {
   if (PS.includes('function SetWeb(')) waits = { ...PUTS, ...waits };
-  const web = PS.includes('function SetWeb('), near = web ? psNearCs(PS) : '', f = n => path.join(out, tag + n), ty = edit(blockOf(PS, 'tyCs')), U = /Add-Type @"\r?\n(using System; using System\.Runtime\.InteropServices;\r?\npublic class U[\s\S]*?)\r?\n"@/.exec(PS)[1];
+  const web = PS.includes('function SetWeb('), near = web ? psNearCs(PS) + '\n' + psPageCs(PS) : '', f = n => path.join(out, tag + n), ty = edit(blockOf(PS, 'tyCs')), U = /Add-Type @"\r?\n(using System; using System\.Runtime\.InteropServices;\r?\npublic class U[\s\S]*?)\r?\n"@/.exec(PS)[1];
   const fake = fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'), use = [...new Set((usings(ty) + usings(near) + usings(fake)).match(/using [\w.]+;/g))].join(' ');   // 한 묶음으로 컴파일 (OWN_GEOM = 리눅스엔 없는 WindowsBase 의 네모·점을 가짜가 만듦)
   fs.writeFileSync(f('_u.cs'), U); fs.writeFileSync(f('_ty.cs'), '#define OWN_GEOM\n' + use + '\n' + [ty, near, WIRE_CS, fake].map(noUsing).join('\n'));
   const q = s => "'" + String(s).replace(/'/g, "''") + "'";
@@ -172,7 +172,7 @@ export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => 
     'function Keys($s){ foreach($k in $(if($s -eq "^v"){ 17, 86 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 1") }; foreach($k in $(if($s -eq "^v"){ 86, 17 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 0") } }',
     'function ErrorPause($msg, $learn, $learnLabel, $keys){ $script:say += "E:" + $msg + " → " + $keys; if($script:more -match " f7 " -or ++$script:turn -gt 3){ return "skip" }; if($script:more -match " click "){ [void][FakeUia]::Ask("C #a") }; if($script:more -match " hand "){ [void][FakeUia]::Ask("J " + [Uri]::EscapeDataString($script:put)) }; return "retry" }',
     ...['TypeReady', 'TypeLoad', 'TypeKeys', 'TypeTry', 'TypeText'].map(n => psFn(PS, n)),
-    ...(web ? [...PS_WEB_FNS.filter(n => n !== 'SetVar').map(n => psFn(PS, n)), psFn(PS, 'SetWeb'), '$script:uiaReady = $true; $script:nearReady = $true; $script:movedAt = -100000; $script:clock = [System.Diagnostics.Stopwatch]::StartNew(); function WebNow { return $script:clock.ElapsedMilliseconds }',
+    ...(web ? [...PS_WEB_FNS.filter(n => n !== 'SetVar').map(n => psFn(PS, n)), psFn(PS, 'SetWeb'), '$script:uiaReady = $true; $script:nearReady = $true; $webZone = "page"; $script:movedAt = -100000; $script:clock = [System.Diagnostics.Stopwatch]::StartNew(); function WebNow { return $script:clock.ElapsedMilliseconds }',
       'function WaitMs($ms){ Pump; Start-Sleep -Milliseconds $ms }', 'function TypeSecret($s){ $script:say += "SECRET"; [Wire]::Clip($s); Keys "^v" }'] : []),
     'while($null -ne ($q = [Wire]::Next())){',
     '  $script:say = @(); $script:more = $q[2]; $script:turn = 0; $script:put = $q[1]; $how = $(if($q[2] -match " (keys|paste) "){ $matches[1] })',

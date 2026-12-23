@@ -105,10 +105,10 @@ function DoRun($m){
   $old = $env:ANTHROPIC_API_KEY; $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
   try {
     if($c -and $c.kind -eq 'anthropic' -and $c.base -eq 'https://api.anthropic.com'){ $env:ANTHROPIC_API_KEY = AiKeyText $c }
-    if($py){ $a = $RunArg[$mode].Trim().ToLower().Replace('-', '--'); $st.proc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $file + '" ' + $a + '"') -WorkingDirectory $dir -PassThru -ErrorAction Stop }
+    if($py){ $env:MACRO_STUDIO = '1'; $a = $RunArg[$mode].Trim().ToLower().Replace('-', '--'); $st.proc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $file + '" ' + $a + '"') -WorkingDirectory $dir -PassThru -ErrorAction Stop }
     else { $st.proc = StartPs $file $RunArg[$mode] $(if($mode -eq 'capture' -or $mode -eq 'editvars'){ 'Minimized' } else { 'Normal' }) }
     try { [void]$st.proc.Handle } catch {}   # 이렇게 잡아 둬야 끝난 뒤 종료 코드를 읽을 수 있음
-  } finally { $env:ANTHROPIC_API_KEY = $old }
+  } finally { $env:ANTHROPIC_API_KEY = $old; $env:MACRO_STUDIO = $null }   # MACRO_STUDIO = 파이썬 매크로가 끝나면 엔터를 기다리지 않고 닫힘
   $script:run = $st; & $script:Hide; return @{}
 }
 function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
@@ -335,7 +335,7 @@ $form = New-Object System.Windows.Forms.Form
 $form.Text = '매크로 설계소'; $form.StartPosition = 'CenterScreen'
 $k = 1.0; try { $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = [Math]::Max(1.0, $g.DpiX / 96.0); $g.Dispose() } catch {}
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$form.Size = New-Object System.Drawing.Size ([int][Math]::Min($wa.Width, 1040 * $k)), ([int][Math]::Min($wa.Height, 860 * $k))
+$form.Size = New-Object System.Drawing.Size ([int][Math]::Min($wa.Width, 1280 * $k)), ([int][Math]::Min($wa.Height, 860 * $k))
 $form.MinimumSize = New-Object System.Drawing.Size ([int](420 * $k)), ([int](420 * $k))
 $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'; $form.Controls.Add($view)
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp

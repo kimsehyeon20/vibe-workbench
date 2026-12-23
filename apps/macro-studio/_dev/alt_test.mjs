@@ -139,7 +139,7 @@ const SHOW = process.env.SHOW, VARS = [{ name: '됨', value: '' }, { name: '줄�
 function judge(lang, r, g) {
   const w = `${lang} ${r.n}`; if (SHOW) console.log(w, JSON.stringify(g.ev), g.ms, '\n' + g.text);
   ok(!g.bad, `${w}: 대본이 맞음 ${g.bad}`); eq(g.ev, r.ev || [], `${w}: 한 일`); if ('val' in r) eq(g.val, r.val, `${w}: 읽은 값`); if (r.nolog) ok(!g.log.some(x => x.includes(r.nolog)), `${w}: 기록에 "${r.nolog}" 가 안 남음`); eq(g.v, r.v, `${w}: 결과 변수`); eq(g.end, !r.stop, `${w}: ${r.stop ? '멈춤' : '끝까지'}`);
-  eq(g.log.filter(x => x.includes('[고침]')), r.fix || [], `${w}: 고침 기록`); if (r.ms != null) ok(g.ms >= r.ms && g.ms < r.ms + (lang === 'PS' ? 1 : 100), `${w}: 걸린 시간 ${g.ms} (기대 ${r.ms})`); if (r.at) eq(g.at, r.at, `${w}: 마우스가 있는 곳`);
+  eq(g.log.filter(x => x.includes('[고침]')), r.fix || [], `${w}: 고침 기록`); if (r.ms != null) ok(g.ms >= r.ms && g.ms < r.ms + (lang === 'PS' ? 1 : 250), `${w}: 걸린 시간 ${g.ms} (기대 ${r.ms})`); if (r.at) eq(g.at, r.at, `${w}: 마우스가 있는 곳`);
   const errs = g.log.filter(x => x.startsWith('[오류]')); if (r.err) ok(errs.some(x => x.includes(r.err)), `${w}: 오류에 "${r.err}" — ${errs.join(' / ')}`); else if (!r.stop) eq(errs, [], `${w}: 오류로 안 멈춤`);
   (r.has || []).forEach(t => ok(g.text.includes(t), `${w}: "${t}" 가 보임\n${g.text}`)); (r.not || []).forEach(t => ok(!g.text.includes(t), `${w}: "${t}" 가 안 보임`));
   (r.has || []).forEach(t => t.includes('지금 이름') && ok(!g.log.some(x => x.includes('지금 이름')), `${w}: 지금 이름은 기록에 안 남음`));

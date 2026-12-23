@@ -36,7 +36,7 @@ const phone = async () => {
   ];
   for (const [s, want] of T) eq(await say(s), want, `문장: ${JSON.stringify(s).slice(0, 120)}`);
   const all = await p.evaluate(() => { const o = {}; for (const k of [...Object.keys(TYPES), 'webset', 'webread']) { draft = null; origDraft = null; kindOpen = false; editingId = null; setType(k); const s = stepSay(draft); o[k] = [s.t, s.d]; } return o; });
-  ok(Object.keys(all).length === 26 && Object.values(all).every(([t, d]) => t && !/undefined|null|NaN/.test(t + d)), '모든 종류: 처음 모습도 말이 됨 ' + JSON.stringify(all));
+  ok(Object.keys(all).length === 27 && Object.values(all).every(([t, d]) => t && !/undefined|null|NaN/.test(t + d)), '모든 종류: 처음 모습도 말이 됨 ' + JSON.stringify(all));
   ok(await p.evaluate(() => { const s = { type: 'if', what: 'web', by: 'name', name: '승인', ctype: 'any', op: 'has', children: [{ type: 'wait', sec: 1 }], elseChildren: [] }, x = stepSay(s); return !!x.t && !/→/.test(x.t) && stepDesc(s).includes('→'); }), '조건: 제목은 조건만');
   // 창 이름
   eq(await p.evaluate(() => ['전자결재 - Microsoft\u200b Edge', '전자결재 외 페이지 3개 - 회사 - Microsoft\u200b Edge', '받은 편지함 - Google Chrome', '사내 ERP'].map(t => whereName({ type: 'click', rec: { title: t } }))), ['전자결재', '전자결재', '받은 편지함', '사내 ERP'], '창 이름에서 브라우저 이름은 뺌');
