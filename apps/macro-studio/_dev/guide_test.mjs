@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const g = fs.readFileSync(path.join(dir, 'guide.html'), 'utf8');
-const app = ['index.html', 'studio.html', 'app.js', 'templates.js', 'lint.js', 'flow.js', 'runlog.js', 'history.js', 'share.js', 'doc.js', 'ai.js', 'desk.js', 'easy.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const app = ['index.html', 'studio.html', 'app.js', 'templates.js', 'lint.js', 'flow.js', 'runlog.js', 'history.js', 'share.js', 'doc.js', 'ai.js', 'desk.js', 'easy.js', 'pick.js', 'help.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
 const ids = new Set([...g.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
@@ -19,10 +19,11 @@ ok(/href="guide\.html"/.test(tpl) && /class="start-more"[^\n]*href="guide\.html"
 // 안내서가 <b>로 가리키는 단추·칸 이름 중 앱에 있어야 하는 것
 const must = ['어떻게 만들까요?', '● 녹화하기', '말로 만들기', '견본 고르기', '+ 동작 추가', '프로그램 받기', '화면에서 집기', '붙여넣어 불러오기', '불러오기·백업', '어디인지', 'START 메뉴', '시험 실행', '한 단계씩', 'AI로 고치기', '회사 AI · GPT (OpenAI 방식)', '새 판 확인', '⏩ 여기부터', '3분 연습하기', '종류 바꾸기', '자세한 설정', '이 뒤에 동작 넣기', '단추·링크 누르기', '그림 찾아 누르기', '칸에 값 넣기', '흐름 따라가 보기', '튼튼하게 점검', '실행 기록 보기', '바꾼 기록',
   '몇 번째인지 변수에 담기', '엑셀 칸 값', '비었음', '파일 옮기기·복사', '가장 최근 파일 1개', 'AI에게 묻기', '공유 링크', '설명서 만들기', '내 견본', '전체 백업 저장',
-  '실행할 때 물어보기', '입력 글자 가리기', '실행 전 확인', '멈출 때까지', '계산', '엑셀 줄마다', '웹 글자 읽기', '채워질 때까지 기다리기', '사라질 때까지 기다리기', '웹 목록을 읽어 엑셀에 한 줄씩 옮기기'];
+  '실행할 때 물어보기', '입력 글자 가리기', '실행 전 확인', '멈출 때까지', '계산', '엑셀 줄마다', '웹 글자 읽기', '채워질 때까지 기다리기', '사라질 때까지 기다리기', '웹 목록을 읽어 엑셀에 한 줄씩 옮기기',
+  '작업방 지우기', '이름 바꾸기', 'PC 폴더 열기', '새 작업방으로 빼기', '이름 묶음', '안 되면 처음부터 다시', '다른 작업방 실행', '마우스·글쇠로 빨리 하기'];
 for (const t of must) { ok(g.includes(t), '안내서에 ' + t); ok(app.includes(t.replace(/^[+] /, '')), '앱에 있는 이름: ' + t); }
 // 녹화·실행·고치기는 프로그램에서만 함 → 안내서·설명이 예전 "웹에서 만들어 PC 로 받기" 길로 보내지 않음
-for (const f of ['guide.html', 'templates.js', 'runlog.js', 'history.js', 'doc.js', 'help.js', 'easy.js']) { const s = fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\s*(\/\/|\/\*|   ).*$/gm, '').replace(/웹에서 읽은 표/g, '');
+for (const f of ['guide.html', 'templates.js', 'runlog.js', 'history.js', 'doc.js', 'help.js', 'easy.js', 'pick.js']) { const s = fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\s*(\/\/|\/\*|   ).*$/gm, '').replace(/웹에서 읽은 표/g, '');
   const bad = s.match(/PC로 (다시 )?받[^\n]{0,30}|웹에서[^\n]{0,30}|웹의 (📒|🕘|🧪|PC)[^\n]{0,30}|시험판|이 브라우저[^\n]{0,20}/); ok(!bad, f + ' 에 예전 길: ' + (bad && bad[0])); }
 // 💡 동작별 도움말(help.js): 모든 동작 종류에 있고, 안내서의 있는 곳을 가리킴
 { const appSrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), helpSrc = fs.readFileSync(path.join(dir, 'help.js'), 'utf8'), easySrc = fs.readFileSync(path.join(dir, 'easy.js'), 'utf8');

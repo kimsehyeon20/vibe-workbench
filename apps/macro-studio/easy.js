@@ -11,12 +11,12 @@ const KINDS = [
   ['화면에서 찾기·읽기', [['webread', '웹 글자 읽기', '접수번호·건수·표 → 변수'], ['imgclick', '그림 찾아 누르기', '이름이 없는 단추에'], ['textclick', '보이는 글자 찾아 누르기', '브라우저가 아닌 프로그램에'],
     ['readput', '영역 글자 읽어 넣기', '네모 안의 글자·숫자'], ['win', '창을 앞으로', '제목으로 찾아요'], ['scene', '시작 화면 맞추기', '맨 앞에 — 웹 페이지·창·바탕화면'], ['scroll', '스크롤하기', '위·아래로'], ['click', '화면 자리 누르기', '좌표 — 이름·그림이 안 될 때'], ['drag', '끌어서 놓기', '시작 자리 → 끝 자리'], ['move', '마우스 옮기기', '누르지 않고 올려 두기']]],
   ['엑셀·파일·값', [['excel', '엑셀에 넣기', '파일·시트·칸'], ['setvar', '값 담아 두기 (변수)', '날짜·엑셀 값·계산·물어보기'], ['file', '파일 옮기기·복사', '폴더 정리'], ['clipsave', '복사한 그림 보관', '이름 붙여 두기'], ['imgpaste', '보관한 그림 붙여넣기', '메일·문서에']]],
-  ['반복·판단', [['repeat', '반복하기', '엑셀 줄마다·정한 횟수만큼'], ['if', '조건으로 나누기', '보이면 이것, 아니면 저것'], ['aiask', 'AI에게 묻기', '정해 둘 수 없는 판단 한 곳만'], ['next', '다음 바퀴로', '이번 줄만 건너뛰기'], ['break', '반복 끝내기', '다 했으면 빠져나오기'], ['stop', '매크로 끝내기', '더 할 일이 없을 때']]],
+  ['반복·판단', [['repeat', '반복하기', '엑셀 줄마다·정한 횟수만큼'], ['if', '조건으로 나누기', '보이면 이것, 아니면 저것'], ['group', '동작 묶기', '이름 붙이고 접기 · 안 되면 처음부터 다시'], ['call', '다른 작업방 실행', '로그인처럼 함께 쓰는 부분을 불러 써요'], ['aiask', 'AI에게 묻기', '정해 둘 수 없는 판단 한 곳만'], ['next', '다음 바퀴로', '이번 줄만 건너뛰기'], ['break', '반복 끝내기', '다 했으면 빠져나오기'], ['stop', '매크로 끝내기', '더 할 일이 없을 때']]],
 ];
 const KIND_WORDS = {   // 찾을 때 쓸 만한 다른 말
   webclick: '클릭 버튼 웹 요소 메뉴 탭 기다리기 로딩 사라질 때까지', webset: '입력 양식 신청서 날짜 콤보 드롭다운 체크 라디오 선택', text: '타이핑 치기 쓰기 키보드', hotkey: '키보드 엔터 탭 ctrl alt 복사 붙여넣기 저장 닫기', url: '사이트 홈페이지 인터넷 브라우저 링크 파일 프로그램 실행',
   wait: '대기 쉬기 초 로딩 시간', webread: '복사 추출 표 긁기 스크래핑 번호 가져오기', imgclick: '이미지 사진 아이콘 단추 버튼 클릭', textclick: '텍스트 ocr 버튼 클릭', readput: 'ocr 숫자 복사', win: '창 활성화 프로그램 전환', scene: '처음 시작 화면 주소 로그인 바탕화면 창 크기 확인', scroll: '휠 내리기 올리기', click: '클릭 좌표 마우스', drag: '드래그', move: '이동 커서 호버',
-  excel: '엑셀 셀 시트 표 저장 xlsx 쓰기', setvar: '변수 이름 오늘 날짜 계산 엑셀 읽기 클립보드 비밀번호', file: '폴더 이동 다운로드 정리 pdf', clipsave: '클립보드 이미지 캡처', imgpaste: '클립보드 이미지', repeat: '반복문 여러 번 목록 줄 루프', if: '조건문 만약 있으면 없으면 분기', aiask: '인공지능 판단 분류 gpt 클로드', next: '건너뛰기 continue', break: '탈출 빠져나가기', stop: '종료 멈춤',
+  excel: '엑셀 셀 시트 표 저장 xlsx 쓰기', setvar: '변수 이름 오늘 날짜 계산 엑셀 읽기 클립보드 비밀번호', file: '폴더 이동 다운로드 정리 pdf', clipsave: '클립보드 이미지 캡처', imgpaste: '클립보드 이미지', repeat: '반복문 여러 번 목록 줄 루프', if: '조건문 만약 있으면 없으면 분기', group: '그룹 폴더 접기 정리 재시도 다시 하기 오류 처리 복구', call: '부르기 불러오기 함수 공통 로그인 재사용 서브 이어서 실행', aiask: '인공지능 판단 분류 gpt 클로드', next: '건너뛰기 continue', break: '탈출 빠져나가기', stop: '종료 멈춤',
 };
 function kindInfo(k) { for (const [, list] of KINDS) for (const x of list) if (x[0] === k) return x; return [k, (TYPES[k] || {}).label || k, '']; }
 function kindIco(k) { return (k === 'webset' ? SET_TYPE : k === 'webread' ? READ_TYPE : TYPES[k] || {}).ico || '•'; }
@@ -115,33 +115,45 @@ function sheetClose() {
 
 /* ---------- 줄마다 ⋯ 메뉴 (F6) ---------- */
 let menuTop = 0;
-function stepMenuClose() { const m = document.getElementById('st-menu'); if (!m) return; m.remove(); document.querySelectorAll('[data-act="menu"][aria-expanded="true"]').forEach(b => b.removeAttribute('aria-expanded')); }
-function stepMenu(btn, id) {
-  const open = document.getElementById('st-menu'), same = open && open.dataset.id === id; stepMenuClose(); if (same) return;
-  if (!btn.isConnected) btn = document.querySelector(`.step[data-id="${CSS.escape(id)}"] > .step-head [data-act="menu"]`) || btn;   // 누르는 순간 저장되어 목록이 다시 그려졌으면 새 단추
-  const r = locate(id); if (!r) return; const s = r.step, on = typeof deskOn === 'function' && deskOn(), top = !offAbove(id) || isOff(s);
-  const items = [...(on ? [['one', '▶', '이 동작만 해 보기'], ...(deskCanLook(s) ? [['look', '👀', '어디인지 보기 (안 누름)']] : []), ['on', '⏩', '여기부터 끝까지'], ...(activeLoop().steps[0] !== s ? [['to', '⏬', '처음부터 여기까지']] : []), null] : []),
-    ['after', '＋', '이 뒤에 동작 넣기'], ['rec', '●', on ? '이 뒤에 녹화해 넣기' : '이 뒤를 녹화 자리로'], null,
-    ...(top ? [['off', isOff(s) ? '▶' : '⏸', isOff(s) ? '다시 켜기' : '잠깐 끄기']] : []), ['dup', '⧉', '복제'], ...(r.idx > 0 ? [['up', '↑', '위로']] : []), ...(r.idx < r.arr.length - 1 ? [['down', '↓', '아래로']] : []), ['del', '🗑', '지우기']];
-  const m = document.createElement('div'); m.className = 'st-menu'; m.id = 'st-menu'; m.dataset.id = id; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', '이 동작으로 할 일');
-  m.innerHTML = items.map(x => (x ? `<button type="button" role="menuitem" data-do="${x[0]}"${x[0] === 'del' ? ' class="danger"' : ''}><span aria-hidden="true">${x[1]}</span>${x[2]}</button>` : '<hr>')).join('');
-  document.body.append(m); btn.setAttribute('aria-expanded', 'true'); menuTop = btn.getBoundingClientRect().top;
-  const b = btn.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth, vh = document.documentElement.clientHeight, vw = document.documentElement.clientWidth;
-  m.style.left = Math.max(8, Math.min(b.right - w, vw - w - 8)) + 'px'; m.style.top = Math.max(8, b.bottom + 4 + h > vh ? Math.max(8, b.top - h - 4) : b.bottom + 4) + 'px';
-  const back = () => { stepMenuClose(); if (document.contains(btn)) btn.focus(); };
-  m.onclick = e => { const x = e.target.closest('[data-do]'); if (!x) return; stepMenuClose(); stepMenuDo(x.dataset.do, id); };
+let menuAt = null;   // 메뉴가 붙은 단추나 줄
+function stepMenuClose() { const m = document.getElementById('st-menu'); if (!m) return; m.remove(); document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]').forEach(b => b.removeAttribute('aria-expanded')); document.querySelectorAll('.menu-on').forEach(b => b.classList.remove('menu-on')); menuAt = null; }
+/* 메뉴 하나 띄우기 (⋯ 단추·우클릭 공용, K8). items: null = 줄 긋기 · [할 일, 그림, 말, 글쇠?]. el = 붙을 단추나 줄, at = 마우스 자리 {x, y} (없으면 el 아래) */
+function popMenu(items, el, at, label, run, id) {
+  stepMenuClose(); items = items.filter((x, i, a) => x || (i && i < a.length - 1 && a[i - 1])); if (!items.length) return null;
+  const m = document.createElement('div'); m.className = 'st-menu'; m.id = 'st-menu'; if (id) m.dataset.id = id; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label);
+  m.innerHTML = items.map(x => (x ? `<button type="button" role="menuitem" data-do="${x[0]}"${x[0] === 'del' ? ' class="danger"' : ''}><span aria-hidden="true">${x[1]}</span>${escapeHtml(x[2])}${x[3] ? `<kbd>${x[3]}</kbd>` : ''}</button>` : '<hr>')).join('');
+  document.body.append(m); menuAt = el; if (at) el.classList.add('menu-on'); else el.setAttribute('aria-expanded', 'true');
+  const b = el.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth, vh = document.documentElement.clientHeight, vw = document.documentElement.clientWidth; menuTop = b.top;
+  const x = at ? (at.x + w > vw - 8 ? at.x - w : at.x) : b.right - w, y = at ? (at.y + h > vh - 8 ? Math.min(at.y, vh - 8) - h : at.y) : b.bottom + 4 + h > vh ? b.top - h - 4 : b.bottom + 4;
+  m.style.left = Math.max(8, Math.min(x, vw - w - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, vh - h - 8)) + 'px';
+  const back = () => { stepMenuClose(); if (document.contains(el) && el.tabIndex >= 0) el.focus(); };
+  m.onclick = e => { const q = e.target.closest('[data-do]'); if (!q) return; stepMenuClose(); run(q.dataset.do); };
   m.onkeydown = e => { const f = [...m.querySelectorAll('button')], i = f.indexOf(document.activeElement); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); f[(i + (e.key === 'ArrowDown' ? 1 : -1) + f.length) % f.length].focus(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); back(); } };
-  m.querySelector('button').focus({ preventScroll: true });
+  m.oncontextmenu = e => e.preventDefault();
+  m.querySelector('button').focus({ preventScroll: true }); return m;
+}
+function stepMenu(btn, id, at) {
+  const open = document.getElementById('st-menu'), same = open && !at && open.dataset.id === id; stepMenuClose(); if (same) return;
+  if (!btn.isConnected) btn = document.querySelector(`.step[data-id="${CSS.escape(id)}"] > .step-head${at ? '' : ' [data-act="menu"]'}`) || btn;   // 누르는 순간 저장되어 목록이 다시 그려졌으면 새 단추
+  const r = locate(id); if (!r) return; const s = r.step, on = typeof deskOn === 'function' && deskOn(), top = !offAbove(id) || isOff(s), box = isContainer(s), clip = pickClipN();
+  popMenu([...(on ? [['one', '▶', '이 동작만 해 보기'], ...(deskCanLook(s) ? [['look', '👀', '어디인지 보기 (안 누름)']] : []), ['on', '⏩', '여기부터 끝까지'], ...(activeLoop().steps[0] !== s ? [['to', '⏬', '처음부터 여기까지']] : []), null] : []),
+    ['after', '＋', '이 뒤에 동작 넣기'], ['rec', '●', on ? '이 뒤에 녹화해 넣기' : '이 뒤를 녹화 자리로'], null,
+    ['copy', '📋', '복사', 'Ctrl+C'], ['cut', '✂', '잘라내기', 'Ctrl+X'], ...(clip ? [['paste', '📥', `이 뒤에 붙여넣기 (${clip}개)`, 'Ctrl+V']] : []), ['dup', '⧉', '복제', 'Ctrl+D'], null,
+    ...(top ? [['off', isOff(s) ? '▶' : '⏸', isOff(s) ? '다시 켜기' : '잠깐 끄기', 'Ctrl+/']] : []), ...(r.idx > 0 ? [['up', '↑', '위로', 'Alt+↑']] : []), ...(r.idx < r.arr.length - 1 ? [['down', '↓', '아래로', 'Alt+↓']] : []), null,
+    ...(s.type === 'call' && callLoop(s) ? [['open', '🧩', '그 작업방 열기'], ['inline', '📤', '그 동작들을 여기에 펼치기']] : []), ['wrap', '📂', '묶기'], ['out', '🧩', '새 작업방으로 빼기'], ...(box && canUnwrap(s) ? [['unwrap', '📤', '묶음 풀기']] : []), ...(box ? [['fold', isFold(id) ? '▸' : '▾', isFold(id) ? '펴기' : '접기']] : []), ['pick', '☑', '여러 개 고르기'], null,
+    ['del', '🗑', '지우기', 'Del']], btn, at, '이 동작으로 할 일', k => stepMenuDo(k, id), id);
 }
 function stepMenuDo(k, id) {
   const r = locate(id); if (!r) return;
   if (k === 'one') deskPart(id, false); else if (k === 'on') deskPart(id, true); else if (k === 'to') deskPart(id, 'to'); else if (k === 'look') deskPart(id, false, true);
   else if (k === 'after') openStepSheet(null, null, null, id);
   else if (k === 'rec') { setRecAt({ loopId: activeLoop().id, id, before: false }); if (typeof deskOn === 'function' && deskOn()) deskRec(); else toast('📌 다음에 가져오는 녹화가 이 뒤에 들어가요'); }
+  else if (k === 'open') roomGo(r.step.loop);
+  else if (['copy', 'cut', 'paste', 'wrap', 'unwrap', 'fold', 'pick', 'out', 'inline'].includes(k)) pickDo(k, [id]);   // pick.js (K2)
   else stepAction(k, id);
 }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#st-menu, [data-act="menu"]')) stepMenuClose(); }, true);
-window.addEventListener('scroll', () => { const b = document.querySelector('[data-act="menu"][aria-expanded="true"]'); if (b && Math.abs(b.getBoundingClientRect().top - menuTop) > 24) stepMenuClose(); }, { passive: true, capture: true });   // 정말 움직였을 때만 (누르기 직전 스크롤이 늦게 알려져도 닫히지 않게)
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#st-menu') && !(menuAt && menuAt.matches('button') && menuAt.contains(e.target))) stepMenuClose(); }, true);
+window.addEventListener('scroll', () => { const b = menuAt; if (b && Math.abs(b.getBoundingClientRect().top - menuTop) > 24) stepMenuClose(); }, { passive: true, capture: true });   // 정말 움직였을 때만 (누르기 직전 스크롤이 늦게 알려져도 닫히지 않게)
  window.addEventListener('resize', () => stepMenuClose());
 
 /* ---------- ↶ 되돌리기 / ↷ 다시 (F8): 이 창을 연 뒤 고친 것 50번까지. 더 예전은 🕘 바꾼 기록 ---------- */
@@ -150,7 +162,7 @@ function undoShot() { const l = activeLoop(); return JSON.stringify({ steps: l.s
 function undoUI() { const u = document.getElementById('undo'), r = document.getElementById('redo'); if (u) { u.disabled = !undo.past.length; r.disabled = !undo.next.length; u.parentNode.hidden = !undo.past.length && !undo.next.length; } }
 function undoSync() { const id = activeLoop().id; if (undo.loop === id) return; Object.assign(undo, { loop: id, last: undoShot(), past: [], next: [], varAt: 0 }); undoUI(); }   // 다른 작업방으로
 function undoNote() {   // 저장할 때마다: 바뀌었으면 바로 전 모습을 쌓음
-  undoSync(); const s = undoShot(); if (s === undo.last) return;
+  if (dragId) return; undoSync(); const s = undoShot(); if (s === undo.last) return;
   const only = JSON.stringify(JSON.parse(s).steps) === JSON.stringify(JSON.parse(undo.last).steps), now = Date.now();   // 변수 칸에 글자를 치는 동안은 한 번으로
   if (!(only && undo.past.length && now - undo.varAt < 3000)) { undo.past.push(undo.last); if (undo.past.length > 50) undo.past.shift(); }
   undo.varAt = only ? now : 0; undo.next = []; undo.last = s; undoUI();

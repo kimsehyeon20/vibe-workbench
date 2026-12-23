@@ -36,7 +36,7 @@ const phone = async () => {
   ];
   for (const [s, want] of T) eq(await say(s), want, `문장: ${JSON.stringify(s).slice(0, 120)}`);
   const all = await p.evaluate(() => { const o = {}; for (const k of [...Object.keys(TYPES), 'webset', 'webread']) { draft = null; origDraft = null; kindOpen = false; editingId = null; setType(k); const s = stepSay(draft); o[k] = [s.t, s.d]; } return o; });
-  ok(Object.keys(all).length === 27 && Object.values(all).every(([t, d]) => t && !/undefined|null|NaN/.test(t + d)), '모든 종류: 처음 모습도 말이 됨 ' + JSON.stringify(all));
+  ok(Object.keys(all).length >= 28 && Object.values(all).every(([t, d]) => t && !/undefined|null|NaN/.test(t + d)), '모든 종류: 처음 모습도 말이 됨 ' + JSON.stringify(all));
   ok(await p.evaluate(() => { const s = { type: 'if', what: 'web', by: 'name', name: '승인', ctype: 'any', op: 'has', children: [{ type: 'wait', sec: 1 }], elseChildren: [] }, x = stepSay(s); return !!x.t && !/→/.test(x.t) && stepDesc(s).includes('→'); }), '조건: 제목은 조건만');
   // 창 이름
   eq(await p.evaluate(() => ['전자결재 - Microsoft\u200b Edge', '전자결재 외 페이지 3개 - 회사 - Microsoft\u200b Edge', '받은 편지함 - Google Chrome', '사내 ERP'].map(t => whereName({ type: 'click', rec: { title: t } }))), ['전자결재', '전자결재', '받은 편지함', '사내 ERP'], '창 이름에서 브라우저 이름은 뺌');
@@ -73,7 +73,7 @@ const phone = async () => {
   // ④ ⋯ 메뉴
   const N = n => ({ id: n, type: 'wait', sec: n.charCodeAt(0) - 96 }); const ids = async () => (await steps(p)).map(s => (s.id.length === 1 ? s.id : '+' + s.type));
   await put(p, [N('a'), N('b'), { id: 'r', type: 'repeat', mode: 'count', count: 2, children: [N('c'), N('d')] }]);
-  await menu(p, 0); eq(await p.locator('#st-menu [data-do]').evaluateAll(e => e.map(x => x.dataset.do)), ['after', 'rec', 'off', 'dup', 'down', 'del'], '맨 위 동작: 위로 없음 · 웹에는 실행 없음');
+  await menu(p, 0); eq(await p.locator('#st-menu [data-do]').evaluateAll(e => e.map(x => x.dataset.do)), ['after', 'rec', 'copy', 'cut', 'dup', 'off', 'down', 'wrap', 'out', 'pick', 'del'], '맨 위 동작: 위로 없음 · 웹에는 실행 없음');
   ok(await p.evaluate(() => { const r = document.querySelector('#st-menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }), '메뉴가 화면 안에'); await p.keyboard.press('ArrowDown'); eq(await p.evaluate(() => document.activeElement.dataset.do), 'rec', '화살표로 옮기기'); await p.keyboard.press('Escape'); eq(await p.evaluate(() => [!!document.querySelector('#st-menu'), document.activeElement.dataset.act]), [false, 'menu'], 'Esc = 닫고 제자리로');
   await menu(p, 0); await p.mouse.click(5, 300); eq(await p.locator('#st-menu').count(), 0, '바깥을 누르면 닫힘');
   await menu(p, 0, 'after'); ok(/1번 동작 뒤에 넣기/.test(await p.locator('#sheet-title').innerText()), '어디에 넣는지 보임'); await p.click('#sheet-body [data-type="scroll"]'); await p.click('#sheet-save'); eq(await ids(), ['a', '+scroll', 'b', 'r'], '사이에 넣기');

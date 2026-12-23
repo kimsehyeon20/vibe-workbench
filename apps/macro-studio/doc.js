@@ -16,6 +16,7 @@ function docFlags(s) {
   if (s.type === 'excel' && s.many === true && s.clear === true && s.pos !== 'next') f.push('🧹 넣은 표 아래의 옛 자료 지움');
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
   if (isReadStep(s) && s.fresh === true) f.push('🔄 지난번과 달라질 때까지 기다림');
+  if (groupTries(s) > 1) f.push(`🔄 안 되면 묶음의 처음부터 다시 (모두 ${groupTries(s)}번까지)`);
   if (isRowsLoop(s)) f.push('📗 빈 칸에서 끝 · 못 읽으면 멈춰 물음(F7 = 반복 끝)');
   return f;
 }
@@ -25,13 +26,14 @@ function docSteps(steps, depth, offUp) {
     const t = stepType(s);
     const note = cleanNote(s.note), fl = docFlags(s), off = !!offUp || isOff(s);
     let h = `<li${off ? ' class="off"' : ''}><span class="t">${t.ico} ${docEsc(stepDesc(s))}</span>${fl.length ? ` <span class="f">${fl.map(docEsc).join(' · ')}</span>` : ''}${note ? `<div class="n">${docEsc(note)}</div>` : ''}`;
-    if (s.type === 'repeat') h += docSteps(s.children, depth + 1, off);
+    if (s.type === 'repeat' || s.type === 'group') h += docSteps(s.children, depth + 1, off);
     if (s.type === 'if') { h += `<div class="b">맞으면</div>` + (docSteps(s.children, depth + 1, off) || '<div class="n">(할 일 없음)</div>'); if ((s.elseChildren || []).length) h += `<div class="b">아니면</div>` + docSteps(s.elseChildren, depth + 1, off); }
     return h + '</li>';
   }).join('')}</ol>`;
 }
 /* 설명서 HTML. opts.values = 변수 처음 값도 넣기 */
 function docBuild(l, opts = {}) {
+  l = flatCalls(l);   // 🧩 부른 작업방의 동작까지 적음 (K5)
   const all = []; walkOn(l.steps, s => all.push(s));   // 실제로 도는 동작만 (꺼 둔 동작은 목록에만 흐리게)
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   const name = String(l.name || '작업방');

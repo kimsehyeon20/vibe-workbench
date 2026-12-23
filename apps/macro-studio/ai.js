@@ -148,6 +148,10 @@ function aiStepSpec() {
       col: { t: 'str', d: 'A', h: 'mode=rows: 끝을 볼 열(이 열이 빈 칸이면 끝)' },
       rowVar: { t: 'str', d: '값', h: 'mode=rows: 그 열 값을 담을 변수(비우면 안 씀)' },
     },
+    group: {
+      alias: { t: 'str', d: '', h: '묶음 이름(예: 로그인). 동작이 많으면 일의 단계마다 하나씩' },
+      tries: { t: 'int', d: 1, h: '1=이름만. 2~10=안의 찾기·읽기·넣기가 끝내 안 되면(notfound=continue 는 빼고) 사람에게 묻기 전에 묶음의 처음부터 다시, 모두 이 횟수까지. 맨 앞에 scene 이나 url 을 두고, 상신·저장·삭제처럼 두 번 하면 안 되는 동작은 묶음 밖에' },
+    },
     if: {
       alias: { t: 'str', d: '' },
       what: { t: 'enum', e: Object.keys(WHAT), d: 'region', h: 'region=화면 영역 글자·숫자, var=변수 값, web=웹 요소가 있는지(webclick 처럼 by·name… 칸), img=그림이 보이는지, text=글자가 보이는지. 브라우저 화면이면 web' },
@@ -162,6 +166,7 @@ function aiStepSpec() {
       by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name' }, name: { t: 'str', d: '' }, aid: { t: 'str', d: '' }, near: { t: 'str', d: '' }, side: { t: 'enum', e: Object.keys(SIDES), d: 'right' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 },
     },
+    call: { loop: { t: 'enum', e: typeof callCan === 'function' ? callCan().map(x => x.id) : [], h: '실행할 작업방 = 지금 작업방 JSON 의 otherLoops 에 있는 id. 로그인처럼 이미 따로 만든 부분을 다시 만들지 말고 부를 때. 변수는 함께 씀. 그 작업방의 동작은 여기서 못 고침' } },
     break: {},
     next: {},
     stop: {},
@@ -242,13 +247,14 @@ function aiOutline(l, masker, spec = aiStepSpec()) {
     (childListsOf(s) || []).forEach(c => { o[c.key] = (s[c.key] || []).map(one); });
     return o;
   };
-  const steps = (l.steps || []).map(one);
+  const steps = (l.steps || []).map(one), other = typeof callCan === 'function' ? callCan().map(x => ({ id: x.id, name: String(x.name || '').slice(0, 60), steps: x.steps.length })) : [];   // 🧩 부를 수 있는 작업방 이름만 (안의 동작은 안 보냄)
   return {
     handles,
     data: {
       loop: { name: l.name || '', gap: l.gap, delay: l.delay },
       vars: (l.vars || []).map(v => cleanVarName(v.name)).filter(Boolean),   // 이름만 (값은 안 보냄)
       myKeys: (state.myKeys || []).map(k => ({ preset: 'my:' + k.id, name: k.name, combo: k.combo })),
+      ...(other.length ? { otherLoops: other } : {}),
       steps,
     },
   };
@@ -318,7 +324,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
   update {target, set:[{k,v}]}: 칸 값만 바꿈(종류는 못 바꿈).
   replace {target, step}: 동작을 통째로 바꿈(묶음끼리면 안의 동작 유지).
   delete {target} · unwrap {target}(묶음을 풀고 안의 동작을 그 자리에) · move {target, ref, where, list}
-  wrap {targets:[같은 목록의 손잡이들], tmp, step(repeat 또는 if)}: 동작들을 반복문·조건으로 감쌈.
+  wrap {targets:[같은 목록의 손잡이들], tmp, step(repeat·if·group)}: 동작들을 반복문·조건·이름 묶음으로 감쌈.
   set_var {name, value} · remove_var {name} · rename_loop {name}
 - step = {type, fields:[{k, v}]}. v 는 항상 문자열("3", "true", "left"). 적지 않은 칸은 기본값이 됩니다.
 - 바꿀 필요가 없는 동작은 건드리지 말고, 가장 적은 op 로 답하세요.
@@ -536,7 +542,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
       }
       case 'wrap': {
         const n = tmpName(o.tmp, what); if (!n) return;
-        if (!o.step || !CONTAINERS[o.step.type]) { errs.push(`${what}: 감쌀 동작은 repeat 또는 if 여야 해요`); return; }
+        if (!o.step || !CONTAINERS[o.step.type]) { errs.push(`${what}: 감쌀 동작은 repeat·if·group 이어야 해요`); return; }
         const ts = [...new Set((Array.isArray(o.targets) ? o.targets : []).map(t => ref(t, what)))];   // 같은 동작을 두 번 적어도 한 번만
         if (!ts.length || ts.some(t => !t)) { if (!ts.length) errs.push(`${what}: 감쌀 동작이 없어요`); return; }
         const ps = ts.map(t => where(work.steps, t));

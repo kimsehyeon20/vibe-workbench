@@ -20,6 +20,10 @@ const NODES = [['', 'W', 'Window', '결재 - Chrome', 0, 0, 1000, 800, ''], ['W'
   ['doc', 'bg', 'Button', '조회', 110, 110, 100, 60, 'lazy'], ['doc', 'ck', 'CheckBox', '동의', 220, 200, 100, 40, ''], ['doc', 'tx', 'Edit', '사유', 120, 200, 90, 40, ''],
   ['doc', 'far', 'Button', '저장', 600, 600, 80, 30, ''], ['', 'mine', 'Window', '녹화기', 5000, 0, 300, 300, '']];
 NODES.slice(1, -1).forEach(n => { n[8] = (n[8] + ' fw=Chrome').trim(); });   // 웹 내용
+// 브라우저 알림창 (K6): 누르자마자 뜨거나 닫힘. 자리로 물으면 밑에 깔린 쪽이 답함
+const C = c => 'fw=Chrome cls=' + c, WIN = [['', 'w', 'Window', '근태 신청 - Edge', 0, 0, 1000, 800, 'cls=Chrome_WidgetWin_1'], ['w', 'root', 'Pane', '', 0, 0, 1000, 800, C('BrowserRootView')]];
+const PAGE = f => [['root', 'doc', 'Document', '근태 신청', 0, 90, 1000, 700, f + 'fw=Chrome'], ['doc', 'save', 'Button', '저장', 580, 185, 100, 40, f + 'fw=Chrome']], ALERT = [['root', 'dlg', 'Window', '이 페이지에는', 400, 90, 320, 160, C('RootView')], ['dlg', 'dv', 'Pane', '', 400, 90, 320, 160, C('DialogClientView')], ['dv', 'yes', 'Button', '확인', 586, 191, 48, 32, C('MdTextButton')]];
+const APP = [['', 'w', 'Window', '사내 업무', 0, 0, 1000, 800, 'cls=Win32'], ['w', 'done', 'Button', '적용', 580, 185, 100, 40, '']];
 const step = o => ({ id: 'a', type: 'webclick', name: '확인', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 3, every: 0.7, notfound: 'pause', saveTo: '', atX: 130, atY: 130, ...o });
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [], activeId: null }), L = { id: 'L', name: '겹친 창', delay: 0, gap: 0, vars: [], steps: [step(), step({ id: 'b', act: 'set', value: '1', name: '동의', ctype: 'checkbox' })] };
 const PS = G.genPS1(L), PY = G.genPY(L), CS = G.REC_CS;
@@ -66,6 +70,11 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     '  static void Aged(int ms) { for (int i = 0; i < 1500 && Age() < ms; i++) Nap(2); }',
     '  static void Modal(string name) { FakeUia.Add("doc", "m", "Button", name, 590, 590, 120, 60, "z=9 fw=Chrome"); }',
     '  static void Rest(int x, int y) { FakeCursor(x, y); for (int i = 0; i < 300; i++) { Nap(5); object a = Ready(); if (a != null && (int)a.GetType().GetField("X").GetValue(a) == x) break; } Nap(80); }',
+    '  static void Show(string id) { FakeUia.Focus = FakeUia.At(id); }',
+    `  static void Alert(bool open) { On(); FakeUia.Rough = false; if (open) { ${csTree([...WIN, ...PAGE('raw '), ...ALERT], 'yes')} FakeUia.Under = "save"; } else { ${csTree([...WIN, ...PAGE('')], 'doc')} } }`,
+    `  static void Pop() { FakeUia.Under = "save"; FakeUia.Flags("doc", "raw fw=Chrome"); FakeUia.Flags("save", "raw fw=Chrome"); ${csTree(ALERT, 'yes').replace(/FakeUia\.Reset\(\);?/, '')} }`,
+    `  static void App() { On(); FakeUia.Rough = false; ${csTree(APP, 'done')} }`,
+    '  static string OffB() { hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) s += t.Type + (t.Target == null ? "" : ":" + t.Target.Name + ":" + t.Target.Zone + ":" + t.Target.Nth + "/" + t.Target.Count + ":" + t.Target.DX) + " "; return s.Trim(); }',
     '  static bool Priv(string n, params object[] a) { return (bool)typeof(McType).GetMethod(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, a); }',
     '  static bool Under(string id, int x, int y) { Tree(); return Priv("Under", FakeUia.At(id), x, y); }',
     '  static bool Top(string id) { Tree(); TyBox b = new TyBox(); b.E = FakeUia.At(id); b.At = b.E.FakeRect; return Priv("OnTop", b); }',
@@ -105,6 +114,13 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     // 체크 위에 뜬 체크: 첫 답(밑의 체크)의 값을 나중 답(위의 체크)에 붙이면 안 바뀐 것으로 보임 → "전체 = 1" 이 아니라 그냥 누름이 됨. 단추가 밑의 체크를 켜도 단추를 누른 것
     ['oldlive', 'On(); FakeUia.Add("pop", "m", "CheckBox", "전체", 200, 200, 160, 40, "z=9 fw=Chrome"); FakeMouse(0x201, 270, 220); Asked(2); Nap(150); FakeMouse(0x202, 270, 220); FakeUia.Flags("m", "on z=9 fw=Chrome"); Nap(700); string s = Off(); return s + "," + core.ToJson("r", 1920, 1080).Contains("\\"set\\"");'],
     ['oldlive2', 'On(); FakeUia.Add("pop", "m", "Button", "전체 동의", 200, 200, 160, 40, "z=9 fw=Chrome"); FakeMouse(0x201, 270, 220); Asked(1); FakeMouse(0x202, 270, 220); FakeUia.Flags("ck", "on fw=Chrome"); Nap(700); string s = Off(); return s + "," + core.ToJson("r", 1920, 1080).Contains("\\"set\\"");'],
+    // 브라우저 알림창: 단추를 누르자마자 닫힘(멈췄다 톡·지나가다 톡) / 쪽의 단추를 누르자마자 그 위에 뜸 / 다른 프로그램의 창이 누르자마자 닫힘
+    ['alert', 'Alert(true); Rest(612, 207); FakeMouse(0x201, 612, 207); foreach (string k in new string[] { "dlg", "dv", "yes" }) FakeUia.Flags(k, "dead"); Nap(60); FakeMouse(0x202, 612, 207); return OffB();'],
+    ['alertq', 'Alert(true); Tap(612, 207, 200); return OffB();'], ['alertout', 'Alert(true); FakeUia.Under = "doc"; Rest(300, 400); Tap(300, 400, 0); return OffB();'],
+    ['opens', 'Alert(false); Rest(612, 207); FakeMouse(0x201, 613, 207); FakeMouse(0x202, 613, 207); Pop(); Nap(60); return OffB();'],
+    ['opensq', 'Alert(false); FakeMouse(0x201, 612, 207); FakeMouse(0x202, 612, 207); Pop(); Nap(60); return OffB();'],
+    ['slowall', 'Alert(false); Rest(612, 207); FakeUia.FindDelay = 1800; Tap(612, 207, 0); Nap(1700); return OffB();'],   // 아주 느린 페이지: 시간 안에 못 세도 멈춰 있을 때 센 것으로
+    ['closes', 'App(); Rest(612, 207); FakeUia.Flags("w", "dead"); FakeUia.Flags("done", "dead"); FakeMouse(0x201, 612, 207); Nap(60); FakeMouse(0x202, 612, 207); return OffB();'],
     // 묻는 횟수: 2.2초 가만히 = 몇 번뿐 · 움직이는 동안·누르고 있는 동안·녹화기 창 위·잠깐 멈춤·이름 안 쓰는 녹화 = 0
     ['idle', 'On(); FakeCursor(130, 130); Nap(2200); int n = FakeUia.Asks; Off(); return "" + n;'],
     ['move', 'On(); for (int i = 0; i < 40; i++) { FakeCursor(100 + i * 5, 130); Nap(12); } int n = FakeUia.Asks; Off(); return "" + n;'],
@@ -132,6 +148,11 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq(g.hung, 'True,1,1', '멈춘 프로그램: 하나만 걸어 두고 기다리지 않음');
   eq([g.fresh, g.stale, g.key2, g.soon, g.late, g.boom], ['확인', '뜬 단추', '뜬 단추', 'True', 'True', 'True'], '미리 물은 답: 막 물은 것·오래된 것·키를 친 뒤엔 안 믿음 · 키를 치면 곧 다시 물음 · 늦은 답은 버림 · 못 물어봤으면 다시');
   eq([g.oldlive, g.oldlive2], ['전체,True', '전체 동의,False'], '녹화: 체크 위에 뜬 체크는 위의 것의 값으로 · 뜬 단추가 밑의 체크를 켜도 단추를 누른 것으로');
+  eq([g.alert, g.alertq], ['webclick:확인:page:1/1:2', 'webclick:확인:page:1/1:2'], '녹화: 알림창의 단추는 누르자마자 닫혀도 이름으로 (멈췄다 톡 · 지나가다 누르고 있기)');
+  ok(!/확인/.test(g.alertout || '확인'), '녹화: 알림창 밖을 누르면 알림창의 단추가 아님 ' + g.alertout);
+  eq(g.opens, 'webclick:저장:page:1/1:-17', '녹화: 누르자마자 그 위에 알림창이 떠도 누른 단추를 이름으로'); ok(g.opensq && !/확인/.test(g.opensq), '녹화: 재빨리 눌러 떠오른 알림창의 단추를 적지 않음 ' + g.opensq);
+  eq(g.slowall, 'webclick:저장:page:1/1:-18', '녹화: 느린 페이지에서 시간 안에 못 세도 멈춰 있을 때 센 것으로');
+  eq(g.closes, 'webclick:적용::1/1:-18', '녹화: 누르자마자 창이 닫혀도 멈춰 있을 때 본 단추로');
   eq([g.gone, g.oldgone], ['1,False', '1,False'], '녹화: 누른 것이 사라졌으면(웹·다른 프로그램) 밑에서 나온 것을 적지 않음');
 } else if (ONLY.includes('cs')) notes.push('mcs·mono·gcc 가 없어 녹화기 건너뜀');
 console.log(`겹친 창 시험: ${pass} 통과 / ${fail} 실패  (${notes.concat('→ ' + out).join(' · ')})`);

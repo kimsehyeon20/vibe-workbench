@@ -11,8 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2026.12.23-6">
-<link rel="stylesheet" href="ai.css?v=2026.12.23-6">
+<link rel="stylesheet" href="style.css?v=2026.12.23-7">
+<link rel="stylesheet" href="ai.css?v=2026.12.23-7">
 </head>
 <body>
 <header class="top">
@@ -149,6 +149,11 @@
     </div>
     <div class="row">
       <label class="field grow">
+        <span>📷 녹화할 때 누른 곳의 작은 그림</span>
+        <select id="loop-pic"><option value="on">남기기 — 이 PC 안에만</option><option value="off">안 남기기</option></select>
+        <em>나중에 고칠 때 어디를 눌렀는지 그림으로 보여요. 작업방 폴더의 녹화그림 폴더에만 두고, AI·공유·백업에는 안 들어가요. 비밀번호를 친 바로 뒤에는 안 찍어요</em>
+      </label>
+      <label class="field grow">
         <span>📷 오류로 멈추면 화면 사진</span>
         <select id="loop-shot"><option value="on">남기기 — 이 PC 안에만 (최근 30장)</option><option value="off">안 남기기</option></select>
         <em>실행기록\사진 폴더에 저장해요. 어디에도 안 보내요. 비밀 값이 보일 수 있으면 저절로 안 찍어요. 화면에 남기면 안 되는 자료를 다루면 "안 남기기"로</em>
@@ -259,18 +264,19 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=2026.12.23-6"></script>
-<script src="easy.js?v=2026.12.23-6"></script>
-<script src="ai.js?v=2026.12.23-6"></script>
-<script src="templates.js?v=2026.12.23-6"></script>
-<script src="lint.js?v=2026.12.23-6"></script>
-<script src="runlog.js?v=2026.12.23-6"></script>
-<script src="flow.js?v=2026.12.23-6"></script>
-<script src="share.js?v=2026.12.23-6"></script>
-<script src="doc.js?v=2026.12.23-6"></script>
-<script src="history.js?v=2026.12.23-6"></script>
-<script src="help.js?v=2026.12.23-6"></script>
-<script src="desk.js?v=2026.12.23-6"></script>
-<script src="a11y.js?v=2026.12.23-6"></script>
+<script src="app.js?v=2026.12.23-7"></script>
+<script src="easy.js?v=2026.12.23-7"></script>
+<script src="ai.js?v=2026.12.23-7"></script>
+<script src="templates.js?v=2026.12.23-7"></script>
+<script src="lint.js?v=2026.12.23-7"></script>
+<script src="runlog.js?v=2026.12.23-7"></script>
+<script src="flow.js?v=2026.12.23-7"></script>
+<script src="share.js?v=2026.12.23-7"></script>
+<script src="doc.js?v=2026.12.23-7"></script>
+<script src="history.js?v=2026.12.23-7"></script>
+<script src="help.js?v=2026.12.23-7"></script>
+<script src="desk.js?v=2026.12.23-7"></script>
+<script src="pick.js?v=2026.12.23-7"></script>
+<script src="a11y.js?v=2026.12.23-7"></script>
 </body>
 </html>

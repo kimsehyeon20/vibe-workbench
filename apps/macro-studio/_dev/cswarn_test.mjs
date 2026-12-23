@@ -31,6 +31,7 @@ const blocks = csBlocks(PS).map((c, i) => ['매크로 ' + (i + 1), c]);
 ok(blocks.length >= 3, '매크로 속 C# 덩어리를 찾음: ' + blocks.length);
 ok(blocks.some(([, c]) => c.includes('class McPage') && c.includes('class McView')) && blocks.some(([, c]) => c.includes('class McNear')), '웹 페이지·시작 화면·옆 글자 C# 이 들어 있음');
 blocks.push(['녹화기', G.REC_CS]);
+const st = csBlocks(fs.readFileSync(path.join(here, '../desktop/studio.ps1'), 'utf8')).map((c, i) => ['프로그램 ' + (i + 1), c]); ok(st.some(([, c]) => c.includes('class StudioLink')), '프로그램(studio.ps1)의 C# 도 봄: ' + st.length); blocks.push(...st);
 
 // 이름이 Main 이면 그것만으로 경고(CS0028). mcs 는 라이브러리일 때 안 알려 주므로 글자로 봄
 for (const [n, c] of blocks) ok(!/\b[\w<>\[\]]+\s+Main\s*\(/.test(c), `${n}: 메서드 이름 Main 을 쓰면 PowerShell 5.1 에서 경고 → 안 켜짐`);

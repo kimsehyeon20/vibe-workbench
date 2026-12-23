@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.23-6';
+const APP_VERSION = '2026.12.23-7';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -37,6 +37,8 @@ const TYPES = {
   aiask:    { ico: '🤖', label: 'AI에게 묻기 (실행 중 판단 → 변수)' },
   repeat:   { ico: '🔁', label: '반복문 (동작을 묶어 반복)' },
   if:       { ico: '❓', label: '조건 (맞으면 동작 실행)' },
+  group:    { ico: '📂', label: '이름 묶음 (동작을 한 덩어리로)' },
+  call:     { ico: '🧩', label: '다른 작업방 실행' },
   break:    { ico: '⏏️', label: '반복 빠져나가기' },
   next:     { ico: '⏭️', label: '다음 바퀴로 (이번 바퀴 건너뛰기)' },
   stop:     { ico: '🛑', label: '멈춤 (매크로 끝내기)' },
@@ -47,9 +49,65 @@ const CONTAINERS = {
   __proto__: null,
   repeat: [{ key: 'children', label: '반복할 동작' }],
   if:     [{ key: 'children', label: '맞으면 실행할 동작' }, { key: 'elseChildren', label: '아니면 (선택)' }],
+  group:  [{ key: 'children', label: '묶은 동작' }],
 };
 function childListsOf(s) { return CONTAINERS[s.type] || null; }
 function isContainer(s) { return !!CONTAINERS[s.type]; }
+/* 📂 이름 묶음 (K3): 여러 동작에 이름을 붙여 한 덩어리로. tries 2~10 이면 안의 찾기가 끝내 안 될 때 묻기 전에 묶음의 처음부터 다시 (tries 없음 = 1 = 이름만).
+   '못 찾으면 그냥 넘어가기'로 둔 찾기는 없어도 되는 것이라 다시 하지 않음 */
+function groupTries(s) { const n = s && s.type === 'group' ? Math.round(Number(s.tries)) : 1; return Number.isFinite(n) && n >= 2 ? Math.min(10, n) : 1; }
+function groupName(s) { return String((s && s.alias) || '').replace(/[\r\n]/g, ' ').trim() || '이름 없는 묶음'; }
+function needsAgain(steps) { return anyStep(steps, s => groupTries(s) > 1); }
+/* 🧩 다른 작업방 실행 (K5): { type:'call', loop: 작업방 id, name: 그때 이름 }. 실행 파일을 만들 때 flatCalls 가 그 작업방의 동작을 이름 묶음으로 펼침 → 실행 부품은 새로 없음.
+   펼친 동작의 id = 부른id--원래id (실행 기록·결과를 부른 줄에 모으고, 누르면 그 작업방의 그 동작을 엶: stepHome) */
+const CALL_MAX = 300;   // 펼치는 횟수 한도 (서로 겹겹이 부르면 끝없이 커짐)
+function callLoop(s) { return state.loops.find(x => x.id === s.loop) || null; }
+function callName(s) { const t = callLoop(s); return String((t ? t.name : s.name) || '').replace(/[\r\n]/g, ' ').trim() || '이름 없음'; }
+function callRooms(steps, seen = new Set()) {   // 이 동작들이 (건너서라도) 부르는 작업방 id
+  walkOn(steps, s => { if (s.type !== 'call' || seen.has(s.loop)) return; const t = callLoop(s); if (t) { seen.add(t.id); callRooms(t.steps, seen); } });
+  return seen;
+}
+function callsTo(id) { return state.loops.filter(l => l.id !== id && callHas(l.steps, id)); }   // 이 작업방을 바로 부르는 작업방들
+function callHas(steps, id) { let hit = false; walkSteps(steps, s => { if (s.type === 'call' && s.loop === id) hit = true; }); return hit; }
+function callLoops(t, own) { const r = callRooms(t.steps); return t.id === own || r.has(own) || r.has(t.id); }   // own 에서 t 를 부르면 돌고 도나
+function callHoles(t, seen = new Set()) {   // 부를 작업방 안에 입력이 빠진 동작 수 (그 안에서 또 부르는 것까지, 한 번씩)
+  if (seen.has(t.id)) return 0; seen.add(t.id); let n = 0;
+  walkOn(t.steps, s => { if (s.type === 'call') { const u = callLoop(s); n += u && u.steps.length ? callHoles(u, seen) : 1; } else if (stepIssue(s)) n++; });
+  return n;
+}
+function callIssue(s, own) {
+  if (!s.loop) return '실행할 작업방을 고르세요';
+  const t = callLoop(s); if (!t) return `'${callName(s)}' 작업방이 없어요 — 지웠으면 다른 작업방을 고르세요`;
+  if (callLoops(t, own)) return `'${callName(s)}' 작업방이 다시 이 작업방을 불러요 — 끝나지 않으니 다른 작업방을 고르세요`;
+  if (!t.steps.length) return `'${callName(s)}' 작업방에 동작이 없어요`;
+  const n = callHoles(t); return n ? `'${callName(s)}' 작업방에 입력이 빠진 동작이 ${n}개 있어요` : null;
+}
+function callMark(s) { return s.type === 'call' ? [...callRooms([{ ...s, off: false }])].map(id => JSON.stringify(state.loops.find(l => l.id === id).steps)).join() : ''; }   // 부른 작업방을 고치면 부른 동작도 '고친 것'
+/* 부른 작업방을 펼친 모습 (부르는 것이 없으면 l 그대로). 변수의 처음 값은 부르는 쪽 것이 먼저. 시작 전 대기·예약·동작 사이는 부르는 쪽 것만 */
+function flatCalls(l) {
+  if (!l || !anyStep(l.steps, s => s.type === 'call')) return l;
+  const vars = (l.vars || []).map(v => ({ ...v })), more = [], own = l.id || activeId; let n = 0;
+  const open = (steps, pre, path, inRep) => (steps || []).map(s0 => {
+    const s = { ...s0, id: pre + s0.id };
+    if (pre && !inRep) { if (s.type === 'break' || s.type === 'next') s.off = true; else if (s.notfound === 'next') s.notfound = 'pause'; }   // 부른 작업방에서 갈 곳이 없던 것은 부른 쪽 반복을 건드리지 않게
+    if (isOff(s)) return s;
+    if (s.type !== 'call') { (childListsOf(s) || []).forEach(c => { s[c.key] = open(s[c.key], pre, path, inRep || s.type === 'repeat'); }); return s; }
+    const t = callLoop(s), bad = !t || path.includes(t.id) || ++n > CALL_MAX;
+    if (bad) return { id: s.id, type: 'stop', note: `'${callName(s)}' 작업방을 실행할 수 없어 여기서 끝냄` };   // 빼고 이어 가면 엉뚱한 화면에 입력할 수 있음
+    (t.vars || []).forEach(v => { const k = cleanVarName(v.name); if (k && !vars.some(x => cleanVarName(x.name) === k)) vars.push({ ...v }); });
+    if (t.folder && imgNames(t).length && !more.some(m => m.folder === t.folder)) more.push({ folder: t.folder, dir: imgDirOf(t) });   // 공용 폴더에 없을 때 볼 그 작업방의 이미지 폴더
+    return { id: s.id, type: 'group', called: true, alias: callName(s), ...(s.note ? { note: s.note } : {}), ...(s.confirm ? { confirm: true } : {}), children: open(t.steps, s.id + '--', [...path, t.id], false) };
+  });
+  const steps = open(l.steps, '', [own], false);
+  return { ...l, vars, steps, ...(more.length ? { moreImg: more } : {}) };
+}
+/* 실행 기록의 id → { l: 그 동작이 든 작업방, step, id }. 부른 작업방 안의 동작이면 그 작업방에서 */
+function stepHome(id, l = activeLoop()) {
+  id = String(id || ''); const r = locate(id, l.steps); if (r) return { l, step: r.step, id };
+  const i = id.indexOf('--'), c = i > 0 && locate(id.slice(0, i), l.steps), t = c && c.step.type === 'call' && callLoop(c.step);
+  return t && t !== l ? stepHome(id.slice(i + 2), t) : null;
+}
+function stepTop(id) { id = String(id || ''); const i = id.indexOf('--'); return i > 0 && !locate(id) ? id.slice(0, i) : id; }   // 지금 목록에 보이는 동작 (부른 작업방 안이면 부른 줄)
 /* 트리 전체를 순회(묶음 안의 동작까지) */
 function walkSteps(steps, fn) {
   (steps || []).forEach(s => {
@@ -485,6 +543,7 @@ function xyAfterSet(steps) {
       if (isOff(s)) continue;
       if (s.type === 'repeat') f = back(s.children, f || back(s.children, f)) || f;   // 바퀴 끝 다음은 반복 뒤이거나 이 바퀴의 처음 (|| f: 0번 도는 반복)
       else if (s.type === 'if') { const a = back(s.children, f), b = back(s.elseChildren, f); f = usesXy(s) || a || b; }
+      else if (s.type === 'group') f = back(s.children, groupTries(s) > 1 ? f || back(s.children, f) : f);   // 다시 하는 묶음은 처음으로 돌아갈 수 있음
       else if (s.type === 'url' || s.type === 'scene' || s.type === 'stop') f = false;
       else if (usesXy(s)) f = true;
       else if (s.type === 'webclick' && f) out.add(s.id);
@@ -629,10 +688,11 @@ function applyTarget(text) {   // 편집 중인 초안에 넣음 → '' 또는 �
   const p = parseTarget(text); if (p.error) return p.error;
   const r = targetSet(draft, p.t); if (r.error) return r.error;
   if (tgtNote) undoTarget();   // 또 붙여넣으면 처음 것과 견줌
-  const was = Object.keys(r.set).map(k => [k, k in draft, draft[k]]), before = targetLook(draft);
+  const was = Object.keys(r.set).map(k => [k, k in draft, draft[k]]), before = targetLook(draft), pic0 = draft.pic;
   Object.keys(r.set).forEach(k => { if (r.set[k] === undefined) delete draft[k]; else draft[k] = r.set[k]; });
+  delete draft.pic;   // 📷 녹화 때의 그림은 바꾸기 전 것
   const after = targetLook(draft), way = ['이름', '칸 번호(id)', '옆 글자'].filter(k => k in before !== k in after);   // 찾는 방법이 바뀌면 '이름: 저장 → (안 씀)' · '옆 글자: (안 씀) → …'
-  tgtNote = { was, changes: [...way.filter(k => k in before).map(k => [k, before[k], '(안 씀)']), ...Object.keys(after).filter(k => (k in before || way.includes(k)) && before[k] !== after[k]).map(k => [k, before[k] ?? '(안 씀)', after[k]])], title: p.t.rec.title };
+  tgtNote = { was: [...was, ['pic', !!pic0, pic0]], changes: [...way.filter(k => k in before).map(k => [k, before[k], '(안 씀)']), ...Object.keys(after).filter(k => (k in before || way.includes(k)) && before[k] !== after[k]).map(k => [k, before[k] ?? '(안 씀)', after[k]])], title: p.t.rec.title };
   return '';
 }
 function undoTarget() { if (!tgtNote) return; tgtNote.was.forEach(([k, had, v]) => { if (had) draft[k] = v; else delete draft[k]; }); tgtNote = null; }
@@ -736,9 +796,11 @@ function varNames(l, all) {
     if (isReadStep(x) && cleanVarName(x.readTo)) s.add(cleanVarName(x.readTo));   // 📖 웹 글자 읽기 (D13)
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
     if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}
+    if (x.type === 'call') callRooms([{ ...x, off: false }]).forEach(id => { const t = state.loops.find(y => y.id === id); varNames({ vars: t.vars, steps: noCalls(t.steps) }).forEach(n => s.add(n)); });   // 🧩 부른 작업방과 변수를 함께 씀
   });
   return [...s];
 }
+function noCalls(steps) { return (steps || []).filter(s => s.type !== 'call').map(s => { const o = { ...s }; (childListsOf(s) || []).forEach(c => { o[c.key] = noCalls(s[c.key]); }); return o; }); }
 /* 아직 안 쓴 기본 이미지 이름 (이미지1, 이미지2 …) */
 function freeImgName(l, base = '이미지') { const used = new Set([...imgNames(l, true), ...clipImgNames(l, true)]); let n = 1; while (used.has(`${base}${n}`)) n++; return `${base}${n}`; }
 /* 미리 찍어 둬야 하는 이미지 (찾기용 + 보관 동작이 만들지 않는 붙여넣기용) */
@@ -757,7 +819,7 @@ function clipImgNames(l, all) {
   return [...s];
 }
 /* 반복문 밖에 놓인 "반복 빠져나가기"·"다음 바퀴로"·찾기의 '이번 바퀴 건너뛰기'(갈 곳이 없음) */
-let ORPHAN = new Set();
+let ORPHAN = new Set(), issueLoop = '';   // issueLoop = 지금 살펴보는 작업방 (🧩 돌고 도는 부르기 찾기)
 /* 반복문 안의 찾기 동작이 '못 찾으면 이번 바퀴 건너뛰기'인가 — 끝에 "건너뛴 바퀴 N번"을 셀지 */
 function hasNextFind(steps) {
   let f = false;
@@ -786,7 +848,7 @@ function skipRoundWhy(steps) {
   return w.length ? w.map((x, i) => x[i === w.length - 1 ? 1 : 0]).join(' ') : '못 찾아';
 }
 function refreshOrphans(l) {
-  ORPHAN = new Set();
+  ORPHAN = new Set(); issueLoop = l.id || '';
   (function rec(steps, inRep) {
     (steps || []).forEach(s => {
       if ((s.type === 'break' || s.type === 'next' || (isFindStep(s) && s.notfound === 'next')) && !inRep) ORPHAN.add(s.id);
@@ -836,6 +898,7 @@ function normalize(s) {
     if (typeof l.delay !== 'number') l.delay = 3;
     if (typeof l.startAt !== 'string') l.startAt = '';
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
+    if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); });
     l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
@@ -845,6 +908,7 @@ function normalize(s) {
     }
     delete l.repeat;
   });
+  if (s.fold && typeof s.fold === 'object' && !Array.isArray(s.fold)) { const f = {}; s.loops.forEach(l => walkSteps(l.steps, x => { if (s.fold[x.id] && isContainer(x)) f[x.id] = 1; })); s.fold = f; } else delete s.fold;   // ▾ 접은 묶음 (K3)
   return s;
 }
 
@@ -893,6 +957,14 @@ function migrateStep(s) {
     if (s.count == null) s.count = 1;
     if ('mode' in s && s.mode !== 'rows') delete s.mode;   // 방식: 없음 = 횟수(멈출 때까지 = count 0), 'rows' = 📗 엑셀 줄마다 (D9). 모르는 값은 횟수 방식으로
   }
+  if (s.type === 'group') {   // 📂 이름 묶음 (K3)
+    if (!Array.isArray(s.children)) s.children = [];
+    if (s.alias != null) s.alias = String(s.alias);
+    if (groupTries(s) > 1) s.tries = groupTries(s); else delete s.tries;
+  }
+  if (s.type === 'call') { s.loop = String(s.loop ?? ''); s.name = String(s.name ?? '').slice(0, 80); }   // 🧩 (K5)
+  if (s.type === 'group') delete s.called;
+  if ('pic' in s && !/^macro-\d{1,6}\/[0-9a-f]{10}$/.test(s.pic)) delete s.pic;   // 📷 녹화할 때 누른 곳의 그림 (K4): 그 작업방 폴더\녹화그림 의 이름만. 그림은 이 PC 에만
   if (s.type === 'hotkey') {
     // 옛 "직접 입력"(수식키 버튼 + 키 하나) → 글로 적는 키 조합 "Ctrl+Shift+N"
     if (s.preset === 'custom' && s.combo == null) s.combo = [...(s.mods || []).map(m => MOD_LABEL[m] || m), s.key].filter(Boolean).join('+');
@@ -959,10 +1031,13 @@ function listOf(parentId, key) {
 /* 📌 녹화 끼울 자리 (D12): 메모리에만(새로고침하면 사라짐). 동작 앞/뒤, 또는 묶음 안 맨 끝(빈 묶음에도 넣게).
    동작의 번호가 아니라 아이디로 기억 → 옮겨도 따라가고, 지웠거나 다른 작업방이면 없는 것 */
 let recAt = null;   // { loopId, id, before } 또는 { loopId, parentId, key }
-function stepNo(id, steps) {   // "3번" · 묶음 안이면 "2번 안 1번"
+function stepNo(id, steps) {   // "3번" · 묶음 안이면 "2번 안 1번" · 부른 작업방 안이면 부른 줄의 번호
+  const i = String(id || '').indexOf('--'); return stepNoIn(id, steps) || (i > 0 ? stepNoIn(id.slice(0, i), steps) : '');
+}
+function stepNoIn(id, steps) {
   for (let i = 0; i < (steps || []).length; i++) {
     if (steps[i].id === id) return `${i + 1}번`;
-    for (const c of childListsOf(steps[i]) || []) { const r = stepNo(id, steps[i][c.key]); if (r) return `${i + 1}번${c.key === 'elseChildren' ? '의 "아니면"' : ''} 안 ${r}`; }
+    for (const c of childListsOf(steps[i]) || []) { const r = stepNoIn(id, steps[i][c.key]); if (r) return `${i + 1}번${c.key === 'elseChildren' ? '의 "아니면"' : ''} 안 ${r}`; }
   }
   return '';
 }
@@ -991,10 +1066,10 @@ function listPath(list, steps) {
   }
   return null;
 }
-/* 녹화한 동작 add 를 at 자리에. 앞쪽 asked 개(비밀번호 묻기)는 반복 안이면 그 반복 앞으로 — 안 그러면 바퀴마다 물음.
+/* 녹화한 동작 add 를 at 자리에. 앞쪽 asked 개(비밀번호 묻기)는 반복(다시 하는 묶음도) 안이면 그 앞으로 — 안 그러면 바퀴마다 물음.
    꺼 둔 묶음 안이면 그대로(안 돌아서 물을 일이 없음). 돌려줌: 묻기를 반복 앞으로 뺐나 */
 function insertRecorded(l, at, add, asked) {
-  const path = listPath(at.arr, l.steps) || [], out = asked && !path.some(p => isOff(p.step)) ? path.find(p => p.step.type === 'repeat') : null;
+  const path = listPath(at.arr, l.steps) || [], out = asked && !path.some(p => isOff(p.step)) ? path.find(p => p.step.type === 'repeat' || groupTries(p.step) > 1) : null;
   if (out) out.arr.splice(out.idx, 0, ...add.splice(0, asked));
   at.arr.splice(at.at, 0, ...add);
   return !!out;
@@ -1030,11 +1105,15 @@ function renderChips() {
   const box = $('#loop-chips');
   box.innerHTML = '';
   state.loops.forEach(l => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (l.id === activeId ? ' on' : '');
-    b.textContent = l.name || '이름 없음';
+    const w = document.createElement('div'), b = document.createElement('button'), m = document.createElement('button');
+    w.className = 'room'; w.dataset.loop = l.id;
+    b.className = 'chip' + (l.id === activeId ? ' on' : ''); b.type = 'button';
+    b.textContent = l.name || '이름 없음'; if (l.id === activeId) b.setAttribute('aria-current', 'true');
+    if (l.icon) { const i = document.createElement('span'); i.className = 'room-icon'; i.textContent = l.icon === 'on' ? '🖥️' : '🖥️' + l.icon; i.title = '바탕화면 아이콘' + (l.icon === 'on' ? '' : ` · Ctrl+Alt+${l.icon}`); b.append(i); }
     b.onclick = () => { activeId = l.id; renderAll(); };
-    box.appendChild(b);
+    m.type = 'button'; m.className = 'room-more'; m.innerHTML = ICON.more; m.title = '실행 · 이름 바꾸기 · 복제 · 지우기 …'; m.setAttribute('aria-haspopup', 'menu'); m.setAttribute('aria-label', `${l.name || '이름 없음'} — 할 일 더 보기`);
+    m.onclick = () => roomMenu(l.id, m);   // pick.js
+    w.append(b, m); box.appendChild(w);
   });
 }
 
@@ -1047,6 +1126,7 @@ function renderSettings() {
   $('#loop-startat').value = l.startAt || '';
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
+  $('#loop-pic').value = l.noPic === true ? 'off' : 'on';   // 📷 녹화할 때 누른 곳의 그림 (K4)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
   const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · ${l.startAt} 예약` : ''}`;
   renderVars();
@@ -1056,6 +1136,7 @@ $('#loop-delay').oninput = e => { activeLoop().delay = Math.max(0, parseFloat(e.
 $('#loop-gap').oninput = e => { activeLoop().gap = Math.max(0, parseFloat(e.target.value) || 0); save(); };
 $('#loop-startat').oninput = e => { activeLoop().startAt = e.target.value || ''; save(); };
 $('#loop-shot').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noShot = true; else delete l.noShot; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
+$('#loop-pic').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noPic = true; else delete l.noPic; save(); toast(e.target.value === 'off' ? '다음 녹화부터 안 남겨요 — 이미 남긴 그림은 PC 폴더의 녹화그림 폴더를 지우면 돼요' : '다음 녹화부터 남겨요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
 
 /* 변수 목록 (작업방마다 "처음 값"). 실행 중 "변수에 값 저장"으로 바뀌고, PC 작업방 폴더의 variables.txt 값이 우선 */
@@ -1069,13 +1150,15 @@ function renderVars() {
       + `<input type="text" class="var-val" placeholder="처음 값" autocomplete="off" aria-label="처음 값">`
       + `<button class="mini ghost danger" aria-label="변수 삭제">✕</button>`
       + `<em class="var-dup" hidden></em>`;
+    const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'var-grip'; grip.textContent = '⠿'; grip.title = '끌어서 값 칸이나 동작 사이에 놓기 · 누르면 할 일'; grip.setAttribute('aria-label', '이 변수로 할 일');
+    grip.onclick = () => varMenu(v, grip); grip.addEventListener('pointerdown', e => varDrag(e, v)); row.prepend(grip);   // pick.js (K8)
     const [ni, vi] = row.querySelectorAll('input');
     ni.value = v.name || ''; vi.value = v.value || '';
     // 칸을 다시 그리지 않고 경고만 바꿈 → 이름 칸에서 값 칸으로 바로 넘어가도 입력이 끊기지 않음
     ni.oninput = () => { v.name = ni.value; save(); varHints(); };
     ni.onchange = () => { v.name = cleanVarName(ni.value); if (ni.value !== v.name) ni.value = v.name; save(); varHints(); };
     vi.oninput = () => { v.value = vi.value; save(); };
-    row.querySelector('button').onclick = () => { l.vars.splice(i, 1); save(); renderVars(); };
+    row.querySelector('.danger').onclick = () => { l.vars.splice(i, 1); save(); renderVars(); };
     box.appendChild(row);
   });
   $('#var-empty').hidden = (l.vars || []).length > 0;
@@ -1101,7 +1184,7 @@ $('#add-var').onclick = () => {
 
 /* ===== 동작 한 줄 설명 ===== */
 function stepDesc(s) {
-  const al = s.alias ? `[${s.alias}] ` : '';
+  const al = String(s.alias || '') ? `[${s.alias}] ` : '';
   switch (s.type) {
     case 'url': return `${s.url || '(주소 없음)'}`;
     case 'scene': return `시작 화면: ${sceneSay(s)}${s.diff === 'ask' ? ' (다르면 멈춤)' : s.diff === 'new' && s.on === 'web' ? ' (늘 새로 열기)' : ''}`;
@@ -1147,6 +1230,8 @@ function stepDesc(s) {
       if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
         return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
       return al + `${repCount(s) > 0 ? `${repCount(s)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
+    case 'call': return `작업방 '${callName(s)}' 실행${callLoop(s) ? ` (동작 ${countSteps(callLoop(s))}개)` : ''}`;
+    case 'group': return s.called ? `작업방 '${groupName(s)}' 실행 (동작 ${countSteps({ steps: s.children })}개)` : al + `묶음 (동작 ${kidsText(s.children)})${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}`;
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
@@ -1202,6 +1287,8 @@ function stepSay(s) {
     case 'imgpaste': return { t: `'${cleanImgName(s.img) || '?'}' 그림 붙여넣기`, d: '' };
     case 'aiask': return { t: `${s.who === 'human' ? '사람' : 'AI'}에게 묻기 → {${cleanVarName(s.saveTo) || '?'}}`, d: String(s.question || '').replace(/\s+/g, ' ').trim() };
     case 'repeat': case 'if': { const x = al(stepDesc(s)), i = s.type === 'if' ? x.lastIndexOf(' → ') : x.indexOf(' (동작 '); return i > 0 ? { t: x.slice(0, i).replace(/웹 요소 '/, "'"), d: x.slice(i).replace(/^ → |^ /, '').replace(/^\((동작 [^)]*)\)/, '$1') } : { t: x, d: '' }; }
+    case 'call': return { t: `'${callName(s)}' 작업방 실행`, d: callLoop(s) ? `동작 ${countSteps(callLoop(s))}개` : '' };
+    case 'group': return { t: '이름 묶음', d: `동작 ${kidsText(s.children)}${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}` };
     case 'break': return { t: '반복 끝내기', d: '가장 가까운 반복문의 다음 동작으로' };
     case 'next': return { t: '다음 바퀴로', d: '이번 바퀴의 남은 동작은 건너뜀' };
     case 'stop': return { t: '매크로 끝내기', d: '' };
@@ -1242,6 +1329,8 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'aiask': return [s.who === 'human' ? '사람에게 묻기' : 'AI에게 묻기', x.d, `→ {${cleanVarName(s.saveTo) || '?'}}`];
     case 'repeat': return ['반복', x.t, x.d];
     case 'if': return ['조건', x.t, x.d];
+    case 'call': return ['작업방 실행', s.loop ? callName(s) : '', x.d];
+    case 'group': return ['묶음', s.alias ? '' : '(이름 없음)', x.d];
     default: return [x.t, '', x.d];
   }
 }
@@ -1419,6 +1508,8 @@ function stepIssue(s) {
       if (s.who !== 'human' && s.see === 'region' && badArea(s.region)) return '보낼 화면 영역(왼쪽<오른쪽, 위<아래)을 정하세요';
       return null;
     }
+    case 'group': return countOf(s.children) ? null : '묶을 동작을 넣으세요';
+    case 'call': return callIssue(s, issueLoop || activeId);
     case 'break': case 'next': return ORPHAN.has(s.id) ? '반복문 안에 넣어야 해요 (밖에선 갈 곳이 없어요)' : null;
     case 'stop': return null;
     default: return TYPES[s.type] ? null : '이 버전이 모르는 동작이에요 — 화면을 새로 고치거나, 필요 없으면 지우세요';
@@ -1472,12 +1563,19 @@ function renderInto(ol, arr, parentId, offUp) {
   }
   arr.forEach((s, i) => ol.appendChild(stepLi(s, i, offUp)));
 }
-/* 이 동작이나 감싼 묶음 중 하나라도 꺼 뒀나 (⏸ D12) */
-function offAbove(id, steps) {
+/* 바깥 동작부터 이 동작까지 (없으면 빈 목록) */
+function stepPath(id, steps) {
   const path = [];
   const rec = arr => { for (const s of arr || []) { path.push(s); if (s.id === id) return true; const cl = childListsOf(s); if (cl && cl.some(c => rec(s[c.key]))) return true; path.pop(); } return false; };
-  return rec(steps || activeLoop().steps) && path.some(isOff);
+  rec(steps || activeLoop().steps); return path;
 }
+/* 이 동작이나 감싼 묶음 중 하나라도 꺼 뒀나 (⏸ D12) */
+function offAbove(id, steps) { return stepPath(id, steps).some(isOff); }
+/* ▾ 접기 (K3): 접은 묶음은 state.fold 에 (작업방 안의 동작은 안 바뀜 → 되돌리기·기록에 안 들어감) */
+function isFold(id) { return !!(state.fold && state.fold[id]); }
+function setFold(ids, on) { const f = state.fold || (state.fold = {}); ids.forEach(id => { if (on) f[id] = 1; else delete f[id]; }); save(); renderSteps(); }
+function unfoldTo(id) { const shut = stepPath(id).slice(0, -1).filter(s => isFold(s.id)).map(s => s.id); if (shut.length) setFold(shut, false); }   // 접힌 묶음 안의 동작을 볼 때 펴기
+function shownRow(id) { id = stepTop(id); const p = stepPath(id), i = p.findIndex(s => isFold(s.id)); return i >= 0 && i < p.length - 1 ? p[i].id : id; }   // 접혀 안 보이면 접힌 묶음의 줄
 
 /* 묶음 칸의 머리줄: 이름 · 📌(녹화를 이 칸 맨 끝에) · + 동작 넣기 */
 function childHead(s, c) {
@@ -1495,9 +1593,11 @@ function childHead(s, c) {
 function stepLi(s, i, offUp) {
   const t = stepType(s);
   const off = !!offUp || isOff(s);
-  const issue = off ? null : stepIssue(s);
+  const box = isContainer(s), fold = box && isFold(s.id);
+  let issue = off ? null : stepIssue(s);
+  if (fold && !issue && !off) { let n = 0; (childListsOf(s) || []).forEach(c => walkOn(s[c.key], x => { if (stepIssue(x)) n++; })); if (n) issue = `안에 입력이 빠진 동작 ${n}개`; }
   const li = document.createElement('li');
-  li.className = 'step' + (issue ? ' warn' : '') + (isContainer(s) ? ' container' : '') + (off ? ' off' : '');
+  li.className = 'step' + (issue ? ' warn' : '') + (box ? ' container' : '') + (fold ? ' folded' : '') + (off ? ' off' : '');
   li.dataset.id = s.id;
   const say = stepSay(s), where = WHERE.get(s.id) || '';
   const title = s.alias ? escapeHtml(s.alias) : escapeHtml(say.t), desc = [s.alias ? say.t : '', say.d].filter(Boolean).join(' · ');
@@ -1506,8 +1606,9 @@ function stepLi(s, i, offUp) {
   li.innerHTML = `${col && where ? `<div class="st-page">${escapeHtml(where)}</div>` : ''}
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
+      ${box ? `<button type="button" class="st-fold" aria-expanded="${!fold}" aria-label="${escapeHtml(sayCut(s.alias || say.t, 30))} ${fold ? '펴기' : '접기'}" title="${fold ? '펴기' : '접기'}">${fold ? '▸' : '▾'}</button>` : ''}
       <div class="st-main">
-        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', (s.alias ? s.alias + ' · ' : '') + col[1])}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
+        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico${s.pic ? ' pic' : ''}">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
         ${!col && (where || desc) ? `<div class="st-desc">${where ? `<span class="st-where">${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
@@ -1517,12 +1618,14 @@ function stepLi(s, i, offUp) {
       </div>
     </div>`;
   li.querySelector('.st-main').onclick = () => openStepSheet(s.id);
+  if (box) li.querySelector('.st-fold').onclick = e => { e.stopPropagation(); const next = document.activeElement === e.currentTarget; setFold([s.id], !fold); if (next) { const b = document.querySelector(`.step[data-id="${CSS.escape(s.id)}"] > .step-head .st-fold`); if (b) b.focus({ preventScroll: true }); } };
   li.querySelectorAll('.step-actions button').forEach(btn => {
     btn.onclick = e => { e.stopPropagation(); if (btn.dataset.act === 'menu') stepMenu(btn, s.id); else stepAction(btn.dataset.act, s.id); };
   });
   li.querySelector('.drag-handle').addEventListener('pointerdown', e => startStepDrag(e, s.id));
+  li.querySelector('.st-main').addEventListener('pointerdown', e => { if (typeof rowDrag === 'function') rowDrag(e, s.id); });   // 마우스는 줄 어디를 잡아도 (K8)
 
-  const cl = childListsOf(s);
+  const cl = fold ? null : childListsOf(s);
   if (cl) {
     const wrap = document.createElement('div');
     wrap.className = 'step-children';
@@ -1562,20 +1665,30 @@ function placeStep(id, arr, at) {
 function moveBefore(id, overId) { const o = locate(overId); return !!o && o.step.id !== id && placeStep(id, o.arr, o.idx); }
 function moveAfter(id, overId) { const o = locate(overId); return !!o && o.step.id !== id && placeStep(id, o.arr, o.idx + 1); }
 function moveToEnd(id, parentId, key) { const arr = listOf(parentId, key); return !!arr && parentId !== id && placeStep(id, arr, arr.length); }
+/* K8: 고른 여러 줄(more)은 끄는 동안 흐리게 두었다가 놓을 때 한데 모음. 왼쪽 작업방 위에 놓으면 그 작업방으로(roomDrop). Esc = 원래대로. 되돌리기는 끌기 하나에 한 번(dragId 가 있는 동안은 안 쌓음 — easy.js undoNote) */
 function startStepDrag(e, id) {
-  if (e.button != null && e.button > 0) return;           // 왼쪽/터치만
+  if (e.button != null && e.button > 0 || e.ctrlKey || e.shiftKey || e.metaKey || dragId) return;           // 왼쪽/터치만 (Ctrl·Shift 는 고르기)
   const li = e.target.closest('.step');
   if (!li) return;
   e.preventDefault();
+  const l = activeLoop(), was = JSON.stringify(l.steps), more = typeof pickDrag === 'function' ? pickDrag(id) : [id];   // 목록 순서대로, 끄는 줄 포함
+  let room = null, copy = false;
   dragId = id;
-  li.classList.add('dragging');
+  const mark = () => more.forEach(x => document.querySelectorAll(`.step[data-id="${CSS.escape(x)}"]`).forEach(nl => nl.classList.add('dragging')));
+  mark(); document.body.classList.add('drag-on');
   // 터치: 손가락 아래 칸이 다시 그려져도 끌기가 끊기지 않게 이벤트를 body 로 고정
   try { document.body.setPointerCapture(e.pointerId); } catch {}
   // 같은 동작이 본 목록과 옆 화면에 함께 보일 수 있어 모두 표시
-  const reapply = () => { save(); renderSteps(); document.querySelectorAll(`.step[data-id="${dragId}"]`).forEach(nl => nl.classList.add('dragging')); };
+  const reapply = () => { save(); renderSteps(); mark(); };
+  const over = (el, ev) => {
+    const r = el && el.closest('.room'), to = r && r.dataset.loop !== l.id ? r.dataset.loop : null; copy = !!(ev.ctrlKey || ev.metaKey);
+    if (to !== room) { document.querySelectorAll('.room.drop').forEach(x => x.classList.remove('drop')); if (to) r.classList.add('drop'); room = to; }
+    if (typeof dragSay === 'function') dragSay(to ? `${more.length > 1 ? more.length + '개를 ' : ''}'${(state.loops.find(x => x.id === to) || {}).name || '작업방'}'${copy ? '에 복사' : '(으)로 옮기기 · Ctrl = 복사'}` : more.length > 1 ? `${more.length}개 옮기기` : '', ev);
+    return !!to;
+  };
   const onMove = ev => {
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
-    if (!el) return;
+    if (!el || over(el, ev)) return;
     const empty = el.closest('.child-empty');
     if (empty) {
       const sub = empty.closest('.child-list');
@@ -1589,8 +1702,8 @@ function startStepDrag(e, id) {
       if (!over || !over.dataset.id || over.dataset.id === dragId || over.closest('.dragging')) return;
       const r = head.getBoundingClientRect();
       const lower = ev.clientY > r.top + r.height / 2;
-      // 아래 절반 = 그 동작 뒤로 (묶음은 아래가 "안에 담긴 칸"이라 늘 앞으로)
-      const moved = lower && !over.classList.contains('container') ? moveAfter(dragId, over.dataset.id) : moveBefore(dragId, over.dataset.id);
+      // 아래 절반 = 그 동작 뒤로 (편 묶음은 아래가 "안에 담긴 칸"이라 늘 앞으로)
+      const moved = lower && (!over.classList.contains('container') || over.classList.contains('folded')) ? moveAfter(dragId, over.dataset.id) : moveBefore(dragId, over.dataset.id);
       if (moved) reapply();
       return;
     }
@@ -1601,16 +1714,32 @@ function startStepDrag(e, id) {
       if (last && ev.clientY > last.getBoundingClientRect().bottom && moveToEnd(dragId, list.dataset.parent || null, list.dataset.key || null)) reapply();
     }
   };
-  const onUp = () => {
+  const end = drop => {
     try { document.body.releasePointerCapture(e.pointerId); } catch {}
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
     document.removeEventListener('pointercancel', onUp);
+    document.removeEventListener('keydown', onKey, true);
+    document.body.classList.remove('drag-on'); document.querySelectorAll('.room.drop').forEach(x => x.classList.remove('drop')); if (typeof dragSay === 'function') dragSay('');
+    if (!drop || room) l.steps = JSON.parse(was);   // 취소했거나 다른 작업방에 놓음: 지나가며 바뀐 순서는 되돌리고
+    else if (more.length > 1 && !gatherSteps(id, more)) { l.steps = JSON.parse(was); toast('고른 묶음 안으로는 옮길 수 없어요 — 그대로 뒀어요'); }
     dragId = null; save(); renderSteps();
+    if (drop && room) roomDrop(room, more, copy);
   };
+  const onUp = ev => end(ev.type === 'pointerup');
+  const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } };
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
   document.addEventListener('pointercancel', onUp);
+  document.addEventListener('keydown', onKey, true);
+}
+/* 고른 동작 ids(목록 순서)를 끌던 동작 id 의 자리로 모음. 끌던 것이 고른 묶음 안으로 들어가 있으면 false */
+function gatherSteps(id, ids) {
+  if (stepPath(id).slice(0, -1).some(s => ids.includes(s.id))) return false;
+  const at = locate(id); if (!at) return false;
+  const hold = { id: uid(), type: 'stop' }; at.arr.splice(at.idx, 1, hold);   // 자리 표시
+  const got = ids.map(x => { if (x === id) return at.step; const r = locate(x); return r ? r.arr.splice(r.idx, 1)[0] : null; }).filter(Boolean);
+  at.arr.splice(at.arr.indexOf(hold), 1, ...got); return true;
 }
 
 function stepAction(act, id) {
@@ -1684,10 +1813,13 @@ let draft = null, editingId = null, addTarget = { parentId: null, key: null, aft
 let kindOpen = false, kindFind = '', advOpen = false, cleanDraft = '';   // 종류 고르는 중 · 찾는 말 · 🔧 자세한 설정 펼침 · 열었을 때 모습(고쳤는지 보려고)
 
 function openStepSheet(id, parentId, key, after) {   // after = 이 동작 바로 뒤에 새 동작 넣기 (F6)
+  const far = id != null && !locate(id) ? stepHome(id) : null;
+  if (far) { if (typeof sheetLeave === 'function' && !sheetLeave()) return; activeId = far.l.id; id = far.id; renderAll(); toast(`🧩 "${String(far.l.name || '작업방').slice(0, 24)}" 작업방 안의 동작이에요`); }   // 부른 작업방 안의 동작 → 그 작업방에서 (K5)
+  if (id != null) unfoldTo(id);   // 접힌 묶음 안이면 펴서 보이게 (K3)
   if (typeof sheetLeave === 'function' && !sheetLeave()) return;   // 넓은 창에서 편집하다 다른 동작을 누름 → 고친 것부터 저장 (F7)
   if (!$('#toast').querySelector('button')) $('#toast').hidden = true;   // 앞의 안내가 편집 창을 가리지 않게 ([되돌리기]가 있는 것은 그대로)
   editingId = id; kindOpen = id == null; advOpen = false; kindFind = '';
-  addTarget = { parentId: parentId ?? null, key: key ?? null, after: after ?? null };
+  addTarget = { parentId: parentId ?? null, key: key ?? null, after: after ?? null, first: false };
   if (id == null) draft = { type: 'click', x: 100, y: 100, button: 'left', double: false };
   else { const r = locate(id); draft = r ? JSON.parse(JSON.stringify(r.step)) : { type: 'click', x: 100, y: 100 }; }
   origDraft = JSON.parse(JSON.stringify(draft));   // 종류를 바꿨다 돌아오면 원래 설정·담긴 동작 복원용
@@ -1729,6 +1861,8 @@ function renderSheetBody() {
   bindFields();
 }
 
+/* 그 종류의 처음 모습 (편집 칸을 안 거치고 넣을 때, K2·K8) */
+function newStep(type, more) { const keep = [draft, origDraft, kindOpen, advOpen, tgtNote]; const show = renderSheetBody; let s; try { renderSheetBody = () => {}; draft = null; origDraft = null; kindOpen = false; setType(type); s = draft; } finally { renderSheetBody = show; [draft, origDraft, kindOpen, advOpen, tgtNote] = keep; } return Object.assign(s, { id: uid() }, more); }
 function setType(type) {
   const fresh = kindOpen; kindOpen = false;
   if (draft && sheetKind(draft) === type) { if (fresh) renderSheetBody(); return; }                         // 같은 종류를 다시 누름 → 그대로
@@ -1761,6 +1895,8 @@ function setType(type) {
     aiask:    { type, who: 'ai', question: '', answer: 'yesno', choices: '', see: 'screen', region: reg(0, 0, 800, 600), saveTo: 'AI답', model: 'claude-opus-5-5' },
     setvar:   { type, name: varNames(activeLoop())[0] || '변수1', from: 'text', value: '', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), datePart: 'yyyy', dateOffset: 0, askText: '', askDefault: '' },
     repeat:   { type, alias: '', count: 3, children: [] },
+    group:    { type, alias: '', children: [] },
+    call:     { type, loop: (callCan()[0] || {}).id || '', name: '' },
     if:       { type, alias: '', what: 'region', read: 'number', mode: 'screen', region: reg(100, 100, 300, 150), src: 'const', op: 'ge', value: '', mode2: 'screen', region2: reg(100, 300, 300, 350),
                 varName: '', img: '', text: '', area: 'screen', tol: 25, sim: 100, bright: false, children: [], elseChildren: [] },
     break:    { type },
@@ -2292,6 +2428,21 @@ function fieldsFor(type) {
         + `<p class="hint">돌 때마다 {${ivn}} 에 첫 번호부터 1씩 늘어난 값(1, 2, 3 …)이 들어가요. 글자 "{${ivn}}번째"·파일 이름 "보고서_{${ivn}}" 처럼 써요. 엑셀 목록을 한 줄씩이면 위의 <b>📗 엑셀 줄마다</b>가 더 쉬워요(빈 칸에서 알아서 끝).</p></details>`;
       return h;
     }
+    case 'call': {   // 🧩 다른 작업방 실행 (K5)
+      const can = callCan(), now = callLoop(draft), all = now && !can.includes(now) ? [now, ...can] : can, t = now;
+      if (!all.length && !draft.loop) return '<p class="hint" style="margin-top:0"><b>부를 작업방이 아직 없어요.</b> 왼쪽 <b>[+ 새 작업방]</b>에 로그인처럼 자주 쓰는 앞부분을 따로 만들어 두면 여기서 고를 수 있어요. 이미 만든 동작을 골라 우클릭 → <b>새 작업방으로 빼기</b>도 돼요.</p>';
+      return selF('실행할 작업방', 'loop', { ...(now ? {} : { [draft.loop || '']: draft.loop ? `(없는 작업방) ${callName(draft)}` : '고르세요' }), ...Object.fromEntries(all.map(x => [x.id, escapeHtml(`${x.name || '이름 없음'} · 동작 ${countSteps(x)}개`)])) })
+        + (t ? `<div class="call-peek"><ol>${t.steps.slice(0, 5).map(x => `<li${isOff(x) ? ' class="off"' : ''}><span aria-hidden="true">${stepType(x).ico}</span> ${escapeHtml(stepSay(x).t)}</li>`).join('')}</ol>${t.steps.length > 5 ? `<p class="hint">… 모두 ${t.steps.length}줄</p>` : ''}<button type="button" class="mini" id="call-go">🧩 그 작업방 열기</button></div>` : '')
+        + `<p class="hint">로그인처럼 <b>여러 매크로가 함께 쓰는 부분</b>을 작업방 하나로 두고 불러 써요. 그 작업방을 고치면 부르는 곳이 <b>모두 함께</b> 바뀌어요.</p>`
+        + `<details class="adv"><summary>더 알아 두기</summary><p class="hint">변수는 함께 써요(그 작업방에서 담은 {접수번호} 를 뒤에서 그대로). 같은 이름의 처음 값이 다르면 <b>이 작업방의 값</b>을 써요. 그 작업방의 시작 전 대기·예약·동작 사이는 안 써요. 그 안의 🛑 매크로 끝내기는 <b>전체</b>를 끝내요. 공유 링크·따로 받은 파일에는 그 동작이 펼쳐져 들어가요.</p></details>`;
+    }
+    case 'group': {   // 📂 이름 묶음 (K3)
+      const n = groupTries(draft), o = { 1: '정한 대로 (멈춤 등)', 2: '처음부터 1번 더', 3: '처음부터 2번 더', 5: '처음부터 4번 더' }; if (!o[n]) o[n] = `처음부터 ${n - 1}번 더`;
+      return inpT('묶음 이름', 'alias', '예: 로그인', 'maxlength="40"')
+        + `<p class="hint">여러 동작에 이름을 붙여 <b>한 덩어리</b>로 다뤄요. 목록에서 접었다 펴고, 통째로 끄고·복사하고·옮길 수 있어요.</p>`
+        + chips('안의 찾기가 끝내 안 되면', 'tries', o, n)
+        + `<p class="hint">${n > 1 ? `찾기·읽기·넣기가 끝내 안 되면 사람에게 묻기 전에 <b>묶음의 처음부터</b> 다시 해요(모두 ${n}번까지). 마지막에도 안 되면 그 동작에서 정한 대로 멈춰 물어요. <b>맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기</b>를 두면 늘 같은 화면에서 다시 시작해요. 상신·저장처럼 <b>두 번 하면 안 되는 동작은 묶음 밖</b>에 두세요.` : '화면이 가끔 늦거나 튀는 곳이면 "처음부터 다시"를 고르세요. 사람 없이도 다시 해 봐요.'} 무설치·파이썬 전용(.ahk 는 한 번만 해요).</p>`;
+    }
     case 'break':
       return `<p class="hint" style="margin-top:0">자기를 감싼 <b>가장 가까운 반복문</b>을 그 자리에서 끝내고, 반복문 다음 동작으로 넘어가요. 보통 반복문 안 <b>조건</b>의 "맞으면" 칸에 넣어요.<br>예) 반복문(0=무한) 안: 조건 "이미지 '로딩중'이 안 보이면" → 반복 빠져나가기 / 대기 0.5초 → 로딩이 끝날 때까지 기다림.</p>`;
     case 'next':
@@ -2309,9 +2460,10 @@ function chk(group, value, label, on) {
   const active = on !== undefined ? on : String(draft[group]) === String(value);
   return `<button class="chk${active ? ' on' : ''}" data-group="${group}" data-value="${value}">${label}</button>`;
 }
-const RERENDER_KEYS = ['preset', 'notfound', 'op'];
+const RERENDER_KEYS = ['preset', 'notfound', 'op', 'loop'];
+function callCan() { const own = activeLoop().id; return state.loops.filter(t => !callLoops(t, own) && t.steps.length); }   // 지금 작업방에서 부를 수 있는 작업방 (돌고 도는 것·빈 것 빼고)
 function bindFields() {
-  const body = $('#sheet-body');
+  const body = $('#sheet-body'), go = $('#call-go'); if (go) go.onclick = () => { const t = callLoop(draft); if (!t || !sheetCommit()) return; activeId = t.id; renderAll(); toast(`🧩 "${callName(draft)}" 작업방이에요 — 여기서 고치면 부르는 곳이 모두 바뀌어요`); };
   body.querySelectorAll('input[data-k], select[data-k]').forEach(el => {
     el.oninput = () => {
       const k = el.dataset.k;
@@ -2421,7 +2573,7 @@ function bindFields() {
       else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off' || g === 'fill' || g === 'fresh' || g === 'many' || g === 'clear') { draft[g] = !draft[g]; }
       else if (g === 'head') { if (val === 'no') draft.head = false; else delete draft.head; }
       else {
-        draft[g] = (g === 'tol' || g === 'sim') ? Number(val) : val;
+        draft[g] = (g === 'tol' || g === 'sim' || g === 'tries') ? Number(val) : val;
         if (g === 'act') webFill(draft);
         if (g === 'ctype' && val === 'checkbox' && isSetStep(draft) && String(draft.value ?? '') === '') draft.value = '1';
         if (g === 'read' && draft.type !== 'webclick') draft.op = (val === 'text' ? 'has' : 'ge');
@@ -2464,6 +2616,8 @@ function finalizeDraft(d) {
       d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d);
     }
   }
+  if (d.type === 'call') d.name = callLoop(d) ? callName(d) : String(d.name || '');   // 🧩 (K5): 지운 뒤에도 무엇이었는지 알게
+  if (d.type === 'group') { d.tries = groupTries(d); if (d.tries < 2) delete d.tries; }   // 📂 (K3)
   if (d.type === 'excel') { if (d.many !== true) delete d.many; if (d.clear !== true || !d.many || d.pos === 'next') delete d.clear; }   // 📊 표로 나눠 넣기 (D18)
   if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
   if (d.type === 'hotkey') {
@@ -2497,7 +2651,8 @@ $('#sheet-save').onclick = () => {
   if (editingId == null) {
     if (!draft.id) draft.id = uid();
     const at = addTarget.after ? locate(addTarget.after) : null;
-    if (at) at.arr.splice(at.idx + 1, 0, draft); else (listOf(addTarget.parentId, addTarget.key) || activeLoop().steps).push(draft);
+    const arr = at ? at.arr : listOf(addTarget.parentId, addTarget.key) || activeLoop().steps;
+    arr.splice(at ? at.idx + 1 : addTarget.first ? 0 : arr.length, 0, draft);   // first = 그 목록 맨 앞 (끌어다 놓기, K8)
   } else {
     const r = locate(editingId);
     if (r) { draft.id = editingId; r.arr[r.idx] = draft; }
@@ -2539,19 +2694,7 @@ function addDeleteLoopButton() {
   row.className = 'row'; row.style.marginTop = '12px';
   row.innerHTML = `<button class="mini ghost" id="dup-loop">작업방 복제</button><button class="mini ghost danger" id="del-loop" style="margin-left:auto">이 작업방 삭제</button>`;
   sec.appendChild(row);
-  $('#dup-loop').onclick = () => {
-    const src = activeLoop();
-    const copy = JSON.parse(JSON.stringify(src));
-    copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = '';   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
-    walkSteps(copy.steps, s => s.id = uid());
-    state.loops.push(copy); ensureFolders(); activeId = copy.id; save(); renderAll(); toast('작업방을 복제했어요');
-  };
-  $('#del-loop').onclick = () => {
-    if (state.loops.length <= 1) { toast('마지막 작업방은 지울 수 없어요'); return; }
-    if (!confirm(`"${activeLoop().name}" 작업방을 삭제할까요?\n(PC의 macro-studio\\${activeLoop().folder} 폴더는 저절로 지워지지 않아요. 필요 없으면 직접 지우세요)${typeof histRevive === 'function' ? '\n잘못 지웠으면 🕘 바꾼 기록에서 한 달 동안 되살릴 수 있어요.' : ''}`)) return;
-    state.loops = state.loops.filter(l => l.id !== activeId);
-    activeId = state.loops[0].id; save(); renderAll();
-  };
+  $('#dup-loop').onclick = () => roomDup(activeLoop().id); $('#del-loop').onclick = () => roomDel(activeLoop().id);   // pick.js (K8): 줄 우클릭 메뉴와 같은 것
 }
 
 /* =========================================================
@@ -2611,6 +2754,8 @@ function flattenPreview(steps, out) {
     if (s.type === 'repeat') {
       const n = isRowsLoop(s) ? 1 : repCount(s) > 0 ? Math.min(repCount(s), 3) : 3;   // 📗 엑셀 줄마다는 몇 줄일지 몰라 한 바퀴만
       for (let k = 0; k < n; k++) { if (flattenPreview(s.children, out) === true) break; }
+    } else if (s.type === 'group') {
+      const r = flattenPreview(s.children, out); if (r) return r;
     } else if (s.type === 'if') {
       out.push(s);                             // 조건을 보여주고
       const r = flattenPreview(s.children, out); if (r) return r;   // 맞다고 가정하고 담긴 동작 재생
@@ -2630,7 +2775,7 @@ function buildPreviewSteps() {
   const box = $('#prev-steps');
   box.innerHTML = '';
   prev.flat = [];
-  flattenPreview(previewSteps(), prev.flat);
+  flattenPreview(flatCalls({ ...activeLoop(), steps: previewSteps() }).steps, prev.flat);
   prev.flat.forEach((s, i) => {
     const t = stepType(s);
     const d = document.createElement('div');
@@ -2866,10 +3011,11 @@ function b64decodeUtf8(b64) {
 
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
-function designOf(l) {
-  const loop = JSON.parse(JSON.stringify(l));
+function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon;
   const used = [];
-  walkSteps(loop.steps, s => {   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
+  walkSteps(loop.steps, s => {
+    delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
     if (s.type === 'hotkey' && String(s.preset).startsWith('my:')) {
       const mk = myKey(s.preset.slice(3));
       if (mk) { s.combo = mk.combo; s.keyName = mk.name; if (!used.some(u => u.id === mk.id)) used.push({ ...mk }); }
@@ -2880,8 +3026,8 @@ function designOf(l) {
 /* 설계도는 "읽을 수 있는 JSON 글자" 그대로 넣음.
    ★ 예전엔 base64(알아볼 수 없는 긴 글자 덩어리)였는데, 회사 백신(AMSI)이 "숨겨 둔 악성 코드"로 오해해 .ps1 을 막을 수 있어 바꿈.
    주석이 끝나지 않게 > * 는 \u 로 바꿔 적고, 줄마다 "| " 를 붙여 나눔(줄 끝이 빈칸이 되지 않게 자름) */
-function designBlock(l, style) {
-  const json = JSON.stringify(designOf(l)).replace(/[<>*\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+function designBlock(l, style, keep) {
+  const json = JSON.stringify(designOf(l, keep)).replace(/[<>*\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   const rows = [];
   for (let i = 0; i < json.length;) {
     let j = Math.min(json.length, i + 100);
@@ -2949,6 +3095,7 @@ function zipBytes(files) {
 
 /* --- AutoHotkey v2 --- */
 function genAHK(l) {
+  l = flatCalls(l);
   refreshOrphans(l);
   genSecrets = new Set(secretVarNames(l));
   const L = [];
@@ -3255,6 +3402,9 @@ function emitAHK(steps, L, pad0, ctx) {
       ctx.rep--;
       if (g <= 0) L.push(pad + '    Sleep 10   ; 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       L.push(pad + '}');
+    } else if (s.type === 'group') {   // 📂 이름 묶음: 다시 하기는 .ahk 에 없음(한 번만) — 안내는 ahkUnsupported
+      L.push(pad + `; ---- 묶음: ${groupName(s)}${groupTries(s) > 1 ? ' (안 되면 처음부터 다시 — .ahk 는 한 번만)' : ''} ----`);
+      emitAHK(s.children, L, pad, ctx);
     } else if (s.type === 'if') {
       const k = ctx.n++;
       const cond = ahkCond(s, `c${k}`);
@@ -3507,6 +3657,44 @@ let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
 let genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
+/* 🖥️ 아이콘·단축키로 켰을 때 쓰던 창 돌려주기 (K7, 진짜 윈도우에서 본 것): 윈도우는 단축키를 누르면 작업 표시줄을 앞에 두고(키보드가 거기로 감),
+   또 누르면 그 바로 가기로 띄운 검은 창을 앞으로 꺼냄 → 검은 창에서 단축키를 떼고 내린 뒤, 바로 전에 쓰던 창(맨 위의 보통 창)을 다시 앞으로. 바탕화면에서 아이콘을 누른 때는 그대로 둠.
+   앞 창을 바꾸려면 막 입력을 받은 프로그램이어야 해서 안 움직이는 마우스 신호를 한 번 보냄. 파이썬은 one_only 가 같은 일을 함 */
+const ICON_CS = String.raw`using System; using System.Text; using System.Runtime.InteropServices;
+public static class McIcon {
+  [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder b, int n);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  static bool Bar(IntPtr h) { StringBuilder b = new StringBuilder(64); GetClassName(h, b, 64); return b.ToString().StartsWith("Shell_", StringComparison.Ordinal); }
+  public static void Ready() {
+    IntPtr c = GetConsoleWindow(), z = IntPtr.Zero, best = z, r;
+    if (c != z) {
+      SendMessageTimeout(c, 0x32, z, z, 2, 500, out r); IntPtr o = GetAncestor(c, 3); if (o != z) c = o;
+      if (!IsIconic(c)) ShowWindow(c, GetForegroundWindow() == c ? 6 : 7);
+    }
+    IntPtr f = GetForegroundWindow(); if (f != z && f != c && !Bar(f)) return;
+    for (IntPtr h = GetTopWindow(z); h != z; h = GetWindow(h, 2)) {
+      if (h == c || !IsWindowVisible(h) || IsIconic(h) || GetWindowTextLength(h) == 0 || Bar(h)) continue;
+      int cl, ex = GetWindowLong(h, -20); if ((ex & 0x08000080) != 0 || DwmGetWindowAttribute(h, 14, out cl, 4) == 0 && cl != 0) continue;
+      if ((ex & 8) == 0) { best = h; break; }
+      if (best == z) best = h;
+    }
+    if (best != z) { mouse_event(1, 0, 0, 0, z); SetForegroundWindow(best); }
+  }
+}`;
+const ONE_NAME = 'MacroStudio-run';   // 🖥️ 한 번에 하나만 도는 자물쇠 이름 (K7: 무설치·파이썬이 같이 씀)
 let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -6062,6 +6250,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
     `  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${xy ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
     ...(alt ? ['  $msg += $script:altWhy'] : []),
     `  if($script:lastErr -eq 'set'){ $msg = ${setSay(s, psFill, psStr, ' + ', SET_FAIL)} + $script:setWhy }`];
+  if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
@@ -6069,7 +6258,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
   L.push('}');
   const out = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), ...(refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){`, ...L.map(x => '  ' + x), '}'] : L)];
   if (cleanVarName(s.saveTo)) out.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
-  if (nf === 'next') out.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  if (nf === 'next') out.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); ${genNext} }   # 결과 변수는 위에서 0`);
   return out;
 }
 function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
@@ -6086,13 +6275,14 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
     `    if _last_err[0] == 'notfound': _msg += web_why(${xy ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
     ...(alt ? ['    _msg += _alt_why[0]'] : []),
     `    if _last_err[0] == 'set': _msg = ${setSay(s, pyFill, pyJ, ' + ', SET_FAIL)} + _set_why[0]`];
+  if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(SET_KEYS)}) == 'skip': break`);
   const out = [(alt ? pyAltData(s) + '; ' : '') + '_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
   if (cleanVarName(s.saveTo)) out.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _ok else "0"`);
-  if (nf === 'next') out.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  if (nf === 'next') out.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); ${genNext}   # 결과 변수는 위에서 0`);
   return out;
 }
 /* 글자 넣기의 파이썬 판 (D19) — C# McType + PS TypeText 를 옮겨 적음. 기다리는 곳은 _ty_nap 만(F9·F10 을 봄), 그 바깥을 except 로 감싸지 않음 (_Restart 를 삼키면 F10 이 안 먹음) */
@@ -8350,6 +8540,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
     `    _msg = ${readSay(s, pyFill, pyJ, ' + ')}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
     `    if _last_err[0] == 'notfound': _msg += _web_near[0]${alt ? ' + _alt_why[0]' : ''}   # 까닭`];
+  if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 빈 값으로 두고 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
@@ -8357,7 +8548,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   if (genFresh.has(to)) L.push(`if _t is not None: _read_old[${pyJ(to)}] = _rd_body[0]   # '지난번과 달라질 때까지'가 견줄 것`);
   L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}${isTableRead(s) ? ', True' : ''})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "0" if _t is None else "1"`);
-  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 변수는 위에서 빈 값`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); ${genNext}   # 변수는 위에서 빈 값`);
   return L;
 }
 function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾는 동작이 있음 · read = 글자 읽기가 있음(옆 글자 규칙을 같이 씀)
@@ -8645,6 +8836,7 @@ function needsClipImg(steps) { return anyStep(steps, s => s.type === 'clipsave' 
 function needsAi(steps) { return anyStep(steps, s => s.type === 'aiask'); }
 
 function genPS1(l, opts = {}) {
+  const src = l; l = flatCalls(l);   // 🧩 부른 작업방 펼치기 (K5)
   refreshOrphans(l);
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
@@ -8658,6 +8850,10 @@ function genPS1(l, opts = {}) {
   P.push('param([switch]$Capture, [switch]$EditVars, [switch]$Dry, [switch]$Step)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기, -Dry = 시험 실행, -Step = 한 단계씩 (START 메뉴가 씀)');
   P.push('try { chcp 65001 > $null } catch {}');
   P.push('try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}');
+  // 🖥️ (K7) 단축키는 두 번 누르기 쉬움 → 아이콘으로 켰는데 다른 매크로가 돌고 있으면 시작 안 함. 앞 창을 안 뺏으려고 소리로만 알림. 키보드를 빨리 돌려주려고 맨 먼저
+  const mutex = `$mcOne = New-Object System.Threading.Mutex $false, "Local\\${ONE_NAME}"; $mcMine = $false; try { $mcMine = $mcOne.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mcMine = $true } catch { $mcMine = $true }`;
+  if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){', '  ' + mutex, '  try { Add-Type @"', ...ICON_CS.split('\n'), '"@', '    [McIcon]::Ready() } catch {}',
+    '  if(-not $mcMine){ Write-Host "다른 매크로가 돌고 있어 시작하지 않았어요."; try { [console]::Beep(330, 350) } catch {}; exit 0 }', '  try { [console]::Beep(880, 120) } catch {}', '}');
   P.push(...psDpiFix());
   P.push('Add-Type @"');
   P.push('using System; using System.Runtime.InteropServices;');
@@ -8788,6 +8984,7 @@ function genPS1(l, opts = {}) {
   P.push('function OpenUrl($u){ Start-Process $u }');
   P.push('function FocusConsole(){ [U]::FrontCon() }');
   P.push(...psRunLogFns(l));
+  if (needsAgain(l.steps)) P.push(...psAgainFn());
   P.push('# 찾기 실패 등 오류: 실행 창을 맨 위에 띄우고 멈춤. F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료');
   P.push('function ErrorPause($msg, $learn = $null, $learnLabel = $null, $keys = $null){   # $learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), $keys = 찾기가 아닌 멈춤의 키 안내');
   P.push('  RunLog ("[오류] " + $msg); FailShot   # 검은 창을 앞으로 띄우기 전에 찍음');
@@ -8872,6 +9069,7 @@ function genPS1(l, opts = {}) {
   } else {
     P.push('$IMGDIRS = @($IMGDIR)');
   }
+  (l.moreImg || []).filter(m => pack || /^([A-Za-z]:|\\\\)/.test(m.dir)).forEach(m => P.push(/^([A-Za-z]:|\\\\)/.test(m.dir) ? `$IMGDIRS += ${psStr(m.dir)}   # 부른 작업방의 이미지 폴더` : `$IMGDIRS += Join-Path (Split-Path -Parent $PSScriptRoot) ${psStr(m.folder + '\\' + m.dir)}   # 부른 작업방의 이미지 폴더`));
   P.push("function ImgPath($name){ foreach($d in $IMGDIRS){ $p = Join-Path $d ([string]$name + '.png'); if(Test-Path -LiteralPath $p){ return $p } }; return (Join-Path $IMGDIRS[0] ([string]$name + '.png')) }   # 있는 곳을 먼저, 없으면 새로 저장할 곳(공용 먼저)");
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
@@ -8931,6 +9129,7 @@ function genPS1(l, opts = {}) {
     P.push('  Pump; Start-Sleep -Seconds 1');
     P.push('}');
   }
+  if (pack) P.push('if($null -eq $mcOne){ ' + mutex + ' }   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
   P.push(`WaitMs ${Math.round((l.delay || 0) * 1000)}   # 시작 전 대기`);
   P.push(`RunLog ${psStr('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))}`);
   P.push('$script:canRestart = $true   # 여기서부터 F10 재실행 가능');
@@ -8949,13 +9148,39 @@ function genPS1(l, opts = {}) {
   if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
   P.push('RunLog "=== 끝까지 실행했어요"');
   P.push('Write-Host "✅ 매크로가 끝났어요."');
-  P.push(...designBlock(l, 'ps'));
+  if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){ try { [console]::Beep(1175, 120) } catch {} }');
+  P.push(...designBlock(src, 'ps', pack));
   return P.join('\r\n') + '\r\n';
+}
+/* 📂 '안 되면 처음부터 다시' 묶음 (K3). 다시 하기도 for 라서, 그 안에서 바깥 반복의 다음 바퀴·빠져나가기는 이름표(PS `continue r3`)나 쪽지 변수(파이썬 `_gl5`)로 묶음을 지나감.
+   ctx.nest = 지금 동작을 감싼 반복 {t:'r',k}·다시 하는 묶음 {t:'g',k}, 안쪽이 뒤. genAgain = 지금 찾기를 감싼 다시 하는 묶음 {k,n,name}, 안쪽이 앞 */
+let genAgain = [], genNext = 'continue';
+function nestPS(ctx, word) { const n = ctx.nest || [], i = n.map(x => x.t).lastIndexOf('r'); return i >= 0 && i < n.length - 1 ? `${word} r${n[i].k}` : word; }
+function nestPY(ctx, word) { const n = ctx.nest || [], x = n[n.length - 1]; if (!x || x.t === 'r') return word; x[word] = true; return `_gl${x.k} = "${word}"; break`; }
+function psAgain() { return genAgain.map(a => `  if(GroupAgain ${psStr(a.name)} $gt${a.k} ${a.n} $msg){ continue g${a.k} }   # 📂 묶음의 처음부터 다시`); }
+function pyAgain() { return genAgain.map(a => `    if group_again(${pyJ(a.name)}, _gt${a.k}, ${a.n}, _msg): raise _Again(${a.k})   # 📂 묶음의 처음부터 다시`); }
+function psAgainFn() {
+  return ['function GroupAgain($name, $t, $n, $why){   # 📂 묶음 "안 되면 처음부터 다시": 남은 번이 있으면 알리고 $true (시험 실행은 누르지 않아 다시 해도 같음)',
+    '  if($t -ge $n -or $script:DryRun){ return $false }',
+    "  Write-Host ('[다시] ' + $why + ' -> 묶음 ''' + $name + ''' 처음부터 다시 해요 (' + ($t + 1) + '/' + $n + '번째)') -ForegroundColor Yellow",
+    "  RunLog ('   → [다시] 묶음 ''' + $name + ''' 처음부터 (' + ($t + 1) + '/' + $n + '번째) — ' + $why)",
+    '  WaitMs 1000', '  return $true', '}'];
+}
+function pyAgainFn() {
+  return ['class _Again(Exception): pass   # 📂 묶음의 처음부터 다시 (args[0] = 어느 묶음)',
+    'def group_again(name, t, n, why):   # PS GroupAgain 과 같은 규칙',
+    '    if t >= n or _dry["v"]: return False',
+    `    print("[다시] " + why + " -> 묶음 '" + name + "' 처음부터 다시 해요 (" + str(t + 1) + "/" + str(n) + "번째)")`,
+    `    run_log("   → [다시] 묶음 '" + name + "' 처음부터 (" + str(t + 1) + "/" + str(n) + "번째) — " + why)`,
+    '    for _ in range(10): control(); time.sleep(0.1)',
+    '    return True'];
 }
 /* 묶음(반복문·조건)까지 재귀로 PowerShell 코드 생성 */
 function emitPS(steps, P, pad0, ctx) {
-  const g = ctx.g, loops = ctx.loops || (ctx.loops = []);
+  const g = ctx.g, loops = ctx.loops || (ctx.loops = []), nest = ctx.nest || (ctx.nest = []);
+  const lab = (s, k) => (needsAgain(s.children) ? `:r${k} ` : '');   // 안에 다시 하는 묶음이 있을 때만 이름표
   (steps || []).forEach(s => {
+    genAgain = ctx.again || []; genNext = nestPS(ctx, 'continue');
     if (isOff(s)) { P.push(pad0 + '# ' + offLine(s)); return; }   // ⏸ 꺼 둠 (D12): 주석 한 줄만 — 묶음이면 안의 동작까지 통째로 안 만듦
     const note = cleanNote(s.note);
     let pad = pad0;
@@ -8971,21 +9196,32 @@ function emitPS(steps, P, pad0, ctx) {
     if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = padG + '  '; }
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9)
       const k = ctx.n++;
-      psRowsHead(s, k).forEach(x => P.push(pad + x));
-      loops.push({ n: `($ri${k} + 1)`, row: `$rr${k}` });
+      psRowsHead(s, k).forEach((x, i) => P.push(pad + (i ? '' : lab(s, k)) + x));
+      loops.push({ n: `($ri${k} + 1)`, row: `$rr${k}` }); nest.push({ t: 'r', k });
       emitPS(s.children, P, pad + '  ', ctx);
-      loops.pop();
+      loops.pop(); nest.pop();
       P.push(pad + '}');
     } else if (s.type === 'repeat') {
       const k = ctx.n++;
       P.push(pad + `$rc${k} = ${repCount(s)}   # 0 = 무한`);
-      P.push(pad + `for($ri${k} = 0; $rc${k} -eq 0 -or $ri${k} -lt $rc${k}; $ri${k}++){   # for: 다음 바퀴로(continue)도 횟수를 올림`);
+      P.push(pad + lab(s, k) + `for($ri${k} = 0; $rc${k} -eq 0 -or $ri${k} -lt $rc${k}; $ri${k}++){   # for: 다음 바퀴로(continue)도 횟수를 올림`);
       P.push(pad + '  Pump');
       if (cleanVarName(s.indexVar)) P.push(pad + `  SetVar ${psStr(cleanVarName(s.indexVar))} ([string]($ri${k} + ${repStart(s)}))   # 몇 번째`);
-      loops.push(`($ri${k} + 1)`);
+      loops.push(`($ri${k} + 1)`); nest.push({ t: 'r', k });
       emitPS(s.children, P, pad + '  ', ctx);
-      loops.pop();
+      loops.pop(); nest.pop();
       P.push(pad + '}');
+    } else if (s.type === 'group') {   // 📂 이름 묶음 (K3)
+      const n = groupTries(s);
+      if (n < 2) emitPS(s.children, P, pad, ctx);
+      else {
+        const k = ctx.n++, was = ctx.again;
+        P.push(pad + `:g${k} for($gt${k} = 1; $gt${k} -le ${n}; $gt${k}++){   # 📂 안의 찾기가 끝내 안 되면 이 묶음을 처음부터 다시 (모두 ${n}번까지)`, pad + '  Pump');
+        nest.push({ t: 'g', k }); ctx.again = [{ k, n, name: groupName(s) }, ...(was || [])];
+        emitPS(s.children, P, pad + '  ', ctx);
+        ctx.again = was; nest.pop();
+        P.push(pad + `  break g${k}   # 끝까지 했으면 다시 안 함`, pad + '}');
+      }
     } else if (s.type === 'if') {
       const k = ctx.n++;
       genPSCond(s, `$c${k}`).forEach(x => P.push(pad + x));
@@ -8998,9 +9234,9 @@ function emitPS(steps, P, pad0, ctx) {
         P.push(pad + '}');
       }
     } else if (s.type === 'break') {
-      P.push(pad + (ORPHAN.has(s.id) ? '# (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : 'break   # 반복 빠져나가기'));
+      P.push(pad + (ORPHAN.has(s.id) ? '# (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : nestPS(ctx, 'break') + '   # 반복 빠져나가기'));
     } else if (s.type === 'next') {   // 반복문 밖 continue 는 F10 재실행 루프를 다시 돌려 처음부터 시작함 → 생성할 때의 실제 깊이로 판단
-      P.push(pad + (loops.length ? 'Start-Sleep -Milliseconds 10; continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
+      P.push(pad + (loops.length ? `Start-Sleep -Milliseconds 10; ${genNext}   ` + '# 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
     } else if (s.type === 'stop') {
       P.push(pad + 'RunEnd "[멈춤] 매크로 종료"; Write-Host "[] 멈춤"; exit');
     } else if (!TYPES[s.type]) {
@@ -9098,13 +9334,14 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
     `  if($null -eq $p){ $msg = ${lab(`${nthT} 이(가) 사라졌는지 확인하지 못했어요 (${why})`)} }`,
     ...psErrMsgs(isImg ? name : null).map(x => '  ' + x)];
   if (blank) L.push("  if($script:lastErr -eq 'noname'){ $msg = '찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)' }");
+  if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push("  if((ErrorPause $msg $null $null $(if($null -ne $p){ 'F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료' } else { $null })) -eq 'skip'){ break }   # F8 = 처음부터 다시 기다리기");
   L.push('}');
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($gone){'1'}else{'0'})`);
-  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); ${genNext} }   # 결과 변수는 위에서 0`);
   return L;
 }
 /* 📖 웹 글자 읽기 (찾기 동작 act=read, D13): ReadWeb 으로 읽어 변수에. 누르지 않음 — 단추·보정·녹화한 자리·스크롤·F6 고치기를 안 씀.
@@ -9126,13 +9363,14 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
     `  $msg = ${readSay(s, psFill, psStr, ' + ')}`,
     ...psErrMsgs(null).map(x => '  ' + x),
     `  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear${alt ? ' + $script:altWhy' : ''} }   # 까닭`];
+  if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 빈 값으로 두고 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(READ_KEYS)}) -eq 'skip'){ break }`);
   L.push('}', ...(genFresh.has(to) ? [`if($ok){ $script:readOld[${psStr(to)}] = $script:webSame }   # '지난번과 달라질 때까지'가 견줄 것`] : []), `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}${isTableRead(s) ? ' $true' : ''}`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
-  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 변수는 위에서 빈 값`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); ${genNext} }   # 변수는 위에서 빈 값`);
   return L;
 }
 function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
@@ -9165,6 +9403,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (isWeb) L.push(`  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${genXy.has(s.id) ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (alt) L.push('  $msg += $script:altWhy');
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
+  if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
@@ -9191,7 +9430,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (s.act === 'move') L.push(`if($null -ne $p){ MoveMouse ${pos} }`);
   else if (s.act !== 'none') L.push(`if($null -ne $p){ ClickAt ${pos} '${btnOf(s)}' $${s.double ? 'true' : 'false'} }`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($null -ne $p){'1'}else{'0'})`);
-  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); continue }   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); ${genNext} }   # 결과 변수는 위에서 0`);
   return L;
 }
 function psOcrFuncs() {
@@ -9793,6 +10032,7 @@ function pyConf(s) {
   return Math.round(Math.min(0.99, Math.max(0.5, base + adj)) * 100) / 100;
 }
 function genPY(l, opts = {}) {
+  const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
   pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
@@ -9815,6 +10055,40 @@ function genPY(l, opts = {}) {
   P.push('    except Exception:');
   P.push('        try: ctypes.WinDLL("user32").SetProcessDPIAware()');
   P.push('        except Exception: pass');
+  if (pack) P.push('def one_only():   # 바탕화면 아이콘·단축키로 켰는데 다른 매크로가 돌고 있으면 시작 안 함 (앞 창을 안 뺏으려고 소리로만 알림)',
+    '    icon = os.environ.get("MACRO_STUDIO") == "icon"; mine = True',
+    '    try:',
+    '        import ctypes, winsound; P = ctypes.c_void_p; k = ctypes.WinDLL("kernel32")',
+    '        k.CreateMutexW.restype = k.GetConsoleWindow.restype = P; k.CreateMutexW.argtypes = [P, ctypes.c_int, ctypes.c_wchar_p]; k.WaitForSingleObject.argtypes = [P, ctypes.c_uint32]',
+    `        mine = k.WaitForSingleObject(k.CreateMutexW(None, 0, "Local\\\\${ONE_NAME}"), 0) in (0, 0x80)`,
+    '        if icon:',
+    '            try: _give_back(ctypes, P, k)',
+    '            except Exception: pass',
+    '            winsound.Beep(880 if mine else 330, 120 if mine else 350)',
+    '    except Exception: pass',
+    '    if icon and not mine: print("다른 매크로가 돌고 있어 시작하지 않았어요.")',
+    '    return mine or not icon',
+    'def _give_back(ctypes, P, k):   # 윈도우는 단축키를 누르면 작업 표시줄을 앞에 두고, 또 누르면 그 바로 가기로 띄운 검은 창을 앞으로 꺼냄 → 검은 창에서 단축키를 떼고 내린 뒤 쓰던 창을 다시 앞으로',
+    '    u = ctypes.WinDLL("user32"); I = ctypes.c_int; U = ctypes.c_uint',
+    '    for f in (u.GetAncestor, u.GetForegroundWindow, u.GetTopWindow, u.GetWindow): f.restype = P',
+    '    for f in (u.GetTopWindow, u.IsIconic, u.IsWindowVisible, u.GetWindowTextLengthW, u.SetForegroundWindow): f.argtypes = [P]',
+    '    u.GetAncestor.argtypes = u.GetWindow.argtypes = [P, U]; u.ShowWindow.argtypes = u.GetWindowLongW.argtypes = [P, I]; u.GetClassNameW.argtypes = [P, ctypes.c_wchar_p, I]; u.SendMessageTimeoutW.argtypes = [P, U, P, P, U, U, P]',
+    '    def bar(h): b = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, b, 64); return b.value.startswith("Shell_")',
+    '    c = k.GetConsoleWindow()',
+    '    if c:',
+    '        u.SendMessageTimeoutW(c, 0x32, None, None, 2, 500, None); c = u.GetAncestor(c, 3) or c',
+    '        if not u.IsIconic(c): u.ShowWindow(c, 6 if u.GetForegroundWindow() == c else 7)',
+    '    f = u.GetForegroundWindow(); best = None',
+    '    if f and f != c and not bar(f): return   # 바탕화면에서 아이콘을 눌렀거나 앞 창이 그대로',
+    '    h = u.GetTopWindow(None); dwm = ctypes.WinDLL("dwmapi")',
+    '    while h:',
+    '        ex = u.GetWindowLongW(h, -20); hid = I(0)',
+    '        if h != c and u.IsWindowVisible(h) and not u.IsIconic(h) and u.GetWindowTextLengthW(h) and not bar(h) and not ex & 0x08000080 and not (dwm.DwmGetWindowAttribute(P(h), 14, ctypes.byref(hid), 4) == 0 and hid.value):',
+    '            if not ex & 8: best = h; break',
+    '            best = best or h',
+    '        h = u.GetWindow(h, 2)',
+    '    if best: u.mouse_event(1, 0, 0, 0, None); u.SetForegroundWindow(best)   # 앞 창을 바꾸려면 막 입력을 받은 프로그램이어야 해서 안 움직이는 마우스 신호를 한 번',
+    'if __name__ == "__main__" and os.environ.get("MACRO_STUDIO") == "icon" and not one_only(): sys.exit(0)');
   P.push('try:');
   P.push('    import pyautogui');
   P.push('except ImportError:');
@@ -10060,6 +10334,7 @@ function genPY(l, opts = {}) {
   P.push('    r = _error_pause(msg, learn, learn_label, keys)');
   P.push('    run_log("   → " + ("건너뜀(F7)" if r == "skip" else "계속(F8)" if keys else "다시 시도(F8)"))');
   P.push('    return r');
+  if (needsAgain(l.steps)) P.push(...pyAgainFn());
   P.push('');
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
   P.push('V = {}');
@@ -10134,6 +10409,7 @@ function genPY(l, opts = {}) {
   } else {
     P.push('IMGDIRS = [IMGDIR]');
   }
+  (l.moreImg || []).filter(m => pack || /^([A-Za-z]:|\\\\)/.test(m.dir)).forEach(m => P.push(/^([A-Za-z]:|\\\\)/.test(m.dir) ? `IMGDIRS.append(${pyJ(m.dir)})   # 부른 작업방의 이미지 폴더` : `IMGDIRS.append(os.path.join(os.path.dirname(BASE_DIR), ${pyJ(m.folder)}, ${pyJ(m.dir)}))   # 부른 작업방의 이미지 폴더`));
   P.push('def img_path(name):   # 있는 곳을 먼저, 없으면 새로 저장할 곳(공용 먼저)');
   P.push('    for _d in IMGDIRS:');
   P.push('        _p = os.path.join(_d, str(name) + ".png")');
@@ -10264,6 +10540,7 @@ function genPY(l, opts = {}) {
     P.push('        if _ev["f7"]: _ev["f7"] = False; break');
     P.push('        time.sleep(1)');
   }
+  if (pack) P.push('    if os.environ.get("MACRO_STUDIO") != "icon": one_only()   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
   P.push(`    time.sleep(${Number(l.delay) || 0})`);
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
@@ -10320,15 +10597,16 @@ function genPY(l, opts = {}) {
     P.push('        try: input("엔터를 누르면 창을 닫아요...")');
     P.push('        except Exception: pass');
   }
-  P.push(...designBlock(l, 'py'));
+  P.push(...designBlock(src, 'py', pack));
   return P.join('\r\n') + '\r\n';
 }
 /* 묶음(반복문·조건)까지 재귀로 파이썬 코드 생성 (들여쓰기 중요) */
 /* 파이썬 묶음(if·else) 안에 넣을 줄들: 주석뿐이거나 비었으면 pass 를 붙임 (안 그러면 문법 오류) */
 function pyBlock(lines) { return lines.some(x => !/^\s*(#|$)/.test(x)) ? lines : [...lines, 'pass']; }
 function emitPY(steps, out0, ctx) {
-  const g = ctx.g, loops = ctx.loops || (ctx.loops = []);
+  const g = ctx.g, loops = ctx.loops || (ctx.loops = []), nest = ctx.nest || (ctx.nest = []);
   (steps || []).forEach(s => {
+    genAgain = ctx.again || [];
     if (isOff(s)) { out0.push('pass   # ' + offLine(s)); return; }   // ⏸ 꺼 둠 (D12): PS 와 같게 한 줄만 — pass 를 붙여 꺼 둔 동작뿐인 묶음(if·for)도 문법이 맞게
     const note = cleanNote(s.note);
     if (note) out0.push('# 메모: ' + note);
@@ -10344,23 +10622,37 @@ function emitPY(steps, out0, ctx) {
       const k = ctx.n++;
       out.push(`for _ri${k} in range(${ROWS_MAX + 1}):   # 📗 엑셀 줄마다 — 줄 = 첫 줄 + 바퀴 수 (다음 바퀴로(continue)도 줄을 올림)`);
       const inner = pyRowsHead(s, k);
-      loops.push({ n: `_ri${k} + 1`, row: `_rr${k}` });
+      loops.push({ n: `_ri${k} + 1`, row: `_rr${k}` }); nest.push({ t: 'r', k });
       emitPY(s.children, inner, ctx);
-      loops.pop();
+      loops.pop(); nest.pop();
       if (!(g > 0)) inner.push('time.sleep(0.01)   # 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       push('    ', inner);
     } else if (s.type === 'repeat') {
-      const iv = cleanVarName(s.indexVar), rk = `_ri${ctx.n++}`, inf = repCount(s) === 0;
+      const iv = cleanVarName(s.indexVar), k = ctx.n++, rk = `_ri${k}`, inf = repCount(s) === 0;
       if (inf) out.push(`${rk} = 0`);
       out.push(inf ? 'while True:   # 무한 반복' : `for ${rk} in range(${repCount(s)}):`);
       const inner = ['control()'];
       if (iv) inner.push(`V[${pyJ(iv)}] = str(${rk} + ${repStart(s)})   # 몇 번째`);
       if (inf) inner.push(`${rk} += 1`);
-      loops.push(inf ? rk : `${rk} + 1`);   // 확인 글자의 "반복 몇 번째"
+      loops.push(inf ? rk : `${rk} + 1`); nest.push({ t: 'r', k });   // 확인 글자의 "반복 몇 번째"
       emitPY(s.children, inner, ctx);
-      loops.pop();
+      loops.pop(); nest.pop();
       if (!(g > 0)) inner.push('time.sleep(0.01)   # 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       push('    ', inner);
+    } else if (s.type === 'group') {   // 📂 이름 묶음 (K3): PS 와 같은 규칙
+      const n = groupTries(s);
+      if (n < 2) emitPY(s.children, out, ctx);
+      else {
+        const k = ctx.n++, was = ctx.again, me = { t: 'g', k }, inner = ['control()'];
+        nest.push(me); ctx.again = [{ k, n, name: groupName(s) }, ...(was || [])];
+        emitPY(s.children, inner, ctx);
+        ctx.again = was; nest.pop();
+        if (me.break || me.continue) out.push(`_gl${k} = ""   # 안에서 바깥 반복의 다음 바퀴·빠져나가기를 했나`);
+        out.push(`for _gt${k} in range(1, ${n + 1}):   # 📂 안의 찾기가 끝내 안 되면 이 묶음을 처음부터 다시 (모두 ${n}번까지)`, '    try:');
+        push('        ', [...inner, 'break   # 끝까지 했으면 다시 안 함']);
+        out.push('    except _Again as _e:', `        if _e.args[0] != ${k}: raise`);
+        ['continue', 'break'].forEach(w => { if (me[w]) out.push(`if _gl${k} == "${w}": ${nestPY(ctx, w)}`); });
+      }
     } else if (s.type === 'if') {
       const c = `_c${ctx.n++}`;
       genPYCond(s, c).forEach(x => out.push(x));
@@ -10373,9 +10665,9 @@ function emitPY(steps, out0, ctx) {
         push('    ', e.length ? e : ['pass']);
       }
     } else if (s.type === 'break') {
-      out.push(ORPHAN.has(s.id) ? 'pass   # (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : 'break   # 반복 빠져나가기');
+      out.push(ORPHAN.has(s.id) ? 'pass   # (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : nestPY(ctx, 'break') + '   # 반복 빠져나가기');
     } else if (s.type === 'next') {   // PS 와 같게: 반복문 밖 continue 는 F10 재실행 루프를 다시 돌림 → 생성할 때의 실제 깊이로
-      out.push(loops.length ? 'time.sleep(0.01); continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : 'pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
+      out.push(loops.length ? `time.sleep(0.01); ${nestPY(ctx, 'continue')}   ` + '# 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : 'pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
     } else if (s.type === 'stop') {
       out.push('raise SystemExit("[멈춤] 매크로 종료")');
     } else if (!TYPES[s.type]) {
@@ -10386,7 +10678,7 @@ function emitPY(steps, out0, ctx) {
       pyFileStep(s).forEach(x => out.push(x));
     } else if (s.type === 'aiask') {
       genPYAiAsk(s).forEach(x => out.push(x));
-    } else if (isGoneStep(s)) {
+    } else if (isFindStep(s) && (genNext = s.notfound === 'next' && loops.length ? nestPY(ctx, 'continue') : 'continue') && isGoneStep(s)) {
       pyGoneStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else if (isReadStep(s)) {
       pyReadStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
@@ -10624,12 +10916,13 @@ function pyGoneStep(s, rnd) {
     `    if not _p: _msg = ${lab(`${nthT} 이(가) 사라졌는지 확인하지 못했어요 (${why})`)}`,
     ...pyErrMsgs(isImg ? name : null).map(x => '    ' + x)];
   if (blank) L.push(`    if _last_err[0] == 'noname': _msg = "찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)"`);
+  if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys="F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료" if _p else None) == 'skip': break   # F8 = 처음부터 다시 기다리기`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _gone else "0"`);
-  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); ${genNext}   # 결과 변수는 위에서 0`);
   return L;
 }
 function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null. conf 가 있으면 PS psFindStep 과 같게: 찾고 → 자리 보여 주고 → 묻고 → 그대로인지 다시 보고 누름
@@ -10666,6 +10959,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   if (isWeb) L.push(`    if _last_err[0] == 'notfound': _msg += web_why(${genXy.has(s.id) ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (alt) L.push('    _msg += _alt_why[0]');
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
+  if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
   else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
@@ -10690,7 +10984,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
   else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(btnOf(s))}, clicks=${s.double ? 2 : 1})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _p else "0"`);
-  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); continue   # 결과 변수는 위에서 0`);
+  if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); ${genNext}   # 결과 변수는 위에서 0`);
   return L;
 }
 function pyAtCall(s, name) { return pyZone(s, `web_at_point(${pyFill(name)}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${num(s.atX)}, ${num(s.atY)})`); }
@@ -11553,6 +11847,7 @@ public class RecTarget {
 }
 
 // 녹화한 동작 하나
+public class RecPic { public volatile byte[] Png; public volatile bool Done; public string Name = ""; }   // 📷 누른 곳 둘레의 작은 그림 (K4). Name = 파일 이름(폴더에 넣은 뒤)
 public class RecStep {
   public string Type = "";
   public int X, Y, X2, Y2;
@@ -11569,10 +11864,13 @@ public class RecStep {
   public int Amount;
   public double Sec;
   public int Retries = 8;
+  public bool Lead;                    // 맨 처음 누른 것이 시작 화면(J1)의 창: 그때는 녹화 창이 맨 앞이라 '뒤 창'으로 보이지만, 재생에서는 시작 화면 맞추기가 그 창을 먼저 앞으로 가져옴 → 이름으로 적어도 됨
+  public RecStep Named() { RecStep s = (RecStep)MemberwiseClone(); s.Lead = false; s.Type = "webclick"; s.Target = Target.Copy(); s.Target.Back = false; return s; }
   public double RecWait;   // 녹화 때 쉰 시간 중 '다시 찾기'로 바꾼 초(0.5 단위) — 설계도 recWait, 편집 화면 안내용
   public string Note = "";
   public long T0, T1;
   public int KeyVk;
+  public RecPic Pic;
   public string SecretVar = "";   // 기록하지 않은 글자(비밀번호 칸 또는 칸 종류를 모름) 대신 넣은 {변수} 이름
 }
 
@@ -11730,9 +12028,29 @@ public class RecCore {
       RecStep s = new RecStep(); s.X = x; s.Y = y; s.Button = btn;
       bool known = tg != null && (tg.Findable || (tg.Name.Length > 0 && tg.Name.Length <= 60));
       if (UseNames && known && tg.Findable && !tg.Back) { s.Type = "webclick"; s.Target = tg; }
-      else { s.Type = "click"; if (known) s.Target = tg; else if (tg != null && (tg.Url.Length > 0 || tg.Title.Length > 0)) s.Target = tg.Bare(); }
+      else { s.Type = "click"; s.Lead = UseNames && known && tg.Findable && Leads(tg); if (known) s.Target = tg; else if (tg != null && (tg.Url.Length > 0 || tg.Title.Length > 0)) s.Target = tg.Bare(); }
       Place(s, tDown, tUp); lastX = x; lastY = y; return s;
     }
+  }
+  // 📷 누른 곳의 그림 (K4): 비밀번호(또는 모르는 칸)를 친 뒤 30초 동안 누른 곳은 안 남김 — '비밀번호 보기'를 켜 두었을 수 있음
+  long hideTill = long.MinValue;
+  public void Attach(RecStep s, RecPic p, long t) { lock (Gate) { if (s != null && p != null && s.Pic == null && t > hideTill) s.Pic = p; } }
+  // 녹화를 마칠 때: 남은 동작의 그림만 그 폴더에 (이름은 설계도의 pic). 오래된 것부터 지워 600장까지
+  public int SavePics(string dir) {
+    int n = 0;
+    foreach (RecStep s in Copy()) {
+      RecPic p = s.Pic; if (p == null || p.Name.Length > 0) continue;
+      for (int i = 0; i < 40 && !p.Done; i++) Thread.Sleep(25);
+      if (p.Png == null) continue;
+      System.IO.Directory.CreateDirectory(dir); string nm = Guid.NewGuid().ToString("N").Substring(0, 10);
+      System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, nm + ".png"), p.Png); p.Name = nm; n++;
+    }
+    if (n == 0) return 0;
+    List<System.IO.FileInfo> all = new List<System.IO.FileInfo>();
+    foreach (System.IO.FileInfo f in new System.IO.DirectoryInfo(dir).GetFiles("*.png")) if (System.Text.RegularExpressions.Regex.IsMatch(f.Name, "^[0-9a-f]{10}[.]png$")) all.Add(f);
+    all.Sort(delegate (System.IO.FileInfo a, System.IO.FileInfo b) { return a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc); });
+    for (int i = 0; i < all.Count - 600; i++) try { all[i].Delete(); } catch { }
+    return n;
   }
   public RecStep Latest { get { lock (Gate) { return Last; } } }
   // 📌 녹화 중 F7 로 고른 일 (J5b): 1 = 마우스 올리기 · 2 = 글자 읽기 · 3 = 보일 때까지 · 4 = 사라질 때까지. t = F7 을 누른 때 (고르는 동안은 시계를 멈춰 둠)
@@ -11897,7 +12215,7 @@ public class RecCore {
       Place(s, t, t); textStep = s;
     }
     textStep.T1 = t; lastEnd = t;
-    if (pwSeg) return;
+    if (pwSeg) { hideTill = t + 30000; return; }
     bool letter = vk >= 0x41 && vk <= 0x5A;
     if (hangul && letter) han.Jamo(Hangul.KeyJamo((char)('a' + (vk - 0x41)), shift));
     else han.Other(AsciiOf(vk, shift, caps).ToString());
@@ -11932,7 +12250,7 @@ public class RecCore {
         if (s.Act == "read") return "[읽기] " + (s.Reads.Count > 0 ? RecPoint.WayText(s.Reads[0]) : What(s.Target, 24)) + " → 변수에";
         if (s.Act == "none" || s.Act == "gone") return "[기다리기] " + What(s.Target, 24) + (s.Act == "none" ? " 보일 때까지" : " 사라질 때까지");
         if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "combobox" ? "'" + Short(s.Want, 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
-      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
+      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back && !s.Lead ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
       case "move": return "[이동] X " + s.X + ", Y " + s.Y;
@@ -12014,7 +12332,7 @@ public class RecCore {
   }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
-    string note = s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "";
+    string note = (s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "") + (s.Pic != null && s.Pic.Name.Length > 0 ? ",\"pic\":" + J(s.Pic.Name) : "");
     switch (s.Type) {
       case "webclick":
         return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : s.Act == "move" ? Who(s.Target, s.X, s.Y) + ",\"act\":\"move\"" : s.Act == "read" ? Who(s.Target, "") + ",\"act\":\"read\",\"read\":" + RecPoint.WaysJson(s.Reads) : s.Act.Length > 0 ? Who(s.Target, "") + ",\"act\":" + J(s.Act) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
@@ -12041,6 +12359,12 @@ public class RecCore {
       start = all; startAsk = new Thread(delegate () { McView.Read(web, 2500); }); startAsk.IsBackground = true; startAsk.Start();
       if (front != null) foreach (McTop w in all) if (w.H == front.H) front = w;   // 주소를 읽어 넣는 그것으로
     } catch { }
+  }
+  bool Leads(RecTarget t) {   // 이 녹화의 첫 동작이고, 시작 화면으로 적힐 창(아래 Start)을 눌렀나
+    if (start == null || t.Title.Length == 0) return false;
+    foreach (RecStep s in Steps) if (s.Type != "wait" && s.Type != "move") return false;
+    foreach (McTop w in start) if (!w.Min && w.Title == t.Title && !McView.Ours(w.Title)) return true;
+    return false;
   }
   // 맨 앞에 떠 있던 창. 다만 처음 누른 곳이 뒤에 있던 다른 창이면 그 창 (맨 앞의 메신저 등은 상관없는 것)
   McTop Start() {
@@ -12070,7 +12394,7 @@ public class RecCore {
     lock (Gate) {
       EndTextNoLock();
       List<string> parts = new List<string>();
-      foreach (RecStep s in Steps) { string j = StepJson(s); if (j.Length > 0) parts.Add(j); }
+      foreach (RecStep s in Steps) { string j = StepJson(s.Lead && start != null ? s.Named() : s); if (j.Length > 0) parts.Add(j); }
       if (parts.Count > 0 && start != null) parts.Insert(0, SceneJson(Start()));
       string vars = "[]";   // 비밀 자리표시({비밀번호}…)는 앱이 가져올 때 "실행할 때 가려서 묻기"로 바꿈
       return "{\"kind\":\"macro-studio-design\",\"v\":1,\"recorded\":true,\"screen\":{\"w\":" + screenW + ",\"h\":" + screenH + "},"
@@ -12085,6 +12409,7 @@ public class RecPoint {
   public int X, Y;
   public bool Mine;          // 녹화기 창 위였음
   public RecTarget Target;   // null = 못 읽음(시간 초과·오류)
+  public RecPic Pic;         // 📷 F7 을 누른 때의 그림 (K4)
   public List<ReadWay> Reads = new List<ReadWay>();   // 📋 그 글자를 읽는 방법들, 좋은 것부터 (D13, F8 일 때만 찾음)
   bool Named { get { return Target != null && Target.Name.Length > 0 && Target.Name.Length <= 60 && !Target.Padded; } }   // 이름으로 찾을 수 있는 이름 (녹화가 웹 요소로 만드는 조건과 같게)
   bool Other { get { return Target != null && Target.By != "name" && Target.Findable; } }   // 🧷 id·옆 글자로 찾을 수 있음 (D14)
@@ -12140,7 +12465,7 @@ public class RecPoint {
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
-public class RecPress { public AutomationElement E; public object Live; public bool Web; public int T0; }   // 누른 자리의 첫 답
+public class RecPress { public AutomationElement E; public object Live; public bool Web; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
 public static class RecUia {
   static bool Actionable(ControlType ct) {
     return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
@@ -12302,18 +12627,20 @@ public static class RecUia {
   }
   // 📋 가리킨 글자를 읽는 방법들 (D13): 창을 읽기만 함. 바로 앞에서 CaptureIn 이 같은 자리를 물었으므로 한 번만 물어도 정말 보이는 것 (D17). 시간이 다 되면 그때까지 찾은 것
   public static List<ReadWay> WaysIn(int x, int y, int ms) {
-    return Within<List<ReadWay>>(delegate () { AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); string z; return e == null ? new List<ReadWay>() : McNear.Ways(Zone(TopOf(e), e, out z), e, x, y, IdOk, ms - 1000); }, ms, new List<ReadWay>());
+    return Within<List<ReadWay>>(delegate () { AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); string z; if (e != null) e = Above(Alert(e, x, y), e, x, y); return e == null ? new List<ReadWay>() : McNear.Ways(Zone(TopOf(e), e, out z), e, x, y, IdOk, ms - 1000); }, ms, new List<ReadWay>());
   }
   static RecTarget Capture(int x, int y, RecTarget[] box, bool point, RecPress p, Func<bool> held) {
     object live = null; AutomationElement e = point ? McType.Hit(x, y) : p == null ? AutomationElement.FromPoint(new System.Windows.Point(x, y)) : Later(p, x, y, held, out live);
+    if (e != null && point) e = Above(Alert(e, x, y), e, x, y);   // 누를 때는 안 봄: 지금 떠 있는 알림창은 방금 누른 단추가 띄운 것 (누르기 전부터 있던 것은 Over)
     return e == null ? null : Of(e, x, y, box, live);
   }
   // 누른 자리의 요소 (D17). 바로 그 자리를 미리 물어 뒀으면 첫 답이 곧 정말 보이는 것(p = null). 아니면 First → 40ms 뒤 Later:
   // 크로미움(Chrome)의 첫 답은 대충(겹친 창이면 밑의 것)이거나 옛것(전에 본 큰 칸 안이면 그 칸)이고, 40ms 뒤의 답은 "처음 물었을 때" 보이던 것 → 손을 뗐어도 나중 답.
   // 다른 프로그램은 첫 답이 맞고 나중 답은 그때 화면이라, 아직 누르고 있을 때만(held) 나중 답 (예전 크로미움은 자기를 Chrome 이라고 안 함). 처음 것이 사라졌으면(누르자마자 닫힌 목록) 늘 처음 것
-  public static RecPress First(int x, int y, int ms) {   // 값은 먼저 읽음: 기다리는 동안 손을 떼면 체크가 바뀜
+  public static RecPress First(int x, int y, int ms, Func<bool> held) {   // 값은 먼저 읽음: 기다리는 동안 손을 떼면 체크가 바뀜
     return Within<RecPress>(delegate () {
       RecPress p = new RecPress(); p.T0 = Environment.TickCount; p.E = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+      p.Th = new Thread(delegate () { DpiThread(); p.Over = Over(p.E, x, y, held); }); p.Th.IsBackground = true; p.Th.Start();
       try { p.Web = p.E.Current.FrameworkId == "Chrome"; p.Live = LiveOf(p.E, x, y); } catch { }
       return p;
     }, ms, null);
@@ -12331,13 +12658,43 @@ public static class RecUia {
   }
   static AutomationElement Clicky(AutomationElement e) { for (int d = 0; d < 6 && e != null; d++, e = TreeWalker.ControlViewWalker.GetParent(e)) if (Actionable(e)) return e; return null; }   // 처음 만나는 누를 수 있는 것
   static object LiveOf(AutomationElement e, int x, int y) { AutomationElement k = Clicky(e); return (k != null ? McType.Hold(k) : McType.Near(e)) ?? McType.Around(e, x, y); }
-  // 마우스가 멈춘 자리를 미리 물어 둠 (답은 버림): 기다리지 않고 바로 돌아감. 끝나면 done(답이 왔나)
-  public static void Ask(int x, int y, Action<bool> done) {
-    Within<bool>(delegate () { bool ok = false; try { AutomationElement.FromPoint(new System.Windows.Point(x, y)); ok = true; } catch { } done(ok); return ok; }, 0, false);
+  // 마우스가 멈춘 자리를 미리 물어 둠: 기다리지 않고 바로 돌아감. 끝나면 done(답이 온 때 · 알림창의 것, 못 물었으면 null).
+  // full = 그다음에 몇 번째인지까지 다 봐 둠 (Full): 누르자마자 화면이 바뀌면 나중엔 못 셈. 크로미움의 첫 답은 대충이라 누른 것과 이름·종류가 같을 때만 씀 (RecHook.Handle)
+  public static void Ask(int x, int y, bool full, Action<RecPress> done) {
+    Within<bool>(delegate () {
+      RecPress p = null; AutomationElement e = null;
+      try { RecPress a = new RecPress(); a.X = x; a.Y = y; e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); a.T0 = Environment.TickCount; a.Over = Over(e, x, y, null); try { a.Web = e.Current.FrameworkId == "Chrome"; } catch { } a.Th = Thread.CurrentThread; p = a; } catch { }
+      done(p); if (full && p != null && p.Over == null && e != null) p.Full = Of(e, x, y, null, null);
+      return p != null;
+    }, 0, false);
   }
   // 그 요소를 찾는 방법 (이름표 글자 대신 그 체크박스를 적을 때). at = 가운데 자리. 못 하면 null
   public static RecTarget CaptureOf(AutomationElement e, int[] at, int ms) {
     return Within<RecTarget>(delegate () { int[] g = Geo(e.Current.BoundingRectangle); at[0] = g[0]; at[1] = g[1]; return Of(e, g[0], g[1], null, null); }, ms, null);
+  }
+  // 브라우저 알림창(확인·취소)은 자리로 물으면 그 밑에 깔린 쪽이 답함 (진짜 엣지에서 확인, K6) → 알림창 안에서 그 자리의 가장 작은 것.
+  // 누르자마자 뜨거나 닫혀서 나중에 물으면 늦음 → 누르기 전(마우스가 멈췄을 때, 아니면 누른 바로 그때)에 무엇인지까지 다 알아 둠 (Over)
+  static AutomationElement Alert(AutomationElement e, int x, int y) {   // 그 자리에 떠 있는 알림창. 없으면 null
+    try {
+      if (e.Current.FrameworkId != "Chrome") return null;
+      AutomationElement top = TopOf(e), w = McPage.Browser(top) ? McPage.In(top) : null;
+      return w == null || w.Current.ControlType != ControlType.Window || Automation.Compare(w, top) || !w.Current.BoundingRectangle.Contains(new System.Windows.Point(x, y)) ? null : w;
+    } catch { return null; }
+  }
+  static RecTarget Over(AutomationElement e, int x, int y, Func<bool> held) {   // held = 아직 누르고 있나: 손을 뗀 뒤에 보인 알림창은 그 누름이 띄운 것
+    AutomationElement w = e == null ? null : Alert(e, x, y); if (w == null || held != null && !held()) return null;
+    try { return Of(Above(w, e, x, y), x, y, null, null); } catch { return null; }
+  }
+  static AutomationElement Above(AutomationElement w, AutomationElement e, int x, int y) {
+    try {
+      if (w == null || McPage.Has(w, e)) return e;
+      double area = double.MaxValue; AutomationElement best = w; System.Windows.Point q = new System.Windows.Point(x, y);
+      foreach (AutomationElement k in w.FindAll(TreeScope.Descendants, Condition.TrueCondition)) try {
+        System.Windows.Rect r = k.Current.BoundingRectangle; if (r.IsEmpty || !r.Contains(q) || k.Current.IsOffscreen || r.Width * r.Height > area) continue;
+        best = k; area = r.Width * r.Height;
+      } catch { }
+      return best;
+    } catch { return e; }
   }
   static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live) {
     AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
@@ -12362,6 +12719,7 @@ public static class RecUia {
       t.Name = raw.Trim(); t.Padded = raw != t.Name;
       t.CType = KindOf(pick);
       if (t.Name.Length > 0 && t.Name.Length <= 60 && !t.Padded) {   // 아니면 몇 번째를 셀 수 없어 좌표로
+        if (box != null) Interlocked.Exchange(ref box[0], t.Copy());   // 세다가 시간이 다 되거나 화면이 바뀌어도 무엇을 눌렀는지는 남게 (RecHook 이 멈춰 있을 때 센 것과 맞춰 봄)
         Seen seen = Look(top, t.Name, t.CType, false);
         List<AutomationElement> hits = seen.Hits;
         t.Count = hits.Count; t.Off = seen.Off;
@@ -12372,13 +12730,20 @@ public static class RecUia {
     if (box != null) Interlocked.Exchange(ref box[0], t);
     try { return Other(t, blank ? first : pick, blank, top, x, y); } catch { return t; }
   }
+  static AutomationElement Outer(AutomationElement e) {   // e 가 든 맨 바깥 쪽. 쪽 안의 것이 아니면 null
+    AutomationElement d = null;
+    for (int i = 0; i < 300 && e != null; i++) { if (e.Current.ControlType == ControlType.Document) d = e; e = TreeWalker.RawViewWalker.GetParent(e); }
+    return d;
+  }
   // 브라우저 창이면 웹 페이지 안의 것인지 창의 것인지 갈라, 매크로가 찾을 곳을 돌려줌 (J0: 엣지 창의 X 도 이름이 '닫기')
   static AutomationElement Zone(AutomationElement top, AutomationElement e, out string zone) {
     zone = "";
     try {
       if (!McPage.Browser(top)) return top;
       AutomationElement p = McPage.In(top); if (p == null) return top;
-      bool inside = McPage.Has(p, e); zone = inside ? "page" : "win"; return inside ? p : top;
+      bool inside = McPage.Has(p, e);
+      if (!inside && p.Current.ControlType == ControlType.Window) { AutomationElement d = Outer(e); if (d != null) { p = d; inside = true; } }   // 누르자마자 알림창이 떠서 쪽이 가려짐 (K6)
+      zone = inside ? "page" : "win"; return inside ? p : top;
     } catch { return top; }
   }
   // 🧷 이름 말고 다른 방법 (D14): 이름 없는 칸이면 ① 하나뿐인 쓸 만한 id ② 옆 글자 ③ 여러 개인 id 의 몇 번째 ④ 다 안 되면 t 그대로(이름 있는 바깥 요소나 X·Y).
@@ -12486,10 +12851,29 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; public RecPic Pic; public RecTarget Over; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
+  public double Pics;                    // 📷 0 = 안 찍음, 그 밖 = 화면 배율 (K4)
+  int shots;
+  // 누르는 순간(화면이 바뀌기 전)의 둘레 360×200 을 딴 줄에서 찍고 누른 자리에 빨간 동그라미. 훅은 기다리지 않음
+  RecPic Snap(int x, int y) {
+    if (Pics <= 0 || shots >= 400) return null;
+    shots++; RecPic o = new RecPic(); double k = Math.Min(2.5, Math.Max(1, Pics));
+    ThreadPool.QueueUserWorkItem(delegate (object u) { try { RecUia.DpiThread(); o.Png = Shoot(x, y, k); } catch { } finally { o.Done = true; } });
+    return o;
+  }
+  static byte[] Shoot(int x, int y, double k) {
+    System.Drawing.Rectangle v = System.Windows.Forms.SystemInformation.VirtualScreen;
+    int w = Math.Min((int)(360 * k), v.Width), h = Math.Min((int)(200 * k), v.Height), l = Math.Max(v.Left, Math.Min(x - w / 2, v.Right - w)), t = Math.Max(v.Top, Math.Min(y - h / 2, v.Bottom - h));
+    using (System.Drawing.Bitmap b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb)) using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b)) {
+      g.CopyFromScreen(l, t, 0, 0, b.Size); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; float r = (float)(13 * k);
+      using (System.Drawing.Pen a = new System.Drawing.Pen(System.Drawing.Color.White, (float)(5.5 * k))) g.DrawEllipse(a, x - l - r, y - t - r, r * 2, r * 2);
+      using (System.Drawing.Pen a = new System.Drawing.Pen(System.Drawing.Color.FromArgb(225, 29, 72), (float)(2.8 * k))) g.DrawEllipse(a, x - l - r, y - t - r, r * 2, r * 2);
+      using (System.IO.MemoryStream m = new System.IO.MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); return m.ToArray(); }
+    }
+  }
   public volatile int Signal;            // 1 = F8(잠깐 멈춤/계속), 2 = F9(녹화 끝·가리키기 그만)
   public volatile bool Pointing;         // 🎯 가리키기 중: F8 = 지금 마우스 자리 읽기 (기록은 안 함)
   public volatile RecPoint Hover;        // 가리키기: 마우스가 멈춘 곳 (미리 보여 주기)
@@ -12508,7 +12892,7 @@ public class RecHook {
     PT p; if (!GetCursorPos(out p)) return;
     IntPtr hp = WindowFromPoint(p); Word = "";
     if (Mine(hp)) { Word = "녹화기 창 위예요 — 다른 프로그램 위에서 F7 을 누르세요."; return; }
-    Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; q.Enqueue(r); wake.Set();
+    Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; r.Pic = Snap(p.X, p.Y); q.Enqueue(r); wake.Set();
   }
   void Close7() { Word = ""; if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); }
   public void Choose(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
@@ -12532,6 +12916,7 @@ public class RecHook {
   Raw down; RecTarget downTarget;
   volatile int ups; volatile bool pressed;   // 뗀 횟수 · 누르고 있는 중 (훅이 바로 적음)
   int restX = int.MinValue, restY, restAt, askAt, gap; volatile bool asking; int stirs;   // 미리 묻기 (D17)
+  volatile RecPress still;               // 이 자리에 멈춘 뒤 처음 물은 것 (Full 까지)
   volatile Raw ready;                    // 마지막으로 미리 물어 답이 온 자리와 때
   int dblMs = 500, dragPx = 6;
 
@@ -12618,7 +13003,7 @@ public class RecHook {
         int msg = w.ToInt32();
         if ((m.flags & 3) == 0) {   // 프로그램이 보낸 입력은 기록 안 함
           Raw r = null;
-          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; r.Back = !SameTop(hp, GetForegroundWindow()); } }
+          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; r.Back = !SameTop(hp, GetForegroundWindow()); r.Pic = Snap(m.pt.X, m.pt.Y); } }
           else if (msg == 0x202 || msg == 0x205 || msg == 0x208) { r = new Raw(); r.Kind = 2; r.Data = msg == 0x202 ? 0 : msg == 0x205 ? 1 : 2; }
           else if (msg == 0x20A) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 3; r.Data = (short)((m.data >> 16) & 0xFFFF); } }
           if (r != null && r.Kind != 2) Close7();   // 메뉴를 두고 다른 일을 함 (메뉴 창 위의 누르기는 여기 안 옴)
@@ -12669,12 +13054,12 @@ public class RecHook {
     if (p.X != restX || p.Y != restY) { restX = p.X; restY = p.Y; restAt = now; gap = 0; }
     if (now - restAt < 40 || asking || (gap > 0 && now - askAt < gap) || Mine(WindowFromPoint(p))) return;   // 앞의 물음에 답이 없으면(멈춘 프로그램) 더 안 물음
     askAt = now; gap = gap == 0 ? 250 : Math.Min(2000, gap * 2); asking = true;   // 가만히 두면 점점 뜸하게
-    int n = stirs;
-    RecUia.Ask(p.X, p.Y, delegate (bool ok) { Raw a = new Raw(); a.X = p.X; a.Y = p.Y; if (ok && n == stirs) ready = a; asking = false; });
+    int n = stirs; bool one = gap == 250;
+    RecUia.Ask(p.X, p.Y, one, delegate (RecPress o) { if (one) still = null; if (o != null && n == stirs) { if (one) still = o; Raw a = new Raw(); a.X = p.X; a.Y = p.Y; a.Tick = o.T0; a.Over = o.Over; ready = a; } asking = false; });
   }
   // 누른 바로 그 자리를 60ms~0.6초 전에 물어 두었나 (더 오래됐으면 그사이 다른 것이 떴을 수 있음)
-  bool Asked(Raw r) { Raw a = ready; return a != null && a.X == r.X && a.Y == r.Y && r.Tick - a.Tick >= 60 && r.Tick - a.Tick <= 600; }
-  void Stir() { stirs++; ready = null; gap = 0; restAt = Environment.TickCount; }   // 누르거나 키를 치면 화면이 바뀔 수 있음 → 다시 물음
+  Raw Asked(Raw r) { Raw a = ready; return a != null && a.X == r.X && a.Y == r.Y && (r.Tick - a.Tick >= 60 || a.Over != null) && r.Tick - a.Tick <= 600 ? a : null; }
+  void Stir() { stirs++; ready = null; still = null; gap = 0; restAt = Environment.TickCount; }   // 누르거나 키를 치면 화면이 바뀔 수 있음 → 다시 물음
   // ---------- ✍️ 체크박스·라디오·목록은 "누르기" 대신 "그 값으로" (D19) ----------
   // 뗀 뒤 0.3초에 값을 봐서 바뀐 것이 확실할 때만 바꿈(모르겠으면 누른 그대로). 목록은 누름 → (화살표·글자·휠·끌기) → 보기를 누르거나 Enter·Tab 한 0.3초 뒤에 그 사이를 하나로 접음
   const int AFTER = 300;
@@ -12766,22 +13151,28 @@ public class RecHook {
     }
     if (r.Kind == 7) {   // 📌 F7: 누르지 않고 읽기만. 고를 때까지 시계를 멈춰 고민한 시간이 '기다리기'로 안 들어가게
       Core.PauseClock(r.T); at7 = r.T;
-      RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; int px = r.X, py = r.Y;
+      RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
       if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
       return;
     }
     if (r.Kind == 8 || r.Kind == 9) {
       Core.ResumeClock(r.T);
-      if (r.Kind == 9) { if (deal != null) { if (deal.End != null || deal.G.Kind != "combobox") Settle(); else deal = null; } Core.Pick(r.P, r.Data, at7); }
+      if (r.Kind == 9) { if (deal != null) { if (deal.End != null || deal.G.Kind != "combobox") Settle(); else deal = null; } if (Core.Pick(r.P, r.Data, at7)) Core.Attach(Core.Latest, r.P.Pic, at7); }
       return;
     }
     if (r.Kind == 1) {
       down = r;
       int x = r.X, y = r.Y;
-      bool sure = Asked(r); Stir();
-      RecPress p = Core.UseNames && !sure ? RecUia.First(x, y, 700) : null; if (p != null) Pressed();   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
-      downTarget = Core.UseNames ? RecUia.CaptureIn(x, y, 1500, false, p, delegate () { return ups == r.Ups; }) : null;
+      RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; Stir();
+      Func<bool> held = delegate () { return ups == r.Ups; };
+      RecPress p = Core.UseNames && a == null ? RecUia.First(x, y, 700, held) : null; if (p != null) { Pressed(); if (p.Th.Join(40)) over = p.Over; }   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
+      downTarget = !Core.UseNames ? null : over != null ? over : RecUia.CaptureIn(x, y, 1500, false, p, held);
+      if (p != null && over == null && p.Th.Join(300) && p.Over != null) downTarget = p.Over;
+      if (was != null && Core.UseNames && (downTarget == null || !downTarget.Findable) && Math.Abs(was.X - x) <= 8 && Math.Abs(was.Y - y) <= 8) {   // 누르자마자 화면이 바뀌어(알림창이 뜸·창이 닫힘) 못 셈 → 멈춰 있을 때 본 것으로
+        RecTarget f = was.Full; if (f == null && was.Th.Join(500)) f = was.Full;
+        if (f != null && f.Findable && (downTarget != null ? f.By == "name" && f.Name == downTarget.Name && f.CType == downTarget.CType : a != null && !was.Web && r.Tick - was.T0 <= 1500)) { f.DX += x - was.X; f.DY += y - was.Y; if (downTarget != null) f.Live = downTarget.Live; downTarget = f; }
+      }
       if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
       if (p == null) Pressed();
       soloAlt = soloWin = false;
@@ -12791,7 +13182,7 @@ public class RecHook {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
       if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y);
-      else Clicked(Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget), downTarget, r);
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); }
       down = null; downTarget = null;
       return;
     }
@@ -12947,7 +13338,7 @@ public class RecPlayer {
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
-    "param([string]$Live = '', [switch]$Point)   # PC 프로그램이 넘김: 바로 시작하고, 끝나면 이 파일로 돌려주고 닫힘 (-Point = 가리키기만)",
+    "param([string]$Live = '', [switch]$Point, [string]$Pics = '')   # PC 프로그램이 넘김: 바로 시작하고, 끝나면 이 파일로 돌려주고 닫힘 (-Point = 가리키기만 · -Pics = 누른 곳의 작은 그림을 둘 폴더, 이 PC 에만)",
     'try {',
     ...psDpiFix(),
     'try { [DpiFix]::Apply() } catch {}',
@@ -12994,10 +13385,12 @@ function genRecorder() {
     "$fromApp = $Live -ne ''",
     'function LiveOut($t){ try { [System.IO.File]::WriteAllText($Live, [string]$t, (New-Object System.Text.UTF8Encoding $false)) } catch {} }',
     'function LiveLines($snap){ LiveOut (\'{"kind":"macro-studio-live","lines":[\' + ((@($snap) | ForEach-Object { [RecCore]::J([string]$_) }) -join ",") + "]}") }',
+    'if($Pics -ne "" -and -not $Point){ $hook.Pics = $k }',
+    'function PicsOut(){ if($Pics -ne ""){ try { [void]$core.SavePics($Pics) } catch {} } }   # 📷 그림을 폴더에 넣고 이름을 동작에 (못 넣어도 녹화는 그대로)',
     'function LiveEnd(){   # 녹화를 마치고 프로그램으로 (버리기면 빈 것)',
     '  if($script:rec){ StopRec }; $script:saved = $true',
     '  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
-    '  if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" }',
+    '  if($core.Copy().Length -gt 0){ PicsOut; LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" }',
     '  $script:lived = $true; $form.Close()',
     '}',
     '# 클립보드에 (윈도우 클립보드 기록 Win+V·클라우드 동기화에는 안 남게 표시 — 입력한 글자나 창 제목이 들어 있을 수 있어서). 됐으면 $true',
@@ -13130,7 +13523,7 @@ function genRecorder() {
     '  } catch {}',
     '})',
     '$form.Add_FormClosing({ param($sender, $e)',
-    '  if($fromApp -and -not $Point -and -not $script:lived){ if($script:rec){ StopRec }; $script:saved = $true; $script:lived = $true; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" } }   # X 로 닫아도 녹화한 것은 돌려줌',
+    '  if($fromApp -and -not $Point -and -not $script:lived){ if($script:rec){ StopRec }; $script:saved = $true; $script:lived = $true; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if($core.Copy().Length -gt 0){ PicsOut; LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" } }   # X 로 닫아도 녹화한 것은 돌려줌',
     '  if(-not $script:saved -and $core.Copy().Length -gt 0 -and -not (Ask "저장하지 않은 녹화가 있어요. 그래도 닫을까요?")){ $e.Cancel = $true; return }',
     '  if($script:rec){ StopRec }',
     '  $timer.Stop(); $hook.StopPoint(); $player.Stop(); $pop.Dispose()',
@@ -13908,8 +14301,9 @@ function genPyBat(l, pyName) {
     // 3) 기본 부품이 끝내 안 깔렸으면 .py 로 넘어가지 않고 여기서 멈춤 (엉뚱한 오류 2연발 방지)
     `%PY% -c "import ${base.join(', ')}" >nul 2>nul || goto baderr`,
     ':run',
+    'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"',   // 🖥️ 바탕화면 아이콘·단축키 (K7)
     '%PY% "%F%" %*',   // %* = 메뉴가 넘기는 --capture / --editvars
-    'if errorlevel 1 if not defined MACRO_STUDIO pause',
+    'if errorlevel 1 if not "%MACRO_STUDIO%"=="1" pause',
     'exit /b',
     ':baderr',
     'echo.',
@@ -13935,7 +14329,7 @@ function genPyBat(l, pyName) {
 }
 /* .ahk 에서 안 되는 기능 목록 (내보낼 때 알려줌) */
 function ahkUnsupported(l) {
-  const m = new Set();
+  const m = new Set(); l = flatCalls(l);
   walkOn(l.steps, s => {   // 꺼 둔 동작은 어차피 안 돎
     if (s.type === 'readput') m.add('영역 값 읽어 입력');
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
@@ -13946,6 +14340,7 @@ function ahkUnsupported(l) {
     if (s.type === 'webclick') m.add(s.notfound === 'continue' ? '웹 요소 찾아 클릭' : '웹 요소 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
     if (s.type === 'setvar' && s.from === 'read') m.add('변수 ← 화면 글자 읽기');
     if (s.type === 'setvar' && s.from === 'excel') m.add('변수 ← 엑셀 칸 값 — 빈 값이 들어가요');
+    if (groupTries(s) > 1) m.add(`묶음 "${groupName(s)}"의 '안 되면 처음부터 다시' — 한 번만 해요`);
     if (isRowsLoop(s)) m.add('엑셀 줄마다 반복 — 0번 돌아요(안에 담은 동작도 안 함)');
     if (s.type === 'setvar' && s.from === 'calc') m.add('변수 ← 계산 — 빈 값이 들어가요');
     if (s.type === 'aiask' && s.who !== 'human') m.add('AI에게 묻기 — .ahk 는 AI 대신 사람에게 물어요');
@@ -13959,7 +14354,7 @@ function ahkUnsupported(l) {
 }
 /* 건너뛰는 조건 안에 "멈춤/반복 빠져나가기"가 있으면 반복이 안 끝날 수 있음 */
 function ahkLostExit(l) {
-  return anyStep(l.steps, s => s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text' || s.what === 'web')
+  return anyStep(flatCalls(l).steps, s => s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text' || s.what === 'web')
     && anyStep([...(s.children || []), ...(s.elseChildren || [])], x => x.type === 'stop' || x.type === 'break'));
 }
 
@@ -13984,8 +14379,10 @@ function genRunBat() {
     'if /i "%~1"=="--editvars" set "A=-EditVars"',
     'if /i "%~1"=="--step" set "A=-Step"',
     'if /i "%~1"=="--dry" set "A=-Dry"',
+    'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"',   // 🖥️ 바탕화면 아이콘·단축키 (K7): 잘 끝나면 창을 닫고, 다른 매크로가 돌고 있으면 시작 안 함
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0macro.ps1" %A%',
     'if errorlevel 1 echo  [!] Error above? If it says the script was blocked by antivirus, see README.txt (macro-studio folder).',
+    'if not errorlevel 1 if "%MACRO_STUDIO%"=="icon" exit /b',
     'echo.', 'pause', 'exit /b', ...NOEXT_BAT, ''].join('\r\n');
 }
 /* START 메뉴 (작업방 목록은 tools\macros.json 에서 읽음 → 메뉴 코드는 늘 같음) */
@@ -14141,7 +14538,7 @@ function genMenu() {
 function countSteps(l) { let n = 0; walkSteps(l.steps, () => n++); return n; }
 function packList(lang = 'ps') {
   return state.loops.map(l => ({ folder: l.folder, name: String(l.name || '').replace(/[\r\n]/g, ' '), steps: countSteps(l),
-    images: imgNames(l), imgDir: imgDirOf(l), vars: (l.vars || []).filter(v => cleanVarName(v.name)).length, lang }));
+    images: imgNames(flatCalls(l)), imgDir: imgDirOf(l), vars: (flatCalls(l).vars || []).filter(v => cleanVarName(v.name)).length, lang }));
 }
 function packReadme(list, built) {
   const isPy = (list[0] && list[0].lang) === 'py';
@@ -14311,7 +14708,7 @@ function doExport(kind) {
     toast('글자 찾기 시험 도우미를 받았어요 (text-find-test) — 매크로 파일과 같은 폴더에 두세요');
   } else if (kind === 'imgcap') {
     const ps1 = 'image-capture.ps1';
-    download(ps1, genImageCapturer(imgNames(l), imgDirOf(l)), 'text/plain;charset=utf-8');
+    download(ps1, genImageCapturer(imgNames(flatCalls(l)), imgDirOf(l)), 'text/plain;charset=utf-8');
     download('image-capture-run.bat', genHelperBat(ps1), 'application/bat');
     toast('이미지 캡처 도우미를 받았어요 — 매크로 파일과 같은 폴더에 두세요');
   } else if (kind === 'backup') {
@@ -14357,7 +14754,7 @@ function recordedHere(o) {
     if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
   });
   save(); renderAll();
-  if (at) { const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
+  if (at) { unfoldTo(first.id); const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
   toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
 }
 function importDesignText(text) {
