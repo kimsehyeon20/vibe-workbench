@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { tools, psFn, qPs } from './uia_harness.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'table-put-')), ONLY = process.env.ONLY || '';
 fs.mkdirSync(out, { recursive: true });
@@ -239,11 +240,11 @@ if (want('ui')) {
 /* 편집 창 (폰 폭) */
 async function sheet() {
   let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { notes.push('playwright 가 없어 편집 창 건너뜀'); return; }
-  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.setDefaultTimeout(8000);
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; await unfold(p); p.on('pageerror', e => errs.push(e.message)); p.setDefaultTimeout(8000);
   try {
     const seed = { screen: { w: 1920, h: 1080 }, loops: [LOOP([{ id: 'r', type: 'webclick', act: 'read', by: 'near', near: '번호', side: 'below', ctype: 'cell', win: '', nth: 2, name: '', match: 'exact', readTo: '표', read: 'number', retries: 5, every: 0.7, notfound: 'pause', saveTo: '' }, X({ many: false })])] };
     await p.route(/^https?:/, r => r.abort()); await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify(seed)); await p.goto('file://' + path.join(here, '../index.html'));
-    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); }, n = g => p.locator(`#sheet-body .chk-row[data-group="${g}"]`).count(), hit = (g, v) => p.click(`#sheet-body [data-group="${g}"] [data-value="${v}"]`), body = () => p.textContent('#sheet-body'), shot = async k => { if (process.env.SHOT) await p.locator('#sheet-body').screenshot({ path: path.join(out, k + '.png') }); };
+    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector(SHEET); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); }, n = g => p.locator(`#sheet-body .chk-row[data-group="${g}"]`).count(), hit = (g, v) => p.click(`#sheet-body [data-group="${g}"] [data-value="${v}"]`), body = () => p.textContent('#sheet-body'), shot = async k => { if (process.env.SHOT) await p.locator('#sheet-body').screenshot({ path: path.join(out, k + '.png') }); };
     const saved = i => p.evaluate(i => state.loops[0].steps[i], i), wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sheet-body').scrollWidth <= document.querySelector('#sheet-body').clientWidth);
     await open('r'); same([await n('head'), await n('side'), await n('read')], [0, 1, 1], '편집 창: 표가 아니면 머리글 칸이 없음'); await hit('ctype', 'table');
     same([await n('head'), await n('side'), await n('read'), await n('ctype'), await p.locator('[data-k="nth"]').count(), await wide()], [1, 0, 0, 1, 0, true], '편집 창: 표면 방향·숫자만·몇 번째가 사라지고 머리글이 나옴'); ok(/표 안에 있는 글자/.test(await body()) && /탭/.test(await body()), '편집 창: 표 안내');

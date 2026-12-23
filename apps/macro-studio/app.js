@@ -1112,9 +1112,70 @@ function stepDesc(s) {
     default: return '';
   }
 }
+/* ===== 목록에 보이는 말 (F1): 제목 = 무엇을 어떻게 하는지 한 문장, 작은 글 = 곁들임 =====
+   실행 기록·생성 코드·흐름 보기는 그대로 stepDesc 를 씀(기록과 동작을 짝짓는 글이라 바꾸면 안 됨). 뻔한 것(못 찾으면 일시정지)은 안 적음 */
+const NF_SAY = { continue: '넘어감', stop: '끝냄', next: '다음 바퀴로' };
+function sayCut(t, n = 26) { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; }
+function sayWhat(s) {   // '조회' 단추 · '성명' 오른쪽 입력칸 · 이름 없는 입력칸(empNm)
+  const t = sayCut(webText(s)) || '?', b = webBy(s), k = isReadStep(s) ? readKind(s) : isSetStep(s) ? 'any' : s.ctype, nth = num(s.nth) > 1 ? `${num(s.nth)}번째 ` : '';
+  const kind = k === 'table' ? '표' : k === 'cell' || k === 'text' ? '' : CTYPE[k] && k !== 'any' ? CTYPE[k] : '';
+  if (b === 'id') return `${nth}${kind || '칸'} (${t})`;
+  if (b === 'near') return k === 'table' ? `'${t}' 이(가) 든 표` : `'${t}' ${SIDES[webSide(s)]} ${nth}${kind || (isReadStep(s) ? '글자' : '칸')}`;
+  return `${nth}'${t}'${kind ? ' ' + kind : isSetStep(s) ? ' 칸' : ''}`;
+}
+function sayAct(s, what) {   // 찾은 뒤 하는 일 (웹 요소·그림·글자 공통)
+  if (s.act === 'none') return `${what} 보일 때까지 기다리기`;
+  if (s.act === 'gone') return `${what} 사라질 때까지 기다리기`;
+  if (s.act === 'move') return `${what} 위로 마우스 옮기기`;
+  return `${what} ${s.double ? '두 번 누르기' : s.button === 'right' ? '오른쪽 클릭' : s.button === 'middle' ? '가운데 클릭' : '누르기'}`;
+}
+function stepSay(s) {
+  const nf = isFindStep(s) && NF_SAY[s.notfound] ? `${isReadStep(s) ? '못 읽으면' : isSetStep(s) ? '못 넣으면' : s.act === 'gone' ? '안 사라지면' : '못 찾으면'} ${NF_SAY[s.notfound]}` : '';
+  const al = d => (s.alias && d.startsWith(`[${s.alias}] `) ? d.slice(s.alias.length + 3) : d);
+  switch (s.type) {
+    case 'url': { const u = String(s.url || '').trim(); let h = ''; try { const x = new URL(u); h = x.host || ''; if (x.protocol === 'file:') h = decodeURIComponent(x.pathname.split('/').pop()); } catch { h = u.split(/[\\/]/).pop(); } return { t: h ? `${sayCut(h, 34)} 열기` : '웹 주소 열기', d: u && u !== 'https://' && u !== h ? u : '' }; }
+    case 'move': return { t: '마우스 옮기기', d: `X ${s.x}, Y ${s.y} 자리로` };
+    case 'click': { const n = s.rec && sayCut(s.rec.name); return { t: sayAct({ ...s, act: 'click' }, n ? `'${n}' 자리` : '화면의 한 곳'), d: `X ${s.x}, Y ${s.y} 자리` }; }
+    case 'drag': return { t: '끌어서 놓기', d: `X ${s.x1}, Y ${s.y1} → X ${s.x2}, Y ${s.y2}` };
+    case 'hotkey': return { t: `${stepDesc(s)} 누르기`, d: '' };
+    case 'text': return { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHowDesc(s).replace(/^\s*[·(]\s*|\)$/g, '') };
+    case 'win': return { t: `'${sayCut(s.title) || '?'}' 창을 앞으로`, d: '' };
+    case 'scroll': case 'wait': return { t: stepDesc(s), d: '' };
+    case 'imgclick': return { t: sayAct(s, `'${cleanImgName(s.img) || '?'}' 그림`), d: nf };
+    case 'textclick': return { t: sayAct(s, `글자 '${sayCut(s.text) || '?'}'`), d: nf };
+    case 'webclick': {
+      const w = sayWhat(s);
+      if (isReadStep(s)) return { t: `${w} 읽기 → {${cleanVarName(s.readTo) || '?'}}`, d: [s.read === 'number' ? '숫자만' : '', nf].filter(Boolean).join(' · ') };
+      if (isSetStep(s)) {
+        const k = setKind(s), v = String(s.value ?? ''), on = setOnOff(v), val = setMasked(s) ? '●●●●' : `"${sayCut(v, 30)}"`;
+        return { t: k === 'checkbox' && on >= 0 ? `${w} ${on ? '켜기' : '끄기'}` : k === 'radio' && v.trim() === '1' ? `${w} 고르기` : v === '' ? `${w} 비우기` : k === 'combobox' || k === 'radio' ? `${w}에서 ${val} 고르기` : `${w}에 ${val} 넣기`, d: nf };
+      }
+      return { t: sayAct(s, w), d: nf };
+    }
+    case 'readput': return { t: `화면 영역의 ${s.read === 'number' ? '숫자' : '글자'} 읽어 넣기`, d: '' };
+    case 'excel': { const w = s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 ${s.many === true ? '줄' : '칸'}` : `${String(s.cell || '?').toUpperCase()} 칸`; return { t: `엑셀 ${w}에 ${s.src === 'clip' ? '복사한 값' : s.many === true ? '표' : `"${sayCut(s.value, 20)}"`} 넣기`, d: stepDesc(s) }; }
+    case 'file': return { t: `${sayCut(s.pattern, 20) || '*'} 파일 ${s.fileAct === 'copy' ? '복사하기' : '옮기기'}`, d: stepDesc(s) };
+    case 'clipsave': return { t: `복사한 그림을 '${cleanImgName(s.img) || '?'}'(으)로 보관`, d: '' };
+    case 'imgpaste': return { t: `'${cleanImgName(s.img) || '?'}' 그림 붙여넣기`, d: '' };
+    case 'aiask': return { t: `${s.who === 'human' ? '사람' : 'AI'}에게 묻기 → {${cleanVarName(s.saveTo) || '?'}}`, d: String(s.question || '').replace(/\s+/g, ' ').trim() };
+    case 'repeat': case 'if': { const x = al(stepDesc(s)), i = s.type === 'if' ? x.lastIndexOf(' → ') : x.indexOf(' (동작 '); return i > 0 ? { t: x.slice(0, i).replace(/웹 요소 '/, "'"), d: x.slice(i).replace(/^ → |^ /, '').replace(/^\((동작 [^)]*)\)/, '$1') } : { t: x, d: '' }; }
+    case 'break': return { t: '반복 끝내기', d: '가장 가까운 반복문의 다음 동작으로' };
+    case 'next': return { t: '다음 바퀴로', d: '이번 바퀴의 남은 동작은 건너뜀' };
+    case 'stop': return { t: '매크로 끝내기', d: '' };
+    default: return { t: stepDesc(s) || stepType(s).label, d: '' };
+  }
+}
+/* 🪟 어느 창에서 하는 동작인가: 창이 바뀌는 동작에만 적음 */
+function whereName(s) {
+  const t = String(s.win || (s.rec && s.rec.title) || (s.type === 'win' ? s.title : '') || '').replace(/[\u200b\u200e\u200f]/g, '');
+  return sayCut(t.replace(/\s*(외 페이지 \d+개|및 \d+개 페이지.*|and \d+ more pages?).*$/i, '').replace(/\s[-–—]\s(프로필 \d+|개인|회사|Profile \d+|Personal|Work)(?=\s[-–—]|$)/gi, '').replace(/\s[-–—]\s(Microsoft Edge|Google Chrome|Chrome|Whale|Mozilla Firefox|Internet Explorer)$/i, ''), 28);
+}
+function whereMarks(steps) { const m = new Map(); let last = ''; walkSteps(steps, s => { const w = whereName(s); if (w && w !== last) { last = w; if (s.type !== 'win') m.set(s.id, w); } }); return m; }
+
 function countOf(arr) { return Array.isArray(arr) ? arr.length : 0; }
 function kidsText(arr) { const n = countOf(arr), off = n ? arr.filter(isOff).length : 0; return `${n - off}개${off ? ` · 꺼 둠 ${off}개` : ''}`; }   // 묶음 설명 "(동작 2개 · 꺼 둠 1개)"
 function readNth(s) { return !(webBy(s) === 'near' && ['text', 'table'].includes(readKind(s))); }   // '같은 줄 글자'·표 통째로는 몇 번째가 없음 (이어진 글자 전부 · 그 글자가 든 표)
+function setMasked(s) { const v = String(s.value ?? ''); return v !== '' && !textRefs(v).length && SECRET_NAME.test(webText(s) + ' ' + String((s.rec || {}).name || '')); }   // 비밀번호 칸에 그대로 적은 값
 function findDesc(s) {
   if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 (최대 = 횟수 × 간격)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
@@ -1126,7 +1187,7 @@ function findDesc(s) {
   }
   if (isSetStep(s)) {   // ✍️ 값 넣기: ← "값" (비밀번호 칸에 그대로 적은 값은 가림 — 이 글이 실행 기록에도 남음)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', k = setKind(s), v = String(s.value ?? ''), on = setOnOff(v);
-    const say = v !== '' && !textRefs(v).length && SECRET_NAME.test(webText(s) + ' ' + String((s.rec || {}).name || '')) ? '●●●● (가림)' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v === '' ? '비우기' : `"${v.length > 40 ? v.slice(0, 40) + '…' : v}"`;
+    const say = setMasked(s) ? '●●●● (가림)' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v === '' ? '비우기' : `"${v.length > 40 ? v.slice(0, 40) + '…' : v}"`;
     return `${num(s.nth) > 1 ? `${num(s.nth)}번째 ` : ''}← ${say}${typeHowDesc(s)} (못 넣으면 ${nf})`;
   }
   const act = s.act === 'none' ? '찾기만' : s.act === 'move' ? '찾아 이동'
@@ -1282,12 +1343,14 @@ function hasIssues(l) { refreshOrphans(l); return anyStep(l.steps, stepIssue); }
 const ICON = {
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>',
 };
 
+let WHERE = new Map();   // 동작 id → 여기서부터 이 창
 function renderSteps() {
   const l = activeLoop();
-  refreshOrphans(l);
+  refreshOrphans(l); WHERE = whereMarks(l.steps);
   const ol = $('#steps');
   renderInto(ol, l.steps, null);
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
@@ -1349,27 +1412,25 @@ function stepLi(s, i, offUp) {
   const li = document.createElement('li');
   li.className = 'step' + (issue ? ' warn' : '') + (isContainer(s) ? ' container' : '') + (off ? ' off' : '');
   li.dataset.id = s.id;
-  const title = s.alias
-    ? `${escapeHtml(s.alias)}<small class="st-kind">${escapeHtml(t.label.replace(/\s*\(.*\)/, ''))}</small>`
-    : escapeHtml(t.label);
+  const say = stepSay(s), where = WHERE.get(s.id) || '';
+  const title = s.alias ? escapeHtml(s.alias) : escapeHtml(say.t), desc = [s.alias ? say.t : '', say.d].filter(Boolean).join(' · ');
+  li.title = ''; if (editingId === s.id && !$('#sheet').hidden) li.classList.add('sel');
   li.innerHTML = `
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       <div class="st-main">
         <div class="st-type"><span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
-        <div class="st-desc">${escapeHtml(stepDesc(s))}</div>
+        ${where || desc ? `<div class="st-desc">${where ? `<span class="st-where">🪟 ${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
       </div>
       <div class="step-actions">
-        <button data-act="up" aria-label="위로">${ICON.up}</button>
-        <button data-act="down" aria-label="아래로">${ICON.down}</button>
-        <button data-act="del" aria-label="삭제" class="danger">${ICON.trash}</button>
+        <button type="button" data-act="menu" aria-haspopup="menu" aria-label="${escapeHtml(sayCut(say.t, 30))} — 할 일 더 보기" title="복제 · 끄기 · 옮기기 · 지우기 …">${ICON.more}</button>
       </div>
     </div>`;
   li.querySelector('.st-main').onclick = () => openStepSheet(s.id);
   li.querySelectorAll('.step-actions button').forEach(btn => {
-    btn.onclick = e => { e.stopPropagation(); stepAction(btn.dataset.act, s.id); };
+    btn.onclick = e => { e.stopPropagation(); if (btn.dataset.act === 'menu') stepMenu(btn, s.id); else stepAction(btn.dataset.act, s.id); };
   });
   li.querySelector('.drag-handle').addEventListener('pointerdown', e => startStepDrag(e, s.id));
 
@@ -1475,7 +1536,9 @@ function stepAction(act, id) {
     });
     return;
   }
-  if (act === 'up' && idx > 0) { [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]]; }
+  if (act === 'off') { if (isOff(arr[idx])) delete arr[idx].off; else arr[idx].off = true; }
+  else if (act === 'dup') { const c = JSON.parse(JSON.stringify(arr[idx])); walkSteps([c], x => { x.id = uid(); }); arr.splice(idx + 1, 0, c); }
+  else if (act === 'up' && idx > 0) { [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]]; }
   else if (act === 'down' && idx < arr.length - 1) { [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]]; }
   save(); renderSteps();
 }
@@ -1529,29 +1592,31 @@ $('#panel-edit').onclick = () => { const id = panelStack[panelStack.length - 1];
 $('#panel-play').onclick = () => { const r = locate(panelStack[panelStack.length - 1]); if (r) openPreview([offAbove(r.step.id) ? Object.assign({}, r.step, { off: true }) : r.step]); };   // 꺼 둔 묶음 안이면 꺼 둔 것처럼
 
 /* ===== 동작 추가/편집 시트 ===== */
-let draft = null, editingId = null, addTarget = { parentId: null, key: null }, origDraft = null;
+let draft = null, editingId = null, addTarget = { parentId: null, key: null, after: null }, origDraft = null;
+let kindOpen = false, kindFind = '', advOpen = false, cleanDraft = '';   // 종류 고르는 중 · 찾는 말 · 🔧 자세한 설정 펼침 · 열었을 때 모습(고쳤는지 보려고)
 
-function openStepSheet(id, parentId, key) {
-  editingId = id;
-  addTarget = { parentId: parentId ?? null, key: key ?? null };
+function openStepSheet(id, parentId, key, after) {   // after = 이 동작 바로 뒤에 새 동작 넣기 (F6)
+  if (typeof sheetLeave === 'function' && !sheetLeave()) return;   // 넓은 창에서 편집하다 다른 동작을 누름 → 고친 것부터 저장 (F7)
+  editingId = id; kindOpen = id == null; advOpen = false; kindFind = '';
+  addTarget = { parentId: parentId ?? null, key: key ?? null, after: after ?? null };
   if (id == null) draft = { type: 'click', x: 100, y: 100, button: 'left', double: false };
   else { const r = locate(id); draft = r ? JSON.parse(JSON.stringify(r.step)) : { type: 'click', x: 100, y: 100 }; }
   origDraft = JSON.parse(JSON.stringify(draft));   // 종류를 바꿨다 돌아오면 원래 설정·담긴 동작 복원용
   tgtNote = null;
-  $('#sheet-title').textContent = id == null ? '동작 추가' : '동작 수정';
+  $('#sheet-title').textContent = id == null ? (after ? `${stepNo(after, activeLoop().steps)} 동작 뒤에 넣기` : '동작 추가') : `${stepNo(id, activeLoop().steps)} 동작 고치기`;
   $('#sheet-dup').hidden = id == null;
-  renderSheetBody();
-  showSheet('#sheet', '#sheet-bg');
+  renderSheetBody(); cleanDraft = JSON.stringify(draft);
+  $('#sheet').setAttribute('aria-modal', String(!(typeof sheetDocked === 'function' && sheetDocked())));   // 넓은 창에서는 목록과 나란히 (F7)
+  showSheet('#sheet', '#sheet-bg'); document.body.classList.add('step-open'); $('#sheet-body').scrollTop = 0;
+  document.querySelectorAll('.step.sel').forEach(e => e.classList.remove('sel')); if (id != null) document.querySelectorAll(`.step[data-id="${id}"]`).forEach(e => e.classList.add('sel'));
 }
 
 function renderSheetBody() {
   const body = $('#sheet-body');
   const l = activeLoop();
-  let html = '<div class="type-grid">';
-  const opt = (k, v) => `<button class="type-opt${sheetKind(draft) === k ? ' on' : ''}" data-type="${k}"><span class="ti">${v.ico}</span><span class="tl">${v.label}</span></button>`;
-  for (const [k, v] of Object.entries(TYPES)) html += opt(k, v) + (k === 'webclick' ? opt('webset', SET_TYPE) + opt('webread', READ_TYPE) : '');
-  html += '</div>';
-  html += fieldsFor(draft.type);
+  $('#sheet').classList.toggle('choosing', kindOpen);
+  if (kindOpen) { kindRender(body); return; }   // 종류 고르는 화면 (F3, easy.js)
+  let html = kindNowHtml() + fieldsFor(draft.type);
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
   html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm || draft.off ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인 · ⏸ 끄기</summary>`
     + inpT('메모 (무엇을·왜 — 실행 창과 AI 도우미가 읽어요)', 'note', '예: 결재 올리기 단추 누르기', 'maxlength="200"')
@@ -1571,11 +1636,13 @@ function renderSheetBody() {
     setRecAt(same ? null : { loopId: activeLoop().id, id: editingId, before }); pinShow();
   }; });
   pinShow();
+  sheetFold(body);   // 자주 안 쓰는 칸은 접기 (F2, easy.js)
   bindFields();
 }
 
 function setType(type) {
-  if (draft && sheetKind(draft) === type) return;                         // 같은 종류를 다시 누름 → 그대로
+  const fresh = kindOpen; kindOpen = false;
+  if (draft && sheetKind(draft) === type) { if (fresh) renderSheetBody(); return; }                         // 같은 종류를 다시 누름 → 그대로
   tgtNote = null;
   if (origDraft && sheetKind(origDraft) === type) { draft = JSON.parse(JSON.stringify(origDraft)); renderSheetBody(); return; }
   if (draft && draft.type === 'webclick' && ['webclick', 'webread', 'webset'].includes(type) && webText(draft).trim()) { draft.act = { webread: 'read', webset: 'set' }[type] || 'click'; webFill(draft); renderSheetBody(); return; }   // 🧭 ↔ ✍️ ↔ 📖: 적어 둔 찾는 곳은 그대로
@@ -2328,8 +2395,8 @@ $('#sheet-save').onclick = () => {
   finalizeDraft(draft);
   if (editingId == null) {
     if (!draft.id) draft.id = uid();
-    const arr = listOf(addTarget.parentId, addTarget.key) || activeLoop().steps;
-    arr.push(draft);
+    const at = addTarget.after ? locate(addTarget.after) : null;
+    if (at) at.arr.splice(at.idx + 1, 0, draft); else (listOf(addTarget.parentId, addTarget.key) || activeLoop().steps).push(draft);
   } else {
     const r = locate(editingId);
     if (r) { draft.id = editingId; r.arr[r.idx] = draft; }
@@ -2350,12 +2417,14 @@ $('#sheet-dup').onclick = () => {
   r.arr.splice(r.idx + 1, 0, copy);                      // 바로 아래에 복제본
   save(); renderSteps(); hideSheet('#sheet', '#sheet-bg'); toast('동작을 복제했어요');
 };
-$('#sheet-close').onclick = () => hideSheet('#sheet', '#sheet-bg');
-$('#sheet-bg').onclick = () => hideSheet('#sheet', '#sheet-bg');
+$('#sheet-close').onclick = $('#sheet-bg').onclick = () => { if (typeof sheetClose === 'function') sheetClose(); else hideSheet('#sheet', '#sheet-bg'); };
 $('#add-step').onclick = () => openStepSheet(null);
 
 function showSheet(s, bg) { $(bg).hidden = false; $(s).hidden = false; }
-function hideSheet(s, bg) { $(bg).hidden = true; $(s).hidden = true; captureTarget = null; }
+function hideSheet(s, bg) {
+  $(bg).hidden = true; $(s).hidden = true; captureTarget = null;
+  if (s === '#sheet') { document.body.classList.remove('step-open'); document.querySelectorAll('.step.sel').forEach(e => e.classList.remove('sel')); }
+}
 
 /* ===== 작업방 추가/삭제 ===== */
 $('#add-loop').onclick = () => {

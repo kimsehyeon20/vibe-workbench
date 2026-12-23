@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
 import { tools, here, psFn, runPs, runCs, qPs, qCs, psTree } from './uia_harness.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'alt-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
@@ -306,11 +307,11 @@ if (T.cs && !CASE) {
 // 편집 창·기록 보기를 폰 폭에서 눌러 봄
 let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { console.log('playwright 가 없어 화면 시험 건너뜀'); }
 if (pw && !CASE) {
-  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; await unfold(p); p.on('pageerror', e => errs.push(e.message));
   try {
     const seed = { screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '다른 방법', delay: 0, gap: 0.5, vars: [], steps: [S('id'), S('name', { id: 'b', name: '조회', rec: undefined }), S('id', { id: 'c', notfound: 'continue' })] }] };
     await p.route(/^https?:/, r => r.abort()); await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify(seed)); await p.goto('file://' + path.join(here, '../index.html'));
-    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); }, stat = () => p.textContent('[data-altstat]'), saved = i => p.evaluate(i => state.loops[0].steps[i], i);
+    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector(SHEET); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); }, stat = () => p.textContent('[data-altstat]'), saved = i => p.evaluate(i => state.loops[0].steps[i], i);
     const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sheet-body').scrollWidth <= document.querySelector('#sheet-body').clientWidth), on = () => p.locator('[data-group="alt"] .chk.on').count();
     await open('a'); eq([await on(), /다른 방법 2가지로도/.test(await stat()), await wide()], [1, true, true], '편집 창: 처음은 켜짐·가로 넘침 없음'); if (process.env.SHOT) { await p.locator('[data-altstat]').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(out, 'alt.png') }); }
     await p.click('[data-group="alt"] .chk'); eq([await on(), /써 보지 않고/.test(await stat())], [0, true], '편집 창: 끔'); await keep(); eq((await saved(0)).alt, false, '편집 창: 끈 것이 저장됨');
@@ -319,7 +320,7 @@ if (pw && !CASE) {
     await open('b'); eq(await p.locator('[data-altstat]').count(), 0, '편집 창: 녹화한 게 없으면 안 보임'); await p.click('#sheet-close'); await open('c'); eq([await p.locator('[data-group="alt"]').count(), /없을 수도 있다/.test(await stat())], [0, true], '편집 창: 넘어가기면 까닭만'); await p.click('#sheet-close');
     // 기록 보기 → 이 방법으로 바꾸기 → 저장
     await p.click('#rl-open'); await p.fill('#rl-text', logOf('id 만 바뀜 → 이름으로 저절로') || `09:12:03\t=== 시작: 다른 방법\n09:12:04\t▶ ${W_ID} 찾아 클릭 (못 찾으면 일시정지)  #a\n09:12:05\t${FIX(W_NAME, W_ID)}\n09:12:06\t=== 끝까지 실행했어요`); await p.click('#rl-go'); eq(await p.locator('[data-rlalt]').count(), 1, '기록 보기: 바꾸기 단추'); if (process.env.SHOT) { await p.locator('[data-rlalt]').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(out, 'log.png') }); }
-    ok(await p.evaluate(() => document.querySelector('#rl-body').scrollWidth <= document.querySelector('#rl-body').clientWidth), '기록 보기: 가로 넘침 없음'); await p.click('[data-rlalt]'); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); eq((await saved(0)).by, 'id', '기록 보기: 누르기만 하면 아직 저장 전'); eq(await p.textContent('[data-way].on'), "이름 '조회' · 하나뿐", '편집 창에 그 방법이 골라져 있음'); await keep();
+    ok(await p.evaluate(() => document.querySelector('#rl-body').scrollWidth <= document.querySelector('#rl-body').clientWidth), '기록 보기: 가로 넘침 없음'); await p.click('[data-rlalt]'); await p.waitForSelector(SHEET); eq((await saved(0)).by, 'id', '기록 보기: 누르기만 하면 아직 저장 전'); eq(await p.textContent('[data-way].on'), "이름 '조회' · 하나뿐", '편집 창에 그 방법이 골라져 있음'); await keep();
     const s0 = await saved(0); eq([s0.by, s0.name, s0.aid, s0.nth, s0.ctype, s0.saveTo], [undefined, '조회', undefined, 1, 'button', '됨'], '저장하면 바뀜'); eq(errs, [], '화면 오류 없음');
   } catch (e) { ok(false, '화면 시험 실행 실패 ' + e.message.split('\n').slice(0, 4).join(' ')); }
   await b.close();

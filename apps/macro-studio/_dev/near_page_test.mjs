@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { loadApp } from './harness.mjs';
 import { tools, runCs, runPs, runPy, keyed, qPs, qCs } from './uia_harness.mjs';
 import { uiaNodes } from './dom_nodes.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'near-page-'));
 fs.mkdirSync(out, { recursive: true });
@@ -152,7 +153,7 @@ async function sheet() {
     web('w2', { by: 'near', near: '성명', side: 'right' }), web('w3', { name: '검색' }),
     { id: 'c1', type: 'click', x: 530, y: 110, button: 'left', double: false, rec: { name: '', ctype: 'edit', nth: 0, count: 0, off: 0, dx: 2, dy: 1, app: 'chrome', title: '신청 - Chrome', near: [{ t: '금액', side: 'right', nth: 1, one: true, sure: true }] } },
     { id: 'c2', type: 'click', x: 5, y: 6, button: 'left', double: false, rec: { name: '', ctype: 'edit', nth: 0, count: 0, off: 0, dx: 0, dy: 0, app: 'chrome', title: '신청 - Chrome' } }];
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }), p = await ctx.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }), p = await ctx.newPage(); p.setDefaultTimeout(6000); await unfold(p); p.on('pageerror', e => errs.push(e.message));
   try {
     await ctx.route(/^https?:/, r => r.abort());
     await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps, vars: [] }] }));
@@ -171,7 +172,7 @@ async function sheet() {
     // 녹화 때 본 방법 단추 → 저장하면 안 쓰는 칸은 지움
     await open('w1'); await way(3); eq([await on(), await d()], [[false, false, false, true], { by: 'near', name: '저장', near: '도움말', side: 'below', nth: 2 }], '편집 창: 녹화 때 본 다른 글자로'); await keep();
     const w1 = await saved(0); eq([w1.by, w1.near, w1.side, w1.nth, w1.name || '', 'aid' in w1, 'wayNth' in w1, w1.rec.aid], ['near', '도움말', 'below', 2, '', false, false, 'btnSave'], '편집 창: 저장하면 쓰는 방법만 남음'); ok((await row('w1')).includes("'도움말' 아래"), '편집 창: 목록에도 그 방법 ' + await row('w1'));
-    await open('w1'); await way(1); await keep(); const w1b = await saved(0); eq([w1b.by, w1b.aid, w1b.nth, 'near' in w1b, 'side' in w1b], ['id', 'btnSave', 1, false, false], '편집 창: 옆 글자에서 칸 번호로'); ok((await row('w1')).includes("id 'btnSave'"), '편집 창: 목록에 id ' + await row('w1'));
+    await open('w1'); await way(1); await keep(); const w1b = await saved(0); eq([w1b.by, w1b.aid, w1b.nth, 'near' in w1b, 'side' in w1b], ['id', 'btnSave', 1, false, false], '편집 창: 옆 글자에서 칸 번호로'); ok((await row('w1')).includes('(btnSave) 누르기'), '편집 창: 목록에 id ' + await row('w1'));
     // 손으로 적기: 저절로 붙은 번호 경고 · 빈 글자
     await open('w2'); await by('id'); await p.fill('[data-k="aid"]', 'ext-gen1045'); ok(/저절로 붙은 번호/.test(await p.innerText('[data-idstat]')), '편집 창: 저절로 붙은 번호를 적으면 바로 알려 줌'); await flat('경고');
     await p.fill('[data-k="aid"]', 'empNm'); eq(await p.innerText('[data-idstat]'), '', '편집 창: 좋은 번호면 경고가 사라짐'); await keep(); const w2 = await saved(1); eq([w2.by, w2.aid, 'near' in w2, 'side' in w2, w2.name || ''], ['id', 'empNm', false, false, ''], '편집 창: 적은 번호로 저장');

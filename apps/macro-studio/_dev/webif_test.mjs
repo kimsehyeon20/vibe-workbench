@@ -13,6 +13,7 @@ import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
 import { uiaNodes } from './dom_nodes.mjs';
 import { tools, here, runPy, runPs, psFn, psTree, qPs, keyed } from './uia_harness.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'webif-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const notes = [];
@@ -330,11 +331,11 @@ if (ONLY.includes('ui')) {
 
 /* ---------- 4) 편집 창 (폰 폭) ---------- */
 if (ONLY.includes('ui') && pw) {
-  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; await unfold(p); p.on('pageerror', e => errs.push(e.message));
   try {
     const seed = { screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '조건', delay: 0, gap: 0.5, vars: [], steps: [{ id: 'c', type: 'if', what: 'var', varName: '값', read: 'number', op: 'ge', value: '1', children: [say('y', '맞음')], elseChildren: [] }] }], activeId: 'L' };
     await p.route(/^https?:/, r => r.abort()); await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify(seed)); await p.goto('file://' + path.join(here, '../index.html'));
-    const open = async () => { await p.click('#steps .step[data-id="c"] .st-main'); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, tap = (g, v) => p.click(`#sheet-body [data-group="${g}"] [data-value="${v}"]`), saved = () => p.evaluate(() => state.loops[0].steps[0]);
+    const open = async () => { await p.click('#steps .step[data-id="c"] .st-main'); await p.waitForSelector(SHEET); }, tap = (g, v) => p.click(`#sheet-body [data-group="${g}"] [data-value="${v}"]`), saved = () => p.evaluate(() => state.loops[0].steps[0]);
     const on = g => p.$$eval(`#sheet-body [data-group="${g}"] .chk.on`, L => L.map(x => x.dataset.value)), text = () => p.textContent('#sheet-body'), wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sheet-body').scrollWidth <= document.querySelector('#sheet-body').clientWidth);
     await open(); await tap('what', 'web'); eq([await on('op'), await on('by'), await on('ctype'), await on('match')], [['yes'], ['name'], ['any'], ['exact']], '편집 창: 웹 요소를 고르면 처음 값');
     ok(await wide(), '편집 창: 가로로 안 넘침'); if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, 'webif1.png'), fullPage: true });
