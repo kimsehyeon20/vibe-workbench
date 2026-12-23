@@ -481,12 +481,12 @@ body.no-steps .needs-steps + .more-files { margin-top: 0; }
 .st-menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
 .st-menu kbd { margin-left: auto; padding-left: 18px; font: 600 11.5px/1 inherit; font-family: inherit; color: var(--text-3); white-space: nowrap; }
 .wide .st-menu button { min-height: 32px; padding: 4px 10px; font-size: 13.5px; }
-@media (hover: none) { .st-menu kbd { display: none; } }
+.st-menu kbd { display: none; } .wide .st-menu kbd { display: inline; }   /* 글쇠는 넓은 창(PC)에서만 */
 .menu-on { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 /* ▾ 접기 (K3) */
 .st-fold { flex: none; width: 26px; height: 30px; margin: 0 -8px 0 -6px; font-size: 13px; color: var(--text-2); border-radius: 7px; }
 .st-fold:hover { background: var(--line); }
-.wide .st-fold { width: 20px; height: 26px; margin: 0 -8px 0 -8px; }
+.wide .st-fold { width: 13px; height: 30px; margin: 0 -11.5px; font-size: 15px; z-index: 1; }   /* 번호와 그림 사이 틈에 — 네 칸이 안 밀리게 */
 /* ☑ 여러 개 고르기 (K2) */
 .step.picked > .step-head { background: var(--tint); }
 .step.picked { border-color: var(--accent); }
@@ -543,7 +543,7 @@ body.no-steps .needs-steps + .more-files { margin-top: 0; }
 .ask-box h3 { margin: 0 0 10px; font-size: 17px; overflow-wrap: anywhere; }
 .ask-box p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
 .ask-row { display: flex; gap: 10px; margin-top: 16px; } .ask-row .btn { flex: 1; min-height: 44px; }
-.ask-row .btn.danger { background: #c62f3b; color: #fff; }
+.ask-row .btn.danger { background: #c62f3b; color: #fff !important; }
 body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 /* 실행 결과 */
 .desk-res { flex: none; font-size: 12.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; }

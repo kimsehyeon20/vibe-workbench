@@ -271,7 +271,7 @@ document.addEventListener('pointerdown', e => {
   const up = ev => end(ev.type === 'pointerup'), key = ev => { if (ev.key === 'Escape' && on) { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } };
   document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up); document.addEventListener('keydown', key, true);
 });
-document.addEventListener('dblclick', e => { const w = e.target.closest('.room'); if (w && e.target.closest('.chip')) roomRename(w.dataset.loop); });
+document.addEventListener('click', e => { if (e.detail !== 2) return; const w = e.target.closest('.room'); if (w && e.target.closest('.chip')) roomRename(w.dataset.loop); });   // dblclick 은 첫 누름에 작업방이 바뀌어 다시 그려지면 안 옴 → 누른 횟수로
 
 /* 창 밖에서 끌어온 것: 매크로 파일 = 불러오기 · 웹 주소 = 🌐 주소 열기 · 글자 = ⌨️ 글자 입력 */
 let dragOwn = false; document.addEventListener('dragstart', () => { dragOwn = true; }); document.addEventListener('dragend', () => { dragOwn = false; });   // 이 화면 안의 글자를 끄는 것은 원래대로
