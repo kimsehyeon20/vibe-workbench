@@ -180,6 +180,7 @@ async function roomDel(id) {
   if (activeId === id && !q1('#sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
   if (typeof histCapture === 'function') histCapture(); const was = activeId;   // 마지막 모습을 기록에 남기고 지움
   if (l.icon) { deskCall('icon', { what: 'del', folder: l.folder }).catch(e => toast('바탕화면 아이콘은 못 지웠어요 — 직접 지우세요: ' + e.message)); delete l.icon; }
+  if ((desk.sec || []).some(x => x.room === id)) secCall({ what: 'clear', room: id }).catch(() => {});   // 🔒 (M1)
   if (l.when) { deskCall('when', { what: 'del', folder: l.folder }).catch(e => toast('저절로 실행을 끄지 못했어요 — ' + e.message)); delete l.when; }
   state.loops.splice(i, 1); if (activeId === id) activeId = state.loops[Math.min(i, state.loops.length - 1)].id; save(); renderAll();
   toastAction(`"${name.slice(0, 30)}" 작업방을 지웠어요`, '되돌리기', () => { if (loopBy(id)) return; state.loops.splice(Math.min(i, state.loops.length), 0, l); if (was === id) activeId = id; save(); renderAll(); });
@@ -235,9 +236,10 @@ const VAR_BARE = new Set(['saveTo', 'varName', 'indexVar', 'rowVar', 'readTo']);
 function varUses(n) { const out = []; walkSteps(activeLoop().steps, s => { const t = JSON.stringify({ ...s, children: 0, elseChildren: 0, rec: 0 }); if (t.includes(`{${n}}`) || [...VAR_BARE].some(k => cleanVarName(s[k]) === n) || (s.type === 'setvar' && cleanVarName(s.name) === n)) out.push(s.id); }); return out; }
 function varMenu(v, el, at) {
   const n = cleanVarName(v.name); if (!n) { toast('먼저 변수 이름을 적으세요'); return; } const use = varUses(n);
-  popMenu([['copy', '📋', `{${n}} 복사`], ['type', '⌨️', '이 값을 입력하는 동작 넣기'], ...(use.length ? [['uses', '🔎', `이 변수를 쓰는 동작 ${use.length}개 고르기`]] : []), null, ['del', '🗑', '변수 지우기']], el, at, `변수 ${n}`, async k => {
+  popMenu([['copy', '📋', `{${n}} 복사`], ['type', '⌨️', '이 값을 입력하는 동작 넣기'], ['lock', '🔒', v.secret === true ? '보통 변수로 (값을 적어 두기)' : '암호로 두기 (저장 안 함)'], ...(use.length ? [['uses', '🔎', `이 변수를 쓰는 동작 ${use.length}개 고르기`]] : []), null, ['del', '🗑', '변수 지우기']], el, at, `변수 ${n}`, async k => {
     if (k === 'copy') { try { await navigator.clipboard.writeText(`{${n}}`); toast(`{${n}} 을(를) 복사했어요 — 값 칸에 붙여넣으세요`); } catch { toast('복사하지 못했어요 — 값 칸에 직접 적으세요: {' + n + '}'); } }
     else if (k === 'type') { const l = activeLoop(), r = pickNow().length ? locate(pickNow().pop()) : null; pickPut(l, r ? r.arr : l.steps, r ? r.idx + 1 : l.steps.length, [newStep('text', { text: `{${n}}` })], [], `{${n}} 을(를) 입력하는 동작을 넣었어요`); }
+    else if (k === 'lock') secToggle(activeLoop(), v);
     else if (k === 'uses') { use.forEach(unfoldTo); pickSet(use); const e = rowEl(use[0]); if (e) e.scrollIntoView({ block: 'center' }); }
     else { const l = activeLoop(), was = shot(l), i = l.vars.indexOf(v); if (use.length && !await askBox({ title: `변수 {${n}} 을(를) 지울까요?`, yes: '지우기', danger: true, lines: [`이 변수를 쓰는 동작이 ${use.length}개 있어요. 지우면 처음 값이 없어져요.`] })) return; if (i >= 0) l.vars.splice(i, 1); save(); renderVars(); undoTo(`변수 {${n}} 을(를) 지웠어요`, [[l, was]]); }
   });

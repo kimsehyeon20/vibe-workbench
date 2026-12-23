@@ -22,6 +22,12 @@ function histSaveAll(h) {
   try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); return true; } catch { return false; }
 }
 function histSnap(l) { return JSON.stringify({ name: l.name, steps: l.steps, vars: l.vars || [] }); }
+/* 🔒 암호로 바꾼 변수의 옛 값을 이력에서도 지움 (M1) */
+function histScrub(loopId, name) {
+  const h = histLoad(); let n = 0;
+  (h[loopId] || []).forEach(e => { try { const o = JSON.parse(e.data); (o.vars || []).forEach(v => { if (cleanVarName(v.name) === name && v.value) { v.value = ''; n++; } }); e.data = JSON.stringify(o); } catch { /* 못 읽는 옛 판 */ } });
+  if (n) histSaveAll(h); return n;
+}
 function histCount(steps) { let n = 0; walkSteps(steps || [], () => n++); return n; }
 /* 지금 모습을 판으로 남김(바뀐 작업방만). 돌려줌: 새로 남긴 판 수 */
 function histCapture(now) {

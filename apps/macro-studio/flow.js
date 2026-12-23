@@ -66,7 +66,7 @@ function flowTable(v) { const L = String(v).split('\n'); return v ? `${L.length}
 /* 따라가기. answers = 지금까지 고른 답(순서대로). 돌려줌: { trace, vars, need(더 고를 것 | null), end: done|stop|limit|need, warns } */
 function flowRun(l, answers, opts) {
   opts = opts || {}; l = flatCalls(l);   // 🧩 부른 작업방 안까지 따라감 (K5)
-  const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = String(v.value ?? ''); });
+  const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = v.secret === true ? '••••' : String(v.value ?? ''); });
   const trace = [], warns = []; let ai = 0, count = 0, need = null, end = 'done';
   const STOP = { stop: 1 }, BREAK = { brk: 1 }, NEXT = { next: 1 }, NEED = { need: 1 }, LIMIT = { limit: 1 };
   const fill = s => { s = String(s ?? ''); for (const [k, v] of Object.entries(V)) s = s.split('{' + k + '}').join(v); return s; };

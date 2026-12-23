@@ -71,7 +71,7 @@ ${aiScreen.length ? `<div class="warn">🤖 화면을 Anthropic(Claude) 으로 �
 <h2>필요한 것</h2>
 ${needs.length ? `<ul>${needs.map(x => `<li>${docEsc(x)}</li>`).join('')}</ul>` : '<p>윈도우 PC 만 있으면 돼요.</p>'}
 <h2>변수</h2>
-${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>' : ''}</tr>${vars.map(v => `<tr><td>{${docEsc(cleanVarName(v.name))}}</td>${opts.values ? `<td>${docEsc(v.value ?? '')}</td>` : ''}</tr>`).join('')}</table>${opts.values ? '' : '<p class="n">값은 뺐어요. PC 에선 START 메뉴 [변수 고치기]로 바꿔요.</p>'}` : '<p>작업방 변수가 없어요.</p>'}
+${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>' : ''}</tr>${vars.map(v => `<tr><td>{${docEsc(cleanVarName(v.name))}}</td>${opts.values ? `<td>${v.secret === true ? '🔒 실행할 때 넣음 (저장 안 함)' : docEsc(v.value ?? '')}</td>` : ''}</tr>`).join('')}</table>${opts.values ? '' : '<p class="n">값은 뺐어요. PC 에선 START 메뉴 [변수 고치기]로 바꿔요.</p>'}` : '<p>작업방 변수가 없어요.</p>'}
 <h2>돌리는 법</h2>
 <ol><li><b>매크로 설계소</b> 프로그램을 열고 이 작업방 고르기 (프로그램 없이 돌리려면 폴더의 <b>START.bat</b>)</li><li>처음이면 <b>더 보기 → 시험 실행</b> (찾고 마우스만 옮기고 누르기·입력·쓰기는 안 함)</li><li><b>▶ 실행</b> (매일 돌리려면 <b>START 메뉴 → 매일 자동 실행</b>)</li>
 <li>도는 중: <b>F8</b> 일시정지·다시 찾기, <b>F7</b> 건너뛰기, <b>F9</b> 끝내기, 급하면 마우스를 화면 왼쪽 위 구석으로</li><li>무슨 일이 있었는지는 작업방 폴더의 <b>실행기록\\날짜.log</b> (<b>더 보기 → 📒 실행 기록</b>으로 살펴보기)${l.noShot === true ? '' : ', 오류로 멈춘 화면은 <b>실행기록\\사진</b> (이 PC 안에만, 최근 30장)'}</li></ol>

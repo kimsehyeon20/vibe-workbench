@@ -255,7 +255,7 @@ function tplMineSaveList(a) { try { localStorage.setItem(TPL_MINE, JSON.stringif
 function tplMineAdd(l, keepValues) {
   const steps = JSON.parse(JSON.stringify(l.steps || []));
   walkSteps(steps, x => { delete x.id; });
-  const vars = (l.vars || []).map(v => ({ name: v.name, value: keepValues ? (v.value ?? '') : '' }));
+  const vars = (l.vars || []).map(v => ({ name: v.name, value: keepValues ? (v.value ?? '') : '', ...(v.secret === true ? { secret: true } : {}) }));
   const item = { id: uid(), name: String(l.name || '내 견본').slice(0, 60), steps, vars, savedAt: new Date().toISOString().slice(0, 10) };
   const list = tplMineList().filter(x => x.name !== item.name);
   list.unshift(item);

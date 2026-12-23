@@ -16,7 +16,8 @@ function whenDate(d, now = new Date()) { const n = Math.round((new Date(d.getFul
 function whenNeeds(l) {   // 저절로 돌 때 사람을 기다리게 될 것
   const s = flatCalls(l).steps, n = f => { let k = 0; walkOn(s, x => { if (f(x)) k++; }); return k; }, out = [];
   const c = n(x => x.confirm), a = n(x => (x.type === 'setvar' && x.from === 'ask') || (x.type === 'aiask' && x.who === 'human')), h = n(x => x.type === 'aiask' && x.who !== 'human');
-  if (c) out.push(`실행 전 확인이 켜진 동작 ${c}개`); if (a) out.push(`사람에게 물어보는 동작 ${a}개`); if (h) out.push(`AI에게 묻는 동작 ${h}개 (검은 창에서 AI 키를 한 번 기억해 두지 않았으면 키를 물어요)`);
+  const p = secVarUsed(flatCalls(l)).length;   // 🔒 프로그램이 기억하던 암호는 프로그램에서 실행할 때만 씀 (M1)
+  if (c) out.push(`실행 전 확인이 켜진 동작 ${c}개`); if (p) out.push(`🔒 암호 ${p}개`); if (a) out.push(`사람에게 물어보는 동작 ${a}개`); if (h) out.push(`AI에게 묻는 동작 ${h}개 (검은 창에서 AI 키를 한 번 기억해 두지 않았으면 키를 물어요)`);
   return out;
 }
 /* 등록된 것은 작업 스케줄러를 보고 앎 (START 메뉴나 작업 스케줄러에서 바꿨을 수 있어서) */

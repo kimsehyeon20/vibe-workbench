@@ -253,6 +253,7 @@ function aiOutline(l, masker, spec = aiStepSpec()) {
     data: {
       loop: { name: l.name || '', gap: l.gap, delay: l.delay },
       vars: (l.vars || []).map(v => cleanVarName(v.name)).filter(Boolean),   // 이름만 (값은 안 보냄)
+      ...(secVarAll(l).length ? { secretVars: secVarAll(l) } : {}),   // 🔒 실행할 때 사람이 넣는 암호 (M1)
       myKeys: (state.myKeys || []).map(k => ({ preset: 'my:' + k.id, name: k.name, combo: k.combo })),
       ...(other.length ? { otherLoops: other } : {}),
       steps,
@@ -343,7 +344,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - off=true 인 동작은 사용자가 꺼 둔(실행하지 않는) 동작입니다. 지우지 말고, 켜 달라는 요청이 있을 때만 off=false 로 바꾸세요. 잠깐 빼 달라는 요청엔 delete 대신 off=true 를 쓰세요.
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
 - ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.
-- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
+- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 에 있는 변수는 이미 실행할 때 사람이 넣는 암호이니 다시 묻거나 값을 정하지 말고 {이름} 으로 쓰기만 하세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
 - 엑셀 목록을 한 줄씩이면 repeat mode=rows: 클립보드·창 전환 대신 repeat(mode=rows, col=A, indexFrom=2, indexVar=줄, rowVar=값) 하나로 — A열 칸이 비면 알아서 끝나요(빈칸 검사 if·break 를 따로 넣지 마세요). 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
@@ -563,6 +564,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const val = masker.unmask(o.value);
         if (masker.leftover(val)) { errs.push(`${what}: 변수 값에 모르는 가림 표시가 있어요`); return; }
         const v = work.vars.find(x => cleanVarName(x.name) === nm);
+        if (v && v.secret === true) { errs.push(`${what}: 🔒 암호 변수 "${nm}" 의 값은 정할 수 없어요 (실행할 때 사람이 넣음)`); return; }
         if (v) v.value = val; else work.vars.push({ name: nm, value: val });
         return;
       }
@@ -735,7 +737,7 @@ function aiRender() {
       <button type="button" class="mini wide" id="ai-paste-go">③ 답 확인하고 미리보기</button>`;
   } else {
     const inDesk = typeof deskOn === 'function' && deskOn();   // 🖥️ PC 프로그램: 키는 PC 쪽이 갖고 있음 (desk.js)
-    h += inDesk ? deskAiHtml() : `<div class="ai-key">
+    h += inDesk ? deskAiLine() : `<div class="ai-key">
         <label class="field"><span>Anthropic API 키</span><input type="password" id="ai-key" autocomplete="off" placeholder="sk-ant-…" value="${escapeHtml(ai.key)}"></label>
         <label class="ai-remember"><input type="checkbox" id="ai-remember"${ai.remember ? ' checked' : ''}> 이 기기에 기억 <small>(같은 사이트의 다른 앱도 읽을 수 있어요 — 한도를 낮춘 전용 키를 쓰세요)</small></label>
         <div class="ai-row"><button type="button" class="mini" id="ai-key-check">키 확인</button><button type="button" class="mini ghost danger" id="ai-key-del">키 지우기</button></div>
@@ -890,7 +892,7 @@ async function aiSend() {
   const inDesk = typeof deskOn === 'function' && deskOn();
   const req = aiReq();
   if (!req) { aiStatus('먼저 무엇을 하고 싶은지 적어 주세요', 'warn'); return; }
-  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus('API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); return; }
+  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus(inDesk ? '먼저 [🔌 에이전트 연결]에서 AI 를 연결하세요 (없으면 "키 없이" 방식)' : 'API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); if (inDesk) agentOpen(); return; }
   const p = aiPrepare(), shot = aiShotOf(p.l), model = inDesk ? desk.ai.model || (desk.ai.kind === 'openai' ? '' : aiModel()) : (document.getElementById('ai-model') || {}).value || aiModel();
   const system = aiSystemPrompt(p.spec), schema = aiSchema(p.spec);
   ai.pending = null; aiRenderPreview();

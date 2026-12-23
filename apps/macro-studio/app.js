@@ -730,10 +730,20 @@ function skipSets(s, step) {
 const SECRET_NAME = /(비밀\s*번호|비번|암호|password|passwd|pin|인증\s*번호|otp)/i;
 function secretVarNames(l) {
   const n = new Set();
-  (l.vars || []).forEach(v => { const k = cleanVarName(v.name); if (k && SECRET_NAME.test(k)) n.add(k); });
+  (l.vars || []).forEach(v => { const k = cleanVarName(v.name); if (k && (v.secret === true || SECRET_NAME.test(k))) n.add(k); });
   walkSteps(l.steps, x => { const k = x.type === 'setvar' ? cleanVarName(x.name) : isReadStep(x) ? cleanVarName(x.readTo) : ''; if (k && ((x.from === 'ask' && x.secret === true) || SECRET_NAME.test(k))) n.add(k); });
   return [...n];
 }
+/* 🔒 암호 (M1): 값을 어디에도 저장하지 않는 변수. 실행할 때 PC 프로그램이 기억하던 것을 넘겨주거나(secret.js), 없으면 검은 창에서 가려서 물음 */
+const SEC_EACH = /(인증\s*(번호|코드)|일회용|보안\s*카드|otp)/i;   // 매번 바뀌는 값 → 기억하면 틀린 값을 넣게 됨
+function isSecAsk(s) { return !!s && s.type === 'setvar' && s.from === 'ask' && s.secret === true; }
+function secOnce(s) { return s.once === true || (s.once !== false && SEC_EACH.test(cleanVarName(s.name) + ' ' + (s.askText || ''))); }
+function secVarAll(l) { return [...new Set((l.vars || []).filter(v => v.secret === true).map(v => cleanVarName(v.name)).filter(Boolean))]; }
+function secVarUsed(l) {   // 켜진 동작이 정말 쓰는 것만 (안 쓰는 암호를 묻지 않게). 가려서 묻는 동작이 따로 있으면 그 동작이 물음
+  const t = [], asks = new Set(); walkOn(l.steps, s => { t.push(JSON.stringify({ ...s, children: 0, elseChildren: 0, rec: 0 })); if (s.type === 'setvar' && s.from === 'ask') asks.add(cleanVarName(s.name)); });
+  const all = t.join('\n'); return secVarAll(l).filter(n => !asks.has(n) && (all.includes(`{${n}}`) || all.includes(`:${JSON.stringify(n)}`)));
+}
+function secSay(n) { return `{${n}} 을(를) 입력하세요`; }
 /* 입력 글자 속 {변수} 이름 (점검의 "없는 변수"와 같은 규칙). 실행할 때 값이 없으면(정하지 않음) 치지 않고 멈춰 물음 */
 function textRefs(t) { const out = []; for (const m of String(t ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) { if (cleanVarName(m[1]) === m[1] && !out.includes(m[1])) out.push(m[1]); } return out; }
 function textNeeds(l, sec) { let guard = false, secret = false; walkSteps(l.steps, s => { if (s.type !== 'text' && !isSetStep(s)) return; const r = textRefs(s.type === 'text' ? s.text : s.value); if (r.length) guard = true; if (r.some(k => sec.has(k))) secret = true; }); return { guard, secret }; }
@@ -900,7 +910,7 @@ function normalize(s) {
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
     if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     if ('when' in l && !(/^([01]\d|2[0-3]):[0-5]\d(,([01]\d|2[0-3]):[0-5]\d){0,5}\/[1-9]\d{0,2}$/.test(l.when) && Number(l.when.split('/')[1]) < 128)) delete l.when;   // ⏰ 정해진 시각에 저절로 ('08:50,13:00/62' = 시각들/요일 비트, L1)
-    l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); });
+    l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); if (v.secret === true) v.value = ''; else delete v.secret; });   // 🔒 암호 변수는 값을 저장하지 않음 (M1)
     l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
     // 옛 "작업방 반복 횟수"를 "반복문" 동작으로 감싸 그대로 유지
@@ -1149,23 +1159,25 @@ function renderVars() {
       const row = document.createElement('div');
     row.className = 'var-row';
     row.innerHTML = `<input type="text" class="var-name" placeholder="이름" autocomplete="off" aria-label="변수 이름">`
-      + `<input type="text" class="var-val" placeholder="처음 값" autocomplete="off" aria-label="처음 값">`
+      + (v.secret === true ? '<span class="var-val var-sec">실행할 때 물어요 · 저장 안 해요</span>' : `<input type="text" class="var-val" placeholder="처음 값" autocomplete="off" aria-label="처음 값">`)
+      + `<button type="button" class="mini ghost var-lock" aria-pressed="${v.secret === true}" title="${v.secret === true ? '암호예요 — 누르면 보통 변수로' : '암호로 두기 (아이디·비밀번호): 값을 저장하지 않고 실행할 때 가려서 물어요'}" aria-label="암호로 두기">🔒</button>`
       + `<button class="mini ghost danger" aria-label="변수 삭제">✕</button>`
       + `<em class="var-dup" hidden></em>`;
     const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'var-grip'; grip.textContent = '⠿'; grip.title = '끌어서 값 칸이나 동작 사이에 놓기 · 누르면 할 일'; grip.setAttribute('aria-label', '이 변수로 할 일');
     grip.onclick = () => varMenu(v, grip); grip.addEventListener('pointerdown', e => varDrag(e, v)); row.prepend(grip);   // pick.js (K8)
     const [ni, vi] = row.querySelectorAll('input');
-    ni.value = v.name || ''; vi.value = v.value || '';
+    ni.value = v.name || ''; if (vi) vi.value = v.value || '';
+    row.querySelector('.var-lock').onclick = () => secToggle(l, v);   // secret.js (M1)
     // 칸을 다시 그리지 않고 경고만 바꿈 → 이름 칸에서 값 칸으로 바로 넘어가도 입력이 끊기지 않음
     ni.oninput = () => { v.name = ni.value; save(); varHints(); };
     ni.onchange = () => { v.name = cleanVarName(ni.value); if (ni.value !== v.name) ni.value = v.name; save(); varHints(); };
-    vi.oninput = () => { v.value = vi.value; save(); };
+    if (vi) vi.oninput = () => { v.value = vi.value; save(); varHints(); };
     row.querySelector('.danger').onclick = () => { l.vars.splice(i, 1); save(); renderVars(); };
     box.appendChild(row);
   });
   $('#var-empty').hidden = (l.vars || []).length > 0;
   const vs = $('#vars-sum'); if (vs) vs.textContent = (l.vars || []).length ? `${l.vars.length}개 · ${l.vars.map(v => v.name).filter(Boolean).slice(0, 4).join(', ')}` : '이름 붙인 값 (선택)';
-  varHints();
+  varHints(); if (typeof secLine === 'function') secLine();
 }
 /* 변수 이름 경고(빈 이름·같은 이름)만 다시 표시 */
 function varHints() {
@@ -1173,9 +1185,9 @@ function varHints() {
   $('#var-list').querySelectorAll('.var-row').forEach((row, i) => {
     const v = (l.vars || [])[i], em = row.querySelector('.var-dup'); if (!v || !em) return;
     const nm = cleanVarName(v.name);
-    const msg = !nm ? '이름을 적어 주세요' : seen.has(nm) ? '같은 이름이 위에 있어요 — 같은 변수로 취급되고 아래 값이 쓰여요' : '';
+    const msg = !nm ? '이름을 적어 주세요' : seen.has(nm) ? '같은 이름이 위에 있어요 — 같은 변수로 취급되고 아래 값이 쓰여요' : v.secret !== true && String(v.value ?? '') !== '' && SECRET_NAME.test(nm) ? '비밀번호 같아요 — 🔒 를 누르면 파일에 남기지 않고 실행할 때 물어요' : '';
     if (nm) seen.add(nm);
-    em.textContent = msg; em.hidden = !msg;
+    em.textContent = msg; em.hidden = !msg; em.classList.toggle('soft', /🔒/.test(msg));
   });
 }
 $('#add-var').onclick = () => {
@@ -2326,7 +2338,8 @@ function fieldsFor(type) {
       } else if (draft.from === 'ask') {
         h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
           + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
-          + `<p class="hint">매크로를 <b>실행할 때</b> 작은 창(또는 검은 창)으로 값을 물어봐요. 값이 <b>매번 바뀔 때</b>나 화면으로 읽기 어려울 때 좋아요.</p>`;
+          + (draft.secret === true ? `<div class="field"><div class="chk-row" data-group="once">${chk('once', true, '매번 새로 묻기 (인증번호처럼 그때그때 바뀌는 값)', secOnce(draft))}</div></div>` : '')
+          + `<p class="hint">매크로를 <b>실행할 때</b> 작은 창(또는 검은 창)으로 값을 물어봐요. 값이 <b>매번 바뀔 때</b>나 화면으로 읽기 어려울 때 좋아요.${draft.secret === true && !secOnce(draft) ? '<br>🔒 PC 프로그램에서는 <b>처음 한 번만</b> 묻고 정해 둔 시간 동안 메모리에만 기억해요.' : ''}</p>`;
       } else if (draft.from === 'calc') {
         h += inpT('계산식', 'value', '예: {줄} + 1 또는 {금액} * 1.1') + varHint()
           + `<p class="hint">숫자·<b>{변수}</b>·<b>+ - * / ( )</b> 로 계산해 담아요. 변수 값의 쉼표(1,250)는 빼고 계산해요. 숫자가 아닌 변수면 멈춰서 알려 줘요. 숫자와 답은 <b>15자리까지</b>(넘으면 멈춰서 알려 줘요). 예) 횟수 세기 {건수} ← {건수} + 1, 합계 {합계} ← {합계} + {금액}. 무설치·파이썬 전용.</p>`;
@@ -2572,6 +2585,7 @@ function bindFields() {
       const g = btn.dataset.group, val = btn.dataset.value;
       if (g === 'by') pickBy(val);
       else if (g === 'alt') { if (draft.alt === false) delete draft.alt; else draft.alt = false; }
+      else if (g === 'once') draft.once = !secOnce(draft);
       else if (g === 'double' || g === 'bright' || g === 'sharp' || g === 'save' || g === 'confirm' || g === 'secret' || g === 'off' || g === 'fill' || g === 'fresh' || g === 'many' || g === 'clear') { draft[g] = !draft[g]; }
       else if (g === 'head') { if (val === 'no') draft.head = false; else delete draft.head; }
       else {
@@ -2601,7 +2615,7 @@ function finalizeDraft(d) {
   }
   if (d.type === 'if') ifTidy(d);
   if (d.img != null) d.img = cleanImgName(d.img);
-  if (d.type === 'setvar') { d.name = cleanVarName(d.name); if (d.secret !== true || d.from !== 'ask') delete d.secret; else d.askDefault = ''; }
+  if (d.type === 'setvar') { d.name = cleanVarName(d.name); if (!isSecAsk(d)) { delete d.secret; delete d.once; } else { d.askDefault = ''; if (secOnce({ ...d, once: undefined }) === secOnce(d)) delete d.once; } }   // once 는 이름으로 짐작한 것과 다를 때만 적음
   if (d.saveTo != null) d.saveTo = cleanVarName(d.saveTo);
   if (d.type === 'aiask') { d.question = String(d.question || '').replace(/\r/g, '').slice(0, 1000); d.choices = aiaskChoices(d).join(', '); }
   if (d.varName != null) d.varName = cleanVarName(d.varName);
@@ -3157,7 +3171,8 @@ function genAHK(l) {
 /* AHK 함수들 (파일 맨 아래에 둬도 어디서나 불러 쓸 수 있음) */
 function ahkFuncs(l) {
   const F = ['; ===== 도우미 함수 =====', 'InitVars() {', '    global MacroVars', '    MacroVars := Map()'];
-  (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) F.push(`    MacroVars["${ahkStr(n)}"] := "${ahkStr(v.value ?? '')}"`); });
+  const secAll = secVarAll(l), secUsed = secVarUsed(l);
+  (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n && !secAll.includes(n)) F.push(`    MacroVars["${ahkStr(n)}"] := "${ahkStr(v.value ?? '')}"`); });
   F.push(
     '    f := A_ScriptDir "\\variables.txt"   ; 폴더의 variables.txt 가 있으면 그 값으로 덮어씀',
     '    if FileExist(f) {',
@@ -3171,6 +3186,7 @@ function ahkFuncs(l) {
     '                MacroVars[Trim(SubStr(line, 1, p - 1))] := Trim(SubStr(line, p + 1))',
     '        }',
     '    }',
+    ...secAll.map(n => secUsed.includes(n) ? `    MacroVars["${ahkStr(n)}"] := InputBox("${ahkStr(secSay(n))}", "매크로 설계소", "Password").Value   ; 🔒 암호: 파일에 없음` : `    MacroVars["${ahkStr(n)}"] := ""   ; 🔒 이 실행에서는 안 씀`),
     '}',
     'GetVar(key) {',
     '    global MacroVars',
@@ -3763,18 +3779,68 @@ function psTextGuardFns(secret) {
     '    }',
     '  }',
     '}',
-    ...(secret ? [
-      'function AskSecretAgain($k){   # 비밀 값을 가려서 다시 물음. 답한 뒤 원래 창으로 키보드를 돌려줌',
-      '  $prev = [U]::ShowCon(); [U]::FrontCon()',
-      '  try {',
-      "    $ss = Read-Host -AsSecureString ('{' + $k + '} 값을 입력하세요 (화면에 안 보여요)')",
-      '    $b = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)',
-      '    try { SetVar $k ([System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($b)) } finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b); $ss = $null }',
-      '  } finally { [U]::HideCon($prev) }',
-      '}',
-    ] : ['function AskSecretAgain($k){}']),
+    secret ? "function AskSecretAgain($k){ SetVar $k (AskSec $k ('{' + $k + '} 값을 입력하세요')) }" : 'function AskSecretAgain($k){}',
   ];
 }
+/* 🔒 암호 받기 (PS). MACRO_SECRET = 프로그램이 이번 실행에만 넘긴 것: 이 윈도우 계정으로 잠근 "이름=값" 줄들. 읽자마자 환경에서 지워 매크로가 여는 프로그램에는 안 이어짐.
+   넘겨받은 것은 이름마다 한 번만 씀 → F10 으로 다시 하거나 묶음을 다시 하면 새로 물음(틀린 암호를 되풀이해 계정이 잠기지 않게) */
+function psSecTake() {
+  return [
+    "$script:SecGive = New-Object 'System.Collections.Generic.Dictionary[string,string]'   # 🔒 프로그램이 이번 실행에만 넘겨준 암호 (파일·기록에 안 적음)",
+    'if("$env:MACRO_SECRET" -ne ""){',
+    '  $sb = [IntPtr]::Zero',
+    '  try {',
+    '    $sb = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString ([string]$env:MACRO_SECRET)))',
+    '    foreach($sl in [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($sb).Split([char]10)){ $si = $sl.IndexOf("="); if($si -gt 0){ $script:SecGive[$sl.Substring(0, $si)] = $sl.Substring($si + 1) } }',
+    '  } catch { Write-Host "[주의] 프로그램이 넘겨준 암호를 풀지 못해 여기서 물어요" -ForegroundColor Yellow }',
+    '  finally { if($sb -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($sb) }; $env:MACRO_SECRET = $null; $sl = $null }',
+    '}',
+  ];
+}
+function psSecFns() {
+  return [
+    'function AskSec($k, $say){   # 🔒 넘겨받은 암호가 있으면 그것(한 번만), 없으면 가려서 물음. 답한 뒤 원래 창으로 키보드를 돌려줌',
+    '  if($script:SecGive.ContainsKey($k)){ $v = $script:SecGive[$k]; $null = $script:SecGive.Remove($k); return $v }',
+    '  WaitMan; $prev = [U]::ShowCon(); [U]::FrontCon()',
+    '  try {',
+    "    $ss = Read-Host -AsSecureString ([string]$say + ' (화면에 안 보여요)')",
+    '    $b = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)',
+    '    try { return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b); $ss = $null }',
+    '  } finally { [U]::HideCon($prev) }',
+    '}',
+  ];
+}
+/* 🔒 암호 받기 (파이썬): 위와 같은 규칙 */
+function pySecFns() {
+  return [
+    '_sec_give = {}   # 🔒 프로그램이 이번 실행에만 넘겨준 암호 (파일·기록에 안 적음)',
+    'def _sec_open(t):   # 이 윈도우 계정으로 잠근 글 풀기 (PowerShell 의 ConvertTo-SecureString 과 같은 모양)',
+    '    import ctypes',
+    '    class Blob(ctypes.Structure): _fields_ = [("n", ctypes.c_uint32), ("p", ctypes.c_void_p)]',
+    '    b = bytes.fromhex(t); buf = ctypes.create_string_buffer(b, len(b)); i, o = Blob(len(b), ctypes.cast(buf, ctypes.c_void_p)), Blob()',
+    '    f = ctypes.WinDLL("crypt32").CryptUnprotectData; f.restype, f.argtypes = ctypes.c_int, [ctypes.c_void_p] * 5 + [ctypes.c_uint32, ctypes.c_void_p]',
+    '    if not f(ctypes.byref(i), None, None, None, None, 1, ctypes.byref(o)): raise OSError("unlock")',
+    '    free = ctypes.WinDLL("kernel32").LocalFree; free.restype, free.argtypes = ctypes.c_void_p, [ctypes.c_void_p]',
+    '    try: return ctypes.string_at(o.p, o.n).decode("utf-16-le")',
+    '    finally: ctypes.memset(o.p, 0, o.n); free(o.p)',
+    'def _sec_take():   # 읽자마자 환경에서 지움 → 이 매크로가 여는 프로그램에는 안 이어짐',
+    '    t = os.environ.pop("MACRO_SECRET", "")',
+    '    if not t: return',
+    '    try:',
+    '        for ln in _sec_open(t).split("\\n"):',
+    '            k, eq, v = ln.partition("=")',
+    '            if k and eq: _sec_give[k] = v',
+    '    except Exception: print("[주의] 프로그램이 넘겨준 암호를 풀지 못해 여기서 물어요")',
+    '_sec_take()',
+    'def ask_sec(k, say):   # 넘겨받은 암호가 있으면 그것(한 번만), 없으면 가려서 물음. 답한 뒤 원래 창으로 키보드를 돌려줌',
+    '    if k in _sec_give: return _sec_give.pop(k)',
+    '    import getpass',
+    '    wait_man(); st = show_console(); focus_console()',
+    '    try: return getpass.getpass(str(say) + " (화면에 안 보여요): ")',
+    '    finally: hide_console(st)',
+  ];
+}
+function needsSecAsk(l) { return secVarUsed(l).length > 0 || anyStep(l.steps, isSecAsk) || textNeeds(l, new Set(secretVarNames(l))).secret; }
 const psHow = s => (typeHow(s) ? ` '${typeHow(s)}'` : ''), pyHow = s => (typeHow(s) ? `, "${typeHow(s)}"` : '');   // 넣는 방법 (알아서면 안 적음)
 function psTextStep(s) {
   const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k));
@@ -3871,7 +3937,7 @@ const VARS_HEAD = ['# 변수 값 (한 줄에 하나:  이름=값 )   # 로 시�
   '# 여기서 고친 값이 우선이에요. 안 고친 값은 매크로 설계소에서 바꾸면 다음 실행 때 따라 바뀌어요. 설계소의 값으로 되돌리려면 그 줄을 지우세요.'];
 function psVarsFileFns(l, pack) {
   if (!pack) return ['function EnsureVarsFile(){}   # 따로 받은 파일은 variables.txt 를 만들지 않음 (직접 만든 파일만 읽음)', 'function CheckOwner(){}'];
-  const vs = (l.vars || []).map(v => ({ n: cleanVarName(v.name), v: String(v.value ?? '').replace(/[\r\n]+/g, ' ') })).filter(x => x.n);
+  const secAll = secVarAll(l), vs = (l.vars || []).map(v => ({ n: cleanVarName(v.name), v: String(v.value ?? '').replace(/[\r\n]+/g, ' ') })).filter(x => x.n && !secAll.includes(x.n));
   const dir = imgDirOf(l);
   const segs = dir.replace(/\\/g, '/').split('/').filter(x => x && x !== '.');
   const inside = !isAbsDir(dir) && segs.length > 0 && !segs.includes('..');   // 이미지 폴더가 이 작업방 폴더 "안의 하위 폴더"일 때만 옛 이미지를 치움
@@ -3885,7 +3951,19 @@ function psVarsFileFns(l, pack) {
     '  if(Test-Path -LiteralPath $path){ try { [System.IO.File]::SetAttributes($path, [System.IO.FileAttributes]::Normal) } catch {} }',
     '  [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($true)))',
     '}',
+    ...(secAll.length ? [
+      `$script:SecNames = @(${secAll.map(psStr).join(', ')})`,
+      'function DropSecLines(){   # 🔒 암호로 바꾸기 전에 적어 둔 값이 파일에 남지 않게 그 줄만 지움',
+      "  foreach($fn in @('variables.txt', '.variables-web.txt')){",
+      '    $p = Join-Path $PSScriptRoot $fn; if(-not (Test-Path -LiteralPath $p)){ continue }',
+      '    try {',
+      '      $old = @(Get-Content -LiteralPath $p -Encoding UTF8); $new = @($old | Where-Object { $q = ([string]$_).IndexOf("="); -not ($q -gt 0 -and ($script:SecNames -ccontains ([string]$_).Substring(0, $q).Trim())) })',
+      '      if($new.Count -ne $old.Count){ WriteSideText $p (($new -join "`r`n") + "`r`n"); Write-Host ("🔒 암호로 바꾼 변수의 옛 값을 지웠어요: " + $fn) }',
+      '    } catch { Write-Host ("[주의] " + $fn + " 에서 옛 암호를 지우지 못했어요. 직접 열어 지우세요: " + $_.Exception.Message) -ForegroundColor Yellow }',
+      '  }',
+      '}'] : []),
     'function EnsureVarsFile(){',
+    ...(secAll.length ? ['  DropSecLines'] : []),
     '  if($script:VarNames.Count -eq 0){ return }',
     "  $vf = Join-Path $PSScriptRoot 'variables.txt'",
     "  $sf = Join-Path $PSScriptRoot '.variables-web.txt'",
@@ -8948,6 +9026,8 @@ function genPS1(l, opts = {}) {
   const mutex = `$mcOne = New-Object System.Threading.Mutex $false, "Local\\${ONE_NAME}"; $mcMine = $false; try { $mcMine = $mcOne.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mcMine = $true } catch { $mcMine = $true }`;
   if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){', '  ' + mutex, '  try { Add-Type @"', ...ICON_CS.split('\n'), '"@', '    [McIcon]::Ready() } catch {}',
     '  if(-not $mcMine){ Write-Host "다른 매크로가 돌고 있어 시작하지 않았어요."; try { [console]::Beep(330, 350) } catch {}; exit 0 }', '  try { [console]::Beep(880, 120) } catch {}', '}');
+  const secAsk = needsSecAsk(l), secUsed = secVarUsed(l), secAll = secVarAll(l);   // 🔒 (M1)
+  if (secAsk) P.push(...psSecTake());
   P.push(...psDpiFix());
   P.push('Add-Type @"');
   P.push('using System; using System.Runtime.InteropServices;');
@@ -9062,6 +9142,7 @@ function genPS1(l, opts = {}) {
   if (!typing) P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v" } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
   const tneed = textNeeds(l, genSecrets);
   if (tneed.secret) P.push(...psTypeSecretFns());
+  if (secAsk) P.push(...psSecFns());
   if (tneed.guard) P.push(...psTextGuardFns(tneed.secret));
   P.push('function AltTab(){ [U]::keybd_event(0x12,0,0,0); Start-Sleep -Milliseconds 40; [U]::keybd_event(0x09,0,0,0); [U]::keybd_event(0x09,0,2,0); Start-Sleep -Milliseconds 250; [U]::keybd_event(0x12,0,2,0); Start-Sleep -Milliseconds 120 }');
   P.push('function KeyCombo($vks){');
@@ -9145,7 +9226,7 @@ function genPS1(l, opts = {}) {
   P.push('function InitVars(){');
   P.push("  $script:MacroVars = New-Object 'System.Collections.Generic.Dictionary[string,string]'");
   if (needsClipImg(l.steps)) P.push('  $script:ClipStale = @{}   # 이번 실행에서 보관을 건너뛴 이미지 이름');
-  (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) P.push(`  SetVar ${psStr(n)} ${psStr(v.value ?? '')}`); });
+  (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n && !secAll.includes(n)) P.push(`  SetVar ${psStr(n)} ${psStr(v.value ?? '')}`); });
   P.push("  $vf = Join-Path $PSScriptRoot 'variables.txt'   # 폴더의 variables.txt 가 있으면 그 값으로 덮어씀");
   P.push('  if(Test-Path -LiteralPath $vf){');
   P.push('    foreach($ln in @(Get-Content -LiteralPath $vf -Encoding UTF8)){');
@@ -9155,6 +9236,7 @@ function genPS1(l, opts = {}) {
   P.push('      if($i -gt 0){ SetVar ($t.Substring(0, $i).Trim()) ($t.Substring($i + 1).Trim()) }');
   P.push('    }');
   P.push('  }');
+  secAll.forEach(n => P.push(secUsed.includes(n) ? `  SetVar ${psStr(n)} (AskSec ${psStr(n)} ${psStr(secSay(n))})   # 🔒 암호: 파일에 없음` : `  SetVar ${psStr(n)} ''   # 🔒 이 실행에서는 안 씀`));
   P.push('}');
   P.push(`$IMGDIR = ${psStr(imgDirOf(l))}   # 이미지 폴더 (상대 경로면 이 파일이 있는 폴더 기준)`);
   P.push('if(-not [System.IO.Path]::IsPathRooted($IMGDIR)){ $IMGDIR = Join-Path $PSScriptRoot $IMGDIR }');
@@ -9375,8 +9457,7 @@ function genPSSetVar(s) {
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`$dte = (Get-Date).AddDays(${off})`, `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
-    if (s.secret === true) return ['WaitMan; FocusConsole', `$ss = Read-Host -AsSecureString ${psStr(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요)')}`,   // 가림: 화면·기록에 안 남음
-      '$ans = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss))', `SetVar ${k} $ans`, '$ans = $null; $ss = $null'];
+    if (s.secret === true) return [`SetVar ${k} (AskSec ${k} ${psStr(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
     const def = String(s.askDefault || ''); const label = String(s.askText || '값을 입력하세요') + (def ? ` (기본값 ${def} — 그냥 엔터)` : '');
     return ['WaitMan; FocusConsole', `$ans = Read-Host ${psStr(label)}`, ...(def ? [`if("$ans" -eq ''){ $ans = ${psStr(def)} }`] : []), `SetVar ${k} $ans`];
   }
@@ -10355,6 +10436,7 @@ function genPY(l, opts = {}) {
   );
   const tneedPy = textNeeds(l, genSecrets);
   if (tneedPy.secret) P.push(...pyTypeSecretFns());
+  if (needsSecAsk(l)) P.push(...pySecFns());   // 🔒 (M1)
   if (tneedPy.guard) P.push(...pyTextGuardFns(tneedPy.secret));
   P.push('');
   P.push('# ===== 오류로 멈춤: F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료 =====');
@@ -10436,7 +10518,8 @@ function genPY(l, opts = {}) {
   P.push('');
   P.push('# ==== PURE-BEGIN (변수·비교: 화면과 상관없는 계산) ====');
   P.push('V = {}');
-  P.push(`INIT_VARS = {${(l.vars || []).filter(v => cleanVarName(v.name)).map(v => `${pyJ(cleanVarName(v.name))}: ${pyJ(v.value ?? '')}`).join(', ')}}`);
+  const secAll = secVarAll(l), secUsed = secVarUsed(l);   // 🔒 (M1)
+  P.push(`INIT_VARS = {${(l.vars || []).filter(v => cleanVarName(v.name) && !secAll.includes(cleanVarName(v.name))).map(v => `${pyJ(cleanVarName(v.name))}: ${pyJ(v.value ?? '')}`).join(', ')}}`);
   if (needsClipImg(l.steps)) P.push('_clip_stale = set()   # 이번 실행에서 보관을 건너뛴 이미지 이름 (뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게)');
   P.push('def init_vars():');
   P.push('    V.clear(); V.update(INIT_VARS)');
@@ -10457,6 +10540,7 @@ function genPY(l, opts = {}) {
   P.push("            if '=' in ln:");
   P.push("                k, v = ln.split('=', 1)");
   P.push('                if k.strip(): V[k.strip()] = v.strip()');
+  secAll.forEach(n => P.push(secUsed.includes(n) ? `    V[${pyJ(n)}] = ask_sec(${pyJ(n)}, ${pyJ(secSay(n))})   # 🔒 암호: 파일에 없음` : `    V[${pyJ(n)}] = ""   # 🔒 이 실행에서는 안 씀`));
   P.push('def get_var(k): return str(V.get(k, ""))');
   P.push('def fill(s):   # 글자 속 {변수이름} 을 값으로');
   P.push('    s = str(s)');
@@ -10525,8 +10609,17 @@ function genPY(l, opts = {}) {
     P.push(`VARS_HEAD = [${VARS_HEAD.map(pyJ).join(', ')}]`);
     P.push('def _write_lines(path, lines):');
     P.push("    with open(path, 'w', encoding='utf-8-sig') as fh: fh.write('\\n'.join(lines) + '\\n')");
+    if (secAll.length) P.push(`SEC_NAMES = [${secAll.map(pyJ).join(', ')}]`, 'def _drop_sec_lines(paths):   # 🔒 암호로 바꾸기 전에 적어 둔 값이 파일에 남지 않게 그 줄만 지움',
+      '    for p in paths:',
+      '        if not os.path.exists(p): continue',
+      '        try:',
+      "            with open(p, encoding='utf-8-sig') as fh: old = fh.read().splitlines()",
+      "            new = [t for t in old if not (t.find('=') > 0 and t[:t.find('=')].strip() in SEC_NAMES)]",
+      "            if len(new) != len(old): _write_lines(p, new); print('🔒 암호로 바꾼 변수의 옛 값을 지웠어요:', os.path.basename(p))",
+      "        except Exception as _e: print('[주의] 옛 암호를 지우지 못했어요. 직접 열어 지우세요:', p, _e)");
     P.push('def ensure_vars_file():   # 묶음 전용');
     P.push("    f = os.path.join(BASE_DIR, 'variables.txt'); sf = os.path.join(BASE_DIR, '.variables-web.txt')");
+    if (secAll.length) P.push('    _drop_sec_lines([f, sf])');
     P.push('    try:');
     P.push('        web = {str(k): str(v).replace("\\r", " ").replace("\\n", " ") for k, v in INIT_VARS.items()}');
     P.push('        side = {}');
@@ -10816,7 +10909,7 @@ function genPYSetVar(s) {
     `    if error_pause(_msg) == 'skip': V[${k}] = ''; break`];
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`_dte = datetime.datetime.now() + datetime.timedelta(days=${off})`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
-  if (s.from === 'ask' && s.secret === true) return ['wait_man(); focus_console(); import getpass   # 가림: 화면·기록에 안 남음', `V[${k}] = getpass.getpass(${pyJ(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요): ')})`];
+  if (isSecAsk(s)) return [`V[${k}] = ask_sec(${k}, ${pyJ(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
   if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['wait_man(); focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
   if (s.from === 'read') {
     const a = pyRegionArgs(s.mode, s.region || {});
@@ -10907,13 +11000,7 @@ function pyTextGuardFns(secret) {
     '            for k in empty: _ask_secret_again(k)',
     '        else:',
     '            return error_pause("입력할 글자의 {" + "}, {".join(miss) + "} 를 어디서도 정하지 않아 글자 그대로 들어가요", keys="F8 = 그대로 입력 / F7 = 이 입력 건너뛰기 / F9 = 종료") != "skip"',
-    ...(secret ? [
-      'def _ask_secret_again(k):   # 비밀 값을 가려서 다시 물음. 답한 뒤 원래 창으로 키보드를 돌려줌',
-      '    import getpass',
-      '    st = show_console(); focus_console()',
-      '    try: V[k] = getpass.getpass("{" + k + "} 값을 입력하세요 (화면에 안 보여요): ")',
-      '    finally: hide_console(st)',
-    ] : ['def _ask_secret_again(k): pass']),
+    secret ? 'def _ask_secret_again(k): V[k] = ask_sec(k, "{" + k + "} 값을 입력하세요")' : 'def _ask_secret_again(k): pass',
   ];
 }
 function pyTextStep(s) {
@@ -14745,7 +14832,7 @@ function genMenu() {
 function countSteps(l) { let n = 0; walkSteps(l.steps, () => n++); return n; }
 function packList(lang = 'ps') {
   return state.loops.map(l => ({ folder: l.folder, name: String(l.name || '').replace(/[\r\n]/g, ' '), steps: countSteps(l),
-    images: imgNames(flatCalls(l)), imgDir: imgDirOf(l), vars: (flatCalls(l).vars || []).filter(v => cleanVarName(v.name)).length, lang }));
+    images: imgNames(flatCalls(l)), imgDir: imgDirOf(l), vars: (flatCalls(l).vars || []).filter(v => cleanVarName(v.name) && v.secret !== true).length, lang }));
 }
 function packReadme(list, built) {
   const isPy = (list[0] && list[0].lang) === 'py';
@@ -15191,6 +15278,7 @@ function psDryFns() {
     "  function script:Keys($s){ DrySay ('키 ' + $s) }",
     "  function script:TypeText($s, $how){ DrySay ('입력 ' + $s) }",
     "  function script:TypeSecret($s){ DrySay '입력 ●●●● (비밀 값)' }",
+    "  function script:AskSec($k, $say){ DrySay ('{' + $k + '} 은(는) 실제 실행 때 가려서 물어요'); return '(시험)' }",
     "  function script:TextGuard($names, $secrets){ $miss = @(@($names) | Where-Object { -not $script:MacroVars.ContainsKey([string]$_) }); $empty = @(@($secrets) | Where-Object { $script:MacroVars.ContainsKey([string]$_) -and ([string]$script:MacroVars[[string]$_]) -eq '' }); if($miss.Count){ DrySay ('정하지 않은 변수 {' + ($miss -join '}, {') + '} — 실제 실행이면 멈춰 물어요') }; if($empty.Count){ DrySay ('비밀 값 {' + ($empty -join '}, {') + '} 이(가) 비었어요 — 실제 실행이면 멈춰 물어요') }; return $true }",
     "  if(Get-Command SetWeb -CommandType Function -ErrorAction SilentlyContinue){ function script:SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide){ $p = FindWeb $name $match $ctype $win $nth $retries $everyMs $see; if($null -eq $p){ return $false }; [U]::SetCursorPos([int]$p[0], [int]$p[1]) | Out-Null; DrySay ('값 넣기 ' + $(if($hide){ '●●●● (비밀 값)' } else { [string]$v })); return $true } }   # 찾기만 — 값은 그대로",
     "  function script:KeyCombo($vks){ DrySay ('단축키 ' + ((@($vks) | ForEach-Object { '0x' + ([int]$_).ToString('X2') }) -join '+')) }",
@@ -15251,6 +15339,7 @@ function pyDryFns() {
     '    type_text = lambda s, how="": _dry_log("   [시험] 입력 " + str(s))',
     '    g = globals()',
     '    if "type_secret" in g: g["type_secret"] = lambda s: _dry_log("   [시험] 입력 ●●●● (비밀 값)")',
+    '    if "ask_sec" in g: g["ask_sec"] = lambda k, say: (_dry_log("   [시험] {" + k + "} 은(는) 실제 실행 때 가려서 물어요"), "(시험)")[1]',
     '    if "set_web" in g:',
     '        def _sw(name, match, ctype, win, nth, retries, every, see, v, how, hide):   # 찾기만 — 값은 그대로',
     '            p = find_web(name, match, ctype, win, nth, retries, every, see)',
