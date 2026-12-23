@@ -1,0 +1,83 @@
+﻿# 개발용(E4): 진짜 윈도우에서 사람처럼 써 보는 시험 (Windows PowerShell 5.1).  powershell -STA -File _dev\win\run.ps1 -App <...\macro-studio> -Out <결과 폴더>
+# - ① STUDIO.bat → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ⑤ 닫으면 저장
+# - 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것 (GitHub 의 빌린 윈도우용)
+param([string]$App, [string]$Out)
+$ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
+[void][System.IO.Directory]::CreateDirectory($Out); [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class Hand {
+  [StructLayout(LayoutKind.Sequential)] struct MI { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct KI { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct U { [FieldOffset(0)] public MI m; [FieldOffset(0)] public KI k; }
+  [StructLayout(LayoutKind.Sequential)] struct IN { public uint type; public U u; }
+  [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, IN[] i, int size);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  static void M(uint f) { var a = new IN[1]; a[0].type = 0; a[0].u.m.flags = f; if (SendInput(1, a, Marshal.SizeOf(typeof(IN))) != 1) throw new Exception("마우스를 못 움직임 " + Marshal.GetLastWin32Error()); }
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); M(2); System.Threading.Thread.Sleep(60); M(4); System.Threading.Thread.Sleep(500); }
+  public static void Key(ushort vk) { var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); a[0].u.k.flags = 2; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(90); }
+}
+"@
+[void][Hand]::SetProcessDPIAware()
+$AE = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $utf8 = New-Object System.Text.UTF8Encoding $false
+function Ok($c, [string]$m){ if($c){ $script:pass++; Write-Host ('  ✔ ' + $m) } else { $script:fail++; Write-Host ('✗ ' + $m) } }
+function Until([scriptblock]$f, [double]$sec){ $t = [DateTime]::Now.AddSeconds($sec); while($true){ $v = $null; try { $v = & $f } catch {}; if($v){ return $v }; if([DateTime]::Now -gt $t){ return $null }; Start-Sleep -Milliseconds 300 } }
+$script:shot = 0
+function Shot([string]$n){ try { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $script:shot++; $i.Save((Join-Path $Out ('{0:00}-{1}.png' -f $script:shot, $n))); $g.Dispose(); $i.Dispose() } catch { Write-Host ('  (사진 실패: ' + $_.Exception.Message + ')') } }
+function Win([string]$name){ foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -eq $name){ return $w } }; return $null }
+function Part($w, [string]$like, [string]$type = ''){ foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { if($e.Current.Name -like $like -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -eq "ControlType.$type")){ return $e } } catch {} }; return $null }
+function Push([string]$like){ $b = Until { $w = Win '매크로 설계소'; if($w){ Part $w $like 'Button' } } 25; if(-not $b){ return $false }; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
+function Ws(){ return ([System.IO.File]::ReadAllText((Join-Path $App 'program\workspace.json'), $utf8) | ConvertFrom-Json) }
+function LogText([string]$dir){ $d = Join-Path (Join-Path $App $dir) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return '' }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name)[-1]; $s = New-Object System.IO.FileStream $f.FullName, 'Open', 'Read', 'ReadWrite'; $r = New-Object System.IO.StreamReader $s, $utf8; try { return $r.ReadToEnd() } finally { $r.Dispose() } }
+function RunEnd([string]$dir, [double]$sec){ return (Until { $t = LogText $dir; if($t -match '(?m)=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'){ $Matches[0] } } $sec) }
+
+Write-Host ("PowerShell $($PSVersionTable.PSVersion) · $([Environment]::OSVersion.VersionString) · 화면 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size) · 언어 $((Get-Culture).Name) · 대화형 $([Environment]::UserInteractive)")
+$p = $null; $q = $null
+try {
+  Write-Host '① 프로그램 열기'
+  $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $App 'STUDIO.bat') + '""') -PassThru
+  $w = Until { Win '매크로 설계소' } 60; Ok $w '창이 뜸'; Shot 'open'
+  Ok (Until { Test-Path -LiteralPath (Join-Path $App 'tools\macros.json') } 60) '화면이 뜨고 PC 쪽과 이어짐 (도구 파일을 씀)'; Shot 'boot'
+  Ok ((Ws).loops[0].name -eq '연습장') '웹에서 만든 작업방이 들어옴'
+  if(-not (Until { $x = Win '매크로 설계소'; if($x){ Part $x '▶ 실행' 'Button' } } 30)){ Ok $false '창 안의 단추가 보임'; throw '창 안을 볼 수 없어 여기서 멈춤' }
+  Write-Host '② 연습장 끝까지'
+  try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
+  Ok (Push '▶ 실행') '[▶ 실행]'; Start-Sleep 12; Shot 'practice'
+  $e = RunEnd 'macro-1' 240; Shot 'practice-end'; Ok ($e -like '=== 끝까지*') ('매크로가 끝까지 감: ' + $e)
+  $c = ''; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch {}; Ok ($c -match '9/9') ('연습장 채점 9/9: ' + $c)
+  Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '프로그램에 결과가 나옴'; Shot 'result'
+  [System.IO.File]::WriteAllText((Join-Path $Out 'practice-log.txt'), (LogText 'macro-1'), $utf8)
+  Write-Host '③ 녹화'
+  $flag = Join-Path $Out 'target.txt'; $tp = Join-Path $Out 'target.ps1'
+  [System.IO.File]::WriteAllText($tp, @'
+param([string]$Flag)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object System.Windows.Forms.Form; $f.Text = '시험 창'; $f.StartPosition = 'Manual'; $f.Location = New-Object System.Drawing.Point 40, 40; $f.Size = New-Object System.Drawing.Size 380, 200; $f.TopMost = $true
+$b = New-Object System.Windows.Forms.Button; $b.Text = '시험 단추'; $b.SetBounds(20, 20, 140, 36)
+$t = New-Object System.Windows.Forms.TextBox; $t.AccessibleName = '시험 칸'; $t.SetBounds(20, 80, 300, 28); $f.Controls.AddRange(@($b, $t)); $script:n = 0
+$b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag, "click`r`n") }); $t.Add_TextChanged({ if($t.Text -ne ''){ [System.IO.File]::AppendAllText($Flag, 'text=' + $t.Text + "`r`n") } })
+[System.Windows.Forms.Application]::Run($f)
+'@, (New-Object System.Text.UTF8Encoding $true))
+  $q = Start-Process powershell -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $tp + '" -Flag "' + $flag + '"') -WindowStyle Hidden -PassThru
+  $tw = Until { Win '시험 창' } 30; Ok $tw '시험 창이 뜸'
+  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 2 } 15) '새 작업방이 저장됨'
+  Ok (Push '● 녹화') '[● 녹화]'; $rw = Until { Win '동작 녹화 — 매크로 설계소' } 40; Ok $rw '녹화 창이 뜸'; Start-Sleep 3; Shot 'record'
+  $r = (Part $tw '시험 단추' 'Button').Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+  $r = (Part $tw '시험 칸').Current.BoundingRectangle; [Hand]::Click([int]($r.X + 40), [int]($r.Y + $r.Height / 2))
+  foreach($k in 0x41, 0x42, 0x43){ [Hand]::Key($k) }; Start-Sleep 1; Shot 'recorded'; [Hand]::Key(0x78)
+  $s = Until { $x = @((Ws).loops[1].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress
+  Ok ($j -match '시험 단추') ('단추를 이름으로 녹화: ' + $j); Ok ($j -match '(?i)"abc"') '친 글자를 녹화'; Shot 'recorded-end'
+  Write-Host '④ 녹화한 것을 실행'
+  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[1].folder; $e = RunEnd $dir 90; Shot 'replay'
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $got = [System.IO.File]::ReadAllText($flag, $utf8); Ok ($got -match 'click' -and $got -match '(?i)text=abc') ('단추가 눌리고 글자가 들어감: ' + ($got -replace '\r?\n', ' / '))
+  [System.IO.File]::WriteAllText((Join-Path $Out 'replay-log.txt'), (LogText $dir), $utf8)
+  Write-Host '⑤ 닫기'
+  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq 2) '작업방이 남아 있음'
+} catch { $script:fail++; Write-Host ('✗ 시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stopped' }
+finally {
+  foreach($x in @($q, $p)){ if($x -and -not $x.HasExited){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null } }   # 이 시험이 켠 것만
+  $f = Join-Path $App 'program\workspace.json'; if(Test-Path -LiteralPath $f){ Copy-Item -LiteralPath $f -Destination $Out }
+}
+Write-Host ("윈도우 시험: $script:pass 통과 / $script:fail 실패"); exit $(if($script:fail){ 1 } else { 0 })

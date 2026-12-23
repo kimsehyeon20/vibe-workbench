@@ -73,7 +73,7 @@ function shareMarkRisky(o) {
 /* ---------- 화면 ---------- */
 function shareInjectUI() {
   if (document.getElementById('share-sheet')) return;
-  const exp = document.querySelector('.export');
+  const exp = document.getElementById('more-files');
   if (exp) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'out wide-out'; b.id = 'share-open';

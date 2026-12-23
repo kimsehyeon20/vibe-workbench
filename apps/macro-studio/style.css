@@ -400,3 +400,33 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .step.desk-now { outline: 2px solid var(--accent); outline-offset: 1px; }
 .step.desk-bad { outline: 2px solid var(--danger); outline-offset: 1px; }
 .desk .top a.icon-btn, .desk .export .zip-out, .desk .pack-how, .desk .adv-export, .desk #app-ver { display: none; }
+.desk .needs-steps { display: none; }
+.desk body:not(.no-steps) .start { display: none; }
+
+/* ===== 첫 화면 (E2): 시작하는 법 셋 → 동작 순서 → 받기 → 접어 둔 설정 ===== */
+.loop-name { display: block; margin: 0 0 12px; }
+.start { margin: 4px 0 10px; }
+.start-q { font-size: 17px; font-weight: 750; margin: 0 4px 10px; }
+.start-row { display: grid; gap: 8px; }
+.start-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 15px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.start-btn b { font-size: 16.5px; }
+.start-btn span { font-size: 13.5px; color: var(--text-2); }
+.start-btn.rec b { color: #c62f3b; }
+.start-btn:active { background: var(--tint); }
+.start-more { font-size: 13.5px; color: var(--text-2); margin: 12px 4px 0; line-height: 1.6; }
+.start-how { margin-top: 10px; }
+.start-how ol { margin: 0 0 10px; padding-left: 20px; line-height: 1.65; font-size: 14.5px; }
+body:not(.no-steps) .start-q, body:not(.no-steps) .start-more, body:not(.no-steps) .start-btn span { display: none; }
+body:not(.no-steps) .start-row { grid-template-columns: repeat(3, 1fr); }
+body:not(.no-steps) .start-btn { align-items: center; padding: 11px 4px; border-radius: 12px; }
+body:not(.no-steps) .start-btn b { font-size: 13.5px; }
+body.no-steps .steps-head, body.no-steps .needs-steps, body.no-steps #flow-open, body.no-steps #lint-open, body.no-steps #preview-btn { display: none; }   /* 바꾼 기록·실행 기록은 빈 작업방에서도(다 지운 뒤 되돌리기) */
+.fold > summary, .more-files > summary { cursor: pointer; font-size: 14.5px; padding: 2px 0; min-height: 28px; }
+.fold > summary small { color: var(--text-2); font-weight: 400; margin-left: 4px; }
+.fold[open] > summary { margin-bottom: 12px; }
+.more-files > summary { font-weight: 700; color: var(--text-2); }
+.needs-steps + .more-files { margin-top: 14px; }
+body.no-steps .needs-steps + .more-files { margin-top: 0; }
+.fold .screen-card { margin-top: 12px; }
+@media (min-width: 760px) { body.no-steps .start-row { grid-template-columns: repeat(3, 1fr); } }
+@media (prefers-color-scheme: dark) { .start-btn.rec b { color: #ff7a85; } }

@@ -9,6 +9,7 @@ function StartPs([string]$file, [string]$extra, [string]$style){
   foreach($a in @('-NoProfile', '-File', $Fake, $file, ('x' + $extra))){ $i.ArgumentList.Add($a) }
   return [System.Diagnostics.Process]::Start($i)
 }
+function OpenUrl([string]$u){ [Console]::Out.WriteLine('@' + (J @{ win = $u })) }
 $script:Hide = { [Console]::Out.WriteLine('@{"win":"hide"}') }; $script:Back = { [Console]::Out.WriteLine('@{"win":"back"}') }
 $in = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), (New-Object System.Text.UTF8Encoding $false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false

@@ -135,7 +135,12 @@ function DoTool($m){
   $f = Join-Path (Join-Path $Root 'tools') ($n + '.ps1'); if(-not (Test-Path -LiteralPath $f)){ throw "도구 파일이 없어요: $f" }
   [void](StartPs $f '' $(if($n -eq 'pc-check'){ 'Normal' } else { 'Minimized' })); return @{}
 }
+function OpenUrl([string]$u){ Start-Process $u }
 function DoOpen($m){
+  if([string]$m.what -eq 'site'){   # 🔄 새 판 확인: 받은 곳(zip 에 적힌 주소)을 평소 쓰는 브라우저로 — 화면이 주소를 정하지 못함
+    $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); $v = [string]$m.ver; if($u -notmatch '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z' -or $v -notmatch '\A[0-9.\-]{1,20}\z'){ throw '받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.' }
+    OpenUrl ($u + '?have=' + $v); return @{}
+  }
   $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } }
   if(-not (Test-Path -LiteralPath $p)){ throw '아직 폴더가 없어요. 한 번 실행하면 생겨요.' }
   Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $p + '"') -ErrorAction Stop; return @{}

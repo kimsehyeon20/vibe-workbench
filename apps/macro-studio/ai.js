@@ -682,7 +682,7 @@ function aiModel() {
 function aiInjectUI() {
   if (document.getElementById('ai-sheet')) return;
   const head = document.querySelector('.steps-head');
-  if (head && head.parentNode) {
+  if (!document.getElementById('ai-open') && head && head.parentNode) {
     const card = document.createElement('section');
     card.className = 'card ai-card';
     card.innerHTML = `<button class="ai-open" id="ai-open" type="button"><b>🤖 AI에게 말로 만들고 고치기</b><span>"메일함에서 첫 메일 열고 첨부 저장" 처럼 적으면, 동작 순서를 만들어 미리 보여줘요. 적용 전엔 아무것도 안 바뀌어요.</span></button>`;

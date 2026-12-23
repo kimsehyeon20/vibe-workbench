@@ -188,6 +188,7 @@ async function sheet() {
     ok(/칸 번호\(id\): empNm → \(안 씀\)/.test(note) && /옆 글자: \(안 씀\) → '사번' 오른쪽/.test(note), '편집 창: 가리킨 대상의 방법이 다르면 무엇이 무엇으로 바뀌는지 ' + note.replace(/\n/g, ' ')); eq((await d()).near, '사번', '편집 창: 가리킨 옆 글자가 들어감'); await flat('가리킨 대상');
     await p.click('[data-act="undo-target"]'); eq(await d(), w2d, '편집 창: 되돌리면 처음 그대로'); await p.click('#sheet-close');
     // F12 도우미 카드
+    await p.click('.fold.analyze > summary');
     const f12 = async h => { await p.fill('#html-input', h); await p.click('#analyze-btn'); return p.$$eval('#analyze-result .an-item', L => L.map(x => x.querySelector('.an-tag').textContent + '|' + x.querySelector('.an-text').textContent)); };
     eq(await f12('<table><tr><th>성명 <span>*</span></th><td><input id="empNm"></td><th>금액</th><td><input type="number" id="ext-gen1045"></td></tr></table>'), ["입력칸|id empNm ('성명' 옆)", "입력칸|'성명' 오른쪽", "입력칸|'금액' 오른쪽"], 'F12: 이름 없는 칸은 칸 번호·옆 글자로 (저절로 붙은 번호는 빼고)');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'F12: 옆으로 안 넘침');

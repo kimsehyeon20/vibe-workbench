@@ -891,16 +891,7 @@ function seed() {
   return {
     screen: { w: 1920, h: 1080 },
     loops: [{
-      id: uid(), name: '예시: 복사해서 다른 창에 붙여넣기', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [],
-      steps: [
-        { id: uid(), type: 'win', title: '엑셀' },
-        { id: uid(), type: 'click', x: 600, y: 320, button: 'left', double: false },
-        { id: uid(), type: 'hotkey', preset: 'copy' },
-        { id: uid(), type: 'wait', sec: 1 },
-        { id: uid(), type: 'hotkey', preset: 'alttab' },
-        { id: uid(), type: 'click', x: 880, y: 500, button: 'left', double: false },
-        { id: uid(), type: 'hotkey', preset: 'paste' },
-      ],
+      id: uid(), name: '내 첫 작업방', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: [],
     }],
   };
 }
@@ -1016,6 +1007,7 @@ function renderSettings() {
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
+  const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · ${l.startAt} 예약` : ''}`;
   renderVars();
 }
 $('#loop-name').oninput = e => { activeLoop().name = e.target.value; save(); renderChips(); };
@@ -1046,6 +1038,7 @@ function renderVars() {
     box.appendChild(row);
   });
   $('#var-empty').hidden = (l.vars || []).length > 0;
+  const vs = $('#vars-sum'); if (vs) vs.textContent = (l.vars || []).length ? `${l.vars.length}개 · ${l.vars.map(v => v.name).filter(Boolean).slice(0, 4).join(', ')}` : '이름 붙인 값 (선택)';
   varHints();
 }
 /* 변수 이름 경고(빈 이름·같은 이름)만 다시 표시 */
@@ -1299,7 +1292,8 @@ function renderSteps() {
   renderInto(ol, l.steps, null);
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   $('#steps-count').textContent = l.steps.length ? `${l.steps.length}개${offN ? ` · ⏸ ${offN}개 꺼 둠` : ''}` : '';   // 꺼 둔 걸 잊지 않게
-  $('#empty-steps').hidden = l.steps.length > 0;
+  $('#empty-steps').hidden = true;   // 빈 작업방은 '어떻게 만들까요?' 셋이 대신함
+  document.body.classList.toggle('no-steps', !l.steps.length);
   const ra = recAtInfo(l), rb = $('#rec-at');
   if (rb) {   // 📌 녹화 끼울 자리 (D12)
     rb.hidden = !ra; rb.textContent = '';
@@ -14348,27 +14342,26 @@ $('#help-bg').onclick = () => hideSheet('#help-sheet', '#help-bg');
 const HELP = `
 <div class="warn"><b>이 프로그램이 하는 일</b><br>
 반복되는 PC 작업(클릭·복사·붙여넣기·창 전환 등)을 <b>순서대로 적어 두면, 그 순서를 자동으로 대신 눌러 주는 파일</b>을 만들어 줘요.<br><br>
-<b>왜 2단계인가요?</b> 지금 보는 이 화면(웹)은 <b>순서를 짜고 미리보는 설계소</b>예요. 웹 브라우저는 보안상 다른 프로그램의 마우스·키보드를 직접 못 움직여요. 그래서 짜 놓은 순서를 <b>PC에서 실행되는 파일</b>로 내보내 더블클릭하면, 그때 실제로 마우스·키보드가 움직입니다.</div>
+<b>두 가지로 써요</b> · <b>🖥️ PC 프로그램</b>(새 방식·시험판): 창 하나에서 녹화 → 고치기 → 실행까지. · <b>웹</b>(폰에서도): 순서를 짜 두고 <b>📦 PC로 받기</b>로 받은 파일을 PC 에서 실행. 웹 브라우저는 보안상 다른 프로그램의 마우스·키보드를 못 움직여서, 실제 실행은 PC 에서만 돼요. 만들고 고칠 때만 AI 를 쓰고, <b>실행에는 AI 비용이 안 들어요</b>(🧠 AI에게 묻기를 넣은 곳만 빼고).</div>
 
-<h4>🔰 처음이세요? — 5분 따라하기</h4>
-<p class="muted small">"한 칸을 복사해서 다른 창에 붙여넣기"를 예로 들게요.</p>
+<h4>🔰 처음이세요? — 5분 따라하기 (PC 프로그램)</h4>
 <ol>
-<li><b>좌표(위치) 알아내기</b>: 아래 <b>📦 PC로 받기</b>로 받은 폴더의 <code>START.bat</code> → <b>[좌표 찾기]</b>를 눌러요. 마우스를 <b>복사할 자리</b>에 올리면 <code>X</code>, <code>Y</code> 숫자가 떠요. (붙여넣을 자리도 같은 방법으로)</li>
-<li><b>순서 만들기</b>: 아래 <b>+ 동작 추가</b>로 하나씩 쌓아요.
-  ① 클릭(복사할 X·Y) → ② 단축키 '복사' → ③ 대기 1초 → ④ 단축키 '창 전환' → ⑤ 클릭(붙여넣을 X·Y) → ⑥ 단축키 '붙여넣기'</li>
-<li><b>확인</b>: <b>▶ 미리보기</b>로 순서가 맞는지 눈으로 봐요(모의 재생).</li>
-<li><b>파일 받기</b>: <b>📦 PC로 받기</b>를 눌러 <code>macro-studio.zip</code> 을 받아요. 모든 작업방이 <code>macro-studio</code> 폴더 하나에, 작업방마다 폴더(macro-1, macro-2 …)로 들어 있어요.</li>
-<li><b>실행</b>: zip 을 열어 <code>macro-studio</code> 폴더를 바탕화면에 끌어다 놓기 → <code>START.bat</code> 더블클릭 → 작업방 고르고 <b>[실행]</b>! <b>시작 전 대기</b> 동안 작업할 창을 띄워 두면 돼요.</li>
+<li><b>받기</b>: 윈도우 PC 에서 이 페이지를 열고 <b>● 녹화하기</b> → <b>🖥️ PC 프로그램 받기</b>. 압축을 풀고 <code>STUDIO.bat</code> 를 두 번 눌러요. (설치 과정은 없어요)</li>
+<li><b>녹화</b>: <b>● 녹화</b> → 평소처럼 클릭·입력 → <b>F9</b>. 한 동작씩 목록에 들어와요. 단추·칸은 좌표가 아니라 <b>이름</b>으로 기억해요.</li>
+<li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요.</li>
+<li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>
 </ol>
+<p class="muted small">프로그램이 안 열리는 PC(회사 정책 등)에서는 <b>📦 PC로 받기</b> → <code>START.bat</code> → 작업방 고르고 <b>[실행]</b>. 녹화도 그 메뉴의 <b>[동작 녹화]</b>로 돼요.</p>
 <div class="warn">급할 땐 <b>${CTRL_KEYS.stopLabel}</b>를 누르면 즉시 멈춰요. 여러 번 돌리려면 동작들을 <b>🔁 반복문</b>에 담으세요.</div>
 
 <h4>📱 화면 구성</h4>
 <ul>
 <li><b>맨 위 칩</b> — 업무 묶음(<b>작업방</b>)이에요. 여러 개 만들어 탭으로 전환해요.</li>
-<li><b>작업방 설정</b> — 이름·시작 전 대기·동작 사이 텀·예약 시작·<b>이미지 폴더</b>·<b>변수</b>.</li>
+<li><b>어떻게 만들까요?</b> — ● 녹화하기 · 🤖 말로 만들기 · 📚 견본 고르기. 하나씩 쌓으려면 아래 <b>+ 동작 추가</b>.</li>
 <li><b>동작 순서</b> — 위에서 아래로 차례로 실행돼요. 반복문·조건은 안에 동작을 담는 <b>묶음</b>이에요.</li>
 <li><b>옆 화면</b> — 묶음의 <b>⤢ 옆 화면에 크게 열어 보기</b>를 누르면 옆(휴대폰은 전체 화면)에 그 묶음만 크게 열려요. 거기서 넣기·고치기·순서 바꾸기·<b>이 묶음만 미리보기</b>가 돼요. <b>보기 창일 뿐이라 닫아도 지워지지 않아요.</b></li>
-<li><b>내보내기</b> — 실제 실행 파일을 받는 곳. <b>불러오기</b>로 받은 파일을 다시 열 수 있어요.</li>
+<li><b>PC에서 실행하기</b> — 실제 실행 파일을 받는 곳. <b>📁 불러오기 · 백업 · 공유</b>를 펼치면 받은 파일 다시 열기·공유 링크·설명서도 있어요.</li>
+<li><b>접어 둔 칸</b>(누르면 펼쳐져요) — <b>📦 변수</b> · <b>⚙ 작업방 설정</b>(시작 전 대기·예약 시작·이미지 폴더·화면 크기·작업방 복제/삭제) · <b>🔍 F12 소스에서 단추 이름 찾기</b>.</li>
 </ul>
 
 <h4>➕ 동작을 추가·정리하는 법</h4>
@@ -14403,7 +14396,7 @@ const HELP = `
 
 <h4>📦 변수 — 값에 이름 붙여 쓰기</h4>
 <ul>
-<li><b>만들기</b>: 작업방 설정의 <b>변수</b>에서 이름·처음 값을 정하거나, 동작 <b>"변수에 값 저장"</b>으로 실행 중에 담아요. 이름은 마음대로(한글 OK).</li>
+<li><b>만들기</b>: 맨 아래 <b>📦 변수</b>에서 이름·처음 값을 정하거나, 동작 <b>"변수에 값 저장"</b>으로 실행 중에 담아요. 이름은 마음대로(한글 OK).</li>
 <li><b>쓰기</b>: 글자 입력·주소·창 제목·찾을 글자·조건 비교값에 <code>{이름}</code>. 예) <code>{고객명}님 안녕하세요</code></li>
 <li><b>읽은 값 담기</b>: 브라우저 화면이면 <b>📖 웹 글자 읽기</b>로, 다른 프로그램이면 "변수에 값 저장 → 화면 영역 읽기"로 화면 글자를, "클립보드"로 복사한 값을 담아요. 이미지·글자 찾기의 <b>"결과를 변수에 저장"</b>은 찾으면 1, 못 찾으면 0.</li>
 <li><b>인식 오류 알아내기</b>: 화면 글자를 못 읽으면 변수가 <b>빈 값</b>이 되고 실행 창에 [주의]가 떠요. 조건 "변수 값 → <b>비었음</b>"으로 오류일 때 다른 동작(멈춤 등)을 하게 할 수 있어요.</li>

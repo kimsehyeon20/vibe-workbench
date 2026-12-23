@@ -127,7 +127,11 @@ async function bridge() {
   for (const f of ['..', 'macro-1/..', 'tools', 'macro-1\n', '']) await no({ do: 'run', folder: f, mode: 'run' }, 'run ' + JSON.stringify(f), /폴더 이름/);
   await no({ do: 'run', folder: 'macro-1', mode: '-Command calc' }, 'run 방법', /모르는 실행/); await no({ do: 'run', folder: 'macro-7', mode: 'run' }, '없는 작업방', /실행 파일이 없어요/);
   for (const n of ['../x', 'record', 'calc', '']) await no({ do: 'tool', name: n }, 'tool ' + n, /모르는 도구/);
-  await no({ do: 'open', folder: '../..' }, 'open'); await no({ do: 'eval', text: '1' }, '모르는 부탁', /모르는 부탁/); await no({ do: 'rec' }, '녹화 도구 없음', /녹화 도구/);
+  await no({ do: 'open', folder: '../..' }, 'open');
+  await no({ do: 'open', what: 'site', ver: '1.0' }, '받은 곳을 모름', /주소를 몰라요/); const sf = path.join(R, 'program/site.txt');
+  for (const u of ['http://x.com/', 'file:///c:/x', 'https://x.com/a?b=1', 'https://x.com/ calc', 'https://x.com']) { fs.writeFileSync(sf, u); await no({ do: 'open', what: 'site', ver: '1.0' }, '받은 곳 ' + u, /주소를 몰라요/); }
+  fs.writeFileSync(sf, 'https://a.github.io/vibe/apps/macro-studio/'); await no({ do: 'open', what: 'site', ver: '1&x=1' }, '이상한 판', /주소를 몰라요/); await H.ask({ do: 'open', what: 'site', ver: '2026.12.23-1' });
+  ok(H.win.pop() === 'https://a.github.io/vibe/apps/macro-studio/?have=2026.12.23-1', '새 판 확인: 받은 곳을 열기'); await no({ do: 'eval', text: '1' }, '모르는 부탁', /모르는 부탁/); await no({ do: 'rec' }, '녹화 도구 없음', /녹화 도구/);
   H.send('이건 JSON 이 아님'); r = await until(() => H.evs.find(e => e.ok === false)); ok(r && r.id === 0, '깨진 말에도 안 죽음'); H.evs = [];
   // 실행: 기록 꼬리 — 글자 중간에서 끊겨도, 끝나지 않은 줄도
   const day = new Date(), pad = n => String(n).padStart(2, '0'), log = path.join(R, 'macro-1/실행기록', `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}.log`);
@@ -182,7 +186,7 @@ async function screen() {
   ok(['START.bat', 'README.txt', 'tools/record.ps1', 'tools/menu.ps1', 'tools/macros.json'].every(f => fs.existsSync(path.join(root, f))) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '도구는 바로, 매크로 파일은 아직 안 씀');
   ok(await pg.locator('.top a.icon-btn').isHidden() && await pg.locator('#desk-get').count() === 0 && await pg.locator('[data-desk="rec"]').isVisible(), '프로그램 화면: 녹화 단추, 받기 단추 없음');
   // 녹화: 새 작업방에
-  await pg.click('#add-loop'); const live = `$live = ([regex]::Match($extra, '-Live "([^"]+)"')).Groups[1].Value`;
+  await pg.click('#add-loop'); ok(await pg.locator('#start').isVisible() && await pg.locator('[data-desk="rec"]').isVisible() && await pg.locator('[data-desk="run"]').isDisabled(), '빈 작업방: 시작하는 법 셋 + 녹화 단추, 실행은 잠김'); const live = `$live = ([regex]::Match($extra, '-Live "([^"]+)"')).Groups[1].Value`;
   const design = { kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: '녹화', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: [{ type: 'webclick', name: '조회', match: 'exact', ctype: 'button', nth: 1, win: '', act: 'left', retries: 5 }, { type: 'text', text: '홍길동 "따옴표"' }, { type: 'wait', sec: 2 }] }, myKeys: [] };
   scene(`${live}; [IO.File]::WriteAllText($live, '{"kind":"macro-studio-live","lines":["클릭: 조회","글자 입력"]}'); $go = Join-Path $PSScriptRoot 'go'; while(-not (Test-Path $go)){ Start-Sleep -Milliseconds 30 }; Remove-Item $go; [IO.File]::WriteAllText($live, '${JSON.stringify(design)}')`);
   await pg.click('[data-desk="rec"]'); await until(async () => /글자 입력/.test(await msg(pg)));
@@ -239,6 +243,12 @@ async function screen() {
   pg = await open(); await until(() => ws().loops.length === 3); ok(ws().loops.map(l => l.name).join() === '파일이 기준,닫기 직전,또 만든 것' && new Set(ws().loops.map(l => l.folder)).size === 3, '다시 열면 PC 파일 그대로 + 웹 것은 새 작업방 ' + ws().loops.map(l => l.name + l.folder));
   await pg.close(); fs.writeFileSync(path.join(prog, 'workspace.json'), '{"loops":[{'); pg = await open(); await until(async () => /깨져/.test(await msg(pg))); ok(/깨져/.test(await msg(pg)) && fs.existsSync(path.join(prog, 'workspace.bad.json')), '깨진 파일을 알리고 남김'); await pg.close();
   ok(outs.length === 0, '프로그램 화면은 밖으로 요청 안 함: ' + outs.slice(0, 3)); ok(errs.length === 0, '화면 오류·CSP 위반 없음: ' + errs.slice(0, 3).join(' | '));
+  // 🔄 새 판 확인이 연 웹 페이지 (프로그램 밖)
+  { const cw = await br.newContext({ viewport: { width: 390, height: 800 } }), w = await cw.newPage(); await w.route('**/*', q => { const u = new URL(q.request().url()), f = path.join(app, decodeURIComponent(u.pathname.replace(/^\/s\//, '') || 'index.html')); return u.host === 'site.example' && fs.existsSync(f) && fs.statSync(f).isFile() ? q.fulfill({ path: f }) : q.abort(); });
+    const V = await (async () => { await w.goto('https://site.example/s/?have=1.0'); return w.evaluate(() => APP_VERSION); })(); ok(/새 판이 있어요/.test(await w.locator('#desk-have').innerText()) && (await w.locator('#desk-have').innerText()).includes(V), '판이 다르면 받는 법');
+    const [dl] = await Promise.all([w.waitForEvent('download'), w.click('#desk-have button')]); const zf = path.join(out, 'app.zip'); await dl.saveAs(zf); const zb = fs.readFileSync(zf); ok(dl.suggestedFilename() === 'macro-studio-app.zip' && zb.includes('macro-studio/program/site.txt') && zb.length > 500000, '진짜로 받아짐 ' + zb.length);
+    await w.goto('https://site.example/s/?have=' + V); ok(/최신이에요/.test(await w.locator('#desk-have').innerText()) && !await w.locator('#desk-have button').count(), '같으면 최신이라고'); await w.goto('https://site.example/s/?have=<img>'); ok(!await w.locator('#desk-have').count(), '이상한 판은 무시');
+    ok(await w.locator('#start').isVisible() && await w.locator('.steps-head').isHidden(), '웹 첫 화면'); await w.click('#start-rec'); ok(/윈도우 PC/.test(await w.locator('#start-how').innerText()), '폰에서 [녹화하기]는 PC 에서 여는 법'); await cw.close(); }
   await br.close(); H.end();
 }
 const which = process.env.DESK_PART || '';

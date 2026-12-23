@@ -220,11 +220,11 @@ function deskInjectUI() {
   deskBar();
 }
 const DESK_MORE = [['dry', '🧪 시험 실행', '누르지 않고 찾기만'], ['step', '👣 한 단계씩', '동작마다 멈춤'], ['capture', '📸 이미지 찍기', '찾을 그림'], ['editvars', '📦 변수 파일', '이 PC 의 값'],
-  ['log', '📒 실행 기록', '어디서 멈췄나'], ['menu', '🗂 START 메뉴', '매일 자동 실행 등'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지']];
+  ['log', '📒 실행 기록', '어디서 멈췄나'], ['menu', '🗂 START 메뉴', '매일 자동 실행 등'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지'], ['tpl', '📚 견본', '새 작업방으로'], ['site', '🔄 새 판 확인', '지금 ' + APP_VERSION]];
 function deskBar() {
   const s = document.getElementById('desk-bar'); if (!s) return;
   const r = desk.run, c = desk.rec, m = desk.msg, busy = !!(r || c);
-  let h = `<div class="desk-main"><button type="button" class="btn desk-rec" data-desk="rec"${busy ? ' disabled' : ''}>● 녹화</button><button type="button" class="btn" data-desk="run"${busy ? ' disabled' : ''}>▶ 실행</button>`
+  let h = `<div class="desk-main"><button type="button" class="btn desk-rec" data-desk="rec"${busy ? ' disabled' : ''}>● 녹화</button><button type="button" class="btn" data-desk="run"${busy || !activeLoop().steps.length ? ' disabled' : ''}>▶ 실행</button>`
     + `<button type="button" class="btn secondary" data-desk="ai">🤖 AI로 고치기</button><button type="button" class="mini ghost" data-desk="more" aria-expanded="${desk.more}">더 보기</button></div>`;
   if (desk.more) h += `<div class="desk-more">${DESK_MORE.map(([k, t, d]) => `<button type="button" class="mini ghost" data-desk="${k}"${busy ? ' disabled' : ''}>${t}<small>${d}</small></button>`).join('')}</div>`;
   h += '<div class="desk-msg" role="status">';
@@ -248,7 +248,9 @@ async function deskDo(k) {
     else if (k === 'stop') { if (confirm('검은 창에서 F9 를 눌러도 안 끝날 때만 쓰세요. 강제로 끝낼까요?')) await deskCall('run.stop'); }
     else if (k === 'fix') { if (desk.msg && desk.msg.step) openStepSheet(desk.msg.step); }
     else if (k === 'aifix') { ai.mode = 'key'; aiAttachLog(rl); }
+    else if (k === 'tpl') tplOpen();
     else if (k === 'log') await deskOpenLog();
+    else if (k === 'site') await deskCall('open', { what: 'site', ver: APP_VERSION });
     else if (k === 'folder') await deskCall('open', { folder: l.folder });
     else if (k === 'menu') { await deskFlush(); await deskPut(state.loops); await deskCall('tool', { name: 'menu' }); }
     else if (k === 'pc-check') await deskCall('tool', { name: 'pc-check' });
@@ -293,12 +295,14 @@ const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsaf
 function deskIndex(html) {   // 프로그램 안: 밖의 글꼴·주소 없이, 안에 든 코드만 돌게
   return html.replace(/<link [^>]*https:\/\/cdn[^>]*>\s*/g, '').replace(/<link rel="manifest"[^>]*>\s*/, '').replace(/<meta charset="[^"]*">/i, m => `${m}\n<meta http-equiv="Content-Security-Policy" content="${DESK_CSP}">`);
 }
+function deskSite() { return String(location.origin || '').startsWith('http') ? location.origin + location.pathname.replace(/index\.html$/, '') : ''; }
 async function deskZipFiles(get) {   // get(경로) → Uint8Array
   const R = 'macro-studio/', P = R + 'program/', out = [{ name: R, data: null }, { name: P, data: null }, { name: P + 'app/', data: null }, { name: P + 'lib/', data: null }];
   const all = [['desktop/STUDIO.bat', R + 'STUDIO.bat'], ['desktop/studio.ps1', P + 'studio.ps1'], ...DESK_LIB.map(n => ['desktop/lib/' + n, P + 'lib/' + n]), ...DESK_APP.map(n => [n, P + 'app/' + n])];
   const got = await Promise.all(all.map(([from]) => get(from)));
   all.forEach(([from, name], i) => out.push({ name, data: from === 'index.html' ? utf8(deskIndex(new TextDecoder().decode(got[i]))) : got[i] }));
   if (state.loops.some(l => l.steps.length)) { ensureFolders(); out.push({ name: P + 'from-web.json', data: utf8(JSON.stringify(state)) }); }
+  const site = deskSite(); if (/^https:/.test(site)) out.push({ name: P + 'site.txt', data: utf8(site) });   // 🔄 새 판 확인이 열 곳
   return out;
 }
 async function deskGet() {
@@ -316,15 +320,36 @@ function deskGetUI() {
   b.onclick = deskGet; z.parentNode.insertBefore(b, z);
 }
 
+/* ---------- 첫 화면의 [● 녹화하기] ---------- */
+function deskStartRec() {
+  if (desk.on) { deskRec(); return; }
+  const h = document.getElementById('start-how'), win = /Windows/.test(navigator.userAgent); h.hidden = !h.hidden; if (h.hidden) return;
+  const url = deskSite();
+  h.innerHTML = `<ol>${win ? '' : `<li><b>윈도우 PC</b> 에서 이 주소를 여세요${url ? ` <button type="button" class="mini" id="start-url">주소 복사</button>` : ''}</li>`}<li><b>🖥️ PC 프로그램 받기</b> → 압축을 풀고 <b>STUDIO.bat</b> 두 번 누르기</li><li>프로그램에서 <b>● 녹화</b> → 평소처럼 클릭·입력 → <b>F9</b>. 한 동작씩 목록에 들어와요</li></ol>
+    ${win ? '<button type="button" class="btn" id="start-get">🖥️ PC 프로그램 받기</button>' : ''}<p class="hint">프로그램은 새로 만든 시험판이에요. 안 열리면 아래 [📦 PC로 받기]의 START 메뉴 → [동작 녹화]로도 녹화할 수 있어요.</p>`;
+  const u = document.getElementById('start-url'), g = document.getElementById('start-get'); if (g) g.onclick = deskGet;
+  if (u) u.onclick = () => navigator.clipboard.writeText(url).then(() => toast('주소를 복사했어요 — 카톡 나에게 보내기 등으로 PC 에서 여세요'), () => toast(url));
+}
+
+/* ---------- 프로그램의 [🔄 새 판 확인]이 연 페이지: 판을 견줘 알려 줌 (요청·추적 없음) ---------- */
+function deskHave() {
+  const m = /[?&]have=([0-9.\-]{1,20})(?:&|$)/.exec(String(location.search || '')); if (!m || desk.on) return;
+  const p = document.createElement('section'); p.className = 'card'; p.id = 'desk-have'; const same = m[1] === APP_VERSION;
+  p.innerHTML = same ? `<p style="margin:0">✔ <b>지금 쓰는 PC 프로그램이 최신이에요</b> (${APP_VERSION}). 이 창은 닫아도 돼요.</p>`
+    : `<p style="margin:0 0 6px"><b>🔄 새 판이 있어요</b> — PC: ${m[1]} · 새 판: ${APP_VERSION}</p><ol style="margin:0 0 10px;padding-left:20px;line-height:1.6"><li>PC 프로그램을 닫아요</li><li>새 판을 받아 압축을 풀고, <b>macro-studio</b> 폴더를 지금 쓰는 것 위에 끌어다 놓기 → "파일 바꾸기"</li><li><b>STUDIO.bat</b> 다시 열기. 작업방·찍은 이미지·변수 값·AI 설정은 그대로예요</li></ol><button type="button" class="btn">🖥️ 새 판 받기</button>`;
+  const main = document.querySelector('main'); main.insertBefore(p, main.firstChild); if (!same) p.querySelector('button').onclick = deskGet;
+}
+
 /* 이어 붙이기 */
 if (desk.on) {
   const save0 = save, render0 = renderSteps, toast0 = toast;
   save = function () { save0(); deskDirty(); };
-  renderSteps = function () { render0(); deskMark(); };
+  renderSteps = function () { render0(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; };
   toast = function (t) { toast0(String(t).replace(/PC로 다시 받으면 적용돼요/, '다음 실행부터 적용돼요')); };
   rlOpen = function () { deskOpenLog().catch(e => { rlOpen0(); toast(e.message); }); };
   const rb = document.getElementById('rl-open'); if (rb) rb.onclick = () => rlOpen();
   window.chrome.webview.addEventListener('message', e => deskOnMessage(e.data));
   deskInjectUI(); deskBoot();
 }
-deskGetUI();
+deskGetUI(); deskHave();
+document.getElementById('start-rec').onclick = deskStartRec;
