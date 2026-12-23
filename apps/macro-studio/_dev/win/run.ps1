@@ -1,7 +1,7 @@
 ﻿# 개발용(E4): 진짜 윈도우에서 사람처럼 써 보는 시험 (Windows PowerShell 5.1).  powershell -STA -File _dev\win\run.ps1 -App <...\macro-studio> -Out <결과 폴더>
-# - ① STUDIO.bat → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ⑤ 닫으면 저장
+# - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ⑤ 닫으면 저장
 # - 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것 (GitHub 의 빌린 윈도우용)
-param([string]$App, [string]$Out)
+param([string]$App, [string]$Out, [string]$How = 'py')   # py = MacroStudio.pyw(파이썬), bat = STUDIO.bat
 $ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
 [void][System.IO.Directory]::CreateDirectory($Out); [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
@@ -37,7 +37,11 @@ Write-Host ("PowerShell $($PSVersionTable.PSVersion) · $([Environment]::OSVersi
 $p = $null; $q = $null
 try {
   Write-Host '① 프로그램 열기'
-  $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $App 'STUDIO.bat') + '""') -PassThru
+  if($How -eq 'py'){
+    $py = (Get-Command python).Source; & $py (Join-Path (Split-Path -Parent $PSScriptRoot) 'win_py_test.py') $App; Ok ($LASTEXITCODE -eq 0) '파이썬 프로그램의 윈도우 부분 시험'
+    foreach($x in 'workspace.json', 'backup'){ $x = Join-Path $App ('program\' + $x); if(Test-Path -LiteralPath $x){ Remove-Item -LiteralPath $x -Recurse } }
+    $p = Start-Process -FilePath (Join-Path (Split-Path -Parent $py) 'pythonw.exe') -ArgumentList ('"' + (Join-Path $App 'MacroStudio.pyw') + '"') -PassThru
+  } else { $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $App 'STUDIO.bat') + '""') -PassThru }
   $w = Until { Win '매크로 설계소' } 60; Ok $w '창이 뜸'; Shot 'open'
   Ok (Until { Test-Path -LiteralPath (Join-Path $App 'tools\macros.json') } 60) '화면이 뜨고 PC 쪽과 이어짐 (도구 파일을 씀)'; Shot 'boot'
   Ok ((Ws).loops[0].name -eq '연습장') '웹에서 만든 작업방이 들어옴'

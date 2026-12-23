@@ -173,12 +173,16 @@
 **윈도우 쪽(ctypes)**: 키 잠그기 DPAPI(PS 5.1 의 ConvertFrom-SecureString 과 같은 모양이라 ai.json 을 같이 씀) · AI 요청은 WinHTTP(회사 프록시·PAC·회사 인증서를 윈도우 설정 그대로. 넘겨주기는 안 따라감) · 창 내리기/올리기 · 앞으로 나올 권리 넘기기(매크로가 창을 앞으로 가져와야 하므로).
 **스토어 파이썬**: AppData 쓰기가 따로 숨겨져 녹화기·엣지가 그 파일을 못 봄 → 그때는 `%USERPROFILE%\.macro-studio` 를 씀.
 
+**고칠 때**: 화면이 부탁하는 일을 더하거나 바꾸면 studio.py 와 studio.ps1 둘 다 — `desk_test`(ps1)와 `desk_py_test`(py)가 같은 시험. 다리 코드(host.js)는 studio.py 의 `HOST_JS`.
+**Wine 으로 윈도우용 파이썬 돌리기**: `apt-get install wine wine64`, `https://api.nuget.org/v3-flatcontainer/python/<판>/python.<판>.nupkg`(zip) 를 풀어 `tools/python.exe`. 환경 변수를 비우고(`env -i`) 돌려야 Wine 이 안 죽음. `xvfb-run` 안에서.
+**못 본 것**: 진짜 엣지 창(내리기·올리기·앞으로 가져올 권리), 회사 프록시·인증서, 진짜 녹화기·매크로 → `_dev/win/run.ps1 -How py`.
+
 | 번호 | 할 일 | 상태 |
 |---|---|---|
 | G1 | `desktop/studio.py` 다리(정해 둔 일) — `desk_test` 의 다리·화면 시험을 `DESK_HOST=py` 로 똑같이 통과 | 됨 (177) |
-| G2 | 서버·표·쿠키·host.js·창 닫기·다시 열기 — `pyhost_test.mjs`(진짜 크로미움 앱 창) | |
-| G3 | 윈도우 쪽(DPAPI·WinHTTP·뮤텍스·창) — Wine + 진짜 윈도우용 파이썬 3.8·3.14 로 | |
-| G4 | `MacroStudio.pyw`, zip·받기 안내·안내서·새 판 확인 글 | |
+| G2 | 서버·표·쿠키·host.js·창 닫기·다시 열기 — `pyhost_test.mjs`(진짜 크로미움 앱 창) | 됨 |
+| G3 | 윈도우 쪽(DPAPI·WinHTTP·뮤텍스·창) — Wine + 진짜 윈도우용 파이썬 3.8·3.14 로 (`win_py_test.py`, 45개씩) | 됨 |
+| G4 | `MacroStudio.pyw`, zip·받기 안내·안내서·새 판 확인 글 | 됨 |
 | G5 | 일부러 깨 보기 · 전체 검사 · 판 올리기 · PR · 배포 확인 | |
 | G6 | 처음부터 끝까지 기능 전체 버그 시험 (사용자: "다끝나면 처음부터끝까지 기능부터 버그테스트해줘") — 화면의 모든 단추·동작 종류를 처음 쓰는 사람 순서로 | |
 
@@ -237,7 +241,7 @@
 - **실행은 토큰 0** 그대로: 프로그램이 만든 매크로 파일(`macro.ps1`)을 돌림.
 - 부품이 없거나 막힌 PC → 지금의 `START.bat` 메뉴 + 웹 방식으로(안내 한 줄).
 - **사용자 확인(2026-12-23)**: "이미 사내 바이브코딩 관련 깃허브나 api 사용가능해" → 회사에서 API 를 써도 됨. 어느 API 인지는 아직 모름 → **두 모양 다**: ① Anthropic(주소 바꿀 수 있음 — 회사 중계 서버) ② OpenAI 모양(`…/chat/completions`, Azure 주소 포함 — 회사 GPT).
-- **파일**: `desktop/studio.ps1`(창 + 다리) · `desktop/STUDIO.bat` · `desktop/lib/`(WebView2 DLL 3개 + 라이선스) · `desk.js`(화면 쪽: 다리·프로그램 줄·결과·프로그램 받기 zip). 받는 zip = `macro-studio/STUDIO.bat` + `macro-studio/program/{studio.ps1, app/…, lib/…}` → 지금 쓰는 `macro-studio` 폴더 위에 풀면 이어받음.
+- **파일**: (G 이후) `desktop/MacroStudio.pyw` → `desktop/studio.py` 가 먼저, 아래는 파이썬이 없는 PC 용 · `desktop/studio.ps1`(창 + 다리) · `desktop/STUDIO.bat` · `desktop/lib/`(WebView2 DLL 3개 + 라이선스) · `desk.js`(화면 쪽: 다리·프로그램 줄·결과·프로그램 받기 zip). 받는 zip = `macro-studio/STUDIO.bat` + `macro-studio/program/{studio.ps1, app/…, lib/…}` → 지금 쓰는 `macro-studio` 폴더 위에 풀면 이어받음.
 - **다리 말**(화면 → PC, 모두 글자 JSON `{id, do, …}` → 답 `{id, ok, …}` / PC → 화면 `{ev, …}`):
   | do | 하는 일 |
   |---|---|

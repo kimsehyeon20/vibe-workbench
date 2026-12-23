@@ -55,7 +55,9 @@ async function start(env = {}) {
 }
 async function attach(H) {
   await until(() => H.has('url').length); H.url = H.has('url')[0];
-  H.br = await until(() => chromium.connectOverCDP('http://127.0.0.1:' + H.dbg), 15000); if (!H.br) throw new Error('창에 못 붙음: ' + until.e?.message + H.err.slice(-300) + JSON.stringify(H.log)); const cx = H.br.contexts()[0], pg = await until(() => cx.pages().find(p => p.url().startsWith('http://127.0.0.1')));
+  // 켜지는 도중에 붙으면 크로미움이 가끔 대답을 안 함 → 뜬 것을 보고, 짧게 끊어 다시
+  const up = await until(async () => { const l = JSON.parse((await raw(H.dbg, { path: '/json/list' })).b); return l.some(t => t.type === 'page' && t.title === '매크로 설계소'); }, 15000); if (!up) throw new Error('창이 안 뜸 ' + H.err.slice(-300) + JSON.stringify(H.log));
+  await sleep(200); H.br = await until(() => chromium.connectOverCDP('http://127.0.0.1:' + H.dbg, { timeout: 5000 }), 16000); if (!H.br) throw new Error('창에 못 붙음: ' + until.e?.message + H.err.slice(-300) + JSON.stringify(H.log)); const cx = H.br.contexts()[0], pg = await until(() => cx.pages().find(p => p.url().startsWith('http://127.0.0.1')));
   pg.setDefaultTimeout(6000); pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); pg.dlg = []; pg.on('dialog', d => { pg.dlg.push(d.type() + ':' + d.message()); d.accept().catch(() => {}); });
   await until(() => pg.evaluate(() => desk.ready && !!document.querySelector('#desk-bar')) ); return pg;
 }
@@ -88,6 +90,7 @@ try {
   // 도는 중에 새로 고침해도 프로그램은 살아 있고 작업방은 그대로
   await pg.reload(); ok(pg.dlg.some(d => d.startsWith('beforeunload')), '도는 중에 떠나려 하면 한 번 물음'); await until(() => pg.evaluate(() => desk.ready)); go(); await sleep(2600); ok(!H.dead && await pg.locator('#loop-tabs, #steps').count() && ws().loops.length === 2, '새로 고침해도 안 꺼짐');
   await until(async () => H.has('win').at(-1) === 'back'); await pg.evaluate(i => { activeId = state.loops[1].id; renderAll(); }); scene(`${L}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 조회  #${id(0)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /끝까지/.test(await msg(pg))); ok(/✔ 실행: 끝까지 했어요/.test(await msg(pg)), '새로 고침 뒤에도 실행·결과 ' + await msg(pg));
+  await pg.goto('about:blank'); await sleep(3200); ok(!H.dead, '화면이 잠깐 끊겨도 창이 있으면 안 꺼짐'); await pg.goto(base + '/'); await until(() => pg.evaluate(() => desk.ready)); ok(!H.dead && await pg.locator('#desk-bar').count() === 1, '다시 이어짐'); await pg.evaluate(() => { activeId = state.loops[1].id; renderAll(); });
   // 끊겼다 이어져도 못 받은 것부터
   { const n0 = await raw(port, { path: '/ev', h: { ...C, 'last-event-id': '0' }, first: 1 }); ok(/id: 1\n/.test(n0.b) && /"ev":/.test(n0.b), '다시 이으면 지난 것부터 ' + n0.b.slice(0, 80)); }
   // 큰 작업방: 나눠 보내는 자리에 이모지가 걸려도

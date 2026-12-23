@@ -895,7 +895,7 @@ class App:
             if self.pages:
                 continue
             idle = time.monotonic() - self.left
-            if self.seen and (idle > 90 or (idle > 2 and not self.win.window())):   # 창이 닫힘 (새로 고침이면 곧 다시 이어짐)
+            if self.seen and idle > (2 if self.win.proc else 10) and not self.win.window():   # 창이 닫힘 (새로 고침이면 곧 다시 이어짐. 평소 브라우저의 탭으로 열었으면 조금 더 기다림)
                 break
             if not self.seen and time.monotonic() - t0 > 90:
                 self.win.say('프로그램 창이 열리지 않았어요.\n회사 보안 설정이 막았을 수 있어요. 압축을 푼 폴더의 STUDIO.bat 으로도 열 수 있어요.')
