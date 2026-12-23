@@ -264,7 +264,7 @@ const psRun = (l, keys, { finds = [], step = true, early = 0 } = {}) => {
     '$script:keys = New-Object System.Collections.Queue',
     ...keys.map(k => `$script:keys.Enqueue(${k.split('+').reduce((a, x) => a | BIT[x], 0)})`),
     "function Start-Sleep { param($Milliseconds, $Seconds) if($Milliseconds -ne 80){ return }; if($script:keys.Count -eq 0){ RunLog 'KEYS empty'; exit 3 }; [U]::Next = $script:keys.Dequeue(); RunLog ('KEY ' + [U]::Next) }",
-    `function Pump { ${early ? `[U]::Next = ${early}; $script:kq = $script:kq -bor ${early}` : ''} }`, 'function FocusConsole {}', 'function WaitMs($ms){}',
+    `function Pump { ${early ? `[U]::Next = ${early}; $script:kq = $script:kq -bor ${early}` : ''} }`, 'function WaitMan {}', 'function FocusConsole {}', 'function WaitMs($ms){}',
     "function ClickAt($x,$y,$b,$d){ RunLog ('CLICK ' + $x + ',' + $y) }",
     "function MoveMouse($x,$y){ RunLog ('MOVE ' + $x + ',' + $y) }",
     "function TypeText($t){ RunLog ('TYPE ' + $t) }",

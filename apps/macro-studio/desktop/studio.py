@@ -29,7 +29,7 @@ WIN = os.name == 'nt'
 TITLE = '매크로 설계소'
 RUN_ARG = {'run': '', 'part': '', 'look': ' -Dry', 'dry': ' -Dry', 'step': ' -Step', 'capture': ' -Capture', 'editvars': ' -EditVars'}
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
+PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8'}
 
 

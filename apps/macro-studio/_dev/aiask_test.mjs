@@ -62,6 +62,7 @@ pyautogui = types.SimpleNamespace(screenshot=lambda region=None: Image.new('RGB'
 logs = []
 def run_log(m): logs.append(m)
 def focus_console(): pass
+def wait_man(): pass
 ANS = ['예']
 os.environ['ANTHROPIC_API_KEY'] = 'test-key'
 exec(open(sys.argv[1], encoding='utf-8').read())

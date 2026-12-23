@@ -38,7 +38,7 @@ function SameFile([string]$p, [byte[]]$b){
   return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($p)) -ceq [Convert]::ToBase64String($b)
 }
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
+$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
 function LoopDir([string]$f){ if($f -cnotmatch '\Amacro-[0-9]{1,6}\z'){ throw "작업방 폴더 이름이 이상해요: $f" }; return (Join-Path $Root $f) }
 function TextOf($m){   # 나눠 보낸 글이면 합침
   $k = [string]$m.key; if($k -eq ''){ return [string]$m.text }

@@ -69,7 +69,7 @@ const psRun = (l, keys, finds, dir) => {
     'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog (\'OUT \' + [string]$Object) }',
     '$script:naps = 0',
     'function Start-Sleep { param($Milliseconds, $Seconds) if($Milliseconds -eq 10){ $script:naps++ } }',
-    'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function FocusConsole {}',
+    'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function WaitMan {}', 'function FocusConsole {}',
     "function ClickAt($x,$y,$b,$d){ RunLog ('CLICK ' + $x + ',' + $y) }",
     "function MoveMouse($x,$y){ RunLog ('MOVE ' + $x + ',' + $y) }",
     "function TypeText($t){ RunLog ('TYPE ' + $t) }",

@@ -29,11 +29,11 @@ function Go(){ if($env:T_GO -eq 'throw'){ throw '막혔어요' }; $env:MACRO_AUT
 function Stop-Tree($p){ Write-Host '(끝냄)'; try { $p.Kill() } catch {}; [void]$p.WaitForExit(3000) }
 $script:en = Get-Date; function Enter(){ return (((Get-Date) - $script:en).TotalSeconds -gt 1.5) }
 `;
-  const small = src.replace(cut, fake).replace(/\$SOON = 10; \$BUSY = 1800; \$IDLE = 600; \$BOOT = 1800; \$KEEP = 43200/, () => '$SOON = 1; $BUSY = 1; $IDLE = 2; $BOOT = 3; $KEEP = 4'); ok(small.includes('$SOON = 1;') && !small.includes('Add-Type'), '대역 자리');
+  const small = src.replace(cut, fake).replace(/\$SOON = 10; \$BUSY = 1800; \$IDLE = 600; \$BOOT = 1800; \$KEEP = 43200/, () => '$SOON = 1; $BUSY = 1; $IDLE = 3; $BOOT = 12; $KEEP = 4'); ok(small.includes('$SOON = 1;') && !small.includes('Add-Type'), '대역 자리');
   ok(n(src, 'Start-Sleep -Milliseconds 500') === 1 && /taskkill\.exe \/T \/F \/PID/.test(cut) && cut.includes('ShowWindow(o == IntPtr.Zero ? h : o, 4)'), '끝낼 때 딸린 것까지, 창은 앞 창의 키보드를 안 뺏고 되살림');
   const child = (nm, body) => { const f = path.join(out, nm + '.ps1'); fs.writeFileSync(f, `\ufeffparam([string]$Dir)\n$enc = New-Object System.Text.UTF8Encoding $true\nfunction L($s, $day = 0){ [IO.File]::AppendAllText((Join-Path (Join-Path $Dir '실행기록') ((Get-Date).AddDays($day).ToString('yyyy-MM-dd') + '.log')), ((Get-Date).ToString('HH:mm:ss') + [char]9 + $s + "$([char]13)$([char]10)"), $enc) }\n${body}\n`); return f; };
   const done = child('done', "L '=== 시작: x'; L '▶ 누르기  #a1'; if($env:MACRO_AUTO -eq '1'){ L '=== 끝까지 실행했어요' }"), F = {
-    done, stop: child('stop', "L '=== 시작: x'; L '[오류] 못 찾음'; L '=== 멈춤: 종료(F9)'"), cut: child('cut', "L '=== 시작: x'; L '▶ 누르기  #a1'"), none: child('none', "exit 1"), hang: child('hang', 'Start-Sleep 15'),
+    done, stop: child('stop', "L '=== 시작: x'; L '[오류] 못 찾음'; L '=== 멈춤: 종료(F9)'"), cut: child('cut', "L '=== 시작: x'; L '▶ 누르기  #a1'"), none: child('none', "exit 1"), hang: child('hang', 'Start-Sleep 40'),
     err: child('err', "L '=== 시작: x'; L '[오류] 못 찾음'; L '📷 사진: a.png'; Start-Sleep 15"), wait: child('wait', `L '=== 시작: x'; L '${WAIT}'; Start-Sleep 15`), slow: child('slow', "L '=== 시작: x'; L '▶ 오래 기다리기  #a1'; Start-Sleep 5; L '=== 끝까지 실행했어요'"),
     back: child('back', `L '=== 시작: x'; L '${WAIT}'; Start-Sleep 1; L '[사람] 뭐 → 예'; Start-Sleep 4; L '=== 끝까지 실행했어요'`), night: child('night', "L '=== 시작: x'; L '▶ 누르기  #a1' 1; L '=== 끝까지 실행했어요' 1"),
   };
