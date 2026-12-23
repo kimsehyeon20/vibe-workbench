@@ -1,4 +1,4 @@
-// 개발용(E4): 진짜 윈도우 시험에 쓸 프로그램 폴더를 만듦.  node _dev/win/pack.mjs <출력폴더> <연습장 주소>
+// 개발용(E4): 진짜 윈도우 시험에 쓸 프로그램 폴더를 만듦.  node _dev/win/pack.mjs <출력폴더> <연습장 주소> [ps|py = 매크로 종류]
 // - 사용자가 받는 zip 과 같은 파일(deskZipFiles) + 작업방 1개 = 견본 '연습장 끝까지'. 사람이 없으므로 '실행 전 확인'만 끔.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,7 @@ let asked = 0; (function walk(a) { for (const s of a || []) { if (s.confirm) { s
 // 두 번째 작업방: 연습장에 없는 칸 종류 (시간·날짜와 시각·달·주·숫자·목록·체크) → times.html
 const set = (near, value, ctype = 'any') => ({ type: 'webclick', name: '', by: 'near', near, side: 'right', match: 'exact', ctype, win: '칸 시험', nth: 1, act: 'set', value, retries: 6, every: 0.7, notfound: 'pause', saveTo: '' });
 const times = [{ type: 'url', url: page.replace(/[^/]*$/, '_dev/win/times.html') }, { type: 'wait', sec: 3 }, ...[['시작 시각', '09:30'], ['오후 시각', '14:05'], ['날짜', '2026-12-22'], ['날짜와 시각', '2027-01-04 18:20'], ['달', '2026-11'], ['주', '2026-W07'], ['수량', '42'], ['부서', '회계팀'], ['동의', '1']].map(x => set(...x))].map((s, i) => ({ id: 'tm' + i, ...s }));
-const web = { screen: { w: 1920, h: 1080 }, folderSeq: 2, loops: [loop('win1', '연습장', steps, t.vars.map(v => ({ ...v }))), { ...loop('win2', '칸 시험', times, []), folder: 'macro-2' }] };
+const web = { screen: { w: 1920, h: 1080 }, folderSeq: 2, packLang: process.argv[4] === 'py' ? 'py' : 'ps', loops: [loop('win1', '연습장', steps, t.vars.map(v => ({ ...v }))), { ...loop('win2', '칸 시험', times, []), folder: 'macro-2' }] };
 const files = await T.deskZipFiles(async p => new Uint8Array(fs.readFileSync(path.join(app, p))));
 let n = 0; for (const f of files) {
   const p = path.join(out, f.name); if (!f.data) { fs.mkdirSync(p, { recursive: true }); continue; }

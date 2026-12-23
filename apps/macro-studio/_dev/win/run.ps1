@@ -1,7 +1,7 @@
 ﻿# 개발용(E4): 진짜 윈도우에서 사람처럼 써 보는 시험 (Windows PowerShell 5.1).  powershell -STA -File _dev\win\run.ps1 -App <...\macro-studio> -Out <결과 폴더>
 # - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ⑤ 닫으면 저장
 # - 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것 (GitHub 의 빌린 윈도우용)
-param([string]$App, [string]$Out, [string]$How = 'py')   # py = MacroStudio.pyw(파이썬), bat = STUDIO.bat
+param([string]$App, [string]$Out, [string]$How = 'py', [string]$Lang = 'ps')   # How: py = MacroStudio.pyw(파이썬), bat = STUDIO.bat · Lang = 매크로 종류(ps 무설치 · py 파이썬)
 $ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
 [void][System.IO.Directory]::CreateDirectory($Out); [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
@@ -51,17 +51,31 @@ function Dates(){   # 진짜 엣지의 날짜 조각이 어떻게 보이는지 (
       Write-Host ("  [조각] '" + $e.Current.Name + "' 범위 $g · 글 '$v' · 키보드 " + $e.Current.HasKeyboardFocus + ' · 크기 ' + $e.Current.BoundingRectangle + "`n     형제(FindAll) $kids · 형제(하나씩) $sib`n     위로 $chain")
     } catch { Write-Host ('  [조각] ' + $_.Exception.Message) } } }
 }
+function Pages(){   # 떠 있는 창(위에서부터)과 브라우저의 쪽 주소가 어떻게 보이는지
+  Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class Wl { delegate bool EP(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i); [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+ public static string[] All() { List<string> r = new List<string>(); EnumWindows(delegate (IntPtr h, IntPtr l) { if (IsWindowVisible(h)) { StringBuilder c = new StringBuilder(80), t = new StringBuilder(200); GetClassName(h, c, 80); GetWindowText(h, t, 200); int k = 0; DwmGetWindowAttribute(h, 14, out k, 4); r.Add(h.ToInt64() + " " + c + " '" + t + "' 내려짐=" + IsIconic(h) + " 가려둠=" + k + " ex=" + GetWindowLong(h, -20).ToString("x")); } return true; }, IntPtr.Zero); return r.ToArray(); } }
+"@
+  Start-Process 'https://example.com/a/b?menuId=3&token=abc#/list?x=1'; Start-Sleep 6
+  $dc = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+  foreach($x in [Wl]::All()){ Write-Host ('  [보이는 창] ' + $x); if($x -notmatch '^(\d+) Chrome_WidgetWin_'){ continue }
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $e = $AE::FromHandle([IntPtr][long]$Matches[1]); $d = $e.FindFirst($TS::Descendants, $dc); $ms = $sw.ElapsedMilliseconds
+    if($d){ $o = $null; $v = '(값 없음)'; if($d.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)){ $v = $o.Current.Value }; Write-Host ("     [문서] '" + $d.Current.Name + "' 주소 '" + $v + "' · 화면 밖 " + $d.Current.IsOffscreen + " · id '" + $d.Current.AutomationId + "' · 창 이름 '" + $e.Current.Name + "' · ${ms}ms") } else { Write-Host "     [문서 없음] ${ms}ms" } }
+  $sh = New-Object -ComObject Shell.Application; $sh.MinimizeAll(); Start-Sleep 2; Write-Host '  -- 모두 내린 뒤'; foreach($x in [Wl]::All()){ Write-Host ('  [보이는 창] ' + $x) }; $sh.UndoMinimizeALL(); Start-Sleep 2
+}
 function Tail([string]$dir, [int]$n = 14){ Write-Host "  --- 실행 기록 끝 ($dir)"; foreach($x in @((LogText $dir) -split '\r?\n' | Where-Object { $_ -ne '' } | Select-Object -Last $n)){ Write-Host ('     ' + $x) } }
 function RunEnd([string]$dir, [double]$sec){   # 끝난 줄을 돌려줌. 기록이 60초 동안 그대로면 멈춘 것으로 보고 화면·기록을 남김
   $end = [DateTime]::Now.AddSeconds($sec); $was = ''; $at = [DateTime]::Now
   while([DateTime]::Now -lt $end){
     $t = ''; try { $t = LogText $dir } catch {}; if($t -match '(?m)=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'){ $r = $Matches[0]; if($r -notlike '=== 끝까지*'){ Tail $dir }; return $r }
-    if($t -ne $was){ $was = $t; $at = [DateTime]::Now } elseif(([DateTime]::Now - $at).TotalSeconds -gt 60){ break }; Start-Sleep -Milliseconds 400
+    if($t -ne $was){ $was = $t; $at = [DateTime]::Now } elseif(([DateTime]::Now - $at).TotalSeconds -gt $(if($was -eq '' -and $Lang -eq 'py'){ 240 } else { 60 })){ break }; Start-Sleep -Milliseconds 400   # 파이썬은 처음에 부품을 설치하느라 오래 걸림
   }
   Tail $dir; try { Look '매크로가 멈춰 있음' } catch {}; return $null
 }
 
-Write-Host ("PowerShell $($PSVersionTable.PSVersion) · $([Environment]::OSVersion.VersionString) · 화면 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size) · 언어 $((Get-Culture).Name) · 대화형 $([Environment]::UserInteractive)")
+Write-Host ("PowerShell $($PSVersionTable.PSVersion) · $([Environment]::OSVersion.VersionString) · 화면 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size) · 언어 $((Get-Culture).Name) · 매크로 $Lang · 대화형 $([Environment]::UserInteractive)")
 $p = $null; $q = $null
 try {
   Write-Host '① 프로그램 열기'
@@ -83,6 +97,7 @@ try {
   $c = ''; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch {}; Ok ($c -match '9/9') ('연습장 채점 9/9: ' + $c)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '프로그램에 결과가 나옴'; Shot 'result'
   [System.IO.File]::WriteAllText((Join-Path $Out 'practice-log.txt'), (LogText 'macro-1'), $utf8)
+  try { Pages } catch { Write-Host $_.Exception.Message }
   Write-Host '② -2 날짜·시간·숫자·목록·체크 칸'
   Ok (Push '칸 시험*') '[칸 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-2' 150; Shot 'times'; Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e)
   $want = '09:30 | 14:05 | 2026-12-22 | 2027-01-04T18:20 | 2026-11 | 2026-W07 | 42 | 회계팀 | 켜짐'; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '칸 시험 |*'){ $tt = $w.Current.Name } }
