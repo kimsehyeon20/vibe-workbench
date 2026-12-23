@@ -1184,7 +1184,7 @@ $('#add-var').onclick = () => {
 
 /* ===== 동작 한 줄 설명 ===== */
 function stepDesc(s) {
-  const al = s.alias ? `[${s.alias}] ` : '';
+  const al = String(s.alias || '') ? `[${s.alias}] ` : '';
   switch (s.type) {
     case 'url': return `${s.url || '(주소 없음)'}`;
     case 'scene': return `시작 화면: ${sceneSay(s)}${s.diff === 'ask' ? ' (다르면 멈춤)' : s.diff === 'new' && s.on === 'web' ? ' (늘 새로 열기)' : ''}`;
@@ -3657,6 +3657,43 @@ let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
 let genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
+/* 🖥️ 아이콘·단축키로 켰을 때 쓰던 창 돌려주기 (K7, 진짜 윈도우에서 본 것): 윈도우는 단축키를 누르면 작업 표시줄을 앞에 두고(키보드가 거기로 감),
+   또 누르면 그 바로 가기로 띄운 검은 창을 앞으로 꺼냄 → 검은 창에서 단축키를 떼고 내린 뒤, 바로 전에 쓰던 창(맨 위의 보통 창)을 다시 앞으로. 바탕화면에서 아이콘을 누른 때는 그대로 둠.
+   앞 창을 바꾸려면 막 입력을 받은 프로그램이어야 해서 안 움직이는 마우스 신호를 한 번 보냄. 파이썬은 one_only 가 같은 일을 함 */
+const ICON_CS = String.raw`using System; using System.Text; using System.Runtime.InteropServices;
+public static class McIcon {
+  [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder b, int n);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  static bool Bar(IntPtr h) { StringBuilder b = new StringBuilder(64); GetClassName(h, b, 64); return b.ToString().StartsWith("Shell_", StringComparison.Ordinal); }
+  public static void Ready() {
+    IntPtr c = GetConsoleWindow(), z = IntPtr.Zero, best = z, r;
+    if (c != z) {
+      SendMessageTimeout(c, 0x32, z, z, 2, 500, out r); IntPtr o = GetAncestor(c, 3); if (o != z) c = o;
+      if (!IsIconic(c)) ShowWindow(c, GetForegroundWindow() == c ? 6 : 7);
+    }
+    IntPtr f = GetForegroundWindow(); if (f != z && f != c && !Bar(f)) return;
+    for (IntPtr h = GetTopWindow(z); h != z; h = GetWindow(h, 2)) {
+      if (h == c || !IsWindowVisible(h) || IsIconic(h) || GetWindowTextLength(h) == 0 || Bar(h)) continue;
+      int cl, ex = GetWindowLong(h, -20); if ((ex & 0x08000080) != 0 || DwmGetWindowAttribute(h, 14, out cl, 4) == 0 && cl != 0) continue;
+      if ((ex & 8) == 0) { best = h; break; }
+      if (best == z) best = h;
+    }
+    if (best != z) { mouse_event(1, 0, 0, 0, z); SetForegroundWindow(best); }
+  }
+}`;
 const ONE_NAME = 'MacroStudio-run';   // 🖥️ 한 번에 하나만 도는 자물쇠 이름 (K7: 무설치·파이썬이 같이 씀)
 let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
@@ -8813,6 +8850,10 @@ function genPS1(l, opts = {}) {
   P.push('param([switch]$Capture, [switch]$EditVars, [switch]$Dry, [switch]$Step)   # -Capture = 이미지만 찍기, -EditVars = 변수 파일 열기, -Dry = 시험 실행, -Step = 한 단계씩 (START 메뉴가 씀)');
   P.push('try { chcp 65001 > $null } catch {}');
   P.push('try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}');
+  // 🖥️ (K7) 단축키는 두 번 누르기 쉬움 → 아이콘으로 켰는데 다른 매크로가 돌고 있으면 시작 안 함. 앞 창을 안 뺏으려고 소리로만 알림. 키보드를 빨리 돌려주려고 맨 먼저
+  const mutex = `$mcOne = New-Object System.Threading.Mutex $false, "Local\\${ONE_NAME}"; $mcMine = $false; try { $mcMine = $mcOne.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mcMine = $true } catch { $mcMine = $true }`;
+  if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){', '  ' + mutex, '  try { Add-Type @"', ...ICON_CS.split('\n'), '"@', '    [McIcon]::Ready() } catch {}',
+    '  if(-not $mcMine){ Write-Host "다른 매크로가 돌고 있어 시작하지 않았어요."; try { [console]::Beep(330, 350) } catch {}; exit 0 }', '  try { [console]::Beep(880, 120) } catch {}', '}');
   P.push(...psDpiFix());
   P.push('Add-Type @"');
   P.push('using System; using System.Runtime.InteropServices;');
@@ -8873,9 +8914,6 @@ function genPS1(l, opts = {}) {
   P.push('  // 멈춤으로 끝날 때: 실행 창을 앞으로');
   P.push('  // 이미지를 찍는 동안 검은 창을 내려 둠 / 다시 올림');
   if (typing) P.push(...KEYS_CS.split('\n'));
-  if (pack) P.push(   // 🖥️ (K7) 윈도우는 단축키를 또 누르면 그 바로 가기로 띄운 창을 앞으로 꺼냄(진짜 윈도우에서 확인) → 창에서 단축키를 떼고, 그사이 앞으로 나와 있으면 내려서 쓰던 창을 돌려줌
-    '  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);',
-    '  public static void IconCon() { IntPtr h = Con(), r; if (h == IntPtr.Zero) return; try { SendMessageTimeout(h, 0x32, IntPtr.Zero, IntPtr.Zero, 2, 500, out r); if (!IsIconic(h)) ShowWindow(h, GetForegroundWindow() == h ? 6 : 7); } catch { } }');
   P.push('  public static void MinCon() { IntPtr h = Con(); if (h != IntPtr.Zero) ShowWindow(h, 6); }');
   P.push('  public static void RestoreCon() { IntPtr h = Con(); if (h != IntPtr.Zero) ShowWindow(h, 9); }');
   P.push('  public static void FrontCon() { IntPtr h = Con(); if (h == IntPtr.Zero) return; try { if (IsIconic(h)) ShowWindow(h, 9); SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x53); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x53); SetForegroundWindow(h); } catch { } }');
@@ -9091,10 +9129,7 @@ function genPS1(l, opts = {}) {
     P.push('  Pump; Start-Sleep -Seconds 1');
     P.push('}');
   }
-  if (pack) {   // 🖥️ (K7) 단축키는 두 번 누르기 쉬움 → 아이콘으로 켰는데 다른 매크로가 돌고 있으면 시작 안 함. 앞 창을 안 뺏으려고 소리로만 알림
-    P.push(`$mcOne = New-Object System.Threading.Mutex $false, "Local\\${ONE_NAME}"; $mcMine = $false; try { $mcMine = $mcOne.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mcMine = $true } catch { $mcMine = $true }`);
-    P.push('if($env:MACRO_STUDIO -eq "icon"){ if(-not $mcMine){ Write-Host "다른 매크로가 돌고 있어 시작하지 않았어요."; try { [console]::Beep(330, 350) } catch {}; exit 0 }; [U]::IconCon(); try { [console]::Beep(880, 120) } catch {} }');
-  }
+  if (pack) P.push('if($null -eq $mcOne){ ' + mutex + ' }   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
   P.push(`WaitMs ${Math.round((l.delay || 0) * 1000)}   # 시작 전 대기`);
   P.push(`RunLog ${psStr('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))}`);
   P.push('$script:canRestart = $true   # 여기서부터 F10 재실행 가능');
@@ -10020,6 +10055,40 @@ function genPY(l, opts = {}) {
   P.push('    except Exception:');
   P.push('        try: ctypes.WinDLL("user32").SetProcessDPIAware()');
   P.push('        except Exception: pass');
+  if (pack) P.push('def one_only():   # 바탕화면 아이콘·단축키로 켰는데 다른 매크로가 돌고 있으면 시작 안 함 (앞 창을 안 뺏으려고 소리로만 알림)',
+    '    icon = os.environ.get("MACRO_STUDIO") == "icon"; mine = True',
+    '    try:',
+    '        import ctypes, winsound; P = ctypes.c_void_p; k = ctypes.WinDLL("kernel32")',
+    '        k.CreateMutexW.restype = k.GetConsoleWindow.restype = P; k.CreateMutexW.argtypes = [P, ctypes.c_int, ctypes.c_wchar_p]; k.WaitForSingleObject.argtypes = [P, ctypes.c_uint32]',
+    `        mine = k.WaitForSingleObject(k.CreateMutexW(None, 0, "Local\\\\${ONE_NAME}"), 0) in (0, 0x80)`,
+    '        if icon:',
+    '            try: _give_back(ctypes, P, k)',
+    '            except Exception: pass',
+    '            winsound.Beep(880 if mine else 330, 120 if mine else 350)',
+    '    except Exception: pass',
+    '    if icon and not mine: print("다른 매크로가 돌고 있어 시작하지 않았어요.")',
+    '    return mine or not icon',
+    'def _give_back(ctypes, P, k):   # 윈도우는 단축키를 누르면 작업 표시줄을 앞에 두고, 또 누르면 그 바로 가기로 띄운 검은 창을 앞으로 꺼냄 → 검은 창에서 단축키를 떼고 내린 뒤 쓰던 창을 다시 앞으로',
+    '    u = ctypes.WinDLL("user32"); I = ctypes.c_int; U = ctypes.c_uint',
+    '    for f in (u.GetAncestor, u.GetForegroundWindow, u.GetTopWindow, u.GetWindow): f.restype = P',
+    '    for f in (u.GetTopWindow, u.IsIconic, u.IsWindowVisible, u.GetWindowTextLengthW, u.SetForegroundWindow): f.argtypes = [P]',
+    '    u.GetAncestor.argtypes = u.GetWindow.argtypes = [P, U]; u.ShowWindow.argtypes = u.GetWindowLongW.argtypes = [P, I]; u.GetClassNameW.argtypes = [P, ctypes.c_wchar_p, I]; u.SendMessageTimeoutW.argtypes = [P, U, P, P, U, U, P]',
+    '    def bar(h): b = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, b, 64); return b.value.startswith("Shell_")',
+    '    c = k.GetConsoleWindow()',
+    '    if c:',
+    '        u.SendMessageTimeoutW(c, 0x32, None, None, 2, 500, None); c = u.GetAncestor(c, 3) or c',
+    '        if not u.IsIconic(c): u.ShowWindow(c, 6 if u.GetForegroundWindow() == c else 7)',
+    '    f = u.GetForegroundWindow(); best = None',
+    '    if f and f != c and not bar(f): return   # 바탕화면에서 아이콘을 눌렀거나 앞 창이 그대로',
+    '    h = u.GetTopWindow(None); dwm = ctypes.WinDLL("dwmapi")',
+    '    while h:',
+    '        ex = u.GetWindowLongW(h, -20); hid = I(0)',
+    '        if h != c and u.IsWindowVisible(h) and not u.IsIconic(h) and u.GetWindowTextLengthW(h) and not bar(h) and not ex & 0x08000080 and not (dwm.DwmGetWindowAttribute(P(h), 14, ctypes.byref(hid), 4) == 0 and hid.value):',
+    '            if not ex & 8: best = h; break',
+    '            best = best or h',
+    '        h = u.GetWindow(h, 2)',
+    '    if best: u.mouse_event(1, 0, 0, 0, None); u.SetForegroundWindow(best)   # 앞 창을 바꾸려면 막 입력을 받은 프로그램이어야 해서 안 움직이는 마우스 신호를 한 번',
+    'if __name__ == "__main__" and os.environ.get("MACRO_STUDIO") == "icon" and not one_only(): sys.exit(0)');
   P.push('try:');
   P.push('    import pyautogui');
   P.push('except ImportError:');
@@ -10457,21 +10526,6 @@ function genPY(l, opts = {}) {
   P.push('');
   if (hasNextFind(l.steps)) P.push('_skip_rounds = [0]   # 못 찾아 건너뛴 바퀴 수 (끝에 알려 줌)');
   P.push('# ==== RUN ====');
-  if (pack) P.push('def one_only():   # 바탕화면 아이콘·단축키로 켰는데 다른 매크로가 돌고 있으면 시작 안 함 (앞 창을 안 뺏으려고 소리로만 알림)',
-    '    icon = os.environ.get("MACRO_STUDIO") == "icon"; mine = True',
-    '    try:',
-    '        import ctypes, winsound',
-    '        k = ctypes.WinDLL("kernel32"); k.CreateMutexW.restype = ctypes.c_void_p; k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]; k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]',
-    `        mine = k.WaitForSingleObject(k.CreateMutexW(None, 0, "Local\\\\${ONE_NAME}"), 0) in (0, 0x80)`,
-    '        if icon and mine:   # 윈도우는 단축키를 또 누르면 그 바로 가기로 띄운 창을 앞으로 꺼냄 → 창에서 단축키를 떼고, 그사이 앞으로 나와 있으면 내려서 쓰던 창을 돌려줌',
-    '            u = ctypes.WinDLL("user32"); h = _con(); P = ctypes.c_void_p; u.SendMessageTimeoutW.argtypes = [P, ctypes.c_uint, P, P, ctypes.c_uint, ctypes.c_uint, P]; u.GetForegroundWindow.restype = P',
-    '            if h: u.SendMessageTimeoutW(h, 0x32, None, None, 2, 500, None)',
-    '            if h and not u.IsIconic(P(h)): u.ShowWindow(P(h), 6 if u.GetForegroundWindow() == h else 7)',
-    '        if icon: winsound.Beep(880 if mine else 330, 120 if mine else 350)',
-    '    except Exception: pass',
-    '    if icon and not mine: print("다른 매크로가 돌고 있어 시작하지 않았어요.")',
-    '    return mine or not icon',
-    '');
   P.push('def run():');
   const p = hhmmParts(l.startAt);
   if (p) {
@@ -10486,7 +10540,7 @@ function genPY(l, opts = {}) {
     P.push('        if _ev["f7"]: _ev["f7"] = False; break');
     P.push('        time.sleep(1)');
   }
-  if (pack) P.push('    if not one_only(): return');
+  if (pack) P.push('    if os.environ.get("MACRO_STUDIO") != "icon": one_only()   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
   P.push(`    time.sleep(${Number(l.delay) || 0})`);
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
@@ -12665,6 +12719,7 @@ public static class RecUia {
       t.Name = raw.Trim(); t.Padded = raw != t.Name;
       t.CType = KindOf(pick);
       if (t.Name.Length > 0 && t.Name.Length <= 60 && !t.Padded) {   // 아니면 몇 번째를 셀 수 없어 좌표로
+        if (box != null) Interlocked.Exchange(ref box[0], t.Copy());   // 세다가 시간이 다 되거나 화면이 바뀌어도 무엇을 눌렀는지는 남게 (RecHook 이 멈춰 있을 때 센 것과 맞춰 봄)
         Seen seen = Look(top, t.Name, t.CType, false);
         List<AutomationElement> hits = seen.Hits;
         t.Count = hits.Count; t.Off = seen.Off;

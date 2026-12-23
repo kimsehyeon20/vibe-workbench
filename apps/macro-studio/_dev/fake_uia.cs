@@ -234,7 +234,9 @@ namespace System.Windows.Automation {
       else if (p == SelectionItemPattern.Pattern && (FakeType == ControlType.RadioButton || FakeType == ControlType.ListItem || FakeType == ControlType.TabItem || FakeType == ControlType.DataItem)) o = new SelectionItemPattern(this);
       return o != null;
     }
-    public AutomationElementCollection FindAll(TreeScope s, Condition c) {
+    public AutomationElementCollection FindAll(TreeScope s, Condition c) { return FindAll(s, c, true); }
+    AutomationElementCollection FindAll(TreeScope s, Condition c, bool all) {
+      if (all && FakeUia.FindDelay > 0) System.Threading.Thread.Sleep(FakeUia.FindDelay);
       List<AutomationElement> r = new List<AutomationElement>();
       FakeUia.Tick(); FakeUia.Finds++;
       CacheRequest q = CacheRequest.FakeNow; bool raw = q != null && q.TreeFilter == Automation.RawViewCondition;
@@ -250,7 +252,7 @@ namespace System.Windows.Automation {
     static void Walk(AutomationElement e, Condition c, List<AutomationElement> r, bool raw) {   // 보통 보기에선 raw 요소는 빼고 그 자식은 이어서 봄
       foreach (AutomationElement k in e.FakeKids) { if (k.FakeLazy) continue; if ((raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); Walk(k, c, r, raw); }
     }
-    public AutomationElement FindFirst(TreeScope s, Condition c) { AutomationElementCollection a = FindAll(s, c); return a.Count > 0 ? a[0] : null; }
+    public AutomationElement FindFirst(TreeScope s, Condition c) { AutomationElementCollection a = FindAll(s, c, false); return a.Count > 0 ? a[0] : null; }
   }
   public sealed class TreeWalker {
     public static readonly TreeWalker ControlViewWalker = new TreeWalker(), RawViewWalker = new TreeWalker();
@@ -273,12 +275,13 @@ namespace System.Windows.Automation {
 
 public static class FakeUia {
   public static int Finds;   // FindAll 을 부른 횟수
+  public static volatile int FindDelay;   // FindAll 이 걸리는 시간(ms): 요소가 아주 많은 페이지
   public static int RawDelay;   // 전체 보기(RawView) FindAll 이 걸리는 시간(ms, 진짜 시계) — 느린 화면에서 시간 제한 시험용
   public static System.Windows.Automation.AutomationElement Root, Focus;
   static Dictionary<string, System.Windows.Automation.AutomationElement> byId = new Dictionary<string, System.Windows.Automation.AutomationElement>();
   static int nextHandle = 1000;
   public static void Reset() {
-    Under = "";
+    Under = ""; FindDelay = 0;
     hov = null; soon.Clear(); Asks = Starts = 0; Slow = 20; Boom = false;
     byId.Clear(); nextHandle = 1000; Focus = null; plan.Clear(); onScroll.Clear(); withScroll.Clear(); Scrolled = ""; Clock = 0; realFrom = Environment.TickCount;
     Root = new System.Windows.Automation.AutomationElement();

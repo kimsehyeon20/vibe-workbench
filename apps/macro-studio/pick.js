@@ -95,7 +95,7 @@ function pickOut(ids) {
   const l = activeLoop(), g = pickSpan(ids); if (!g) return; const steps = g.arr.slice(g.a, g.b + 1); refreshOrphans(l); const had = ORPHAN; refreshOrphans({ id: l.id, steps }); const lost = [...ORPHAN].some(id => !had.has(id)); refreshOrphans(l);
   if (lost) { toast('바깥 반복을 끝내거나 건너뛰는 동작이 들어 있어 뺄 수 없어요 — 반복까지 함께 고르세요'); return; }
   const was = shot(l), box = steps.length === 1 && steps[0].type === 'group' && steps[0].alias ? steps[0] : null, base = String(box ? box.alias : `${l.name || '작업방'} 부분`).slice(0, 60); let name = base, k = 2; while (state.loops.some(x => x.name === name)) name = `${base} ${k++}`;
-  const n = { id: uid(), name, delay: l.delay, gap: l.gap, startAt: '', imgDir: l.imgDir || 'images', vars: carryVars(l.vars, steps), steps };   // 동작은 번호까지 그대로 옮김
+  const n = { id: uid(), name, delay: l.delay, gap: l.gap, startAt: '', imgDir: l.imgDir || 'images', vars: carryVars(l.vars, steps), steps: freshSteps(steps) };   // 새 번호로 (빼낸 뒤 Ctrl+Z 를 하면 원래 자리에도 되살아나므로 번호가 겹치면 안 됨)
   state.loops.splice(state.loops.indexOf(l) + 1, 0, n); ensureFolders(); g.arr.splice(g.a, g.b - g.a + 1, newStep('call', { loop: n.id, name })); pick.ids.clear(); pick.mode = false; save(); renderAll();
   toastAction(`동작 ${steps.length}개를 새 작업방 "${name.slice(0, 24)}"(으)로 뺐어요 — 이름을 정하세요`, '되돌리기', () => { const o = JSON.parse(was); l.steps = o.steps; l.vars = o.vars; const i = state.loops.indexOf(n); if (i >= 0 && !callsTo(n.id).length) { state.loops.splice(i, 1); if (activeId === n.id) activeId = l.id; } save(); renderAll(); });
   roomRename(n.id);

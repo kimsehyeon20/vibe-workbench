@@ -119,6 +119,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['alertq', 'Alert(true); Tap(612, 207, 200); return OffB();'], ['alertout', 'Alert(true); FakeUia.Under = "doc"; Rest(300, 400); Tap(300, 400, 0); return OffB();'],
     ['opens', 'Alert(false); Rest(612, 207); FakeMouse(0x201, 613, 207); FakeMouse(0x202, 613, 207); Pop(); Nap(60); return OffB();'],
     ['opensq', 'Alert(false); FakeMouse(0x201, 612, 207); FakeMouse(0x202, 612, 207); Pop(); Nap(60); return OffB();'],
+    ['slowall', 'Alert(false); Rest(612, 207); FakeUia.FindDelay = 1800; Tap(612, 207, 0); Nap(1700); return OffB();'],   // 아주 느린 페이지: 시간 안에 못 세도 멈춰 있을 때 센 것으로
     ['closes', 'App(); Rest(612, 207); FakeUia.Flags("w", "dead"); FakeUia.Flags("done", "dead"); FakeMouse(0x201, 612, 207); Nap(60); FakeMouse(0x202, 612, 207); return OffB();'],
     // 묻는 횟수: 2.2초 가만히 = 몇 번뿐 · 움직이는 동안·누르고 있는 동안·녹화기 창 위·잠깐 멈춤·이름 안 쓰는 녹화 = 0
     ['idle', 'On(); FakeCursor(130, 130); Nap(2200); int n = FakeUia.Asks; Off(); return "" + n;'],
@@ -150,6 +151,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq([g.alert, g.alertq], ['webclick:확인:page:1/1:2', 'webclick:확인:page:1/1:2'], '녹화: 알림창의 단추는 누르자마자 닫혀도 이름으로 (멈췄다 톡 · 지나가다 누르고 있기)');
   ok(!/확인/.test(g.alertout || '확인'), '녹화: 알림창 밖을 누르면 알림창의 단추가 아님 ' + g.alertout);
   eq(g.opens, 'webclick:저장:page:1/1:-17', '녹화: 누르자마자 그 위에 알림창이 떠도 누른 단추를 이름으로'); ok(g.opensq && !/확인/.test(g.opensq), '녹화: 재빨리 눌러 떠오른 알림창의 단추를 적지 않음 ' + g.opensq);
+  eq(g.slowall, 'webclick:저장:page:1/1:-18', '녹화: 느린 페이지에서 시간 안에 못 세도 멈춰 있을 때 센 것으로');
   eq(g.closes, 'webclick:적용::1/1:-18', '녹화: 누르자마자 창이 닫혀도 멈춰 있을 때 본 단추로');
   eq([g.gone, g.oldgone], ['1,False', '1,False'], '녹화: 누른 것이 사라졌으면(웹·다른 프로그램) 밑에서 나온 것을 적지 않음');
 } else if (ONLY.includes('cs')) notes.push('mcs·mono·gcc 가 없어 녹화기 건너뜀');

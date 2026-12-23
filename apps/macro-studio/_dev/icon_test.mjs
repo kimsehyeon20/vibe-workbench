@@ -16,14 +16,16 @@ async function files() {
   ok(up(at(py, ':run', 'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"', '%PY% "%F%" %*', 'if errorlevel 1 if not "%MACRO_STUDIO%"=="1" pause')), '파이썬 RUN.bat: 아이콘으로 켰다가 오류면 창이 남음');
   const ps = G.genPS1(l, { pack: true }), one = 'Local\\MacroStudio-run'; ok(ps.includes(`"${one}"`) && G.genPY(l, { pack: true }).includes(`"${one.replace('\\', '\\\\')}"`), '무설치·파이썬이 같은 자물쇠'); ok(!G.genPS1(l).includes(one) && !G.genPY(l).includes(one) && !G.genAHK(l).includes(one), '따로 받는 파일에는 없음');
   const n = G.normalize({ screen: { w: 1, h: 1 }, loops: [L('a', '가', 'macro-1', { icon: '3' }), L('b', '나', 'macro-2', { icon: 'on' }), L('c', '다', 'macro-3', { icon: '<b>' }), L('d', '라', 'macro-4', { icon: 12 })] }).loops.map(x => x.icon ?? null); eq(n, ['3', 'on', null, null], '망가진 표시는 버림');
-  ok(!/"icon"/.test(G.genPS1({ ...l, icon: '3' }, { pack: true }).split('설계')[1] || '') && !JSON.stringify(G.designOf ? G.designOf({ ...l, icon: '3' }) : {}).includes('icon'), '설계(주고받는 것)에는 안 들어감');
+  ok(!/"icon"/.test(G.genPS1({ ...l, icon: '3' }, { pack: true }).split('MACRO-STUDIO-DESIGN-BEGIN')[1] || '"icon"') && !JSON.stringify(G.designOf ? G.designOf({ ...l, icon: '3' }) : {}).includes('icon'), '설계(주고받는 것)에는 안 들어감');
   if (!T.pwsh) return;
   // 자물쇠: 다른 매크로가 돌고 있을 때 — 아이콘으로 켠 것만 시작 안 함
-  const f = path.join(out, 'one.ps1'), a = ps.indexOf('$mcOne ='), cut = ps.slice(a, ps.indexOf('WaitMs', a)); fs.writeFileSync(f, '\ufeff[Console]::OutputEncoding = [Text.Encoding]::UTF8\nclass U { static [void] IconCon(){ [Console]::WriteLine("창 내림") } }\n' + cut + '\nWrite-Host "시작함"; if($env:HOLD){ [IO.File]::WriteAllText($env:HOLD, "x"); while(Test-Path $env:HOLD){ Start-Sleep -Milliseconds 30 } }');
+  const f = path.join(out, 'one.ps1'), a = ps.indexOf('if($env:MACRO_STUDIO -eq "icon"){'), top = ps.slice(a, ps.lastIndexOf('Add-Type @"', ps.indexOf('public class DpiFix', a))), b = ps.indexOf('if($null -eq $mcOne)');
+  ok(a > 0 && b > a && top.includes('[McIcon]::Ready()') && top.indexOf('[McIcon]::Ready()') < top.indexOf('exit 0'), '쓰던 창을 먼저 돌려주고 나서 물러남'); ok(!G.genPS1(l).includes('McIcon') && !G.genPY(l).includes('_give_back'), '따로 받는 파일에는 창 돌려주기도 없음');
+  fs.writeFileSync(f, '\ufeff[Console]::OutputEncoding = [Text.Encoding]::UTF8\n' + top.replace('[McIcon]::Ready()', '[McIcon].Name | Out-Null') + '\n' + ps.slice(b, ps.indexOf('\n', b)) + '\nWrite-Host "시작함"; if($env:HOLD){ [IO.File]::WriteAllText($env:HOLD, "x"); while(Test-Path $env:HOLD){ Start-Sleep -Milliseconds 30 } }');
   const go = (env = {}) => sh(T.pwsh, ['-NoProfile', '-File', f], { MACRO_STUDIO: '', ...env }), hold = path.join(out, 'hold'); fs.rmSync(hold, { force: true });
-  eq([(await go({ MACRO_STUDIO: 'icon' })).out.trim().split(/\s*\n/)], [['창 내림', '시작함']], '아무것도 안 돌면 창을 내리고 시작'); const h = go({ HOLD: hold }); for (let i = 0; i < 200 && !fs.existsSync(hold); i++) await new Promise(r => setTimeout(r, 50));
+  eq([(await go({ MACRO_STUDIO: 'icon' })).out.trim()], ['시작함'], '아무것도 안 돌면 시작'); const h = go({ HOLD: hold }); for (let i = 0; i < 200 && !fs.existsSync(hold); i++) await new Promise(r => setTimeout(r, 50));
   const [x, y] = await Promise.all([go({ MACRO_STUDIO: 'icon' }), go()]); fs.rmSync(hold, { force: true }); await h;
-  eq([x.out.trim(), x.code, y.out.trim()], ['다른 매크로가 돌고 있어 시작하지 않았어요.', 0, '시작함'], '돌고 있으면 아이콘으로 켠 것은 시작 안 함 (사람이 연 것은 예전처럼)'); eq((await go({ MACRO_STUDIO: 'icon' })).out.trim().split(/\s*\n/).pop(), '시작함', '끝난 뒤에는 다시 됨');
+  eq([x.out.trim(), x.code, y.out.trim()], ['다른 매크로가 돌고 있어 시작하지 않았어요.', 0, '시작함'], '돌고 있으면 아이콘으로 켠 것은 시작 안 함 (사람이 연 것은 예전처럼)'); eq((await go({ MACRO_STUDIO: 'icon' })).out.trim(), '시작함', '끝난 뒤에는 다시 됨');
 }
 /* ---------- ② PC 쪽 ---------- */
 async function host(PY) {
