@@ -6945,7 +6945,7 @@ function psReadFuncs() {
   ];
 }
 const WEB_NOPAGE = ' — 브라우저가 아직 페이지 내용을 안 알려 줘요 (여는 중이거나 바빠요)';
-const ALIKE = { name: ' — 비슷한 이름이 보여요: ', kind: ' — 이름은 같은데 종류가 달라졌어요. 지금은 ', few: [' — 같은 이름은 지금 ', '개뿐이에요 (찾는 것은 ', '번째)'] };   // 못 찾은 까닭 (L4) — runlog.js 의 rlAlike 가 읽음
+const ALIKE = { name: ' — 비슷한 이름이 보여요: ', kind: ' — 이름은 같은데 종류가 달라졌어요. 지금은 ', few: ' — 같은 이름은 지금 %d개뿐이에요 (찾는 것은 %d번째)' };   // 못 찾은 까닭 (L4) — runlog.js 의 rlAlike 가 읽음
 const WEB_ONLYWIN = ' — 웹 페이지 안에는 없고, 브라우저 창(탭·주소창 줄·창 단추)에만 있어요. 그걸 누르려면 이 동작의 [찾을 곳]을 브라우저 창 전체로 바꾸세요';
 function needsRead(steps) { return anyStep(steps, isReadStep); }
 /* 🔄 '지난번과 달라질 때까지'(fresh)가 견줄 변수들: 그 변수에 담는 읽기는 모두 읽은 것을 적어 둠 (머리글까지 읽은 첫 쪽 → 반복 안의 다음 쪽) */
@@ -7382,7 +7382,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '      $v = AlikeScore $key (AlikeKey $nm); if($v -gt 0 -and $null -eq $kinds -and -not $far -and $k -eq $CT::Text){ $v -= 10 }',
     '      if($v -gt 0){ [void]$hit.Add([pscustomobject]@{ N = $nm; V = $v; I = $n }) }',
     '    }',
-    `    if($same -gt 0){ return $(if($same -lt $nth){ ${psStr(ALIKE.few[0])} + $same + ${psStr(ALIKE.few[1])} + $nth + ${psStr(ALIKE.few[2])} } else { "" }) }`,
+    `    if($same -gt 0){ return $(if($same -lt $nth){ ${psStr(ALIKE.few.split('%d')[0])} + $same + ${psStr(ALIKE.few.split('%d')[1])} + $nth + ${psStr(ALIKE.few.split('%d')[2])} } else { "" }) }`,
     `    if($other -ne ""){ return ${psStr(ALIKE.kind)} + "「" + (@{ ${Object.entries(CTYPE).filter(([k]) => k !== 'any').map(([k, v]) => `${k} = '${v}'`).join('; ')} })[$other] + "」" }`,
     `    if($hit.Count -gt 0){ return ${psStr(ALIKE.name)} + ((@($hit | Sort-Object @{ E = "V"; Descending = $true }, @{ E = "I" }) | Select-Object -First 3 | ForEach-Object { "「" + $_.N + "」" }) -join " ") }`,
     '  } catch {}',
@@ -8717,7 +8717,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '            seen.add(nm); v = _alike_score(key, _alike_key(nm))',
     "            if v and kinds is None and not far and k == 'TextControl': v -= 10",
     '            if v > 0: hit.append((-v, i, nm))',
-    `        if same: return ${pyJ(ALIKE.few[0])} + str(same) + ${pyJ(ALIKE.few[1])} + str(nth) + ${pyJ(ALIKE.few[2])} if same < nth else ""`,
+    `        if same: return ${pyJ(ALIKE.few.split('%d')[0])} + str(same) + ${pyJ(ALIKE.few.split('%d')[1])} + str(nth) + ${pyJ(ALIKE.few.split('%d')[2])} if same < nth else ""`,
     `        if other: return ${pyJ(ALIKE.kind)} + "「" + ${JSON.stringify(Object.fromEntries(Object.entries(CTYPE).filter(([k]) => k !== 'any')))}[other] + "」"`,
     `        if hit: return ${pyJ(ALIKE.name)} + " ".join("「" + x[2] + "」" for x in sorted(hit)[:3])`,
     '    except Exception: pass',
