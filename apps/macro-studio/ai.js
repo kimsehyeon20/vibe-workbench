@@ -975,7 +975,7 @@ function aiApply() {
   ai.pending = null; if (had) ai.log = null; if (aiShotOf(l)) ai.shot = null;   // 고친 뒤엔 지난 기록 → 다음 요청에 또 딸려 가지 않게
   save(); renderAll();
   toastAction('AI 제안을 적용했어요', '되돌리기', aiUndo);
-  aiRender(); aiStatus('적용했어요. 빨간 표시가 남은 동작은 채워 주세요.' + (had ? ' PC로 다시 받아 한 번 돌려 보고, 새 기록으로 확인하세요(📒 실행 기록 보기에 ✏️ 고침 표시).' : ''), 'ok');
+  aiRender(); aiStatus('적용했어요. 빨간 표시가 남은 동작은 채워 주세요.' + (had ? ' 다시 한 번 실행해 보고, 새 기록으로 확인하세요(📒 실행 기록 보기에 ✏️ 고침 표시).' : ''), 'ok');
 }
 function aiUndo() {
   const u = ai.undo; if (!u) return;

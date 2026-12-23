@@ -62,7 +62,7 @@ const special = async () => {
   }
   return out;
 };
-const b = await pw.chromium.launch(), page = async () => { const p = await b.newPage(); p.on('pageerror', e => ok(false, '화면 오류', e.message)); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + app + '/index.html'); return p; };
+const b = await pw.chromium.launch(), page = async () => { const p = await b.newPage(); p.on('pageerror', e => ok(false, '화면 오류', e.message)); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + app + '/studio.html'); return p; };
 const [S, ...R] = await Promise.all([page().then(p => p.evaluate(special)), ...[0, 1, 2, 3].map(i => page().then(p => p.evaluate(work, [i, 4])))]); await b.close();
 for (const [c, m, x] of S) ok(c, m, JSON.stringify(x));
 let kinds = 0; for (const r of R) { for (const x of r.res) ok(!x.bad.filter(y => !(/다시 열면 다름/.test(y) && (x.fine || FINE.test(`${x.k}.${x.p}`)))).length, `${x.k}.${x.p} = ${JSON.stringify(x.v)}`, x.bad.join(' | ')); for (const [k, f] of Object.entries(r.files)) { kinds++; fs.writeFileSync(path.join(out, k + '.py'), f.py); if (process.argv[2]) { fs.mkdirSync(process.argv[2], { recursive: true }); fs.writeFileSync(path.join(process.argv[2], `field-${k}.ps1`), '\ufeff' + f.ps.replace(/^\ufeff/, '')); } } }

@@ -8,7 +8,7 @@ const br = await pw.chromium.launch(), errs = [];
 const open = async (w, h, init) => {
   const c = await br.newContext({ viewport: { width: w, height: h } }), p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); p.setDefaultTimeout(6000);
   await p.route('**/*', q => { const u = new URL(q.request().url()), f = path.join(app, decodeURIComponent(u.pathname)); return u.host === 'macro-studio.example' && fs.existsSync(f) && fs.statSync(f).isFile() ? q.fulfill({ path: f }) : q.abort(); });
-  if (init) await p.addInitScript(init); await p.goto('https://macro-studio.example/index.html'); await p.waitForFunction(() => typeof undoGo === 'function' && document.querySelector('#undo')); return p;
+  if (init) await p.addInitScript(init); await p.goto('https://macro-studio.example/studio.html'); await p.waitForFunction(() => typeof undoGo === 'function' && document.querySelector('#undo')); return p;
 };
 const web = (o = {}) => ({ type: 'webclick', by: 'name', name: '조회', match: 'exact', ctype: 'button', nth: 1, win: '', act: 'click', button: 'left', retries: 8, every: 0.7, notfound: 'pause', ...o });
 const put = (p, steps, vars = []) => p.evaluate(([s, v]) => { const l = activeLoop(); l.steps = s; l.vars = v; save(); renderAll(); }, [steps, vars]);

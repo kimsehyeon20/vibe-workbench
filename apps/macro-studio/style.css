@@ -420,6 +420,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .start-btn.rec b { color: #c62f3b; }
 .start-btn:active { background: var(--tint); }
 .start-more { font-size: 13.5px; color: var(--text-2); margin: 12px 4px 0; line-height: 1.6; }
+.old-web p { margin: 4px 0 10px; }
+.old-web .btn { display: inline-block; text-decoration: none; }
 .start-how { margin-top: 10px; }
 .start-how ol { margin: 0 0 10px; padding-left: 20px; line-height: 1.65; font-size: 14.5px; }
 body:not(.no-steps) .start-q, body:not(.no-steps) .start-more, body:not(.no-steps) .start-btn span { display: none; }

@@ -138,7 +138,7 @@ function rlAdvice(a, step, l) {
     } else if (rows) { const m = msg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
     else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${msg ? ': ' + msg : ''}.`);
   }
-  if (a.die) out.push(`매크로가 여기서 예상 못 한 오류로 ${a.die}번 끝났어요(${a.dieMsg}). ` + ((step && (step.type === 'excel' || rows)) ? '엑셀이 떠 있는지, 칸을 고치는 중이거나 알림 창이 떠 있지 않은지 보세요. ' : '') + 'PC로 다시 받아 한 번 더 해 보고, 또 그러면 위의 [🤖 이 기록으로 고쳐 달라기]로 물어보세요.');
+  if (a.die) out.push(`매크로가 여기서 예상 못 한 오류로 ${a.die}번 끝났어요(${a.dieMsg}). ` + ((step && (step.type === 'excel' || rows)) ? '엑셀이 떠 있는지, 칸을 고치는 중이거나 알림 창이 떠 있지 않은지 보세요. ' : '') + '한 번 더 실행해 보고, 또 그러면 위의 [🤖 이 기록으로 고쳐 달라기]로 물어보세요.');
   if (a.note) out.push(`멈추지 않고 ${a.note}번 알렸어요: ${a.noteMsg}.`);
   if (a.heal.length) {
     const h = a.heal[a.heal.length - 1];
@@ -242,7 +242,7 @@ function rlInjectUI() {
 function rlClose() { hideSheet('#rl-sheet', '#rl-bg'); }
 function rlOpen() {
   const body = document.getElementById('rl-body');
-  body.innerHTML = `<p class="hint" style="margin-top:0">PC 에서 START → <b>[실행 기록]</b> 을 누르면 가장 최근 기록이 메모장으로 열려요 — 전부 복사해 아래에 붙여 넣으세요. 또는 작업방 폴더의 <code>실행기록</code> 폴더에서 날짜 파일(<code>2026-12-20.log</code>)을 고르세요. <b>이 브라우저 안에서만</b> 읽고 어디에도 보내지 않아요.</p>
+  body.innerHTML = `<p class="hint" style="margin-top:0"><b>더 보기 → 📒 실행 기록</b>을 누르면 가장 최근 기록이 바로 나와요. 다른 날 것은 작업방 폴더의 <code>실행기록</code> 폴더에서 날짜 파일(<code>2026-12-20.log</code>)을 고르세요. <b>이 PC 안에서만</b> 읽고 어디에도 보내지 않아요.</p>
     <label class="field"><span>기록 파일 (여러 개 가능)</span><input type="file" id="rl-file" accept=".log,.txt,text/plain" multiple></label>
     <label class="field"><span>또는 붙여 넣기</span><textarea id="rl-text" rows="4" placeholder="09:12:03	=== 시작: …"></textarea></label>
     <button type="button" class="btn" id="rl-go">기록 살펴보기</button>
@@ -271,7 +271,7 @@ function rlShow(p) {
   const chg = a => rlChanged(rl, a.id || (a.step && a.step.id), now), CHG = { own: '✏️ 고침', prev: '✏️ 바로 앞을 고침', gone: '🗑 지움' }, top = s.problems.slice(0, 12), fixed = top.filter(chg).length;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<button type="button" class="btn rl-ai" id="rl-ai">🤖 이 기록으로 고쳐 달라기</button><p class="hint">AI 에게는 <b>횟수와 정해 둔 까닭 말</b>만 보내요. 기록에 적힌 글(이름·값)은 안 보내고, 보내기 전에 볼 수 있어요.</p>`
-    + (fixed ? `<p class="rl-fixed">✏️ 이 기록을 본 뒤 ${fixed}개를 고쳤어요. <b>PC로 다시 받아</b> 한 번 돌려 보고 새 기록으로 확인하세요.</p>` : '')
+    + (fixed ? `<p class="rl-fixed">✏️ 이 기록을 본 뒤 ${fixed}개를 고쳤어요. 다시 실행해 보고 새 기록으로 확인하세요.</p>` : '')
     + `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + top.map((a, i) => `<div class="lint-item${a.err || a.die || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
     + `<div class="rl-chips">${chg(a) ? `<span class="on">${CHG[chg(a)]}</span>` : ''}${[a.runs && `실행 ${a.runs}`, a.die && `오류로 끝남 ${a.die}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : a.step && isReadStep(a.step) ? '못 읽음' : a.step && isSetStep(a.step) ? '못 넣음' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.alt.length && `다른 방법 ${a.alt.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}${a.shot ? `<li>📷 마지막에 멈춘 화면: PC 의 작업방 폴더 → <code>실행기록\\사진\\${escapeHtml(a.shot)}</code></li>` : ''}</ul>`

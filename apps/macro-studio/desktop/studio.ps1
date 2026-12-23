@@ -308,7 +308,7 @@ function Ask([string]$t){ return ([string][System.Windows.Forms.MessageBox]::Sho
 function OldWay([string]$why){   # 창 부품을 못 쓰는 PC: 지금까지의 START 메뉴로
   $s = Join-Path $Root 'START.bat'
   if(Test-Path -LiteralPath $s){ if(Ask ($why + "`n`n대신 지금까지 쓰던 START 메뉴를 열까요?")){ Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $s + '""') -WorkingDirectory $Root } }
-  else { Say ($why + "`n`n대신 웹 매크로 설계소에서 [PC로 받기]를 쓰세요.") }
+  else { Say ($why + "`n`n프로그램을 받은 웹 페이지의 [안 열릴 때]를 보세요.") }
 }
 # 같은 폴더의 프로그램을 두 번 열면 서로 덮어쓰므로 하나만 (studio.py 와 같은 이름)
 $name = $Root.ToLowerInvariant().Replace('\', '/'); $name = 'Local\MacroStudio-' + $name.Substring([Math]::Max(0, $name.Length - 200)); $mutex = New-Object System.Threading.Mutex $false, $name

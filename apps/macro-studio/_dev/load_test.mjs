@@ -29,7 +29,7 @@ const wreck = ([seed, backup]) => {   // 씨앗대로 망가뜨려 불러옴
   for (const [n, f] of [['무설치', genPS1], ['파이썬', genPY], ['AHK', genAHK]]) for (const l of state.loops) try { f(l); } catch (e) { res.err = `${n} 파일 만들다 죽음: ${e.message} ${String(e.stack).split('\n')[1]}`; return res; }
   return res;
 };
-const b = await pw.chromium.launch(), open = async (cx, errs) => { const p = await cx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + path.join(app, 'index.html')); return p; };
+const b = await pw.chromium.launch(), open = async (cx, errs) => { const p = await cx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + path.join(app, 'studio.html')); return p; };
 { const cx = await b.newContext(), errs = [], p = await open(cx, errs); await p.evaluate(make); for (const [c, m, x] of await p.evaluate(round)) ok(c, m, x); ok(!errs.length, '화면 오류 없음', errs); await cx.close(); }
 { // 알려 주는 말과 지키는 것
   const cx = await b.newContext(), errs = [], p = await open(cx, errs); await p.evaluate(make);

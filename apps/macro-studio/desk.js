@@ -1,6 +1,6 @@
 'use strict';
 /* ===== 🖥️ PC 프로그램 (E1) =====
-   desktop/studio.py(파이썬이 없는 PC 는 studio.ps1)가 여는 창 안에서 이 화면이 그대로 돌고, 여기서 PC 쪽에 "정해 둔 일"을 부탁함(저장·녹화·실행·AI). 웹(폰)에서는 이 파일의 [PC 프로그램 받기]만 쓰임.
+   desktop/studio.py(파이썬이 없는 PC 는 studio.ps1)가 여는 창 안에서 이 화면이 그대로 돌고, 여기서 PC 쪽에 "정해 둔 일"을 부탁함(저장·녹화·실행·AI). 웹 첫 화면은 이 파일의 deskZip()(프로그램 묶기)만 씀.
    다리: chrome.webview.postMessage(글자 JSON {id, do, …}) → 답 {id, ok, …} · PC 에서 먼저 오는 말 {ev, …}. 하는 일 목록은 _dev/HANDOFF.md E1.
    실행 파일(macro.ps1)은 [실행]할 때만 씀 — 반쯤 고친 매크로가 예약 실행되지 않게. API 키는 PC 쪽만 갖고 있고 화면은 다시 못 읽음. */
 
@@ -298,7 +298,7 @@ function deskInjectUI() {
   deskBar();
 }
 const DESK_MORE = [['dry', '🧪 시험 실행', '누르지 않고 찾기만'], ['step', '👣 한 단계씩', '동작마다 멈춤'], ['capture', '📸 이미지 찍기', '찾을 그림'], ['editvars', '📦 변수 파일', '이 PC 의 값'],
-  ['log', '📒 실행 기록', '어디서 멈췄나'], ['menu', '🗂 START 메뉴', '매일 자동 실행 등'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지'], ['tpl', '📚 견본', '새 작업방으로'], ['site', '🔄 새 판 확인', '지금 ' + APP_VERSION]];
+  ['log', '📒 실행 기록', '어디서 멈췄나'], ['menu', '🗂 START 메뉴', '매일 자동 실행 등'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지'], ['tpl', '📚 견본', '새 작업방으로'], ['import', '📁 불러오기·백업', '공유 링크도'], ['site', '🔄 새 판 확인', '지금 ' + APP_VERSION]];
 function deskBar() {
   const s = document.getElementById('desk-bar'); if (!s) return;
   const r = desk.run, c = desk.rec, m = desk.msg, busy = !!(r || c);
@@ -329,6 +329,7 @@ async function deskDo(k) {
     else if (k === 'look' || k === 'onward') { if (desk.msg && desk.msg.step) await deskPart(desk.msg.step, k === 'onward', k === 'look'); }
     else if (k === 'aifix') { ai.mode = 'key'; aiAttachLog(rl); }
     else if (k === 'tpl') tplOpen();
+    else if (k === 'import') { const m = document.getElementById('more-files'); m.open = true; m.querySelector('.import-paste').open = true; m.scrollIntoView({ block: 'start', behavior: 'smooth' }); document.getElementById('import-btn').focus({ preventScroll: true }); }
     else if (k === 'log') await deskOpenLog();
     else if (k === 'site') await deskCall('open', { what: 'site', ver: APP_VERSION });
     else if (k === 'folder') await deskCall('open', { folder: l.folder });
@@ -367,58 +368,39 @@ function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 �
   deskCall('web.done').catch(() => {});
 }
 
-/* ---------- 웹에서: PC 프로그램 받기 (이 사이트의 파일을 그대로 zip 으로) ---------- */
-const DESK_APP = ['index.html', 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
+/* ---------- PC 프로그램 zip 만들기: 웹 첫 화면(index.html + site.js)의 [프로그램 받기]가 이 화면을 숨은 틀로 열어 deskZip() 을 부름 ---------- */
+const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서는 app/index.html
+const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
 const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
 function deskIndex(html) {   // 프로그램 안: 밖의 글꼴·주소 없이, 안에 든 코드만 돌게
   return html.replace(/<link [^>]*https:\/\/cdn[^>]*>\s*/g, '').replace(/<link rel="manifest"[^>]*>\s*/, '').replace(/<meta charset="[^"]*">/i, m => `${m}\n<meta http-equiv="Content-Security-Policy" content="${DESK_CSP}">`);
 }
-function deskSite() { return String(location.origin || '').startsWith('http') ? location.origin + location.pathname.replace(/index\.html$/, '') : ''; }
+function deskSite() { return String(location.origin || '').startsWith('http') ? location.origin + location.pathname.replace(/(index|studio)\.html$/, '') : ''; }
 function deskCrlf(b) { return utf8(new TextDecoder('utf-8', { ignoreBOM: true }).decode(b).replace(/\r?\n/g, '\r\n')); }   // 저장소는 줄바꿈을 LF 로 바꿔 두므로 받을 때 윈도우 줄바꿈으로(.bat 은 LF 면 윈도우에서 어긋남). BOM 은 그대로
 async function deskZipFiles(get) {   // get(경로) → Uint8Array
   const R = 'macro-studio/', P = R + 'program/', out = [{ name: R, data: null }, { name: P, data: null }, { name: P + 'app/', data: null }, { name: P + 'lib/', data: null }];
-  const all = [['desktop/MacroStudio.pyw', R + 'MacroStudio.pyw'], ['desktop/STUDIO.bat', R + 'STUDIO.bat'], ['desktop/studio.ps1', P + 'studio.ps1'], ['desktop/studio.py', P + 'studio.py'], ...DESK_LIB.map(n => ['desktop/lib/' + n, P + 'lib/' + n]), ...DESK_APP.map(n => [n, P + 'app/' + n])];
+  const all = [['desktop/MacroStudio.pyw', R + 'MacroStudio.pyw'], ['desktop/STUDIO.bat', R + 'STUDIO.bat'], ['desktop/studio.ps1', P + 'studio.ps1'], ['desktop/studio.py', P + 'studio.py'], ...DESK_LIB.map(n => ['desktop/lib/' + n, P + 'lib/' + n]), ...DESK_APP.map(n => [n, P + 'app/' + (n === DESK_PAGE ? 'index.html' : n)])];
   const got = await Promise.all(all.map(([from]) => get(from)));
-  all.forEach(([from, name], i) => out.push({ name, data: from === 'index.html' ? utf8(deskIndex(new TextDecoder().decode(got[i]))) : /\.(bat|ps1)$/.test(from) ? deskCrlf(got[i]) : got[i] }));
+  all.forEach(([from, name], i) => out.push({ name, data: from === DESK_PAGE ? utf8(deskIndex(new TextDecoder().decode(got[i]))) : /\.(bat|ps1)$/.test(from) ? deskCrlf(got[i]) : got[i] }));
   if (state.loops.some(l => l.steps.length)) { ensureFolders(); out.push({ name: P + 'from-web.json', data: utf8(JSON.stringify(state)) }); }
   const site = deskSite(); if (/^https:/.test(site)) out.push({ name: P + 'site.txt', data: utf8(site) });   // 🔄 새 판 확인이 열 곳
   return out;
 }
-async function deskGet() {
-  const b = document.getElementById('desk-get'); if (b) b.disabled = true;
-  try {
-    const fs = await deskZipFiles(async p => { const r = await fetch(`./${p}?v=${APP_VERSION}`); if (!r.ok) throw new Error(`${p} (${r.status})`); return new Uint8Array(await r.arrayBuffer()); });
-    download('macro-studio-app.zip', zipBytes(fs), 'application/zip');
-    toast('macro-studio-app.zip 을 받았어요 — 압축을 풀고 MacroStudio.pyw 를 두 번 누르세요');
-  } catch (e) { toast('프로그램 파일을 모으지 못했어요: ' + e.message); } finally { if (b) b.disabled = false; }
-}
-function deskGetUI() {
-  const z = document.querySelector('.export .zip-out'); if (desk.on || !z || document.getElementById('desk-get')) return;
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'out zip-out'; b.id = 'desk-get';
-  b.innerHTML = '<b>🖥️ PC 프로그램 받기 (새 방식 · 시험판)</b><span>윈도우 PC 에서 창 하나로: 녹화 → 고치기 → 🤖 AI → 실행. 압축을 풀고 MacroStudio.pyw 두 번 누르기 (파이썬이 없는 PC 는 STUDIO.bat) · 지금 작업방도 같이 가요</span>';
-  b.onclick = deskGet; z.parentNode.insertBefore(b, z);
+async function deskZip() {
+  return zipBytes(await deskZipFiles(async p => { const r = await fetch(`./${p}?v=${APP_VERSION}`); if (!r.ok) throw new Error(`${p} (${r.status})`); return new Uint8Array(await r.arrayBuffer()); }));
 }
 
-/* ---------- 첫 화면의 [● 녹화하기] ---------- */
-function deskStartRec() {
-  if (desk.on) { deskRec(); return; }
-  const h = document.getElementById('start-how'), win = /Windows/.test(navigator.userAgent); h.hidden = !h.hidden; if (h.hidden) return;
-  const url = deskSite();
-  h.innerHTML = `<ol>${win ? '' : `<li><b>윈도우 PC</b> 에서 이 주소를 여세요${url ? ` <button type="button" class="mini" id="start-url">주소 복사</button>` : ''}</li>`}<li><b>🖥️ PC 프로그램 받기</b> → 압축을 풀고 <b>MacroStudio.pyw</b> 두 번 누르기<br><small>"어떤 앱으로 열까요?"가 나오면 파이썬이 없는 PC 예요 → 옆의 <b>STUDIO.bat</b></small></li><li>프로그램에서 <b>● 녹화</b> → 평소처럼 클릭·입력 → <b>F9</b>. 한 동작씩 목록에 들어와요</li></ol>
-    ${win ? '<button type="button" class="btn" id="start-get">🖥️ PC 프로그램 받기</button>' : ''}<p class="hint">프로그램은 새로 만든 시험판이에요. 안 열리면 아래 [📦 PC로 받기]의 START 메뉴 → [동작 녹화]로도 녹화할 수 있어요.</p>`;
-  const u = document.getElementById('start-url'), g = document.getElementById('start-get'); if (g) g.onclick = deskGet;
-  if (u) u.onclick = () => navigator.clipboard.writeText(url).then(() => toast('주소를 복사했어요 — 카톡 나에게 보내기 등으로 PC 에서 여세요'), () => toast(url));
+/* ---------- 프로그램 밖(예전 웹 방식)에서 이 화면을 열었을 때: 받는 곳을 알려 줌 ---------- */
+function deskOldWeb() {
+  if (desk.on || window.top !== window) return;
+  const p = document.createElement('section'); p.className = 'card old-web'; p.id = 'old-web';
+  p.innerHTML = '<b>예전 웹 방식 화면이에요</b><p>녹화·실행·AI 는 PC 프로그램 하나에서 해요. 여기서 만들어 둔 작업방은 프로그램을 받을 때 같이 담겨요.</p><a class="btn" href="./">🖥️ 프로그램 받으러 가기</a>';
+  const main = document.querySelector('main'); main.insertBefore(p, main.firstChild);
 }
-
-/* ---------- 프로그램의 [🔄 새 판 확인]이 연 페이지: 판을 견줘 알려 줌 (요청·추적 없음) ---------- */
-function deskHave() {
-  const m = /[?&]have=([0-9.\-]{1,20})(?:&|$)/.exec(String(location.search || '')); if (!m || desk.on) return;
-  const p = document.createElement('section'); p.className = 'card'; p.id = 'desk-have'; const same = m[1] === APP_VERSION;
-  p.innerHTML = same ? `<p style="margin:0">✔ <b>지금 쓰는 PC 프로그램이 최신이에요</b> (${APP_VERSION}). 이 창은 닫아도 돼요.</p>`
-    : `<p style="margin:0 0 6px"><b>🔄 새 판이 있어요</b> — PC: ${m[1]} · 새 판: ${APP_VERSION}</p><ol style="margin:0 0 10px;padding-left:20px;line-height:1.6"><li>PC 프로그램을 닫아요</li><li>새 판을 받아 압축을 풀고, <b>macro-studio</b> 폴더를 지금 쓰는 것 위에 끌어다 놓기 → "파일 바꾸기"</li><li><b>MacroStudio.pyw</b>(파이썬이 없으면 STUDIO.bat) 다시 열기. 작업방·찍은 이미지·변수 값·AI 설정은 그대로예요</li></ol><button type="button" class="btn">🖥️ 새 판 받기</button>`;
-  const main = document.querySelector('main'); main.insertBefore(p, main.firstChild); if (!same) p.querySelector('button').onclick = deskGet;
+function deskStartRec() {   // 첫 화면의 [● 녹화하기]
+  if (desk.on) deskRec(); else toast('녹화는 PC 프로그램에서 해요 — 위의 [프로그램 받으러 가기]를 눌러 주세요');
 }
 
 /* 이어 붙이기 */
@@ -432,5 +414,5 @@ if (desk.on) {
   window.chrome.webview.addEventListener('message', e => deskOnMessage(e.data));
   deskInjectUI(); deskSheetUI(); deskBoot();
 }
-deskGetUI(); deskHave();
+deskOldWeb();
 document.getElementById('start-rec').onclick = deskStartRec;

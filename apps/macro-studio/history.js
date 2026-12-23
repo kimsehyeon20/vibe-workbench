@@ -86,7 +86,7 @@ save = function () {
     const want = JSON.stringify(state);
     if (localStorage.getItem(KEY) !== want) {
       localStorage.removeItem(HIST_KEY); histKnown.clear(); histSave0();
-      if (localStorage.getItem(KEY) !== want && !histWarned) { histWarned = true; toast('이 브라우저의 저장 공간이 꽉 차서 저장이 안 돼요 — 전체 백업 저장으로 파일로 남겨 두세요'); }
+      if (localStorage.getItem(KEY) !== want && !histWarned) { histWarned = true; toast('저장 공간이 꽉 차서 저장이 안 돼요 — 전체 백업 저장으로 파일로 남겨 두세요'); }
       return;
     }
   } catch { /* 저장소를 못 쓰는 환경 */ }
@@ -116,7 +116,7 @@ function histOpen() {
   const l = activeLoop(), arr = histLoad()[l.id] || [], body = document.getElementById('hist-body');
   const p2 = n => String(n).padStart(2, '0');
   const when = t => { const d = new Date(t), today = new Date(); return (d.toDateString() === today.toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `) + `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
-  let h = `<p class="hint" style="margin-top:0">이 작업방을 고칠 때마다 이 브라우저에 한 판씩 남아요(최근 ${HIST_MAX}판). 되돌려도 지금 모습이 먼저 남으니 다시 돌아올 수 있어요.</p>`;
+  let h = `<p class="hint" style="margin-top:0">이 작업방을 고칠 때마다 이 PC에 한 판씩 남아요(최근 ${HIST_MAX}판). 되돌려도 지금 모습이 먼저 남으니 다시 돌아올 수 있어요.</p>`;
   if (arr.length < 2) h += `<p class="lint-ok">아직 바꾼 기록이 없어요.</p>`;
   else h += `<ol class="hist-list" reversed>${arr.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => {
     const d = i > 0 ? histDiff(arr[i - 1].data, s.data) : { add: [], del: [] }, cur = i === arr.length - 1;

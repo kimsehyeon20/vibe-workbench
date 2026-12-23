@@ -163,6 +163,7 @@ namespace System.Windows.Automation {
     public bool IsEnabled { get { if (s != null) { s.Need(AutomationElement.IsEnabledProperty); return s.On; } Alive(); return e.FakeEnabled; } }
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
+    public bool IsControlElement { get { Alive(); return !e.FakeRaw; } }
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool HasKeyboardFocus { get { Alive(); return FakeUia.Focus == e; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }

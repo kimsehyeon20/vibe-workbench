@@ -20,7 +20,7 @@ const read = f => fs.readFileSync(path.join(fs.existsSync(path.join(src, f)) ? s
 
 /* ---------- ① 파일 ---------- */
 const strip = f => read(f).toString('utf8').replace(/^'use strict';/, ''), joined = path.join(out, 'app+desk.js');
-fs.writeFileSync(joined, read('app.js').toString('utf8') + '\n;var window = {}; const rlOpen = () => {};' + strip('desk.js').replace(/\ndeskGetUI\(\);\s*[\s\S]*$/, '') + '\n;globalThis.__d = { deskZipFiles };');
+fs.writeFileSync(joined, read('app.js').toString('utf8') + '\n;var window = {}; const rlOpen = () => {};' + strip('desk.js').replace(/\n\/\* 이어 붙이기 \*\/[\s\S]*$/, '') + '\n;globalThis.__d = { deskZipFiles };');
 const S0 = { screen: { w: 1920, h: 1080 }, folderSeq: 1, loops: [{ id: 'web1', name: '웹에서 만든 것', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], folder: 'macro-1', steps: [{ id: 'w1', type: 'wait', sec: 1 }] }] };
 const files = await loadApp(S0, joined).__d.deskZipFiles(async p => new Uint8Array(read(p)));
 const box = path.join(out, '바탕 화면'); fs.rmSync(box, { recursive: true, force: true });   // 한글·빈칸이 든 폴더

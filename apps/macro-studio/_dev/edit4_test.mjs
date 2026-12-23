@@ -703,7 +703,7 @@ if (pw) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); await ctx.route(/^https?:/, r => r.abort());
     const p = await ctx.newPage(); p.setDefaultTimeout(8000); await unfold(p); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps, vars: [] }] }));
-    await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+    await p.goto(pathToFileURL(path.join(here, '../studio.html')).href);
     // 클립보드: 거절(직접 붙여넣기) · 바로 읽힘 · 늦게 읽힘을 골라서 흉내
     await p.evaluate(() => { window.__clip = { mode: 'no' }; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: () => (__clip.mode === 'no' ? Promise.reject(new Error('막힘')) : __clip.mode === 'late' ? new Promise(r => { __clip.done = r; }) : Promise.resolve(__clip.text)) } }); });
     const clip = o => p.evaluate(x => { window.__clip = x; }, o), open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('[data-act="paste-target"]'); }, close = () => p.click('#sheet-close');

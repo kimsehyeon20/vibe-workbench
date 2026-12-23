@@ -10,7 +10,7 @@ const strip = f => fs.readFileSync(path.join(app, f), 'utf8').replace(/^'use str
 fs.mkdirSync(out, { recursive: true });
 const joined = path.join(out, 'joined.js');
 fs.writeFileSync(joined, fs.readFileSync(path.join(app, 'app.js'), 'utf8') + '\n;var window = {}; const rlOpen = () => {};' + strip('ai.js') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '')
-  + '\n;' + strip('desk.js').replace(/\ndeskGetUI\(\);[\s\S]*$/, '') + '\n;globalThis.__w = { TEMPLATES, tplBuild, deskZipFiles };');
+  + '\n;' + strip('desk.js').replace(/\n\/\* 이어 붙이기 \*\/[\s\S]*$/, '') + '\n;globalThis.__w = { TEMPLATES, tplBuild, deskZipFiles };');
 const loop = (id, name, steps, vars) => ({ id, name, delay: 2, gap: 0.3, startAt: '', imgDir: 'images', vars, folder: 'macro-1', steps });
 const T = loadApp({ screen: { w: 1920, h: 1080 }, loops: [loop('x', 'x', [{ id: 'a', type: 'wait', sec: 1 }], [])] }, joined).__w;
 const t = T.TEMPLATES.find(x => x.id === 'practice'), steps = JSON.parse(JSON.stringify(T.tplBuild(t)));

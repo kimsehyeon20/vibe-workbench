@@ -40,7 +40,7 @@ const fnOf = name => { const ls = PSn.split('\n'), i = ls.findIndex(x => x.start
   const txt = f && new TextDecoder('utf-8', { ignoreBOM: true }).decode(f.data);
   ok(txt && txt === '\ufeff' + PS, 'PC로 받기 묶음에 tools/pc-check.ps1 (BOM 붙음)');
   ok(G.genMenu().includes(`$bCheck = Btn "PC 점검" { RunPs (Join-Path $PSScriptRoot 'pc-check.ps1') '' 'Normal' }`), 'START 메뉴에 [PC 점검] (창을 보이게)');
-  ok(appSrc.includes("} else if (kind === 'pccheck') {") && appSrc.includes("download('pc-check-run.bat', genPcCheckBat(ps1), 'application/bat');") && fs.readFileSync(path.join(here, '../index.html'), 'utf8').includes('data-export="pccheck"'), '웹: PC 점검 도우미 따로 받기 단추');
+  ok(appSrc.includes("} else if (kind === 'pccheck') {") && appSrc.includes("download('pc-check-run.bat', genPcCheckBat(ps1), 'application/bat');") && fs.readFileSync(path.join(here, '../studio.html'), 'utf8').includes('data-export="pccheck"'), '웹: PC 점검 도우미 따로 받기 단추');
   ok(appSrc.includes("'3) 회사 PC 처럼 처음 쓰는 PC 면 메뉴의 [PC 점검]부터") && appSrc.includes('[PC 점검] = 이 PC 에서 무엇이 되는지') && fs.readFileSync(path.join(here, '../guide.html'), 'utf8').includes('START 메뉴 <b>[PC 점검]</b>부터'), '안내: 묶음 설명·안내서');
 }
 
