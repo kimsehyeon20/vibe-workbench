@@ -94,12 +94,12 @@ function ReadNew($st){   # 실행기록에 새로 붙은 줄 (끝까지 쓰인 �
   $e = [Array]::LastIndexOf($buf, [byte]10, $n - 1); if($e -lt 0){ return '' }
   $st.pos += $e + 1; return $Enc.GetString($buf, 0, $e + 1).TrimStart([char]0xFEFF)
 }
-$RunArg = @{ run = ''; part = ''; dry = ' -Dry'; step = ' -Step'; capture = ' -Capture'; editvars = ' -EditVars' }
+$RunArg = @{ run = ''; part = ''; look = ' -Dry'; dry = ' -Dry'; step = ' -Step'; capture = ' -Capture'; editvars = ' -EditVars' }
 function DoRun($m){
   if($script:run){ throw '지금 돌고 있는 매크로가 있어요. 끝난 뒤에 다시 하세요.' }
   if($script:rec){ throw '녹화를 먼저 끝내세요.' }
   $dir = LoopDir ([string]$m.folder); $mode = [string]$m.mode; if(-not $RunArg.ContainsKey($mode)){ throw "모르는 실행 방법이에요: $mode" }
-  $py = ([string]$m.lang -eq 'py' -and $mode -ne 'part'); $file = Join-Path $dir $(if($py){ 'RUN.bat' } elseif($mode -eq 'part'){ 'part.ps1' } else { 'macro.ps1' })   # part = 이 동작만·여기부터 (예약 실행이 쓰는 macro.ps1 은 안 건드림)
+  $part = ($mode -eq 'part' -or $mode -eq 'look'); $py = ([string]$m.lang -eq 'py' -and -not $part); $file = Join-Path $dir $(if($py){ 'RUN.bat' } elseif($part){ 'part.ps1' } else { 'macro.ps1' })   # part = 이 동작만·여기부터, look = 누르지 않고 자리만 (예약 실행이 쓰는 macro.ps1 은 안 건드림)
   if(-not (Test-Path -LiteralPath $file)){ throw "실행 파일이 없어요: $file" }
   $log = LogPath $dir; $st = @{ dir = $dir; log = $log; pos = (LogSize $log); mode = $mode; t0 = (Get-Date) }
   $old = $env:ANTHROPIC_API_KEY; $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김

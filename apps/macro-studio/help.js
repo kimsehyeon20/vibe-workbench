@@ -42,7 +42,11 @@ const _stepHelpRender = renderSheetBody;
 renderSheetBody = function () {
   _stepHelpRender.apply(this, arguments);
   try {
-    const grid = document.querySelector('#sheet-body .type-grid');
-    if (grid && draft && STEP_HELP[sheetKind(draft)]) grid.insertAdjacentHTML('afterend', stepHelpHtml(sheetKind(draft)));
+    const grid = document.querySelector('#sheet-body .kind-now');
+    if (grid && draft && STEP_HELP[sheetKind(draft)]) {
+      grid.insertAdjacentHTML('afterend', stepHelpHtml(sheetKind(draft)));
+      const d = grid.nextElementSibling, h = d.nextElementSibling;   // 바로 아래의 긴 소개 글은 도움말 안으로 (같은 말이 두 번 보이지 않게)
+      if (h && h.matches('.hint.long') && !h.querySelector('button')) { h.classList.remove('long'); ['role', 'tabindex', 'title', 'aria-expanded'].forEach(a => h.removeAttribute(a)); h.onclick = h.onkeydown = null; d.append(h); }
+    }
   } catch { /* 도움말은 없어도 됨 */ }
 };

@@ -16,6 +16,7 @@ import { loadApp } from './harness.mjs';
 import { tools, runCs, runPs, runPy, keyed, qPs, qCs } from './uia_harness.mjs';
 import { uiaNodes } from './dom_nodes.mjs';
 import { PAGES, CSS, makeForms, FORM_CSS } from './read_forms.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'read-page-')), ONLY = process.env.ONLY || '';   // ONLY=cs,py 처럼 고른 부분만: cs py ps sheet(편집 창)
 fs.mkdirSync(out, { recursive: true });
@@ -162,23 +163,23 @@ async function sheet() {
   const READ = [{ by: 'near', t: '접수번호', side: 'right', kind: 'any', nth: 1 }, { by: 'id', t: 'docNo', kind: 'any', nth: 1 }, { by: 'near', t: '번호', side: 'below', kind: 'cell', nth: 3 }, { by: 'name', t: '결재 대기', kind: 'any', match: 'has', nth: 1 }];
   const steps = [RD({ id: 'r1', near: '문서 번호', readTo: '문서번호', nthVar: '{번}', side: 'below', ctype: 'cell' }), RD({ id: 'r2', rec: { ...base, read: READ } }),
     { id: 'v1', type: 'setvar', name: '대기수', from: 'read', region: { x1: 0, y1: 0, x2: 200, y2: 50 }, read: 'number' }, { id: 'v2', type: 'setvar', name: '이름', from: 'clip' }, { id: 'w1', type: 'webclick', name: '검색', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' }];
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }), p = await ctx.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }), p = await ctx.newPage(); p.setDefaultTimeout(6000); await unfold(p); p.on('pageerror', e => errs.push(e.message));
   try {
     await ctx.route(/^https?:/, r => r.abort());
     await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '읽기', delay: 0, gap: 0, steps, vars: [{ name: '번', value: '1' }] }] }));
     await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
-    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); };
+    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector(SHEET); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); };
     const pick = (g, v) => p.click(`[data-group="${g}"] [data-value="${v}"]`), saved = i => p.evaluate(n => state.loops[0].steps.at(n), i), row = id => p.innerText(`#steps .step[data-id="${id}"]`), on = () => p.$$eval('[data-way]', L => L.map(b => b.classList.contains('on')));
     const d = () => p.evaluate(() => ({ by: draft.by || 'name', name: draft.name, aid: draft.aid, near: draft.near, side: draft.side, match: draft.match, ctype: draft.ctype, nth: draft.nth, nthVar: draft.nthVar, readTo: draft.readTo })), flat = async m => ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '편집 창: 폰 폭에서 옆으로 안 넘침 — ' + m);
     // 새 동작: 이름표만 적으면 그 이름의 변수에
-    await p.click('#add-step'); await p.click('[data-type="webread"]'); await flat('새 동작'); eq([await p.getAttribute('[data-type="webread"]', 'class'), await p.getAttribute('[data-type="webclick"]', 'class')], ['type-opt on', 'type-opt'], '편집 창: 📖 만 골라진 것으로 보임');
+    await p.click('#add-step'); await kind(p, 'webread'); await flat('새 동작'); eq(await kindNow(p), ['webread'], '편집 창: 📖 만 골라진 것으로 보임');
     await p.fill('[data-k="near"]', '접수번호 :'); await keep(); const n1 = await saved(-1); eq([n1.type, n1.act, n1.by, n1.near, n1.side, n1.ctype, n1.readTo, n1.read, n1.notfound, 'fill' in n1, 'nthVar' in n1], ['webclick', 'read', 'near', '접수번호 :', 'right', 'any', '접수번호', 'text', 'pause', false, false], '편집 창: 변수를 비워 두면 이름표가 변수 이름');
     ok(/읽기 → \{접수번호\}/.test(await row(n1.id)) && /📖/.test(await row(n1.id)), '목록: 📖 과 담는 변수 ' + (await row(n1.id)).replace(/\n/g, ' '));
     // 숫자만·채워질 때까지·몇 번째 변수·이름 '포함'
     await open(n1.id); await pick('read', 'number'); await p.click('[data-group="fill"] button'); await pick('side', 'below'); await pick('ctype', 'cell'); await p.fill('[data-k="nthVar"]', '{줄}'); await flat('옆 칸'); await keep(); const n2 = await saved(-1); eq([n2.read, n2.fill, n2.side, n2.ctype, n2.nthVar], ['number', true, 'below', 'cell', '{줄}'], '편집 창: 숫자만·채워질 때까지·아래로 {줄}번째 옆 칸');
     await open(n1.id); await pick('by', 'name'); await p.fill('[data-k="name"]', '결재 대기'); await pick('match', 'has'); await flat('이름'); eq(await p.locator('[data-group="ctype"] [data-value="cell"]').count(), 0, "편집 창: '옆 칸'은 옆 글자로 찾을 때만"); await keep(); const n3 = await saved(-1); eq([n3.by, n3.name, n3.match, n3.ctype, 'near' in n3, 'side' in n3], [undefined, '결재 대기', 'has', 'any', false, false], '편집 창: 방법을 바꾸면 안 쓰는 칸은 지움');
     // 누르기 ↔ 읽기: 찾는 곳은 그대로
-    await open('w1'); await p.click('[data-type="webread"]'); eq([(await d()).name, await p.locator('[data-k="readTo"]').count()], ['검색', 1], '편집 창: 누르기 → 읽기는 찾는 이름 그대로'); await p.click('[data-type="webclick"]'); eq([(await d()).name, await p.locator('[data-k="readTo"]').count()], ['검색', 0], '편집 창: 도로 누르기로'); await p.click('#sheet-close');
+    await open('w1'); await kind(p, 'webread'); eq([(await d()).name, await p.locator('[data-k="readTo"]').count()], ['검색', 1], '편집 창: 누르기 → 읽기는 찾는 이름 그대로'); await kind(p, 'webclick'); eq([(await d()).name, await p.locator('[data-k="readTo"]').count()], ['검색', 0], '편집 창: 도로 누르기로'); await p.click('#sheet-close');
     // 녹화기가 가리켜 확인한 방법들
     await open('r2'); eq(await p.$$eval('[data-way]', L => L.map(b => b.textContent)), ["'접수번호' 오른쪽", "id 'docNo'", "'번호' 아래 3번째", "'결재 대기' 이(가) 든 글자"], '편집 창: 녹화 때 본 읽는 방법'); eq(await on(), [true, false, false, false], '편집 창: 지금 방법에 표시'); await flat('방법 단추');
     for (const [i, e] of [[1, { by: 'id', aid: 'docNo', match: 'exact', ctype: 'any', nth: 1 }], [2, { by: 'near', near: '번호', side: 'below', match: 'exact', ctype: 'cell', nth: 3 }], [3, { by: 'name', name: '결재 대기', match: 'has', ctype: 'any', nth: 1 }]]) { await p.click(`[data-way="${i}"]`); const g = await d(); eq(Object.fromEntries(Object.keys(e).map(k => [k, g[k]])), e, '편집 창: 방법 단추 ' + (i + 1)); eq(await on(), [0, 1, 2, 3].map(k => k === i), '편집 창: 고른 방법에 표시 ' + (i + 1)); }

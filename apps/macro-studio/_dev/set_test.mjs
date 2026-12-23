@@ -14,6 +14,7 @@ import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
 import { tools, here, psFn } from './uia_harness.mjs';
 import { openLive, runLive, recTyper, psTyper, pyTyper, fakeUser32 } from './live_uia.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'set-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
@@ -266,15 +267,15 @@ function judge(x, n, c, g) {
 
 /* ---------- 4) 편집 창 (폰 폭) ---------- */
 async function sheet(pw) {
-  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
+  const b = await pw.chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; await unfold(p); p.on('pageerror', e => errs.push(e.message));
   try {
     const seed = { screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '글자', delay: 0, gap: 0.5, vars: [{ name: '암호', value: '' }], steps: [{ id: 'q', type: 'setvar', name: '암호', from: 'ask', askText: '비밀번호', secret: true }, X('a', { text: '2026-12-22' }), X('s', { text: '{암호}' }), { id: 'r', type: 'readput', read: 'text', mode: 'screen', region: { x1: 1, y1: 2, x2: 30, y2: 40 }, after: 'tab' }] }] };
     await p.route(/^https?:/, r => r.abort()); await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify(seed)); await p.goto('file://' + path.join(here, '../index.html'));
-    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('#sheet:not([hidden]) .type-grid'); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); };
+    const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector(SHEET); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); };
     const on = () => p.$$eval('[data-group="how"] .chk.on', L => L.map(x => x.dataset.value)), saved = i => p.evaluate(i => state.loops[0].steps[i], i), wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sheet-body').scrollWidth <= document.querySelector('#sheet-body').clientWidth);
     await open('a'); eq(await on(), ['auto'], '편집 창: 처음은 알아서'); ok(/정말 들어갔는지 보고/.test(await p.textContent('#sheet-body')) && await wide(), '편집 창: 안내 글·가로 넘침 없음'); if (process.env.SHOT) await p.screenshot({ path: path.join(out, 'how.png') });
     await p.click('[data-group="how"] [data-value="keys"]'); eq(await on(), ['keys'], '편집 창: 키보드로 치기 고름'); ok(/한 글자씩 키로/.test(await p.textContent('#sheet-body')) && await wide(), '편집 창: 고른 방법의 안내'); await keep();
-    eq((await saved(1)).how, 'keys', '편집 창: 저장됨'); ok(/"2026-12-22" 입력 \(키보드로 치기\)/.test(await p.textContent('#steps')), '목록에 넣는 방법이 보임');
+    eq((await saved(1)).how, 'keys', '편집 창: 저장됨'); ok(/"2026-12-22" 입력하기\s*키보드로 치기/.test(await p.textContent('#steps')), '목록에 넣는 방법이 보임');
     await open('a'); await p.click('[data-group="how"] [data-value="auto"]'); await keep(); eq('how' in await saved(1), false, '편집 창: 알아서로 되돌리면 칸을 지움');
     await open('s'); eq([await p.locator('[data-group="how"]').count(), /가린 변수/.test(await p.textContent('#sheet-body'))], [0, true], '편집 창: 비밀 값이면 고르는 칸 대신 안내'); await p.click('#sheet-close');
     await open('r'); await p.click('[data-group="how"] [data-value="paste"]'); await keep(); eq((await saved(3)).how, 'paste', '편집 창: 화면 글자 넣기에도 있음');

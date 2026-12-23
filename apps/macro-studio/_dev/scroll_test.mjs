@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { tools, runCs, runPs, runPy, csTree, psTree, keyed, psFn, qPs, qCs } from './uia_harness.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'scroll-test-'));
@@ -484,7 +485,7 @@ if (pw && !process.env.ONLY) {
   const browser = await pw.chromium.launch(), errs = [];
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); await ctx.route(/^https?:/, r => r.abort());
-    const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message));
+    const p = await ctx.newPage(); p.setDefaultTimeout(8000); await unfold(p); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(x => localStorage.setItem('macro-studio', x), JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps: [web('w'), web('v', { name: '확인', rec: { ...REC, name: '확인' } }), click('c')], vars: [] }] }));
     await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
     const stat = () => p.innerText('[data-seestat]'), open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('[data-seestat]'); };
@@ -496,7 +497,7 @@ if (pw && !process.env.ONLY) {
     ok(/물어봐요.*뒤에 화면 자리/.test(s1) && /알아서 스크롤해서/.test(s2) && /'몇 번째'가 1이 아니라/.test(s3) && /물어봐요.*가리킨 대상/.test(s4) && focus === 'name' && /일시정지로 바꾸거나/.test(s5), '브라우저: 칸을 고치는 대로 안내가 바뀜(치던 칸은 그대로) ' + JSON.stringify([s1, s2, s3, s4, s5].map(x => x.slice(0, 40))));
     await p.click('[data-group="act"][data-value="gone"]'); ok(/사라진 것/.test(await stat()), '브라우저: 사라질 때까지 기다리기');
     ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '브라우저: 폰 폭에서 옆으로 안 넘침');
-    await p.click('#sheet-close'); await p.evaluate(() => openStepSheet(null)); await p.click('[data-type="webclick"]'); ok(/물어봐요.*가리킨 대상/.test(await stat()), '브라우저: 새 동작');
+    await p.click('#sheet-close'); await p.evaluate(() => openStepSheet(null)); await kind(p, 'webclick'); ok(/물어봐요.*가리킨 대상/.test(await stat()), '브라우저: 새 동작');
     eq(errs, [], '브라우저: 화면 오류 없음'); notes.push('편집 창: playwright 크로미움');
   } catch (e) { ok(false, '편집 창 브라우저 실행 실패 ' + e.message.split('\n')[0]); }
   finally { await browser.close(); }

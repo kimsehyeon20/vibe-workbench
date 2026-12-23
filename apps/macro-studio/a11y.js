@@ -43,6 +43,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Tab') {
+    if (top.s === '#sheet' && typeof sheetDocked === 'function' && sheetDocked()) return;   // 목록과 나란히 뜬 편집 칸은 가두지 않음 (F7)
     const f = a11yFocusables(top.el); if (!f.length) { e.preventDefault(); top.el.focus(); return; }
     const first = f[0], last = f[f.length - 1], cur = document.activeElement;
     if (!top.el.contains(cur) || cur === top.el) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }

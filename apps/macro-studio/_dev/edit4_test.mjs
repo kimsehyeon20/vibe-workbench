@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
 import { tools, runPy, runPs, runCs, csTree, psTree, keyed, qPs, qCs, psFn, recCoreCs } from './uia_harness.mjs';
+import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'edit4-test-'));
@@ -700,7 +701,7 @@ if (pw) {
   const steps = [web('w1', { win: '메일' }), web('w2', { name: '취소' }), click('c1', 1, 2), say('z', '끝')], browser = await pw.chromium.launch(), errs = [];
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); await ctx.route(/^https?:/, r => r.abort());
-    const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message));
+    const p = await ctx.newPage(); p.setDefaultTimeout(8000); await unfold(p); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps, vars: [] }] }));
     await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
     // 클립보드: 거절(직접 붙여넣기) · 바로 읽힘 · 늦게 읽힘을 골라서 흉내
@@ -714,8 +715,8 @@ if (pw) {
     ok(/이름: 저장 → 상신/.test(await p.innerText('.tgt-note')) && /찾을 창: 메일 → 지금 맨 앞 창/.test(await p.innerText('.tgt-note')) && (await saved(0)).name === '저장', '브라우저: 바뀐 칸을 보여 주고 아직 저장 안 함');
     ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '브라우저: 폰 폭에서 옆으로 안 넘침');
     await close(); await open('w1'); ok(await note() === 0 && await name() === '저장', '브라우저: 저장 없이 닫으면 그대로, 다시 열면 안내도 없음');
-    await clip({ mode: 'ok', text: T1('상신', '전자결재') }); await paste(); await p.waitForSelector('.tgt-note'); await p.click('[data-type="click"]'); ok(await note() === 0, '브라우저: 종류를 바꾸면 안내가 사라짐');
-    await p.click('[data-type="webclick"]'); ok(await note() === 0 && await name() === '저장', '브라우저: 종류를 되돌리면 처음 것');
+    await clip({ mode: 'ok', text: T1('상신', '전자결재') }); await paste(); await p.waitForSelector('.tgt-note'); await kind(p, 'click'); ok(await note() === 0, '브라우저: 종류를 바꾸면 안내가 사라짐');
+    await kind(p, 'webclick'); ok(await note() === 0 && await name() === '저장', '브라우저: 종류를 되돌리면 처음 것');
     await paste(); await p.waitForSelector('.tgt-note'); await p.click('[data-act="undo-target"]'); ok(await note() === 0 && await p.evaluate(() => draft.win) === '메일', '브라우저: [되돌리기]');
     await paste(); await p.waitForSelector('.tgt-note'); await p.click('#sheet-save'); await p.waitForFunction(() => state.loops[0].steps[0].name === '상신');
     const w = await saved(0); ok(w.name === '상신' && w.win === '' && w.atX === 640 && w.rec.title === '전자결재' && w.notfound === 'pause' && (await p.innerText('#steps .step[data-id="w1"]')).includes("'상신'"), '브라우저: [저장]하면 목록에도 새 이름');
