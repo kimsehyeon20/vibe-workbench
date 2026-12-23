@@ -62,7 +62,7 @@ async function deskPut(loops) {
 }
 
 /* ---------- 실행 ---------- */
-const DESK_MODE = { run: '실행', dry: '시험 실행', step: '한 단계씩', capture: '이미지 찍기', editvars: '변수 고치기' };
+const DESK_MODE = { part: '골라서 실행', run: '실행', dry: '시험 실행', step: '한 단계씩', capture: '이미지 찍기', editvars: '변수 고치기' };
 async function deskRun(mode = 'run') {
   const l = activeLoop(), real = mode === 'run' || mode === 'dry' || mode === 'step';
   if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
@@ -76,15 +76,63 @@ async function deskRun(mode = 'run') {
   } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
   deskBar();
 }
+/* ▶ 이 동작만 / ⏩ 여기부터 (Selenium IDE 의 Execute this command · Play from here): 고친 동작 하나를 처음부터 안 돌리고 해 보기.
+   그 부분만 담은 매크로를 part.ps1 로 따로 만들어 돌림 — 동작 id 가 같아 표시·결과·고치기가 그대로 됨. */
+const DESK_ALONE = { break: 1, next: 1, stop: 1 };
+function deskSlice(l, id, onward) {   // → { steps, no } · 여기부터 = 그 동작이 든 맨 바깥 동작부터 끝까지
+  if (!onward) { let s = null; walkSteps(l.steps, x => { if (x.id === id) s = x; }); return s ? [s] : []; }
+  const i = l.steps.findIndex(x => { let hit = false; walkSteps([x], y => { if (y.id === id) hit = true; }); return hit; });
+  return i < 0 ? [] : l.steps.slice(i);
+}
+function deskNeedVars(l, steps) {   // 이 부분이 쓰는데 앞(바깥) 동작이 담는 변수 = 지금은 값이 없는 것
+  const inside = new Set(varNames({ vars: [], steps })), ids = new Set(); walkSteps(steps, x => ids.add(x.id));
+  const all = new Set(); walkOn(l.steps, x => { if (!ids.has(x.id)) varNames({ vars: [], steps: [{ ...x, children: [], elseChildren: [] }] }).forEach(n => all.add(n)); });
+  const text = JSON.stringify(steps), hide = secretVarNames(l);
+  return [...all].filter(n => !inside.has(n) && !hide.includes(n) && (text.includes(`{${n}}`) || text.includes(`"varName":${JSON.stringify(n)}`)));
+}
+async function deskPart(id, onward) {
+  const l = activeLoop(); if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
+  const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
+  if (!onward) { delete steps[0].off; if (DESK_ALONE[steps[0].type]) { toast('이 동작은 혼자서는 할 일이 없어요'); return; } }
+  if (anyStep(steps, stepIssue) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
+  const pre = [];
+  for (const n of deskNeedVars(l, steps)) {
+    const had = (l.vars || []).find(v => cleanVarName(v.name) === n), v = prompt(`{${n}} 은(는) 앞 동작이 담는 값이에요. 이번에 쓸 값을 적으세요.`, had ? String(had.value ?? '') : '');
+    if (v === null) return; pre.push({ id: 'partvar' + pre.length, type: 'setvar', name: n, from: 'value', value: v.replace(/[{}]/g, '') });
+  }
+  desk.run = { loopId: l.id, mode: 'part', text: '', base: rlShape(l), cur: '', bad: '', what: onward ? stepNo(steps[0].id, l.steps) + '부터' : stepNo(id, l.steps) + '만' }; desk.msg = null; deskBar();
+  try {
+    if (!await deskFlush()) throw new Error(desk.err);
+    await deskPut([]);
+    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', steps: [...pre, ...steps] }, { pack: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
+    await deskCall('run', { folder: l.folder, mode: 'part', ai: needsAi(steps) || l.aiHeal === 'ai' });
+  } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
+  deskBar();
+}
+function deskRowUI() {   // 동작 줄마다 [▶]
+  document.querySelectorAll('.step > .step-head > .step-actions').forEach(a => {
+    const li = a.closest('.step'), id = li.dataset.id; if (a.querySelector('.desk-one')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'desk-one'; b.textContent = '▶'; b.title = '이 동작만 해 보기'; b.setAttribute('aria-label', '이 동작만 실행');
+    b.onclick = e => { e.stopPropagation(); deskPart(id, false); }; a.prepend(b);
+  });
+}
+function deskSheetUI() {   // 편집 창: 저장하고 바로 해 보기
+  const foot = document.querySelector('#sheet .sheet-foot'), row = document.createElement('div'); row.className = 'desk-try';
+  row.innerHTML = '<button type="button" class="mini" id="desk-try-one">▶ 저장하고 이 동작만</button><button type="button" class="mini" id="desk-try-on">⏩ 저장하고 여기부터</button>';
+  foot.parentNode.insertBefore(row, foot);
+  const go = onward => { const s = document.getElementById('sheet'); document.getElementById('sheet-save').click(); if (s.hidden && draft && draft.id) deskPart(draft.id, onward); };
+  document.getElementById('desk-try-one').onclick = () => go(false); document.getElementById('desk-try-on').onclick = () => go(true);
+}
 function deskLog(m) {
   const r = desk.run; if (!r) return;
+  m = { ...m, text: String(m.text).replace(/^[^\n]*\t▶[^\n]*#partvar\d+\r?\n/gm, '') };   // [이 동작만]이 앞에 붙인 값 넣기는 동작 수에서 뺌
   r.text += m.text;
   String(m.text).split(/\r?\n/).forEach(line => { const x = /\t▶.*\s#([0-9A-Za-z_-]+)$/.exec(line.trimEnd()); if (x) { r.cur = x[1]; r.bad = ''; } else if (/\t\[오류\]/.test(line)) r.bad = r.cur; });
   deskMark(); deskBar();
 }
 function deskRunEnd(m) {
   const r = desk.run; if (!r) return; desk.run = null;
-  const l = state.loops.find(x => x.id === r.loopId), name = DESK_MODE[r.mode] || '실행';
+  const l = state.loops.find(x => x.id === r.loopId), name = r.what || DESK_MODE[r.mode] || '실행';
   if (r.mode === 'capture' || r.mode === 'editvars') { desk.msg = { kind: '', text: `${name} 창을 닫았어요` }; deskMark(); deskBar(); return; }
   const p = rlParse(r.text), last = p.runs[p.runs.length - 1];
   if (!l || !last) {
@@ -230,7 +278,7 @@ function deskBar() {
   h += '<div class="desk-msg" role="status">';
   if (desk.err) h += `<p class="bad">⚠ ${escapeHtml(desk.err)}</p>`;
   if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤</p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
-  else if (r) { const no = r.cur ? stepNo(r.cur, activeLoop().steps) : ''; h += `<p><b>▶ ${DESK_MODE[r.mode]} 중</b>${no ? ` — ${no} 동작${r.bad ? '에서 멈춰 있어요 (검은 창을 보세요)' : ''}` : ''} · <b>F9 = 끝내기</b> <button type="button" class="mini ghost" data-desk="stop">강제로 끝내기</button></p>`; }
+  else if (r) { const no = r.cur ? stepNo(r.cur, activeLoop().steps) : ''; h += `<p><b>▶ ${r.what ? r.what + ' 실행' : DESK_MODE[r.mode]} 중</b>${no ? ` — ${no} 동작${r.bad ? '에서 멈춰 있어요 (검은 창을 보세요)' : ''}` : ''} · <b>F9 = 끝내기</b> <button type="button" class="mini ghost" data-desk="stop">강제로 끝내기</button></p>`; }
   else if (m) {
     h += `<p class="${m.kind || ''}">${escapeHtml(m.text)}</p>${m.why ? `<p class="why">${escapeHtml(m.why)}</p>` : ''}`;
     if (m.step || m.ai || m.dry) h += `<div class="ai-row">${m.step ? '<button type="button" class="mini" data-desk="fix">✏️ 그 동작 고치기</button>' : ''}${m.ai ? '<button type="button" class="mini" data-desk="aifix">🤖 AI에게 고쳐 달라기</button>' : ''}${m.dry ? '<button type="button" class="mini" data-desk="dry">🧪 시험 실행</button>' : ''}</div>`;
@@ -344,12 +392,12 @@ function deskHave() {
 if (desk.on) {
   const save0 = save, render0 = renderSteps, toast0 = toast;
   save = function () { save0(); deskDirty(); };
-  renderSteps = function () { render0(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; };
+  renderSteps = function () { render0(); deskRowUI(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; };
   toast = function (t) { toast0(String(t).replace(/PC로 다시 받으면 적용돼요/, '다음 실행부터 적용돼요')); };
   rlOpen = function () { deskOpenLog().catch(e => { rlOpen0(); toast(e.message); }); };
   const rb = document.getElementById('rl-open'); if (rb) rb.onclick = () => rlOpen();
   window.chrome.webview.addEventListener('message', e => deskOnMessage(e.data));
-  deskInjectUI(); deskBoot();
+  deskInjectUI(); deskSheetUI(); deskBoot();
 }
 deskGetUI(); deskHave();
 document.getElementById('start-rec').onclick = deskStartRec;

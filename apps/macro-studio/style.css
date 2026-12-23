@@ -397,6 +397,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .desk-msg ol { margin: 4px 0 0; padding-left: 28px; color: var(--text-2); }
 .desk-msg .ai-row { margin-top: 8px; }
 .desk-ai-ok { margin: 0 0 8px; line-height: 1.5; }
+.desk-one { color: var(--accent) !important; font-size: 14px; }
+.desk-try { display: flex; gap: 8px; padding: 10px 18px 0; }
+.desk-try .mini { flex: 1; min-height: 40px; }
+.desk-try + .sheet-foot { border-top: 0; }
 .step.desk-now { outline: 2px solid var(--accent); outline-offset: 1px; }
 .step.desk-bad { outline: 2px solid var(--danger); outline-offset: 1px; }
 .desk .top a.icon-btn, .desk .export .zip-out, .desk .pack-how, .desk .adv-export, .desk #app-ver { display: none; }

@@ -123,7 +123,7 @@ async function bridge() {
   ok(r.ok && r.wrote === true && fs.readFileSync(pf).equals(Buffer.from('\ufeff한\r\n글')), 'macro.ps1 은 BOM 까지');
   const t0 = fs.statSync(pf).mtimeMs; await sleep(20); r = await H.ask({ do: 'put', name: 'macro-1/macro.ps1', bom: true, text: '한\r\n글' }); ok(r.wrote === false && fs.statSync(pf).mtimeMs === t0, '같은 내용이면 안 씀');
   r = await H.ask({ do: 'put', name: 'macro-1/macro.ps1', bom: true, text: '한\r\n굴' }); ok(r.wrote === true, '길이가 같아도 내용이 다르면 씀');
-  for (const n of ['../x.ps1', 'macro-1/../../x.ps1', 'macro-1/variables.txt', 'macro-1/images/a.png', 'macro-1/macro.ps1\n', 'MACRO-1/macro.ps1', 'program/studio.ps1', 'program/app/app.js', 'STUDIO.bat', 'tools/x.ps1', '/etc/x', 'C:\\x\\macro.ps1', 'macro-1\\macro.ps1', 'macro-1/실행기록/a.log', '']) await no({ do: 'put', name: n, text: 'x' }, 'put ' + JSON.stringify(n), /쓸 수 없는/);
+  for (const n of ['../x.ps1', 'macro-1/../../x.ps1', 'macro-1/variables.txt', 'macro-1/part.py', 'macro-1/images/a.png', 'macro-1/macro.ps1\n', 'MACRO-1/macro.ps1', 'program/studio.ps1', 'program/app/app.js', 'STUDIO.bat', 'tools/x.ps1', '/etc/x', 'C:\\x\\macro.ps1', 'macro-1\\macro.ps1', 'macro-1/실행기록/a.log', '']) await no({ do: 'put', name: n, text: 'x' }, 'put ' + JSON.stringify(n), /쓸 수 없는/);
   for (const f of ['..', 'macro-1/..', 'tools', 'macro-1\n', '']) await no({ do: 'run', folder: f, mode: 'run' }, 'run ' + JSON.stringify(f), /폴더 이름/);
   await no({ do: 'run', folder: 'macro-1', mode: '-Command calc' }, 'run 방법', /모르는 실행/); await no({ do: 'run', folder: 'macro-7', mode: 'run' }, '없는 작업방', /실행 파일이 없어요/);
   for (const n of ['../x', 'record', 'calc', '']) await no({ do: 'tool', name: n }, 'tool ' + n, /모르는 도구/);
@@ -162,7 +162,8 @@ $b = $u.GetBytes("10:00:01\`t▶ 한글 이름  #abc\`r\`n"); A $b[0..14]; Start
   await H.ask({ do: 'ai.set', kind: 'openai', base: AI + '/slow', model: '', k: 'slow-KEY-5' }); const wait = H.ask({ id: 777, do: 'ai.call', path: 'chat', text: '{}' });
   await sleep(150); ok((await H.ask({ do: 'log.read', folder: 'macro-1' })).ok, 'AI 를 기다리는 동안에도 다른 일을 함'); await H.ask({ do: 'ai.abort', which: 777 }); r = await wait; ok(!r.ok && r.why === 'abort', 'AI 취소');
   await H.ask({ do: 'ai.set', kind: 'openai', base: 'http://127.0.0.1:9', model: '', k: 'net-KEY-6' }); r = await H.ask({ do: 'ai.call', path: 'chat', text: '{}' }); ok(!r.ok && r.why === 'net' && r.err, '연결 안 됨 ' + JSON.stringify(r));
-  scene('exit 0'); await H.ask({ do: 'run', folder: 'macro-1', mode: 'run', ai: true }); await H.ev('run.end'); ok(H.starts.at(-1).key === false, '회사 AI 키는 매크로에 안 넘김');
+  scene('exit 0'); await H.ask({ do: 'put', name: 'macro-1/part.ps1', bom: true, text: 'x' }); await H.ask({ do: 'run', folder: 'macro-1', mode: 'part', lang: 'py' }); await H.ev('run.end'); ok(H.starts.at(-1).start.endsWith('part.ps1') && H.starts.at(-1).extra === '', '골라서 실행은 파이썬 방식이어도 part.ps1');
+  await H.ask({ do: 'run', folder: 'macro-1', mode: 'run', ai: true }); await H.ev('run.end'); ok(H.starts.at(-1).key === false, '회사 AI 키는 매크로에 안 넘김');
   ok(!/(secret|co|az|go|slow|net)-KEY-\d/.test(H.raw), '키는 어떤 답에도 안 나옴'); r = await H.ask({ do: 'ai.clear' }); ok(r.ai.has === false && !fs.existsSync(path.join(DD, 'ai.json')), '키 지우기');
   H.end();
 }
@@ -208,6 +209,25 @@ async function screen() {
   await until(async () => /1번 동작에서/.test(await msg(pg)) && !/중 —/.test(await msg(pg))); const t1 = await msg(pg);
   ok(/■ 실행: 1번 동작에서 멈췄어요/.test(t1) && /못 찾았어요/.test(t1) && await pg.locator('[data-desk="fix"]').count() === 1, '멈춘 곳과 까닭: ' + t1.replace(/\n/g, ' / '));
   await pg.click('[data-desk="fix"]'); ok(await pg.locator('#sheet').isVisible(), '[그 동작 고치기]');
+  // ▶ 이 동작만 · ⏩ 여기부터: part.ps1 로 따로, macro.ps1·예약은 그대로
+  { const m2 = path.join(root, 'macro-2/macro.ps1'), was = fs.statSync(m2).mtimeMs, pt = path.join(root, 'macro-2/part.ps1'), ps = () => fs.readFileSync(pt, 'utf8'), body = () => ps().split('MACRO-STUDIO-DESIGN-BEGIN')[0], S = ws().loops[1].steps.map(s => s.id);
+    if (await pg.locator('#sheet').isVisible()) await pg.click('#sheet-close');
+    const has = k => new RegExp(`#${S[k]}['"]`).test(body());
+    scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 대기  #${S[2]}'; L '=== 끝까지'`); await pg.locator('#steps > .step').nth(2).locator('.desk-one').click(); await until(async () => /끝까지/.test(await msg(pg)));
+    ok(/✔ 3번만: 끝까지 했어요 · 동작 1개/.test(await msg(pg)) && H.starts.at(-1).start.endsWith('macro-2/part.ps1') && has(2) && !has(0) && !has(1), '이 동작만: ' + await msg(pg)); ok(ps()[0] === '\ufeff' && !/[^\r]\n/.test(ps()), 'part.ps1 도 BOM + CRLF');
+    await pg.locator('#steps > .step').nth(1).locator('.st-main').click(); scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 글자 입력  #${S[1]}'; L '▶ 대기  #${S[2]}'; L '=== 끝까지'`); await pg.click('#desk-try-on'); await until(async () => /2번부터: 끝까지/.test(await msg(pg)));
+    ok(/✔ 2번부터: 끝까지 했어요 · 동작 2개/.test(await msg(pg)) && !has(0) && has(1) && has(2) && await pg.locator('#sheet').isHidden(), '저장하고 여기부터: ' + await msg(pg)); ok(fs.statSync(m2).mtimeMs === was, '예약 실행이 쓰는 macro.ps1 은 안 바뀜');
+    // 반복 안의 동작 + 앞에서 담는 변수 + 예약 시작 + 꺼 둔 동작 + 비밀번호 변수
+    await pg.evaluate(() => { const l = { id: 'PX', name: '부분', delay: 1, gap: 0, startAt: '09:00', imgDir: 'images', vars: [{ name: '부서', value: '총무' }, { name: '비밀번호', value: '' }], folder: '', steps: [
+      { id: 'pa', type: 'setvar', name: '접수', from: 'clip' }, { id: 'pb', type: 'setvar', name: '비밀번호', from: 'ask', secret: true, askText: 'x' },
+      { id: 'pc', type: 'repeat', count: 3, indexVar: '번', indexFrom: 1, children: [{ id: 'pd', type: 'text', text: '{접수}-{번}-{부서}-{비밀번호}', off: true }, { id: 'pe', type: 'break' }] }] }; state.loops.push(l); ensureFolders(); activeId = 'PX'; save(); renderAll(); });
+    const asked = []; pg.removeAllListeners('dialog'); pg.on('dialog', d => { asked.push(d.message()); d.accept(d.type() === 'prompt' ? '값' + asked.length : undefined); });
+    scene(`${day}; L '=== 시작: 부분'; L '▶ 변수  #partvar0'; L '▶ 변수  #partvar1'; L '▶ 글자 입력  #pd'; L '=== 끝까지'`); await pg.locator('.step[data-id="pd"] .desk-one').first().click(); await until(async () => asked.length && /만: 끝까지/.test(await msg(pg)));
+    ok(/만: 끝까지/.test(await msg(pg)), '반복 안의 동작만: ' + JSON.stringify([await msg(pg), asked, errs.slice(0, 2)]));
+    const f3 = path.join(root, ws().loops[2].folder, 'part.ps1'), t3 = fs.readFileSync(f3, 'utf8').split('MACRO-STUDIO-DESIGN-BEGIN')[0];
+    ok(asked.length === 2 && /\{접수\}/.test(asked[0]) && /\{번\}/.test(asked[1]), '앞에서 담는 값만 물음(처음 값이 있는 것·비밀번호는 안 물음): ' + JSON.stringify(asked)); ok(/SetVar '접수' /.test(t3) && t3.includes('값1') && t3.includes('값2') && /#pd'/.test(t3) && !/#pc'/.test(t3) && !t3.includes('09:00'), '값을 먼저 담고, 꺼 둔 것도 그 동작만, 예약은 뺌'); ok(/동작 1개/.test(await msg(pg)), '값 담기는 동작 수에 안 셈: ' + await msg(pg));
+    const n0 = H.starts.length; await pg.locator('.step[data-id="pe"] .desk-one').click(); await sleep(200); ok(H.starts.length === n0, '빠져나가기는 혼자 안 돌림'); fs.copyFileSync(f3, path.join(out, 'part.ps1')); fs.copyFileSync(pt, path.join(out, 'part2.ps1'));
+    await pg.evaluate(() => { state.loops = state.loops.filter(l => l.id !== 'PX'); activeId = state.loops[1].id; save(); renderAll(); }); await until(() => ws().loops.length === 2); await pg.locator('#steps > .step').nth(0).locator('.st-main').click(); }
   // 화면에서 집기 (가리키기)
   const target = { kind: 'macro-studio-target', v: 1, name: '검색', match: 'exact', ctype: 'button', nth: 1, win: '', dx: 0, dy: 0, atX: 100, atY: 200, rec: { name: '검색', ctype: 'button', nth: 1, count: 1, dx: 0, dy: 0, app: 'msedge', title: '업무' } };
   scene(`${live}; [IO.File]::WriteAllText($live, '${JSON.stringify(target)}')`); await pg.click('[data-act="pick-target"]'); const nm = await until(async () => (await pg.locator('#sheet-body').innerText()).includes('검색') && 1);
@@ -233,9 +253,9 @@ async function screen() {
   // 끝까지 · 바로 닫힘 · 기록 보기
   scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 검색  #${id(0)}'; L '▶ 대기  #${id(2)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /끝까지/.test(await msg(pg))); ok(/✔ 실행: 끝까지 했어요 · 동작 2개/.test(await msg(pg)) && await pg.locator('.desk-bad, .desk-now').count() === 0, '끝까지: ' + await msg(pg));
   scene('exit 5'); await pg.click('[data-desk="more"]'); await pg.click('.desk-more [data-desk="step"]'); await until(async () => /닫혔어요/.test(await msg(pg))); ok(/하기 전에 닫혔어요 \(코드 5\)/.test(await msg(pg)) && H.starts.at(-1).extra === ' -Step', '바로 닫히면 알려 줌');
-  await pg.click('#rl-open'); await until(async () => await pg.locator('.rl-sum').count()); ok(/2번 실행/.test(await pg.locator('#rl-out').innerText()), '실행 기록이 붙여넣기 없이 바로'); await pg.click('#rl-close');
+  await pg.click('#rl-open'); await until(async () => await pg.locator('.rl-sum').count()); ok(/4번 실행/.test(await pg.locator('#rl-out').innerText()), '실행 기록이 붙여넣기 없이 바로'); await pg.click('#rl-close');
   await pg.click('.desk-more [data-desk="menu"]'); await until(() => H.starts.at(-1).start.endsWith('menu.ps1')); ok(fs.existsSync(path.join(root, 'macro-1/macro.ps1')) && H.starts.at(-1).start.endsWith('tools/menu.ps1'), 'START 메뉴는 모든 작업방 파일을 쓴 뒤에');
-  await pg.screenshot({ path: path.join(out, 'program.png') });
+  await pg.click('[data-desk="more"]'); await pg.evaluate(() => scrollTo(0, 0)); await pg.screenshot({ path: path.join(out, 'program.png') }); await pg.click('[data-desk="more"]');
   // 닫기 직전에 고친 것도 저장
   await pg.fill('#loop-name', '닫기 직전'); H.on('{"ev":"bye"}'); await until(() => ws().loops[1].name === '닫기 직전'); ok(ws().loops[1].name === '닫기 직전', '닫을 때 마지막 고침까지 저장');
   // 다시 열기: 브라우저 저장소가 아니라 PC 파일이 기준 · 웹에서 또 만들어 온 것은 묻고 더함

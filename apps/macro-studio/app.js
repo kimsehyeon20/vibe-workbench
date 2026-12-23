@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.22-11';
+const APP_VERSION = '2026.12.23-1';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -14348,7 +14348,7 @@ const HELP = `
 <ol>
 <li><b>받기</b>: 윈도우 PC 에서 이 페이지를 열고 <b>● 녹화하기</b> → <b>🖥️ PC 프로그램 받기</b>. 압축을 풀고 <code>STUDIO.bat</code> 를 두 번 눌러요. (설치 과정은 없어요)</li>
 <li><b>녹화</b>: <b>● 녹화</b> → 평소처럼 클릭·입력 → <b>F9</b>. 한 동작씩 목록에 들어와요. 단추·칸은 좌표가 아니라 <b>이름</b>으로 기억해요.</li>
-<li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요.</li>
+<li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요. 고친 줄의 <b>▶</b> 는 그 동작 하나만 해 봐요.</li>
 <li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>
 </ol>
 <p class="muted small">프로그램이 안 열리는 PC(회사 정책 등)에서는 <b>📦 PC로 받기</b> → <code>START.bat</code> → 작업방 고르고 <b>[실행]</b>. 녹화도 그 메뉴의 <b>[동작 녹화]</b>로 돼요.</p>
