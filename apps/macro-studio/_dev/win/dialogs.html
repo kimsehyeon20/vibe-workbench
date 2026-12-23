@@ -1,0 +1,8 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>알림 시험</title>
+<!-- 개발용(K6): 진짜 엣지의 알림창(confirm·alert)에서 [확인]을 누르는 것이 녹화되고 그대로 재생되는지. 몇 번 했는지는 화면 글자로 보임 (run.ps1 이 읽음) -->
+<style>body { font: 16px sans-serif; padding: 24px; } button { font: inherit; padding: 10px 24px; }</style>
+<button id="save">저장</button> <p id="n">저장 0 · 알림 0 · 취소 0</p>
+<script>
+let saved = 0, told = 0, no = 0; const say = () => { document.getElementById('n').textContent = `저장 ${saved} · 알림 ${told} · 취소 ${no}`; };
+document.getElementById('save').onclick = () => { if (!confirm('저장하시겠습니까?')) { no++; say(); return; } saved++; say(); alert('저장했습니다.'); told++; say(); };
+</script></html>
