@@ -12,7 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=2026.10.11-3">
+<link rel="stylesheet" href="style.css?v=2026.12.22-11">
+<link rel="stylesheet" href="ai.css?v=2026.12.22-11">
 </head>
 <body>
 <header class="top">
@@ -69,6 +70,13 @@
         <em>PC의 작업방 폴더 안의 이 폴더에서 "이미지이름.png"를 찾아요. 다른 곳이면 C:\업무\그림 처럼 전체 경로</em>
       </label>
     </div>
+    <div class="row">
+      <label class="field grow">
+        <span>📷 오류로 멈추면 화면 사진</span>
+        <select id="loop-shot"><option value="on">남기기 — 이 PC 안에만 (최근 30장)</option><option value="off">안 남기기</option></select>
+        <em>실행기록\사진 폴더에 저장해요. 어디에도 안 보내요. 비밀 값이 보일 수 있으면 저절로 안 찍어요. 화면에 남기면 안 되는 자료를 다루면 "안 남기기"로</em>
+      </label>
+    </div>
     <p class="hint loop-folder" id="loop-folder"></p>
     <div class="vars-box">
       <div class="vars-head"><span>변수 (선택)</span><button class="mini" id="add-var">+ 변수</button></div>
@@ -95,6 +103,7 @@
     <h2>동작 순서</h2>
     <span class="count" id="steps-count"></span>
   </section>
+  <div class="rec-at" id="rec-at" hidden></div>
   <ol class="steps" id="steps"></ol>
   <p class="empty-steps" id="empty-steps" hidden>아직 동작이 없어요. 아래 <b>+ 동작 추가</b>를 눌러 시작하세요.</p>
   <p class="step-warn" id="step-warn" hidden></p>
@@ -119,10 +128,12 @@
         <button class="out" data-export="py"><b>.py (파이썬)</b><span>실행용 .bat 같이 · 처음 한 번 부품 자동 설치</span></button>
       </div>
       <div class="export-grid">
+        <button class="out ghost" data-export="pccheck"><b>🩺 PC 점검 도우미</b><span>이 PC 에서 되는 방식 · 지금 창 요소 요약 (회사 PC 는 먼저)</span></button>
         <button class="out ghost" data-export="finder"><b>좌표 찾기 도우미</b><span>X·Y 숫자 알아내기</span></button>
         <button class="out ghost" data-export="region"><b>영역 선택 도우미</b><span>조건 네모 좌표</span></button>
         <button class="out ghost" data-export="imgcap"><b>이미지 캡처 도우미</b><span>찾을 그림 PNG 저장</span></button>
         <button class="out ghost" data-export="ocrtest"><b>글자 찾기 시험 도우미</b><span>그 화면에서 글자가 찾아지는지</span></button>
+        <button class="out ghost" data-export="record"><b>동작 녹화 도우미</b><span>클릭·키 입력을 녹화해 [불러오기]로 가져오기</span></button>
       </div>
       <p class="hint">PC로 받기 폴더에는 이 도우미들이 START 메뉴에 이미 들어 있어요. .ahk/.py 는 그 작업방 폴더(macro-N)에 넣으면 같은 이미지·변수 파일을 써요.</p>
     </details>
@@ -142,7 +153,7 @@
   <!-- F12 소스 분석 -->
   <section class="card analyze">
     <h3>F12 페이지 소스에서 이름 찾기</h3>
-    <p class="muted small">PC 브라우저에서 <b>F12</b> → 누를 단추를 우클릭 → <b>Copy → Copy element</b>(요소 복사)로 복사해 붙여넣으면, 단추·링크·입력칸의 <b>이름</b>(aria-label·글자)을 뽑아 <b>🧭 웹 요소 찾아 클릭</b> 동작으로 바로 만들어 줘요. 이름으로 찾아서 화면 배치·위치가 달라도 찾아가요.<br>아이콘(svg)만 있는 조각엔 이름이 없어요 → 그 아이콘을 <b>감싼 &lt;button&gt;</b>을 복사하세요.</p>
+    <p class="muted small">PC 브라우저에서 <b>F12</b> → 누를 단추를 우클릭 → <b>Copy → Copy element</b>(요소 복사)로 복사해 붙여넣으면, 단추·링크·입력칸의 <b>이름</b>(aria-label·글자)을 뽑아 <b>🧭 웹 요소 찾아 클릭</b> 동작으로 바로 만들어 줘요. 이름으로 찾아서 화면 배치·위치가 달라도 찾아가요. 이름 없는 입력칸은 <b>칸 번호(id)</b>·<b>옆 글자</b>로 만들어 줘요(표면 그 줄 <code>&lt;tr&gt;</code>을 복사하세요). 글자가 든 표·목록을 붙여넣으면 <b>📖 웹 글자 읽기</b> 동작도 만들어 줘요.<br>아이콘(svg)만 있는 조각엔 이름이 없어요 → 그 아이콘을 <b>감싼 &lt;button&gt;</b>을 복사하세요.</p>
     <textarea id="html-input" rows="4" placeholder="여기에 페이지 소스(HTML)를 붙여넣으세요"></textarea>
     <button class="mini wide" id="analyze-btn">분석하기</button>
     <div id="analyze-result" class="analyze-result"></div>
@@ -230,6 +241,16 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=2026.10.11-3"></script>
+<script src="app.js?v=2026.12.22-11"></script>
+<script src="ai.js?v=2026.12.22-11"></script>
+<script src="templates.js?v=2026.12.22-11"></script>
+<script src="lint.js?v=2026.12.22-11"></script>
+<script src="runlog.js?v=2026.12.22-11"></script>
+<script src="flow.js?v=2026.12.22-11"></script>
+<script src="share.js?v=2026.12.22-11"></script>
+<script src="doc.js?v=2026.12.22-11"></script>
+<script src="history.js?v=2026.12.22-11"></script>
+<script src="help.js?v=2026.12.22-11"></script>
+<script src="a11y.js?v=2026.12.22-11"></script>
 </body>
 </html>

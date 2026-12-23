@@ -1,0 +1,233 @@
+// 개발용: ✍️ 녹화기가 체크박스·라디오·목록을 "누르기" 대신 "그 값으로"(act:'set', D19-2 ③) 적는지.  node apps/macro-studio/_dev/recset_test.mjs [출력폴더]
+// - fake: 손으로 만든 화면 + 진짜 훅(RecHook 의 MouseCb·KeyCb) — 늦게 읽힘·되돌려짐·이름표·두 번 누름·목록을 여러 방법으로 고름·녹화 끝 바로 전 등 때를 맞춰야 하는 것
+// - live: 진짜 크로미움에서 사람이 하듯 누르고(훅 → 브라우저 차례) 녹화 → 화면을 다른 처음 값으로 다시 그림 → 바로 재생 → 녹화를 마쳤을 때와 값이 같은지
+// - app: 녹화 파일을 앱이 받아 세 언어로 만들기까지
+// ONLY=fake,live,app · CASE=이름,이름 · SHOW=1 = 답을 다 보여 줌. mono·mcs·gcc 가 없으면 건너뜀
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { spawn, spawnSync } from 'node:child_process';
+import { loadApp } from './harness.mjs';
+import { openLive, runLive, recTyper, fakeUser32, blockOf } from './live_uia.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recset-test-'));
+fs.mkdirSync(out, { recursive: true });
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}\n    답 ${JSON.stringify(a)}\n    맞는 것 ${JSON.stringify(b)}`);
+const ONLY = (process.env.ONLY || 'fake,live,app').split(','), CASES = process.env.CASE && process.env.CASE.split(','), SHOW = !!process.env.SHOW, mine = k => !CASES || CASES.includes(k);
+const tool = c => { try { return spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0; } catch { return false; } };
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '녹화', delay: 0, gap: 0, steps: [], vars: [] }] }, undefined);
+const REC = G.genRecorder(), CS = blockOf(REC, 'REC_CS');
+/* 녹화 파일의 동작 하나를 짧은 글로: 동의=1 · 성명 누름 · {tab} · "글자" */
+const who = s => (s.by === 'near' ? s.near + '>' : s.by === 'id' ? '#' + s.aid : s.name) + (s.nth > 1 ? '#' + s.nth : '') + (s.ctype === 'any' ? '' : ':' + s.ctype);
+const say = s => (s.type === 'webclick' ? who(s) + (s.act === 'set' ? '=' + s.value : (s.button === 'left' ? '' : ' ' + s.button) + (s.double ? ' 두 번' : '')) : s.type === 'click' ? `(${s.x},${s.y})${s.double ? ' 두 번' : ''}` : s.type === 'hotkey' ? `{${s.preset === 'custom' ? s.combo : s.preset}}` : s.type === 'text' ? `"${s.text}"` : s.type + (s.type === 'wait' ? s.sec : ''));
+const steps = j => JSON.parse(j).loop.steps, line = j => { try { return steps(j).map(say).join(' · '); } catch { return j; } };
+
+/* ---------- 손으로 만든 화면 ----------
+   글(script): d/u/c 요소 = 누름·뗌·누르고 뗌 · f 요소 깃발 = 상태 바꿈 · o 목록 = 펼침(보기 셋이 나타남) · x 목록 = 접음 · k 키 · n ms · w 요소 칸 = 휠 · 지움 i · 멈춤 · 끝 */
+const FAKE = [   // [이름, 글, 맞는 녹화]
+  ['check', 'd c1;n 60;u;f c1 on;n 450', '동의:checkbox=1'], ['uncheck', 'f c1 on;d c1;n 60;u;f c1;n 450', '동의:checkbox=0'],
+  ['stop', 'd c1;n 60;u;f c1 on', '동의:checkbox=1'],                                   // 뗀 뒤 바로 녹화 끝 → 남은 것까지 보고 끝냄
+  ['same', 'd c1;n 60;u;n 450', '동의:checkbox'],                                       // 눌렀는데 그대로(되돌려짐·확인 창) → 누른 그대로
+  ['slow', 'd c1;n 60;u;n 200;f c1 on;n 300', '동의:checkbox=1'], ['toolate', 'd c1;n 60;u;n 500;f c1 on;n 100', '동의:checkbox'],
+  ['lateread', 'lag 150;d c1;n 5;u;f c1 on;n 900;lag 0', '동의:checkbox=1'],             // 느린 PC: 손을 뗀 뒤에야 처음 값을 읽음 → 바뀐 줄 모르지만 지금 값이 맞음
+  ['mixed', 'f c1 mix;d c1;n 60;u;f c1 on;n 450', '동의:checkbox=1'], ['tomix', 'd c1;n 60;u;f c1 mix;n 450', '동의:checkbox'],
+  ['twice', 'd c1;n 60;u;f c1 on;n 120;d c1;n 60;u;f c1;n 450', '동의:checkbox=0'], ['twicefast', 'd c1;n 40;u;n 30;d c1;n 40;u;n 450', '동의:checkbox 두 번'],
+  ['two', 'd c1;n 60;u;f c1 on;n 100;d c2;n 60;u;f c2 on;n 450', '동의:checkbox=1 · 알림:checkbox=1'],     // 0.3초 안에 다음 것
+  ['again', 'd c1;n 60;u;f c1 on;n 700;d c1;n 60;u;f c1;n 450', '동의:checkbox=1 · 동의:checkbox=0'],
+  ['key', 'd c1;n 60;u;f c1 on;n 40;k 9;n 450', '동의:checkbox=1 · {tab}'], ['right', 'r c1;n 450', '동의:checkbox right'], ['drag', 'd c1;n 60;u b1;f c1 on;n 450', 'drag'],
+  ['dead', 'd c1;n 60;u;f c1 on;kill c1;n 450', '동의:checkbox'], ['dup', 'd c4;n 60;u;f c4 on;n 450', '확인:checkbox=1'], ['rightset', 'r c1;f c1 on;n 450', '동의:checkbox right'], ['backrow', 'back 1;d @230,1010;n 60;u;f h1 on;n 450;back 0', '(230,1010)'], ['twicelate', 'd c1;n 40;u;n 30;d c1;n 40;u;f c1 on;n 450', '동의:checkbox 두 번'], ['dup2', 'd c5;n 60;u;f c5 on;n 450', '확인#2:checkbox=1'],
+  ['noname', 'd c6;n 60;u;f c6 on;n 450', '수신>:checkbox=1'], ['lost', 'd c7;n 60;u;f c7 on;n 450', '줄 7:listitem'],   // 그 체크박스를 찾을 방법이 없으면(이름 없음) 바깥 것을 누른 그대로
+  ['native', 'd n1;n 60;u;f n1 on;n 450', '자동 저장:checkbox'], ['back', 'back 1;d c1;n 60;u;f c1 on;n 450;back 0', '(110,110)'],
+  ['radio', 'd r2;n 60;u;f r1;f r2 on;n 450', '여:radio=1'], ['radio1', 'd r1;n 60;u;n 450', '남:radio=1'], ['radiono', 'd r2;n 60;u;n 450', '여:radio'], ['radiotwo', 'd r2;n 40;u;f r1;f r2 on;n 60;d r2;n 40;u;n 450', '여:radio=1'],
+  ['label', 'd t3;n 60;u;f c3 on;n 450', '개인정보 동의:checkbox=1'], ['labelsame', 'd t3;n 60;u;n 450', '개인정보 동의#2'], ['labeltwo', 'd t4;n 60;u;f c4 on;n 450', '확인#3'], ['labeltwin', 'd t7;n 60;u;f h6 on;n 450', '모두:checkbox=1'], ['labeltwin2', 'd t7;n 60;u;f h7 on;n 450', '모두#2:checkbox=1'], ['labeltwin0', 'd t7;n 60;u;n 450', '모두#2'], ['labeltwinall', 'd t7;n 60;u;f h6 on;f h7 on;n 450', '모두#2'], ['text', 'd t9;n 60;u;f c1 on;n 450', '안내 글'],
+  ['labelradio', 'd t5;n 60;u;f r1;f r3 on;n 450', '해외:radio=1'], ['labelpicked', 'f r3 on;d t5;n 60;u;n 450', '해외#2'],
+  // 크로미움이 이름표 글자를 안 알려 줄 때: 누른 묶음 안, 같은 줄에서 바뀐 하나
+  ['row', 'd @230,1010;n 60;u;f h1 on;n 450', '가 동의:checkbox=1'], ['rowoff', 'f h2 on;d @330,1010;n 60;u;f h2;n 450', '나 동의:checkbox=0'], ['rowsame', 'd @230,1010;n 60;u;n 450', '(230,1010)'], ['rowmany', 'd @230,1010;n 60;u;f h1 on;f h2 on;n 450', '(230,1010)'],
+  ['rowother', 'd @230,1010;n 60;u;f h3 on;n 450', '(230,1010)'], ['rowradio', 'f r1 on;d @260,410;n 60;u;f r1;f r2 on;n 450', '여:radio=1'], ['rowlate', 'lag 150;d @230,1010;n 5;u;f h1 on;n 900;lag 0', '(230,1010)'], ['rowmix', 'd @230,1010;n 60;u;f h1 mix;n 450', '(230,1010)'],
+  ['rowli', 'd @200,1110;n 60;u;f h4 on;n 450', '항목 넷:checkbox=1'], ['rowcell', 'd c8;n 60;u;f h5 on;n 450', '김 부장'], ['rowtwice', 'd @230,1010;n 40;u;f h1 on;n 60;d @230,1010;n 40;u;f h1;n 450', '가 동의:checkbox=1 · 가 동의:checkbox=0'],
+  // 목록(select)
+  ['pick', 'd s1;n 60;u;o s1;n 400;d s1.2;n 60;u;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'], ['pickstop', 'd s1;n 60;u;o s1;n 400;d s1.2;n 60;u;v s1 인사팀;x s1', '부서:combobox=인사팀'],
+  ['pickfast', 'd s1;n 40;u;o s1;n 90;d s1.2;n 40;u;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'], ['picksame', 'v s1 인사팀;d s1;n 60;u;o s1;n 400;d s1.2;n 60;u;x s1;n 450', '부서:combobox=인사팀'],
+  ['pickwheel', 'd s1;n 60;u;o s1;n 400;w s1.1 -2;n 50;d s1.2;n 60;u;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'], ['pickwait', 'waits;d s1;n 60;u;o s1;n 1500;d s1.2;n 60;u;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'],
+  ['pickenter', 'd s1;n 60;u;o s1;n 400;k 40;n 60;k 40;n 60;k 13;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'], ['picktab', 'd s1;n 60;u;o s1;n 400;k 40;n 60;k 9;v s1 총무팀;x s1;n 450', '부서:combobox=총무팀'], ['picktab2', 'd s1;n 60;u;o s1;n 400;k 40;n 60;k 9;v s1 총무팀;x s1;n 50;k 9;n 450', '부서:combobox=총무팀 · {tab}'], ['picktabsame', 'd s1;n 60;u;o s1;n 400;k 9;x s1;n 450', '부서:combobox · {tab}'],
+  ['pickletter', 'd s1;n 60;u;o s1;n 400;k 50;n 60;k 13;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'], ['pickenterfast', 'd s1;n 40;u;o s1;n 60;k 40;n 30;k 13;n 5;v s1 총무팀;x s1;n 450', '부서:combobox=총무팀'],
+  ['pickesc', 'd s1;n 60;u;o s1;n 400;k 40;n 60;k 27;x s1;n 450', '부서:combobox · {Down} · {esc}'], ['picknone', 'd s1;n 60;u;o s1;n 400;x s1;d b1;n 60;u;n 450', '부서:combobox · 저장:button'],
+  ['pickthen', 'd s1;n 60;u;o s1;n 400;k 40;n 60;v s1 총무팀;x s1;d b1;n 60;u;n 450', '부서:combobox=총무팀 · 저장:button'],   // 화살표로 고른 뒤 다른 단추를 눌러 닫음 → 단추는 남김
+  ['pickblur', 'd s1;n 60;u;o s1;n 400;k 40;n 60;d b1;n 60;u;v s1 총무팀;x s1;n 450', '부서:combobox=총무팀 · 저장:button'], ['pickcheck', 'd s1;n 60;u;o s1;n 400;k 40;n 60;v s1 총무팀;x s1;d c1;n 60;u;f c1 on;n 450', '부서:combobox=총무팀 · 동의:checkbox=1'],
+  ['pickunseen', 'hide;d s1;n 60;u;o s1;n 400;d @175,560;n 60;u;v s1 인사팀;x s1;n 450', '부서:combobox=인사팀'],                    // 펼친 보기를 못 읽는 브라우저: 그 클릭 때문에 값이 바뀌었으면 고르기
+  ['picklate', 'd s1;n 60;u;o s1;n 400;lag 150;d s1.2;n 5;u;v s1 인사팀;x s1;n 900;lag 0', '부서:combobox=인사팀'],         // 느린 PC: 보기가 사라진 뒤에야 읽음
+  ['picktwo', 'd s1;n 60;u;o s1;n 400;d s1.2;n 60;u;v s1 인사팀;x s1;n 100;d s2;n 60;u;o s2;n 400;d s2.1;n 60;u;v s2 서울;x s2;n 450', '부서:combobox=인사팀 · 지역:combobox=서울'], ['pickdel', 'd s1;n 60;u;o s1;n 400;del 0;d s1.2;n 60;u;v s1 인사팀;x s1;n 450', '인사팀:listitem'],
+  ['pickescset', 'd s1;n 60;u;o s1;n 400;k 40;n 60;v s1 총무팀;k 27;x s1;n 60;d b1;n 60;u;n 450', '부서:combobox · {Down} · {esc} · 저장:button'], ['pickctrl', 'd s1;n 60;u;o s1;n 400;k 40;n 60;v s1 총무팀;ctrl 83;x s1;n 60;d b1;n 60;u;n 450', '부서:combobox · {Down} · {save} · 저장:button'],
+  ['pickkeys', 'd s1;n 60;u;o s1;n 400;ctrl 67;x s1;n 60;d s1;n 60;u;n 450', '부서:combobox · {copy} · 부서:combobox'], ['dblselect', 'd s1;n 40;u;o s1;n 40;d s1;n 40;u;x s1;n 450', '부서:combobox 두 번'],
+  // 화면으로 만든 목록 · 글자를 치는 목록
+  ['droptext', 'd p1;n 60;u;n 400;d t9;n 60;u;v p1 안내 글;n 450', '지점:combobox · 안내 글'],   // 보기가 목록 항목이 아니라 그냥 글자 → 값 넣기가 못 찾으므로 누른 그대로
+  ['drop', 'd p1;n 60;u;n 400;list;d li2;n 60;u;v p1 부산 지점;n 450', '지점:combobox=부산 지점'], ['droppart', 'd p1;n 60;u;n 400;list;d li2;n 60;u;v p1 고른 곳: 부산 지점;n 450', '지점:combobox=부산 지점'], ['dropother', 'd p1;n 60;u;n 400;list;d li2;n 60;u;v p1 2;n 450', '지점:combobox · 부산 지점:listitem'],
+  ['dropkeys', 'd p1;n 60;u;n 400;k 40;n 50;k 13;v p1 부산 지점;n 450', '지점:combobox · {Down} · {enter}'], ['typed', 'd e1;n 60;u;n 400;k 66;n 50;list;d li2;n 60;u;v e1 부산 지점;n 450', '검색:combobox · "{입력값}" · 부산 지점:listitem'], ['typedpick', 'd e1;n 60;u;n 400;list;d li2;n 60;u;v e1 부산 지점;n 450', '검색:combobox=부산 지점'],
+  ['off', 'names off;d c1;n 60;u;f c1 on;n 450', '(110,110)'], ['pause', 'd c1;n 60;u;f c1 on;pause;n 400;resume;n 100', '동의:checkbox=1'],
+];
+const FAKE_CS = String.raw`
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeKey(int vk, int down);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeMouse(int msg, int x, int y);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeWheel(int d, int x, int y);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeBack(int on);
+  const string W = "fw=Chrome ";
+  static bool hide;
+  static void Tree() {
+    FakeUia.Reset(); FakeUia.Lag = 0; hide = false; FakeBack(0);
+    FakeUia.Add("", "top", "Window", "회사 - Edge", 0, 0, 1900, 1300, ""); FakeUia.Add("top", "doc", "Document", "회사", 0, 80, 1900, 1200, W);
+    FakeUia.Add("top", "n1", "CheckBox", "자동 저장", 1500, 20, 100, 20, "");
+    Box("c1", "동의", 100, 100); Box("c2", "알림", 300, 100); Box("c4", "확인", 100, 300); Box("c5", "확인", 300, 300); Box("c7", "", 700, 500);
+    FakeUia.At("c7").FakeParent.FakeKids.Remove(FakeUia.At("c7")); FakeUia.Add("doc", "row", "ListItem", "줄 7", 600, 480, 300, 60, W); FakeUia.Add("row", "c7b", "CheckBox", "", 700, 500, 20, 20, W);
+    FakeUia.Add("doc", "nl", "Text", "수신", 500, 100, 60, 20, W); Box("c6", "", 600, 100);
+    FakeUia.Add("doc", "g3", "Group", "", 100, 200, 300, 30, W); FakeUia.Add("g3", "c3", "CheckBox", "개인정보 동의", 100, 205, 20, 20, W); FakeUia.Add("g3", "t3", "Text", "개인정보 동의", 130, 205, 120, 20, W);
+    FakeUia.Add("doc", "t4", "Text", "확인", 500, 300, 60, 20, W); FakeUia.Add("doc", "t9", "Text", "안내 글", 100, 900, 200, 20, W);
+    FakeUia.Add("doc", "r1", "RadioButton", "남", 100, 400, 20, 20, W + "on"); FakeUia.Add("doc", "r2", "RadioButton", "여", 200, 400, 20, 20, W);
+    FakeUia.Add("doc", "g5", "Group", "", 300, 400, 200, 20, W); FakeUia.Add("g5", "r3", "RadioButton", "해외", 300, 400, 20, 20, W); FakeUia.Add("g5", "t5", "Text", "해외", 330, 400, 60, 20, W);
+    FakeUia.Add("doc", "g6", "Group", "", 150, 1000, 400, 60, W); FakeUia.Add("g6", "h1", "CheckBox", "가 동의", 200, 1000, 20, 20, W); FakeUia.Add("g6", "h2", "CheckBox", "나 동의", 300, 1000, 20, 20, W); FakeUia.Add("g6", "h3", "CheckBox", "다 동의", 200, 1035, 20, 20, W);
+    FakeUia.Add("doc", "g7", "Group", "", 600, 1000, 400, 60, W); FakeUia.Add("g7", "h6", "CheckBox", "모두", 620, 1000, 20, 20, W); FakeUia.Add("g7", "h7", "CheckBox", "모두", 620, 1035, 20, 20, W); FakeUia.Add("g7", "t7", "Text", "모두", 700, 1000, 60, 20, W);
+    FakeUia.Add("doc", "li0", "ListItem", "", 150, 1100, 400, 20, W); FakeUia.Add("li0", "h4", "CheckBox", "항목 넷", 160, 1100, 20, 20, W);
+    FakeUia.Add("doc", "tr", "DataItem", "", 600, 1100, 400, 20, W + "raw"); FakeUia.Add("tr", "h5", "CheckBox", "", 610, 1100, 20, 20, W); FakeUia.Add("tr", "c8", "DataItem", "김 부장", 640, 1100, 200, 20, W);
+    FakeUia.Add("doc", "b1", "Button", "저장", 900, 700, 80, 30, W); FakeUia.Add("doc", "s1", "ComboBox", "부서", 100, 500, 150, 24, W + "col val=" + U("선택")); FakeUia.Add("doc", "s2", "ComboBox", "지역", 400, 500, 150, 24, W + "col val=" + U("선택"));
+    FakeUia.Add("doc", "p1", "ComboBox", "지점", 100, 700, 150, 24, W + "val=" + U("선택")); FakeUia.Add("doc", "e1", "ComboBox", "검색", 400, 700, 150, 24, W + "edit");
+  }
+  static string U(string s) { return Uri.EscapeDataString(s); }
+  static void Box(string id, string n, int x, int y) { FakeUia.Add("doc", id, "CheckBox", n, x, y, 20, 20, W); }
+  static int[] Mid(string id) { System.Windows.Rect r = FakeUia.At(id).FakeRect; return new int[] { (int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2) }; }
+  static readonly string[] S1 = { "총무팀", "인사팀", "재무팀" }, S2 = { "서울", "부산" };
+  static void Do(RecHook h, RecCore c, string one) {
+    string[] a = one.Trim().Split(' '); int[] p = null; string rest = one.Trim().Length > a[0].Length ? one.Trim().Substring(a[0].Length + 1) : "";
+    string id = a.Length > 1 ? (a[1] == "c7" ? "c7b" : a[1]) : "";
+    switch (a[0]) {
+      case "d": p = id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); at = p; FakeMouse(0x201, p[0], p[1]); break;
+      case "u": p = id != "" ? Mid(id) : at; FakeMouse(0x202, p[0], p[1]); break;
+      case "r": p = Mid(id); FakeMouse(0x204, p[0], p[1]); System.Threading.Thread.Sleep(40); FakeMouse(0x205, p[0], p[1]); break;
+      case "f": FakeUia.Flags(id, W + (a.Length > 2 ? a[2] : "")); break;
+      case "v": { string keep = id == "e1" ? "edit " : FakeUia.At(id).FakeFold == 1 ? "exp " : FakeUia.At(id).FakeFold == 0 && id != "p1" ? "col " : ""; FakeUia.Flags(id, W + keep + "val=" + U(rest.Substring(a[1].Length + 1))); break; }
+      case "o": { FakeUia.Flags(id, W + "exp val=" + U(Val(id))); if (hide) break; string[] L = id == "s1" ? S1 : S2; for (int i = 0; i < L.Length; i++) FakeUia.Add(id, id + "." + (i + 1), "ListItem", L[i], (int)FakeUia.At(id).FakeRect.X, 524 + 24 * i, 150, 24, W); break; }
+      case "x": foreach (System.Windows.Automation.AutomationElement k in FakeUia.At(id).FakeKids.ToArray()) { k.FakeDead = true; FakeUia.At(id).FakeKids.Remove(k); } FakeUia.Flags(id, W + "col val=" + U(Val(id))); break;
+      case "list": FakeUia.Add("doc", "ul", "List", "", 100, 724, 450, 60, W); FakeUia.Add("ul", "li1", "ListItem", "서울 본사", 100, 724, 450, 24, W); FakeUia.Add("ul", "li2", "ListItem", "부산 지점", 100, 748, 450, 24, W); break;
+      case "kill": FakeUia.At(id).FakeDead = true; FakeUia.At(id).FakeParent.FakeKids.Remove(FakeUia.At(id)); break;
+      case "k": FakeKey(int.Parse(a[1]), 1); FakeKey(int.Parse(a[1]), 0); break;
+      case "ctrl": FakeKey(0x11, 1); FakeKey(int.Parse(a[1]), 1); FakeKey(int.Parse(a[1]), 0); FakeKey(0x11, 0); break;
+      case "w": p = Mid(id); FakeWheel(int.Parse(a[2]) * 120, p[0], p[1]); break;
+      case "n": System.Threading.Thread.Sleep(int.Parse(a[1])); break;
+      case "lag": FakeUia.Lag = int.Parse(a[1]); break;
+      case "back": FakeBack(int.Parse(a[1])); break;
+      case "hide": hide = true; break;
+      case "waits": c.RecordWaits = true; break;
+      case "names": c.UseNames = false; break;
+      case "del": c.RemoveAt(int.Parse(a[1])); break;
+      case "pause": h.Active = false; c.EndText(); c.PauseClock(h.Now); break;
+      case "resume": c.ResumeClock(h.Now); h.Active = true; break;
+      default: throw new Exception("모르는 글 " + one);
+    }
+  }
+  static int[] at;
+  static string Val(string id) { object o; return FakeUia.At(id).TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out o) ? ((System.Windows.Automation.ValuePattern)o).Current.Value : ""; }
+  static string Rec(string script) {
+    Tree(); RecCore c = new RecCore(); c.RecordWaits = false; RecHook h = new RecHook(c, false); if (!h.Start()) return "NOHOOK"; h.Active = true;
+    foreach (string one in script.Split(';')) Do(h, c, one);
+    h.Stop(); c.EndText(); FakeUia.Lag = 0; return c.ToJson("r", 1920, 1080) + "\t" + string.Join("|", c.Snapshot()) + "\t" + h.Errors;
+  }`;
+async function fake() {
+  const all = FAKE.filter(c => mine(c[0])), f = n => path.join(out, 'fk' + n), LANES = 4, r = { got: {} };
+  fs.writeFileSync(f('_rec.cs'), CS); fs.writeFileSync(f('_drv.cs'), `using System;\nusing System.Collections.Generic;\npublic static class Drv {${FAKE_CS}
+  public static void Main(string[] a) { Console.OutputEncoding = new System.Text.UTF8Encoding(false); int n = 0; foreach (string[] c in new string[][] { ${all.map(([k, s]) => `new string[] { ${JSON.stringify(k)}, ${JSON.stringify(s)} }`).join(', ')} }) if (n++ % ${LANES} == int.Parse(a[0])) { string r; try { r = Rec(c[1]); } catch (Exception e) { r = "ERR " + e.GetType().Name + ": " + e.Message; } Console.WriteLine(c[0] + " " + r); } }\n}`);
+  const c = spawnSync('mcs', ['-langversion:5', '-nowarn:0168,0169,0414,0219,0649', '-out:' + f('_driver.exe'), '-r:WindowsBase.dll', '-r:System.Windows.Forms.dll', '-r:System.Drawing.dll', f('_rec.cs'), path.join(here, 'fake_uia.cs'), f('_drv.cs')], { encoding: 'utf8' });
+  if (c.status !== 0) return ok(false, '녹화기 C# 컴파일: ' + (c.stdout + c.stderr).split('\n').filter(x => /error/.test(x)).slice(0, 5).join(' | '));
+  await Promise.all([...Array(LANES).keys()].map(i => new Promise(done => { const p = spawn('mono', [f('_driver.exe'), String(i)]); let t = ''; p.stdout.setEncoding('utf8'); p.stdout.on('data', d => { t += d; }); p.on('close', () => { t.split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^(\w+) (.*)$/); if (m) r.got[m[1]] = m[2]; }); done(); }); })));
+  for (const [k, , want] of all) {
+    const [j = '', snap = '', errs = ''] = String(r.got[k] || '').split('\t'); if (SHOW) console.log(k, '→', line(j), '|', snap);
+    eq(line(j), want, `녹화 ${k}`); ok(errs === '0', `녹화 ${k}: 훅 안에서 오류 없음 (${errs})`);
+    if (k === 'check') { const s = steps(j)[0]; ok(!('button' in s || 'double' in s || 'dx' in s || 'atX' in s) && s.rec && s.rec.name === '동의' && s.notfound === 'pause', '값 넣기에는 누를 자리·단추가 없고 녹화 때 본 것(rec)은 있음 ' + JSON.stringify(s)); eq(snap, "1. [값] '동의' 체크박스 ← 켜기", '녹화기 목록 글'); }
+    if (k === 'uncheck') eq(snap, "1. [값] '동의' 체크박스 ← 끄기", '녹화기 목록 글(끄기)'); if (k === 'radio') eq(snap, "1. [값] '여' 라디오 ← 고르기", '녹화기 목록 글(라디오)'); if (k === 'pick') eq(snap, "1. [값] '부서' 콤보 상자 ← '인사팀'", '녹화기 목록 글(목록)');
+  }
+}
+
+/* ---------- 진짜 크로미움 ----------
+   글: c css [누르고 있는 ms] = 사람이 누름 · i 보기 = 펼친 <select> 에서 그 보기를 누름 · k 키 · n ms. a = 처음 화면, b = 재생할 때의 화면(처음 값이 다름) */
+const BR = (n, on) => `<label><input type=checkbox id=${n} ${on ? 'checked' : ''}> 개인정보 ${n} 동의</label>`, SEL = (on, id = 'a') => `<label for=${id}>부서</label> <select id=${id}>${['선택', '1 총무팀', '2 인사팀', '3 재무팀'].map(t => `<option ${t === on ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const DROP = cur => `<style>[role=option]{height:24px}</style><div id=lab>지점</div><div id=d role=combobox tabindex=0 aria-labelledby=lab aria-expanded=false style="width:200px;height:24px;border:1px solid">${cur}</div><div id=pop></div><input id=a style="position:absolute;top:500px;opacity:.01" tabindex=-1 value="${cur}"><script>d.onclick=()=>{if(pop.firstChild){pop.innerHTML='';d.setAttribute('aria-expanded',false);return}d.setAttribute('aria-expanded',true);pop.innerHTML='<ul role=listbox style="margin:0;padding:0;width:200px;list-style:none">'+['서울 본사','부산 지점','대전 지점'].map(t=>'<li role=option>'+t+'</li>').join('')+'</ul>';[...pop.querySelectorAll('li')].forEach(l=>l.onclick=()=>{d.textContent=a.value=l.textContent;pop.innerHTML='';d.setAttribute('aria-expanded',false)})}<\/script>`;
+// 글자도 칠 수 있는 목록(자동 완성). draw = 재생할 때 처음 눌리는 순간 칸을 새로 그림 · 1 넣자마자 칸이 사라짐
+const AUTO = (cur, draw = '') => `<style>[role=option]{height:24px}</style><div id=w><label for=a>담당</label> <input id=a role=combobox aria-expanded=false value="${cur}"></div><div id=pop></div><script>{let once=0;const W=document.getElementById('w'),show=()=>{const i=W.querySelector('input');if(!i)return;i.setAttribute('aria-expanded',true);pop.innerHTML='<ul role=listbox style="margin:0;padding:0;width:200px;list-style:none">'+['김하늘','이바다','박구름'].filter(t=>document.activeElement!==i||!i.dataset.q||t.includes(i.value)).map(t=>'<li role=option>'+t+'</li>').join('')+'</ul>';[...pop.querySelectorAll('li')].forEach(l=>l.onclick=()=>{i.value=l.textContent;pop.innerHTML='';i.setAttribute('aria-expanded',false)})};W.addEventListener('click',e=>{if(e.target.id==='a')show()});W.addEventListener('input',e=>{e.target.dataset.q=1;show();${draw === 'gone' ? "setTimeout(()=>{W.innerHTML='<p>받았어요</p>';pop.innerHTML=''},50)" : ''}});W.addEventListener('focusin',()=>{if(${draw === 'redraw' ? 1 : 0}&&!once){once=1;W.innerHTML=W.innerHTML}})}<\/script>`;
+const RADS = on => `<fieldset><legend>구분</legend>${['일반', '긴급', '참고'].map((t, i) => `<label><input type=radio name=g id=r${i} ${i === on ? 'checked' : ''}>${t}</label>`).join(' ')}</fieldset>`;
+const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 녹화(정규식 또는 글)]
+  ['check', 'c #a;n 400', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'], ['checkoff', 'c #a;n 400', BR('a', 1), BR('a'), '개인정보 a 동의:checkbox=0'], ['checkstop', 'c #a', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'],
+  ['checkmany', 'c #a 50;n 60;c #b 50;n 60;c #c 50;n 60;c #b 50;n 500', [BR('a'), BR('b'), BR('c')].join('<br>'), [BR('a', 1), BR('b', 1), BR('c')].join('<br>'), /^개인정보 a 동의:checkbox=1 · 개인정보 b 동의:checkbox=1 · 개인정보 c 동의:checkbox=1 · 개인정보 b 동의:checkbox=0$/],
+  ['checkdbl', 'c #a 40;n 60;c #a 40;n 500', BR('a'), BR('a', 1), /^개인정보 a 동의:checkbox(=0| 두 번)$/],
+  ['label', 'c label@70,8;n 400', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'], ['labelfor', 'c #t;n 400', '<input type=checkbox id=a><label id=t for=a>약관에 동의합니다</label>', '<input type=checkbox id=a checked><label id=t for=a>약관에 동의합니다</label>', '약관에 동의합니다:checkbox=1'],
+  ['noname', 'c #a;n 400', '<table><tr><th>수신<td><input type=checkbox id=a></table>', '<table><tr><th>수신<td><input type=checkbox id=a checked></table>', '#a:checkbox=1'],
+  ['guard', 'c #a;n 500', '<label><input type=checkbox id=a onclick="return false"> 잠긴 것</label>', '<label><input type=checkbox id=a onclick="return false"> 잠긴 것</label>', '잠긴 것:checkbox'],
+  ['radio', 'c #r1;n 400', RADS(0), RADS(2), '긴급:radio=1'], ['radiolabel', 'c label:nth-of-type(3)@30,8;n 400', RADS(0), RADS(1), '참고:radio=1'], ['radiosame', 'c #r0;n 400', RADS(0), RADS(2), '일반:radio=1'],
+  ['select', 'c #a;n 500;i 2 인사팀;n 450', SEL('선택'), SEL('3 재무팀'), '부서:combobox=2 인사팀'], ['selectstop', 'c #a;n 500;i 2 인사팀', SEL('선택'), SEL('3 재무팀'), '부서:combobox=2 인사팀'], ['selectfast', 'c #a 40;n 120;i 3 재무팀;n 450', SEL('선택'), SEL('선택'), '부서:combobox=3 재무팀'],
+  ['selectkeys', 'c #a;n 500;k 40;n 80;k 40;n 80;k 13;n 450', SEL('선택'), SEL('3 재무팀'), '부서:combobox=2 인사팀'], ['selectletter', 'c #a;n 500;k 50;n 80;k 13;n 450', SEL('선택'), SEL('선택'), '부서:combobox=2 인사팀'], ['selecttab', 'c #a;n 500;k 40;n 80;k 9;n 80;k 9;n 450;k 65;n 60', SEL('선택') + '<br><input id=b>', SEL('2 인사팀') + '<br><input id=b>', /^부서:combobox=1 총무팀 · \{tab\} · "a"$/],
+  ['selecttwo', 'c #a;n 500;i 2 인사팀;n 120;c #b;n 500;i 1 총무팀;n 450', SEL('선택') + '<p>' + SEL('선택', 'b').replace('부서', '겸직'), SEL('1 총무팀') + '<p>' + SEL('3 재무팀', 'b').replace('부서', '겸직'), '부서:combobox=2 인사팀 · 겸직:combobox=1 총무팀'],
+  ['selectthen', 'c #a;n 500;i 2 인사팀;n 60;c #c;n 450', SEL('선택') + '<p>' + BR('c'), SEL('1 총무팀') + '<p>' + BR('c', 1), '부서:combobox=2 인사팀 · 개인정보 c 동의:checkbox=1'],
+  ['auto', 'c #a;n 500;c li:nth-child(2);n 450', AUTO(''), AUTO('박구름'), '담당:combobox=이바다'], ['autodraw', 'c #a;n 500;c li:nth-child(2);n 450', AUTO(''), AUTO('박구름', 'redraw'), '담당:combobox=이바다'], ['autogone', 'c #a;n 500;c li:nth-child(2);n 450', AUTO(''), AUTO('박구름', 'gone'), '담당:combobox=이바다'],
+  ['drop', 'c #d;n 500;c li:nth-child(2);n 450', DROP('선택'), DROP('대전 지점'), '지점:combobox=부산 지점'], ['form', 'c #n;k 65;k 66;n 60;c #a;n 500;i 2 인사팀;n 450;c #c;n 400;c #r1;n 450', `<label for=n>이름</label><input id=n><p>${SEL('선택')}<p>${BR('c')}${RADS(0)}`, `<label for=n>이름</label><input id=n><p>${SEL('1 총무팀')}<p>${BR('c', 1)}${RADS(2)}`, '이름:edit · "ab" · 부서:combobox=2 인사팀 · 개인정보 c 동의:checkbox=1 · 긴급:radio=1'],
+];
+const LIVE_CS = String.raw`for (string[] q; (q = Wire.Next()) != null; ) {
+      string[] part = q[1].Split('\u0001'); RecCore c = new RecCore(); c.RecordWaits = false; RecHook h = new RecHook(c, false); h.Start(); h.Active = true;
+      foreach (string one in part[0].Split(';')) Man(one.Trim());
+      h.Stop(); c.EndText(); string was = FakeUia.Ask("H v"), json = c.ToJson("r", 1920, 1080), end = "";
+      FakeUia.Ask("H z " + Uri.EscapeDataString(part[1])); RecPlayer p = new RecPlayer(); p.Play(c.Copy(), 40); while (p.Running) System.Threading.Thread.Sleep(5);
+      Wire.Say(q[0], json + "\u0001" + was + "\u0001" + p.Status + "\u0001" + h.Errors);
+    }
+  }
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeKey(int vk, int down);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeMouse(int msg, int x, int y);
+  // 윈도우와 같은 차례: 누름 → 훅 → 프로그램, 뗌 → 훅 → 프로그램
+  static void Man(string one) {
+    int i = one.IndexOf(' '); string op = one.Substring(0, i), arg = one.Substring(i + 1);
+    if (op == "n") { System.Threading.Thread.Sleep(int.Parse(arg)); return; }
+    if (op == "k") { int vk = int.Parse(arg); FakeKey(vk, 1); FakeUia.Ask("K " + vk + " 1"); System.Threading.Thread.Sleep(20); FakeKey(vk, 0); FakeUia.Ask("K " + vk + " 0"); return; }
+    int hold = 80, dx = 0, dy = 0; bool off = false; System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(arg, "^(.*?)(?:@(\\d+),(\\d+))?(?: (\\d+))?$");
+    if (op == "c") { arg = m.Groups[1].Value; if (m.Groups[2].Success) { off = true; dx = int.Parse(m.Groups[2].Value); dy = int.Parse(m.Groups[3].Value); } if (m.Groups[4].Success) hold = int.Parse(m.Groups[4].Value); }
+    string at = FakeUia.Ask((op == "i" ? "H i " : off ? "H b " : "H a ") + arg); if (at == "NONE") throw new Exception("없음 " + one);
+    string[] xy = at.Split(' '); int x = int.Parse(xy[0]) + dx, y = int.Parse(xy[1]) + dy;
+    FakeMouse(0x201, x, y); if (op == "c") FakeUia.Ask("H d " + x + " " + y); System.Threading.Thread.Sleep(hold);
+    FakeMouse(0x202, x, y); FakeUia.Ask(op == "i" ? "H s " + arg : "H u");
+  }`;
+async function live(pw) {
+  const all = LIVE.filter(c => mine(c[0])); let prog; try { prog = recTyper(out, REC, { tag: 'recset', main: LIVE_CS }); } catch (e) { return ok(false, e.message); }
+  const lanes = [0, 1, 2].map(i => all.filter((_, j) => j % 3 === i)).filter(l => l.length);
+  await Promise.all(lanes.map(async list => {
+    const br = await openLive(pw.chromium), r = await runLive(br, prog.cmd, prog.args, list.map(([k, s, a, b]) => ({ k, html: a, text: s + '\u0001' + b })), { env: prog.env, timeout: 150000 }); await br.close();
+    if (r.code) ok(false, '녹화 프로그램이 끝까지 못 감: ' + r.err.slice(0, 500));
+    for (const [k, , , , want] of list) {
+      const g = r.got[k] || {}, [j = '', was = '', status = '', errs = ''] = String(g.r || '').split('\u0001'), now = JSON.stringify(g.v), L = line(j); if (SHOW) console.log(k, '→', L, '|', was, '|', status, '|', now, g.ms + 'ms');
+      ok(want instanceof RegExp ? want.test(L) : L === want, `진짜 화면 녹화 ${k}\n    답 ${L}\n    맞는 것 ${want}`); ok(errs === '0', `진짜 화면 ${k}: 훅 안에서 오류 없음 (${errs})`);
+      if (k === 'autogone') { ok(/^재생이 끝났어요.*넣기: .*칸이 없어졌어요/.test(status), `진짜 화면 ${k}: 못 찾음이 아니라 확인하라고 알림 (${status})`); continue; }
+      ok(/^재생이 끝났어요/.test(status) && !/넣기:/.test(status), `진짜 화면 ${k}: 재생이 끝까지 (${status})`);
+      if (!/두 번$/.test(L)) ok(was === now, `진짜 화면 ${k}: 처음 값이 달라도 재생 뒤 값 = 녹화를 마쳤을 때 값\n    녹화 ${was}\n    재생 ${now}`);
+      if (j) recorded.push([k, j]);
+    }
+    if (r.out.length) ok(false, '다리 말: ' + r.out.slice(0, 5).join(' | '));
+  }));
+}
+/* ---------- 앱이 받아 만들기까지 ---------- */
+const recorded = [];
+function app() {
+  const R = { id: 'r', type: 'webclick', name: '동의', match: 'exact', ctype: 'checkbox', win: '', nth: 1, rec: { name: '동의', ctype: 'checkbox', nth: 1, count: 1, dx: 0, dy: 0, off: 0, app: 'msedge', title: 't' }, act: 'set', value: '1', retries: 8, every: 0.7, notfound: 'pause', saveTo: '' };
+  const list = recorded.length ? recorded : [['손', JSON.stringify({ kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: 'r', delay: 3, gap: 0.5, steps: [R], vars: [] }, myKeys: [] })]];
+  for (const [k, j] of list) {
+    const D = JSON.parse(j), L = { ...D.loop, id: 'X', imgDir: 'images' }; G.walkSteps(L.steps, G.migrateStep);
+    const sets = L.steps.filter(s => s.act === 'set'); ok(L.steps.every(s => !G.stepIssue(s)), `앱 ${k}: 받자마자 빈칸 경고 없음 ` + L.steps.map(G.stepIssue).filter(Boolean));
+    ok(sets.every(s => G.isSetStep(s) && s.rec && !('dx' in s)), `앱 ${k}: 값 넣기로 받고 녹화 때 본 것도 남음`);
+    const ps = G.genPS1(L), py = G.genPY(L); ok((ps.match(/\$ok = SetWeb (?!\$w\.)/g) || []).length === sets.length && (py.match(/_ok = set_web\((?!_w\[)/g) || []).length === sets.length, `앱 ${k}: 값 넣기 ${sets.length}개가 두 언어에 그대로`);
+  }
+}
+const T = { cs: tool('mcs') && tool('mono') }, gcc = T.cs ? fakeUser32(out) : 'mono 없음';
+if (!T.cs || gcc) console.log('(건너뜀: ' + gcc + ')');
+else {
+  for (const n of ['fk_driver.exe', 'recset.exe']) fs.writeFileSync(path.join(out, n + '.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${path.join(out, 'libfakeuser32.so')}"/>`).join('')}</configuration>`);
+  let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { console.log('(진짜 화면은 건너뜀: playwright 없음)'); }
+  if (ONLY.includes('live') && pw) await live(pw);
+  if (ONLY.includes('fake')) await fake();
+}
+if (ONLY.includes('app')) app();
+console.log(`녹화 → 값 넣기 시험: ${pass} 통과 / ${fail} 실패  (→ ${out})`);
+process.exit(fail ? 1 : 0);

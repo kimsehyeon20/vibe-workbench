@@ -94,7 +94,28 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .step-children { margin-top: 10px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 35%, var(--line)); display: flex; flex-direction: column; gap: 12px; }
 .child-sec { display: flex; flex-direction: column; gap: 8px; }
 .child-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.child-head span { font-size: 12.5px; font-weight: 750; color: var(--text-2); }
+.child-head span { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 750; color: var(--text-2); }
+/* 📌 녹화 끼울 자리 (D12): 묶음 칸 단추 · 목록 위 칩 · 편집 창 앞/뒤 단추 */
+.child-pin { font-size: 12px; font-weight: 750; color: var(--text-2); border: 1px solid var(--line); padding: 4px 9px; border-radius: 9px; flex: none; }
+.child-pin.on, .rec-pin button.on { color: var(--accent); background: var(--tint); border-color: var(--accent); }
+.rec-at { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 9px 12px; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--tint); border-radius: 12px; }
+.rec-at[hidden] { display: none; }
+.rec-at span { flex: 1; min-width: 0; }
+.rec-at button { flex: none; font-size: 12.5px; font-weight: 750; color: var(--text-2); background: var(--surface); border: 1px solid var(--line); padding: 5px 11px; border-radius: 9px; }
+.rec-pin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 12px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.rec-pin span { flex: 1 1 150px; }
+.rec-pin button { font-size: 12.5px; font-weight: 750; color: var(--text-2); border: 1px solid var(--line); padding: 7px 11px; border-radius: 10px; }
+/* 🎯 가리킨 대상 붙여넣기 (D12) */
+.tgt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; }
+.tgt .hint { flex: 1 1 180px; margin: 0; }
+.tgt-box { margin: 0 0 12px; }
+.tgt-box textarea { width: 100%; }
+.tgt-err { font-size: 12.5px; font-weight: 650; color: var(--danger); margin: 0 0 6px; }
+.tgt-note { margin: 0 0 14px; padding: 10px 12px; font-size: 13px; background: var(--tint); border-radius: 12px; }
+.tgt-note ul { margin: 6px 0; padding-left: 18px; overflow-wrap: anywhere; }
+.tgt-note s { color: var(--text-3); }
+.tgt-note .hint { margin: 4px 0 8px; }
+.st-rec { font-size: 11px; font-weight: 750; color: var(--accent); background: var(--tint); padding: 2px 7px; border-radius: 8px; }
 .child-add { font-size: 12px; font-weight: 750; color: var(--accent); background: var(--tint); padding: 5px 10px; border-radius: 9px; flex: none; }
 .child-list { min-height: 2px; }
 .child-empty { font-size: 12.5px; color: var(--text-3); padding: 10px 12px; border: 1px dashed var(--line); border-radius: 11px; text-align: center; }
@@ -106,9 +127,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .step .drag-handle::after { content: '⠿'; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--text-3); }
 .step.dragging { pointer-events: none; opacity: .55; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
 .step .st-main { flex: 1; min-width: 0; }
-.step .st-type { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+.step .st-type { font-size: 15px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
 .step .st-desc { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step .st-ico { font-size: 17px; }
+.step .st-name { min-width: 0; overflow-wrap: anywhere; }   /* 아이콘+이름은 한 덩어리(표시만 다음 줄로) */
+.step .st-ico { font-size: 17px; margin-right: 7px; }
 .step-actions { display: flex; gap: 2px; flex: none; }
 .step-actions button { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--text-3); }
 .step-actions button:active { background: var(--line); color: var(--text); }
@@ -116,6 +138,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .empty-steps { text-align: center; color: var(--text-2); font-size: 14px; padding: 24px 16px; background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; }
 .step.warn { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
 .st-issue { font-size: 12.5px; font-weight: 650; color: var(--danger); margin-top: 2px; }
+/* 메모(무엇을·왜) · 실행 전 확인 표시 */
+.st-note { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-confirm { font-size: 11px; font-weight: 750; color: var(--accent); background: var(--tint); padding: 2px 7px; border-radius: 8px; }
+/* ⏸ 꺼 둔 동작 (D12): 흐리게 + 표시. 묶음 안의 동작은 각자 흐려짐(겹쳐 더 흐려지지 않게 머리줄만) */
+.step.off > .step-head .st-ico, .step.off > .step-head .st-desc, .step.off > .step-head .st-note { opacity: .55; }
+.step.off > .step-head .st-type { color: var(--text-2); }
+.step.off { border-style: dashed; }
+.st-off { font-size: 11px; font-weight: 750; color: var(--text-2); background: var(--surface-2); border: 1px dashed var(--line); padding: 1px 7px; border-radius: 8px; }
+.pv-chip.off { opacity: .45; border-style: dashed; }
+.step-extra { margin: 4px 0 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.step-extra > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-2); padding: 4px 0 8px; }
+.rec-hint .mini { margin-top: 2px; }
 .step-warn { margin: 10px 2px 0; font-size: 13px; font-weight: 650; color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); padding: 10px 12px; border-radius: 12px; }
 
 /* 내보내기 */
@@ -138,6 +172,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .an-item { display: flex; align-items: center; gap: 8px; padding: 9px 11px; background: var(--surface-2); border-radius: 11px; }
 .an-item .an-tag { font-size: 10.5px; font-weight: 800; color: var(--accent); flex: none; width: 46px; }
 .an-item .an-text { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-item.read .an-text { white-space: normal; overflow-wrap: anywhere; }   /* 📖 읽을 글자: 값까지 보여 줌 */
 .an-item .an-add { font-size: 12px; font-weight: 700; color: var(--accent); flex: none; padding: 4px 8px; border-radius: 8px; background: var(--tint); }
 
 /* 아래 고정 버튼 */
@@ -155,6 +190,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .btn:active { transform: scale(.98); }
 .btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
 #preview-btn { flex: 0 0 42%; }
+.sheet-body .btn { width: 100%; }   /* 줄(flex) 밖의 단추도 폭을 채움 */
 
 /* 동작 사이 흐름 표시 */
 .step { position: relative; }
@@ -199,6 +235,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 }
 .chk.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .hint { font-size: 12.5px; color: var(--text-3); margin: -6px 0 12px; }
+.hint:empty { display: none; }   /* 지금 안내가 비면 자리도 안 차지함 */
 .seg-title { font-size: 13px; font-weight: 750; color: var(--accent); margin: 4px 0 8px; }
 
 .danger { color: var(--danger) !important; }
