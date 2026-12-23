@@ -1,0 +1,28 @@
+# 개발용: desktop/studio.py 의 "창 없는 부분"을 진짜로 불러, 표준 입력 한 줄 = 화면의 말, 표준 출력 한 줄 = 답/알림 (desk_test.mjs 가 DESK_HOST=py 일 때 씀. desk_host.ps1 과 같은 약속)
+import importlib.util, json, os, subprocess, sys, threading, time
+sys.dont_write_bytecode = True
+studio, root, data, fake = sys.argv[1:5]
+sp = importlib.util.spec_from_file_location('studio', studio); M = importlib.util.module_from_spec(sp); sp.loader.exec_module(M)
+gate = threading.Lock()
+def out(t):
+    with gate: sys.stdout.buffer.write((t + '\n').encode('utf-8')); sys.stdout.buffer.flush()
+class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 남기고, 대역(가짜 매크로·녹화기)을 켬
+    def start_ps(self, file, extra, style, env=None):
+        out('@' + json.dumps({'start': file, 'extra': extra, 'style': style, 'key': bool((env or os.environ).get('ANTHROPIC_API_KEY'))}))
+        return subprocess.Popen([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL)
+    def open(self, u): out('@' + json.dumps({'win': u}))
+    def hide(self): out('@{"win":"hide"}')
+    def back(self): out('@{"win":"back"}')
+    def lock(self, t): return t.encode('utf-16-le').hex()
+    def unlock(self, t): return bytes.fromhex(t).decode('utf-16-le')
+S = M.Studio(root, data, Fake()); S.url = 'https://macro-studio.example/'
+def poll():
+    while True:
+        for x in S.poll(): out(x)
+        time.sleep(0.015)
+threading.Thread(target=poll, daemon=True).start(); out('@{"ready":true}')
+for l in sys.stdin.buffer:
+    l = l.decode('utf-8').rstrip('\n')
+    if l[:1] == '!': S.link_out(l[1:]); out('@{"win":"--"}'); continue
+    r = S.handle(l)
+    if r: out(r)
