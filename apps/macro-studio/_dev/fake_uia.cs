@@ -241,6 +241,7 @@ namespace System.Windows.Automation {
       if (s == TreeScope.Children && FakeUia.Live) Near(this, c, r);
       else if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); }
       else Walk(this, c, r, raw);
+      if (s == TreeScope.Children && this != FakeUia.Root && r.Count > 1) r.RemoveAt(0);   // 진짜 엣지: 날짜 칸 묶음에 자식을 물으면 맨 앞 조각을 빠뜨림 → 창 안에서는 이 방법을 쓰면 안 됨
       if (q != null) foreach (AutomationElement k in r) k.snap = new FakeSnap(q, k);
       return new AutomationElementCollection(r);
     }

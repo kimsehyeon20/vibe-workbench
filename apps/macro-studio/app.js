@@ -5210,10 +5210,12 @@ public static class McType {
     return true;
   }
   static bool Inner(AutomationElement e) { return TreeWalker.RawViewWalker.GetFirstChild(e) != null; }   // 안에 요소가 있음 = 서식 있는 편집 칸(contenteditable): 글자가 안쪽 요소로 들고 값은 빈 채로 보일 수 있어 안 봄
+  // 바로 아래의 숫자 조각들. FindAll(Children) 은 진짜 엣지에서 맨 앞 조각(월)을 빠뜨려(년·일 둘만 줌 → 주 칸으로 잘못 앎) 하나씩 넘겨 가며 봄
+  static List<AutomationElement> Spinners(AutomationElement up) { List<AutomationElement> l = new List<AutomationElement>(); for (AutomationElement k = TreeWalker.RawViewWalker.GetFirstChild(up); k != null && l.Count < 12; k = TreeWalker.RawViewWalker.GetNextSibling(k)) if (k.Current.ControlType == ControlType.Spinner) l.Add(k); return l; }
   // 날짜·시간 칸의 조각이면 b.Parts 를 채우고 true. 혼자 있는 숫자 칸이면 false
   static bool Split(TyBox b, int pid) {
     AutomationElement up = TreeWalker.RawViewWalker.GetParent(b.E); if (up == null) return false;
-    AutomationElementCollection kids = up.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner));
+    List<AutomationElement> kids = Spinners(up);
     if (kids.Count < 2) return false;
     bool date = false, all;   // date = 입력칸(Edit) 안의 조각들: 날짜·월·주 칸이 확실함. 시간 칸은 묶음(Group)이라 범위로 앎
     for (int i = 0; i < 5 && up != null && !date; i++, up = TreeWalker.RawViewWalker.GetParent(up)) { ControlType t = up.Current.ControlType; date = t == ControlType.Edit; if (!date && t != ControlType.Group) { if (i == 0) return false; break; } }
@@ -5428,7 +5430,7 @@ const SET_CS = String.raw`
     object o; if (e.TryGetCurrentPattern(TogglePattern.Pattern, out o)) { ToggleState s = ((TogglePattern)o).Current.ToggleState; return s == ToggleState.On ? 1 : s == ToggleState.Off ? 0 : 2; }
     return e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out o) ? (((SelectionItemPattern)o).Current.IsSelected ? 1 : 0) : -1;
   }
-  static int Spins(AutomationElement e) { return e.FindAll(TreeScope.Children, SPIN).Count; }
+  static int Spins(AutomationElement e) { return Spinners(e).Count; }
   static AutomationElement DateOf(AutomationElement e, ControlType t) {   // 날짜·시간 칸이면 그 조각 하나, 아니면 null
     if (t == ControlType.Spinner) { AutomationElement up = TreeWalker.RawViewWalker.GetParent(e); return up != null && Spins(up) > 1 ? e : null; }
     if (t != ControlType.Edit && t != ControlType.Group) return null;
@@ -5626,6 +5628,8 @@ const REC_VAL_CS = String.raw`
   public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
 `;
 const TYPE_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices; using System.Windows.Automation;';
+/* 옛날식 윈도우 프로그램의 단추·칸을 알아보는 부품을 켬. PowerShell 이 요소 도구를 바로 부르면 이 부품이 켜지다 말아(부른 쪽을 못 알아봄) 단추가 모두 Pane 으로 보임 → 맨 먼저 .NET 을 거쳐 한 번 부름 (진짜 윈도우에서 확인) */
+const UIA_WAKE = "try { [void][System.Windows.Automation.ClientSettings].GetMethod('RegisterClientSideProviders').Invoke($null, @(,[System.Windows.Automation.ClientSideProviderDescription[]]@())) } catch {}";
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
 /* 🧷 옆 글자로 찾기(McNear)를 매크로에 넣기: 녹화기와 같은 C# 글자 그대로. 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서) */
@@ -6453,7 +6457,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
   return [
     '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) =====',
     '$script:uiaReady = $false',
-    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
+    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; ' + UIA_WAKE + '; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
     ...(near || read ? psNearFuncs(read) : []),
     '# 찾을 창: 제목 일부가 있으면 그 창, 없으면 지금 맨 앞(키보드가 가 있는) 창',
     'function WebTopWindow($win){',
@@ -12158,7 +12162,7 @@ function genRecorder() {
     ...REC_CS.split('\n'),
     "'@",
     '$uia = $true',
-    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; Add-Type -AssemblyName WindowsBase } catch { $uia = $false }',
+    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; Add-Type -AssemblyName WindowsBase; ' + UIA_WAKE + ' } catch { $uia = $false }',
     'if(-not $uia){ throw "이 PC에서 화면 요소 읽기(UI Automation)를 쓸 수 없어요." }',
     '# 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서)',
     '$refs = @([System.Windows.Forms.Form].Assembly.Location, [System.Drawing.Point].Assembly.Location, [System.Windows.Automation.AutomationElement].Assembly.Location,',
@@ -12501,7 +12505,7 @@ function genPcCheck() {
     '# 6) UIA (화면 요소 읽기)',
     'if($script:isWin -and $script:full){',
     '  try {',
-    '    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop',
+    '    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop; ' + UIA_WAKE,
     '    $t0 = Get-Date',
     '    $wins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)',
     '    Put "ok" "uia" ("UIA(화면 요소 읽기) 됨 — 바탕화면의 창 " + $wins.Count + "개 · " + [int]((Get-Date) - $t0).TotalMilliseconds + "ms")',
@@ -13876,7 +13880,7 @@ function psShotFns(l) {
     '}',
     'function ShotSecret(){   # 비밀 값을 넣은 바로 뒤: 그 칸이 비밀번호 칸(●●●)이면 사진에 안 보임. 아니거나 모르면 이번 실행은 사진을 안 찍음',
     '  if($script:ShotHide){ return }',
-    '  try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; if([System.Windows.Automation.AutomationElement]::FocusedElement.Current.IsPassword){ return } } catch {}',
+    '  try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; ' + UIA_WAKE + '; if([System.Windows.Automation.AutomationElement]::FocusedElement.Current.IsPassword){ return } } catch {}',
     '  $script:ShotHide = $true',
     '}',
   ];

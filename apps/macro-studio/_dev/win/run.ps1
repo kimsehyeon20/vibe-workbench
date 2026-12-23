@@ -5,6 +5,8 @@ param([string]$App, [string]$Out, [string]$How = 'py')   # py = MacroStudio.pyw(
 $ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
 [void][System.IO.Directory]::CreateDirectory($Out); [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
+$wake = "try { [void][System.Windows.Automation.ClientSettings].GetMethod('RegisterClientSideProviders').Invoke(`$null, @(,[System.Windows.Automation.ClientSideProviderDescription[]]@())) } catch {}"   # 앱의 UIA_WAKE 와 같은 줄
+Invoke-Expression $wake
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class Hand {
@@ -94,6 +96,10 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
 '@, (New-Object System.Text.UTF8Encoding $true))
   $q = Start-Process powershell -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $tp + '" -Flag "' + $flag + '"') -PassThru
   $tw = Until { Win '시험 창' } 30; Ok $tw '시험 창이 뜸'
+  # 옛날식 프로그램의 단추가 PowerShell 매크로에서 무엇으로 보이나: 그냥 부를 때 / 앱의 한 줄을 먼저 부를 때
+  $ask = 'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase; WAKE; foreach($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll(2, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ProcessId -eq ' + $q.Id + '){ foreach($e in $w.FindAll(4, [System.Windows.Automation.Condition]::TrueCondition)){ [Console]::Write($e.Current.ControlType.ProgrammaticName + '' '') } } }'
+  $seen = foreach($k in '', $wake){ $c = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($ask.Replace('WAKE', $k))); (& powershell -NoProfile -EncodedCommand $c 2>$null | Out-String).Trim() }
+  Write-Host ('  [단추 종류] 그냥: ' + $seen[0] + ' · 먼저 켜고: ' + $seen[1]); Ok ($seen[1] -match 'ControlType\.Button') '옛날식 프로그램의 단추를 단추로 봄'
   Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 2 } 15) '새 작업방이 저장됨'
   # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
   $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {')
