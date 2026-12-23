@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="site.css?v=2026.12.24-1">
+<link rel="stylesheet" href="site.css?v=2026.12.24-2">
 </head>
 <body>
 <header class="top"><a href="../../" aria-label="갤러리로">←</a><b>매크로 설계소</b><nav><a href="#install">설치</a><a href="#use">쓰는 법</a><a href="#help">도움말</a></nav></header>
@@ -45,7 +45,7 @@
       <li><b>작업방 만들기</b><p>업무 하나에 작업방 하나예요. [+ 새 작업방]을 누르고 이름을 붙여요.</p></li>
       <li><b>녹화하기</b><p>[● 녹화]를 누르고 평소처럼 일해요. 끝나면 <kbd>F9</kbd>. 누른 단추와 친 글자가 한 줄씩 들어와요. 글자를 읽거나 기다려야 하면 그 위에서 <kbd>F7</kbd>.</p></li>
       <li><b>고치기</b><p>줄을 누르면 옆에서 고쳐요. 지우기, 순서 바꾸기, 사이에 끼우기, 이 동작만 해 보기도 돼요.</p></li>
-      <li><b>AI에게 말로 부탁하기</b><p>[🤖 AI로 고치기]에 "조회한 다음 엑셀에 적어 줘"처럼 적어요. 처음 한 번 Claude나 회사 AI(OpenAI 방식)의 API 키를 넣어요.</p></li>
+      <li><b>AI에게 말로 부탁하기</b><p>[🤖 AI로 고치기]에 "조회한 다음 엑셀에 적어 줘"처럼 적어요. 처음 한 번 [🔌 에이전트 연결]에서 Claude나 회사 AI(OpenAI 방식)의 API 키와 모델을 정해요.</p></li>
       <li><b>실행하기</b><p>[▶ 실행]. 실행에는 AI 비용이 안 들어요. 멈추면 어느 줄에서 왜 멈췄는지 보여 줘요. 급하면 <kbd>F9</kbd>.</p></li>
     </ol>
     <p>처음이면 프로그램에서 <b>🎓 3분 연습하기</b>부터 해 보세요. 회사 시스템을 건드리지 않고 연습용 페이지에서 끝까지 돌려 보고 점수를 알려 줘요.</p>
@@ -70,13 +70,13 @@
       <li><a href="guide.html"><b>📘 처음부터 따라 하는 안내서</b><span>첫 매크로 · 안전하게 돌리기 · 엑셀 · 웹 양식 · 안 될 때</span></a></li>
       <li><a href="practice.html"><b>🎯 연습장</b><span>프로그램의 [3분 연습하기]가 여는 연습용 페이지</span></a></li>
     </ul>
-    <details><summary>내 작업과 비밀번호는 어디에 있나요?</summary><p>모두 받은 폴더 안, 그 PC에만 있어요. 이 웹페이지로는 아무것도 오지 않아요. API 키는 그 윈도우 계정으로 잠가 두고 매크로 파일이나 백업에는 안 들어가요. 비밀번호는 적어 두지 말고 "실행할 때 물어보기"로 하세요.</p></details>
+    <details><summary>내 작업과 비밀번호는 어디에 있나요?</summary><p>모두 받은 폴더 안, 그 PC에만 있어요. 이 웹페이지로는 아무것도 오지 않아요. 아이디·비밀번호는 변수 줄의 🔒 를 켜세요. 파일에 저장하지 않고, 실행할 때 가려서 물어 메모리에만 12시간(바꿀 수 있어요) 기억하고, 프로그램을 끄면 바로 잊어요. API 키도 기억만 할지, 그 윈도우 계정으로 잠가 저장할지 고를 수 있고, 매크로 파일이나 백업에는 안 들어가요.</p></details>
     <details><summary>다른 PC로 옮기려면?</summary><p><code>macro-studio</code> 폴더를 통째로 복사하면 돼요. API 키는 그 PC에서 다시 넣어요. 작업방 하나만 주려면 프로그램의 [더 보기] → [불러오기·백업] → 공유 링크.</p></details>
     <details><summary>PC가 꺼져 있거나 잠겨 있어도 돌아가나요?</summary><p>아니요. 화면의 마우스와 키보드를 대신 움직이는 방식이라 PC가 켜져 있고 잠겨 있지 않아야 해요.</p></details>
   </section>
   <p class="foot small">판 <span id="ver"></span></p>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="site.js?v=2026.12.24-1"></script>
+<script src="site.js?v=2026.12.24-2"></script>
 </body>
 </html>

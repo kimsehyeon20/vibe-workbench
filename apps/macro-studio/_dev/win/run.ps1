@@ -125,6 +125,15 @@ try {
   Ok (Push '부르기 시험*') '[부르기 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-4' 90; $x = LogText 'macro-4'
   Ok ($e -like '=== 끝까지*') ('부른 작업방이 읽은 값을 부른 쪽에서 봄: ' + $e); Ok ([regex]::Matches($x, '→ \[다시\] 묶음').Count -eq 1) '첫 번에 못 찾으면 묶음의 처음부터 한 번 더'; Ok ($x -match '\[다시\] 묶음[^\r\n]*비슷한 이름이 보여요: 「부서」') ('비슷한 이름을 알려 줌: ' + [regex]::Match($x, '\[다시\] 묶음[^\r\n]*').Value); Ok ($x -match '#cl\d+--cl\d+') '기록에 부른 작업방의 동작'; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-4') -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Write-Host '② -2c 🔒 암호: 처음에만 묻고, 프로그램이 기억'
+  Ok (Push '암호 시험*') '[암호 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $x = Until { Part (Win '매크로 설계소') '*암호를 넣어 주세요*' } 15; Ok $x '모자란 암호를 창에서 물음'; Shot 'secret-ask'
+  foreach($k in @(@('{아이디}*', @(0x51, 0x37, 0x57)), @('{비밀번호}*', @(0x5A, 0x35, 0x58)))){ $x = Until { Part (Win '매크로 설계소') $k[0] 'Edit' } 8; Ok ($x -and $x.Current.IsPassword) ('가려진 칸: ' + $k[0]); if($x){ $r = $x.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); foreach($v in $k[1]){ [Hand]::Key($v) } } }
+  [Hand]::Key(0x0D); $e = RunEnd 'macro-7' 120; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '암호 시험 |*'){ $tt = $w.Current.Name } }; Shot 'secret-end'
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt.Contains('암호 시험 | q7w | z5x')) ('넣은 암호가 웹 칸에 정말 들어감: ' + $tt); [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  $x = $null; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*'){ foreach($n in '*암호*저장*', '*비밀번호*저장*', 'Save password*', '*save your password*'){ $z = Part $w $n; if($z -and $z.Current.Name -notlike '*저장 안 해요*' -and $z.Current.Name -notlike '*저장하지 않*'){ $x = $z.Current.Name } } } }; Ok (-not $x) ('브라우저가 암호를 저장하겠다고 안 물음 ' + $x)
+  Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행] 한 번 더'; $x = Until { if([regex]::Matches((LogText 'macro-7'), '(?m)=== 끝까지').Count -ge 2){ 'ok' } elseif(Part (Win '매크로 설계소') '*암호를 넣어 주세요*'){ '또 물음' } } 120; Ok ($x -eq 'ok') ('두 번째는 안 묻고 끝까지: ' + $x); Tail 'macro-7' 16
+  $x = @(Get-ChildItem -LiteralPath $App -Recurse -File | Where-Object { $_.Length -lt 3000000 } | Where-Object { $z = [System.IO.File]::ReadAllText($_.FullName, $utf8); $z.Contains('z5x') -or $z.Contains('q7w') } | ForEach-Object { $_.Name }); Ok ($x.Count -eq 0) ('프로그램 폴더의 어떤 파일에도 암호가 없음 ' + ($x -join ', '))
+  if((LogText 'macro-7') -notmatch '(?m)=== 끝까지'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-7') -match '(?m)=== 멈춤' } 20) }; [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
   $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''
@@ -153,7 +162,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $ask = 'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase; WAKE; foreach($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll(2, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ProcessId -eq ' + $q.Id + '){ foreach($e in $w.FindAll(4, [System.Windows.Automation.Condition]::TrueCondition)){ [Console]::Write($e.Current.ControlType.ProgrammaticName + '' '') } } }'
   $seen = foreach($k in '', $wake){ $c = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($ask.Replace('WAKE', $k))); (& powershell -NoProfile -EncodedCommand $c 2>$null | Out-String).Trim() }
   Write-Host ('  [단추 종류] 그냥: ' + $seen[0] + ' · 먼저 켜고: ' + $seen[1]); Ok ($seen[1] -match 'ControlType\.Button') '옛날식 프로그램의 단추를 단추로 봄'
-  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 7 } 15) '새 작업방이 저장됨'
+  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 8 } 15) '새 작업방이 저장됨'
   # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
   # -Slow = 느린 PC 흉내: 첫 동작이 적힌 바로 뒤 녹화 창(화면 줄기)이 3초 멈춤 → 그사이의 클릭·키도 다 적혀야 함
   function TestRec([switch]$Slow){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {'); $n0 = $rt.Length
@@ -171,13 +180,13 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
     Ok ($pw -and [Hand]::GetForegroundWindow() -eq $fg) ('F7 메뉴(' + $m[2] + '): 앞 창은 그대로 — ' + $say + $(if($pw){ ' · ' + $pw.Current.BoundingRectangle })); Shot 'f7'; [Hand]::Key($m[1]); Ok (Until { -not (Win '매크로 설계소 — 고르기') } 5) '고르면 닫힘'
   }
   Shot 'recorded'; [Hand]::Key(0x78)
-  $s = Until { $x = @((Ws).loops[6].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress
+  $s = Until { $x = @((Ws).loops[7].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress
   Ok (@($s | Where-Object { $_.type -eq 'webclick' })[0].name -eq '시험 단추') ('첫 클릭부터 단추를 이름으로 녹화: ' + $j); Ok ($j -match '(?i)"abc"') '친 글자를 녹화'; Ok ((@($s | Where-Object { $_.type -eq 'webclick' } | ForEach-Object { $_.act }) -join ',') -eq 'click,click,move,read,none' -and $j -match '"readTo":"접수번호"' -and $j -notmatch 'A-2026-17') 'F7 로 고른 셋을 녹화 (읽힌 값은 안 적음)'; Ok (@($s)[0].type -eq 'scene' -and @($s)[0].on -eq 'app' -and @($s)[0].win -eq '시험 창') '맨 앞에 시작 화면(누른 창)을 적음'; Shot 'recorded-end'
   # 📷 누른 곳의 그림 (K4): 작업방 폴더\녹화그림 에 360×200(배율만큼), 누른 자리에 빨간 동그라미
   $pn = @($s | Where-Object { $_.pic } | ForEach-Object { [string]$_.pic }); $bad = @(); foreach($n in $pn){ $pf = Join-Path $App ($n.Replace('/', '\녹화그림\') + '.png'); if(-not (Test-Path -LiteralPath $pf)){ $bad += "없음 $n"; continue }; $i = New-Object System.Drawing.Bitmap $pf; $red = 0; for($a = 0; $a -lt $i.Width; $a += 2){ for($z = 0; $z -lt $i.Height; $z += 2){ $c = $i.GetPixel($a, $z); if($c.R -gt 190 -and $c.G -lt 90 -and $c.B -lt 120){ $red++ } } }; if($i.Width -lt 360 -or $i.Height -lt 200 -or $red -lt 15){ $bad += ("$n " + $i.Width + 'x' + $i.Height + ' 빨강 ' + $red) }; $i.Dispose() }
   Ok ($pn.Count -eq 5 -and $bad.Count -eq 0) ('누른 곳의 그림 ' + $pn.Count + '장 ' + ($bad -join ' · '))
   Write-Host '④ 녹화한 것을 실행'
-  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[6].folder; $e = RunEnd $dir 90; if($e -notlike '=== 끝까지*' -and $Lang -eq 'py'){ PyLook '시험 창'; [Hand]::Click(400, 110); PyLook '시험 창' }; Shot 'replay'
+  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[7].folder; $e = RunEnd $dir 90; if($e -notlike '=== 끝까지*' -and $Lang -eq 'py'){ PyLook '시험 창'; [Hand]::Click(400, 110); PyLook '시험 창' }; Shot 'replay'
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $got = [System.IO.File]::ReadAllText($flag, $utf8); Ok ($got -match 'click' -and $got -match '(?i)text=abc') ('단추가 눌리고 글자가 들어감: ' + ($got -replace '\r?\n', ' / '))
   [System.IO.File]::WriteAllText((Join-Path $Out 'replay-log.txt'), (LogText $dir), $utf8)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '녹화한 것도 결과가 나옴'   # 도는 중에 닫으면 한 번 물으므로 끝난 것을 보고 닫음
@@ -190,15 +199,15 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   function Chain($e){ $s = ''; for($i = 0; $i -lt 9 -and $e; $i++){ $s += $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + '/' + $e.Current.ClassName + " '" + $e.Current.Name + "' hwnd " + $e.Current.NativeWindowHandle + ' < '; $e = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($e) }; return $s }
   function Mid($e){ $r = $e.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
   $ew = Until { $x = EdgeWin; if($x -and (Part $x '저장' 'Button')){ $x } } 40; Ok $ew '알림 시험 쪽이 뜸'
-  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 8 } 15) '새 작업방이 저장됨'
+  Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 9 } 15) '새 작업방이 저장됨'
   TestRec; Ok (Push '● 녹화') '[● 녹화]'; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3
   Shot 'alert-before'
   Mid (Part $ew '저장' 'Button'); $b = Until { Yes '*저장하시겠습니까?*' } 15; Ok $b '확인을 묻는 알림창이 뜸'; Shot 'confirm'; if($b){ Write-Host ('  [알림창] ' + (Chain $b)); Start-Sleep 1; Mid $b }
   $b = Until { Yes '*저장했습니다.*' } 15; Ok $b '알려 주는 알림창이 뜸'; if($b){ Start-Sleep 1; Mid $b }
   Ok (Until { Part (EdgeWin) '*저장 1 · 알림 1 · 취소 0*' } 10) '손으로 한 번'; Start-Sleep 1; [Hand]::Key(0x78)
-  $s = Until { $x = @((Ws).loops[7].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress; Write-Host ('  녹화: ' + $j)
+  $s = Until { $x = @((Ws).loops[8].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress; Write-Host ('  녹화: ' + $j)
   Ok ((@($s | Where-Object { $_.type -eq 'webclick' } | ForEach-Object { $_.name }) -join ',') -match '^저장,(확인|OK),(확인|OK)$') '[저장] → [확인] → [확인] 셋 다 이름으로 녹화 (첫 클릭도)'
-  Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[7].folder; $e = RunEnd $dir 90; Shot 'alert-replay'; Tail $dir 16
+  Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[8].folder; $e = RunEnd $dir 90; Shot 'alert-replay'; Tail $dir 16
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok (Until { Part (EdgeWin) '*저장 2 · 알림 2 · 취소 0*' } 10) '재생해도 저장·알림이 한 번씩 더'
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
@@ -215,7 +224,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $k = $null; try { $k = Get-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-6' } catch { Write-Host ('  ' + $_.Exception.Message) }; if($k){ Write-Host ('  [작업] ' + $k.Actions[0].Execute + ' ' + $k.Actions[0].Arguments + ' · ' + $k.Principal.LogonType + ' · ' + $k.Principal.RunLevel + ' · 요일 ' + $k.Triggers[0].DaysOfWeek + ' · ' + $k.Triggers[0].StartBoundary + ' · ' + $k.Settings.DisallowStartIfOnBatteries + $k.Settings.StopIfGoingOnBatteries + ' · ' + $k.Settings.ExecutionTimeLimit + ' · ' + $k.Description) }
   Ok ($k -and $k.Actions[0].Arguments -eq ('/c ""' + (Join-Path $App 'macro-6\RUN.bat') + '" --auto"') -and [string]$k.Principal.LogonType -eq 'Interactive' -and [string]$k.Principal.RunLevel -eq 'Limited' -and $k.Triggers[0].DaysOfWeek -eq 62 -and $k.Triggers[0].StartBoundary -like '*T08:50:00*' -and -not $k.Settings.DisallowStartIfOnBatteries) '작업 스케줄러에 등록됨 (내 계정 · 로그인해 있을 때 · 관리자 아님)'
   Write-Host '⑥ 닫기'
-  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq 8) '작업방이 남아 있음'
+  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq 9) '작업방이 남아 있음'
   Write-Host '⑦ 프로그램을 닫은 채 Ctrl+Alt+1'
   function Logs(){ $n = 0; $d = Join-Path $App 'macro-6\실행기록'; if(Test-Path -LiteralPath $d){ foreach($f in Get-ChildItem -LiteralPath $d -Filter '*.log'){ $n += [regex]::Matches([System.IO.File]::ReadAllText($f.FullName, $utf8), '(?m)=== 시작').Count } }; return $n }
   $ew = EdgeWin; $r = $ew.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height - 60)); $fg = [Hand]::GetForegroundWindow()

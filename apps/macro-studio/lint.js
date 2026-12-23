@@ -170,8 +170,11 @@ function lintRun(l) {
         const inn = []; walkOn(s.children, x => inn.push(x));
         const once = inn.findIndex(x => lintNoTwice(x) || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, lintNoTwice)))), after = once < 0 ? null : inn.slice(once + 1).find(x => isFindStep(x) && x.notfound !== 'continue');
         if (after) add(inn[once], 'warn', '묶음을 다시 하면 두 번 하게 돼요', `이 동작을 한 뒤 "${stepSay(after).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 이 동작을 한 번 더 해요. 이 동작부터는 묶음 밖으로 빼세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
+        // 🔒 암호를 친 뒤 안 되어 처음부터 다시 하면 같은 암호를 또 넣음 → 틀린 암호면 계정이 잠길 수 있음 (M1). 묶음 안에서 묻는 것은 다시 물으니 괜찮음
+        const asks = inn.filter(isSecAsk).map(x => cleanVarName(x.name)), secs = new Set(secretVarNames(l).filter(n => !asks.includes(n))), pw = inn.findIndex(x => textRefs(x.type === 'text' ? x.text : isSetStep(x) ? x.value : '').some(n => secs.has(n))), then = pw < 0 ? null : inn.slice(pw + 1).find(x => isFindStep(x) && x.notfound !== 'continue');
+        if (then && !after) add(inn[pw], 'warn', '틀린 암호를 되풀이할 수 있어요', `암호를 넣은 뒤 "${stepSay(then).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 같은 암호를 또 넣어요. 암호가 틀렸다면 계정이 잠길 수 있어요. 로그인은 묶음 밖에 두세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
         const first = (s.children || []).find(x => !isOff(x));
-        if (!after && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
+        if (!after && !then && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
       }
       // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
       if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop' || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, y => y.type === 'stop'))))) {

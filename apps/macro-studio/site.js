@@ -1,6 +1,6 @@
 /* 매크로 설계소 — 웹 첫 화면: 프로그램 받기 + 도움말. 만드는 일은 모두 프로그램 안에서 (H).
    zip 을 만드는 코드는 만들기 화면(studio.html)에만 있음 → 받기를 누를 때 숨은 틀로 열어 deskZip() 을 부름. 밖으로 보내는 것 없음 */
-const VER = '2026.12.24-1';   // app.js 의 APP_VERSION 과 같게 (site_test 가 봄)
+const VER = '2026.12.24-2';   // app.js 의 APP_VERSION 과 같게 (site_test 가 봄)
 const $ = id => document.getElementById(id), WIN = /Windows/.test(navigator.userAgent);
 const HERE = location.origin + location.pathname.replace(/index\.html$/, '');
 

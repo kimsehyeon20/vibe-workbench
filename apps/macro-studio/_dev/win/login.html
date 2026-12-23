@@ -1,0 +1,5 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>암호 시험</title>
+<!-- 개발용(E4): 🔒 암호(M1) — 프로그램이 기억한 값이 진짜 엣지의 칸에 들어가는지. 들어간 값은 창 제목으로 보임 (run.ps1 이 읽음. 진짜 암호가 아님) -->
+<style>body { font: 16px sans-serif; padding: 20px; } td { padding: 6px 12px; }</style>
+<table><tr><td>사번</td><td><input type="text" id="u" autocomplete="off"></td></tr><tr><td>비밀번호</td><td><input type="password" id="p" autocomplete="off"></td></tr></table>
+<script>setInterval(() => { document.title = '암호 시험 | ' + ['u', 'p'].map(i => document.getElementById(i).value || '-').join(' | '); }, 200);</script></html>
