@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.23-7';
+const APP_VERSION = '2026.12.24-1';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -15863,7 +15863,7 @@ const HELP = `
 <li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요. 고친 줄의 <b>▶</b> 는 그 동작 하나만 해 봐요.</li>
 <li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>
 </ol>
-<p class="muted small">매일 정한 시각에 저절로 돌리려면 <b>더 보기 → START 메뉴 → [매일 자동 실행]</b>.</p>
+<p class="muted small">매일 정한 시각에 저절로 돌리려면 왼쪽 작업방에서 <b>우클릭 → ⏰ 정해진 시각에 저절로</b>.</p>
 <div class="warn">급할 땐 <b>${CTRL_KEYS.stopLabel}</b>를 누르면 즉시 멈춰요. 여러 번 돌리려면 동작들을 <b>🔁 반복문</b>에 담으세요.</div>
 
 <h4>🗂 화면 구성</h4>

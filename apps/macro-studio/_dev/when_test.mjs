@@ -1,7 +1,7 @@
 // 개발용: ⏰ 저절로 실행 등록(L1)·✔⚠ 지난 실행(L2) 시험.  node apps/macro-studio/_dev/when_test.mjs [출력폴더]
 // ① PC 쪽 두 가지(studio.ps1·studio.py): 등록·바꾸기·끄기·거절·남의 것 / 지난 기록 끝부분 (작업 스케줄러는 대역) ② 기록 읽기(auto.ps1 이 적는 줄 포함)·다음 시각 계산 ③ 화면: 대화상자·배지·고치면 다시 넣기·멈춘 까닭 보여 주기
 // auto.ps1 은 auto_test, 진짜 작업 스케줄러는 _dev/win/run.ps1.
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn, spawnSync } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 import { loadApp } from './harness.mjs'; import { tools } from './uia_harness.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..'), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'when-test-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}\n   나온 것 ${JSON.stringify(a)}\n   바란 것 ${JSON.stringify(b)}`);
@@ -93,6 +93,19 @@ async function screen() {
   await p.evaluate(() => { desk.msg = null; activeId = 'D'; renderAll(); }); await p.evaluate(() => { desk.run = { loopId: 'D', mode: 'run', text: '', base: rlShape(loopBy('D')), cur: '', bad: '', seen: deskSeen(loopBy('D')) }; const t = '09:20:00\t=== 시작: 라\r\n09:20:01\t▶ 누르기  #d1\r\n09:20:02\t[오류] 못 찾음\r\n09:20:03\t=== 멈춤: 종료(F9)\r\n'; window.__logs['macro-4'] = ['2026-12-23.log', t]; window.__ev({ ev: 'log', text: t }); window.__ev({ ev: 'run.end', code: 0, secs: 3 }); }); await p.clock.runFor(1000);
   ok(/^■ 실행: 1번 동작에서 멈췄어요 \(종료\(F9\)\) · 3초/.test(await msg()), await msg()); eq((await marks('D')).map(x => x[0]), ['⚠ 09:20'], '이름 옆에는 표시'); await p.evaluate(() => { desk.msg = null; deskBar(); }); await room('A').locator('.chip').click(); await room('D').locator('.chip').click(); ok(!/지난 실행/.test(await msg()), '방금 본 것은 다시 안 알림');
   eq(errs, [], '화면 오류'); await br.close();
+}
+// PowerShell 을 못 여는 PC(회사 정책): 긴 명령줄이 아니라 까닭만
+{
+  const r = spawnSync('python3', ['-B', '-c', `import sys, subprocess
+sys.path.insert(0, sys.argv[1]); import studio
+w = studio.Win.__new__(studio.Win); w.ps_exe = lambda: '/없는/powershell.exe'
+def t():
+    try: w.ask_ps('/tmp/studio.ps1', ' -Icon x'); print('조용함')
+    except Exception as e: print(type(e).__name__, e)
+t()
+def slow(*a, **k): raise subprocess.TimeoutExpired('x', 60)
+subprocess.run = slow; t()`, path.join(here, '../desktop')], { encoding: 'utf8' });
+  const [a, b] = r.stdout.trim().split('\n'); ok(/^RuntimeError 윈도우 PowerShell 을 열지 못했어요 — .*전산 담당자.*\(코드 2\)$/.test(a) && !/ExecutionPolicy/.test(a), '못 열면 까닭만: ' + a + r.stderr.slice(-300)); ok(/1분 넘게 답이 없어요/.test(b || ''), '답이 없으면: ' + b);
 }
 await Promise.all([...(T.pwsh ? [host(false), host(true)] : []), screen()]);
 console.log(fail ? `✗ ${fail}개 실패, ${pass}개 통과` : `✔ ${pass} 통과`); process.exit(fail ? 1 : 0);

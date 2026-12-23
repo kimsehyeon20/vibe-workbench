@@ -31,6 +31,7 @@ const blocks = csBlocks(PS).map((c, i) => ['매크로 ' + (i + 1), c]);
 ok(blocks.length >= 3, '매크로 속 C# 덩어리를 찾음: ' + blocks.length);
 ok(blocks.some(([, c]) => c.includes('class McPage') && c.includes('class McView')) && blocks.some(([, c]) => c.includes('class McNear')), '웹 페이지·시작 화면·옆 글자 C# 이 들어 있음');
 blocks.push(['녹화기', G.REC_CS]);
+const au = csBlocks(G.genAuto()).map((c, i) => ['저절로 실행 ' + (i + 1), c]); ok(au.some(([, c]) => c.includes('class McAuto')), '저절로 실행(auto.ps1)의 C# 도 봄'); blocks.push(...au);
 const st = csBlocks(fs.readFileSync(path.join(here, '../desktop/studio.ps1'), 'utf8')).map((c, i) => ['프로그램 ' + (i + 1), c]); ok(st.some(([, c]) => c.includes('class StudioLink')), '프로그램(studio.ps1)의 C# 도 봄: ' + st.length); blocks.push(...st);
 
 // 이름이 Main 이면 그것만으로 경고(CS0028). mcs 는 라이브러리일 때 안 알려 주므로 글자로 봄
