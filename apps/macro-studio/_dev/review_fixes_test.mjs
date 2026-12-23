@@ -1,6 +1,7 @@
 // 개발용: 설계 검토 반영(이어받기 브랜치) 점검.  node apps/macro-studio/_dev/review_fixes_test.mjs
 import { loadApp } from './harness.mjs';
 import { psBalance } from './ps_balance.mjs';
+import fs from 'node:fs';
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0.5, steps: [], vars: [] }] });
@@ -33,5 +34,9 @@ const d4 = { type: 'setvar', name: 'a', from: 'text', secret: true }; G.finalize
 ok(!('secret' in d4), '물어보기가 아니면 가림 표시 지움');
 ok(G.genMenu().includes('$bLog = Btn "실행 기록"'), 'START 메뉴에 실행 기록 단추');
 ok(!psBalance(G.genMenu()).length, 'START 메뉴 PS 괄호·따옴표 짝 ' + psBalance(G.genMenu()).slice(0, 2).join(' / '));
+// 파이썬: 윈도우 기능은 따로 부름. ctypes.windll 은 모든 부품이 함께 써서, 인자 모양을 정하면 uiautomation 의 GetTopLevelControl 이 ArgumentError → 창 제목 없이 이름으로 찾기가 늘 실패했음
+const wd = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8').split('\n').map((t, i) => [i + 1, t]).filter(([, t]) => /ctypes\.windll\./.test(t)).map(a => a[0]);
+ok(!wd.length, '함께 쓰는 ctypes.windll 을 안 건드림: app.js ' + wd.join(', '));
+ok(/k = ctypes\.WinDLL\("kernel32"\); u = ctypes\.WinDLL\("user32"\)/.test(py) && !/windll/.test(py), '파이썬 매크로에 windll 없음');
 console.log(`검토 반영 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

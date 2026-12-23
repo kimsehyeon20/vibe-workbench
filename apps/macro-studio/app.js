@@ -6115,7 +6115,7 @@ class _TyPart:   # 날짜·시간 칸의 조각. now = 지금 값(-1 = 비었음
     def __init__(self, e): self.e = e; self.r = None; self.min = self.max = 0; self.now = self.want = -1; self.k = "?"
 def _ty_front():   # 맨 앞 창이 크롬·엣지(·웨일)인가
     try:
-        import ctypes; u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p
+        import ctypes; u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = ctypes.c_void_p
         b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(u.GetForegroundWindow()), b, 64)
         return b.value.startswith("Chrome_WidgetWin_")
     except Exception: return False
@@ -9811,9 +9811,9 @@ function genPY(l, opts = {}) {
   P.push('if sys.platform == "win32":   # 화면 배율(125·150%)·모니터 여러 대에서도 좌표·캡처가 같은 실제 픽셀 기준이 되게 (pyautogui 보다 먼저)');
   P.push('    try:');
   P.push('        import ctypes');
-  P.push('        if not ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)): ctypes.windll.user32.SetProcessDPIAware()');
+  P.push('        if not ctypes.WinDLL("user32").SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)): ctypes.WinDLL("user32").SetProcessDPIAware()');
   P.push('    except Exception:');
-  P.push('        try: ctypes.windll.user32.SetProcessDPIAware()');
+  P.push('        try: ctypes.WinDLL("user32").SetProcessDPIAware()');
   P.push('        except Exception: pass');
   P.push('try:');
   P.push('    import pyautogui');
@@ -9894,7 +9894,7 @@ function genPY(l, opts = {}) {
   P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
   P.push('    else:');
   P.push('        try:   # keyboard 가 없을 때: 검은 창에서 Enter. 끝나면 원래 창으로 키보드를 돌려줌');
-  P.push('            import ctypes; u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; prev = u.GetForegroundWindow()');
+  P.push('            import ctypes; u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = ctypes.c_void_p; prev = u.GetForegroundWindow()');
   P.push('        except Exception: u = prev = None');
   P.push('        focus_console()');
   P.push('        while not k:   # 한글 자판 그대로 눌러도 알아들음(n=ㅜ, s=ㄴ, q=ㅂ). 다른 글자는 다시 물음(잘못 눌러 실행되지 않게)');
@@ -9934,7 +9934,7 @@ function genPY(l, opts = {}) {
   P.push('    try:');
   P.push('        import ctypes');
   P.push('        from ctypes import wintypes');
-  P.push('        k32 = ctypes.windll.kernel32; u32 = ctypes.windll.user32');
+  P.push('        k32 = ctypes.WinDLL("kernel32"); u32 = ctypes.WinDLL("user32")');
   P.push('        k32.GlobalAlloc.restype = ctypes.c_void_p; k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]');
   P.push('        k32.GlobalLock.restype = ctypes.c_void_p; k32.GlobalLock.argtypes = [ctypes.c_void_p]');
   P.push('        k32.GlobalUnlock.argtypes = [ctypes.c_void_p]');
@@ -9956,7 +9956,7 @@ function genPY(l, opts = {}) {
   P.push('    except Exception: pass');
   P.push('    try:');
   P.push('        import ctypes');
-  P.push('        k32 = ctypes.windll.kernel32; u32 = ctypes.windll.user32');
+  P.push('        k32 = ctypes.WinDLL("kernel32"); u32 = ctypes.WinDLL("user32")');
   P.push('        u32.GetClipboardData.restype = ctypes.c_void_p');
   P.push('        k32.GlobalLock.restype = ctypes.c_void_p; k32.GlobalLock.argtypes = [ctypes.c_void_p]');
   P.push('        k32.GlobalUnlock.argtypes = [ctypes.c_void_p]');
@@ -9988,20 +9988,22 @@ function genPY(l, opts = {}) {
   if (tneedPy.guard) P.push(...pyTextGuardFns(tneedPy.secret));
   P.push('');
   P.push('# ===== 오류로 멈춤: F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료 =====');
+  /* 윈도우 기능은 늘 ctypes.WinDLL(…) 로 따로 부름: ctypes.windll 은 모든 부품이 함께 써서, 거기에 인자 모양(argtypes)을 정하면 uiautomation 이 부를 때 ArgumentError
+     → 이름으로 찾기가 늘 실패했음(진짜 윈도우 시험이 잡음: GetAncestor). at 시험이 생성 파일에 windll 이 없는지 봄 */
   P.push('def _con():   # 실행(검은) 창. 윈도우 터미널이면 그 바깥 창');
   P.push('    import ctypes');
-  P.push('    k = ctypes.windll.kernel32; u = ctypes.windll.user32');
+  P.push('    k = ctypes.WinDLL("kernel32"); u = ctypes.WinDLL("user32")');
   P.push('    k.GetConsoleWindow.restype = ctypes.c_void_p');
   P.push('    u.GetAncestor.restype = ctypes.c_void_p; u.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]');
   P.push('    h = k.GetConsoleWindow()');
   P.push('    return (u.GetAncestor(h, 3) or h) if h else None');
   P.push('def _wpos(h, after, flags):');
-  P.push('    import ctypes; u = ctypes.windll.user32');
+  P.push('    import ctypes; u = ctypes.WinDLL("user32")');
   P.push('    u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]');
   P.push('    u.SetWindowPos(h, after, 0, 0, 0, 0, flags)');
   P.push('def show_console():   # 실행 창을 맨 위에 보이게(키보드 포커스는 안 뺏음). 앞에 있던 창을 돌려줌');
   P.push('    try:');
-  P.push('        import ctypes; u = ctypes.windll.user32');
+  P.push('        import ctypes; u = ctypes.WinDLL("user32")');
   P.push('        u.GetForegroundWindow.restype = ctypes.c_void_p');
   P.push('        prev = u.GetForegroundWindow(); h = _con(); mn = False');
   P.push('        if h:');
@@ -10012,7 +10014,7 @@ function genPY(l, opts = {}) {
   P.push('    except Exception: return (None, False)');
   P.push('def hide_console(st):   # 다시 시작할 때: 맨 위 고정을 풀고 원래 창 뒤로(찾을 화면을 가리지 않게)');
   P.push('    try:');
-  P.push('        import ctypes; u = ctypes.windll.user32');
+  P.push('        import ctypes; u = ctypes.WinDLL("user32")');
   P.push('        prev, mn = st; h = _con()');
   P.push('        if not h: return');
   P.push('        _wpos(h, ctypes.c_void_p(-2), 0x13)');
@@ -10025,7 +10027,7 @@ function genPY(l, opts = {}) {
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn(l));
   P.push('def focus_console():   # 멈춤으로 끝날 때 실행 창을 앞으로');
   P.push('    try:');
-  P.push('        import ctypes; u = ctypes.windll.user32; h = _con()');
+  P.push('        import ctypes; u = ctypes.WinDLL("user32"); h = _con()');
   P.push('        if h: u.ShowWindow(ctypes.c_void_p(h), 9); u.SetForegroundWindow(ctypes.c_void_p(h))');
   P.push('    except Exception: pass');
   P.push(...pyRunLogFns(l));
@@ -10140,7 +10142,7 @@ function genPY(l, opts = {}) {
   if (needsTextFind(l.steps)) P.push(pack ? 'TXTIMGDIR = IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : 'TXTIMGDIR = IMGDIR   # 글자를 기억한 그림 폴더');
   P.push('def _vorigin():   # 모니터 여러 대일 때 전체 화면의 왼쪽 위 좌표(음수일 수 있음)');
   P.push('    try:');
-  P.push('        import ctypes; u = ctypes.windll.user32; return u.GetSystemMetrics(76), u.GetSystemMetrics(77)');
+  P.push('        import ctypes; u = ctypes.WinDLL("user32"); return u.GetSystemMetrics(76), u.GetSystemMetrics(77)');
   P.push('    except Exception: return 0, 0');
   if (pack) {
     P.push(`IMG_NAMES = [${imgNames(l).map(pyJ).join(', ')}]   # 이 작업방이 쓰는 이미지 이름`);
@@ -10212,7 +10214,7 @@ function genPY(l, opts = {}) {
     P.push('    h = None');
     P.push('    try:   # 검은 창은 작업 표시줄로 내려 찍을 화면을 가리지 않게');
     P.push('        import ctypes; h = _con()');
-    P.push('        if h: ctypes.windll.user32.ShowWindow(ctypes.c_void_p(h), 6)');
+    P.push('        if h: ctypes.WinDLL("user32").ShowWindow(ctypes.c_void_p(h), 6)');
     P.push('    except Exception: h = None');
     P.push('    try:');
     P.push('        for _nm in IMG_NAMES:');
@@ -10231,7 +10233,7 @@ function genPY(l, opts = {}) {
     P.push('            except Exception as _e: print("저장 실패:", _nm, _e)');
     P.push('    finally:');
     P.push('        if h:');
-    P.push('            try: ctypes.windll.user32.ShowWindow(ctypes.c_void_p(h), 9)');
+    P.push('            try: ctypes.WinDLL("user32").ShowWindow(ctypes.c_void_p(h), 9)');
     P.push('            except Exception: pass');
     P.push('    print("이미지 찍기 끝.")');
   }
@@ -10457,7 +10459,7 @@ function pyTypeSecretFns() {
     '    try:',
     '        import ctypes',
     '        from ctypes import wintypes',
-    '        k32 = ctypes.windll.kernel32; u32 = ctypes.windll.user32',
+    '        k32 = ctypes.WinDLL("kernel32"); u32 = ctypes.WinDLL("user32")',
     '        k32.GlobalAlloc.restype = ctypes.c_void_p; k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]',
     '        k32.GlobalLock.restype = ctypes.c_void_p; k32.GlobalLock.argtypes = [ctypes.c_void_p]',
     '        k32.GlobalUnlock.argtypes = [ctypes.c_void_p]',
@@ -10482,7 +10484,7 @@ function pyTypeSecretFns() {
     '    return True',
     'def _clip_clear_secret():   # 우리가 넣은 비밀 값이 아직 클립보드에 있으면 비움 (그사이 다른 걸 복사했으면 그대로). 윈도우가 아니면 None',
     '    try:',
-    '        import ctypes; u32 = ctypes.windll.user32',
+    '        import ctypes; u32 = ctypes.WinDLL("user32")',
     '        u32.RegisterClipboardFormatW.restype = ctypes.c_uint; u32.RegisterClipboardFormatW.argtypes = [ctypes.c_wchar_p]',
     '        f = u32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")',
     '    except Exception:',
@@ -10542,7 +10544,7 @@ function pyConfirmFn(l) {
     '_confirm_all = set()   # F6 으로 "이번 실행 동안 묻지 않기"로 정한 동작',
     'def _confirm_box(msg):   # keyboard 가 없을 때: 맨 위 확인 창. 끝나면 원래 창으로 키보드를 돌려줌',
     '    try:',
-    '        import ctypes; u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p',
+    '        import ctypes; u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = ctypes.c_void_p',
     '        prev = u.GetForegroundWindow()',
     '        r = u.MessageBoxW(None, msg + "\\n\\n[예] 실행   [아니요] 이 동작 건너뛰기   [취소] 매크로 끝내기 (엔터 = 취소)", "매크로 설계소", 0x00050223)   # 예·아니요·취소 + 물음표 + 맨 위 + 기본 단추 [취소](0x200)',
     '        try:',
@@ -10880,7 +10882,7 @@ function pyOcrFuncs() {
     '    if x2 - x1 < 3 or y2 - y1 < 3: print("   너무 작아요. F6 으로 다시 드래그하세요"); return False',
     '    p = _txt_img_path(target); cp = None; saved = False',
     '    try:',
-    '        import ctypes; u = ctypes.windll.user32; cp = pyautogui.position()   # 마우스를 글자에서 치우고 찍음 (단추가 마우스 올린 색으로 찍히지 않게)',
+    '        import ctypes; u = ctypes.WinDLL("user32"); cp = pyautogui.position()   # 마우스를 글자에서 치우고 찍음 (단추가 마우스 올린 색으로 찍히지 않게)',
     '        vx, vy = _vorigin(); mx, my = x1 - 30, y1 - 30',
     '        if mx < vx or my < vy: mx, my = min(vx + u.GetSystemMetrics(78) - 1, x2 + 30), min(vy + u.GetSystemMetrics(79) - 1, y2 + 30)',
     '        u.SetCursorPos(int(mx), int(my))',
@@ -10896,7 +10898,7 @@ function pyOcrFuncs() {
     '    except Exception as _e: print("[주의] 저장하지 못했어요:", _e); return False',
     '    finally:',
     '        try:',
-    '            if cp and not saved: ctypes.windll.user32.SetCursorPos(int(cp[0]), int(cp[1]))   # 저장했으면 마우스를 비켜 둔 채로 (바로 다시 찾을 때도 마우스 올림 색이 안 되게)',
+    '            if cp and not saved: ctypes.WinDLL("user32").SetCursorPos(int(cp[0]), int(cp[1]))   # 저장했으면 마우스를 비켜 둔 채로 (바로 다시 찾을 때도 마우스 올림 색이 안 되게)',
     '        except Exception: pass',
     'def find_text(target, bbox, nth, retries, every, sharp=False, near_ok=True):   # 띄어쓰기·대소문자 무시, 위→아래·왼→오른 순 n번째',
     '    t = re.sub(r\'\\s\', \'\', str(target)).lower()',
@@ -11264,7 +11266,7 @@ function pyClipImgFuncs() {
     '        _last_err[0] = "badfile"; return False',
     '    import ctypes',
     '    from ctypes import wintypes',
-    '    k32 = ctypes.windll.kernel32; u32 = ctypes.windll.user32',
+    '    k32 = ctypes.WinDLL("kernel32"); u32 = ctypes.WinDLL("user32")',
     '    k32.GlobalAlloc.restype = ctypes.c_void_p; k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]',
     '    k32.GlobalLock.restype = ctypes.c_void_p; k32.GlobalLock.argtypes = [ctypes.c_void_p]',
     '    k32.GlobalUnlock.argtypes = [ctypes.c_void_p]; k32.GlobalFree.argtypes = [ctypes.c_void_p]',
@@ -11321,7 +11323,7 @@ function pyDragBoxFn() {
     'def _drag_box(prompt):   # 화면(모니터 여러 대면 전체)을 드래그해 네모 영역을 고름 (ESC = 건너뛰기). 실제 픽셀 기준',
     '    import tkinter as tk',
     '    try:',
-    '        import ctypes; u = ctypes.windll.user32',
+    '        import ctypes; u = ctypes.WinDLL("user32")',
     '        vx, vy, vw, vh, pw = u.GetSystemMetrics(76), u.GetSystemMetrics(77), u.GetSystemMetrics(78), u.GetSystemMetrics(79), u.GetSystemMetrics(0)',
     '    except Exception: vw = vh = 0',
     '    root = tk.Tk()',
