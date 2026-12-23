@@ -95,6 +95,16 @@ function rlAltWay(a, step) {
   const h = a.alt[a.alt.length - 1], w = h && step && step.type === 'webclick' ? altWays({ ...step, alt: undefined, notfound: 'pause' }).find(x => altSay(x.s) === h.to) : null;
   return w ? w.w : null;
 }
+/* 이름이 조금 바뀐 것 (L4): 매크로가 까닭에 적은 「이름」 → 바꿀 거리. 지금 동작의 이름이 그때 그대로일 때만. 바꿔 두기만 하고 [저장]은 사람이 */
+function rlAlike(a, step) {
+  if (!a || !step || step.type !== 'webclick' || !a.errMsg) return [];
+  const m = / — (비슷한 이름이 보여요: |이름은 같은데 종류가 달라졌어요\. 지금은 )((?:「[^「」]+」 ?)+)/.exec(a.errMsg), by = webBy(step), now = webText(step);
+  if (!m || by === 'id' || /\{[^{}]+\}/.test(now) || !a.errMsg.includes(`'${now}'`)) return [];
+  const names = m[2].match(/[^「」]+(?=」)/g);
+  if (m[1].startsWith('이름은')) { const k = Object.keys(CTYPE).find(x => CTYPE[x] === names[0]); return k && by === 'name' && k !== step.ctype ? [{ set: { ctype: k }, label: `「${CTYPE[k]}」 종류로 바꾸기` }] : []; }
+  return names.map(n => ({ set: by === 'near' ? { near: n } : { name: n }, label: `「${n}」 이름으로 바꾸기` }));
+}
+function rlUseAlike(at, x) { openStepSheet(at); if (!draft || !x) return; Object.assign(draft, x.set); renderSheetBody(); toast('바꿔 뒀어요 — 맞는지 보고 [저장]을 누르세요'); }
 /* 동작별 고칠 거리 (규칙, AI 없음) */
 function rlAdvice(a, step, l) {
   const out = [];
@@ -127,7 +137,7 @@ function rlAdvice(a, step, l) {
     } else if (find) {
       // 웹 요소: 마지막에 못 찾은 까닭(매크로가 오류 글에 붙임 — WebWhy)에 맞게
       const why = step.type !== 'webclick' ? '' : /보이게 스크롤했어요/.test(a.errMsg) ? 'shown' : /보이지만 회색/.test(a.errMsg) ? 'gray' : /화면 밖에 \d+개 있어요/.test(a.errMsg) ? 'off'
-        : /같은 기준 글자가 여러 곳에 있고/.test(a.errMsg) ? 'many' : /기준 글자는 보이는데/.test(a.errMsg) ? 'nocell' : /기준 글자가 창에 안 보여요/.test(a.errMsg) ? 'nolabel' : /기준 글자가 비었거나/.test(a.errMsg) ? 'badlabel' : '';   // 🧷 옆 글자 (NearWhy)
+        : /같은 기준 글자가 여러 곳에 있고/.test(a.errMsg) ? 'many' : /기준 글자는 보이는데/.test(a.errMsg) ? 'nocell' : /기준 글자가 창에 안 보여요/.test(a.errMsg) ? 'nolabel' : /기준 글자가 비었거나/.test(a.errMsg) ? 'badlabel' : / — 비슷한 이름이 보여요: 「/.test(a.errMsg) ? 'alike' : / — 이름은 같은데 종류가 달라졌어요/.test(a.errMsg) ? 'kind' : / — 같은 이름은 지금 \d+개뿐이에요/.test(a.errMsg) ? 'few' : '';   // 🧷 옆 글자 (NearWhy)
       const PICK = "PC 의 [동작 녹화] 창에서 🎯 가리키기로 그 단추를 집고(F8), 이 동작을 열어 [📋 가리킨 대상 붙여넣기]를 누르세요";
       out.push(`${a.runs}번 중 ${a.err}번 못 찾았어요. ` + ({
         shown: '마지막엔 단추가 화면 밖에 있어서 스크롤해 보여 주고 물었어요. ' + (webSure(step) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 저절로 누르지 않은 거예요 — 그 동작을 이름으로 찾기로 바꾸면 묻지 않아요.' : `늘 그 단추가 맞으면: ${PICK} — 그 이름이 하나뿐이면 다음부터 묻지 않고 눌러요.`),
@@ -137,6 +147,9 @@ function rlAdvice(a, step, l) {
         nocell: `기준 글자는 보였는데 그 ${SIDES[webSide(step)]}에 맞는 칸이 없었어요. 칸이 글자의 어느 쪽인지(오른쪽·아래·왼쪽)와 '요소 종류'를 확인하세요. 사이에 다른 글자가 있으면 그 글자를 기준으로 쓰세요.`,
         nolabel: `기준 글자가 화면에 안 보였어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 글자가 바뀌었으면 ${PICK}.`,
         badlabel: '기준 글자가 비었거나 기호뿐이었어요. {변수}로 적었으면 그 값이 비어 있지 않은지 보세요.',
+        alike: `화면에 비슷한 이름이 있었어요: ${(a.errMsg.split(' — 비슷한 이름이 보여요: ').pop().match(/「[^「」]+」/g) || []).join(' ')}. 단추 이름이 바뀐 것이면 그 이름으로 바꾸세요. 뜻이 다른 단추면(예: 상신 → 상신 취소) 바꾸지 마세요.`,
+        kind: `이름은 그대로인데 종류가 달라져서(지금은 ${(/달라졌어요\. 지금은 (「[^「」]+」)/.exec(a.errMsg) || [])[1] || '다른 것'}) 못 찾았어요. 사이트가 바뀐 것 같으니 '요소 종류'를 바꾸세요.`,
+        few: `같은 이름이 '몇 번째'보다 적었어요(${(/같은 이름은 지금 (\d+개)뿐/.exec(a.errMsg) || [])[1]}). 목록의 줄 수가 달라질 수 있는 화면이면 '몇 번째' 대신 옆 글자로 찾게 바꾸거나, 화면이 다 뜨도록 '다시 찾기 횟수'를 늘리세요.`,
       }[why] || "화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 이름·그림이 바뀌었으면 다시 지정하세요."));
       if (step.type === 'webclick' && !why) out.push(`${webBy(step) === 'id' ? '칸 번호(id)가' : '단추 이름이'} 바뀌었으면: ${PICK}.`);
       if (!why && l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
@@ -192,6 +205,7 @@ const RL_WHY = [   // 까닭 = 오류 글 맨 끝 ' — ' 뒤에 매크로가 �
   [/기준 글자가 표 안에 없어요|그 칸 번호\(id\)는 표가 아니에요|안에 표가 \d+개/, '가리킨 것이 표가 아니거나 표가 여러 개임'], [/기준 글자가 창에 (안 보여요|없어요)|그 글자가 창에 없어요/, '기준 글자가 화면에 없음'], [/기준 글자가 비었거나|찾을 글자가 비었어요/, '찾을 글자가 비었거나 기호뿐임({변수} 값이 비었을 수 있음)'],
   [/그 칸 번호\(id\)가 창에 없어요/, '그 칸 번호(id)가 화면에 없음'], [/다른 종류예요/, '찾은 칸의 종류가 다름'], [/그 이름의 입력칸이 없어요/, '그 이름의 입력칸이 화면에 없음'],
   [/지난번에 읽은 것과 똑같아요/, '지난번에 읽은 것과 똑같음(아직 안 바뀌었거나 마지막 쪽)'], [/아직 줄이 없어요/, '표는 있는데 줄이 아직 없음'], [/아직 비어 있어요/, '찾았지만 아직 비어 있음'], [/확실하지 않아요/, '어느 글자를 읽을지 확실하지 않음'], [/비밀번호 칸은 읽지 않아요/, '비밀번호 칸이라 읽지 않음'],
+  [/^비슷한 이름이 보여요/, '이름이 조금 바뀐 것으로 보임(새 이름은 사람이 화면을 보고 정해야 함)'], [/^이름은 같은데 종류가 달라졌어요/, '이름은 같은데 요소 종류가 바뀜'], [/^같은 이름은 지금 \d+개뿐/, '같은 이름이 몇 번째보다 적음'],
   [/켤 수 없어요/, '이 PC 에서 값 넣기 도구를 못 씀'], [/막은 칸|안 받는 칸이에요/, '붙여넣기를 막은 칸으로 보임'], [/읽기 전용/, '읽기 전용 칸으로 보임'], [/라디오의 이름|보기의 이름이 비었/, '고를 이름이 비어 있음'], [/보기가 없어요|라디오가 없어요/, '목록·라디오에 그 이름이 없음'], [/여러 개|둘 이상/, '같은 이름의 보기가 여러 개'], [/가려져|덮고/, '다른 창이나 안내 창에 가려짐'],
   [/자리를 알아보지 못했어요/, '날짜·시간 칸을 알아보지 못함'], [/다시 그려|새로 그려|화면이 바뀌어/, '넣는 동안 화면이 다시 그려짐'], [/켜기|켜졌는지|라디오는 끌 수/, '켜고 끄는 칸에 맞지 않는 값'], [/^이 칸은 |이 칸에 맞는|이 칸이 받는|날짜·시간/, '날짜·시간 칸에 맞지 않는 값이거나 칸이 안 받음'], [/숫자만 받는/, '숫자만 받는 칸임'], [/뒤에 붙었어요|넣은 것과 달라요|비우지 못했어요|바뀌지 않았어요/, '넣은 값이 칸에 그대로 안 남음'], [/빈 채로예요|글자가 그대로예요/, '넣었는데 칸이 비어 있거나 그대로임'],
   [/관리자 권한으로 켠/, '키를 안 받는 창임(관리자 권한 프로그램일 수 있음)'], [/^클립보드를 쓸 수 없어/, '클립보드를 못 씀'], [/그 이름이 안 보여요/, '보기를 눌렀는데 골라졌는지 확인하지 못함'],
@@ -281,7 +295,7 @@ function rlShow(p) {
     + `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + top.map((a, i) => `<div class="lint-item${a.err || a.die || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
     + `<div class="rl-chips">${chg(a) ? `<span class="on">${CHG[chg(a)]}</span>` : ''}${[a.runs && `실행 ${a.runs}`, a.die && `오류로 끝남 ${a.die}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : a.step && isReadStep(a.step) ? '못 읽음' : a.step && isSetStep(a.step) ? '못 넣음' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.alt.length && `다른 방법 ${a.alt.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}${a.shot ? `<li>📷 마지막에 멈춘 화면: PC 의 작업방 폴더 → <code>실행기록\\사진\\${escapeHtml(a.shot)}</code></li>` : ''}</ul>`
-    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>${rlAltWay(a, a.step) ? ` <button type="button" class="mini" data-rlalt="${i}">🔁 이 방법으로 바꾸기</button>` : ''}` : '') + `</div>`).join('');
+    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>${rlAltWay(a, a.step) ? ` <button type="button" class="mini" data-rlalt="${i}">🔁 이 방법으로 바꾸기</button>` : ''}${chg(a) ? '' : rlAlike(a, a.step).map((x, j) => ` <button type="button" class="mini" data-rlname="${i}" data-j="${j}">${escapeHtml(x.label)}</button>`).join('')}` : '') + `</div>`).join('');
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
   h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 튼튼하게 점검도 해 보기</button>`;
   out.innerHTML = h;
@@ -289,6 +303,7 @@ function rlShow(p) {
   out.querySelectorAll('[data-rlalt]').forEach(b => { b.onclick = () => {   // 편집 창을 열어 그 방법으로 바꿔 두기만 함 — [저장]은 사람이
     const a = s.problems[Number(b.dataset.rlalt)], w = rlAltWay(a, a.step); rlClose(); openStepSheet(a.at); if (w) { useWay(w); renderSheetBody(); toast('방법을 바꿔 뒀어요 — 보고 [저장]을 누르세요'); }
   }; });
+  out.querySelectorAll('[data-rlname]').forEach(b => { b.onclick = () => { const a = s.problems[Number(b.dataset.rlname)], x = rlAlike(a, a.step)[Number(b.dataset.j)]; rlClose(); rlUseAlike(a.at, x); }; });
   const ab = document.getElementById('rl-ai'); if (ab) ab.onclick = () => { rlClose(); aiAttachLog(rl); };
   const lb = document.getElementById('rl-lint'); if (lb) lb.onclick = () => { rlClose(); if (typeof lintOpen === 'function') lintOpen(); };
 }

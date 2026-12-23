@@ -123,7 +123,7 @@ try {
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
   Write-Host '② -2b 안 되면 처음부터 다시 · 다른 작업방 실행'
   Ok (Push '부르기 시험*') '[부르기 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-4' 90; $x = LogText 'macro-4'
-  Ok ($e -like '=== 끝까지*') ('부른 작업방이 읽은 값을 부른 쪽에서 봄: ' + $e); Ok ([regex]::Matches($x, '→ \[다시\] 묶음').Count -eq 1) '첫 번에 못 찾으면 묶음의 처음부터 한 번 더'; Ok ($x -match '#cl\d+--cl\d+') '기록에 부른 작업방의 동작'; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-4') -match '(?m)=== 멈춤' } 20) }
+  Ok ($e -like '=== 끝까지*') ('부른 작업방이 읽은 값을 부른 쪽에서 봄: ' + $e); Ok ([regex]::Matches($x, '→ \[다시\] 묶음').Count -eq 1) '첫 번에 못 찾으면 묶음의 처음부터 한 번 더'; Ok ($x -match '\[다시\] 묶음[^\r\n]*비슷한 이름이 보여요: 「부서」') ('비슷한 이름을 알려 줌: ' + [regex]::Match($x, '\[다시\] 묶음[^\r\n]*').Value); Ok ($x -match '#cl\d+--cl\d+') '기록에 부른 작업방의 동작'; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-4') -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
@@ -232,13 +232,13 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $ew = EdgeWin; $r = $ew.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height - 60)); $fg = [Hand]::GetForegroundWindow()
   $at = (Get-Date).AddSeconds(85).ToString('HH:mm'); $o = When ('{"do":"when","what":"set","folder":"macro-6","name":"아이콘 시험","times":["' + $at + '"],"days":127}'); Write-Host ('  ' + (Get-Date).ToString('HH:mm:ss') + ' ' + $o); Ok ($o -match '"ok":true' -and $o -match [regex]::Escape($at) -and $o -match '"next":"20') "$at 로 바꿈"
   Ok (Until { (LogText 'macro-6') -match '\[저절로\]' } 130) '정한 시각이 되니 저절로 켜짐'; Start-Sleep 2; Cons '알림'; Shot 'auto-soon'; Ok (Until { (Count 'macro-6' '=== 시작') -eq 2 } 60) '10초 뒤 시작'; Ok (Until { [Hand]::GetForegroundWindow() -eq $fg } 4) '도는 동안 쓰던 창이 앞에'; Cons '저절로 도는 중'
-  Ok (Until { (Count 'macro-6' '=== 끝까지') -eq 2 } 40) '끝까지 함'; Ok (Until { (Left '*macro-6*').Count -eq 0 } 20) '잘 끝나면 창이 저절로 닫힘'; Tail 'macro-6' 6; Start-Sleep 1; $i = Get-ScheduledTaskInfo -TaskPath '\MacroStudio\' -TaskName 'macro-6'; Ok ($i.LastTaskResult -eq 0) ('작업 스케줄러의 지난 결과: ' + $i.LastTaskResult + ' · 다음 ' + $i.NextRunTime)
+  Ok (Until { (Count 'macro-6' '=== 끝까지') -eq 2 } 40) '끝까지 함'; Ok (Until { @(Left '*macro-6*').Count -eq 0 } 20) '잘 끝나면 창이 저절로 닫힘'; Tail 'macro-6' 6; Start-Sleep 1; $i = Get-ScheduledTaskInfo -TaskPath '\MacroStudio\' -TaskName 'macro-6'; Ok ($i.LastTaskResult -eq 0) ('작업 스케줄러의 지난 결과: ' + $i.LastTaskResult + ' · 다음 ' + $i.NextRunTime)
   # 기다리는 시간을 줄여서: 아무도 없으면 끝냄
   $af = Join-Path $App 'tools\auto.ps1'; $t = [System.IO.File]::ReadAllText($af, $utf8); $t2 = $t.Replace('$SOON = 10;', '$SOON = 4;').Replace('$IDLE = 600;', '$IDLE = 8;'); Ok ($t2 -ne $t) '시험용으로 시간을 줄임'; [System.IO.File]::WriteAllText($af, $t2, (New-Object System.Text.UTF8Encoding $true))
   $m0 = Count 'macro-3' '=== 멈춤'; $o = When '{"do":"when","what":"set","folder":"macro-3","name":"시작 시험","times":["03:00"],"days":1}'; Ok ($o -match '"ok":true') '둘째 작업방도 켬'; Start-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-3'
-  Ok (Until { (LogText 'macro-3') -match '=== 멈춤: 10분 동안 아무도 없어 끝냈어요' } 150) '멈춤 창에서 아무도 없으면 끝냄'; Start-Sleep 2; Tail 'macro-3' 6; Shot 'auto-stay'; Ok ((Left '*macro-3*macro.*').Count -eq 0) '기다리던 매크로도 끝남'; $n = (Left '*auto.ps1*macro-3*').Count; Ok ($n -ge 1) "까닭을 적은 창은 남아 있음 ($n)"
+  Ok (Until { (LogText 'macro-3') -match '=== 멈춤: 10분 동안 아무도 없어 끝냈어요' } 150) '멈춤 창에서 아무도 없으면 끝냄'; Start-Sleep 2; Tail 'macro-3' 6; Shot 'auto-stay'; Ok (@(Left '*macro-3*macro.*').Count -eq 0) '기다리던 매크로도 끝남'; $n = @(Left '*auto.ps1*macro-3*').Count; Ok ($n -ge 1) "까닭을 적은 창은 남아 있음 ($n)"
   $c0 = Count 'macro-3' '\[저절로\]'; Start-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-3'; [void](Until { (Count 'macro-3' '\[저절로\]') -gt $c0 } 40); foreach($k in 1..8){ if((LogText 'macro-3') -match '종료\(F9\) — 시작 전에'){ break }; [Hand]::Key(0x78); Start-Sleep -Milliseconds 400 }
-  Ok ((LogText 'macro-3') -match '종료\(F9\) — 시작 전에') 'F9 = 이번엔 안 함'; Ok (Until { (Left '*auto.ps1*macro-3*').Count -eq 0 } 15) '지난번에 남겨 둔 까닭 창도 닫힘'
+  Ok ((LogText 'macro-3') -match '종료\(F9\) — 시작 전에') 'F9 = 이번엔 안 함'; Ok (Until { @(Left '*auto.ps1*macro-3*').Count -eq 0 } 15) '지난번에 남겨 둔 까닭 창도 닫힘'
   $o = When '{"do":"when","what":"del","folder":"macro-3"}'; Ok ($o -match '"ok":true' -and $o -notmatch 'macro-3' -and $o -match 'macro-6') ('끄기는 그 작업방 것만: ' + $o)
   # 맨 끝: 화면을 잠근 채
   Add-Type -Namespace Lk -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool LockWorkStation();'
