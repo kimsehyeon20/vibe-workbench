@@ -876,7 +876,7 @@ function migrateStep(s) {
   }
   if (s.type === 'repeat') {
     if (!Array.isArray(s.children)) s.children = [];
-    if (s.count == null || s.count === '') s.count = 1;
+    if (s.count == null) s.count = 1;
     if ('mode' in s && s.mode !== 'rows') delete s.mode;   // 방식: 없음 = 횟수(멈출 때까지 = count 0), 'rows' = 📗 엑셀 줄마다 (D9). 모르는 값은 횟수 방식으로
   }
   if (s.type === 'hotkey') {
@@ -2423,6 +2423,7 @@ function finalizeDraft(d) {
   if (d.note != null) { d.note = cleanNote(d.note); if (!d.note) delete d.note; }
   if (d.confirm !== true) delete d.confirm;
   if (d.off !== true) delete d.off;   // ⏸ 꺼 둠 (D12)
+  if (d.type === 'scene' && d.on !== 'web' && d.diff === 'new') d.diff = 'fix';   // 🚩 '늘 새로 열기'는 웹 페이지에만 있음 (고르고 나서 프로그램 창으로 바꾸면 남던 것)
   if (!typeHow(d)) delete d.how;      // ⌨ 알아서면 안 적음 (D19)
   if (d.type === 'webclick') {   // 기록한 자리: 둘 다 비면 지움, 하나만 적었으면 남겨 "둘 다 적으세요" 경고가 보이게
     const e = v => v === '' || v == null;
