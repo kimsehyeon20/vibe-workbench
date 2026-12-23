@@ -37,7 +37,7 @@ const TREES = [], ASK = [], POINT = [], FORMS = makeForms(Number(process.env.N) 
 const browser = await pw.chromium.launch(), four = f => Promise.all([0, 1, 2, 3].map(f));
 const ask = (no, s, tag, expect, say, fast = true) => ASK.push({ no, q: [G.webText(s), G.webMatch(s), G.readKind(s), String(s.nth || 1)], tag, expect, say, fast });
 async function layouts() {
-  const f12 = await browser.newPage(); await f12.route(/^https?:/, r => r.abort()); await f12.goto(pathToFileURL(path.join(here, '../index.html')).href);
+  const f12 = await browser.newPage(); await f12.route(/^https?:/, r => r.abort()); await f12.goto(pathToFileURL(path.join(here, '../studio.html')).href);
   const guess = h => f12.evaluate(x => f12Reads(new DOMParser().parseFromString(x, 'text/html')), h);
   const P = [], F = [];   // 차례가 늘 같게 모아 뒀다 넣음
   await four(async w => {
@@ -167,7 +167,7 @@ async function sheet() {
   try {
     await ctx.route(/^https?:/, r => r.abort());
     await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '읽기', delay: 0, gap: 0, steps, vars: [{ name: '번', value: '1' }] }] }));
-    await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+    await p.goto(pathToFileURL(path.join(here, '../studio.html')).href);
     const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector(SHEET); }, keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden); };
     const pick = (g, v) => p.click(`[data-group="${g}"] [data-value="${v}"]`), saved = i => p.evaluate(n => state.loops[0].steps.at(n), i), row = id => p.innerText(`#steps .step[data-id="${id}"]`), on = () => p.$$eval('[data-way]', L => L.map(b => b.classList.contains('on')));
     const d = () => p.evaluate(() => ({ by: draft.by || 'name', name: draft.name, aid: draft.aid, near: draft.near, side: draft.side, match: draft.match, ctype: draft.ctype, nth: draft.nth, nthVar: draft.nthVar, readTo: draft.readTo })), flat = async m => ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '편집 창: 폰 폭에서 옆으로 안 넘침 — ' + m);

@@ -130,7 +130,7 @@ async function record() {
 
 /* ---------- 2) F12 도우미: 소스만 보고 짐작한 옆 글자 ---------- */
 async function f12() {
-  const p = await browser.newPage(); await p.route(/^https?:/, r => r.abort()); await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+  const p = await browser.newPage(); await p.route(/^https?:/, r => r.abort()); await p.goto(pathToFileURL(path.join(here, '../studio.html')).href);
   let right = 0, none = 0; const bad = [];
   for (const [f, html] of Object.entries(FORMS)) {
     const guess = await p.evaluate(h => { const d = new DOMParser().parseFromString(h, 'text/html'), r = {}; d.querySelectorAll('[data-k]').forEach(el => { r[el.dataset.k] = [f12Kind(el), f12Label(el, f12Kind(el))]; }); return r; }, f === '안쪽' ? INNER : html);
@@ -157,7 +157,7 @@ async function sheet() {
   try {
     await ctx.route(/^https?:/, r => r.abort());
     await p.addInitScript(s => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', s); }, JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps, vars: [] }] }));
-    await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+    await p.goto(pathToFileURL(path.join(here, '../studio.html')).href);
     const open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('[data-act="paste-target"]'); }, by = v => p.click(`[data-group="by"] [data-value="${v}"]`), way = i => p.click(`[data-way="${i}"]`);
     const d = () => p.evaluate(() => ({ by: draft.by || 'name', name: draft.name, aid: draft.aid, near: draft.near, side: draft.side, nth: draft.nth })), saved = i => p.evaluate(n => state.loops[0].steps[n], i), keep = async () => { await p.click('#sheet-save'); await p.waitForFunction(() => !document.querySelector('#sheet').classList.contains('show')); };
     const row = id => p.innerText(`#steps .step[data-id="${id}"]`), flat = async m => ok(await p.evaluate(() => { const e = document.querySelector('#sheet-body'); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }), '편집 창: 폰 폭에서 옆으로 안 넘침 — ' + m);

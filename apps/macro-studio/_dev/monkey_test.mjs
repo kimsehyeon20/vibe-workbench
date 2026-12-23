@@ -81,7 +81,7 @@ const b = await pw.chromium.launch(); let bad = 0, acts = 0, i = 0; const t0 = D
 async function worker() {
   while (i < N) {
     const seed = S0 + i++, desk = seed % 2 === 0, wide = seed % 3 === 0, cx = await b.newContext({ viewport: desk ? { width: wide ? 1040 : 760, height: 820 } : { width: 390, height: 780 } }), p = await cx.newPage(); await p.route(/^https?:/, r => r.abort()); if (desk) await p.addInitScript(PC);
-    p.on('download', d => d.cancel().catch(() => {})); await p.goto('file://' + app + '/index.html'); await p.waitForTimeout(120);
+    p.on('download', d => d.cancel().catch(() => {})); await p.goto('file://' + app + '/studio.html'); await p.waitForTimeout(120);
     let r; try { r = await Promise.race([p.evaluate(MONKEY, [seed, K]), new Promise((_, no) => setTimeout(() => no(new Error('60초 안에 안 끝남 (멈춤)')), 60000))]); } catch (e) { r = { bad: ['시험이 끊김: ' + e.message.split('\n')[0]], trail: [], n: 0, loops: [] }; }
     if (process.env.SHOW) console.log(seed, r.n, JSON.stringify(r.calls), '서로 다른 것', r.used, '작업방', r.nl, JSON.stringify(r.kinds), (r.top || []).join(' / ')); if (r.stuck) { if (out) await p.screenshot({ path: path.join(out, `stuck-${seed}.png`) }); console.log('갇힌 때:', r.nall, JSON.stringify(r.info, null, 1)); } acts += r.n; if (r.bad.length) { bad++; const k = r.bad[0].replace(/[0-9]+/g, '0').slice(0, 60); kinds.set(k, (kinds.get(k) || 0) + 1); if (kinds.get(k) < 3) console.log(`✗ 씨앗 ${seed}${desk ? ' (PC)' : ' (폰)'}: ${r.bad.slice(0, 2).join(' | ')}\n    ${r.trail.join('  →  ')}`); }
     if (out) r.loops.forEach((l, j) => { fs.writeFileSync(path.join(out, `m${seed}-${j}.ps1`), '\ufeff' + l.ps.replace(/^\ufeff/, '')); fs.writeFileSync(path.join(out, `m${seed}-${j}.py`), l.py); }); await cx.close();

@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.23-4';
+const APP_VERSION = '2026.12.23-5';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -2222,7 +2222,7 @@ function fieldsFor(type) {
 }
 
 function coordHint() {
-  return `<p class="hint">X·Y 숫자를 모르면 PC로 받은 폴더의 START 메뉴 [좌표 찾기]를 눌러 마우스를 원하는 곳에 올려 보세요. 숫자가 보여요.</p>`;
+  return `<p class="hint">X·Y 숫자를 모르면 START 메뉴의 [좌표 찾기]를 눌러 마우스를 원하는 곳에 올려 보세요. 숫자가 보여요.</p>`;
 }
 function chk(group, value, label, on) {
   const active = on !== undefined ? on : String(draft[group]) === String(value);
@@ -3594,7 +3594,7 @@ function psCaptureFns() {
 }
 /* variables.txt 첫머리 (웹에서 받는 zip 에는 이 파일을 넣지 않음 → PC에서 고친 값이 덮어써지지 않음) */
 const VARS_HEAD = ['# 변수 값 (한 줄에 하나:  이름=값 )   # 로 시작하는 줄은 메모예요.',
-  '# 여기서 고친 값이 우선이에요. 안 고친 값은 웹에서 바꾸면 다음 실행 때 따라 바뀌어요. 웹 값으로 되돌리려면 그 줄을 지우세요.'];
+  '# 여기서 고친 값이 우선이에요. 안 고친 값은 매크로 설계소에서 바꾸면 다음 실행 때 따라 바뀌어요. 설계소의 값으로 되돌리려면 그 줄을 지우세요.'];
 function psVarsFileFns(l, pack) {
   if (!pack) return ['function EnsureVarsFile(){}   # 따로 받은 파일은 variables.txt 를 만들지 않음 (직접 만든 파일만 읽음)', 'function CheckOwner(){}'];
   const vs = (l.vars || []).map(v => ({ n: cleanVarName(v.name), v: String(v.value ?? '').replace(/[\r\n]+/g, ' ') })).filter(x => x.n);
@@ -3643,11 +3643,11 @@ function psVarsFileFns(l, pack) {
     '          $side[$k] = $w; $upd += $k',
     '        }',
     '      }',
-    '      if($add.Count -gt 0){ [void]$lines.Add("# 웹에서 새로 생긴 변수"); foreach($x in $add){ [void]$lines.Add($x) } }',
+    '      if($add.Count -gt 0){ [void]$lines.Add("# 새로 생긴 변수"); foreach($x in $add){ [void]$lines.Add($x) } }',
     '      if($add.Count -gt 0 -or $upd.Count -gt 0){',
     '        [System.IO.File]::WriteAllText($vf, (($lines -join $nl) + $nl), (New-Object System.Text.UTF8Encoding($true)))',
     '        if($add.Count -gt 0){ Write-Host ("variables.txt 에 새 변수를 더했어요: " + (($add | ForEach-Object { $_.Substring(0, $_.IndexOf("=")) }) -join ", ")) }',
-    '        if($upd.Count -gt 0){ Write-Host ("variables.txt 를 웹의 새 값으로 바꿨어요(PC에서 안 고친 것만): " + ($upd -join ", ")) }',
+    '        if($upd.Count -gt 0){ Write-Host ("variables.txt를 설계소의 새 값으로 바꿨어요(여기서 안 고친 것만): " + ($upd -join ", ")) }',
     '      }',
     '    }',
     '    $sideNew = ($side.Keys | ForEach-Object { $_ + "=" + $side[$_] }) -join $nl',
@@ -5210,10 +5210,16 @@ public static class McType {
     return true;
   }
   static bool Inner(AutomationElement e) { return TreeWalker.RawViewWalker.GetFirstChild(e) != null; }   // 안에 요소가 있음 = 서식 있는 편집 칸(contenteditable): 글자가 안쪽 요소로 들고 값은 빈 채로 보일 수 있어 안 봄
+  // 바로 안의 숫자 조각들 (기본 보기에 없는 껍데기 묶음은 건너봄, 파이썬 _ty_clock 과 같은 규칙).
+  // FindAll(Children) 은 껍데기 묶음에 물으면 진짜 엣지에서 맨 앞 조각(월)을 빠뜨림(둘만 줌 → 주 칸으로 잘못 앎) → 전체 보기로 하나씩 넘겨 가며 봄
+  static void Spinners(AutomationElement up, List<AutomationElement> l, int d) {
+    int n = 0; for (AutomationElement k = TreeWalker.RawViewWalker.GetFirstChild(up); k != null && n++ < 200; k = TreeWalker.RawViewWalker.GetNextSibling(k))
+      if (k.Current.ControlType == ControlType.Spinner) l.Add(k); else if (d < 4 && !k.Current.IsControlElement) Spinners(k, l, d + 1);
+  }
   // 날짜·시간 칸의 조각이면 b.Parts 를 채우고 true. 혼자 있는 숫자 칸이면 false
   static bool Split(TyBox b, int pid) {
     AutomationElement up = TreeWalker.RawViewWalker.GetParent(b.E); if (up == null) return false;
-    AutomationElementCollection kids = up.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner));
+    List<AutomationElement> kids = new List<AutomationElement>(); Spinners(up, kids, 0);
     if (kids.Count < 2) return false;
     bool date = false, all;   // date = 입력칸(Edit) 안의 조각들: 날짜·월·주 칸이 확실함. 시간 칸은 묶음(Group)이라 범위로 앎
     for (int i = 0; i < 5 && up != null && !date; i++, up = TreeWalker.RawViewWalker.GetParent(up)) { ControlType t = up.Current.ControlType; date = t == ControlType.Edit; if (!date && t != ControlType.Group) { if (i == 0) return false; break; } }
@@ -5428,7 +5434,7 @@ const SET_CS = String.raw`
     object o; if (e.TryGetCurrentPattern(TogglePattern.Pattern, out o)) { ToggleState s = ((TogglePattern)o).Current.ToggleState; return s == ToggleState.On ? 1 : s == ToggleState.Off ? 0 : 2; }
     return e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out o) ? (((SelectionItemPattern)o).Current.IsSelected ? 1 : 0) : -1;
   }
-  static int Spins(AutomationElement e) { return e.FindAll(TreeScope.Children, SPIN).Count; }
+  static int Spins(AutomationElement e) { List<AutomationElement> l = new List<AutomationElement>(); Spinners(e, l, 0); return l.Count; }
   static AutomationElement DateOf(AutomationElement e, ControlType t) {   // 날짜·시간 칸이면 그 조각 하나, 아니면 null
     if (t == ControlType.Spinner) { AutomationElement up = TreeWalker.RawViewWalker.GetParent(e); return up != null && Spins(up) > 1 ? e : null; }
     if (t != ControlType.Edit && t != ControlType.Group) return null;
@@ -5626,6 +5632,8 @@ const REC_VAL_CS = String.raw`
   public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
 `;
 const TYPE_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices; using System.Windows.Automation;';
+/* 옛날식 윈도우 프로그램의 단추·칸을 알아보는 부품을 켬. PowerShell 이 요소 도구를 바로 부르면 이 부품이 켜지다 말아(부른 쪽을 못 알아봄) 단추가 모두 Pane 으로 보임 → 맨 먼저 .NET 을 거쳐 한 번 부름 (진짜 윈도우에서 확인) */
+const UIA_WAKE = "try { [void][System.Windows.Automation.ClientSettings].GetMethod('RegisterClientSideProviders').Invoke($null, @(,[System.Windows.Automation.ClientSideProviderDescription[]]@())) } catch {}";
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 const PS_NEAR_ADD = 'Add-Type -ReferencedAssemblies @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location) -TypeDefinition $nearCs -ErrorAction Stop';
 /* 🧷 옆 글자로 찾기(McNear)를 매크로에 넣기: 녹화기와 같은 C# 글자 그대로. 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서) */
@@ -6453,7 +6461,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
   return [
     '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) =====',
     '$script:uiaReady = $false',
-    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
+    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; ' + UIA_WAKE + '; $script:uiaReady = $true } catch { Write-Host "[주의] 이 PC에서 웹 요소 찾기(UI Automation)를 쓸 수 없어요." -ForegroundColor Yellow }',
     ...(near || read ? psNearFuncs(read) : []),
     '# 찾을 창: 제목 일부가 있으면 그 창, 없으면 지금 맨 앞(키보드가 가 있는) 창',
     'function WebTopWindow($win){',
@@ -6697,7 +6705,7 @@ function psAltFns(read) {
     'function AltNote($a, $w){',
     '  $script:altWay = $w; if($script:altKeep.ContainsKey($a.Id)){ return }',
     "  $script:altKeep[$a.Id] = $true; $m = '[고침] 다른 방법으로 찾음: ' + $w.Say + '  (못 찾은 것: ' + $a.Say + ')'",
-    "  Write-Host ($m + '  — 웹의 실행 기록 보기에서 이 방법으로 바꿀 수 있어요') -ForegroundColor Cyan; RunLog $m",
+    "  Write-Host ($m + '  — 📒 실행 기록 보기에서 이 방법으로 바꿀 수 있어요') -ForegroundColor Cyan; RunLog $m",
     '}',
     'function AltStep($a, $kept, $retries, $everyMs, $see){   # 찾은 자리(FindWeb 과 같은 꼴) 또는 $null. $kept = 이번 실행에서 이미 바꿔 찾은 동작이면 그것부터',
     '  $script:altSkip = $false; $script:altWhy = ""; $tries = 1; $again = 0',
@@ -6837,7 +6845,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '    _alt_way[0] = w',
     '    if a["Id"] in _alt_keep: return',
     '    _alt_keep.add(a["Id"]); m = "[고침] 다른 방법으로 찾음: " + w["Say"] + "  (못 찾은 것: " + a["Say"] + ")"',
-    '    print(m + "  — 웹의 실행 기록 보기에서 이 방법으로 바꿀 수 있어요"); run_log(m)',
+    '    print(m + "  — 📒 실행 기록 보기에서 이 방법으로 바꿀 수 있어요"); run_log(m)',
     'def alt_step(a, kept, retries, every, see):   # 찾은 자리(find_web 과 같은 꼴) 또는 None. kept = 이번 실행에서 이미 바꿔 찾은 동작이면 그것부터',
     '    _alt_skip[0] = False; _alt_why[0] = ""; again = 0',
     '    if kept:',
@@ -9532,11 +9540,11 @@ function genPY(l, opts = {}) {
     P.push("                        q = t.find('=')");
     P.push('                        if q > 0 and t[:q].strip() == k: lines[j] = t[:q + 1] + w');
     P.push('                    side[k] = w; upd.append(k)');
-    P.push('            if add: lines += ["# 웹에서 새로 생긴 변수"] + add');
+    P.push('            if add: lines += ["# 새로 생긴 변수"] + add');
     P.push('            if add or upd:');
     P.push('                _write_lines(f, lines)');
     P.push('                if add: print("variables.txt 에 새 변수를 더했어요:", ", ".join(x.split("=", 1)[0] for x in add))');
-    P.push('                if upd: print("variables.txt 를 웹의 새 값으로 바꿨어요(PC에서 안 고친 것만):", ", ".join(upd))');
+    P.push('                if upd: print("variables.txt를 설계소의 새 값으로 바꿨어요(여기서 안 고친 것만):", ", ".join(upd))');
     P.push('        if web and (side != side_old or not os.path.exists(sf)): _write_lines(sf, [k + "=" + v for k, v in side.items()])');
     P.push("    except Exception as _e: print('[주의] variables.txt 를 만들거나 고치지 못했어요(메모장으로 열려 있으면 닫아 주세요):', _e)");
     P.push('    return f');
@@ -12158,7 +12166,7 @@ function genRecorder() {
     ...REC_CS.split('\n'),
     "'@",
     '$uia = $true',
-    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; Add-Type -AssemblyName WindowsBase } catch { $uia = $false }',
+    'try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; Add-Type -AssemblyName WindowsBase; ' + UIA_WAKE + ' } catch { $uia = $false }',
     'if(-not $uia){ throw "이 PC에서 화면 요소 읽기(UI Automation)를 쓸 수 없어요." }',
     '# 참조할 부품은 이미 불러온 것의 실제 위치로 (이름만 주면 못 찾는 PC가 있어서)',
     '$refs = @([System.Windows.Forms.Form].Assembly.Location, [System.Drawing.Point].Assembly.Location, [System.Windows.Automation.AutomationElement].Assembly.Location,',
@@ -12501,7 +12509,7 @@ function genPcCheck() {
     '# 6) UIA (화면 요소 읽기)',
     'if($script:isWin -and $script:full){',
     '  try {',
-    '    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop',
+    '    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop; ' + UIA_WAKE,
     '    $t0 = Get-Date',
     '    $wins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)',
     '    Put "ok" "uia" ("UIA(화면 요소 읽기) 됨 — 바탕화면의 창 " + $wins.Count + "개 · " + [int]((Get-Date) - $t0).TotalMilliseconds + "ms")',
@@ -13235,7 +13243,7 @@ function genMenu() {
     'function Fill(){',
     '  $keep = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear()',
     '  foreach($m in $items){ $t = [string]$m.name + "    (" + [string]$m.folder + ")"; try { $t = LabelOf $m } catch {}; [void]$lb.Items.Add($t) }',
-    '  if($items.Count -eq 0){ [void]$lb.Items.Add("(작업방이 없어요 — 웹에서 만든 뒤 다시 받으세요)") }',
+    '  if($items.Count -eq 0){ [void]$lb.Items.Add("(작업방이 없어요 — 매크로 설계소에서 먼저 만드세요)") }',
     '  $lb.EndUpdate()',
     '  if($items.Count -gt 0){ $lb.SelectedIndex = [Math]::Max(0, [Math]::Min($keep, $items.Count - 1)) }',
     '}',
@@ -13334,8 +13342,8 @@ function packReadme(list, built) {
     '   이미지가 필요한 매크로는 메뉴의 [이미지 찍기]로 먼저 찍어 두세요(찾을 부분을 마우스로 드래그). 무설치(PS1)는 실행할 때도 물어봐요.',
     '3) 회사 PC 처럼 처음 쓰는 PC 면 메뉴의 [PC 점검]부터 — 이 PC 에서 되는 방식(무설치·파이썬·AHK)과 지금 창(EP 등) 요소 요약을 보고서로 만들어 클립보드에 복사해요.',
     '',
-    '[웹에서 고쳤거나 작업방을 더했을 때]',
-    '새로 받은 zip 을 열고 macro-studio 폴더를 같은 자리(바탕화면)에 다시 끌어다 놓은 뒤 "파일 바꾸기"를 고르세요.',
+    '[새 판을 받았을 때]',
+    '새로 받은 zip을 열고 macro-studio 폴더를 같은 자리(바탕화면)에 다시 끌어다 놓은 뒤 "파일 바꾸기"를 고르세요.',
     '찍어 둔 이미지와 variables.txt(PC에서 고친 변수 값)는 zip 에 들어 있지 않아서 그대로 남아요.',
     '폴더 이름을 바꿨다면, zip 속 macro-studio 폴더를 열어 안의 내용을 전부 그 폴더로 끌어다 놓으세요.',
     '',
@@ -13345,16 +13353,16 @@ function packReadme(list, built) {
     '                    [이미지 관리] = 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제',
     '                    [한 단계씩] = 동작을 하나씩 멈춰 가며 실행 — F8 이 동작 실행 / F6 이 동작 건너뛰기 / F7 끝까지 / F9 종료',
     '                    [시험 실행] = 찾고 마우스만 옮기고 누르기·입력·엑셀 쓰기·파일 옮기기는 안 해요 — 처음 돌려 볼 때',
-    '                    [동작 녹화] = 클릭·입력을 기록해 웹으로. 그 창의 [가리키기] = 마우스를 올리고 F8 → 그 단추의 이름·자리만 복사 → 웹 편집 창의 [가리킨 대상 붙여넣기]',
+    '                    [동작 녹화] = 클릭·입력을 기록해 파일로 (프로그램에서는 [● 녹화]가 바로 목록에 넣어요)',
     '  images\\           공용 이미지 폴더 — 모든 작업방이 함께 써요. 한 번 찍어 두면 여러 매크로가 같이 찾아요.',
     '  macro-N\\          작업방 하나에 폴더 하나 (아래 표). RUN.bat = 메뉴 없이 바로 실행',
     '     images\\           이 작업방만의 이미지(있으면). 없으면 위 공용 폴더에서 찾아요.',
-    '     variables.txt     변수 값 (처음 실행할 때 생겨요. PC에서 고친 값은 그대로, 안 고친 값은 웹에서 바꾸면 따라 바뀌어요)',
+    '     variables.txt     변수 값 (처음 실행할 때 생겨요. PC에서 고친 값은 그대로, 안 고친 값은 설계소에서 바꾸면 따라 바뀌어요)',
     '  tools\\            메뉴·좌표 찾기·영역 선택·동작 녹화·PC 점검·설계 백업 (열 필요 없음)',
     '',
     '[작업방 ↔ 폴더]',
     ...(list.length ? list.map(m => `  ${m.folder}  =  ${m.name}` + (m.steps ? '' : '  (동작 없음)') + (m.images.length ? `  · 이미지 ${m.images.length}개: ${m.images.join(', ')}` : '') + (m.vars ? `  · 변수 ${m.vars}개` : '')) : ['  (없음)']),
-    '  웹에서 지운 작업방의 폴더는 저절로 지워지지 않아요. 필요 없으면 직접 지우세요.',
+    '  지운 작업방의 폴더는 저절로 지워지지 않아요. 필요 없으면 직접 지우세요.',
     '',
     '[실행 중 단축키]',
     `  ${CTRL_KEYS.pauseLabel} 일시정지/재생   ${CTRL_KEYS.stopLabel} 종료   ${CTRL_KEYS.restartLabel} 처음부터 다시`,
@@ -13363,16 +13371,15 @@ function packReadme(list, built) {
     '',
     '[백신이 막을 때]',
     '  "악성 콘텐츠가 있어서 바이러스 백신 소프트웨어에 의해 차단" 이 뜨면 회사 백신이 실행 파일을 막은 거예요.',
-    '  1) 웹에서 최신 판으로 다시 받아 덮어 보세요 (백신이 오해하기 쉬운 부분을 계속 고치고 있어요).',
-    '  2) 그래도 막히면 회사 IT 담당자에게 이 macro-studio 폴더(.ps1)의 예외 등록을 요청하거나,',
-    '     웹 "파일 하나씩 받기"의 .ahk(AutoHotkey) 방식을 쓰세요. 백신을 직접 끄지는 마세요.',
+    '  1) 최신 판으로 다시 받아 덮어 보세요 (백신이 오해하기 쉬운 부분을 계속 고치고 있어요).',
+    '  2) 그래도 막히면 회사 IT 담당자에게 이 macro-studio 폴더(.ps1)의 예외 등록을 요청하고,',
+    '     그때까지 기다리세요. 백신을 직접 끄지는 마세요.',
     '',
     '[주의]',
     '  이미지를 찍을 때와 실행할 때의 화면 해상도·배율(100/125/150%)이 같아야 이미지를 찾아요.',
     '  좌표(X·Y)는 메뉴의 [좌표 찾기]로 잰 숫자를 쓰세요(배율과 상관없이 실제 픽셀 기준).',
-    '  동작은 웹에서 고치고 다시 받으세요. macro.ps1 을 직접 고친 내용은 웹으로 복원되지 않아요.',
-    '  웹 데이터를 잃었거나 다른 기기에서 이어 하려면, tools 폴더의 가장 최근 backup-날짜.json 을 웹 [불러오기]로 고르세요. 모든 작업방이 같은 폴더 번호로 돌아와요.',
-    '  .ahk / .py 를 쓰려면 웹 "파일 하나씩 받기"로 받아 그 작업방 폴더(macro-N)에 넣으세요. 같은 images·variables.txt 를 써요.',
+    '  동작은 매크로 설계소 프로그램에서 고치세요. macro.ps1을 직접 고친 내용은 다음 실행 때 덮어써져요.',
+    '  작업방을 잃었거나 다른 PC에서 이어 하려면, tools 폴더의 가장 최근 backup-날짜.json을 프로그램의 [불러오기]로 고르세요. 모든 작업방이 같은 폴더 번호로 돌아와요.',
     '',
   ].join('\r\n');
 }
@@ -13876,7 +13883,7 @@ function psShotFns(l) {
     '}',
     'function ShotSecret(){   # 비밀 값을 넣은 바로 뒤: 그 칸이 비밀번호 칸(●●●)이면 사진에 안 보임. 아니거나 모르면 이번 실행은 사진을 안 찍음',
     '  if($script:ShotHide){ return }',
-    '  try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; if([System.Windows.Automation.AutomationElement]::FocusedElement.Current.IsPassword){ return } } catch {}',
+    '  try { Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; ' + UIA_WAKE + '; if([System.Windows.Automation.AutomationElement]::FocusedElement.Current.IsPassword){ return } } catch {}',
     '  $script:ShotHide = $true',
     '}',
   ];
@@ -14201,7 +14208,7 @@ function psHealFuncs() {
     "    $all[[string]$id] = @{ x = $xy[0]; y = $xy[1]; screenW = $vs.Width; screenH = $vs.Height; how = $how; what = [string]$desc; at = (Get-Date).ToString('yyyy-MM-dd HH:mm') }",
     '    [System.IO.File]::WriteAllText($f, (ConvertTo-Json $all -Depth 4), (New-Object System.Text.UTF8Encoding $true))',
     '  } catch {}',
-    "  RunLog ('[고침] ' + $how + ' → X ' + $xy[0] + ', Y ' + $xy[1] + ' : ' + $desc + '  (웹에서 이 동작을 고치면 다음엔 안 멈춰요)')",
+    "  RunLog ('[고침] ' + $how + ' → X ' + $xy[0] + ', Y ' + $xy[1] + ' : ' + $desc + '  (이 동작을 고치면 다음엔 안 멈춰요)')",
     '  return $true',
     '}',
   ];
@@ -14259,7 +14266,7 @@ function pyHealFuncs() {
     '        allh[str(sid)] = {"x": xy[0], "y": xy[1], "screenW": w, "screenH": h, "how": how, "what": desc, "at": time.strftime("%Y-%m-%d %H:%M")}',
     '        with open(f, "w", encoding="utf-8-sig") as fh: json.dump(allh, fh, ensure_ascii=False, indent=1)',
     '    except Exception: pass',
-    '    run_log(f"[고침] {how} → X {xy[0]}, Y {xy[1]} : {desc}  (웹에서 이 동작을 고치면 다음엔 안 멈춰요)")',
+    '    run_log(f"[고침] {how} → X {xy[0]}, Y {xy[1]} : {desc}  (이 동작을 고치면 다음엔 안 멈춰요)")',
     '    return True',
   ];
 }
@@ -14444,26 +14451,25 @@ $('#help-bg').onclick = () => hideSheet('#help-sheet', '#help-bg');
 
 const HELP = `
 <div class="warn"><b>이 프로그램이 하는 일</b><br>
-반복되는 PC 작업(클릭·복사·붙여넣기·창 전환 등)을 <b>순서대로 적어 두면, 그 순서를 자동으로 대신 눌러 주는 파일</b>을 만들어 줘요.<br><br>
-<b>두 가지로 써요</b> · <b>🖥️ PC 프로그램</b>(새 방식·시험판): 창 하나에서 녹화 → 고치기 → 실행까지. · <b>웹</b>(폰에서도): 순서를 짜 두고 <b>📦 PC로 받기</b>로 받은 파일을 PC 에서 실행. 웹 브라우저는 보안상 다른 프로그램의 마우스·키보드를 못 움직여서, 실제 실행은 PC 에서만 돼요. 만들고 고칠 때만 AI 를 쓰고, <b>실행에는 AI 비용이 안 들어요</b>(🧠 AI에게 묻기를 넣은 곳만 빼고).</div>
+반복되는 PC 작업(클릭·글자 입력·복사·창 전환 등)을 <b>한 번 해 보이면 단계별로 적어 두고, 다음부터 그대로 대신</b>해요. 녹화 → 고치기 → 실행까지 이 창 하나에서 해요.<br><br>
+만들고 고칠 때만 AI를 쓰고, <b>실행에는 AI 비용이 안 들어요</b>(🧠 AI에게 묻기를 넣은 곳만 빼고).</div>
 
-<h4>🔰 처음이세요? — 5분 따라하기 (PC 프로그램)</h4>
+<h4>🔰 처음이세요? — 5분 따라하기</h4>
 <ol>
-<li><b>받기</b>: 윈도우 PC 에서 이 페이지를 열고 <b>● 녹화하기</b> → <b>🖥️ PC 프로그램 받기</b>. 압축을 풀고 <code>MacroStudio.pyw</code> 를 두 번 눌러요. (설치 과정은 없어요 · 파이썬이 없는 PC 는 <code>STUDIO.bat</code>)</li>
 <li><b>녹화</b>: <b>● 녹화</b> → 평소처럼 클릭·입력 → <b>F9</b>. 한 동작씩 목록에 들어와요. 단추·칸은 좌표가 아니라 <b>이름</b>으로 기억해요.</li>
 <li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요. 고친 줄의 <b>▶</b> 는 그 동작 하나만 해 봐요.</li>
 <li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>
 </ol>
-<p class="muted small">프로그램이 안 열리는 PC(회사 정책 등)에서는 <b>📦 PC로 받기</b> → <code>START.bat</code> → 작업방 고르고 <b>[실행]</b>. 녹화도 그 메뉴의 <b>[동작 녹화]</b>로 돼요.</p>
+<p class="muted small">매일 정한 시각에 저절로 돌리려면 <b>더 보기 → START 메뉴 → [매일 자동 실행]</b>.</p>
 <div class="warn">급할 땐 <b>${CTRL_KEYS.stopLabel}</b>를 누르면 즉시 멈춰요. 여러 번 돌리려면 동작들을 <b>🔁 반복문</b>에 담으세요.</div>
 
-<h4>📱 화면 구성</h4>
+<h4>🗂 화면 구성</h4>
 <ul>
 <li><b>맨 위 칩</b> — 업무 묶음(<b>작업방</b>)이에요. 여러 개 만들어 탭으로 전환해요.</li>
 <li><b>어떻게 만들까요?</b> — ● 녹화하기 · 🤖 말로 만들기 · 📚 견본 고르기. 하나씩 쌓으려면 아래 <b>+ 동작 추가</b>.</li>
 <li><b>동작 순서</b> — 위에서 아래로 차례로 실행돼요. 반복문·조건은 안에 동작을 담는 <b>묶음</b>이에요.</li>
 <li><b>옆 화면</b> — 묶음의 <b>⤢ 옆 화면에 크게 열어 보기</b>를 누르면 옆(휴대폰은 전체 화면)에 그 묶음만 크게 열려요. 거기서 넣기·고치기·순서 바꾸기·<b>이 묶음만 미리보기</b>가 돼요. <b>보기 창일 뿐이라 닫아도 지워지지 않아요.</b></li>
-<li><b>PC에서 실행하기</b> — 실제 실행 파일을 받는 곳. <b>📁 불러오기 · 백업 · 공유</b>를 펼치면 받은 파일 다시 열기·공유 링크·설명서도 있어요.</li>
+<li><b>📁 불러오기 · 백업 · 공유</b> — 백업·공유 링크 열기, 백업 저장, 공유 링크 만들기, 설명서 만들기. <b>더 보기</b>에서도 열려요.</li>
 <li><b>접어 둔 칸</b>(누르면 펼쳐져요) — <b>📦 변수</b> · <b>⚙ 작업방 설정</b>(시작 전 대기·예약 시작·이미지 폴더·화면 크기·작업방 복제/삭제) · <b>🔍 F12 소스에서 단추 이름 찾기</b>.</li>
 </ul>
 
@@ -14503,7 +14509,7 @@ const HELP = `
 <li><b>쓰기</b>: 글자 입력·주소·창 제목·찾을 글자·조건 비교값에 <code>{이름}</code>. 예) <code>{고객명}님 안녕하세요</code></li>
 <li><b>읽은 값 담기</b>: 브라우저 화면이면 <b>📖 웹 글자 읽기</b>로, 다른 프로그램이면 "변수에 값 저장 → 화면 영역 읽기"로 화면 글자를, "클립보드"로 복사한 값을 담아요. 이미지·글자 찾기의 <b>"결과를 변수에 저장"</b>은 찾으면 1, 못 찾으면 0.</li>
 <li><b>인식 오류 알아내기</b>: 화면 글자를 못 읽으면 변수가 <b>빈 값</b>이 되고 실행 창에 [주의]가 떠요. 조건 "변수 값 → <b>비었음</b>"으로 오류일 때 다른 동작(멈춤 등)을 하게 할 수 있어요.</li>
-<li><b>PC에서 바꾸기</b>: START 메뉴 <b>[변수 고치기]</b>(작업방 폴더의 <code>variables.txt</code>, 처음 실행할 때 생겨요)에서 <code>이름=값</code>을 고치면 PC에서 <b>고친 값은 그대로</b> 쓰고, 안 고친 값은 웹에서 바꾸면 다음 실행 때 따라 바뀌어요. 다시 받아 덮어도 이 파일은 지워지지 않아요. 웹 값으로 되돌리려면 그 줄을 지우세요.</li>
+<li><b>PC에서 바꾸기</b>: START 메뉴 <b>[변수 고치기]</b>(작업방 폴더의 <code>variables.txt</code>, 처음 실행할 때 생겨요)에서 <code>이름=값</code>을 고치면 <b>고친 값은 그대로</b> 쓰고, 안 고친 값은 변수 칸에서 바꾸면 다음 실행 때 따라 바뀌어요. 새 판으로 덮어도 이 파일은 지워지지 않아요. 변수 칸의 값으로 되돌리려면 그 줄을 지우세요.</li>
 <li><b>이름이 겹치면?</b> 변수끼리 같은 이름 = 같은 변수예요(설정 목록에 경고 표시). 변수·이미지·반복문 별명은 <b>서로 다른 곳에 저장</b>돼서 이름이 같아도 섞이지 않아요.</li>
 </ul>
 
@@ -14548,19 +14554,14 @@ const HELP = `
 <li><b>${CTRL_KEYS.stopLabel}</b> — 완전 종료 (.ahk 는 Esc 도 종료)</li>
 <li><b>${CTRL_KEYS.restartLabel}</b> — 처음부터 다시 실행 (변수도 처음 값으로)</li>
 <li><b>${CTRL_KEYS.startNowLabel}</b> — 예약 시간을 기다리지 않고 즉시 시작 / 오류로 멈췄을 땐 그 동작 건너뛰기</li>
-<li>파이썬만 <code>pip install keyboard</code> 후에 단축키가 켜져요.</li>
 </ul>
 <p class="muted small">실행 중 검은 창(cmd)에 <b>▶ 클릭 ...</b>처럼 지금 동작과 [오류]·[주의]를 글자로 보여줘요.</p>
 
-<h4>💾 내보내기 · 불러오기</h4>
+<h4>💾 폴더 · 백업 · 불러오기</h4>
 <ul>
-<li><b>📦 PC로 받기 (추천)</b> — 모든 작업방을 <code>macro-studio</code> 폴더 하나로 받아요.<br>
-<code>START.bat</code>(메뉴: 실행·이미지 찍기·변수 고치기·<b>이미지 관리</b>·폴더 열기·좌표 찾기·영역 선택) · 작업방마다 <code>macro-N</code> 폴더(<code>RUN.bat</code>·<code>macro.ps1</code>, PC에서 생기는 <code>images</code>·<code>variables.txt</code>) · <code>tools</code>(공용 도구·백업).<br>
-<b>다시 받았을 땐</b> 새 zip 의 macro-studio 폴더를 같은 자리에 끌어다 놓고 "파일 바꾸기". zip 에는 이미지·variables.txt 가 없어서 <b>찍은 이미지와 고친 변수 값은 그대로</b>예요. 작업방 설정에 이 작업방의 PC 폴더(macro-N)가 보여요.</li>
-<li><b>파일 하나씩 받기 (고급)</b> — 지금 작업방의 무설치(.ps1+.bat) / .ahk / .py, 도우미 단독 파일. .ahk·.py 는 그 작업방 폴더에 넣으면 같은 이미지·변수 파일을 써요.</li>
-<li><b>파이썬으로 쓰기</b> — .py 를 받으면 <code>…-python.bat</code> 도 같이 받아요. 둘을 같은 폴더에 두고 <b>.bat 을 더블클릭</b>하면 처음 한 번 필요한 부품을 깔고 실행해요. 파이썬은 <b>3.14 권장</b>(화면 글자 읽기 부품이 아직 3.15 를 지원하지 않아요). python.org 에서 설치할 땐 <b>"Add python.exe to PATH"</b>에 체크하세요.</li>
-<li><b>불러오기(복원)</b>: 받은 <b>macro.ps1 / .py / .ahk</b> 파일을 고르거나 내용을 붙여넣으면 그 매크로가 <b>새 작업방으로 그대로 복원</b>돼요(파일 끝에 설계도가 있어요). 웹 데이터를 잃었거나 다른 기기에서 이어 하려면 PC의 <code>macro-studio\\tools</code> 안 <b>가장 최근 backup-날짜.json</b> 을 고르면 모든 작업방이 같은 폴더 번호로 돌아와요.</li>
-<li><b>주의</b>: 코드 파일을 <b>직접 고친 내용</b>은 복원되지 않아요(설계도만 읽어요). 동작 수정은 <b>여기(웹)</b>에서 하고 다시 받으세요. 이미지·variables.txt 는 폴더에서 바로 바꿔도 돼요.</li>
+<li><b>폴더 하나에 다 있어요</b> — 작업방마다 <code>macro-N</code> 폴더(찍은 이미지·<code>variables.txt</code>·실행 기록), <code>tools</code>(공용 도구·백업), <code>START.bat</code>(프로그램 없이 실행하는 메뉴). 새 판을 덮어써도 <b>작업방·이미지·고친 변수 값은 그대로</b>예요.</li>
+<li><b>불러오기(복원)</b>: 받은 <b>macro.ps1 / .py / .ahk</b> 파일을 고르거나 내용을 붙여넣으면 그 매크로가 <b>새 작업방으로 그대로 복원</b>돼요(파일 끝에 설계도가 있어요). 작업방을 잃었거나 다른 PC에서 이어 하려면 <code>macro-studio\\tools</code> 안 <b>가장 최근 backup-날짜.json</b> 을 고르면 모든 작업방이 같은 폴더 번호로 돌아와요.</li>
+<li><b>주의</b>: 코드 파일을 <b>직접 고친 내용</b>은 복원되지 않아요(설계도만 읽어요). 동작 수정은 <b>여기</b>에서 하세요. 이미지·variables.txt 는 폴더에서 바로 바꿔도 돼요.</li>
 <li><b>전체 백업 저장 / 불러오기</b> — 모든 작업방을 한 파일로(기기를 바꿀 때).</li>
 </ul>
 
@@ -14570,9 +14571,9 @@ const HELP = `
 <li><b>클릭이 빗나가요</b> → 좌표는 화면 배율(125·150%)과 상관없이 <b>실제 픽셀</b> 기준이에요. 꼭 START 메뉴 <b>[좌표 찾기]</b>로 잰 숫자를 쓰고, 해상도를 바꿨다면 다시 재세요. 위치가 자주 바뀌면 이미지·글자 찾기를 쓰세요.</li>
 <li><b>왼쪽·위쪽 모니터</b>는 좌표가 <b>음수</b>(−)예요. 숫자 칸 옆 <b>±</b> 단추로 부호를 바꿔요(휴대폰 숫자 자판엔 − 키가 없어서).</li>
 <li><b>F7~F10</b>은 매크로가 도는 동안 <b>매크로 전용</b>이라 엑셀 등 다른 프로그램엔 전달되지 않아요(무설치·.ahk·파이썬). 이미지 파일이 없으면 "안 보임"으로 넘기지 않고 오류로 멈춰 알려줘요.</li>
-<li><b>실행이 막혀요</b> / <b>"악성 콘텐츠 … 백신에 의해 차단"</b> → 회사 백신이 .ps1 을 오해해 막은 경우예요. 최신 판으로 다시 받아 덮어 보고, 그래도 막히면 IT 담당자에게 macro-studio 폴더 예외 등록을 요청하거나 <b>.ahk</b>(파일 하나씩 받기)를 쓰세요. 백신을 직접 끄지는 마세요.</li>
+<li><b>실행이 막혀요</b> / <b>"악성 콘텐츠 … 백신에 의해 차단"</b> → 회사 백신이 .ps1 을 오해해 막은 경우예요. 최신 판으로 다시 받아 덮어 보고, 그래도 막히면 IT 담당자에게 macro-studio 폴더 예외 등록을 요청하세요. 백신을 직접 끄지는 마세요.</li>
 <li><b>너무 빨리 지나가요</b> → "동작 사이 텀"이나 중간 "대기"를 늘리세요.</li>
-<li>만든 내용은 <b>이 기기(브라우저)에만</b> 저장돼요. 기기를 바꾸면 "전체 백업"으로 옮기세요.</li>
+<li>만든 내용은 <b>이 PC에만</b> 저장돼요. PC를 바꾸면 "전체 백업 저장"으로 옮기세요.</li>
 </ul>
 `;
 

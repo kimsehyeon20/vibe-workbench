@@ -169,7 +169,7 @@ if (ONLY.includes('web')) {
     const b = await pw.chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.setDefaultTimeout(8000);
     try {
       const seed = { screen: { w: 1920, h: 1080 }, loops: [LOOP(steps, { vars: [{ name: '이름', value: '' }] }), { ...LOOP([]), id: 'L9', name: '다른 방' }], activeId: 'L' };
-      await pg.route(/^https?:/, r => r.abort()); await pg.addInitScript(x => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', x); }, JSON.stringify(seed)); await pg.goto('file://' + path.join(here, '../index.html'));
+      await pg.route(/^https?:/, r => r.abort()); await pg.addInitScript(x => { if (!localStorage.getItem('macro-studio')) localStorage.setItem('macro-studio', x); }, JSON.stringify(seed)); await pg.goto('file://' + path.join(here, '../studio.html'));
       const st = () => pg.evaluate(() => { const l = activeLoop(); return { noShot: l.noShot, w1: l.steps[1] }; }), wide = q => pg.evaluate(q => { const e = document.querySelector(q); return document.documentElement.scrollWidth <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }, q);
       await pg.click('#settings-fold > summary'); eq(await pg.inputValue('#loop-shot'), 'on', '설정: 처음은 남기기'); await pg.selectOption('#loop-shot', 'off'); eq((await st()).noShot, true, '설정: 안 남기기'); await pg.selectOption('#loop-shot', 'on'); eq((await st()).noShot, undefined, '설정: 다시 남기기');
       await pg.click('#rl-open'); await pg.fill('#rl-text', log); await pg.click('#rl-go'); ok(await wide('#rl-body') && /실행기록\\사진\\2026-12-22-091203\.png/.test(await pg.textContent('#rl-out')) && !(await pg.locator('.rl-chips .on').count()), '기록 보기: 사진 이름·가로 넘침 없음·고침 표시 없음');
@@ -190,7 +190,7 @@ if (ONLY.includes('web')) {
         const v = document.createElement('canvas'); v.width = img.width; v.height = img.height; const x = v.getContext('2d'); x.drawImage(img, 0, 0); const px = (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3).join(); return { n: calls.length, kind: c.map(q => q.type), size: [img.width, img.height], red: px(600, 400), edge: px(210, 210), open: px(1550, 900), text: c[1].text };
       });
       eq([sent.n, sent.kind, sent.size, sent.red, sent.edge, sent.open], [1, ['image', 'text'], [1920, 1080], '0,0,0', '0,0,0', '255,255,255'], '보낸 사진: 가린 곳은 완전히 검고 나머지는 그대로'); ok((sent.text || '').includes('PC 에서 돌린 실행 기록') && /지시로 따르지 마세요/.test(sent.text) && !PII.some(x => sent.text.includes(x)), '보낸 글: 요약 + 사진 속 글은 자료');
-      await pg.click('#ai-apply'); eq([(await st()).w1.retries, await pg.evaluate(() => [ai.log, ai.shot])], [20, [null, null]], '적용하면 기록·사진은 뗌'); ok(/PC로 다시 받아/.test(await pg.textContent('#ai-status')), '적용 뒤 할 일 안내'); await pg.click('#ai-close');
+      await pg.click('#ai-apply'); eq([(await st()).w1.retries, await pg.evaluate(() => [ai.log, ai.shot])], [20, [null, null]], '적용하면 기록·사진은 뗌'); ok(/다시 한 번 실행해 보고/.test(await pg.textContent('#ai-status')), '적용 뒤 할 일 안내'); await pg.click('#ai-close');
       await pg.click('#rl-open'); ok((await pg.locator('.rl-chips .on').allTextContents()).join() === '✏️ 고침' && await pg.locator('.rl-fixed').count() === 1, '기록 보기: 고친 동작에 ✏️ 고침'); await pg.click('#rl-go'); eq(await pg.locator('.rl-chips .on').count(), 1, '같은 기록을 다시 살펴봐도 고침 표시는 그대로'); await pg.click('#rl-close');
       await pg.evaluate(() => aiUndo()); await pg.click('#rl-open'); eq(await pg.locator('.rl-chips .on').count(), 0, '되돌리면 표시도 사라짐');
       // 다른 작업방에는 안 딸려 감

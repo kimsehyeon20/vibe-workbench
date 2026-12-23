@@ -157,11 +157,12 @@
 ### 할 일 E1~E4 (순서대로)
 | 과제 | 상태 |
 |---|---|
-| **E1 🖥️ PC 프로그램** (창 하나에 작업방·녹화·동작 목록·실행·AI) | 🔄 원래 세션 — 1·3~7 됨(`desktop/studio.ps1`·`desk.js`·`desk_test.mjs` 162개), 2(창)는 짜 놓았고 진짜 윈도우에서 아직 안 띄워 봄 → E4 |
+| **E1 🖥️ PC 프로그램** (창 하나에 작업방·녹화·동작 목록·실행·AI) | ✅ 진짜 윈도우에서 창·연습장 9/9·녹화·재생·닫기까지 확인(E4). 남은 것은 사용자의 회사 PC(보안 설정)에서 열리는지뿐 |
 | **E2 첫 화면 다시 짜기** (● 녹화 / 말로 / 견본 → 동작 목록이 맨 위, 설정·도구는 접기) | ✅ 폰 1.2화면·누를 것 16개(목표 2화면·20개). 빈 작업방 = 시작하는 법 셋, 동작이 생기면 작은 단추 셋으로. id 는 그대로라 시험은 접힌 칸을 펼치는 줄만 더함 |
 | **E3 설치·업데이트** (받아서 두 번 누르면 끝, 새 판 알림, 옛 `macro-studio` 폴더 이어받기) | ✅ zip 의 `program/site.txt` + 더 보기 [🔄 새 판 확인] → 받은 곳을 `?have=판` 으로 열어 견줌(프로그램은 밖으로 요청 안 함). START 메뉴 다시 짜기는 안 함 — 프로그램이 대신하므로 |
 | **E5 이 동작만 / 여기부터 실행** (Selenium IDE 의 Execute this command · Play from here — 사용자 2026-12-23 "셀레니움에 프로그램하나로 그안에서 다 돌리거든 … 단계별로 다 만들어지고") | ✅ 아래 E5 설계대로. 앞에서 담는 변수는 값을 물어(`prompt`) 맨 앞에 `partvar` 동작으로 넣음(비밀번호·처음 값이 있는 것은 안 물음). `desk_test` 가 봄 |
-| **E4 진짜 윈도우 자동 시험** (GitHub 의 윈도우 PC 에서 프로그램 열기·녹화·연습장 9/9) | `.github/workflows` 에 파일 1개가 필요해 **사용자 허락 뒤** (글은 `_dev/win/macro-studio-windows.yml`, 시험은 `_dev/win/run.ps1`·`pack.mjs` 로 만들어 둠) — 창 프로그램은 리눅스에서 못 돌려 봐서 E1 도 이것이 있어야 확인됨 |
+| **E4 진짜 윈도우 자동 시험** (GitHub 의 빌린 윈도우에서 프로그램 열기·녹화·연습장 9/9) | ✅ 사용자 허락(2026-12-23 "추가해줘")으로 `.github/workflows/macro-studio-windows.yml` 더함(글은 `_dev/win/macro-studio-windows.yml` 과 늘 같게 — 앱 폴더 밖은 이 파일 하나만). PR 마다 `py`(MacroStudio.pyw)·`bat`(STUDIO.bat) 둘을 돌림. 아래 "E4 결과" |
+| **H 🌐 웹은 도움말 + 설치만, 만드는 것은 프로그램에서만** (사용자 요청 2026-12-23: "Html방식은 버리고 프로그램내에서 돌리는방식으로 아예바꾸는건어때. Html에서는 도움말과 프로그램 설치만") | ✅ 원래 세션 | 아래 "H 설계"·"H 결과" |
 
 ### G. PC 프로그램을 파이썬으로 (2026-12-23, 진행 중)
 사용자: "이거 bat으로 실행하는게아니라 파이썬프로그램으로만들면안되나". → 창과 PC 쪽 다리(studio.ps1 이 하던 일)를 파이썬으로. 녹화기·매크로 자체는 그대로 PowerShell(윈도우에 늘 있음, 시험 1만 개가 이것을 봄).
@@ -269,6 +270,29 @@
 - 화면(프로그램 안): 받을 때 `index.html` 에 CSP 를 넣음(안에 든 코드만 실행, 밖으로 요청 없음). 작업방은 고칠 때마다 저절로 저장, **실행 파일은 [실행]할 때만** 씀(반쯤 고친 매크로가 예약 실행되지 않게).
 - 번호: 1 studio.ps1 다리 · 2 창 · 3 녹화기 `-Live`/`-Point` · 4 desk.js(줄·저장·실행 결과) · 5 회사 API · 6 프로그램 받기 zip · 7 시험(다리는 리눅스 pwsh + 진짜 크로미움 화면을 이어서, 창은 E4).
 - 확인한 것: WebView2 1.0.4402.50 의 `net462` DLL 로 창 뼈대가 C# 5 로 컴파일됨(창을 실제로 띄워 보진 못함).
+
+### H 설계 — 웹은 도움말 + 설치만 (코딩 전에 정한 것 2026-12-23)
+
+- 1 **파일**: 지금 `index.html`(만들기 화면) → `studio.html` 로 이름만 바꿈. 받는 zip 안에서는 그대로 `program/app/index.html` 이라 `studio.py`·`studio.ps1`·이미 받은 프로그램은 안 바뀜.
+- 2 **새 `index.html` + `site.js` + `site.css`**: 받기 단추(윈도우) / 주소 보내기(폰·맥) → 설치 3단계 → 쓰는 법 5단계(화면 그림 한 장) → 안 열릴 때 → 도움말(안내서·연습장·자주 묻는 것). 만들기 화면 코드(1MB)는 받기를 누를 때만 숨은 틀로 불러 `deskZip()` 을 부름 → zip 만드는 곳은 하나.
+- 3 **이어받는 것(잃으면 안 됨)**: 이 브라우저에 만들어 둔 작업방(`localStorage`) = zip 에 같이 담기 + 파일로 받기(폰 → PC) · `?have=`(프로그램의 새 판 확인) · `#share=`(예전 공유 링크) = 프로그램의 [불러오기]에 붙여넣기, 그래서 프로그램의 붙여넣기 칸이 공유 링크도 받음.
+- 4 **예전 웹 화면**: 회사 PC 에서 프로그램이 열리는 것을 사용자가 확인할 때까지 "안 열릴 때" 안의 작은 링크로만 둠. 열면 위에 "예전 방식" 띠.
+- 5 **글**: 안내서·도움말·알림을 프로그램 기준으로. "시험판" 표시는 진짜 윈도우 시험이 모두 통과했으니 뗌(회사 PC 는 보안 설정에 따라 안 열릴 수 있다는 말은 남김).
+- 6 **시험**: `site_test.mjs`(받기·작업방 담기·판 견주기·공유 링크·폰 화면·밖으로 나가는 요청 없음), 다른 시험의 화면 주소를 `studio.html` 로, 윈도우 시험 그대로 초록.
+
+### H 결과 (2026-12-23)
+- 파일: `index.html`+`site.css`+`site.js`+`program.webp`(프로그램 화면 그림) / 만들기 화면 `studio.html`. **판을 올릴 때 고칠 곳**: `app.js` APP_VERSION · `studio.html` 의 `?v=` · `index.html` 의 `?v=` · `site.js` VER (넷이 어긋나면 `site_test` 가 실패).
+- 프로그램: 더 보기 [📁 불러오기·백업], 붙여넣기 칸이 공유 링크도 받음(`share.js` `shareTake`·`sharePaste`). 안내서·사용 설명서·알림에서 "웹에서 만들어 PC로 받기" 길을 뺌(`guide_test` 가 다시 생기는지 봄).
+- 안내서는 프로그램에서 열면 파일(file:)로 열리므로 돌아가는 줄을 숨김.
+- 시험: `site_test.mjs`(95) 새로 · `desk_test` 의 웹 부분은 그리로 옮김.
+
+### E4 결과 — 진짜 윈도우에서만 보인 것 (2026-12-23)
+- `STUDIO.bat` 창이 빈 채로 안 닫힘 → 시작할 때 `Source=about:blank` 를 넣지 않고, 창이 뜬 뒤(`Add_Shown`) `EnsureCoreWebView2Async`. 실패하면 까닭을 보이고 닫음.
+- 엣지의 날짜 칸: 껍데기 묶음(기본 보기에 없는 것) 바로 아래에서 `FindAll(Children)` 이 **첫 조각을 빼먹음** → 하나씩 걷기(`RawViewWalker`)로, 시간 칸처럼 껍데기 안에 더 들어간 것은 최대 4겹까지. `fake_uia.cs` 도 같은 버릇을 흉내 냄.
+- PowerShell 에서 UIA 를 바로 부르면 옛날식(Win32·WinForms) 단추가 `Pane` 으로 보임 → `UIA_WAKE` 한 줄(기본 통역기 켜기)을 매크로·녹화기·PC 점검 앞에.
+- 연습장에 없는 칸은 `_dev/win/times.html`(두 번째 작업방 '칸 시험'): 시각 2 · 날짜 · 날짜와 시각 · 달 · 주 · 숫자 · 목록 · 체크 모두 진짜 엣지에서 값이 들어감(2026-12-23, py 27 · bat 26 통과). 빌린 윈도우는 영어판이라 한국어 윈도우의 '오전/오후' 칸은 사용자 PC 에서만 확인됨.
+- 녹화기는 프로그램이 만든 입력을 일부러 안 적음 → 시험용 폴더의 녹화기만 그 거르기를 끔(`run.ps1`).
+- 기록 보기: 이 세션에서는 사진·기록 묶음(artifact)을 못 받음(저장소 주소가 막힘) → 필요한 것은 모두 작업 기록(log)에 글로 남김.
 
 ## 할 일 D1~D21 — 원래 세션이 하다가 멈추면 듀엣이 이어서 (원래 세션이 정함 · 2026-12-20)
 
@@ -957,9 +981,9 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 56개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 57개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 69/69).
 - C# 5 문법: `mcs -langversion:5` (리눅스엔 UIAutomationClient 가 없어 가짜 스텁으로 컴파일 검사).
-- 윈도우 실제 동작(훅·UIA·IME·재생)은 리눅스에서 못 돌림 → 사용자 PC 에서 확인 필요.
+- 윈도우 실제 동작(훅·UIA·재생)은 리눅스에서 못 돌림 → PR 을 열면 `_dev/win/run.ps1` 이 GitHub 의 윈도우에서 돌려 봄(E4). 한글 입력기(IME)와 회사 PC 의 보안 설정은 사용자 PC 에서만 확인됨.

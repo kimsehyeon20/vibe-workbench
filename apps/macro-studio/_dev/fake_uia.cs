@@ -163,6 +163,7 @@ namespace System.Windows.Automation {
     public bool IsEnabled { get { if (s != null) { s.Need(AutomationElement.IsEnabledProperty); return s.On; } Alive(); return e.FakeEnabled; } }
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
+    public bool IsControlElement { get { Alive(); return !e.FakeRaw; } }
     public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
     public bool HasKeyboardFocus { get { Alive(); return FakeUia.Focus == e; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
@@ -241,6 +242,7 @@ namespace System.Windows.Automation {
       if (s == TreeScope.Children && FakeUia.Live) Near(this, c, r);
       else if (s == TreeScope.Children) { foreach (AutomationElement k in FakeKids) if (!k.FakeLazy && (raw || !k.FakeRaw) && c.FakeMatch(k)) r.Add(k); }
       else Walk(this, c, r, raw);
+      if (s == TreeScope.Children && this != FakeUia.Root && r.Count > 1) r.RemoveAt(0);   // 진짜 엣지: 날짜 칸 묶음에 자식을 물으면 맨 앞 조각을 빠뜨림 → 창 안에서는 이 방법을 쓰면 안 됨
       if (q != null) foreach (AutomationElement k in r) k.snap = new FakeSnap(q, k);
       return new AutomationElementCollection(r);
     }

@@ -47,7 +47,7 @@ function shareDesign(l, opt = {}) {
 }
 async function shareLink(l, opt) {
   const base = typeof deskOn === 'function' && deskOn() ? desk.site : (typeof location !== 'undefined' && location.href) ? location.href.split('#')[0] : '';
-  if (!base && typeof deskOn === 'function' && deskOn()) throw new Error('이 프로그램을 받은 웹 주소를 몰라요. 웹 매크로 설계소에서 프로그램을 다시 받으면 돼요 (작업방은 그대로)');
+  if (!base && typeof deskOn === 'function' && deskOn()) throw new Error('이 프로그램을 받은 웹 주소를 몰라요. 설치 페이지에서 프로그램을 다시 받아 덮으면 돼요 (작업방은 그대로)');
   return base + SHARE_PREFIX + shareB64url(await shareDeflate(JSON.stringify(shareDesign(l, opt))));
 }
 async function shareDecode(hash) {
@@ -115,17 +115,26 @@ async function shareReceive() {
   if (typeof location === 'undefined' || !String(location.hash || '').startsWith(SHARE_PREFIX)) return;
   const hash = String(location.hash);
   try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* */ }   // 먼저 주소에서 지움 (읽다 멈춰도 새로 고침하면 빠져나옴)
+  await shareTake(hash);
+}
+async function shareTake(hash) {   // 돌려줌: 새 작업방으로 넣었는지
   let o;
-  try { o = await shareDecode(hash); } catch (e) { toast('공유 링크를 읽지 못했어요 (잘렸거나 너무 커요)'); return; }
+  try { o = await shareDecode(hash); } catch (e) { toast('공유 링크를 읽지 못했어요 (잘렸거나 너무 커요)'); return false; }
   let n = 0; walkSteps(o.loop.steps, () => n++);
   const risky = shareMarkRisky(o);
   if (confirm(`공유받은 매크로 "${String(o.loop.name || '작업방').slice(0, 60)}" (동작 ${n}개)를 새 작업방으로 추가할까요?${o.shared && o.shared.cleared ? `\n\n보낸 사람이 값 ${o.shared.cleared}개를 비워서 보냈어요 — 빨간 표시를 채우세요.` : ''}`
     + `\n\n⚠ 남이 만든 매크로예요. PC에서 돌리기 전에 동작을 하나씩 읽어 보고, 처음엔 [시험 실행]으로 돌려 보세요.`
     + (risky.length ? `\n주소 열기·실행 창(Win+R)·명령어 같은 동작 ${risky.length}개엔 "실행 전 확인"을 켜 뒀어요.` : '')
-    + `\n\n지금 작업방들은 그대로예요.`)) {
-    importDesignText(JSON.stringify(o));
-  }
+    + `\n\n지금 작업방들은 그대로예요.`)) return importDesignText(JSON.stringify(o)) !== false;
+  return false;
+}
+/* 붙여넣어 불러오는 칸에 공유 링크를 넣어도 됨 (웹 첫 화면은 만들지 않으므로, 받은 링크를 프로그램에 붙여넣음) */
+function sharePaste() {
+  const b = document.getElementById('import-paste-btn'), box = document.getElementById('import-text'); if (!b || !box) return;
+  const plain = b.onclick;
+  b.onclick = async e => { const t = box.value.trim(), m = !/^\{|MACRO-STUDIO-DESIGN/.test(t) && /#share=[A-Za-z0-9_-]+/.exec(t); if (!m) return plain.call(b, e); if (await shareTake(m[0])) box.value = ''; };
 }
 
 shareInjectUI();
+sharePaste();
 shareReceive();

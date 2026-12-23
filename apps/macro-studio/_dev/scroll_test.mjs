@@ -487,7 +487,7 @@ if (pw && !process.env.ONLY) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); await ctx.route(/^https?:/, r => r.abort());
     const p = await ctx.newPage(); p.setDefaultTimeout(8000); await unfold(p); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(x => localStorage.setItem('macro-studio', x), JSON.stringify({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '결재', delay: 0, gap: 0, steps: [web('w'), web('v', { name: '확인', rec: { ...REC, name: '확인' } }), click('c')], vars: [] }] }));
-    await p.goto(pathToFileURL(path.join(here, '../index.html')).href);
+    await p.goto(pathToFileURL(path.join(here, '../studio.html')).href);
     const stat = () => p.innerText('[data-seestat]'), open = async id => { await p.click(`#steps .step[data-id="${id}"] .st-main`); await p.waitForSelector('[data-seestat]'); };
     await open('w'); const s1 = await stat(); await p.click('#sheet-close');
     await p.evaluate(() => { state.loops[0].steps.pop(); renderSteps(); }); await open('w'); const s2 = await stat();   // 뒤의 X·Y 클릭을 지움

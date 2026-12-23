@@ -32,6 +32,6 @@ const work = async ([from, step, N]) => {
   }
   return { out, cnt };
 };
-const b = await pw.chromium.launch(), errs = [], R = await Promise.all(Array.from({ length: PAGES }, async (_, i) => { const p = await b.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + path.join(app, 'index.html')); return p.evaluate(work, [i + 1, PAGES, N]); })); await b.close();
+const b = await pw.chromium.launch(), errs = [], R = await Promise.all(Array.from({ length: PAGES }, async (_, i) => { const p = await b.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + path.join(app, 'studio.html')); return p.evaluate(work, [i + 1, PAGES, N]); })); await b.close();
 const out = R.flatMap(r => r.out).concat(errs.map(e => '화면 오류 ' + e)), sum = k => R.reduce((n, r) => n + r.cnt[k], 0), kinds = new Map(); out.forEach(x => { const k = x.replace(/^씨앗 \d+: /, '').split('   ←')[0].replace(/\d+/g, '0').slice(0, 80); if (!kinds.has(k)) console.log('✗ ' + x.slice(0, 520)); kinds.set(k, (kinds.get(k) || 0) + 1); });
 const few = sum('applied') < N / 10; if (few) console.log('✗ 적용까지 간 것이 너무 적어 시험이 안 됨'); console.log(`AI 의 엉뚱한 답: ${N - out.length} 통과 / ${out.length + (few ? 1 : 0)} 실패  (적용 ${sum('applied')} · 거절 ${sum('refused')})`); process.exit(out.length || few ? 1 : 0);
