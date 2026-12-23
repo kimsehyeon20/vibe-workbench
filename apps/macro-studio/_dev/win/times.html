@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>칸 시험</title>
+<!-- 개발용(E4): 진짜 엣지에서 날짜·시간·숫자·목록 칸에 값이 정말 들어가는지. 들어간 값은 창 제목으로 보임 (run.ps1 이 읽음) -->
+<style>body { font: 16px sans-serif; padding: 20px; } td { padding: 6px 12px; }</style>
+<table id="t"></table>
+<script>
+const F = [['시작 시각', 'time', '09:30'], ['오후 시각', 'time', '14:05'], ['날짜', 'date', '2026-12-22'], ['날짜와 시각', 'datetime-local', '2027-01-04T18:20'], ['달', 'month', '2026-11'], ['주', 'week', '2026-W07'], ['수량', 'number', '42']];
+document.getElementById('t').innerHTML = F.map(([n, t], i) => `<tr><td>${n}</td><td><input type="${t}" id="f${i}"></td></tr>`).join('') + '<tr><td>부서</td><td><select id="f7"><option>고르세요<option>총무팀<option>회계팀</select></td></tr><tr><td>동의</td><td><input type="checkbox" id="f8"></td></tr>';
+const E = F.map((_, i) => document.getElementById('f' + i)), S = document.getElementById('f7'), C = document.getElementById('f8');
+setInterval(() => { document.title = '칸 시험 | ' + [...E.map(e => e.value || '-'), S.value, C.checked ? '켜짐' : '꺼짐'].join(' | '); }, 200);
+</script></html>
