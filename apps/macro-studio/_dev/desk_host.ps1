@@ -15,7 +15,7 @@ $in = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), (New-O
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::Out.WriteLine('@{"ready":true}'); $t = $in.ReadLineAsync()
 while($true){
-  if($t.IsCompleted){ $l = $t.Result; if($null -eq $l){ break }; $r = Handle $l; if($r -ne ''){ [Console]::Out.WriteLine($r) }; $t = $in.ReadLineAsync(); continue }
+  if($t.IsCompleted){ $l = $t.Result; if($null -eq $l){ break }; if($l[0] -eq '!'){ LinkOut $l.Substring(1); [Console]::Out.WriteLine('@{"win":"--"}'); $t = $in.ReadLineAsync(); continue }; $r = Handle $l; if($r -ne ''){ [Console]::Out.WriteLine($r) }; $t = $in.ReadLineAsync(); continue }
   foreach($x in (Poll)){ [Console]::Out.WriteLine($x) }
   Start-Sleep -Milliseconds 15
 }

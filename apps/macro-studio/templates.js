@@ -10,7 +10,7 @@ function tplRead(near, readTo, o = {}) { return { type: 'webclick', name: '', by
 function tplSet(near, value, o = {}) { return { type: 'webclick', name: '', by: 'near', near, side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'set', value, retries: 10, every: 0.7, notfound: 'pause', saveTo: '', ...o }; }   // ✍️ 이름표 옆 칸에 값 넣기 (D19)
 function tplKey(combo, note) { return { type: 'hotkey', preset: 'custom', combo, note }; }
 /* 🎯 연습장 주소: 이 앱과 같은 곳의 practice.html (견본을 부를 때의 주소 기준 — 복사해 간 사이트에서도 맞게). 모르면 빈칸(빨간 표시) */
-function tplPracticeUrl() { try { return /^https?:|^file:/.test(location.href) ? new URL('practice.html', location.href).href : ''; } catch { return ''; } }
+function tplPracticeUrl() { if (typeof deskOn === 'function' && deskOn()) return deskPage('practice.html'); try { return /^https?:|^file:/.test(location.href) ? new URL('practice.html', location.href).href : ''; } catch { return ''; } }
 
 /* 견본 목록: steps() 는 부를 때마다 새로 만듦(아이디가 겹치지 않게) */
 const TEMPLATES = [

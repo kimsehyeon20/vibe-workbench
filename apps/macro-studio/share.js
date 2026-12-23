@@ -46,7 +46,8 @@ function shareDesign(l, opt = {}) {
   return d;
 }
 async function shareLink(l, opt) {
-  const base = (typeof location !== 'undefined' && location.href) ? location.href.split('#')[0] : '';
+  const base = typeof deskOn === 'function' && deskOn() ? desk.site : (typeof location !== 'undefined' && location.href) ? location.href.split('#')[0] : '';
+  if (!base && typeof deskOn === 'function' && deskOn()) throw new Error('이 프로그램을 받은 웹 주소를 몰라요. 웹 매크로 설계소에서 프로그램을 다시 받으면 돼요 (작업방은 그대로)');
   return base + SHARE_PREFIX + shareB64url(await shareDeflate(JSON.stringify(shareDesign(l, opt))));
 }
 async function shareDecode(hash) {

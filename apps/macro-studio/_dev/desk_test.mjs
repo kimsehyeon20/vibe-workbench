@@ -106,6 +106,10 @@ async function bridge() {
   const H = new Host(R, DD), no = async (o, m, re) => { const r = await H.ask(o); ok(r.ok === false && (!re || re.test(r.err)), `거절: ${m} → ${JSON.stringify(r).slice(0, 160)}`); };
   let r = await H.ask({ do: 'hello' });
   ok(r.ok && r.from === 'backup' && r.text === '{"loops":[2]}' && r.ai.has === false && r.web === null, '처음: 옛 폴더의 가장 최근 백업 ' + JSON.stringify(r).slice(0, 200));
+  // 새 창 링크: 안내서·연습장은 폴더의 파일로, 바깥은 브라우저로, 이 창의 다른 주소·이상한 것은 안 염
+  { const go = async u => { H.win = []; H.send('!' + u); await until(() => H.win.includes('--')); return H.win.filter(x => x !== '--').join(); };
+    ok(await go('https://macro-studio.example/guide.html#read') === path.join(R, 'program/app/guide.html') && await go('https://macro-studio.example/practice.html') === path.join(R, 'program/app/practice.html'), '안내서·연습장은 파일로');
+    ok(await go('https://www.example.org/a') === 'https://www.example.org/a', '바깥 링크는 브라우저로'); for (const u of ['https://macro-studio.example/index.html', 'https://macro-studio.example/guide.html.exe', 'file:///c:/windows/system32/calc.exe', 'calc', 'ms-settings:x']) ok(await go(u) === '', '안 여는 링크 ' + u); H.win = []; }
   // 저장: 이상한 글자·큰 글 나눠 보내기
   const odd = '{"a":"한글 😀 \\\\ \\" \\u0001 \u2028 \t 줄\\n`$(1)"}'; r = await H.ask({ do: 'ws.save', text: odd });
   ok(r.ok && fs.readFileSync(path.join(R, 'program/workspace.json'), 'utf8') === odd, '이상한 글자도 그대로 저장');
@@ -182,10 +186,15 @@ async function screen() {
     await pg.goto('https://macro-studio.example/index.html'); return pg;
   };
   const ws = () => JSON.parse(fs.readFileSync(path.join(prog, 'workspace.json'), 'utf8')), msg = pg => pg.locator('#desk-bar .desk-msg').innerText();
-  let pg = await open(); await until(() => fs.existsSync(path.join(root, 'tools/macros.json')));
+  fs.writeFileSync(path.join(prog, 'site.txt'), 'https://a.example/ms/'); let pg = await open(); await until(() => fs.existsSync(path.join(root, 'tools/macros.json')));
   ok(await pg.locator('#loop-name').inputValue() === '웹에서 만든 것' && !fs.existsSync(path.join(prog, 'from-web.json')), '웹에서 만든 작업방으로 시작');
   ok(['START.bat', 'README.txt', 'tools/record.ps1', 'tools/menu.ps1', 'tools/macros.json'].every(f => fs.existsSync(path.join(root, f))) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '도구는 바로, 매크로 파일은 아직 안 씀');
   ok(await pg.locator('.top a.icon-btn').isHidden() && await pg.locator('#desk-get').count() === 0 && await pg.locator('[data-desk="rec"]').isVisible(), '프로그램 화면: 녹화 단추, 받기 단추 없음');
+  // 이 창 안에서만 통하는 주소가 매크로·공유 링크로 새지 않게
+  { const pu = await pg.evaluate(() => tplPracticeUrl()); ok(/^file:\/\/\//.test(pu) && fs.existsSync(decodeURIComponent(new URL(pu).pathname)), '연습장 주소는 진짜 파일: ' + pu);
+    const [w1, w2] = await pg.evaluate(() => { const r = desk.root; desk.root = 'C:\\Users\\홍 길동\\100% #1\\macro-studio'; const x = deskPage('practice.html'); desk.root = r; return [x, desk.site]; }); ok(decodeURIComponent(w1) === 'file:///C:/Users/홍 길동/100% #1/macro-studio/program/app/practice.html' && !/[ #]/.test(w1), '윈도우 경로도 ' + w1);
+    ok(w2 === 'https://a.example/ms/', '받은 곳을 앎');
+    await pg.evaluate(() => { document.getElementById('more-files').open = true; }); await pg.click('#share-open'); await pg.click('#share-make'); const lk = await until(async () => await pg.locator('#share-out textarea').inputValue()); ok(/^https:\/\/a\.example\/ms\/#/.test(lk || ''), '공유 링크는 받은 곳 주소로: ' + String(lk).slice(0, 60)); await pg.click('#share-close'); }
   // 녹화: 새 작업방에
   await pg.click('#add-loop'); ok(await pg.locator('#start').isVisible() && await pg.locator('[data-desk="rec"]').isVisible() && await pg.locator('[data-desk="run"]').isDisabled(), '빈 작업방: 시작하는 법 셋 + 녹화 단추, 실행은 잠김'); const live = `$live = ([regex]::Match($extra, '-Live "([^"]+)"')).Groups[1].Value`;
   const design = { kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: '녹화', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: [{ type: 'webclick', name: '조회', match: 'exact', ctype: 'button', nth: 1, win: '', act: 'left', retries: 5 }, { type: 'text', text: '홍길동 "따옴표"' }, { type: 'wait', sec: 2 }] }, myKeys: [] };

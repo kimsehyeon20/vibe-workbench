@@ -61,7 +61,7 @@ function DoHello($m){
   }
   $web = ReadText (Join-Path $Prog 'from-web.json')
   $w = 0; $h = 0; try { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $w = $b.Width; $h = $b.Height } catch {}
-  return @{ root = $Root; text = $text; from = $from; web = $web; screen = @{ w = $w; h = $h }; ai = (AiInfo) }
+  return @{ root = $Root; site = (Site); text = $text; from = $from; web = $web; screen = @{ w = $w; h = $h }; ai = (AiInfo) }
 }
 function DoWsSave($m){
   $t = TextOf $m; if($t.Length -lt 2 -or $t[0] -ne '{'){ throw '저장할 내용이 비었어요' }
@@ -136,9 +136,14 @@ function DoTool($m){
   [void](StartPs $f '' $(if($n -eq 'pc-check'){ 'Normal' } else { 'Minimized' })); return @{}
 }
 function OpenUrl([string]$u){ Start-Process $u }
+function Site(){ $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); if($u -match '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z'){ return $u }; return '' }   # 이 프로그램을 받은 곳
+function LinkOut([string]$u){   # 새 창으로 열리는 링크: 이 창은 그대로 두고 평소 쓰는 브라우저로 (안내서·연습장은 프로그램 폴더의 파일로)
+  if($u -cmatch '\Ahttps://macro-studio\.example/(guide|practice)\.html(\z|[?#])'){ OpenUrl (Join-Path (Join-Path $Prog 'app') ($Matches[1] + '.html')) }
+  elseif($u -match '\Ahttps?://' -and -not $u.StartsWith($AppUrl)){ OpenUrl $u }
+}
 function DoOpen($m){
   if([string]$m.what -eq 'site'){   # 🔄 새 판 확인: 받은 곳(zip 에 적힌 주소)을 평소 쓰는 브라우저로 — 화면이 주소를 정하지 못함
-    $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); $v = [string]$m.ver; if($u -notmatch '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z' -or $v -notmatch '\A[0-9.\-]{1,20}\z'){ throw '받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.' }
+    $u = Site; $v = [string]$m.ver; if($u -eq '' -or $v -notmatch '\A[0-9.\-]{1,20}\z'){ throw '받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.' }
     OpenUrl ($u + '?have=' + $v); return @{}
   }
   $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } }
@@ -330,7 +335,6 @@ $script:was = 'Normal'
 $script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized' }
 $script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate() }
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
-function Outside([string]$u){ if($u -match '\Ahttps?://'){ Start-Process $u } }   # 바깥 링크는 평소 쓰는 브라우저로
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150
 $timer.Add_Tick({ try { foreach($x in (Poll)){ Send $x }; if($script:quit -and ($script:bye -or (Get-Date) -gt $script:quit)){ $script:done = $true; $form.Close() } } catch {} })
 $view.Add_CoreWebView2InitializationCompleted({ param($s, $e)
@@ -339,8 +343,8 @@ $view.Add_CoreWebView2InitializationCompleted({ param($s, $e)
   $c.Settings.AreDevToolsEnabled = $false; $c.Settings.IsStatusBarEnabled = $false; $c.Settings.IsGeneralAutofillEnabled = $false; $c.Settings.IsPasswordAutosaveEnabled = $false
   $c.SetVirtualHostNameToFolderMapping('macro-studio.example', (Join-Path $Prog 'app'), [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::DenyCors)
   $c.Add_WebMessageReceived({ param($s, $e) if(([string]$e.Source).StartsWith($AppUrl)){ $t = ''; try { $t = $e.TryGetWebMessageAsString() } catch {}; if($t -ne ''){ Send (Handle $t) } } })
-  $c.Add_NavigationStarting({ param($s, $e) $u = [string]$e.Uri; if(-not $u.StartsWith($AppUrl) -and $u -ne 'about:blank'){ $e.Cancel = $true; if($e.IsUserInitiated){ Outside $u } } })
-  $c.Add_NewWindowRequested({ param($s, $e) $e.Handled = $true; $u = [string]$e.Uri; if($u.StartsWith($AppUrl)){ $view.CoreWebView2.Navigate($u) } else { Outside $u } })
+  $c.Add_NavigationStarting({ param($s, $e) $u = [string]$e.Uri; if(-not $u.StartsWith($AppUrl) -and $u -ne 'about:blank'){ $e.Cancel = $true; if($e.IsUserInitiated){ LinkOut $u } } })
+  $c.Add_NewWindowRequested({ param($s, $e) $e.Handled = $true; LinkOut ([string]$e.Uri) })
   $c.Add_PermissionRequested({ param($s, $e) $e.State = $(if(([string]$e.Uri).StartsWith($AppUrl) -and [string]$e.PermissionKind -eq 'ClipboardRead'){ 'Allow' } else { 'Deny' }) })
   $c.Add_ProcessFailed({ param($s, $e) if([string]$e.ProcessFailedKind -like 'RenderProcess*'){ try { $view.CoreWebView2.Reload() } catch {} } })
   $c.Navigate($AppUrl + 'index.html'); $timer.Start()

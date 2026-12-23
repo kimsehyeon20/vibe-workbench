@@ -5,11 +5,12 @@
    실행 파일(macro.ps1)은 [실행]할 때만 씀 — 반쯤 고친 매크로가 예약 실행되지 않게. API 키는 PC 쪽만 갖고 있고 화면은 다시 못 읽음. */
 
 const desk = {
-  on: !!(window.chrome && window.chrome.webview), ready: false, seq: 0, wait: new Map(), ai: { has: false }, aiEdit: false, root: '',
+  on: !!(window.chrome && window.chrome.webview), ready: false, seq: 0, wait: new Map(), ai: { has: false }, aiEdit: false, root: '', site: '',
   saved: '', dirty: false, timer: null, err: '', run: null, rec: null, pick: null, msg: null, more: false,
 };
 const DESK_PART = 500000;   // 한 번에 보내는 글자 수
 function deskOn() { return desk.on; }
+function deskPage(name) { return desk.root ? 'file:///' + desk.root.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map((p, i) => (i ? encodeURIComponent(p) : p)).join('/') + '/program/app/' + name : ''; }   // 매크로가 열 수 있는 진짜 파일 주소 (이 창의 주소는 이 창 안에서만 통함)
 
 /* ---------- 다리 ---------- */
 function deskRaw(o) {
@@ -318,7 +319,7 @@ async function deskBoot() {
     const read = t => { try { const x = JSON.parse(t); return x && Array.isArray(x.loops) && x.loops.length ? x : null; } catch { return null; } };
     if (h.text) { o = read(h.text); if (!o) { h = await deskCall('hello', { alt: true }); o = read(h.text || ''); desk.msg = { kind: 'bad', text: '작업방 파일이 깨져 있어 ' + (o ? '가장 최근 백업으로 열었어요' : '새로 시작해요') + ' (깨진 파일은 program 폴더에 workspace.bad.json 으로 남겼어요)' }; } }
     const web = h.web ? read(h.web) : null;
-    desk.root = h.root; desk.ai = h.ai;
+    desk.root = h.root; desk.site = h.site || ''; desk.ai = h.ai;
     restoreAll(o || web || seed());
     if (h.screen && h.screen.w) { state.screen = { w: h.screen.w, h: h.screen.h }; save(); initScreenControls(); }
     desk.ready = true; desk.dirty = true; await deskFlush();
