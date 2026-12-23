@@ -345,8 +345,10 @@ $script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowStat
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150
 $timer.Add_Tick({ try { foreach($x in (Poll)){ Send $x }; if($script:quit -and ($script:bye -or (Get-Date) -gt $script:quit)){ $script:done = $true; $form.Close() } } catch {} })
+function Broken([string]$why){ $script:done = $true; OldWay ("프로그램 창을 열지 못했어요:`n" + $why); $form.Close() }   # 빈 창으로 남지 않게
 $view.Add_CoreWebView2InitializationCompleted({ param($s, $e)
-  if(-not $e.IsSuccess){ $script:done = $true; OldWay ("프로그램 창을 열지 못했어요:`n" + $e.InitializationException.Message); $form.Close(); return }
+  if(-not $e.IsSuccess){ Broken $e.InitializationException.Message; return }
+  try {
   $c = $view.CoreWebView2
   $c.Settings.AreDevToolsEnabled = $false; $c.Settings.IsStatusBarEnabled = $false; $c.Settings.IsGeneralAutofillEnabled = $false; $c.Settings.IsPasswordAutosaveEnabled = $false
   $c.SetVirtualHostNameToFolderMapping('macro-studio.example', (Join-Path $Prog 'app'), [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::DenyCors)
@@ -355,14 +357,16 @@ $view.Add_CoreWebView2InitializationCompleted({ param($s, $e)
   $c.Add_NewWindowRequested({ param($s, $e) $e.Handled = $true; LinkOut ([string]$e.Uri) })
   $c.Add_PermissionRequested({ param($s, $e) $e.State = $(if(([string]$e.Uri).StartsWith($AppUrl) -and [string]$e.PermissionKind -eq 'ClipboardRead'){ 'Allow' } else { 'Deny' }) })
   $c.Add_ProcessFailed({ param($s, $e) if([string]$e.ProcessFailedKind -like 'RenderProcess*'){ try { $view.CoreWebView2.Reload() } catch {} } })
-  $c.Navigate($AppUrl + 'index.html'); $timer.Start()
+  $c.Navigate($AppUrl + 'index.html')
+  } catch { Broken $_.Exception.Message }
 })
 $form.Add_FormClosing({ param($s, $e)
   if($script:done){ return }
   if($script:run -and -not (Ask "매크로가 돌고 있어요. 프로그램 창만 닫을까요? (매크로는 계속 돌아요 — 멈추려면 F9)")){ $e.Cancel = $true; return }
   if($view.CoreWebView2 -and -not $script:quit){ $e.Cancel = $true; $script:quit = (Get-Date).AddSeconds(2); Send '{"ev":"bye"}' }   # 마지막으로 고친 것까지 저장하고 닫기
 })
-$view.Source = New-Object Uri 'about:blank'
+# Source 에 about:blank 를 주면 준비가 끝난 뒤 그 빈 주소가 우리 화면을 덮음(진짜 윈도우에서 확인) → 준비만 시키고 주소는 위에서
+$form.Add_Shown({ $timer.Start(); try { [void]$view.EnsureCoreWebView2Async($null) } catch { Broken $_.Exception.Message } })
 [System.Windows.Forms.Application]::Run($form)
 $timer.Stop(); if($script:http){ $script:http.Dispose() }
 } catch {

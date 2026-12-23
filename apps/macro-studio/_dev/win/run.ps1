@@ -22,7 +22,7 @@ public class Hand {
 "@
 [void][Hand]::SetProcessDPIAware()
 $AE = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $utf8 = New-Object System.Text.UTF8Encoding $false
-function Ok($c, [string]$m){ if($c){ $script:pass++; Write-Host ('  ✔ ' + $m) } else { $script:fail++; Write-Host ('✗ ' + $m); if($script:fail -le 3){ try { Look $m } catch {} } } }
+function Ok($c, [string]$m){ if($c){ $script:pass++; Write-Host ('  ✔ ' + $m) } else { $script:fail++; Write-Host ('✗ ' + $m); if($script:fail -le 8){ try { Look $m } catch {} } } }
 function Until([scriptblock]$f, [double]$sec){ $t = [DateTime]::Now.AddSeconds($sec); while($true){ $v = $null; try { $v = & $f } catch {}; if($v){ return $v }; if([DateTime]::Now -gt $t){ return $null }; Start-Sleep -Milliseconds 300 } }
 $script:shot = 0
 function Shot([string]$n){ try { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $script:shot++; $i.Save((Join-Path $Out ('{0:00}-{1}.png' -f $script:shot, $n))); $g.Dispose(); $i.Dispose() } catch { Write-Host ('  (사진 실패: ' + $_.Exception.Message + ')') } }
@@ -30,7 +30,7 @@ function Win([string]$name){ foreach($w in $AE::RootElement.FindAll($TS::Childre
 function Look([string]$why){   # 사진은 밖에서 못 볼 수 있어, 떠 있는 창과 그 안의 글을 기록에
   Write-Host ("  --- 지금 화면 ($why)"); foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ try {
     $c = $w.Current; Write-Host ("  [창] '" + $c.Name + "' · " + $c.ClassName + ' · ' + $c.BoundingRectangle + ' · pid ' + $c.ProcessId); if($c.ClassName -in 'Progman', 'Shell_TrayWnd', 'WorkerW'){ continue }
-    $n = 0; foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { $t = [string]$e.Current.Name; if($t.Trim() -ne ''){ $n++; if($n -le 45){ Write-Host ('     ' + $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ': ' + $t.Substring(0, [Math]::Min(150, $t.Length)).Replace("`n", ' / ')) } } } catch {} }
+    $n = 0; foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { $t = [string]$e.Current.Name; if($t.Trim() -ne ''){ $n++; if($n -le $(if($c.Name -like '매크로 설계소*' -or $c.Name -like '동작 녹화*'){ 26 } else { 8 })){ Write-Host ('     ' + $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ': ' + $t.Substring(0, [Math]::Min(150, $t.Length)).Replace("`n", ' / ')) } } } catch {} }
   } catch {} }
   $er = Join-Path $env:LOCALAPPDATA 'MacroStudio\error.txt'; if(Test-Path -LiteralPath $er){ Write-Host ([System.IO.File]::ReadAllText($er, $utf8)) }
   Write-Host ('  프로그램: ' + $(if($p){ if($p.HasExited){ '끝남 ' + $p.ExitCode } else { '돌고 있음' } } else { '없음' }))
@@ -39,6 +39,16 @@ function Part($w, [string]$like, [string]$type = ''){ foreach($e in $w.FindAll($
 function Push([string]$like){ $b = Until { $w = Win '매크로 설계소'; if($w){ Part $w $like 'Button' } } 25; if(-not $b){ return $false }; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
 function Ws(){ return ([System.IO.File]::ReadAllText((Join-Path $App 'program\workspace.json'), $utf8) | ConvertFrom-Json) }
 function LogText([string]$dir){ $d = Join-Path (Join-Path $App $dir) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return '' }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name)[-1]; $s = New-Object System.IO.FileStream $f.FullName, 'Open', 'Read', 'ReadWrite'; $r = New-Object System.IO.StreamReader $s, $utf8; try { return $r.ReadToEnd() } finally { $r.Dispose() } }
+function Dates(){   # 진짜 엣지의 날짜 조각이 어떻게 보이는지 (이름·범위·값·형제)
+  $all = [System.Windows.Automation.Condition]::TrueCondition; $sp = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Spinner); $raw = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -notlike '매크로 연습장*'){ continue }
+    foreach($e in $w.FindAll($TS::Descendants, $sp)){ try {
+      $o = $null; $g = ''; if($e.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$o)){ $g = "$($o.Current.Minimum)~$($o.Current.Maximum) = $($o.Current.Value)" }; $v = ''; if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)){ $v = $o.Current.Value }
+      $up = $raw.GetParent($e); $kids = @($up.FindAll($TS::Children, $sp) | ForEach-Object { $_.Current.Name }) -join ','; $sib = ''; $x = $raw.GetFirstChild($up); while($x){ $sib += $x.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + "'" + $x.Current.Name + "' "; $x = $raw.GetNextSibling($x) }
+      $chain = ''; $x = $up; for($i = 0; $i -lt 5 -and $x; $i++){ $chain += $x.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + "'" + $x.Current.Name + "' < "; $x = $raw.GetParent($x) }
+      Write-Host ("  [조각] '" + $e.Current.Name + "' 범위 $g · 글 '$v' · 키보드 " + $e.Current.HasKeyboardFocus + ' · 크기 ' + $e.Current.BoundingRectangle + "`n     형제(FindAll) $kids · 형제(하나씩) $sib`n     위로 $chain")
+    } catch { Write-Host ('  [조각] ' + $_.Exception.Message) } } }
+}
 function Tail([string]$dir, [int]$n = 14){ Write-Host "  --- 실행 기록 끝 ($dir)"; foreach($x in @((LogText $dir) -split '\r?\n' | Where-Object { $_ -ne '' } | Select-Object -Last $n)){ Write-Host ('     ' + $x) } }
 function RunEnd([string]$dir, [double]$sec){   # 끝난 줄을 돌려줌. 기록이 60초 동안 그대로면 멈춘 것으로 보고 화면·기록을 남김
   $end = [DateTime]::Now.AddSeconds($sec); $was = ''; $at = [DateTime]::Now
@@ -66,6 +76,7 @@ try {
   try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
   Ok (Push '▶ 실행') '[▶ 실행]'; Start-Sleep 12; Shot 'practice'
   $e = RunEnd 'macro-1' 240; Shot 'practice-end'; Ok ($e -like '=== 끝까지*') ('매크로가 끝까지 감: ' + $e)
+  if($e -notlike '=== 끝까지*'){ try { Dates } catch { Write-Host $_.Exception.Message } }
   if(-not $e){ [Hand]::Key(0x78); $x = Until { if((LogText 'macro-1') -match '(?m)=== 멈춤[^\r\n]*'){ $Matches[0] } } 20; Ok $x ('F9 로 멈춤: ' + $x) }
   $c = ''; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch {}; Ok ($c -match '9/9') ('연습장 채점 9/9: ' + $c)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '프로그램에 결과가 나옴'; Shot 'result'
@@ -84,6 +95,9 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $q = Start-Process powershell -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $tp + '" -Flag "' + $flag + '"') -PassThru
   $tw = Until { Win '시험 창' } 30; Ok $tw '시험 창이 뜸'
   Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 2 } 15) '새 작업방이 저장됨'
+  # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
+  $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {')
+  Ok (-not $r2.Contains('(m.flags & 3) == 0') -and -not $r2.Contains('(k.flags & 0x10) == 0 && (down') -and $r2.Length -lt $rt.Length) '(시험용 녹화기로 바꿈)'; [System.IO.File]::WriteAllText($rf, $r2, (New-Object System.Text.UTF8Encoding $true))
   Ok (Push '● 녹화') '[● 녹화]'; $rw = Until { Win '동작 녹화 — 매크로 설계소' } 40; Ok $rw '녹화 창이 뜸'; Start-Sleep 3; Shot 'record'
   $r = (Part $tw '시험 단추' 'Button').Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
   $r = (Part $tw '시험 칸').Current.BoundingRectangle; [Hand]::Click([int]($r.X + 40), [int]($r.Y + $r.Height / 2))
