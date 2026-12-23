@@ -40,7 +40,7 @@ namespace System.Windows.Automation {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
     public struct ValuePatternInformation { public string Value { get; set; } public bool IsReadOnly { get; set; } }
     readonly AutomationElement e; public ValuePattern(AutomationElement e) { this.e = e; }
-    public ValuePatternInformation Current { get { FakeUia.Tick(); e.FakeAlive(); ValuePatternInformation i = new ValuePatternInformation(); i.IsReadOnly = e.FakeRo; i.Value = e.FakeType == ControlType.Hyperlink || e.FakeType == ControlType.Document ? "https://fake.example/" + e.FakeId : e.FakeVal; return i; } }
+    public ValuePatternInformation Current { get { FakeUia.Tick(); e.FakeAlive(); ValuePatternInformation i = new ValuePatternInformation(); i.IsReadOnly = e.FakeRo; i.Value = e.FakeType == ControlType.Hyperlink || e.FakeType == ControlType.Document ? (e.FakeVal != "" ? e.FakeVal : "https://fake.example/" + e.FakeId) : e.FakeVal; return i; } }
   }
   public class TextPattern : BasePattern { public static readonly AutomationPattern Pattern = new AutomationPattern(); }   // 글자를 칠 수 있는 칸인가만 (깃발 edit)
   // 범위 (D19): 깃발 "range=최소,최대,지금" — 날짜·시간 칸의 조각. 아직 안 알려 주면(깃발에 없으면) 진짜처럼 0
@@ -219,7 +219,7 @@ namespace System.Windows.Automation {
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
     public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
     public static AutomationElement FromPoint(System.Windows.Point p) { FakeUia.Starts++; if (FakeUia.Boom) throw new InvalidOperationException("가짜: 못 물어봄"); if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
-    public static AutomationElement FromHandle(IntPtr h) { return null; }
+    public static AutomationElement FromHandle(IntPtr h) { foreach (AutomationElement k in FakeUia.Root.FakeKids) if (k.FakeHandle != 0 && k.FakeHandle == h.ToInt32()) return k; return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
       o = null; if (FakeBadVal) throw new InvalidOperationException("가짜: 요소가 사라짐(값)");

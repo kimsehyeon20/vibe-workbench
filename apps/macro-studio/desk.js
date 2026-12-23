@@ -202,7 +202,7 @@ function deskRecEnd(m) {
   if (!st.length) { desk.msg = m.code ? { kind: 'bad', text: '녹화 창이 오류로 닫혔어요. [더 보기] → PC 점검으로 확인하세요.' } : { kind: '', text: '녹화한 동작이 없어요' }; deskBar(); return; }
   if (state.loops.some(l => l.id === r.loopId) && activeId !== r.loopId) { if (!document.getElementById('sheet').hidden) sheetCommit(); activeId = r.loopId; renderAll(); }   // 다른 작업방을 고치던 중이면 그것부터 저장
   recordedHere(o);
-  desk.msg = { kind: 'ok', text: `🎥 녹화한 동작 ${st.length}개를 넣었어요. [시험 실행]으로 제대로 찾는지 먼저 보세요.`, dry: true }; deskBar();
+  desk.msg = { kind: 'ok', text: `🎥 녹화한 동작 ${recCount(st)}개를 넣었어요. [시험 실행]으로 제대로 찾는지 먼저 보세요.`, dry: true }; deskBar();
 }
 async function deskPick(use) {   // 편집 창의 [🎯 화면에서 집기]: 가리킨 것을 붙여넣기와 같은 길로
   if (desk.pick) return; desk.pick = use;

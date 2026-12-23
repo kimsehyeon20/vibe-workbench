@@ -31,7 +31,7 @@ export function psNearCs(ps) { const m = /\$nearCs = @'\r?\n([\s\S]*?)\r?\n'@/.e
 export function psPageCs(ps) { const m = /\$pageCs = @'\r?\n([\s\S]*?)\r?\n'@/.exec(ps); return m ? m[1].replace(/\r/g, '') : ''; }
 /* 생성된 파이썬에서 웹 찾기 함수 묶음(_web_top ~ find_web 끝, 글자 읽기(D13)가 있으면 read_put 끝까지 + 숫자 뽑기) */
 export function pyWebBlock(py) {
-  const a = py.indexOf('def _web_top(win):'), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
+  const a = py.indexOf("_web_zone = ['page']"), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
   let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
   const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
   if (r) { b += r.index + r[0].length - 1; num = n ? n[0] : ''; }
@@ -117,9 +117,11 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
   return { compiled: true, err: r.stderr || '', got };
 }
 /* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel·ReadWay 는 값만 든 작은 클래스라 같이 */
+const FAKE_VIEW = `public static class McWin { public static List<McTop> Fake = new List<McTop>(); public static List<McTop> All() { return Fake; } }
+public static class McView { public static bool Ours(string t) { return false; } public static bool IsWeb(string a) { return a == "msedge"; } public static string Clean(string u) { return u; } public static void Read(List<McTop> l, int ms) { } public static McTop Front() { foreach (McTop w in McWin.Fake) if (!w.Min) return w; return null; } }`;
 export function recCoreCs(CS) {
   const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
-  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay) .*$/gm) || []).join('\n') : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
+  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay|McTop) .*$/gm) || []).join('\n') + '\n' + FAKE_VIEW : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
 }
 /* 출력 줄 "키 값" → {키: 값} */
 export function keyed(text) {

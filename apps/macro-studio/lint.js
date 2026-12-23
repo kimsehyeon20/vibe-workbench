@@ -228,7 +228,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'] };
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });

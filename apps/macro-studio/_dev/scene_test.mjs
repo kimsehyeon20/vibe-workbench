@@ -1,0 +1,226 @@
+// 개발용: 🚩 시작 화면 맞추기(J1) · 🌐 어느 웹 페이지인지(J2) 시험.  node apps/macro-studio/_dev/scene_test.mjs [출력폴더]
+// 주소 규칙은 표 하나를 웹(JS)·C#(녹화기와 무설치가 같이 씀)·파이썬에 똑같이 돌림. 창은 가짜(McWin·_win_*)로 바꿔 여러 상황을 흉내 냄 — 진짜 창은 윈도우 시험(run.ps1)이 봄
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { loadApp } from './harness.mjs';
+import { tools, runCs, psFn, psFakeCs, psTree, qPs, qCs, here } from './uia_harness.mjs';
+
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'scene-test-'));
+fs.mkdirSync(out, { recursive: true });
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
+const T = tools(), notes = [];
+const app = fs.readFileSync(path.join(here, '../app.js'), 'utf8'), joined = path.join(out, 'app+.js');
+fs.writeFileSync(joined, app + '\n;var X = { urlClean, urlSame, urlSay, stepDesc, stepSay, stepIssue, pageGuard, scenePlace, recordedHere, activeLoop, migrateStep, genPyBat, genAHK, whereMarks, STATE: () => state };');
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined), X = G.X;
+const LOOP = steps => ({ id: 'L', name: '시작', delay: 0, gap: 0, vars: [], steps });
+
+/* ---------- ① 주소 규칙 ---------- */
+const CLEAN = [
+  ['https://ep.example.com/main.do?menuNo=200100', 'https://ep.example.com/main.do?menuNo=200100'], ['  HTTPS://EP.Example.com/Main.do ', 'https://ep.example.com/Main.do'],
+  ['https://hong:pw1234@ep.example.com/a', 'https://ep.example.com/a'], ['https://a.kr/x?token=abc&page=2', 'https://a.kr/x?page=2'], ['https://a.kr/x?access_token=abc', 'https://a.kr/x'],
+  ['https://a.kr/x;jsessionid=0A1B2C3D4E?m=1', 'https://a.kr/x?m=1'], ['https://a.kr/x;v=1/y', 'https://a.kr/x;v=1/y'], ['https://a.kr/x?SAMLRequest=zz&RelayState=q', 'https://a.kr/x?RelayState=q'],
+  ['https://a.kr/x?bbsId=BBSMSTR_000000000061', 'https://a.kr/x?bbsId=BBSMSTR_000000000061'], ['https://a.kr/x?k=abcdefghij0123456789', 'https://a.kr/x'], ['https://a.kr/x?tel=01012345678', 'https://a.kr/x'], ['https://a.kr/x?no=0000001234', 'https://a.kr/x?no=0000001234'],
+  ['https://a.kr/x?q=%EA%B2%B0%EC%9E%AC%ED%95%A8', 'https://a.kr/x?q=%EA%B2%B0%EC%9E%AC%ED%95%A8'], ['https://a.kr/x?q=%B0%E1%C0%E7%C7%D4', 'https://a.kr/x?q=%B0%E1%C0%E7%C7%D4'], ['https://a.kr/x?q=100%', 'https://a.kr/x?q=100%'],
+  ['https://a.kr/x?userId=hong&empNo=1234&userName=kim&dept=5', 'https://a.kr/x?dept=5'], ['https://a.kr/x?author=kim&oauth=1', 'https://a.kr/x?author=kim'], ['https://a.kr/x?eyJhbGciOiJIUzI1NiJ9abc', 'https://a.kr/x'], ['https://a.kr/x?popup', 'https://a.kr/x?popup'],
+  ['https://a.kr/x#top', 'https://a.kr/x'], ['https://a.kr/x#/doc/12?tab=2&token=q', 'https://a.kr/x#/doc/12?tab=2'], ['https://a.kr/x#!/doc', 'https://a.kr/x#!/doc'], ['https://a.kr/x#access_token=abc', 'https://a.kr/x'],
+  ['file:///C:/%EC%97%B0%EC%8A%B5/a.html', 'file:///C:/%EC%97%B0%EC%8A%B5/a.html'], ['about:blank', ''], ['edge://newtab/', ''], ['javascript:alert(1)', ''], ['https://', ''], ['http:///a', ''], ['', ''], ['C:\\a.html', ''], ['https://a.kr', 'https://a.kr'], ['https://a.kr?x=1', 'https://a.kr?x=1'],
+  ['https://a.kr/x?sid=1&key=2&pw=3&sig=4&uid=5&ticket=6&otpNo=7&side=8&keyword=9', 'https://a.kr/x?side=8&keyword=9'], ['https://a.kr/x?&&a=1&&b=2&', 'https://a.kr/x?a=1&b=2'], ['http://10.1.2.3:8080/a/', 'http://10.1.2.3:8080/a/'], ['https://a.kr/x?api-key=1&csrf_token=2&n=3', 'https://a.kr/x?n=3'],
+];
+const SAME = [
+  ['https://a.kr/x', 'https://a.kr/x', 2], ['https://a.kr/x', 'http://www.A.kr/x/', 2], ['https://a.kr/x?m=1', 'https://a.kr/x?z=9&m=1', 2], ['https://a.kr/x?m=1', 'https://a.kr/x?m=2', 1], ['https://a.kr/x?m=1', 'https://a.kr/x', 1],
+  ['https://a.kr/x', 'https://a.kr/x?m=2', 2], ['https://a.kr/x', 'https://a.kr/y', 0], ['https://a.kr/x', 'https://b.kr/x', 0], ['https://a.kr/x', 'https://sso.a.kr/login?next=x', 0], ['https://a.kr/doc/2026-1234', 'https://a.kr/doc/2026-9999', 1], ['https://a.kr/doc/12', 'https://a.kr/doc/34', 0],
+  ['https://a.kr/doc/1234', 'https://a.kr/doc/list', 0], ['https://a.kr/#/list', 'https://a.kr/#/list', 2], ['https://a.kr/#/list', 'https://a.kr/#/login', 0], ['https://a.kr/', 'https://a.kr/#/login', 0], ['https://a.kr/', 'https://a.kr#top', 2], ['https://a.kr/#/a?t=1', 'https://a.kr/#/a?t=2', 1],
+  ['https://a.kr/%EA%B2%B0', 'https://a.kr/결', 2], ['https://a.kr/A/b', 'https://a.kr/a/B', 2], ['https://a.kr/x', '', -1], ['https://a.kr/x', '   ', -1], ['https://a.kr/x', 'edge://newtab/', 0], ['', 'https://a.kr/x', 0], ['https://a.kr/x?token=1', 'https://a.kr/x', 2],
+  ['file:///C:/a.html', 'file:///C:/a.html?x=1', 2], ['file:///C:/a.html', 'https://c:/a.html', 0], ['https://a.kr:8080/x', 'https://a.kr/x', 0], ['https://a.kr/x//y', 'https://a.kr/x/y', 2], ['https://a.kr/x?q=%EA%B2%B0', 'https://a.kr/x?q=결', 2], ['https://a.kr/#!/a', 'https://a.kr/#/a', 2],
+];
+CLEAN.forEach(([u, w]) => { eq(X.urlClean(u), w, `웹 다듬기 ${u}`); eq(X.urlClean(X.urlClean(u)), w, `웹 두 번 다듬어도 같음 ${u}`); });
+SAME.forEach(([a, b, w]) => eq(X.urlSame(a, b), w, `웹 견주기 ${a} ↔ ${b}`));
+eq([X.urlSay('https://www.a.kr/%EA%B2%B0/?x=1'), X.urlSay('file:///C:/d/%EC%97%B0%EC%8A%B5.html'), X.urlSay('https://a.kr/')], ['a.kr/결', '연습.html', 'a.kr'], '보여 줄 주소');
+
+/* ---------- ② 동작 만들기·말·검사 ---------- */
+const web = o => ({ id: 's', type: 'scene', on: 'web', url: 'https://ep.example.com/list?m=1', win: '목록', diff: 'fix', fit: false, ...o });
+const PS = G.genPS1(LOOP([web({ fit: true, max: false, x: -8, y: 0, w: 1000, h: 700 })])), PY = G.genPY(LOOP([web({ fit: true, max: true, x: 0, y: 0, w: 1000, h: 700 })]));
+ok(PS.includes("Scene 'web' 'https://ep.example.com/list?m=1' 'fix' @($false, -8, 0, 1000, 700)"), 'PS 부르기'); ok(PY.includes('scene("web", "https://ep.example.com/list?m=1", "fix", (True, 0, 0, 1000, 700))'), '파이썬 부르기');
+ok(G.genPS1(LOOP([web({ on: 'app', win: "김'대리" })])).includes("Scene 'app' '김''대리' 'fix' $null"), 'PS 창'); ok(G.genPY(LOOP([web({ url: 'https://a.kr/{번호}' })])).includes('scene("web", fill("https://a.kr/{번호}"), "fix")'), '파이썬 변수');
+ok(!G.genPS1(LOOP([{ id: 'w', type: 'wait', sec: 1 }])).includes('McView') && !G.genPY(LOOP([{ id: 'w', type: 'wait', sec: 1 }])).includes('url_same'), '안 쓰면 안 넣음');
+ok(/import uiautomation/.test(X.genPyBat(LOOP([web()]), 'a.py')) || /uiautomation/.test(X.genPyBat(LOOP([web()]), 'a.py')), '파이썬 부품 설치');
+ok(/WinMinimizeAll/.test(X.genAHK(LOOP([web({ on: 'desktop' })]))) && /Run "https:\/\/ep/.test(X.genAHK(LOOP([web()]))), 'AHK');
+eq(['', 'https://', 'ep.kr', 'https://ep.kr', '{주소}'].map(url => !!X.stepIssue(web({ url }))), [true, true, true, false, false], '주소 검사'); eq([X.stepIssue(web({ on: 'app', win: ' ' })) !== null, X.stepIssue(web({ on: 'desktop', url: '' }))], [true, null], '창·바탕화면 검사');
+eq([X.stepSay(web()).t, X.stepSay(web({ on: 'app', win: 'Excel' })).t, X.stepSay(web({ on: 'desktop' })).t], ['ep.example.com/list에서 시작', "'Excel' 창에서 시작", '바탕화면에서 시작'], '목록의 말');
+{ const m = o => { const s = { id: 'q', type: 'scene', ...o }; X.migrateStep(s); return s; }; const a = m({ on: 'zzz', diff: 'new', x: 'a' }), b = m({ on: 'app', diff: 'new' }); eq([a.on, a.diff, a.url, a.fit, 'x' in a, b.diff], ['web', 'new', '', false, false, 'fix'], '이상한 값 고치기'); }
+
+const click = o => ({ id: 'c', type: 'click', x: 10, y: 20, button: 'left', double: false, rec: { name: '', ctype: 'any', nth: 0, count: 0, dx: 0, dy: 0, zone: 'page', url: 'https://ep.example.com/list?m=1', app: 'msedge', title: 't' }, ...o });
+ok(G.genPS1(LOOP([click()])).includes("if(PageCheck 'https://ep.example.com/list?m=1'){ ClickAt 10 20 'left' $false }") && G.genPY(LOOP([click()])).includes('if page_check("https://ep.example.com/list?m=1"): pyautogui.click('), '자리 클릭 앞에서 페이지 확인');
+eq([click({ anyPage: true }), click({ rec: { ...click().rec, back: true } }), click({ rec: { ...click().rec, url: '' } }), click({ rec: undefined }), click({ type: 'move' })].map(s => X.pageGuard(s)), ['', '', '', '', ''], '페이지 확인을 안 하는 때');
+
+/* ---------- ③ 녹화 넣기 ---------- */
+{
+  const rec = () => ({ recorded: true, loop: { name: 'r', steps: [{ ...web(), id: 'a' }, { id: 'b', type: 'wait', sec: 1 }], vars: [] } });
+  X.recordedHere(rec()); X.recordedHere(rec()); const st = X.activeLoop().steps;
+  eq(st.map(s => s.type), ['scene', 'wait', 'wait'], '첫 녹화에만 시작 화면');
+}
+
+/* ---------- ④ 창 흉내: 녹화기·무설치(C#·PS)·파이썬 ---------- */
+// 창 = [손잡이(1001~), 제목, 프로그램, 내려짐, 늘 위, 주소]. 앞에 있는 것부터
+const W = (n, title, app, o = {}) => ({ n, title, app, min: !!o.min, up: !!o.up, url: o.url || '' });
+const EP = 'https://ep.example.com/list?m=1', LOGIN = 'https://sso.example.com/login';
+const CASES = {
+  // 이름: [창들, 동작, 주소를 열면 생기는 일, 멈췄을 때 답들, 기대하는 일들]
+  open_here: [[W(1, '메모장', 'notepad'), W(2, '목록 - Edge', 'msedge', { url: EP })], web(), null, [], ['up 2']],
+  open_best: [[W(1, '다른 메뉴', 'msedge', { url: 'https://ep.example.com/list?m=2' }), W(2, '목록', 'chrome', { url: EP + '&z=1' })], web(), null, [], ['up 2']],
+  opens: [[W(1, '메모장', 'notepad')], web(), EP, [], ['open', 'up 9']],
+  opens_other_menu: [[W(1, '다른 메뉴', 'msedge', { url: 'https://ep.example.com/list?m=2' })], web(), EP, [], ['open', 'up 9']],   // ? 값만 다른 화면을 같은 것으로 보지 않음
+  site_drops_query: [[], web(), 'https://ep.example.com/list', [], ['open', 'up 9']],
+  login: [[], web(), LOGIN, ['skip'], ['open', 'ask 시작할 웹 페이지가 아니에요|' + LOGIN]],
+  login_then: [[], web(), LOGIN, ['retry:' + EP], ['open', 'ask 시작할 웹 페이지가 아니에요|' + LOGIN, 'up 9']],
+  no_url: [[W(1, '목록', 'firefox')], web(), '-', [], ['open', 'up 9']],
+  always_new: [[W(2, '목록', 'msedge', { url: EP })], web({ diff: 'new' }), EP, [], ['open', 'up 9']],
+  ask_ok: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: 'https://ep.example.com/list?m=2' })], web({ diff: 'ask' }), null, [], ['up 2']],
+  ask_no: [[W(2, '로그인', 'msedge', { url: LOGIN })], web({ diff: 'ask' }), null, ['skip'], ['ask 시작할 웹 페이지가 아니에요|' + LOGIN]],
+  app: [[W(1, '메모장', 'notepad'), W(2, '재고.xlsx - Excel', 'excel', { min: true })], web({ on: 'app', win: '재고.xlsx' }), null, [], ['up 2']],
+  app_none: [[W(1, '메모장', 'notepad')], web({ on: 'app', win: 'Excel' }), null, ['skip'], ["ask 제목에 'Excel' 이(가) 든 창이 없어요|메모장"]],
+  ours: [[W(1, '매크로 설계소', 'msedge', { url: EP }), W(2, 'x', 'msedge', { url: EP })], web(), null, [], ['up 2']],
+  desk: [[W(1, '메모장', 'notepad')], web({ on: 'desktop' }), null, [], ['clear']],
+  desk_ask: [[W(1, '메모장', 'notepad')], web({ on: 'desktop', diff: 'ask' }), null, ['skip'], ['ask 바탕화면에서 시작해야 하는데 창이 떠 있어요|메모장']],
+  desk_ask_ok: [[W(1, '메모장', 'notepad', { min: true })], web({ on: 'desktop', diff: 'ask' }), null, [], []],
+  place: [[W(2, '목록', 'msedge', { url: EP })], web({ fit: true, max: false, x: 5, y: 6, w: 700, h: 500 }), null, [], ['up 2', 'place 0 5 6 700 500']],
+  place_max: [[W(2, '목록', 'msedge', { url: EP })], web({ fit: true, max: true, x: 5, y: 6, w: 700, h: 500 }), null, [], ['up 2', 'place 1 5 6 700 500']],
+  // 자리로 누르는 동작
+  click_ok: [[W(2, '목록', 'msedge', { url: EP + '&p=3' })], click(), null, [], ['click']],
+  click_other: [[W(2, '로그인', 'msedge', { url: LOGIN })], click(), null, ['skip'], ['ask 녹화할 때와 다른 화면이라|' + LOGIN]],
+  click_app: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: EP })], click(), null, ['skip'], ['ask 녹화할 때와 다른 화면이라|메모장']],
+  click_top: [[W(1, '메신저', 'talk', { up: true }), W(2, '목록', 'msedge', { url: EP })], click(), null, [], ['click']],   // 늘 위에 떠 있는 작은 창은 건너뜀
+  click_blind: [[W(2, '목록', 'msedge')], click(), null, [], ['click']],   // 주소를 못 읽으면 막지 않음
+};
+const same = (name, got, lang) => {
+  const want = CASES[name][4], g = got.map(x => { const m = /^ask (.*) · 지금: (.*)$/.exec(x); if (!m) return x; const w = want.find(y => y.startsWith('ask ')) || '|', [a, b] = w.slice(4).split('|'); return m[1].includes(a) && m[2].startsWith(b) ? w : x; });
+  eq(g, want, `${lang} ${name}`);
+};
+const tree = l => l.flatMap(w => [['', 'w' + w.n, 'Window', w.title, 0, 0, 800, 600, 'cls=' + (/msedge|chrome|firefox/.test(w.app) ? 'Chrome_WidgetWin_1' : 'Notepad')], ...(/msedge|chrome|firefox/.test(w.app) ? [['w' + w.n, 'd' + w.n, 'Document', w.title, 0, 80, 800, 520, 'fw=Chrome ' + (w.url ? 'val=' + encodeURIComponent(w.url) : 'noval')]] : [])]);
+const psList = a => (a.length === 1 ? `@(,${a[0]})` : `@(${a.join(', ')})`);   // PowerShell 은 하나짜리 목록을 풀어 버림
+const fast = s => s.replace(/ -lt 20000/g, ' -lt 2200').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
+const all = G.genPS1(LOOP([web(), click()])), FN = ['SceneNow', 'SceneUp', 'SceneWeb', 'Scene', 'PageCheck'];
+const FAKE_WIN = `public static class McWin {
+  public static List<McTop> Wins = new List<McTop>(); public static List<string> Log = new List<string>();
+  public static void Set(int h, string t, string a, bool min, bool up) { McTop w = new McTop(); w.H = new IntPtr(h); w.Title = t; w.App = a; w.Min = min; w.Up = up; w.W = 800; w.Ht = 600; Wins.Add(w); }
+  static McTop At(IntPtr h) { return Wins.Find(delegate (McTop w) { return w.H == h; }); }
+  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; o.Add(v); } return o; }
+  public static bool Up(IntPtr h) { McTop w = At(h); w.Min = false; Wins.Remove(w); Wins.Insert(0, w); Log.Add("up " + NAMES[h.ToInt32()]); return true; }
+  public static int Place(IntPtr h, bool max, int x, int y, int w, int ht) { Log.Add("place " + (max ? 1 : 0) + " " + x + " " + y + " " + w + " " + ht); return 1; }
+  public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }
+  public static Dictionary<int, string> NAMES = new Dictionary<int, string>();
+}`;
+const swapWin = cs => cs.replace(/\/\/ WIN-BEGIN[\s\S]*?\/\/ WIN-END/, () => FAKE_WIN);
+ok(/\/\/ WIN-BEGIN[\s\S]*DllImport[\s\S]*\/\/ WIN-END/.test(G.REC_CS) && /WIN-BEGIN/.test(all), '창 다루기 부분을 가짜로 바꿀 수 있음');
+
+if (T.pwsh) {
+  const cs = path.join(out, 'fake.cs'); fs.writeFileSync(cs, swapWin(psFakeCs(all)));
+  const L = ["$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(cs)}))`, '$script:uiaReady = $true', 'function Pump {}', 'function WaitMs($ms){ Start-Sleep -Milliseconds ([Math]::Min(120, $ms)) }', 'function RunLog($m){}',
+    'function Tree($nodes, $wins){ [FakeUia]::Reset(); [McWin]::Wins.Clear(); [McWin]::NAMES.Clear(); foreach($n in $nodes){ [FakeUia]::Add($n[0], $n[1], $n[2], $n[3], $n[4], $n[5], $n[6], $n[7], $n[8]) }; $r = [System.Windows.Automation.AutomationElement]::RootElement; $i = 0; foreach($w in $wins){ $h = $r.FakeKids[$i].FakeHandle; [McWin]::Set($h, $w[1], $w[2], $w[3], $w[4]); [McWin]::NAMES[$h] = "$($w[0])"; $i++ } }',
+    'function OpenUrl($u){ [McWin]::Log.Add("open"); Land $script:land }',
+    'function Land($u){ $r = [System.Windows.Automation.AutomationElement]::RootElement; $old = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" }); if($old.Count -eq 0){ [FakeUia]::Add("", "w9", "Window", "새 창", 0, 0, 800, 600, "cls=Chrome_WidgetWin_1"); [FakeUia]::Add("w9", "d9", "Document", "새 창", 0, 80, 800, 520, "fw=Chrome"); $h = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeHandle; [McWin]::Set($h, "새 창", "msedge", $false, $false); [McWin]::NAMES[$h] = "9"; $x = [McWin]::Wins[[McWin]::Wins.Count - 1]; [McWin]::Wins.RemoveAt([McWin]::Wins.Count - 1); [McWin]::Wins.Insert(0, $x) }; $d = @(@($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeKids)[0]; if($u -eq "-"){ $d.FakeNoVal = $true } else { $d.FakeVal = $u } }',
+    'function ErrorPause($m, $a, $b, $k){ [McWin]::Log.Add("ask " + $m); if($script:ans.Count -eq 0){ return "skip" }; $x = [string]$script:ans[0]; $script:ans = @($script:ans | Select-Object -Skip 1); if($x -like "retry:*"){ Land $x.Substring(6); return "retry" }; return $x }',
+    ...FN.map(n => fast(psFn(all, n))),
+    `foreach($t in @(${CLEAN.map(([u, w]) => `@(${qPs(u)}, ${qPs(w)})`).join(', ')})){ $g = [McView]::Clean($t[0]); if($g -cne $t[1]){ "BADCLEAN " + $t[0] + " => " + $g } else { "GOOD" } }`,
+    `foreach($t in @(${SAME.map(([a, b, w]) => `@(${qPs(a)}, ${qPs(b)}, ${w})`).join(', ')})){ $g = [McView]::Same($t[0], $t[1]); if($g -ne $t[2]){ "BADSAME " + $t[0] + " " + $t[1] + " => " + $g } else { "GOOD" } }`];
+  for (const [name, [wins, step, land, ans]] of Object.entries(CASES)) {
+    L.push(`Tree ${psList(tree(wins).map(n => `@(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`))} ${psList(wins.map(w => `@(${w.n}, ${qPs(w.title)}, ${qPs(w.app)}, $${w.min}, $${w.up})`))}; [McWin]::Log.Clear(); $script:land = ${qPs(land || '')}; $script:ans = @(${ans.map(qPs).join(', ')})`);
+    const call = G.genPS1(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(Scene '|if\(PageCheck)/.test(x)).replace(/ClickAt[^}]*/, '[McWin]::Log.Add("click") ');
+    L.push(`${call}; "CASE ${name} " + (([McWin]::Log | ForEach-Object { $_ }) -join "¦")`);
+  }
+  const sp = path.join(out, 'scene.ps1'); fs.writeFileSync(sp, '\ufeff' + L.join('\n'));
+  const r = spawnSync(T.pwsh, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 180000 });
+  const lines = (r.stdout || '').split(/\r?\n/);
+  eq(lines.filter(x => x === 'GOOD').length, CLEAN.length + SAME.length, 'C# 주소 규칙'); lines.filter(x => /^BAD/.test(x)).forEach(x => ok(false, 'C# ' + x));
+  const got = Object.fromEntries(lines.map(x => /^CASE (\w+) (.*)$/.exec(x)).filter(Boolean).map(m => [m[1], m[2] ? m[2].split('¦') : []]));
+  Object.keys(CASES).forEach(n => (got[n] ? same(n, got[n], '무설치') : ok(false, '무설치 결과 없음 ' + n + ' ' + (r.stderr || '').slice(0, 600))));
+  notes.push('무설치');
+}
+
+if (T.py) {
+  const py = G.genPY(LOOP([web(), click()])), a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url)'))) + 1;
+  const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, `class _Top:
+    def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""
+def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (0, 0, 800, 600)) for w in WINS]
+def _win_up(h):
+    w = next(x for x in WINS if x['h'] == h); w['min'] = False; WINS.remove(w); WINS.insert(0, w); LOG.append('up ' + str(w['n'])); return True
+def _win_place(h, big, x, y, w, ht): LOG.append('place %d %d %d %d %d' % (1 if big else 0, x, y, w, ht)); return 1
+def _win_clear():
+    for w in WINS: w['min'] = True
+    LOG.append('clear')
+`).replace('< 20:', '< 2.2:').replace('still >= 10)', 'still >= 0.9)').replace('still >= 10:', 'still >= 0.9:').replace('still >= 3)', 'still >= 0.7)').replace('_view_webs(2.5, 8)', '_view_webs(0.3, 8)').replace('range(20)', 'range(2)').replace(/_view_read\(w, 1\.[25]\)/g, '_view_read(w, 0.2)').replace(/_scene_wait\(0\.[357]\)/g, '_scene_wait(0.1)');
+  fs.writeFileSync(path.join(out, 'block.py'), block);
+  const calls = {}; for (const [n, [, step]] of Object.entries(CASES)) calls[n] = G.genPY(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(scene\(|if page_check)/.test(x)).replace(/pyautogui\.click.*$/, "LOG.append('click')");
+  const data = { clean: CLEAN, same: SAME, cases: Object.entries(CASES).map(([n, [wins, , land, ans]]) => ({ n, wins, land, ans, tree: tree(wins), call: calls[n] })) };
+  fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
+  fs.writeFileSync(path.join(out, 'run.py'), `import sys, json, re, time, os
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1]); import fake_uia
+class _Sys: platform = 'win32'
+LOG = []; WINS = []; D = json.load(open(sys.argv[2] + '/data.json', encoding='utf-8')); S = {}
+def find9(): return next((k for k in fake_uia.GetRootControl().GetChildren() if k.Id == 'w9'), None)
+def land(u):
+    if not find9():
+        S['tree'] = S['tree'] + [['', 'w9', 'Window', '새 창', 0, 0, 800, 600, 'cls=Chrome_WidgetWin_1'], ['w9', 'd9', 'Document', '새 창', 0, 80, 800, 520, 'fw=Chrome']]; rebuild(); WINS.insert(0, {'n': 9, 'h': 0, 'title': '새 창', 'app': 'msedge', 'min': False, 'up': False}); hands()
+    d = find9().GetChildren()[0]
+    if u == '-': d._noval = True
+    else: d._val = u
+def rebuild(): fake_uia.build({'nodes': S['tree'], 'focus': S['tree'][0][1] if S['tree'] else ''})
+def hands():
+    for k in fake_uia.GetRootControl().GetChildren():
+        for w in WINS:
+            if 'w' + str(w['n']) == k.Id: w['h'] = k.NativeWindowHandle
+class WB:
+    @staticmethod
+    def open(u): LOG.append('open'); land(S['land'])
+def ask(m, keys=None):
+    LOG.append('ask ' + m)
+    a = S['ans'].pop(0) if S['ans'] else 'skip'
+    if a.startswith('retry:'): land(a[6:]); return 'retry'
+    return a
+g = {'_uia': fake_uia, 're': re, 'time': time, 'os': os, 'sys': _Sys, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, 'webbrowser': WB, 'WINS': WINS, 'LOG': LOG, 'fill': lambda s: s}
+exec(open(sys.argv[2] + '/block.py', encoding='utf-8').read(), g)
+sys.stdout.reconfigure(encoding='utf-8')
+for u, w in D['clean']:
+    x = g['url_clean'](u); print('GOOD' if x == w else 'BADCLEAN ' + u + ' => ' + x)
+for a, b, w in D['same']:
+    x = g['url_same'](a, b); print('GOOD' if x == w else 'BADSAME ' + a + ' ' + b + ' => ' + str(x))
+for c in D['cases']:
+    LOG.clear(); WINS[:] = [dict(w, h=0) for w in c['wins']]; S.update(tree=c['tree'], land=c['land'], ans=list(c['ans'])); rebuild(); hands()
+    exec(c['call'], g); print('CASE ' + c['n'] + ' ' + '¦'.join(LOG))
+`);
+  const r = spawnSync(T.py, [path.join(out, 'run.py'), here, out], { encoding: 'utf8', timeout: 180000 }), lines = (r.stdout || '').split(/\r?\n/);
+  eq(lines.filter(x => x === 'GOOD').length, CLEAN.length + SAME.length, '파이썬 주소 규칙'); lines.filter(x => /^BAD/.test(x)).forEach(x => ok(false, '파이썬 ' + x));
+  const got = Object.fromEntries(lines.map(x => /^CASE (\w+) (.*)$/.exec(x)).filter(Boolean).map(m => [m[1], m[2] ? m[2].split('¦') : []]));
+  Object.keys(CASES).forEach(n => (got[n] ? same(n, got[n], '파이썬') : ok(false, '파이썬 결과 없음 ' + n + ' ' + (r.stderr || '').slice(-600))));
+  notes.push('파이썬');
+}
+
+/* ---------- ⑤ 녹화기: 처음에 떠 있던 창을 맨 앞 동작으로 ---------- */
+if (T.cs) {
+  const wins = l => `McWin.Wins.Clear(); { int i = 0; foreach (System.Windows.Automation.AutomationElement k in System.Windows.Automation.AutomationElement.RootElement.FakeKids) { ${l.map((w, i) => `if (i == ${i}) McWin.Set(k.FakeHandle, ${qCs(w.title)}, ${qCs(w.app)}, ${w.min}, ${w.up});`).join(' ')} i++; } }`;
+  const tr = l => ['FakeUia.Reset();', ...tree(l).map(n => `FakeUia.Add(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qCs(v))).join(', ')});`)].join(' ');
+  const go = (l, title, more = '') => `${tr(l)} ${wins(l)} RecCore c = new RecCore(); c.StartScene(); ${title === null ? '' : `RecTarget t = new RecTarget(); t.Title = ${qCs(title)}; c.MouseClick(1000, 1050, 5, 5, "left", t);`} ${more} return c.ToJson("x", 1, 1);`;
+  const E = [W(1, '메신저', 'talk', { up: true }), W(2, '목록 - 회사 - Microsoft Edge', 'msedge', { url: 'https://hong:1@ep.example.com/list?m=1&token=abc' }), W(3, '재고.xlsx - Excel', 'excel')];
+  const bare = 'RecTarget t = new RecTarget(); t.Title = "목록"; t.App = "msedge"; t.Zone = "page"; t.Url = "https://ep.example.com/list"; t.Name = NAME; t.Aid = ""; RecCore c = new RecCore(); c.MouseClick(1000, 1050, 5, 5, "left", t); return c.ToJson("x", 1, 1);';
+  const cs = {
+    long: [bare.replace('NAME', 'new string((char)65, 90)'), null], web: [go(E, E[1].title), { on: 'web', url: EP, win: '목록' }], behind: [go(E, E[2].title), { on: 'app', url: '', win: '재고.xlsx' }], bar: [go(E, ''), { on: 'web', url: EP, win: '목록' }],
+    desk: [go([W(1, 'x', 'notepad', { min: true })], ''), { on: 'desktop', url: '', win: '' }], blind: [go([W(1, '새 탭 - Edge', 'msedge')], ''), { on: 'app', url: '', win: '새 탭' }], none: [go(E, null), null],
+    dated: [go([W(1, '매출_20261223.xlsx - Excel', 'excel')], ''), { on: 'app', url: '', win: 'Excel' }], note: [go([W(1, '제목 없음 - 메모장', 'notepad')], ''), { on: 'app', url: '', win: '메모장' }], more: [go([W(1, 'x', 'notepad')], '', 'c.StartScene(); McWin.Wins.Clear(); c.StartScene();'), { on: 'app', url: '', win: 'x' }],
+  };
+  const r = runCs(out, swapWin(G.REC_CS), '', Object.entries(cs).map(([k, [c]]) => [k, c]), 'scene');
+  ok(r.compiled, '녹화기 C# 컴파일: ' + (r.err || ''));
+  if (r.compiled) for (const [k, [, want]] of Object.entries(cs)) {
+    let o = null; try { o = JSON.parse(r.got[k]); } catch { ok(false, `녹화기 ${k}: ${r.got[k]}`); continue; }
+    if (k === 'long') { const r = o.loop.steps[0].rec || {}; eq([o.loop.steps[0].type, r.url, r.title, r.name], ['click', 'https://ep.example.com/list', '목록', ''], '녹화기: 이름을 못 쓰는 곳도 어느 페이지였는지는 적고, 그 글자는 안 적음'); ok(X.pageGuard(o.loop.steps[0]) === 'https://ep.example.com/list', '그 클릭은 페이지를 보고 누름'); continue; }
+    const s = o.loop.steps.filter(x => x.type === 'scene'); eq(s.length ? { on: s[0].on, url: s[0].url, win: s[0].win } : null, want, '녹화기 ' + k); if (s.length) { ok(o.loop.steps[0].type === 'scene' && (want.on === 'desktop' ? s[0].fit === false : s[0].fit === true && s[0].w === 800 && s[0].h === 600), '녹화기 자리 ' + k); }
+  }
+  notes.push('녹화기');
+}
+
+console.log(`${fail ? '✗' : '✔'} 시작 화면·웹 주소 시험: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')} → ${out})`);
+process.exit(fail ? 1 : 0);

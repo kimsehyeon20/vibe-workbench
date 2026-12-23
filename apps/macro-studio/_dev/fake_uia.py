@@ -207,7 +207,7 @@ class Control:
         if pid == PatternId.ScrollPattern and self._pane:
             return object()
         if pid == PatternId.ValuePattern and not self._noval and self._kind in ('EditControl', 'ComboBoxControl', 'SpinnerControl', 'HyperlinkControl', 'DocumentControl'):
-            return _Held(Value='https://fake.example/' + self.Id if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val, IsReadOnly=self._ro)   # 링크·문서는 진짜처럼 주소(URL)
+            return _Held(Value=(self._val or 'https://fake.example/' + self.Id) if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val, IsReadOnly=self._ro)   # 링크·문서는 진짜처럼 주소(URL)
         if pid == PatternId.TablePattern and self._grid() and not self._notable:   # 표가 알려 주는 머리글 칸 목록
             return _Held(GetColumnHeaders=lambda: list(self._caps('열머리글')), GetRowHeaders=lambda: list(self._caps('행머리글')))
         if pid == PatternId.ExpandCollapsePattern: return _Act(self) if self._fold >= 0 else None
@@ -313,6 +313,7 @@ def _hit(x, y, flat=False):   # 맨 위 창(먼저 넣은 창) 안의 가장 깊
     return root
 
 
+def ControlFromHandle(h): return next((k for k in GetRootControl().GetChildren() if k.NativeWindowHandle == h), None)
 def WalkControl(control, includeTop=False, maxDepth=0xFFFFFFFF):
     if includeTop:
         yield control, 0

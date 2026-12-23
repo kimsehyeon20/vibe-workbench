@@ -59,8 +59,9 @@ function aiStepSpec() {
   return {
     __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
+    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면을 맞춤: web = 그 주소가 떠 있으면 앞으로, 없으면 열고 뜰 때까지 기다림 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
     move: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' } },
-    click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false } },
+    click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false }, anyPage: { t: 'bool', d: false, h: '녹화한 웹 페이지가 아니어도 누름' } },
     drag: { x1: { t: 'num', d: '' }, y1: { t: 'num', d: '' }, x2: { t: 'num', d: '' }, y2: { t: 'num', d: '' } },
     hotkey: {
       preset: { t: 'enum', e: [...Object.keys(HOTKEYS), ...myIds], d: 'copy', h: '정해진 단축키. 목록에 없으면 custom + combo' },
@@ -376,7 +377,7 @@ function aiParseAnswer(text) {
 /* ---------- 위험 표시: AI 가 넣거나 바꾼 동작 중 사람이 꼭 봐야 하는 것 ---------- */
 const AI_RISKY_TEXT = /(powershell|cmd(\.exe)?\b|\bdel\b|\brmdir\b|\bformat\b|reg\s+(add|delete)|shutdown|invoke-|iex\b|curl\b|wget\b|\bstart\s+http)/i;
 function aiRiskOf(s) {
-  if (s.type === 'url') return '주소 열기';
+  if (s.type === 'url' || (s.type === 'scene' && s.on === 'web')) return '주소 열기';
   if (s.type === 'hotkey') {
     const combo = s.preset === 'custom' ? String(s.combo || '') : '';
     if (s.preset === 'winr' || s.preset === 'close' || /win/i.test(combo) || /alt\s*\+\s*f4/i.test(combo)) return '창 닫기·실행 창 같은 단축키';
