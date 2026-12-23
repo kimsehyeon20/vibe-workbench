@@ -17,9 +17,10 @@ public class Hand {
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, IN[] i, int size);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);   // 스캔 코드: 파이썬 keyboard 부품은 이것으로 단축키를 봄
   static void M(uint f) { var a = new IN[1]; a[0].type = 0; a[0].u.m.flags = f; if (SendInput(1, a, Marshal.SizeOf(typeof(IN))) != 1) throw new Exception("마우스를 못 움직임 " + Marshal.GetLastWin32Error()); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); M(2); System.Threading.Thread.Sleep(60); M(4); System.Threading.Thread.Sleep(500); }
-  public static void Key(ushort vk) { var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); a[0].u.k.flags = 2; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(90); }
+  public static void Key(ushort vk) { var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; a[0].u.k.scan = (ushort)MapVirtualKey(vk, 0); SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); a[0].u.k.flags = 2; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(90); }
 }
 "@
 [void][Hand]::SetProcessDPIAware()
@@ -65,6 +66,15 @@ public class Wl { delegate bool EP(IntPtr h, IntPtr l); [DllImport("user32.dll")
     if($d){ $o = $null; $v = '(값 없음)'; if($d.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)){ $v = $o.Current.Value }; Write-Host ("     [문서] '" + $d.Current.Name + "' 주소 '" + $v + "' · 화면 밖 " + $d.Current.IsOffscreen + " · id '" + $d.Current.AutomationId + "' · 창 이름 '" + $e.Current.Name + "' · ${ms}ms") } else { Write-Host "     [문서 없음] ${ms}ms" } }
   $sh = New-Object -ComObject Shell.Application; $sh.MinimizeAll(); Start-Sleep 2; Write-Host '  -- 모두 내린 뒤'; foreach($x in [Wl]::All()){ Write-Host ('  [보이는 창] ' + $x) }; $sh.UndoMinimizeALL(); Start-Sleep 2
 }
+function Chain($e){ $w = [System.Windows.Automation.TreeWalker]::RawViewWalker; $o = ''; for($i = 0; $i -lt 40 -and $e; $i++){ $c = $e.Current; $o += $c.ControlType.ProgrammaticName.Replace('ControlType.', '') + '/' + $c.ClassName + $(if($c.NativeWindowHandle){ '#' + $c.NativeWindowHandle }) + ' < '; $e = $w.GetParent($e) }; return $o }
+function Furniture(){   # 브라우저 창의 단추와 쪽의 단추가 나무에서 어떻게 다른지 · 알림창(confirm)이 떠 있을 때의 키보드 자리
+  $h = Join-Path $Out 'ask.html'; [System.IO.File]::WriteAllText($h, '<!doctype html><html lang="ko"><meta charset="utf-8"><title>가구 시험</title><p>내용</p><button>닫기</button> <button>확인</button><script>setTimeout(function(){ confirm("정말 할까요?") }, 2500)</script>', $utf8)
+  Start-Process $h; $true1 = [System.Windows.Automation.Condition]::TrueCondition; $bt = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+  foreach($t in 2, 5){ Start-Sleep $t; Write-Host "  == $t 초 뒤 · 키보드: $(try { $AE::FocusedElement.Current.Name } catch {}) | $(try { Chain $AE::FocusedElement } catch {})"
+    foreach($w in $AE::RootElement.FindAll($TS::Children, $true1)){ if($w.Current.ClassName -notlike 'Chrome_WidgetWin_*'){ continue }; Write-Host ("  [브라우저 창] '" + $w.Current.Name + "' " + $w.Current.ClassName + '#' + $w.Current.NativeWindowHandle + ' ' + $w.Current.FrameworkId)
+      foreach($b in $w.FindAll($TS::Descendants, $bt)){ if($b.Current.Name -match '닫기|확인|취소|최소화|Close|OK|Cancel|새로|Refresh'){ Write-Host ("     '" + $b.Current.Name + "' 화면 밖 " + $b.Current.IsOffscreen + ' ' + $b.Current.FrameworkId + ' ' + $b.Current.BoundingRectangle + ' | ' + (Chain $b)) } } } }
+  [Hand]::Key(0x1B)
+}
 function Tail([string]$dir, [int]$n = 14){ Write-Host "  --- 실행 기록 끝 ($dir)"; foreach($x in @((LogText $dir) -split '\r?\n' | Where-Object { $_ -ne '' } | Select-Object -Last $n)){ Write-Host ('     ' + $x) } }
 function RunEnd([string]$dir, [double]$sec){   # 끝난 줄을 돌려줌. 기록이 60초 동안 그대로면 멈춘 것으로 보고 화면·기록을 남김
   $end = [DateTime]::Now.AddSeconds($sec); $was = ''; $at = [DateTime]::Now
@@ -97,7 +107,7 @@ try {
   $c = ''; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch {}; Ok ($c -match '9/9') ('연습장 채점 9/9: ' + $c)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '프로그램에 결과가 나옴'; Shot 'result'
   [System.IO.File]::WriteAllText((Join-Path $Out 'practice-log.txt'), (LogText 'macro-1'), $utf8)
-  try { Pages } catch { Write-Host $_.Exception.Message }
+  try { Pages; Furniture } catch { Write-Host $_.Exception.Message }
   Write-Host '② -2 날짜·시간·숫자·목록·체크 칸'
   Ok (Push '칸 시험*') '[칸 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-2' 150; Shot 'times'; Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e)
   $want = '09:30 | 14:05 | 2026-12-22 | 2027-01-04T18:20 | 2026-11 | 2026-W07 | 42 | 회계팀 | 켜짐'; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '칸 시험 |*'){ $tt = $w.Current.Name } }
