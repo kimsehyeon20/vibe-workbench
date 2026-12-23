@@ -13265,6 +13265,7 @@ function packReadme(list, built) {
 }
 function nowStamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 /* zip 안 파일 목록. 맨 위는 macro-studio/ 폴더 하나 → 열어서 그 폴더를 끌어다 놓기만 하면 설치·업데이트 */
+function packChain() { return [...(Array.isArray(state.packIds) ? state.packIds : []), 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)].slice(-30); }
 function packFiles(built, chain = [], lang = 'ps') {
   ensureFolders();
   const R = 'macro-studio/';
@@ -13310,7 +13311,7 @@ function doExport(kind) {
     ensureFolders();
     const built = nowStamp();
     // 받을 때마다 꼬리표(이 기기에서 이어 온 받기 기록). PC 메뉴가 "더 새 내용을 모르는 기기에서 받은 파일"인지 알아봄
-    const chain = [...(Array.isArray(state.packIds) ? state.packIds : []), 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)].slice(-30);
+    const chain = packChain();
     const lang = state.packLang === 'py' ? 'py' : 'ps';
     download('macro-studio.zip', zipBytes(packFiles(built, chain, lang)), 'application/zip');
     state.packedAt = built; state.packIds = chain; save();
@@ -13393,40 +13394,49 @@ document.querySelectorAll('[data-export]').forEach(b => b.onclick = () => doExpo
 })();
 
 /* ===== 불러오기: 전체 백업 / 설계도(json) / 받은 코드 파일(.ps1·.py·.ahk) → 그대로 복원 ===== */
+/* 전체 백업으로 바꾸기 (묻는 건 부르는 쪽) */
+function restoreAll(o) {
+  // 폴더 번호: 백업에 없으면 같은 작업방(아이디)이 쓰던 번호를 이어 쓰고, 이 기기에서 이미 쓴 번호는 다시 쓰지 않음
+  const prevSeq = state.folderSeq || 0, prevById = new Map(state.loops.map(x => [x.id, x.folder]));
+  state = normalize(o);
+  state.loops.forEach(x => { if (!x.folder && prevById.has(x.id)) x.folder = prevById.get(x.id); });
+  state.folderSeq = Math.max(Number.isInteger(state.folderSeq) ? state.folderSeq : 0, prevSeq);
+  ensureFolders(); activeId = state.loops[0].id;
+  save(); renderAll();
+}
+/* 녹화를 지금 작업방에: 📌 자리(정해 뒀으면)나 끝에. 되돌리기 알림까지 */
+function recordedHere(o) {
+  const cur = activeLoop(), n = o.loop.steps.length, at = recAtInfo(cur);
+  const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt;
+  const rl = JSON.parse(JSON.stringify(o.loop));
+  const asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
+  const add = rl.steps;
+  walkSteps(add, x => { x.id = uid(); });
+  add.forEach(migrateStep);
+  let askOut = false; const first = add[asked] || add[0];
+  if (at) { askOut = insertRecorded(cur, at, add, asked); recAt = null; } else cur.steps.push(...add);
+  (Array.isArray(rl.vars) ? rl.vars : []).forEach(v => {
+    const nm = cleanVarName(v && v.name);
+    if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
+  });
+  save(); renderAll();
+  if (at) { const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
+  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+}
 function importDesignText(text) {
   const o = parseDesignText(text);
   if (!o) { toast('설계도를 찾지 못했어요 (이 앱에서 받은 파일만 돼요)'); return false; }
   if (o.kind === 'macro-studio-target') { toast('🎯 가리킨 대상이에요 — 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요'); return false; }
   if (Array.isArray(o.loops)) {
     if (!confirm('전체 백업 파일이에요. 지금 작업방들을 모두 이 백업으로 바꿀까요?')) return false;
-    // 폴더 번호: 백업에 없으면 같은 작업방(아이디)이 쓰던 번호를 이어 쓰고, 이 기기에서 이미 쓴 번호는 다시 쓰지 않음
-    const prevSeq = state.folderSeq || 0, prevById = new Map(state.loops.map(x => [x.id, x.folder]));
-    state = normalize(o);
-    state.loops.forEach(x => { if (!x.folder && prevById.has(x.id)) x.folder = prevById.get(x.id); });
-    state.folderSeq = Math.max(Number.isInteger(state.folderSeq) ? state.folderSeq : 0, prevSeq);
-    ensureFolders(); activeId = state.loops[0].id;
-    save(); renderAll(); toast('백업을 불러왔어요');
+    restoreAll(o); toast('백업을 불러왔어요');
     return true;
   }
   if (o.kind === 'macro-studio-design' && o.loop && o.recorded === true && Array.isArray(o.loop.steps) && o.loop.steps.length) {
     // 녹화기로 만든 파일: 지금 작업방의 📌 자리(정해 뒀으면)나 끝에 넣거나(되돌리기 가능) 새 작업방으로
     const cur = activeLoop(), n = o.loop.steps.length, at = recAtInfo(cur);
     if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}"${at ? `의 ${at.label}에 끼워 넣기` : ' 끝에 붙이기'}\n[취소] 새 작업방으로 만들기`)) {
-      const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt;
-      const rl = JSON.parse(JSON.stringify(o.loop));
-      const asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
-      const add = rl.steps;
-      walkSteps(add, x => { x.id = uid(); });
-      add.forEach(migrateStep);
-      let askOut = false; const first = add[asked] || add[0];
-      if (at) { askOut = insertRecorded(cur, at, add, asked); recAt = null; } else cur.steps.push(...add);
-      (Array.isArray(rl.vars) ? rl.vars : []).forEach(v => {
-        const nm = cleanVarName(v && v.name);
-        if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
-      });
-      save(); renderAll();
-      if (at) { const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
-      toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+      recordedHere(o);
       return true;
     }
     recSecretPrep(o.loop, []);   // 새 작업방으로: 아래 일반 불러오기로
