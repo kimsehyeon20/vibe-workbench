@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.23-7';
+const APP_VERSION = '2026.12.24-1';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -899,6 +899,7 @@ function normalize(s) {
     if (typeof l.startAt !== 'string') l.startAt = '';
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
     if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
+    if ('when' in l && !(/^([01]\d|2[0-3]):[0-5]\d(,([01]\d|2[0-3]):[0-5]\d){0,5}\/[1-9]\d{0,2}$/.test(l.when) && Number(l.when.split('/')[1]) < 128)) delete l.when;   // ⏰ 정해진 시각에 저절로 ('08:50,13:00/62' = 시각들/요일 비트, L1)
     l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); });
     l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
@@ -1110,6 +1111,7 @@ function renderChips() {
     b.className = 'chip' + (l.id === activeId ? ' on' : ''); b.type = 'button';
     b.textContent = l.name || '이름 없음'; if (l.id === activeId) b.setAttribute('aria-current', 'true');
     if (l.icon) { const i = document.createElement('span'); i.className = 'room-icon'; i.textContent = l.icon === 'on' ? '🖥️' : '🖥️' + l.icon; i.title = '바탕화면 아이콘' + (l.icon === 'on' ? '' : ` · Ctrl+Alt+${l.icon}`); b.append(i); }
+    if (typeof roomMarks === 'function') roomMarks(l).forEach(i => b.append(i));   // ⏰ 저절로 실행 · ✔⚠ 지난 실행 (when.js)
     b.onclick = () => { activeId = l.id; renderAll(); };
     m.type = 'button'; m.className = 'room-more'; m.innerHTML = ICON.more; m.title = '실행 · 이름 바꾸기 · 복제 · 지우기 …'; m.setAttribute('aria-haspopup', 'menu'); m.setAttribute('aria-label', `${l.name || '이름 없음'} — 할 일 더 보기`);
     m.onclick = () => roomMenu(l.id, m);   // pick.js
@@ -3012,7 +3014,7 @@ function b64decodeUtf8(b64) {
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
 function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
-  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon;
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when;
   const used = [];
   walkSteps(loop.steps, s => {
     delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
@@ -3798,7 +3800,7 @@ function psConfirmFn(l) {
     '  # 한 단계씩일 땐 F6 이 바로 앞에서 "건너뛰기"였으니 여기서도 건너뛰기 — 건너뛰려다 되돌릴 수 없는 동작을 실행하지 않게',
     "  Write-Host ('   F8 = 실행 / ' + $(if($script:StepOn){ 'F7·F6 = 이 동작 건너뛰기' } else { 'F7 = 이 동작 건너뛰기 / F6 = 이번 실행 동안 이 동작은 묻지 않고 실행' }) + ' / F9 = 매크로 끝내기') -ForegroundColor Yellow",
     '  try { [console]::Beep(660, 150) } catch {}',
-    "  $prevWin = [U]::ShowCon(); [U]::HookLearn(); $r = ''; $by = 'F7'",
+    "  WaitMan; $prevWin = [U]::ShowCon(); [U]::HookLearn(); $r = ''; $by = 'F7'",
     '  try {',
     '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     "    while($r -eq ''){",
@@ -6943,6 +6945,7 @@ function psReadFuncs() {
   ];
 }
 const WEB_NOPAGE = ' — 브라우저가 아직 페이지 내용을 안 알려 줘요 (여는 중이거나 바빠요)';
+const ALIKE = { name: ' — 비슷한 이름이 보여요: ', kind: ' — 이름은 같은데 종류가 달라졌어요. 지금은 ', few: ' — 같은 이름은 지금 %d개뿐이에요 (찾는 것은 %d번째)' };   // 못 찾은 까닭 (L4) — runlog.js 의 rlAlike 가 읽음
 const WEB_ONLYWIN = ' — 웹 페이지 안에는 없고, 브라우저 창(탭·주소창 줄·창 단추)에만 있어요. 그걸 누르려면 이 동작의 [찾을 곳]을 브라우저 창 전체로 바꾸세요';
 function needsRead(steps) { return anyStep(steps, isReadStep); }
 /* 🔄 '지난번과 달라질 때까지'(fresh)가 견줄 변수들: 그 변수에 담는 읽기는 모두 읽은 것을 적어 둠 (머리글까지 읽은 첫 쪽 → 반복 안의 다음 쪽) */
@@ -7344,7 +7347,46 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  if($script:webShown){ return " — 화면 밖에 하나 있어서 보이게 스크롤했어요. 이게 맞으면 F8 을 누르세요(눌러요)" + $(if($xy){ ". 뒤에 X·Y 로 하는 동작이 있으니 화면 자리도 맞춰 주세요" } else { "" }) }',
     '  if($script:webGray -gt 0){ return " — 보이지만 회색(아직 못 누름)이에요. 빠뜨린 입력이 없는지 보세요" }',
     '  if($script:webOff -gt 0){ return " — 화면 밖에 " + $script:webOff + "개 있어요. 이 동작 앞에 스크롤 동작(창이 최소화돼 있으면 창 활성화)을 넣어 보이게 하세요" }',
+    "  if($script:webNear -eq '' -or $script:webNear.EndsWith('기준 글자가 창에 안 보여요')){ return $script:webNear + (WebAlike) }",
     '  return $script:webNear',
+    '}',
+    '# 이름으로 못 찾았을 때 화면에 있는 것을 알려 주기만 함 (저절로 누르지 않음): 같은 이름이 모자람 · 종류가 달라짐 · 비슷한 이름. 규칙은 파이썬 _web_alike 와 같음 (L4)',
+    'function AlikeKey([string]$s){ return [regex]::Replace($s.ToLowerInvariant(), "[\\W_]+", "") }',
+    'function AlikeScore([string]$a, [string]$b){   # 둘 다 AlikeKey 를 거친 글자 → 0(안 비슷함) ~ 100',
+    '  if($a -ceq $b){ return 100 }; $s = [Math]::Min($a.Length, $b.Length); $m = [Math]::Max($a.Length, $b.Length); if($s -lt 2){ return 0 }',
+    '  if($a.Contains($b) -or $b.Contains($a)){ if($m -gt 3 * $s + 2){ return 0 }; return 60 + [int][Math]::Floor(39 * $s / $m) }',
+    '  $lim = [int][Math]::Floor($m / 3); if($m - $s -gt $lim){ return 0 }; $p = @(0..$b.Length)',
+    '  for($i = 1; $i -le $a.Length; $i++){',
+    '    $q = @($i) + @(0) * $b.Length',
+    '    for($j = 1; $j -le $b.Length; $j++){ $q[$j] = [Math]::Min([Math]::Min($p[$j] + 1, $q[$j - 1] + 1), $p[$j - 1] + [int]($a[$i - 1] -cne $b[$j - 1])) }',
+    '    $p = $q',
+    '  }',
+    '  if($p[-1] -gt $lim){ return 0 }; return 100 - [int][Math]::Ceiling(60 * $p[-1] / $m)',
+    '}',
+    'function WebAlike(){',
+    '  $q = $script:webAsk; if($null -eq $q){ return "" }; $t, $match, $ctype, $win, $nth = $q; $far = @("right", "below", "left") -contains $match',
+    '  $key = AlikeKey $t; if($match -eq "id" -or $key -eq "" -or $t.Length -gt 60){ return "" }',
+    '  if($null -eq $script:alikeN){ $script:alikeN = @{} }; $k0 = "$t|$match|$ctype|$win"; $script:alikeN[$k0] = 1 + $script:alikeN[$k0]; if($script:alikeN[$k0] -gt 5){ return "" }   # 반복문에서 같은 것을 자꾸 보지 않게',
+    '  try {',
+    '    $w0 = WebTopWindow $win; if($null -eq $w0){ return "" }; $top = WebRoot $w0; if($null -eq $top){ return "" }',
+    '    $AE = [System.Windows.Automation.AutomationElement]; $CT = [System.Windows.Automation.ControlType]; $types = WebTypes; $skip = @($CT::Document, $CT::Window, $CT::Pane)',
+    '    $kinds = $(if($types.ContainsKey([string]$ctype)){ @($types[[string]$ctype]) } elseif($ctype -eq "field" -or $ctype -eq "input"){ @($CT::Edit, $CT::ComboBox, $CT::Spinner, $CT::CheckBox, $CT::RadioButton) } else { $null }); if($far){ $kinds = $null }',
+    '    $c = New-Object System.Windows.Automation.CacheRequest; foreach($x in @($AE::NameProperty, $AE::ControlTypeProperty, $AE::IsOffscreenProperty, $AE::IsEnabledProperty)){ $c.Add($x) }',
+    '    $c.Push(); try { $all = $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } finally { $c.Pop() }',
+    "    $seen = New-Object 'System.Collections.Generic.HashSet[string]'; $hit = New-Object System.Collections.ArrayList; $same = 0; $other = ''; $n = 0; $low = $t.ToLowerInvariant()",
+    '    foreach($e in $all){',
+    '      $n++; try { $i = $e.Cached; $nm = [string]$i.Name; if($nm -eq "" -or $nm.Length -gt 60 -or $i.IsOffscreen -or -not $i.IsEnabled){ continue }; $k = $i.ControlType } catch { continue }',
+    '      if($skip -contains $k){ continue }; $ok = $null -eq $kinds -or $kinds -contains $k; $l = $nm.ToLowerInvariant()',
+    '      if(-not $far -and ($l -eq $low -or ($match -eq "has" -and $l.Contains($low)))){ if($ok){ $same++ } elseif($other -eq "" -and (WebKind $k) -ne "any"){ $other = WebKind $k }; continue }',
+    '      if(-not $ok -or $nm -match "[「」]" -or $nm -cne ($nm -replace "\\s+", " ").Trim() -or -not $seen.Add($nm)){ continue }   # 그대로 옮겨 적을 수 있는 이름만',
+    '      $v = AlikeScore $key (AlikeKey $nm); if($v -gt 0 -and $null -eq $kinds -and -not $far -and $k -eq $CT::Text){ $v -= 10 }',
+    '      if($v -gt 0){ [void]$hit.Add([pscustomobject]@{ N = $nm; V = $v; I = $n }) }',
+    '    }',
+    `    if($same -gt 0){ return $(if($same -lt $nth){ ${psStr(ALIKE.few.split('%d')[0])} + $same + ${psStr(ALIKE.few.split('%d')[1])} + $nth + ${psStr(ALIKE.few.split('%d')[2])} } else { "" }) }`,
+    `    if($other -ne ""){ return ${psStr(ALIKE.kind)} + "「" + (@{ ${Object.entries(CTYPE).filter(([k]) => k !== 'any').map(([k, v]) => `${k} = '${v}'`).join('; ')} })[$other] + "」" }`,
+    `    if($hit.Count -gt 0){ return ${psStr(ALIKE.name)} + ((@($hit | Sort-Object @{ E = "V"; Descending = $true }, @{ E = "I" }) | Select-Object -First 3 | ForEach-Object { "「" + $_.N + "」" }) -join " ") }`,
+    '  } catch {}',
+    '  return ""',
     '}',
     '# 🎯 녹화한 자리 (맨 먼저 · 이름으로 하나도 못 찾을 때 한 번 더. 이름 똑같이·첫 번째): 그 자리에서 위로 올라가며 처음 만나는 "누를 수 있는" 이름 있는 요소(녹화기와 같은 규칙)가',
     '# 이름·종류가 같고, 쓸 수 있고(회색 아님), 찾는 창(맨 앞 창 또는 win) 안이면 그 요소의 지금 가운데 @(x, y, 반너비, 반높이) (FindWeb 과 같은 꼴), 아니면 $null (다른 걸 누르지 않게)',
@@ -7414,7 +7456,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  $script:lastErr = ""; $script:findEx = $false; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""',
     '  if(-not $script:uiaReady){ $script:lastErr = "nouia"; return $null }',
     '  $t = ([string]$name).Trim(); if($t -eq ""){ $script:lastErr = "notfound"; return $null }',
-    '  if($nth -lt 1){ $nth = 1 }',
+    '  if($nth -lt 1){ $nth = 1 }; $script:webAsk = @($t, $match, $ctype, $win, $nth)   # 못 찾으면 WebAlike 가 비슷한 이름을 볼 때 씀',
     "  $near = @('right', 'below', 'left') -contains $match; $cell = $nth",
     '  if($near){',
     '    if(-not $script:nearReady){ $script:lastErr = "nouia"; return $null }',
@@ -7525,7 +7567,7 @@ function psAltFns(read) {
     '  $script:altSkip = $false; $script:altWhy = ""; $tries = 1; $again = 0',
     '  if($kept){ if(-not $script:altKeep.ContainsKey($a.Id)){ return $null }; $tries = [Math]::Min($retries, 3) }',
     "  elseif($script:lastErr -ne 'notfound' -or $script:webOff -gt 0 -or $script:webGray -gt 0){ return $null }   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음",
-    '  $was = @($script:lastErr, $script:webNear)',
+    '  $was = @($script:lastErr, $script:webNear, $script:webAsk)',
     '  for($i = 0; $i -lt $tries; $i++){',
     '    $o = AltFind $a $see',
     '    while($null -ne $o){',
@@ -7545,7 +7587,7 @@ function psAltFns(read) {
     '    }',
     '    if($i -lt $tries - 1){ WaitMs $everyMs }',
     '  }',
-    '  $script:lastErr = $was[0]; $script:webNear = $was[1]; $script:webOff = 0; $script:webGray = 0; return $null',
+    '  $script:lastErr = $was[0]; $script:webNear = $was[1]; $script:webAsk = $was[2]; $script:webOff = 0; $script:webGray = 0; return $null',
     '}',
     ...(read ? [
       'function AltRead($a, $kept, $retries, $everyMs, $fill, $hide){   # 다른 방법들로 읽은 글자가 모두 같을 때만 → $true (글자는 ReadWeb 처럼 $script:webText)',
@@ -7665,7 +7707,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '    if kept:',
     '        if a["Id"] not in _alt_keep: return None',
     '    elif _last_err[0] != "notfound" or _web_off[0] or _web_gray[0]: return None   # 회색·화면 밖 = 있기는 함 → 다른 칸을 찾지 않음',
-    '    was = (_last_err[0], _web_near[0]); tries = min(retries, 3) if kept else 1',
+    '    was = (_last_err[0], _web_near[0], _web_ask[0]); tries = min(retries, 3) if kept else 1',
     '    for i in range(tries):',
     '        o = _alt_find(a, see)',
     '        while o:',
@@ -7682,7 +7724,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '                o = q',
     '            _alt_note(a, o[2]); return o[0]',
     '        if i < tries - 1: time.sleep(every)',
-    '    _last_err[0], _web_near[0] = was; _web_off[0] = _web_gray[0] = 0; return None',
+    '    _last_err[0], _web_near[0], _web_ask[0] = was; _web_off[0] = _web_gray[0] = 0; return None',
     ...(read ? [
       'def alt_read(a, kept, retries, every, fill, hide):   # 다른 방법들로 읽은 글자가 모두 같을 때만 그 글자, 아니면 None',
       '    _alt_skip[0] = False; _alt_why[0] = ""',
@@ -8628,7 +8670,58 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    if _web_shown[0]: return " — 화면 밖에 하나 있어서 보이게 스크롤했어요. 이게 맞으면 F8 을 누르세요(눌러요)" + (". 뒤에 X·Y 로 하는 동작이 있으니 화면 자리도 맞춰 주세요" if xy else "")',
     '    if _web_gray[0]: return " — 보이지만 회색(아직 못 누름)이에요. 빠뜨린 입력이 없는지 보세요"',
     '    if _web_off[0]: return " — 화면 밖에 " + str(_web_off[0]) + "개 있어요. 이 동작 앞에 스크롤 동작(창이 최소화돼 있으면 창 활성화)을 넣어 보이게 하세요"',
+    '    if _web_near[0] == "" or _web_near[0].endswith("기준 글자가 창에 안 보여요"): return _web_near[0] + _web_alike()',
     '    return _web_near[0]',
+    '# 이름으로 못 찾았을 때 화면에 있는 것을 알려 주기만 함 (저절로 누르지 않음). 규칙은 PS WebAlike 와 같음 (L4)',
+    '_web_ask = [None]; _alike_n = {}',
+    "def _alike_key(s): return re.sub(r'[\\W_]+', '', s.lower())",
+    'def _alike_score(a, b):   # 둘 다 _alike_key 를 거친 글자 → 0(안 비슷함) ~ 100',
+    '    if a == b: return 100',
+    '    s, m = min(len(a), len(b)), max(len(a), len(b))',
+    '    if s < 2: return 0',
+    '    if a in b or b in a: return 0 if m > 3 * s + 2 else 60 + 39 * s // m',
+    '    lim = m // 3',
+    '    if m - s > lim: return 0',
+    '    p = list(range(len(b) + 1))',
+    '    for i, x in enumerate(a, 1):',
+    '        q = [i]',
+    '        for j, y in enumerate(b, 1): q.append(min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (x != y)))',
+    '        p = q',
+    '    return 0 if p[-1] > lim else 100 + (-60 * p[-1]) // m',
+    'def _web_alike():',
+    '    if not _web_ask[0]: return ""',
+    '    t, match, ctype, win, nth = _web_ask[0]; far = match in ("right", "below", "left"); key = _alike_key(t)',
+    '    if match == "id" or not key or len(t) > 60: return ""',
+    '    k0 = (t, match, ctype, win); _alike_n[k0] = _alike_n.get(k0, 0) + 1',
+    '    if _alike_n[k0] > 5: return ""   # 반복문에서 같은 것을 자꾸 보지 않게',
+    '    try:',
+    '        w0 = _web_top(win); top = _web_page(w0) if w0 else None',
+    '        if not top: return ""',
+    "        kinds = (_WEB_TYPES[ctype],) if ctype in _WEB_TYPES else ('EditControl', 'ComboBoxControl', 'SpinnerControl', 'CheckBoxControl', 'RadioButtonControl') if ctype in ('field', 'input') else None",
+    '        if far: kinds = None',
+    '        low = t.lower(); names = {v: k for k, v in _WEB_TYPES.items()}; seen = set(); hit = []; same = 0; other = ""; end = time.monotonic() + 5',
+    '        for i, (c, _d) in enumerate(_uia.WalkControl(top, maxDepth=0xFFFFFFFF)):',
+    '            if time.monotonic() > end: break',
+    '            try:',
+    '                nm = c.Name or ""',
+    '                if not nm or len(nm) > 60: continue',
+    '                k = c.ControlTypeName',
+    "                if k in ('DocumentControl', 'WindowControl', 'PaneControl') or c.IsOffscreen or not c.IsEnabled: continue",
+    '            except Exception: continue',
+    '            good = kinds is None or k in kinds; l = nm.lower()',
+    '            if not far and (l == low or (match == "has" and low in l)):',
+    '                if good: same += 1',
+    '                elif not other: other = names.get(k, "")',
+    '                continue',
+    "            if not good or '「' in nm or '」' in nm or nm != re.sub(r'\\s+', ' ', nm).strip() or nm in seen: continue   # 그대로 옮겨 적을 수 있는 이름만",
+    '            seen.add(nm); v = _alike_score(key, _alike_key(nm))',
+    "            if v and kinds is None and not far and k == 'TextControl': v -= 10",
+    '            if v > 0: hit.append((-v, i, nm))',
+    `        if same: return ${pyJ(ALIKE.few.split('%d')[0])} + str(same) + ${pyJ(ALIKE.few.split('%d')[1])} + str(nth) + ${pyJ(ALIKE.few.split('%d')[2])} if same < nth else ""`,
+    `        if other: return ${pyJ(ALIKE.kind)} + "「" + ${JSON.stringify(Object.fromEntries(Object.entries(CTYPE).filter(([k]) => k !== 'any')))}[other] + "」"`,
+    `        if hit: return ${pyJ(ALIKE.name)} + " ".join("「" + x[2] + "」" for x in sorted(hit)[:3])`,
+    '    except Exception: pass',
+    '    return ""',
     'def _web_num(c):   # 웹의 숫자 칸(<input type="number">)은 종류가 Edit 이 아니라 Spinner → 입력칸으로 봄. 날짜 칸(Edit) 안의 년·월·일 조각과 윈도우 프로그램의 위아래 단추는 아님 (PS WebNum 과 같은 규칙)',
     "    if c.ControlTypeName != 'SpinnerControl' or c.FrameworkId != 'Chrome': return False",
     '    p = c',
@@ -8691,6 +8784,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    if not _uia: _last_err[0] = "nouia"; return None',
     '    t = str(name).strip()',
     '    if not t: _last_err[0] = "notfound"; return None',
+    '    _web_ask[0] = (t, match, ctype, win, max(1, nth))   # 못 찾으면 _web_alike 가 비슷한 이름을 볼 때 씀',
     ...(near ? [
       "    near = match in ('right', 'below', 'left'); cell = max(1, nth)",
       '    if near:',
@@ -8982,6 +9076,7 @@ function genPS1(l, opts = {}) {
   P.push('}');
   P.push("function Scroll($dir,$amt){ for($i=0;$i -lt $amt;$i++){ [U]::mouse_event(0x800,0,0,$(if($dir -eq 'up'){120}else{-120}),0); Start-Sleep -Milliseconds 50 } }");
   P.push('function OpenUrl($u){ Start-Process $u }');
+  P.push('function WaitMan(){ if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
   P.push('function FocusConsole(){ [U]::FrontCon() }');
   P.push(...psRunLogFns(l));
   if (needsAgain(l.steps)) P.push(...psAgainFn());
@@ -9124,13 +9219,14 @@ function genPS1(l, opts = {}) {
     P.push('if($target -le (Get-Date)){ $target = $target.AddDays(1) }');
     P.push('Write-Host "예약: $target 까지 대기"');
     P.push('$null = TakeKey 0; $script:kq = 0');
-    P.push('while((Get-Date) -lt $target){');
+    P.push('while((Get-Date) -lt $target -and $env:MACRO_AUTO -ne "1"){   # ⏰ 저절로 돌 때는 이미 정한 시각이라 안 기다림');
     P.push(`  if(TakeKey 1){ break }   # ${CTRL_KEYS.startNowLabel}`);
     P.push('  Pump; Start-Sleep -Seconds 1');
     P.push('}');
   }
   if (pack) P.push('if($null -eq $mcOne){ ' + mutex + ' }   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
   P.push(`WaitMs ${Math.round((l.delay || 0) * 1000)}   # 시작 전 대기`);
+  if (opts.part) P.push("RunLog '[골라서 실행]'");   // 일부만 해 본 것 → 지난 결과(L2)로 안 침
   P.push(`RunLog ${psStr('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))}`);
   P.push('$script:canRestart = $true   # 여기서부터 F10 재실행 가능');
   P.push('while($true){   # F10 재실행 바깥 루프');
@@ -9279,10 +9375,10 @@ function genPSSetVar(s) {
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`$dte = (Get-Date).AddDays(${off})`, `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
-    if (s.secret === true) return ['FocusConsole', `$ss = Read-Host -AsSecureString ${psStr(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요)')}`,   // 가림: 화면·기록에 안 남음
+    if (s.secret === true) return ['WaitMan; FocusConsole', `$ss = Read-Host -AsSecureString ${psStr(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요)')}`,   // 가림: 화면·기록에 안 남음
       '$ans = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss))', `SetVar ${k} $ans`, '$ans = $null; $ss = $null'];
     const def = String(s.askDefault || ''); const label = String(s.askText || '값을 입력하세요') + (def ? ` (기본값 ${def} — 그냥 엔터)` : '');
-    return ['FocusConsole', `$ans = Read-Host ${psStr(label)}`, ...(def ? [`if("$ans" -eq ''){ $ans = ${psStr(def)} }`] : []), `SetVar ${k} $ans`];
+    return ['WaitMan; FocusConsole', `$ans = Read-Host ${psStr(label)}`, ...(def ? [`if("$ans" -eq ''){ $ans = ${psStr(def)} }`] : []), `SetVar ${k} $ans`];
   }
   if (s.from === 'read') {
     const L = psReadRegion('$txt', s.mode, s.region || {}, s.sharp);
@@ -10093,7 +10189,7 @@ function genPY(l, opts = {}) {
   P.push('    import pyautogui');
   P.push('except ImportError:');
   P.push('    print("먼저:  pip install pyautogui")');
-  P.push('    try: input("엔터를 누르면 창을 닫아요...")');
+  P.push('    try: os.environ.get("MACRO_AUTO") or input("엔터를 누르면 창을 닫아요...")');
   P.push('    except Exception: pass');
   P.push('    raise SystemExit(1)');
   P.push('try:');
@@ -10299,6 +10395,8 @@ function genPY(l, opts = {}) {
   P.push('        if mn: u.ShowWindow(ctypes.c_void_p(h), 7)');
   P.push('    except Exception: pass');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn(l));
+  P.push('def wait_man():   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\\\auto.ps1 이 끝냄)');
+  P.push('    if os.environ.get("MACRO_AUTO") == "1": run_log("' + AUTO_WAIT + '")');
   P.push('def focus_console():   # 멈춤으로 끝날 때 실행 창을 앞으로');
   P.push('    try:');
   P.push('        import ctypes; u = ctypes.WinDLL("user32"); h = _con()');
@@ -10535,7 +10633,7 @@ function genPY(l, opts = {}) {
     P.push('    if _target <= _now: _target += datetime.timedelta(days=1)');
     P.push('    print("예약:", _target, "까지 대기")');
     P.push('    _ev["f7"] = False');
-    P.push('    while datetime.datetime.now() < _target:');
+    P.push('    while datetime.datetime.now() < _target and os.environ.get("MACRO_AUTO") != "1":   # ⏰ 저절로 돌 때는 이미 정한 시각이라 안 기다림');
     P.push('        control()');
     P.push('        if _ev["f7"]: _ev["f7"] = False; break');
     P.push('        time.sleep(1)');
@@ -10718,8 +10816,8 @@ function genPYSetVar(s) {
     `    if error_pause(_msg) == 'skip': V[${k}] = ''; break`];
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
   if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`_dte = datetime.datetime.now() + datetime.timedelta(days=${off})`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
-  if (s.from === 'ask' && s.secret === true) return ['focus_console(); import getpass   # 가림: 화면·기록에 안 남음', `V[${k}] = getpass.getpass(${pyJ(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요): ')})`];
-  if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
+  if (s.from === 'ask' && s.secret === true) return ['wait_man(); focus_console(); import getpass   # 가림: 화면·기록에 안 남음', `V[${k}] = getpass.getpass(${pyJ(String(s.askText || '값을 입력하세요') + ' (화면에 안 보여요): ')})`];
+  if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['wait_man(); focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
   if (s.from === 'read') {
     const a = pyRegionArgs(s.mode, s.region || {});
     const L = [...a.pre, `_t = read_region(${a.args}, ${s.sharp ? 'True' : 'False'})`];
@@ -10852,6 +10950,7 @@ function pyConfirmFn(l) {
     '    if sid in _confirm_all: print("   (확인: 이번 실행 동안은 묻지 않고 실행)"); return True',
     '    head = "[확인] 다음 동작을 실행할까요?" + (("   (반복 %d번째" % n + (", %d줄" % row if row else "") + ")") if n else "")',
     '    body = fill_show(text) + ("\\n   메모: " + fill_show(note) if note else "")',
+    '    if os.environ.get("MACRO_AUTO") == "1": _rl("' + AUTO_WAIT + '")',
     '    if keyboard:   # 실행 창에 묻고 키보드는 대상 창에 그대로 (열린 메뉴·목록이 안 닫히고, 다음 입력이 엉뚱한 창으로 안 감)',
     '        print(); print(head); print("   " + body)',
     '        # 한 단계씩일 땐 F6 이 바로 앞에서 "건너뛰기"였으니 여기서도 건너뛰기 — 건너뛰려다 되돌릴 수 없는 동작을 실행하지 않게',
@@ -12848,6 +12947,10 @@ public class RecHook {
   [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
+  [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
+  [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint msg, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr w; public IntPtr l; public uint time; public PT pt; public uint more; }
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
@@ -12880,34 +12983,37 @@ public class RecHook {
   public volatile RecPoint Pointed;      // 가리키기: F8 로 고른 것 — 화면이 Take 로 가져감
   RecPoint missed, missedHover;          // 다시 가리켜야 하는 F8 (까닭을 보여 줄 동안) · 그때의 Hover
   volatile bool asked, hovBusy;          // F8 을 처리하는 중 · 미리 보기를 읽는 중
-  int held;                              // 누르고 있는 F8·F9 (꾹 눌러도 한 번으로)
+  volatile int held;                     // 누르고 있는 F8·F9 (꾹 눌러도 한 번으로)
   int hovX = int.MinValue, hovY = int.MinValue; bool hovDone;
   // 📌 녹화 중 F7 메뉴 (J5b): 마우스 아래 것을 읽어 두면 화면이 그 옆에 작은 창을 띄움. 숫자 키는 여기서 먹음(다른 프로그램에 안 넘어감), 다른 일을 하면 닫힘
   public volatile RecPoint Menu;         // 다 읽음 → 화면이 보여 줄 것 (null = 닫을 것)
   public volatile string Word = "";      // F7 이 안 된 까닭 (상태 줄에)
   volatile int ask7; int seq7, eaten; long at7;   // 읽는 중·메뉴가 떠 있는 F7 의 번호(0 = 없음) · 먹은 숫자 키(뗄 때까지) · F7 을 누른 때
+  readonly object gate7 = new object();  // F7 메뉴는 훅·작업·화면 세 줄기가 함께 만짐 → 한 번에 하나씩
   public bool Asking { get { return ask7 != 0 && Menu == null; } }
-  void Open7() {
+  void Open7() { lock (gate7) Open7In(); }
+  void Open7In() {
     if (ask7 != 0) { Close7(); return; }   // 다시 누르면 닫음
     PT p; if (!GetCursorPos(out p)) return;
     IntPtr hp = WindowFromPoint(p); Word = "";
     if (Mine(hp)) { Word = "녹화기 창 위예요 — 다른 프로그램 위에서 F7 을 누르세요."; return; }
     Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; r.Pic = Snap(p.X, p.Y); q.Enqueue(r); wake.Set();
   }
-  void Close7() { Word = ""; if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); }
-  public void Choose(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
+  void Close7() { Word = ""; lock (gate7) { if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); } }
+  public void Choose(int k) { lock (gate7) ChooseIn(k); }
+  void ChooseIn(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
     RecPoint p = Menu; if (p == null) return;
     if (k < 1 || k > 4) { Close7(); return; }
     if (p.Why(k).Length > 0) return;
     ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 9; r.T = Now; r.Data = k; r.P = p; q.Enqueue(r); wake.Set();
   }
   static int Digit(int vk) { return vk >= 0x31 && vk <= 0x34 ? vk - 0x30 : vk >= 0x61 && vk <= 0x64 ? vk - 0x60 : vk == 0x1B ? 9 : 0; }
-  public volatile int Errors;
+  public volatile int Errors;            // 세기만 (정확한 수가 아니어도 됨)
   HookProc mouseFn, keyFn;               // 대리자를 붙잡아 둠 (쓰레기 수거로 훅이 죽지 않게)
   IntPtr hMouse = IntPtr.Zero, hKey = IntPtr.Zero;
   readonly ConcurrentQueue<Raw> q = new ConcurrentQueue<Raw>();
   readonly AutoResetEvent wake = new AutoResetEvent(false);
-  Thread worker; volatile bool quit;
+  Thread worker, hookTh; volatile bool quit; uint hookId;   // hookTh = 훅만 받는 줄기
   readonly uint myPid = (uint)Process.GetCurrentProcess().Id;
   readonly Stopwatch clock = Stopwatch.StartNew();
   // 작업 스레드 상태
@@ -12924,25 +13030,37 @@ public class RecHook {
   public long Now { get { return clock.ElapsedMilliseconds; } }
 
   public bool Start() {
-    if (hMouse != IntPtr.Zero) return true;
-    RecUia.DpiThread();   // 훅을 거는 스레드(훅 함수가 도는 곳): WindowFromPoint 가 실제 픽셀로
+    if (hookTh != null) return true;
+    RecUia.DpiThread();   // 화면 줄기도 실제 픽셀로 (가리키기 미리 보기·F7 창 자리)
     try { dblMs = (int)GetDoubleClickTime(); } catch { }
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
     mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
-    IntPtr mod = GetModuleHandle(Process.GetCurrentProcess().MainModule.ModuleName);
-    hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
-    hKey = SetWindowsHookEx(13, keyFn, mod, 0);
-    if (hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
     quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue;
+    ManualResetEvent set = new ManualResetEvent(false);
+    hookTh = new Thread(delegate () { Pump(set); }); hookTh.IsBackground = true; hookTh.Priority = ThreadPriority.Highest; hookTh.Start();
+    if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
     worker = new Thread(Work); worker.IsBackground = true; worker.Start();
     return true;
+  }
+  // 훅은 저만의 줄기에서 받음: 윈도우는 훅의 답이 0.3~1초 늦으면 그 클릭·키를 훅 없이 그냥 지나가게 함 → 화면(목록 그리기·파일 쓰기)이 바쁜 느린 PC 에서도 안 놓치게
+  void Pump(ManualResetEvent set) {
+    try {
+      RecUia.DpiThread();   // 훅 함수가 도는 줄기: WindowFromPoint 가 실제 픽셀로
+      hookId = GetCurrentThreadId();
+      IntPtr mod = GetModuleHandle(Process.GetCurrentProcess().MainModule.ModuleName);
+      hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
+      hKey = SetWindowsHookEx(13, keyFn, mod, 0);
+    } catch { Errors++; }
+    set.Set();
+    MSG m; try { while (hMouse != IntPtr.Zero && hKey != IntPtr.Zero && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { } } catch { Errors++; }   // 훅은 이 안에서 불림
+    if (hMouse != IntPtr.Zero) { UnhookWindowsHookEx(hMouse); hMouse = IntPtr.Zero; }   // 건 줄기에서 풂
+    if (hKey != IntPtr.Zero) { UnhookWindowsHookEx(hKey); hKey = IntPtr.Zero; }
   }
   // 훅을 풀고, 대기열에 남은 사건(마지막 클릭 등)은 마저 기록한 뒤 끝냄
   public void Stop() {
     Active = false; Close7();
-    if (hMouse != IntPtr.Zero) { UnhookWindowsHookEx(hMouse); hMouse = IntPtr.Zero; }
-    if (hKey != IntPtr.Zero) { UnhookWindowsHookEx(hKey); hKey = IntPtr.Zero; }
+    if (hookTh != null) { for (int i = 0; i < 150; i++) { if (hookId != 0) PostThreadMessage(hookId, 0x12, IntPtr.Zero, IntPtr.Zero); if (hookTh.Join(20)) break; } hookTh = null; hookId = 0; }   // 0x12 = WM_QUIT (받을 준비가 되기 전이면 안 가므로 끝날 때까지 다시)
     quit = true; wake.Set();
     if (worker != null) { worker.Join(4000); worker = null; }
   }
@@ -13153,7 +13271,7 @@ public class RecHook {
       Core.PauseClock(r.T); at7 = r.T;
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
-      if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
+      lock (gate7) if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
       return;
     }
     if (r.Kind == 8 || r.Kind == 9) {
@@ -14267,7 +14385,7 @@ function genPyBat(l, pyName) {
   const ocr = needsOcr(l.steps), img = needsImg(l.steps) || needsTextFind(l.steps), web = needsWeb(l.steps) || needsView(l.steps), xl = needsExcel(l.steps), ci = needsClipImg(l.steps);   // 글자 찾기도 기억한 그림으로 찾을 수 있게 opencv
   const base = ['pyautogui', 'keyboard', 'pyperclip', 'pygetwindow'];   // 모듈명 = 패키지명
   const gating = [...base];   // 이게 다 깔려 있으면 설치를 건너뜀 (winocr 는 3.15+ 에서 못 깔려 제외)
-  const cvOpt = img && !needsImg(l.steps);   // 글자 찾기만 있으면 opencv 는 있으면 좋은 것(기억한 그림). ARM64 파이썬엔 opencv 가 없어 매번 깔려다 실패하지 않게
+  const pack = pyName === 'macro.py', wait = pack ? 'if not defined MACRO_AUTO pause' : 'pause', cvOpt = img && !needsImg(l.steps);   // 글자 찾기만 있으면 opencv 는 있으면 좋은 것(기억한 그림). ARM64 파이썬엔 opencv 가 없어 매번 깔려다 실패하지 않게
   if (img && !cvOpt) gating.push('cv2', 'PIL');
   if (web) gating.push('uiautomation');
   if (ocr) gating.push('PIL');
@@ -14276,7 +14394,7 @@ function genPyBat(l, pyName) {
   const L = [
     '@echo off',
     'cd /d "%TEMP%" 2>nul',
-    'setlocal',
+    'setlocal', ...(pack ? [AUTO_BAT[0]] : []),
     ...batPick(pyName, '-python'),
     'if not exist "%F%" goto noext',
     'set "PY="',
@@ -14303,21 +14421,23 @@ function genPyBat(l, pyName) {
     ':run',
     'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"',   // 🖥️ 바탕화면 아이콘·단축키 (K7)
     '%PY% "%F%" %*',   // %* = 메뉴가 넘기는 --capture / --editvars
+    ...(pack ? ['if defined MACRO_AUTO exit /b %errorlevel%'] : []),
     'if errorlevel 1 if not "%MACRO_STUDIO%"=="1" pause',
     'exit /b',
     ':baderr',
     'echo.',
     'echo  [!] Could not install the basic packages. Check the internet, or ask IT if pip/python.org is blocked.',
     'echo.',
-    'pause',
+    wait,
     'exit /b',
     ':nopy',
     'echo.',
     'echo  [!] Python was not found. Install Python 3.14 from python.org - check "Add python.exe to PATH" -',
     'echo      or from the Microsoft Store, then double-click this file again.',
     'echo.',
-    'pause',
+    wait,
     'exit /b',
+    ...(pack ? AUTO_BAT.slice(1) : []),
     ':noext',
     'echo.',
     'echo  [!] Unzip first: drag the folder OUT of the zip (to the Desktop), then run this file.',
@@ -14363,6 +14483,8 @@ function ahkLostExit(l) {
    - zip 에는 웹이 만드는 파일만 넣음. PC에서 생기는 파일(images·variables.txt)은 절대 넣지 않음
      → 새 zip 을 기존 폴더에 덮어 풀어도 찍은 이미지·고친 변수 값은 그대로
    ========================================================= */
+const AUTO_BAT = ['if /i "%~1"=="--auto" if exist "%~dp0..\\tools\\auto.ps1" goto auto',   // ⏰ 정해진 시각에 저절로 (L1): auto.ps1 이 이 파일을 다시 --icon 으로 부름(그땐 MACRO_AUTO=1 → 끝나고 안 기다림)
+  ':auto', 'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\\tools\\auto.ps1" "%~dp0."', 'exit /b'];
 const NOEXT_BAT = [':noext', 'echo.', 'echo  [!] Drag the macro-studio folder OUT of the zip first (to the Desktop), then run START.bat', 'echo.', 'pause'];
 function genStartBat() {
   // ASCII 만, chcp 없음. 메뉴 창이 검은 창을 숨김. 메뉴 파일에 문법 오류가 있으면 창이 남아 이유를 보여줌
@@ -14371,19 +14493,104 @@ function genStartBat() {
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0tools\\menu.ps1"',
     'if errorlevel 1 pause', 'exit /b', ...NOEXT_BAT, ''].join('\r\n');
 }
+/* ⏰ 정해진 시각에 저절로 실행 (L1): 윈도우 작업 스케줄러 → RUN.bat --auto → tools\auto.ps1. 두 방식(무설치·파이썬) 공통.
+   보이는 창으로만 돎(숨기지 않음 — 무엇이 도는지 사람이 알아야 하고, 숨긴 창은 보안 프로그램이 의심함). 사람 대신 [실행]·[확인]을 눌러 주는 일은 없음 */
+const AUTO_WAIT = '   … 사람을 기다려요';
+function genAuto() {
+  return String.raw`# -*- 매크로 설계소: 정해진 시각에 저절로 실행 -*-   (윈도우 작업 스케줄러 → 작업방의 RUN.bat --auto → 이 파일)
+# 하는 일: 화면이 잠겨 있으면 안 함 → 다른 매크로가 끝나기를 기다림 → 10초 전에 알림(F9 = 이번엔 안 함) → 실행
+#          → 멈춤 창·확인 창에서 10분 동안 아무도 없으면 끝냄 → 끝까지 못 했으면 까닭을 적은 창을 남김. 결과는 작업방의 실행기록에
+param([string]$Dir)
+try { chcp 65001 > $null } catch {}
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+$Dir = [System.IO.Path]::GetFullPath($Dir); $enc = New-Object System.Text.UTF8Encoding $true; $logs = Join-Path $Dir '실행기록'
+$SOON = 10; $BUSY = 1800; $IDLE = 600; $BOOT = 1800; $KEEP = 43200   # 초: 시작 전 알림 · 다른 매크로를 기다림 · 아무도 없으면 끝냄 · 시작도 못 하면 끝냄(처음엔 부품을 받느라 오래 걸림) · 까닭 창을 남겨 둠
+# ==== PC-BEGIN
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class McAuto {
+  [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint f, bool inherit, uint access);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int i, StringBuilder b, int n, out int need);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+  public static bool Locked() {   // 지금 입력을 받는 바탕화면이 사람 것(Default)이 아니면 잠겼거나 로그인 화면
+    IntPtr h = OpenInputDesktop(0, false, 1); if (h == IntPtr.Zero) return true;
+    StringBuilder b = new StringBuilder(256); int need; bool ok = GetUserObjectInformation(h, 2, b, 512, out need); CloseDesktop(h); return ok && b.ToString() != "Default";
+  }
+  public static bool F9() { return (GetAsyncKeyState(0x78) & 0x8001) != 0; }
+  public static void Show() { IntPtr h = GetConsoleWindow(); if (h == IntPtr.Zero) return; IntPtr o = GetAncestor(h, 3); ShowWindow(o == IntPtr.Zero ? h : o, 4); }   // 4 = 되살리되 앞 창의 키보드는 안 뺏음
+}
+"@
+function Locked(){ if([McAuto]::Locked()){ return $true }; $me = (Get-Process -Id $PID).SessionId; return (@(Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $me }).Count -gt 0) }
+function F9(){ return [McAuto]::F9() }
+function ShowMe(){ try { [McAuto]::Show() } catch {} }
+function Go(){ $env:MACRO_AUTO = '1'; return (Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $Dir 'RUN.bat') + '" --icon"') -WorkingDirectory $Dir -NoNewWindow -PassThru) }
+function Stop-Tree($p){ try { & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null } catch {}; try { [void]$p.WaitForExit(5000) } catch {} }
+function Enter(){ try { while([Console]::KeyAvailable){ if([Console]::ReadKey($true).Key -eq 'Enter'){ return $true } } } catch { return $true }; return $false }   # 글쇠를 못 받는 창이면 바로 닫음
+# ==== PC-END
+function MacroName(){ $f = Split-Path -Leaf $Dir; try { $j = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'macros.json'), $enc) | ConvertFrom-Json; $m = @($j.macros | Where-Object { $_.folder -eq $f })[0]; if($m -and [string]$m.name -ne ''){ return ([string]$m.name -replace '[\r\n]+', ' ') } } catch {}; return $f }
+function Log([string]$s){ try { if(-not (Test-Path -LiteralPath $logs)){ [void](New-Item -ItemType Directory -Path $logs -Force) }; [System.IO.File]::AppendAllText((Join-Path $logs ((Get-Date).ToString('yyyy-MM-dd') + '.log')), ((Get-Date).ToString('HH:mm:ss') + [string][char]9 + $s + "$([char]13)$([char]10)"), $enc) } catch {} }
+function Lines(){   # 이번에 저절로 시작한 뒤의 기록 줄들 (매크로가 쓰는 중이어도 읽음, 자정을 넘기면 새 파일까지)
+  $out = New-Object System.Collections.ArrayList; if(-not (Test-Path -LiteralPath $logs)){ return ,$out.ToArray() }
+  foreach($f in @(Get-ChildItem -LiteralPath $logs -Filter '*.log' | Sort-Object Name | Select-Object -Last 2)){
+    try { $s = New-Object System.IO.FileStream $f.FullName, 'Open', 'Read', 'ReadWrite'; try { if($s.Length -gt 400000){ [void]$s.Seek(-400000, 'End') }; $t = (New-Object System.IO.StreamReader $s, $enc).ReadToEnd() } finally { $s.Dispose() } } catch { continue }
+    foreach($l in ($t -split '\r?\n')){ if($l -match '\t\[저절로\]'){ $out.Clear() }; if($l.Trim() -ne ''){ [void]$out.Add($l) } }
+  }
+  return ,$out.ToArray()
+}
+$gate = $null; $key = 'Local\MacroStudio-stay-' + (Split-Path -Leaf $Dir)
+try { $gate = New-Object System.Threading.EventWaitHandle $false, 'ManualReset', $key; [void]$gate.Set(); Start-Sleep -Milliseconds 700; [void]$gate.Reset() } catch { $gate = $null }   # 지난번에 남겨 둔 까닭 창은 닫음
+function Stay([string]$why){
+  ShowMe; Write-Host ''; Write-Host ('⚠ ' + (Get-Date).ToString('M월 d일 HH:mm') + " — '" + $name + "' 를 끝까지 못 했어요") -ForegroundColor Yellow; Write-Host ('   까닭: ' + $why)
+  Write-Host '   매크로 설계소에서 그 작업방을 열면 어디서 멈췄는지 볼 수 있어요.   엔터 = 이 창 닫기'
+  $end = (Get-Date).AddSeconds($KEEP); while((Get-Date) -lt $end){ if(Enter){ break }; if($gate -and $gate.WaitOne(0)){ break }; Start-Sleep -Milliseconds 300 }; exit 1
+}
+function Skip([string]$why){ Log ('=== 시작: ' + $name); Log ('=== 멈춤: ' + $why); Stay $why }
+$name = MacroName; try { $Host.UI.RawUI.WindowTitle = '⏰ ' + $name } catch {}
+Write-Host ("⏰ 저절로 실행 — '" + $name + "'") -ForegroundColor Cyan; Log '[저절로] 정한 시각이 됨'
+if(-not (Test-Path -LiteralPath (Join-Path $Dir 'RUN.bat'))){ Skip '실행 파일이 없어요 — 매크로 설계소에서 이 작업방을 한 번 실행하세요' }
+if(Locked){ Skip '화면이 잠겨 있어 시작하지 않았어요' }
+$one = New-Object System.Threading.Mutex $false, ('Local' + [char]92 + '${ONE_NAME}'); $end = (Get-Date).AddSeconds($BUSY); $said = $false
+while($true){
+  $mine = $false; try { $mine = $one.WaitOne(200) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
+  if($mine){ $one.ReleaseMutex(); break }
+  if(-not $said){ $said = $true; Write-Host '   다른 매크로가 돌고 있어 끝나기를 기다려요 (30분까지)' }
+  if((Get-Date) -ge $end){ Skip '다른 매크로가 30분 넘게 돌고 있어 시작하지 않았어요' }
+}
+Write-Host ('   ' + $SOON + '초 뒤에 시작해요. 그때부터는 마우스·키보드를 쉬어 주세요.   F9 = 이번엔 안 함')
+[void](F9); $end = (Get-Date).AddSeconds($SOON); while((Get-Date) -lt $end){ if(F9){ Log ('=== 시작: ' + $name); Log '=== 멈춤: 종료(F9) — 시작 전에'; exit 0 }; Start-Sleep -Milliseconds 100 }
+if(Locked){ Skip '화면이 잠겨 있어 시작하지 않았어요' }
+$p = $null; try { $p = Go } catch { Skip ('시작하지 못했어요 (' + $_.Exception.Message + ')') }
+$seen = -1; $quiet = $t0 = Get-Date; $on = $false
+while(-not $p.HasExited){
+  Start-Sleep -Milliseconds 500; $a = Lines; if($a.Count -ne $seen){ $seen = $a.Count; $quiet = Get-Date }
+  if($a.Count -gt 0 -and $a[-1] -match '\t(\[오류\]|📷 |\s*… 사람을 기다려요)' -and ((Get-Date) - $quiet).TotalSeconds -ge $IDLE){ Stop-Tree $p; Log '=== 멈춤: 10분 동안 아무도 없어 끝냈어요'; break }
+  if(-not $on){ $on = @($a | Where-Object { $_ -match '\t=== 시작' }).Count -gt 0; if(-not $on -and ((Get-Date) - $t0).TotalSeconds -ge $BOOT){ Stop-Tree $p; break } }
+}
+$a = @(Lines | ForEach-Object { $_ }); $last = @($a | Where-Object { $_ -match '\t=== (끝까지|멈춤)' })[-1]
+if(-not (@($a | Where-Object { $_ -match '\t=== 시작' }).Count)){ Skip '시작하지 못했어요 — 백신·회사 보안 설정이 막았거나 필요한 부품이 없어요' }
+if(-not $last){ Log '=== 멈춤: 도중에 창이 닫혔어요'; Stay '도중에 창이 닫혔어요' }
+if($last -match '\t=== 끝까지'){ exit 0 }
+Stay ($last -replace '^[^\t]*\t=== 멈춤:?\s*', '')
+`.replace(/\n$/, '');
+}
 function genRunBat() {
   return ['@echo off', 'cd /d "%TEMP%" 2>nul',
     'if not exist "%~dp0macro.ps1" goto noext',
-    'set "A="',   // START 메뉴가 넘기는 인자 → macro.ps1 스위치 (모르는 인자로 매크로 전체가 실행되지 않게)
+    AUTO_BAT[0], 'set "A="',   // START 메뉴가 넘기는 인자 → macro.ps1 스위치 (모르는 인자로 매크로 전체가 실행되지 않게)
     'if /i "%~1"=="--capture" set "A=-Capture"',
     'if /i "%~1"=="--editvars" set "A=-EditVars"',
     'if /i "%~1"=="--step" set "A=-Step"',
     'if /i "%~1"=="--dry" set "A=-Dry"',
     'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"',   // 🖥️ 바탕화면 아이콘·단축키 (K7): 잘 끝나면 창을 닫고, 다른 매크로가 돌고 있으면 시작 안 함
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0macro.ps1" %A%',
+    'if defined MACRO_AUTO exit /b %errorlevel%',
     'if errorlevel 1 echo  [!] Error above? If it says the script was blocked by antivirus, see README.txt (macro-studio folder).',
     'if not errorlevel 1 if "%MACRO_STUDIO%"=="icon" exit /b',
-    'echo.', 'pause', 'exit /b', ...NOEXT_BAT, ''].join('\r\n');
+    'echo.', 'pause', 'exit /b', ...AUTO_BAT.slice(1), ...NOEXT_BAT, ''].join('\r\n');
 }
 /* START 메뉴 (작업방 목록은 tools\macros.json 에서 읽음 → 메뉴 코드는 늘 같음) */
 function genMenu() {
@@ -14486,13 +14693,13 @@ function genMenu() {
     '$bSched = Btn "매일 자동 실행" {',
     '  $m = Sel; if(-not $m){ return }',
     '  Add-Type -AssemblyName Microsoft.VisualBasic',
-    '  $t = [Microsoft.VisualBasic.Interaction]::InputBox(("\'" + [string]$m.name + "\' 을(를) 매일 몇 시에 실행할까요? (24시간, 예: 08:50)`n`n이 PC 에 로그인해 있을 때만 실행돼요. 실행 전 확인·사람에게 묻기가 있으면 답할 때까지 기다려요.`n끄려면 [자동 실행 끄기]."), "매일 자동 실행", "08:50")',
+    '  $t = [Microsoft.VisualBasic.Interaction]::InputBox(("\'" + [string]$m.name + "\' 을(를) 매일 몇 시에 실행할까요? (24시간, 예: 08:50)`n`n이 PC 에 로그인해 있을 때만 실행돼요. 그 시각에 창이 뜨고 10초 뒤에 시작해요(F9 = 이번엔 안 함). 사람을 기다리는 곳에서 10분 동안 아무도 없으면 끝내요.`n끄려면 [자동 실행 끄기]."), "매일 자동 실행", "08:50")',
     '  if("$t" -eq ""){ return }',
     "  if($t -notmatch '^([01]?\\d|2[0-3]):[0-5]\\d$'){ Say '시각은 08:50 처럼 적어 주세요.'; return }",
     "  $bat = Join-Path (DirOf $m) 'RUN.bat'",
     '  if(-not (Test-Path -LiteralPath $bat)){ Say ("실행 파일이 없어요: " + $bat); return }',
     '  try {',
-    "    $act = New-ScheduledTaskAction -Execute $env:ComSpec -Argument ('/c \"\"' + $bat + '\"\"') -WorkingDirectory (DirOf $m)",
+    "    $act = New-ScheduledTaskAction -Execute $env:ComSpec -Argument ('/c \"\"' + $bat + '\" --auto\"') -WorkingDirectory (DirOf $m)",
     "    $trg = New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($t, 'H:mm', $null))",
     '    # 노트북이 배터리일 때도 실행 · 어제 창(끝나고 엔터 기다림)이 열려 있어도 오늘 것을 실행 · 23시간 넘게 남은 창은 정리',
     '    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Hours 23)',
@@ -14614,6 +14821,7 @@ function packFiles(built, chain = [], lang = 'ps', loops = state.loops) {   // l
     T('tools/ocr-test.ps1', genOcrTester('images', lang === 'py'), true),
     T('tools/record.ps1', genRecorder(), true),
     T('tools/pc-check.ps1', genPcCheck(), true),
+    T('tools/auto.ps1', genAuto().replace(/\n/g, '\r\n'), true),
     T('tools/images.ps1', genImageManager(), true),
     T('tools/macros.json', JSON.stringify({ kind: 'macro-studio-pack', v: 1, app: APP_VERSION, built: built || '', pack: chain[chain.length - 1] || '', chain, macros: list }, null, 1)),
     // 받을 때마다 새 이름(덮어써지지 않게) → 웹 데이터를 잃어도 가장 최근 것으로 복원
@@ -15181,7 +15389,7 @@ function psAiFuncs() {
     '  $f = AiKeyFile; if(Test-Path -LiteralPath $f){ $k = ([string](Get-Content -Raw -LiteralPath $f)).Trim(); if($k){ $script:AiKeyMem = $k; return $k } }',
     '  if($script:AiKeyAsked){ return \'\' }',
     '  $script:AiKeyAsked = $true',
-    '  FocusConsole',
+    '  WaitMan; FocusConsole',
     '  Write-Host \'[AI] Anthropic API 키를 넣으세요 (화면에 안 보여요). 그냥 엔터 = 키 없이 사람이 답하기\' -ForegroundColor Cyan',
     '  $ss = Read-Host -AsSecureString \'API 키\'',
     '  $k = ([System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss))).Trim()',
@@ -15225,7 +15433,7 @@ function psAiFuncs() {
     '  return $a',
     '}',
     'function HumanAsk($q, $kind, $opts){',
-    '  FocusConsole; try { [console]::Beep(660, 200) } catch {}',
+    '  WaitMan; FocusConsole; try { [console]::Beep(660, 200) } catch {}',
     "  Write-Host ''; Write-Host ('[질문] ' + $q) -ForegroundColor Cyan",
     '  while($true){',
     "    if($opts.Count -gt 0){ $i = 0; Write-Host ('   ' + (($opts | ForEach-Object { $i++; ([string]$i + ') ' + $_) }) -join '    ')) }",
@@ -15280,7 +15488,7 @@ function pyAiFuncs() {
     '    except Exception: pass',
     '    if _ai_key["asked"]: return ""',
     '    _ai_key["asked"] = True',
-    '    focus_console(); import getpass',
+    '    wait_man(); focus_console(); import getpass',
     '    try: k = getpass.getpass("[AI] Anthropic API 키 (화면에 안 보여요. 그냥 엔터 = 키 없이 사람이 답하기): ").strip()',
     '    except (EOFError, OSError): return ""   # 입력을 받을 수 없는 창(예약 실행 등) → 키 없이 사람에게',
     '    if not k: return ""',
@@ -15320,7 +15528,7 @@ function pyAiFuncs() {
     '    run_log("[AI] " + q + " → " + a + " (" + str(o.get("reason", "")) + ")")',
     '    return a',
     'def human_ask(q, kind, opts):',
-    '    focus_console(); print("\\a", end="")',
+    '    wait_man(); focus_console(); print("\\a", end="")',
     '    print(); print("[질문] " + q)',
     '    while True:',
     '        if opts: print("   " + "    ".join(f"{i}) {o}" for i, o in enumerate(opts, 1)))',
@@ -15408,7 +15616,7 @@ function psHealFuncs() {
     ] : []),
     "  if($xy){ [void][U]::SetCursorPos($xy[0], $xy[1]); Write-Host ('   AI 가 찾은 자리로 마우스를 옮겼어요 (X ' + $xy[0] + ', Y ' + $xy[1] + ')') } else { $xy = HealPoint }",
     '  while($true){',
-    '    FocusConsole',
+    '    WaitMan; FocusConsole',
     "    $a = ([string](Read-Host ('   X ' + $xy[0] + ', Y ' + $xy[1] + ' 을(를) 누를까요? 엔터 = 예 / p = 직접 다시 가리키기 / n = 그만'))).Trim().ToLower()",
     "    if($a -eq 'p'){ $xy = HealPoint; $how = '사람'; continue }",
     "    if($a -ne ''){ Write-Host '   알려 주기를 그만뒀어요'; return $false }",
@@ -15465,7 +15673,7 @@ function pyHealFuncs() {
     '    if xy: pyautogui.moveTo(xy[0], xy[1], duration=0.3); print(f"   AI 가 찾은 자리로 마우스를 옮겼어요 (X {xy[0]}, Y {xy[1]})")',
     '    else: xy = heal_point()',
     '    while True:',
-    '        focus_console()',
+    '        wait_man(); focus_console()',
     '        a = input(f"   X {xy[0]}, Y {xy[1]} 을(를) 누를까요? 엔터 = 예 / p = 직접 다시 가리키기 / n = 그만 : ").strip().lower()',
     '        if a == "p": xy = heal_point(); how = "사람"; continue',
     '        if a: print("   알려 주기를 그만뒀어요"); return False',
@@ -15674,7 +15882,7 @@ const HELP = `
 <li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요. 고친 줄의 <b>▶</b> 는 그 동작 하나만 해 봐요.</li>
 <li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>
 </ol>
-<p class="muted small">매일 정한 시각에 저절로 돌리려면 <b>더 보기 → START 메뉴 → [매일 자동 실행]</b>.</p>
+<p class="muted small">매일 정한 시각에 저절로 돌리려면 왼쪽 작업방에서 <b>우클릭 → ⏰ 정해진 시각에 저절로</b>.</p>
 <div class="warn">급할 땐 <b>${CTRL_KEYS.stopLabel}</b>를 누르면 즉시 멈춰요. 여러 번 돌리려면 동작들을 <b>🔁 반복문</b>에 담으세요.</div>
 
 <h4>🗂 화면 구성</h4>

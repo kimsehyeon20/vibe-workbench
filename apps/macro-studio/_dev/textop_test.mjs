@@ -199,7 +199,7 @@ sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'calls': calls}, ensure_ascii=Fal
       "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
       "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog ('OUT ' + [string]$Object) }",
       'function Start-Sleep { param($Milliseconds, $Seconds) }',
-      'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function FocusConsole {}',
+      'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function WaitMan {}', 'function FocusConsole {}',
       "function TypeText($t){ RunLog ('TYPE ' + $t) }",
       "Add-Type -TypeDefinition 'public static class U { public static System.IntPtr ShowCon(){ return System.IntPtr.Zero; } public static void HideCon(System.IntPtr p){} public static void HookLearn(){} public static void FreeLearn(){} }'",
       "function TakeKey($bit){ return $false }",

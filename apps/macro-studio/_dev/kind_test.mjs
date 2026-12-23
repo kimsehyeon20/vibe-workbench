@@ -89,10 +89,12 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   ok(CS.includes('public static void DpiThread() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } }'), 'DpiThread: 모니터별 DPI v2, 없는 윈도우면 그냥 지나감');
   // 녹화기의 모든 새 스레드가 DPI 를 맞추고 시작 (새 스레드를 더하면 여기서 걸림)
   const threads = [...CS.matchAll(/new Thread\(([^\n]{0,40})/g)].map(m => m[1]);
-  const covered = t => /^delegate \(\) \{ (RecUia\.)?DpiThread\(\);/.test(t) || (/^Work\);/.test(t) && /void Work\(\) \{\s*RecUia\.DpiThread\(\);/.test(CS));
+  const pump = /void Pump\(ManualResetEvent set\) \{\s*try \{\s*RecUia\.DpiThread\(\);[^\n]*\n(?:(?!SetWindowsHookEx)[\s\S]){0,240}hMouse = SetWindowsHookEx\(14, mouseFn, mod, 0\);\s*hKey = SetWindowsHookEx\(13, keyFn, mod, 0\);/;   // 훅만 받는 줄기: 걸기 전에 맞춤
+  const covered = t => /^delegate \(\) \{ (RecUia\.)?DpiThread\(\);/.test(t) || (/^Work\);/.test(t) && /void Work\(\) \{\s*RecUia\.DpiThread\(\);/.test(CS)) || (/^delegate \(\) \{ Pump\(set\); \}\)/.test(t) && pump.test(CS));
   const asks = threads.filter(t => /^delegate \(\) \{ McView\.Read\(web, 2500\); \}\)/.test(t)).length;   // 시작 화면의 주소만 읽는 스레드: 자리를 안 재서 필요 없음 (창 자리는 녹화를 시작하는 스레드가 잼)
-  ok(asks === 1 && threads.length === 5 && threads.filter(covered).length === 4, '녹화기 스레드 4개(시간 제한·알림창·작업·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
-  ok(/public bool Start\(\) \{\s*if \(hMouse != IntPtr\.Zero\) return true;\s*RecUia\.DpiThread\(\);/.test(CS), '훅을 거는 스레드(훅 함수가 도는 곳)도 DpiThread');
+  ok(asks === 1 && threads.length === 6 && threads.filter(covered).length === 5, '녹화기 스레드 5개(시간 제한·알림창·훅·작업·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
+  ok(pump.test(CS) && (CS.match(/= SetWindowsHookEx\(/g) || []).length === 2, '훅을 거는 스레드(훅 함수가 도는 곳)도 DpiThread — 훅은 거기서만 걺');
+  ok(/public bool Start\(\) \{\s*if \(hookTh != null\) return true;\s*RecUia\.DpiThread\(\);/.test(CS), '녹화 창의 스레드(가리키기 미리 보기·F7 창 자리)도 DpiThread');
   const REC = G.genRecorder();
   ok(REC.includes('try { [DpiFix]::Apply() } catch {}'), '녹화기 화면: 매크로와 같은 DpiFix(프로세스 → 스레드 → 시스템)');
   ok(PS.includes('try { [DpiFix]::Apply() } catch {}') && PY.includes('SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))'), '매크로(PS·파이썬)도 모니터별 DPI v2 = 실제 픽셀 → 녹화 좌표와 같은 기준');

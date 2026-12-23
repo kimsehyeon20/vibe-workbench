@@ -128,7 +128,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['own', 'On(); FakeCursor(5010, 10); Nap(300); int n = FakeUia.Asks; Off(); return "" + n;'],
     ['pause', 'On(); hook.Active = false; FakeCursor(130, 130); Nap(300); int n = FakeUia.Asks; Off(); return "" + n;'],
     ['noname', 'On(); core.UseNames = false; Nap(60); int n = FakeUia.Starts; FakeCursor(130, 130); Nap(1000); n = FakeUia.Starts - n; Off(); return "" + n;'],
-    ['stuck', 'On(); FakeMouse(0x201, 610, 610); hook.Active = false; Nap(300); FakeMouse(0x202, 610, 610); hook.Active = true; int n = FakeUia.Asks; FakeCursor(130, 130); Nap(300); n = FakeUia.Asks - n; Off(); return n > 0 ? "OK" : "0";'],
+    ['stuck', 'On(); FakeMouse(0x201, 610, 610); hook.Active = false; Nap(300); FakeMouse(0x202, 610, 610); hook.Active = true; int n = FakeUia.Asks; FakeCursor(130, 130); for (int i = 0; i < 100 && FakeUia.Asks == n; i++) Nap(30); n = FakeUia.Asks - n; Off(); return n > 0 ? "OK" : "0";'],   // 물을 때까지 (0.3초만 보면 컴퓨터가 바쁠 때 놓침)
     // 멈춘 프로그램: 물음 하나만 걸어 두고 기다리지 않음 → 그 뒤의 누름도 좌표로는 적히고, 끝내기도 안 늦음
     ['hung', 'On(); FakeUia.Lag = 60000; int n = FakeUia.Starts; FakeCursor(130, 130); Nap(900); n = FakeUia.Starts - n; int t0 = Environment.TickCount; FakeKey(0x74, 1); FakeKey(0x74, 0); hook.Stop(); return (Environment.TickCount - t0 < 1000) + "," + core.Steps.Count + "," + n;'],
   ], 'hit'), g = r.got;

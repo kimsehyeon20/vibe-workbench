@@ -38,7 +38,7 @@ function SameFile([string]$p, [byte[]]$b){
   return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($p)) -ceq [Convert]::ToBase64String($b)
 }
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
+$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
 function LoopDir([string]$f){ if($f -cnotmatch '\Amacro-[0-9]{1,6}\z'){ throw "작업방 폴더 이름이 이상해요: $f" }; return (Join-Path $Root $f) }
 function TextOf($m){   # 나눠 보낸 글이면 합침
   $k = [string]$m.key; if($k -eq ''){ return [string]$m.text }
@@ -224,6 +224,56 @@ function DoIcon($m){
   return (IconOut)
 }
 
+# ---------- ⏰ 정해진 시각에 저절로 실행 (L1): 윈도우 작업 스케줄러의 \MacroStudio\<폴더> — 내 계정, 로그인해 있을 때, 보이는 창으로 (START 메뉴의 [매일 자동 실행]과 같은 자리) ----------
+function TaskDir([bool]$make){ $s = New-Object -ComObject Schedule.Service; $s.Connect(); try { return $s.GetFolder('\MacroStudio') } catch { if($make){ return $s.GetFolder('\').CreateFolder('MacroStudio', $null) } }; return $null }
+function TaskAll(){   # 등록된 것 모두 (args = 무엇을 여나: 다른 곳에 둔 매크로 설계소의 것인지 알아봄)
+  $o = New-Object System.Collections.ArrayList; $d = TaskDir $false; if($null -eq $d){ return ,$o.ToArray() }
+  foreach($t in $d.GetTasks(1)){
+    $times = New-Object System.Collections.ArrayList; $days = 0
+    foreach($g in $t.Definition.Triggers){ if([string]$g.StartBoundary -match 'T(\d\d:\d\d)'){ [void]$times.Add($Matches[1]) }; if($g.Type -eq 2){ $days = 127 } elseif($g.Type -eq 3){ $days = $days -bor [int]$g.DaysOfWeek } }
+    $next = ''; if($t.Enabled -and ([datetime]$t.NextRunTime).Year -gt 2000){ $next = ([datetime]$t.NextRunTime).ToString('yyyy-MM-ddTHH:mm') }
+    [void]$o.Add(@{ folder = [string]$t.Name; times = $times.ToArray(); days = $days; next = $next; args = $(if($t.Definition.Actions.Count -gt 0){ [string]$t.Definition.Actions.Item(1).Arguments } else { '' }) })
+  }
+  return ,$o.ToArray()
+}
+function TaskPut([string]$folder, [string]$say, [string]$args1, [string]$dir, [string[]]$times, [int]$days){
+  $s = New-Object -ComObject Schedule.Service; $s.Connect(); $d = $s.NewTask(0); $d.RegistrationInfo.Description = $say; $d.Principal.LogonType = 3
+  $e = $d.Settings; $e.DisallowStartIfOnBatteries = $false; $e.StopIfGoingOnBatteries = $false; $e.MultipleInstances = 0; $e.ExecutionTimeLimit = 'PT23H'; $e.StartWhenAvailable = $false   # 꺼져 있던 시각은 건너뜀 (늦게 갑자기 돌지 않게)
+  foreach($t in $times){ $g = $d.Triggers.Create(3); $g.StartBoundary = (Get-Date).ToString('yyyy-MM-dd') + 'T' + $t + ':00'; $g.DaysOfWeek = $days; $g.WeeksInterval = 1 }
+  $a = $d.Actions.Create(0); $a.Path = $env:ComSpec; $a.Arguments = $args1; $a.WorkingDirectory = $dir
+  [void](TaskDir $true).RegisterTaskDefinition($folder, $d, 6, $null, $null, 3)
+}
+function TaskGone([string]$folder){ $d = TaskDir $false; if($d){ $d.DeleteTask($folder, 0) } }
+function WhenArgs([string]$folder){ return '/c ""' + (Join-Path (LoopDir $folder) 'RUN.bat') + '" --auto"' }
+function WhenOut(){   # other = 같은 번호로 등록돼 있지만 다른 곳에 둔 매크로 설계소의 것
+  $l = New-Object System.Collections.ArrayList; $all = TaskAll
+  foreach($t in $all){ if([string]$t.folder -cnotmatch '\Amacro-[0-9]{1,6}\z'){ continue }; $mine = ([string]$t.args).ToLowerInvariant().Contains((Join-Path (Join-Path $Root ([string]$t.folder)) 'RUN.bat').ToLowerInvariant()); [void]$l.Add(@{ folder = $t.folder; times = [array]$t.times; days = [int]$t.days; next = [string]$t.next; other = (-not $mine) }) }
+  return @{ list = $l.ToArray() }
+}
+function DoWhen($m){
+  $what = [string]$m.what; $no = '윈도우 작업 스케줄러에 등록하지 못했어요 (회사 PC 정책으로 막혔을 수 있어요): '
+  if($what -eq 'list'){ return (WhenOut) }
+  $folder = [string]$m.folder; $dir = LoopDir $folder; $bat = Join-Path $dir 'RUN.bat'
+  if($what -eq 'del'){ if(@((WhenOut).list | Where-Object { $_.folder -eq $folder -and -not $_.other }).Count){ try { TaskGone $folder } catch { throw ('끄지 못했어요: ' + $_.Exception.Message) } }; return (WhenOut) }
+  if($what -ne 'set'){ throw "모르는 부탁이에요: when $what" }
+  if(-not (Test-Path -LiteralPath $bat -PathType Leaf)){ throw "실행 파일이 없어요: $bat" }
+  $times = @($m.times | ForEach-Object { [string]$_ } | Sort-Object -Unique); $days = 0; try { $days = [int]$m.days } catch {}
+  if($times.Count -lt 1 -or $times.Count -gt 6 -or @($times | Where-Object { $_ -cnotmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z' }).Count -gt 0){ throw '시각을 08:50 처럼 1~6개 정하세요.' }
+  if($days -lt 1 -or $days -gt 127){ throw '요일을 하나 이상 고르세요.' }
+  $n = ([regex]::Replace([string]$m.name, '[\x00-\x1f\x7f]', ' ')).Trim(); if($n.Length -gt 80){ $n = $n.Substring(0, 80) }
+  try { TaskPut $folder ('매크로 설계소: ' + $n) (WhenArgs $folder) $dir $times $days } catch { throw ($no + $_.Exception.Message) }
+  return (WhenOut)
+}
+# 작업방마다 마지막 실행 기록의 끝부분 (L2). 화면이 읽어 ✔·⚠ 로 보여 줌
+function DoRuns($m){
+  $l = New-Object System.Collections.ArrayList
+  foreach($x in @($m.folders | Select-Object -First 200)){
+    try { $d = Join-Path (LoopDir ([string]$x)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ continue }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ continue }
+      $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 60000) }; [void]$l.Add(@{ folder = [string]$x; name = $f.Name; size = $f.Length; text = $(if([string]$m.have -ne '' -and ([string]$m.have).Contains('|' + [string]$x + ':' + $f.Name + ':' + $f.Length + '|')){ $null } else { ReadNew $st }) }) } catch {}
+  }
+  return @{ list = $l.ToArray() }
+}
+
 # ---------- 도구·폴더 ----------
 function DoTool($m){
   $n = [string]$m.name; if($n -cnotmatch '\A(menu|images|find-xy|pick-region|ocr-test|pc-check)\z'){ throw "모르는 도구예요: $n" }
@@ -271,7 +321,7 @@ function DoAiSet($m){
 }
 function DoAiClear(){ $f = AiFile; if(Test-Path -LiteralPath $f){ [System.IO.File]::Delete($f) }; return @{ ai = (AiInfo) } }
 function AiUrl($c, [string]$path){
-  if($c.kind -ceq 'openai'){ $b = [string]$c.base; if($b -match '/chat/completions(\?.*)?\z'){ return $b }; return ($b + '/chat/completions') }
+  if($c.kind -ceq 'openai'){ $b = [string]$c.base; if($path -ceq 'models'){ return ($b -replace '\A([^?]*?)(/chat/completions)?/?(\?.*)?\z', '$1/models$3') }; if($b -match '/chat/completions(\?.*)?\z'){ return $b }; return ($b + '/chat/completions') }
   if($path -cnotmatch '\A/v1/(messages|models)(\?[A-Za-z0-9_=&.-]{0,200})?\z'){ throw "쓸 수 없는 AI 요청이에요: $path" }
   return (([string]$c.base) -replace '/v1\z', '') + $path
 }
@@ -327,6 +377,8 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'tool'     { $r = DoTool $m }
       'open'     { $r = DoOpen $m }
       'icon'     { $r = DoIcon $m }
+      'when'     { $r = DoWhen $m }
+      'runs'     { $r = DoRuns $m }
       'ai.set'   { $r = DoAiSet $m }
       'ai.clear' { $r = DoAiClear }
       'ai.call'  { DoAiCall $m $id; return '' }
@@ -364,8 +416,8 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()
 }
-if($Icon -ne ''){   # 파이썬 창(studio.py)이 부탁한 바탕화면 아이콘 일 하나만 하고 끝냄 (파일로 주고받음)
-  try { $o = DoIcon ([System.IO.File]::ReadAllText($Icon, $Enc) | ConvertFrom-Json); $o.ok = $true } catch { $o = @{ ok = $false; err = $_.Exception.Message } }
+if($Icon -ne ''){   # 파이썬 창(studio.py)이 부탁한 바탕화면 아이콘·예약 일 하나만 하고 끝냄 (파일로 주고받음)
+  try { $q = [System.IO.File]::ReadAllText($Icon, $Enc) | ConvertFrom-Json; $o = $(if([string]$q.do -eq 'when'){ DoWhen $q } else { DoIcon $q }); $o.ok = $true } catch { $o = @{ ok = $false; err = $_.Exception.Message } }
   [System.IO.File]::WriteAllText($Icon + '.out', (J $o), $Enc); return
 }
 if($NoWindow){ return }   # 시험용: 위의 일만 불러 씀

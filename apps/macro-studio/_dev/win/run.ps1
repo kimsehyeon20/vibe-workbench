@@ -1,5 +1,5 @@
 ﻿# 개발용(E4): 진짜 윈도우에서 사람처럼 써 보는 시험 (Windows PowerShell 5.1).  powershell -STA -File _dev\win\run.ps1 -App <...\macro-studio> -Out <결과 폴더>
-# - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9, 칸 값 넣기, 시작 화면 맞추기 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ④-2 엣지 알림창(confirm·alert)의 [확인]을 녹화 → 재생 ⑤ 바탕화면 아이콘 만들기 ⑥ 닫으면 저장 ⑦ 닫은 채 Ctrl+Alt+1 두 번 → 한 번만 돎
+# - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9, 칸 값 넣기, 시작 화면 맞추기 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ④-2 엣지 알림창(confirm·alert)의 [확인]을 녹화 → 재생 ⑤ 바탕화면 아이콘 만들기 ⑥ 닫으면 저장 ⑦ 닫은 채 Ctrl+Alt+1 두 번 → 한 번만 돎 ⑧ 작업 스케줄러: 정한 시각에 저절로 돎 · 사람 없으면 끝냄 · F9 = 이번엔 안 함 · 잠긴 화면이면 안 함
 # - 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것 (GitHub 의 빌린 윈도우용)
 param([string]$App, [string]$Out, [string]$How = 'py', [string]$Lang = 'ps')   # How: py = MacroStudio.pyw(파이썬), bat = STUDIO.bat · Lang = 매크로 종류(ps 무설치 · py 파이썬)
 $ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
@@ -123,7 +123,7 @@ try {
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
   Write-Host '② -2b 안 되면 처음부터 다시 · 다른 작업방 실행'
   Ok (Push '부르기 시험*') '[부르기 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-4' 90; $x = LogText 'macro-4'
-  Ok ($e -like '=== 끝까지*') ('부른 작업방이 읽은 값을 부른 쪽에서 봄: ' + $e); Ok ([regex]::Matches($x, '→ \[다시\] 묶음').Count -eq 1) '첫 번에 못 찾으면 묶음의 처음부터 한 번 더'; Ok ($x -match '#cl\d+--cl\d+') '기록에 부른 작업방의 동작'; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-4') -match '(?m)=== 멈춤' } 20) }
+  Ok ($e -like '=== 끝까지*') ('부른 작업방이 읽은 값을 부른 쪽에서 봄: ' + $e); Ok ([regex]::Matches($x, '→ \[다시\] 묶음').Count -eq 1) '첫 번에 못 찾으면 묶음의 처음부터 한 번 더'; Ok ($x -match '\[다시\] 묶음[^\r\n]*비슷한 이름이 보여요: 「부서」') ('비슷한 이름을 알려 줌: ' + [regex]::Match($x, '\[다시\] 묶음[^\r\n]*').Value); Ok ($x -match '#cl\d+--cl\d+') '기록에 부른 작업방의 동작'; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-4') -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
@@ -155,9 +155,11 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Write-Host ('  [단추 종류] 그냥: ' + $seen[0] + ' · 먼저 켜고: ' + $seen[1]); Ok ($seen[1] -match 'ControlType\.Button') '옛날식 프로그램의 단추를 단추로 봄'
   Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq 7 } 15) '새 작업방이 저장됨'
   # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
-  function TestRec(){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {')
-  Ok (-not $r2.Contains('(m.flags & 3) == 0') -and -not $r2.Contains('(k.flags & 0x10) == 0 && (down') -and $r2.Length -lt $rt.Length) '(시험용 녹화기로 바꿈)'; [System.IO.File]::WriteAllText($rf, $r2, (New-Object System.Text.UTF8Encoding $true)) }   # [▶ 실행]할 때마다 원래 것으로 다시 써지므로 녹화 전마다 부름
-  TestRec
+  # -Slow = 느린 PC 흉내: 첫 동작이 적힌 바로 뒤 녹화 창(화면 줄기)이 3초 멈춤 → 그사이의 클릭·키도 다 적혀야 함
+  function TestRec([switch]$Slow){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {'); $n0 = $rt.Length
+  if($Slow){ $tick = '    $sig = $hook.Signal'; Ok ($r2.Contains($tick)) '(느린 PC 흉내를 넣을 자리)'; $r2 = $r2.Replace($tick, '    if($script:rec -and -not $script:slow -and $core.Snapshot().Length -ge 2){ $script:slow = 1; [System.Threading.Thread]::Sleep(3000) }' + "`r`n" + $tick); $n0 = $r2.Length + 1 }
+  Ok (-not $r2.Contains('(m.flags & 3) == 0') -and -not $r2.Contains('(k.flags & 0x10) == 0 && (down') -and $r2.Length -lt $n0) '(시험용 녹화기로 바꿈)'; [System.IO.File]::WriteAllText($rf, $r2, (New-Object System.Text.UTF8Encoding $true)) }   # [▶ 실행]할 때마다 원래 것으로 다시 써지므로 녹화 전마다 부름
+  TestRec -Slow
   Ok (Push '● 녹화') '[● 녹화]'; $rw = Until { Win '동작 녹화 — 매크로 설계소' } 40; Ok $rw '녹화 창이 뜸'; Start-Sleep 3; Shot 'record'
   $r = (Part $tw '시험 단추' 'Button').Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
   $r = (Part $tw '시험 칸').Current.BoundingRectangle; [Hand]::Click([int]($r.X + 40), [int]($r.Y + $r.Height / 2))
@@ -207,6 +209,11 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Ok (Push '만들기') '[만들기]'; Ok (Until { Test-Path -LiteralPath $lnk } 60) '바탕화면에 아이콘이 생김'; Start-Sleep 2; Shot 'icon-made'
   $x = Lnk; Write-Host ('  [바로 가기] ' + $x.TargetPath + ' ' + $x.Arguments + ' · ' + $x.Hotkey + ' · 창 ' + $x.WindowStyle + ' · 그림 ' + $x.IconLocation + ' · ' + $x.WorkingDirectory); Ok ($x.TargetPath -eq (Join-Path $App 'macro-6\RUN.bat') -and $x.Arguments -eq '--icon' -and $x.Hotkey -eq 0x631 -and (2, 7) -contains $x.WindowStyle) '그 작업방 · Ctrl+Alt+1 · 작업 표시줄에만'
   $ico = Join-Path $App 'program\macro.ico'; $z = 0; try { $z = (New-Object System.Drawing.Icon $ico, 48, 48).Width; Copy-Item -LiteralPath $ico -Destination $Out } catch { Write-Host ('  [그림] ' + $_.Exception.Message) }; Ok ($z -eq 48 -and $x.IconLocation -like '*macro.ico,0') '아이콘 그림'; Ok (Until { [string](Ws).loops[5].icon -eq '1' } 15) '작업방에 배지가 저장됨'
+  Write-Host '⑤ -2 정해진 시각에 저절로 (화면에서 켜기)'
+  $r = (Part (Win '매크로 설계소') '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); $i = Until { Part (Win '매크로 설계소') '*정해진 시각에 저절로*' 'MenuItem' } 8; Ok $i '[▶ 실행] 우클릭 → 정해진 시각에 저절로'; if($i){ Mid $i }
+  Ok (Push '켜기') '[켜기]'; Ok (Until { [string](Ws).loops[5].when -eq '08:50/62' } 60) '작업방에 배지가 저장됨 (평일 08:50)'; Shot 'when-made'
+  $k = $null; try { $k = Get-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-6' } catch { Write-Host ('  ' + $_.Exception.Message) }; if($k){ Write-Host ('  [작업] ' + $k.Actions[0].Execute + ' ' + $k.Actions[0].Arguments + ' · ' + $k.Principal.LogonType + ' · ' + $k.Principal.RunLevel + ' · 요일 ' + $k.Triggers[0].DaysOfWeek + ' · ' + $k.Triggers[0].StartBoundary + ' · ' + $k.Settings.DisallowStartIfOnBatteries + $k.Settings.StopIfGoingOnBatteries + ' · ' + $k.Settings.ExecutionTimeLimit + ' · ' + $k.Description) }
+  Ok ($k -and $k.Actions[0].Arguments -eq ('/c ""' + (Join-Path $App 'macro-6\RUN.bat') + '" --auto"') -and [string]$k.Principal.LogonType -eq 'Interactive' -and [string]$k.Principal.RunLevel -eq 'Limited' -and $k.Triggers[0].DaysOfWeek -eq 62 -and $k.Triggers[0].StartBoundary -like '*T08:50:00*' -and -not $k.Settings.DisallowStartIfOnBatteries) '작업 스케줄러에 등록됨 (내 계정 · 로그인해 있을 때 · 관리자 아님)'
   Write-Host '⑥ 닫기'
   $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq 8) '작업방이 남아 있음'
   Write-Host '⑦ 프로그램을 닫은 채 Ctrl+Alt+1'
@@ -220,6 +227,27 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Ok (Until { (LogText 'macro-6') -match '=== 끝까지' } 40) '끝까지 함'; Start-Sleep 3; $n = Logs; Ok ($n -eq 1) ('여러 번 눌러도 한 번만 돎: ' + $n); Tail 'macro-6' 6
   Ok (Until { @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like '*macro-6*' }).Count -eq 0 } 15) '끝나면 창이 저절로 닫힘'
   $rq = Join-Path $Out 'icon.json'; [System.IO.File]::WriteAllText($rq, '{"what":"del","folder":"macro-6"}', $utf8); & powershell -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $App 'program\studio.ps1') -Root $App -Icon $rq; Ok (-not (Test-Path -LiteralPath $lnk)) ('아이콘 지우기: ' + [System.IO.File]::ReadAllText($rq + '.out', $utf8))
+  Write-Host '⑧ 정해진 시각에 저절로'
+  function When([string]$j){ $f = Join-Path $Out 'when.json'; [System.IO.File]::WriteAllText($f, $j, $utf8); & powershell -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $App 'program\studio.ps1') -Root $App -Icon $f; return [System.IO.File]::ReadAllText($f + '.out', $utf8) }
+  function Count([string]$dir, [string]$re){ return [regex]::Matches((LogText $dir), $re).Count }
+  function Left([string]$like){ return @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like $like -and $_.ProcessId -ne $PID }) }
+  $ew = EdgeWin; $r = $ew.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height - 60)); $fg = [Hand]::GetForegroundWindow()
+  $at = (Get-Date).AddSeconds(85).ToString('HH:mm'); $o = When ('{"do":"when","what":"set","folder":"macro-6","name":"아이콘 시험","times":["' + $at + '"],"days":127}'); Write-Host ('  ' + (Get-Date).ToString('HH:mm:ss') + ' ' + $o); Ok ($o -match '"ok":true' -and $o -match [regex]::Escape($at) -and $o -match '"next":"20') "$at 로 바꿈"
+  Ok (Until { (LogText 'macro-6') -match '\[저절로\]' } 130) '정한 시각이 되니 저절로 켜짐'; Start-Sleep 2; Cons '알림'; Shot 'auto-soon'; Ok (Until { (Count 'macro-6' '=== 시작') -eq 2 } 60) '10초 뒤 시작'; Ok (Until { [Hand]::GetForegroundWindow() -eq $fg } 4) '도는 동안 쓰던 창이 앞에'; Cons '저절로 도는 중'
+  Ok (Until { (Count 'macro-6' '=== 끝까지') -eq 2 } 40) '끝까지 함'; Ok (Until { @(Left '*macro-6*').Count -eq 0 } 20) '잘 끝나면 창이 저절로 닫힘'; Tail 'macro-6' 6; Start-Sleep 1; $i = Get-ScheduledTaskInfo -TaskPath '\MacroStudio\' -TaskName 'macro-6'; Ok ($i.LastTaskResult -eq 0) ('작업 스케줄러의 지난 결과: ' + $i.LastTaskResult + ' · 다음 ' + $i.NextRunTime)
+  # 기다리는 시간을 줄여서: 아무도 없으면 끝냄
+  $af = Join-Path $App 'tools\auto.ps1'; $t = [System.IO.File]::ReadAllText($af, $utf8); $t2 = $t.Replace('$SOON = 10;', '$SOON = 4;').Replace('$IDLE = 600;', '$IDLE = 8;'); Ok ($t2 -ne $t) '시험용으로 시간을 줄임'; [System.IO.File]::WriteAllText($af, $t2, (New-Object System.Text.UTF8Encoding $true))
+  $m0 = Count 'macro-3' '=== 멈춤'; $o = When '{"do":"when","what":"set","folder":"macro-3","name":"시작 시험","times":["03:00"],"days":1}'; Ok ($o -match '"ok":true') '둘째 작업방도 켬'; Start-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-3'
+  Ok (Until { (LogText 'macro-3') -match '=== 멈춤: 10분 동안 아무도 없어 끝냈어요' } 150) '멈춤 창에서 아무도 없으면 끝냄'; Start-Sleep 2; Tail 'macro-3' 6; Shot 'auto-stay'; Ok (@(Left '*macro-3*macro.*').Count -eq 0) '기다리던 매크로도 끝남'; $n = @(Left '*auto.ps1*macro-3*').Count; Ok ($n -ge 1) "까닭을 적은 창은 남아 있음 ($n)"
+  $c0 = Count 'macro-3' '\[저절로\]'; Start-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-3'; [void](Until { (Count 'macro-3' '\[저절로\]') -gt $c0 } 40); foreach($k in 1..8){ if((LogText 'macro-3') -match '종료\(F9\) — 시작 전에'){ break }; [Hand]::Key(0x78); Start-Sleep -Milliseconds 400 }
+  Ok ((LogText 'macro-3') -match '종료\(F9\) — 시작 전에') 'F9 = 이번엔 안 함'; Ok (Until { @(Left '*auto.ps1*macro-3*').Count -eq 0 } 15) '지난번에 남겨 둔 까닭 창도 닫힘'
+  $o = When '{"do":"when","what":"del","folder":"macro-3"}'; Ok ($o -match '"ok":true' -and $o -notmatch 'macro-3' -and $o -match 'macro-6') ('끄기는 그 작업방 것만: ' + $o)
+  # 맨 끝: 화면을 잠근 채
+  Add-Type -Namespace Lk -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool LockWorkStation();'
+  $b0 = [Lk.W]::LockWorkStation(); $lk = Until { Get-Process -Name LogonUI -ErrorAction SilentlyContinue } 15; Write-Host ('  [잠금] ' + $b0 + ' · LogonUI ' + [bool]$lk); $s0 = Count 'macro-6' '=== 시작'; Start-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-6'
+  $x = Until { (LogText 'macro-6') -match '=== 멈춤: 화면이 잠겨 있어' } 45; if($lk){ Ok $x '잠긴 화면이면 시작하지 않고 까닭을 적음' } else { Write-Host '  (이 윈도우는 잠기지 않아 못 봄)' }; Tail 'macro-6' 4
+  $o = When '{"do":"when","what":"del","folder":"macro-6"}'; Ok ($o -match '"list":\[\]') ('모두 끔: ' + $o)
+  foreach($x in (Left '*auto.ps1*macro-*')){ & taskkill /PID $x.ProcessId /T /F 2>$null | Out-Null }
 } catch { $script:fail++; Write-Host ('✗ 시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stopped'; try { Look '멈춘 때' } catch {} }
 finally {
   foreach($x in @($q, $p)){ if($x -and -not $x.HasExited){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null } }   # 이 시험이 켠 것만

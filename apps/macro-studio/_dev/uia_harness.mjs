@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'WebRoot', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'NumStr', 'SetVar', 'ReadPut'];
+export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'WebRoot', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'NumStr', 'SetVar', 'ReadPut'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {

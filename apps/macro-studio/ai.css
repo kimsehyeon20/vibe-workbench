@@ -76,6 +76,7 @@
 .ai-shot summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-2); padding: 4px 0; }
 .ai-warn { color: var(--danger); }
 #ai-shot-cv { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; touch-action: none; cursor: crosshair; }
+body:has(#ai-shot-cv) #toast:not(:has(button)) { pointer-events: none; }   /* 알림 띠가 사진을 덮고 있어도 끌어서 가릴 수 있게 */
 .rl-ai { width: 100%; margin: 4px 0 0; }
 .rl-ai + .hint, .ai-shot .hint { margin-top: 8px; }
 .ai-remember input { width: auto; flex: none; margin: 2px 0 0; }

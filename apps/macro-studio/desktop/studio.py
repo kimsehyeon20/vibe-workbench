@@ -29,7 +29,7 @@ WIN = os.name == 'nt'
 TITLE = '매크로 설계소'
 RUN_ARG = {'run': '', 'part': '', 'look': ' -Dry', 'dry': ' -Dry', 'step': ' -Step', 'capture': ' -Capture', 'editvars': ' -EditVars'}
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
+PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8'}
 
 
@@ -157,7 +157,12 @@ class Win:
         return self.start('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), os.path.dirname(file), style, env)
 
     def ask_ps(self, file, extra):   # 창 없이 돌리고 끝날 때까지 기다림
-        subprocess.run('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), cwd=os.path.dirname(file), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=60)
+        try:
+            subprocess.run('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), cwd=os.path.dirname(file), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=60)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('윈도우가 1분 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.')
+        except OSError as e:   # 회사 정책이 PowerShell 을 막은 PC: 긴 명령줄 대신 까닭만
+            raise RuntimeError('윈도우 PowerShell 을 열지 못했어요 — 회사 보안 설정이 막았을 수 있어요. 전산 담당자에게 물어보세요. (코드 %s)' % (getattr(e, 'winerror', None) or e.errno))
 
     def start_bat(self, file, arg, env=None):
         return self.start('"%s" /c ""%s" %s"' % (os.environ.get('ComSpec', 'cmd.exe'), file, arg), os.path.dirname(file), self.SHOW, env)
@@ -511,6 +516,20 @@ class Studio:
             return {'text': ''}
         return {'text': read_new({'log': a[0], 'pos': max(0, os.path.getsize(a[0]) - 1000000)}), 'name': os.path.basename(a[0])}
 
+    def do_runs(self, m, i):   # 작업방마다 마지막 실행 기록의 끝부분 (L2). 화면이 읽어 ✔·⚠ 로 보여 줌
+        out, have = [], S(m, 'have')
+        for x in (m.get('folders') or [])[:200]:
+            try:
+                a = newest(os.path.join(self.loop_dir(str(x)), '실행기록'), '', '.log')
+                if not a:
+                    continue
+                n = os.path.getsize(a[0]); nm = os.path.basename(a[0])
+                same = '|%s:%s:%d|' % (x, nm, n) in have
+                out.append({'folder': str(x), 'name': nm, 'size': n, 'text': None if same else read_new({'log': a[0], 'pos': max(0, n - 60000)})})
+            except (OSError, Bad):
+                pass
+        return {'list': out}
+
     # --- 녹화·가리키기 ---
     def record(self, point, m=None):   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
         if self.rec:
@@ -584,7 +603,9 @@ class Studio:
         return {}
 
     def do_icon(self, m, i):   # 🖥️ 바탕화면 아이콘·단축키 (K7): .lnk 는 윈도우 부품으로만 만들 수 있어 studio.ps1 에 맡김. 1~2초 걸려 답은 나중에
-        q = {'what': S(m, 'what'), 'folder': S(m, 'folder'), 'name': S(m, 'name'), 'key': S(m, 'key')}
+        q = {'do': S(m, 'do'), 'what': S(m, 'what'), 'folder': S(m, 'folder'), 'name': S(m, 'name'), 'key': S(m, 'key')}
+        if q['do'] == 'when':   # ⏰ 정해진 시각에 저절로 (L1): 작업 스케줄러도 윈도우 부품으로만
+            q['times'] = [str(x)[:5] for x in (m.get('times') or [])[:7]]; q['days'] = m.get('days') if isinstance(m.get('days'), int) else 0
 
         def go():
             d = os.path.join(self.data, 'live')
@@ -659,6 +680,8 @@ class Studio:
     def ai_url(self, c, path):
         b = S(c, 'base')
         if c.get('kind') == 'openai':
+            if path == 'models':   # 쓸 수 있는 모델 목록 (L3)
+                return re.sub(r'\A([^?]*?)(?:/chat/completions)?/?(\?.*)?\Z', lambda x: x.group(1) + '/models' + (x.group(2) or ''), b)
             return b if re.search(r'/chat/completions(\?.*)?\Z', b) else b + '/chat/completions'
         if not re.fullmatch(r'/v1/(messages|models)(\?[A-Za-z0-9_=&.-]{0,200})?', path):
             raise Bad('쓸 수 없는 AI 요청이에요: ' + path)
@@ -702,7 +725,7 @@ class Studio:
 
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'runs': do_runs, 'link': do_link,
           'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''

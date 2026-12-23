@@ -4,7 +4,7 @@
   --bg: #f6f5f2; --surface: #fff; --surface-2: #f0eff5; --text: #1b1b1f; --text-2: #5f5f68; --text-3: #9a9aa3;
   --line: rgba(20, 20, 30, .09);
   --accent: hsl(var(--h) 72% 56%); --on-accent: #fff; --tint: hsl(var(--h) 70% 95%);
-  --danger: #d14343;
+  --danger: #d14343; --good: #1a7f4b;
   --radius: 18px;
   color-scheme: light;
 }
@@ -13,7 +13,7 @@
     --bg: #111113; --surface: #1b1b1e; --surface-2: #232329; --text: #f2f2f4; --text-2: #a8a8b2; --text-3: #6c6c76;
     --line: rgba(255, 255, 255, .08);
     --accent: hsl(var(--h) 85% 74%); --on-accent: #16131f; --tint: hsl(var(--h) 24% 18%);
-    --danger: #ff6b6b;
+    --danger: #ff6b6b; --good: #6ed39b;
     color-scheme: dark;
   }
 }
@@ -509,7 +509,8 @@ body.no-steps .needs-steps + .more-files { margin-top: 0; }
 .room { display: contents; }
 .room-more { display: none; }
 .wide .room { display: flex; align-items: center; border-radius: 9px; position: relative; }
-.wide .room .chip { flex: 1; min-width: 0; padding-right: 26px; }
+.wide .room .chip { flex: 1; min-width: 0; padding-right: 26px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.wide .room .room-icon { margin-left: 0; }
 .wide .room-more { display: grid; place-items: center; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 24px; height: 28px; border-radius: 7px; opacity: 0; color: var(--text-2); }
 .wide .room-more svg { width: 15px; height: 15px; }
 .wide .room:hover .room-more, .wide .room-more:focus-visible, .wide .room-more[aria-expanded="true"], .wide .chip.on + .room-more { opacity: 1; }
@@ -662,4 +663,10 @@ body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 #pic-peek .rec-pic { margin: 0; } #pic-peek img { max-width: 360px; }
 /* 🖥️ 바탕화면 아이콘 (K7) */
 .room-icon { margin-left: 6px; font-size: 11.5px; opacity: .75; white-space: nowrap; }
-.icon-box .field { display: block; margin: 12px 0; } .icon-box #icon-say.bad { color: #c62f3b; font-weight: 600; }
+.room-icon.last { opacity: .8; font-variant-numeric: tabular-nums; } .room-icon.last.ok { color: var(--good); } .room-icon.last.bad { color: var(--danger); opacity: 1; font-weight: 700; } .chip.on .room-icon.last { color: inherit; }
+.when-times { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; } .when-time { display: inline-flex; align-items: center; gap: 2px; } .when-time input { width: auto; min-width: 128px; min-height: 40px; padding: 4px 8px; font-size: 16px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; } .when-time button { width: 30px; height: 36px; color: var(--text-2); }
+.when-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; } .when-days button { min-width: 34px; min-height: 38px; padding: 0 5px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); font-size: 14px; font-weight: 700; }
+.when-days button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; } .when-days .q { font-weight: 500; background: var(--surface-2); }
+.desk-models select { flex: 1; min-width: 0; } .desk-models button { flex: none; white-space: nowrap; }
+.when-box #when-say { min-height: 42px; color: var(--text); } .when-box #when-say.bad { color: var(--danger); font-weight: 600; overflow-wrap: anywhere; } .when-warn p { font-size: 13px; }
+.icon-box .field { display: block; margin: 12px 0; } .icon-box #icon-say.bad { color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }

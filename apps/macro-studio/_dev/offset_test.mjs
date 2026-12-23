@@ -282,7 +282,7 @@ if (T.py) {
     'import sys, types, os, tempfile, builtins, json',
     'moves = []',
     'pyautogui = types.SimpleNamespace(moveTo=lambda x, y, duration=0: moves.append((x, y)), position=lambda: (300, 400), size=lambda: (1920, 1080))',
-    'def focus_console(): pass',
+    'def focus_console(): pass', 'def wait_man(): pass',
     'def run_log(m): pass',
     'import time; time.sleep = lambda s: None',
     'BASE_DIR = tempfile.mkdtemp()',

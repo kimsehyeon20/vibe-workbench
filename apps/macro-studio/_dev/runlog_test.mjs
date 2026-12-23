@@ -91,7 +91,7 @@ const s2 = T.rlSummary(T.rlParse(logText), L2);
 ok(s2.all.find(x => x.id === 'w1').advice.some(x => x.includes('못 찾았어요(지웠거나')), '지운 동작은 그렇다고 알려 줌');
 // 🧭 웹 요소를 못 찾은 까닭(매크로가 오류 글 끝에 붙임)에 맞는 조언 — 까닭 글은 생성된 파이썬 web_why 를 그대로 돌려 얻음 (PS 와 같은지는 scroll_test)
 try {
-  const why = JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', '_web_shown = [False]; _web_gray = [0]; _web_off = [0]; _web_near = [""]', /def web_why\(xy=False\):[\s\S]*?\n    return _web_near\[0\]\n/.exec(py.replace(/\r/g, ''))[0],
+  const why = JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', '_web_shown = [False]; _web_gray = [0]; _web_off = [0]; _web_near = [""]', 'def _web_alike(): return ""', /def web_why\(xy=False\):[\s\S]*?\n    return _web_near\[0\]\n/.exec(py.replace(/\r/g, ''))[0],
     'r = {"none": web_why()}', '_web_off[0] = 2; r["off"] = web_why()', '_web_gray[0] = 1; r["gray"] = web_why()', '_web_shown[0] = True; r["shown"] = web_why(); r["shownxy"] = web_why(True)', 'print(json.dumps(r))'].join('\n')], { encoding: 'utf8' }));
   const rec = { name: '상신', ctype: 'button', nth: 1, count: 1, off: 0 };
   const adv = (k, o = {}, name = '상신') => T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 웹 요소  #w1\n10:00:09\t[오류] 웹 요소 '${name}' 을(를) 창에서 찾을 수 없어요 (8번 시도)${why[k]}\n10:00:10\t→ 다시 시도(F8)\n10:00:11\t=== 끝까지\n`), { ...L, steps: [{ id: 'w1', type: 'webclick', name, ...F(o) }] }).all[0].advice;

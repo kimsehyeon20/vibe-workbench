@@ -64,6 +64,7 @@ pyautogui = types.SimpleNamespace(screenshot=lambda region=None: Image.new('RGB'
 logs = []
 def run_log(m): logs.append(m)
 def focus_console(): pass
+def wait_man(): pass
 time.sleep = lambda s: None
 BASE_DIR = tempfile.mkdtemp()
 os.environ['ANTHROPIC_API_KEY'] = 'test-key'

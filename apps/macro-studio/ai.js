@@ -648,7 +648,7 @@ async function aiShotPick(file, l) {
   const url = URL.createObjectURL(file), img = new Image();
   try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; }); } catch { aiStatus('이 그림을 열 수 없어요', 'err'); URL.revokeObjectURL(url); return; }
   const [w, h] = aiShotSize(img.naturalWidth, img.naturalHeight), flat = document.createElement('canvas'); flat.width = w; flat.height = h; flat.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
-  ai.shot = { loopId: l.id, img: flat, w, h, box: [] }; aiRender(); aiStatus('사진을 붙였어요. 이름·번호·금액은 보내기 전에 끌어서 가리세요.', 'warn');
+  ai.shot = { loopId: l.id, img: flat, w, h, box: [] }; aiRender(); document.getElementById('toast').hidden = true; aiStatus('사진을 붙였어요. 이름·번호·금액은 보내기 전에 끌어서 가리세요.', 'warn');
 }
 function aiShotBind(l) {
   const f = document.getElementById('ai-shot-file'); if (f) f.onchange = () => aiShotPick((f.files || [])[0], l);
@@ -881,6 +881,7 @@ async function aiAsk(c, model, system, messages, schema) {
   const msg = await c.client.beta.messages.stream(aiRequestParams(model, system, messages, schema), { signal: ai.abort.signal }).finalMessage();
   if (msg.stop_reason === 'refusal') throw new Error('AI 가 이 요청을 거절했어요. 표현을 바꿔 다시 해 보세요.');
   if (msg.stop_reason === 'max_tokens') throw new Error('답이 너무 길어 잘렸어요. 요청을 작게 나눠 주세요.');
+  if (msg.stop_reason === 'schema_enforcement_failed') throw new Error('AI 답이 정해 둔 모양에 안 맞아 버렸어요. 다시 보내 보세요.');
   if (msg.stop_reason !== 'end_turn') throw new Error('AI 답이 끝나지 않았어요 (' + msg.stop_reason + ')');
   const tb = (msg.content || []).find(b => b.type === 'text');
   return { text: tb ? tb.text : '', content: msg.content, usage: msg.usage || {}, model: msg.model || model };
