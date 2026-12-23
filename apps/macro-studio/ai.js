@@ -725,14 +725,15 @@ function aiRender() {
       <textarea id="ai-paste" rows="4" placeholder='{"summary": …, "todo": […], "ops": […]}'></textarea>
       <button type="button" class="mini wide" id="ai-paste-go">③ 답 확인하고 미리보기</button>`;
   } else {
-    h += `<div class="ai-key">
+    const inDesk = typeof deskOn === 'function' && deskOn();   // 🖥️ PC 프로그램: 키는 PC 쪽이 갖고 있음 (desk.js)
+    h += inDesk ? deskAiHtml() : `<div class="ai-key">
         <label class="field"><span>Anthropic API 키</span><input type="password" id="ai-key" autocomplete="off" placeholder="sk-ant-…" value="${escapeHtml(ai.key)}"></label>
         <label class="ai-remember"><input type="checkbox" id="ai-remember"${ai.remember ? ' checked' : ''}> 이 기기에 기억 <small>(같은 사이트의 다른 앱도 읽을 수 있어요 — 한도를 낮춘 전용 키를 쓰세요)</small></label>
         <div class="ai-row"><button type="button" class="mini" id="ai-key-check">키 확인</button><button type="button" class="mini ghost danger" id="ai-key-del">키 지우기</button></div>
         <label class="field"><span>모델</span><select id="ai-model">${Object.entries(AI_MODELS).map(([v, t]) => `<option value="${v}"${v === m ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select></label>
         <p class="hint">키는 <b>이 브라우저에서 Anthropic 으로만</b> 보내요(이 사이트 서버 없음). 키 만들기: console.anthropic.com → API Keys. 쓴 만큼 요금이 나가요.</p>
-      </div>
-      ${aiShotHtml(l)}
+      </div>`;
+    h += `${aiShotHtml(l)}
       <div class="ai-row"><button type="button" class="btn" id="ai-send">${ai.busy ? 'AI 가 만드는 중… (누르면 취소)' : 'AI 에게 보내기'}</button></div>`;
   }
   h += `<details class="ai-peek"><summary>보낼 내용 보기 (가린 값 ⟦가림N⟧ 확인)</summary><pre id="ai-peek-pre"></pre></details>
@@ -802,6 +803,7 @@ function aiBind() {
     if (a.err) { aiStatus(a.err, 'err'); return; }
     aiTakeAnswer(p, a.obj);
   };
+  if (typeof deskOn === 'function' && deskOn()) deskAiBind();
   const key = $id('ai-key'); if (key) key.oninput = () => { ai.key = key.value.trim(); aiSaveKey(); };
   const rem = $id('ai-remember');
   if (rem) rem.onchange = () => {
@@ -826,11 +828,16 @@ function aiShowCopyBox(text) {
 
 /* API 키 방식 */
 async function aiClient() {
+  const inDesk = typeof deskOn === 'function' && deskOn();
+  if (inDesk && desk.ai.kind === 'openai') return { Anthropic: null, chat: deskChat };   // 회사 AI (OpenAI 모양)
   const mod = await import(AI_SDK_PATH);
   const Anthropic = mod.default;
+  if (inDesk) return { Anthropic, client: new Anthropic({ apiKey: 'kept-on-pc', dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 600000, fetch: deskFetch }) };   // 진짜 키는 PC 쪽이 붙임
   return { Anthropic, client: new Anthropic({ apiKey: ai.key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 180000 }) };
 }
 function aiErrMsg(e, A) {
+  if (e && e.name === 'AbortError') return '취소했어요';
+  if (e && e.plain) return String(e.message);
   if (A && e instanceof A.APIUserAbortError) return '취소했어요';
   if (A && e instanceof A.AuthenticationError) return '키가 맞지 않아요 (401). 키를 다시 확인하세요.';
   if (A && e instanceof A.PermissionDeniedError) return '이 키로는 쓸 수 없어요 (403). 키 권한·작업 공간을 확인하세요.';
@@ -855,14 +862,26 @@ function aiRequestParams(model, system, messages, schema) {
     messages,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
   };
-  if (AI_FALLBACK_OK.has(model)) { p.betas = ['server-side-fallback-2026-07-01']; p.fallbacks = 'default'; }
+  if (AI_FALLBACK_OK.has(model) && !(typeof deskOn === 'function' && deskOwnBase())) {   // 회사 중계 주소는 이 기능을 모를 수 있음
+    p.betas = ['server-side-fallback-2026-07-01']; p.fallbacks = 'default'; }
   return p;
 }
+/* 한 번 묻기 → { text, content(이어서 물을 때 그대로 붙일 것), usage, model } */
+async function aiAsk(c, model, system, messages, schema) {
+  if (c.chat) return c.chat(model, system, messages, schema, ai.abort.signal);
+  const msg = await c.client.beta.messages.stream(aiRequestParams(model, system, messages, schema), { signal: ai.abort.signal }).finalMessage();
+  if (msg.stop_reason === 'refusal') throw new Error('AI 가 이 요청을 거절했어요. 표현을 바꿔 다시 해 보세요.');
+  if (msg.stop_reason === 'max_tokens') throw new Error('답이 너무 길어 잘렸어요. 요청을 작게 나눠 주세요.');
+  if (msg.stop_reason !== 'end_turn') throw new Error('AI 답이 끝나지 않았어요 (' + msg.stop_reason + ')');
+  const tb = (msg.content || []).find(b => b.type === 'text');
+  return { text: tb ? tb.text : '', content: msg.content, usage: msg.usage || {}, model: msg.model || model };
+}
 async function aiSend() {
+  const inDesk = typeof deskOn === 'function' && deskOn();
   const req = aiReq();
   if (!req) { aiStatus('먼저 무엇을 하고 싶은지 적어 주세요', 'warn'); return; }
-  if (!ai.key) { aiStatus('API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); return; }
-  const p = aiPrepare(), shot = aiShotOf(p.l), model = (document.getElementById('ai-model') || {}).value || aiModel();
+  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus('API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); return; }
+  const p = aiPrepare(), shot = aiShotOf(p.l), model = inDesk ? desk.ai.model || (desk.ai.kind === 'openai' ? '' : aiModel()) : (document.getElementById('ai-model') || {}).value || aiModel();
   const system = aiSystemPrompt(p.spec), schema = aiSchema(p.spec);
   ai.pending = null; aiRenderPreview();
   ai.busy = true; ai.abort = new AbortController(); aiRender(); aiStatus('AI 가 동작 순서를 만드는 중이에요… (보통 30초~2분)');
@@ -872,14 +891,10 @@ async function aiSend() {
     const messages = [{ role: 'user', content: aiContent(aiUserText(p.outline, req, p.log), shot) }];
     const usage = { input: 0, output: 0 };
     for (let attempt = 0; attempt < 2; attempt++) {
-      const msg = await c.client.beta.messages.stream(aiRequestParams(model, system, messages, schema), { signal: ai.abort.signal }).finalMessage();
-      usage.input += (msg.usage && msg.usage.input_tokens) || 0; usage.output += (msg.usage && msg.usage.output_tokens) || 0;
-      if (msg.stop_reason === 'refusal') throw new Error('AI 가 이 요청을 거절했어요. 표현을 바꿔 다시 해 보세요.');
-      if (msg.stop_reason === 'max_tokens') throw new Error('답이 너무 길어 잘렸어요. 요청을 작게 나눠 주세요.');
-      if (msg.stop_reason !== 'end_turn') throw new Error('AI 답이 끝나지 않았어요 (' + msg.stop_reason + ')');
-      const tb = (msg.content || []).find(b => b.type === 'text');
-      const parsed = aiParseAnswer(tb ? tb.text : '');
-      const pend = { loopId: p.l.id, snap: p.snap, outline: p.outline, masker: p.masker, spec: p.spec, model: msg.model || model, usage };
+      const msg = await aiAsk(c, model, system, messages, schema);
+      usage.input += msg.usage.input_tokens || 0; usage.output += msg.usage.output_tokens || 0;
+      const parsed = aiParseAnswer(msg.text);
+      const pend = { loopId: p.l.id, snap: p.snap, outline: p.outline, masker: p.masker, spec: p.spec, model: msg.model, usage };
       const res = parsed.err ? { errs: [parsed.err] } : aiApplyOps(p.l, p.outline, parsed.obj, p.masker, p.spec);
       if (!res.errs) { ai.busy = false; aiTakeAnswer(pend, parsed.obj, res); return; }
       if (attempt === 1) { ai.busy = false; ai.pending = { ...pend, answer: parsed.obj || null, result: res }; aiRender(); aiStatus('AI 답에 맞지 않는 곳이 있어 적용할 수 없어요 (두 번 시도).', 'err'); return; }

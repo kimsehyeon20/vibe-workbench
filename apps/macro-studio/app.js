@@ -629,7 +629,7 @@ function applyTarget(text) {   // 편집 중인 초안에 넣음 → '' 또는 �
 function undoTarget() { if (!tgtNote) return; tgtNote.was.forEach(([k, had, v]) => { if (had) draft[k] = v; else delete draft[k]; }); tgtNote = null; }
 function targetHtml() {   // 웹 요소·클릭 편집 창 맨 위
   const n = tgtNote;
-  return `<div class="tgt"><button type="button" class="mini" data-act="paste-target">📋 가리킨 대상 붙여넣기</button><span class="hint">PC 의 [동작 녹화] → 🎯 가리키기로 복사한 것. 대상만 바뀌어요.</span></div>
+  return `<div class="tgt">${typeof deskOn === 'function' && deskOn() ? '<button type="button" class="mini" data-act="pick-target">🎯 화면에서 집기</button>' : ''}<button type="button" class="mini" data-act="paste-target">📋 가리킨 대상 붙여넣기</button><span class="hint">PC 의 [동작 녹화] → 🎯 가리키기로 복사한 것. 대상만 바뀌어요.</span></div>
     <div class="tgt-box" data-tgtbox hidden><p class="tgt-err" data-tgterr></p><textarea rows="2" data-tgtin placeholder="여기에 붙여넣기" autocomplete="off" spellcheck="false" aria-label="가리킨 대상 붙여넣을 칸"></textarea></div>`
     + (n ? `<div class="tgt-note"><b>${n.changes.length ? '🎯 가리킨 대상으로 바꿨어요 — 아직 저장 전' : '🎯 지금 대상과 같아요 (바뀐 칸 없음)'}</b>${n.title ? `<p class="hint">가리킨 창: ${escapeHtml(n.title)}</p>` : ''}${n.changes.length ? `<ul>${n.changes.map(([k, a, b]) => `<li>${k}: <s>${escapeHtml(a)}</s> → <b>${escapeHtml(b)}</b></li>`).join('')}</ul><p class="hint">${draft.type === 'click' ? '버튼·두 번 클릭·확인·메모는' : isWebIf(draft) ? '무엇이면(있으면·없으면…)과 안에 담은 동작은' : isReadStep(draft) ? '담을 변수·숫자만·확인·못 읽으면은' : '찾은 뒤 할 일·확인·못 찾으면·결과 변수는'} 그대로예요. 맞으면 [저장].</p>` : ''}<button type="button" class="mini" data-act="undo-target">되돌리기</button></div>` : '');
 }
@@ -2217,6 +2217,8 @@ function bindFields() {
       if (!why) { renderSheetBody(); return; }
       const b = box(); if (b) { b.hidden = false; b.querySelector('[data-tgterr]').textContent = why; }
     };
+    const pickT = body.querySelector('[data-act="pick-target"]'), d0 = draft;   // 🖥️ PC 프로그램: 바로 가리켜서 받기
+    if (pickT) pickT.onclick = () => deskPick(text => { if (draft === d0) use(text); });
     pasteT.onclick = async () => {
       const d = draft; let text = null;
       try { text = await navigator.clipboard.readText(); } catch { /* 막혔거나 못 읽는 브라우저 → 직접 붙여넣기 */ }
@@ -12053,6 +12055,7 @@ public class RecPlayer {
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
+    "param([string]$Live = '', [switch]$Point)   # PC 프로그램이 넘김: 바로 시작하고, 끝나면 이 파일로 돌려주고 닫힘 (-Point = 가리키기만)",
     'try {',
     ...psDpiFix(),
     'try { [DpiFix]::Apply() } catch {}',
@@ -12095,6 +12098,16 @@ function genRecorder() {
     '$lb = New-Object System.Windows.Forms.ListBox; $lb.Dock = "Fill"; $lb.IntegralHeight = $false; $lb.HorizontalScrollbar = $true',
     '$hint = New-Object System.Windows.Forms.Label; $hint.Dock = "Bottom"; $hint.AutoSize = $false; $hint.Height = [int](38 * $k); $hint.Padding = New-Object System.Windows.Forms.Padding 8, 2, 8, 2',
     '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝 (두 키는 다른 프로그램에 안 넘어가요)`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않고, 실행할 때 가려서 물어요."',
+    '# 🖥️ PC 프로그램이 연 것이면(-Live): 단추를 줄이고, 동작은 파일로 돌려줌',
+    "$fromApp = $Live -ne ''",
+    'function LiveOut($t){ try { [System.IO.File]::WriteAllText($Live, [string]$t, (New-Object System.Text.UTF8Encoding $false)) } catch {} }',
+    'function LiveLines($snap){ LiveOut (\'{"kind":"macro-studio-live","lines":[\' + ((@($snap) | ForEach-Object { [RecCore]::J([string]$_) }) -join ",") + "]}") }',
+    'function LiveEnd(){   # 녹화를 마치고 프로그램으로 (버리기면 빈 것)',
+    '  if($script:rec){ StopRec }; $script:saved = $true',
+    '  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
+    '  if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" }',
+    '  $script:lived = $true; $form.Close()',
+    '}',
     '# 클립보드에 (윈도우 클립보드 기록 Win+V·클라우드 동기화에는 안 남게 표시 — 입력한 글자나 창 제목이 들어 있을 수 있어서). 됐으면 $true',
     'function CopyText($t){',
     '  try { $d = New-Object System.Windows.Forms.DataObject; $d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, [string]$t); foreach($f in @(\'ExcludeClipboardContentFromMonitorProcessing\', \'CanIncludeInClipboardHistory\', \'CanUploadToCloudClipboard\', \'Clipboard Viewer Ignore\')){ $d.SetData($f, (New-Object System.IO.MemoryStream -ArgumentList @(,[byte[]](0, 0, 0, 0)))) }; [System.Windows.Forms.Clipboard]::SetDataObject($d, $true); return $true } catch { return $false }',
@@ -12105,7 +12118,7 @@ function genRecorder() {
     '  $script:point = $false',
     '  for($i = 0; $i -lt 20 -and $hook.Held; $i++){ [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }   # F8 을 뗄 때까지(1초까지): 남은 F8 이 다른 프로그램에 안 넘어가게',
     '  StopPoint',
-    '  $json = $p.Json(); $why = $p.WhyNot(); $what = $p.Text(); $read = $p.ReadLine(); if($read -ne ""){ $read = "`n`n📖 글자 읽기 동작에 붙여넣으면: " + $read }; $title = $(if($p.Target.Title -ne ""){ "`n창: " + [RecCore]::Short($p.Target.Title, 60) } else { "" })',
+    '  $json = $p.Json(); $why = $p.WhyNot(); $what = $p.Text(); $read = $p.ReadLine(); if($read -ne ""){ $read = "`n`n📖 글자 읽기 동작에 붙여넣으면: " + $read }; if($fromApp){ LiveOut $json; $script:lived = $true; $form.Close(); return }; $title = $(if($p.Target.Title -ne ""){ "`n창: " + [RecCore]::Short($p.Target.Title, 60) } else { "" })',
     '  if(-not (CopyText $json)){ [void][Microsoft.VisualBasic.Interaction]::InputBox("클립보드를 쓸 수 없어요. 아래 글을 모두 복사(Ctrl+A, Ctrl+C)해서 웹의 [📋 가리킨 대상 붙여넣기] 칸에 붙여넣으세요.", "가리킨 대상", $json); return }',
     '  if($why -eq ""){ Say ("복사했어요: " + $what + $title + $read + "`n`n웹 매크로 설계소에서 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요.`n무엇이 바뀌는지 먼저 보여 줘요.") }',
     '  else { Say ($why + " 찾아서 누르는 동작에는 못 써요." + $title + $read + "`n`n자리(X " + $p.X + ", Y " + $p.Y + ")는 복사했어요 — 웹의 \'클릭\' 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르면 X·Y 가 바뀌어요.") }',
@@ -12123,7 +12136,7 @@ function genRecorder() {
     '  $hook.Active = $false; $hook.Stop(); $core.EndText(); $script:rec = $false',
     '  $bRec.Text = "● 녹화 시작"',
     '}',
-    '$bRec = Btn "● 녹화 시작" { if($script:rec){ StopRec } else { $core.AppendAtEnd(); StartRec } }',
+    '$bRec = Btn "● 녹화 시작" { if($fromApp){ LiveEnd; return }; if($script:rec){ StopRec } else { $core.AppendAtEnd(); StartRec } }',
     '$bAfter = Btn "고른 동작 뒤에 이어서 녹화" {',
     '  if($script:rec){ StopRec }',
     '  $i = $lb.SelectedIndex',
@@ -12169,16 +12182,24 @@ function genRecorder() {
     '  try { Start-Process explorer.exe -ArgumentList (\'/select,"\' + $file + \'"\') } catch {}',
     '}',
     '$bEnd = Btn "닫기" { $form.Close() }',
+    'if($fromApp){',
+    '  foreach($b in @($bAfter, $bPlay, $bPoint, $bEdit, $bClear, $bSave, $bEnd)){ $b.Visible = $false }',
+    '  $form.ClientSize = New-Object System.Drawing.Size ([int](360 * $k)), ([int](300 * $k)); $form.MinimumSize = New-Object System.Drawing.Size ([int](300 * $k)), ([int](200 * $k))',
+    '  $form.Location = New-Object System.Drawing.Point ([Math]::Max($wa.Left, $wa.Right - $form.Width - 12)), ([Math]::Max($wa.Top, $wa.Bottom - $form.Height - 12))',
+    '  $bDrop = Btn "버리기" { $core.Clear(); LiveEnd }',
+    '  if($Point){ $form.Text = "가리키기 — 매크로 설계소"; $bRec.Visible = $false; $bDel.Visible = $false; $opt.Visible = $false; $lb.Visible = $false; $hint.Visible = $false }',
+    '  $form.Add_Shown({ try { if($Point){ if($hook.StartPoint()){ $script:point = $true } else { Say "키 입력을 받지 못해 가리키기를 쓸 수 없어요.`n회사 보안 프로그램이 막았을 수 있어요."; $form.Close() } } else { StartRec; if($script:rec){ $bRec.Text = "■ 끝내고 프로그램으로 (F9)" } else { $form.Close() } } } catch { Say $_.Exception.Message; $form.Close() } })',
+    '}',
     '$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 200',
     '$timer.Add_Tick({',
     '  try {',
     '    $sig = $hook.Signal',
-    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요." } elseif($sig -eq 2 -and $script:rec){ StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
+    '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요."; if($fromApp){ $form.Close(); return } } elseif($sig -eq 2 -and $script:rec){ if($fromApp){ LiveEnd; return }; StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',
     '      $sel = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear(); foreach($x in $snap){ [void]$lb.Items.Add($x) }; $lb.EndUpdate()',
     '      if($script:rec -and $lb.Items.Count -gt 0){ $lb.TopIndex = [Math]::Max(0, $lb.Items.Count - 1) } elseif($sel -ge 0 -and $sel -lt $lb.Items.Count){ $lb.SelectedIndex = $sel }',
-    '      $script:lastSnap = $joined',
+    '      $script:lastSnap = $joined; if($fromApp -and -not $Point){ LiveLines $snap }',
     '    }',
     '    if($script:point){ $p = $hook.Take(); if($null -ne $p){ TakePoint $p } }',
     '    if($script:point){',
@@ -12195,6 +12216,7 @@ function genRecorder() {
     '  } catch {}',
     '})',
     '$form.Add_FormClosing({ param($sender, $e)',
+    '  if($fromApp -and -not $Point -and -not $script:lived){ if($script:rec){ StopRec }; $script:saved = $true; $script:lived = $true; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" } }   # X 로 닫아도 녹화한 것은 돌려줌',
     '  if(-not $script:saved -and $core.Copy().Length -gt 0 -and -not (Ask "저장하지 않은 녹화가 있어요. 그래도 닫을까요?")){ $e.Cancel = $true; return }',
     '  if($script:rec){ StopRec }',
     '  $timer.Stop(); $hook.StopPoint(); $player.Stop()',
@@ -13266,7 +13288,7 @@ function packReadme(list, built) {
 function nowStamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 /* zip 안 파일 목록. 맨 위는 macro-studio/ 폴더 하나 → 열어서 그 폴더를 끌어다 놓기만 하면 설치·업데이트 */
 function packChain() { return [...(Array.isArray(state.packIds) ? state.packIds : []), 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)].slice(-30); }
-function packFiles(built, chain = [], lang = 'ps') {
+function packFiles(built, chain = [], lang = 'ps', loops = state.loops) {   // loops = 실행 파일을 만들 작업방 (PC 프로그램은 돌릴 것만). 목록(macros.json)엔 늘 모두
   ensureFolders();
   const R = 'macro-studio/';
   const T = (name, text, bom) => ({ name: R + name, data: utf8((bom ? '﻿' : '') + text) });
@@ -13287,7 +13309,7 @@ function packFiles(built, chain = [], lang = 'ps') {
     // 받을 때마다 새 이름(덮어써지지 않게) → 웹 데이터를 잃어도 가장 최근 것으로 복원
     T(`tools/backup-${(built || '').replace(/[^0-9]/g, '').replace(/^(\d{8})(\d{4}).*$/, '$1-$2') || 'latest'}.json`, JSON.stringify({ ...state, packedAt: built || state.packedAt, packIds: chain.length ? chain : state.packIds }, null, 1)),
   ];
-  state.loops.forEach(l => {
+  loops.forEach(l => {
     files.push({ name: `${R}${l.folder}/`, data: null });
     if (lang === 'py') {   // 파이썬 묶음: RUN.bat(파이썬 실행) + macro.py. macro.py 는 coding 헤더가 있어 BOM 없이
       files.push(T(`${l.folder}/RUN.bat`, genPyBat(l, 'macro.py')), { name: `${R}${l.folder}/macro.py`, data: utf8(genPY(l, { pack: true })) });

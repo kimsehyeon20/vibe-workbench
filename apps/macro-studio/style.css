@@ -379,3 +379,24 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .adv-export .export-grid { margin-top: 8px; }
 .loop-folder { margin: 6px 0 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .adv-export .hint { margin: 10px 0 0; }
+
+/* ===== 🖥️ PC 프로그램 (desk.js) ===== */
+.desk-bar { position: sticky; top: 56px; z-index: 5; background: var(--bg); padding: 8px 0 6px; margin-bottom: 8px; }
+.desk-main { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.desk-main .btn { flex: 1 1 120px; min-height: 48px; }
+.desk-main .mini { min-height: 48px; }
+.desk-rec { background: #c62f3b; color: #fff; }
+.desk-main .btn:disabled, .desk-more .mini:disabled { opacity: .45; }
+.desk-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.desk-more .mini { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; text-align: left; }
+.desk-more small { color: var(--text-2); font-weight: 400; }
+.desk-msg p { margin: 8px 2px 0; line-height: 1.5; }
+.desk-msg p.ok { color: var(--text); font-weight: 600; }
+.desk-msg p.bad { color: var(--danger); font-weight: 600; }
+.desk-msg p.why { color: var(--text-2); }
+.desk-msg ol { margin: 4px 0 0; padding-left: 28px; color: var(--text-2); }
+.desk-msg .ai-row { margin-top: 8px; }
+.desk-ai-ok { margin: 0 0 8px; line-height: 1.5; }
+.step.desk-now { outline: 2px solid var(--accent); outline-offset: 1px; }
+.step.desk-bad { outline: 2px solid var(--danger); outline-offset: 1px; }
+.desk .top a.icon-btn, .desk .export .zip-out, .desk .pack-how, .desk .adv-export, .desk #app-ver { display: none; }
