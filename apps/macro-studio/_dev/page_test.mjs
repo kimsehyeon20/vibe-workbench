@@ -112,7 +112,7 @@ if (T.cs) {   // 녹화기: 누른 것이 페이지의 것인지 창의 것인�
   ];
   const r = runCs(out, CS, '', cases); ok(r.compiled, '녹화기 컴파일: ' + r.err); const g = r.got;
   eq([g.page, g.winx, g.reload, g.tab], ['page|닫기|button|1/1', 'win|닫기|button|1/2', 'win|새로 고침|button|1/1', 'win|연습장|tab|1/1'], '녹화: 페이지의 것·창의 것');
-  eq([g.dlg, g.app, g.blind], ['page|확인|button|1/1', '|닫기|button|2/2', '|닫기|button|1/1'], '녹화: 알림창·다른 프로그램·페이지를 모를 때'); eq([g.under, g.underdoc, g.undertext, g.underout], ['page|확인|button|1/1', 'page|확인|button|1/1', 'page||any|0/0', 'win|닫기|button|0/0'], '녹화: 알림창 밑에 깔린 쪽이 답해도 알림창의 단추로, 알림창 밖이면 그대로');
+  eq([g.dlg, g.app, g.blind], ['page|확인|button|1/1', '|닫기|button|2/2', '|닫기|button|1/1'], '녹화: 알림창·다른 프로그램·페이지를 모를 때'); eq([g.under, g.underdoc, g.undertext, g.underout], ['page|확인|button|1/1', 'page|확인|button|1/1', 'page||any|0/0', 'page|닫기|button|0/0'], '녹화: 알림창 밑에 깔린 쪽이 답해도 알림창의 단추로, 알림창 밖이면 가려진 쪽의 것');
   eq([g.play, g.playgone, g.playblind], ['51,155', 'NONE', 'NONE'], '녹화기 재생: 페이지에서만, 없으면 창의 X 를 안 누름'); ok(/near:접수번호:right/.test(g.ways || ''), '녹화기: 가리킨 글자 읽는 방법 ' + g.ways);
   const [a = {}, b = {}] = (g.json || '').split('\u0001').map(x => { try { return JSON.parse(x); } catch { return {}; } });
   ok(a.zone === undefined && a.rec && a.rec.zone === 'page', '녹화 JSON: 페이지의 것'); ok(b.zone === 'win' && b.rec && b.rec.zone === 'win', '녹화 JSON: 창의 것'); eq([G.webZone(a), G.webZone(b)], ['page', 'win'], '녹화한 것을 받으면');

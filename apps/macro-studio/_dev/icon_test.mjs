@@ -19,11 +19,11 @@ async function files() {
   ok(!/"icon"/.test(G.genPS1({ ...l, icon: '3' }, { pack: true }).split('설계')[1] || '') && !JSON.stringify(G.designOf ? G.designOf({ ...l, icon: '3' }) : {}).includes('icon'), '설계(주고받는 것)에는 안 들어감');
   if (!T.pwsh) return;
   // 자물쇠: 다른 매크로가 돌고 있을 때 — 아이콘으로 켠 것만 시작 안 함
-  const f = path.join(out, 'one.ps1'), a = ps.indexOf('$mcOne ='), cut = ps.slice(a, ps.indexOf('WaitMs', a)); fs.writeFileSync(f, '\ufeff[Console]::OutputEncoding = [Text.Encoding]::UTF8\n' + cut + '\nWrite-Host "시작함"; if($env:HOLD){ [IO.File]::WriteAllText($env:HOLD, "x"); while(Test-Path $env:HOLD){ Start-Sleep -Milliseconds 30 } }');
+  const f = path.join(out, 'one.ps1'), a = ps.indexOf('$mcOne ='), cut = ps.slice(a, ps.indexOf('WaitMs', a)); fs.writeFileSync(f, '\ufeff[Console]::OutputEncoding = [Text.Encoding]::UTF8\nclass U { static [void] IconCon(){ [Console]::WriteLine("창 내림") } }\n' + cut + '\nWrite-Host "시작함"; if($env:HOLD){ [IO.File]::WriteAllText($env:HOLD, "x"); while(Test-Path $env:HOLD){ Start-Sleep -Milliseconds 30 } }');
   const go = (env = {}) => sh(T.pwsh, ['-NoProfile', '-File', f], { MACRO_STUDIO: '', ...env }), hold = path.join(out, 'hold'); fs.rmSync(hold, { force: true });
-  eq([(await go({ MACRO_STUDIO: 'icon' })).out.trim()], ['시작함'], '아무것도 안 돌면 시작'); const h = go({ HOLD: hold }); for (let i = 0; i < 200 && !fs.existsSync(hold); i++) await new Promise(r => setTimeout(r, 50));
+  eq([(await go({ MACRO_STUDIO: 'icon' })).out.trim().split(/\s*\n/)], [['창 내림', '시작함']], '아무것도 안 돌면 창을 내리고 시작'); const h = go({ HOLD: hold }); for (let i = 0; i < 200 && !fs.existsSync(hold); i++) await new Promise(r => setTimeout(r, 50));
   const [x, y] = await Promise.all([go({ MACRO_STUDIO: 'icon' }), go()]); fs.rmSync(hold, { force: true }); await h;
-  eq([x.out.trim(), x.code, y.out.trim()], ['다른 매크로가 돌고 있어 시작하지 않았어요.', 0, '시작함'], '돌고 있으면 아이콘으로 켠 것은 시작 안 함 (사람이 연 것은 예전처럼)'); eq((await go({ MACRO_STUDIO: 'icon' })).out.trim(), '시작함', '끝난 뒤에는 다시 됨');
+  eq([x.out.trim(), x.code, y.out.trim()], ['다른 매크로가 돌고 있어 시작하지 않았어요.', 0, '시작함'], '돌고 있으면 아이콘으로 켠 것은 시작 안 함 (사람이 연 것은 예전처럼)'); eq((await go({ MACRO_STUDIO: 'icon' })).out.trim().split(/\s*\n/).pop(), '시작함', '끝난 뒤에는 다시 됨');
 }
 /* ---------- ② PC 쪽 ---------- */
 async function host(PY) {
