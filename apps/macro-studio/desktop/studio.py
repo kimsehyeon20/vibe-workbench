@@ -511,6 +511,20 @@ class Studio:
             return {'text': ''}
         return {'text': read_new({'log': a[0], 'pos': max(0, os.path.getsize(a[0]) - 1000000)}), 'name': os.path.basename(a[0])}
 
+    def do_runs(self, m, i):   # 작업방마다 마지막 실행 기록의 끝부분 (L2). 화면이 읽어 ✔·⚠ 로 보여 줌
+        out, have = [], S(m, 'have')
+        for x in (m.get('folders') or [])[:200]:
+            try:
+                a = newest(os.path.join(self.loop_dir(str(x)), '실행기록'), '', '.log')
+                if not a:
+                    continue
+                n = os.path.getsize(a[0]); nm = os.path.basename(a[0])
+                same = '|%s:%s:%d|' % (x, nm, n) in have
+                out.append({'folder': str(x), 'name': nm, 'size': n, 'text': None if same else read_new({'log': a[0], 'pos': max(0, n - 60000)})})
+            except (OSError, Bad):
+                pass
+        return {'list': out}
+
     # --- 녹화·가리키기 ---
     def record(self, point, m=None):   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
         if self.rec:
@@ -584,7 +598,9 @@ class Studio:
         return {}
 
     def do_icon(self, m, i):   # 🖥️ 바탕화면 아이콘·단축키 (K7): .lnk 는 윈도우 부품으로만 만들 수 있어 studio.ps1 에 맡김. 1~2초 걸려 답은 나중에
-        q = {'what': S(m, 'what'), 'folder': S(m, 'folder'), 'name': S(m, 'name'), 'key': S(m, 'key')}
+        q = {'do': S(m, 'do'), 'what': S(m, 'what'), 'folder': S(m, 'folder'), 'name': S(m, 'name'), 'key': S(m, 'key')}
+        if q['do'] == 'when':   # ⏰ 정해진 시각에 저절로 (L1): 작업 스케줄러도 윈도우 부품으로만
+            q['times'] = [str(x)[:5] for x in (m.get('times') or [])[:7]]; q['days'] = m.get('days') if isinstance(m.get('days'), int) else 0
 
         def go():
             d = os.path.join(self.data, 'live')
@@ -702,7 +718,7 @@ class Studio:
 
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'runs': do_runs, 'link': do_link,
           'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''

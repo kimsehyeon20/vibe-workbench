@@ -66,9 +66,9 @@ function lintRun(l) {
           () => { s.confirm = true; });
       }
       // 4-2) 예약 시작 + 실행 전 확인 → 자리에 없으면 그 동작에서 계속 기다림 (작업방마다 한 번만)
-      if (s.confirm && !schedTold && typeof hhmmParts === 'function' && hhmmParts(l.startAt)) {
+      if (s.confirm && !schedTold && typeof hhmmParts === 'function' && (hhmmParts(l.startAt) || l.when)) {
         schedTold = true;
-        add(s, 'tip', '예약 시작인데 실행 전 확인이 있어요', `${l.startAt}에 혼자 시작해도 이 동작에서 사람이 F8(실행)·F7(건너뛰기)을 누를 때까지 기다려요. START 메뉴의 [매일 자동 실행]도 같아요. 자리에 없을 때 돌릴 거면 믿을 만해진 뒤 확인을 끄세요.`, null);
+        add(s, 'tip', '예약 시작인데 실행 전 확인이 있어요', `${l.when ? '정해진 시각에 저절로 시작해도 이 동작에서 사람을 기다려요 — 10분 동안 아무도 없으면 거기서 끝내요.' : `${l.startAt}에 혼자 시작해도 이 동작에서 사람이 F8(실행)·F7(건너뛰기)을 누를 때까지 기다려요. [⏰ 저절로 실행]으로 돌리면 10분 동안 아무도 없을 때 끝내요.`} 자리에 없을 때 돌릴 거면 믿을 만해진 뒤 확인을 끄세요.`, null);
       }
       // 5) 못 찾으면 넘어감 + 다음이 입력 (사라질 때까지 기다리기: 끝내 안 사라지고 넘어가면 아직 처리 중인 화면에 입력)
       if (LINT_FIND.has(s.type) && (s.act === 'click' || s.act === 'gone') && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
