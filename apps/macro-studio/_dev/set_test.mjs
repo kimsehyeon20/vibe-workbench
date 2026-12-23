@@ -275,7 +275,7 @@ async function sheet(pw) {
     const on = () => p.$$eval('[data-group="how"] .chk.on', L => L.map(x => x.dataset.value)), saved = i => p.evaluate(i => state.loops[0].steps[i], i), wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sheet-body').scrollWidth <= document.querySelector('#sheet-body').clientWidth);
     await open('a'); eq(await on(), ['auto'], '편집 창: 처음은 알아서'); ok(/정말 들어갔는지 보고/.test(await p.textContent('#sheet-body')) && await wide(), '편집 창: 안내 글·가로 넘침 없음'); if (process.env.SHOT) await p.screenshot({ path: path.join(out, 'how.png') });
     await p.click('[data-group="how"] [data-value="keys"]'); eq(await on(), ['keys'], '편집 창: 키보드로 치기 고름'); ok(/한 글자씩 키로/.test(await p.textContent('#sheet-body')) && await wide(), '편집 창: 고른 방법의 안내'); await keep();
-    eq((await saved(1)).how, 'keys', '편집 창: 저장됨'); ok(/"2026-12-22" 입력 \(키보드로 치기\)/.test(await p.textContent('#steps')), '목록에 넣는 방법이 보임');
+    eq((await saved(1)).how, 'keys', '편집 창: 저장됨'); ok(/"2026-12-22" 입력하기\s*키보드로 치기/.test(await p.textContent('#steps')), '목록에 넣는 방법이 보임');
     await open('a'); await p.click('[data-group="how"] [data-value="auto"]'); await keep(); eq('how' in await saved(1), false, '편집 창: 알아서로 되돌리면 칸을 지움');
     await open('s'); eq([await p.locator('[data-group="how"]').count(), /가린 변수/.test(await p.textContent('#sheet-body'))], [0, true], '편집 창: 비밀 값이면 고르는 칸 대신 안내'); await p.click('#sheet-close');
     await open('r'); await p.click('[data-group="how"] [data-value="paste"]'); await keep(); eq((await saved(3)).how, 'paste', '편집 창: 화면 글자 넣기에도 있음');

@@ -84,8 +84,29 @@ function sheetFold(body) {
 }
 /* 고치다가 닫거나 다른 동작으로 갈 때 (F7·F8) */
 function sheetDocked() { return !!window.matchMedia && window.matchMedia('(min-width: 980px)').matches; }
-function sheetDirty() { return !document.getElementById('sheet').hidden && !kindOpen && (editingId == null || JSON.stringify(draft) !== cleanDraft); }
+function sheetDirty() { return !document.getElementById('sheet').hidden && (editingId == null ? !kindOpen : JSON.stringify(draft) !== cleanDraft); }
 function sheetLeave() { if (!sheetDirty()) return true; document.getElementById('sheet-save').click(); return document.getElementById('sheet').hidden; }   // 안 저장됐으면(묶음을 비우게 되는데 취소) 그대로 머묾
+/* 나란히 뜬 편집 칸은 막는 창이 아님 → 목록·실행·AI·다른 작업방을 누르기 직전에, 연 채로 저장. 안 그러면 [실행]이 옛 값으로 돌고, 나중의 [저장]이 그사이 바뀐 것을 덮음 */
+function sheetRedraw() { const b = document.getElementById('sheet-body'), y = b.scrollTop; renderSheetBody(); b.scrollTop = y; }
+function sheetCommit() {
+  if (!sheetDirty()) return true;
+  const r = editingId == null ? null : locate(editingId); if (!r) return sheetLeave();
+  const lost = lostChildren(); if (lost && !confirm(`종류를 바꾸면 안에 담겨 있던 동작 ${lost}개가 지워져요. 그래도 저장할까요?`)) return false;
+  finalizeDraft(draft); draft.id = editingId; const t = JSON.stringify(draft); r.arr[r.idx] = JSON.parse(t); draft = JSON.parse(t); origDraft = JSON.parse(t); cleanDraft = t; save(); renderSteps(); sheetRedraw(); return true;
+}
+document.addEventListener('click', e => {
+  if (document.getElementById('sheet').hidden || !sheetDocked() || !e.target.closest('.wrap button, .wrap a, .wrap summary, .wrap .step, .bottom button, .panel button, .panel .step, .top button')) return;
+  if (!sheetCommit()) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+function sheetSync() {   // 편집 칸을 연 동안 그 동작이 밖에서 바뀜(⋯ 끄기·AI·되돌리기·묶음에 동작 넣기): 바뀐 칸만 받아들이고 고치던 칸은 그대로. 지워졌으면 닫음
+  if (document.getElementById('sheet').hidden || editingId == null) return;
+  const r = locate(editingId); if (!r) { hideSheet('#sheet', '#sheet-bg'); editingId = null; return; }
+  if (r.step === draft || JSON.stringify(r.step) === JSON.stringify(origDraft)) return;
+  const dirty = sheetDirty(), now = JSON.parse(JSON.stringify(r.step));
+  if (!dirty) draft = JSON.parse(JSON.stringify(now));
+  else for (const k of new Set([...Object.keys(origDraft), ...Object.keys(now)])) if (JSON.stringify(origDraft[k]) !== JSON.stringify(now[k])) { if (k in now) draft[k] = JSON.parse(JSON.stringify(now[k])); else delete draft[k]; }
+  origDraft = now; cleanDraft = dirty ? '' : JSON.stringify(draft); sheetRedraw();
+}
 function sheetClose() {
   const keep = sheetDirty() ? { draft, editingId, addTarget, origDraft, loop: activeLoop().id } : null; hideSheet('#sheet', '#sheet-bg'); editingId = null;
   if (!keep) return;
@@ -97,6 +118,7 @@ let menuTop = 0;
 function stepMenuClose() { const m = document.getElementById('st-menu'); if (!m) return; m.remove(); document.querySelectorAll('[data-act="menu"][aria-expanded="true"]').forEach(b => b.removeAttribute('aria-expanded')); }
 function stepMenu(btn, id) {
   const open = document.getElementById('st-menu'), same = open && open.dataset.id === id; stepMenuClose(); if (same) return;
+  if (!btn.isConnected) btn = document.querySelector(`.step[data-id="${CSS.escape(id)}"] > .step-head [data-act="menu"]`) || btn;   // 누르는 순간 저장되어 목록이 다시 그려졌으면 새 단추
   const r = locate(id); if (!r) return; const s = r.step, on = typeof deskOn === 'function' && deskOn(), top = !offAbove(id) || isOff(s);
   const items = [...(on ? [['one', '▶', '이 동작만 해 보기'], ...(deskCanLook(s) ? [['look', '👀', '어디인지 보기 (안 누름)']] : []), ['on', '⏩', '여기부터 끝까지'], null] : []),
     ['after', '＋', '이 뒤에 동작 넣기'], ['rec', '●', on ? '이 뒤에 녹화해 넣기' : '이 뒤를 녹화 자리로'], null,
@@ -134,13 +156,14 @@ function undoNote() {   // 저장할 때마다: 바뀌었으면 바로 전 모�
   undo.varAt = only ? now : 0; undo.next = []; undo.last = s; undoUI();
 }
 function undoGo(back) {
-  undoSync(); const from = back ? undo.past : undo.next, to = back ? undo.next : undo.past; if (!from.length) return;
-  if (!document.getElementById('sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
+  if (!sheetCommit()) return; undoSync(); const from = back ? undo.past : undo.next, to = back ? undo.next : undo.past; if (!from.length) return;
   const o = from.pop(), l = activeLoop(), x = JSON.parse(o); to.push(undo.last); undo.last = o; undo.varAt = 0; l.steps = x.steps; l.vars = x.vars; save(); renderAll(); undoUI(); toast(back ? '한 번 되돌렸어요' : '다시 했어요');
 }
 const undoSave0 = save, undoRender0 = renderSteps;
 save = function () { undoSave0(); undoNote(); };
-renderSteps = function () { undoSync(); stepMenuClose(); undoRender0(); };
+renderSteps = function () { undoSync(); stepMenuClose(); undoRender0(); sheetSync(); };
+const showSheet0 = showSheet;
+showSheet = function (s, bg) { if (s !== '#sheet' && sheetDocked() && !document.getElementById('sheet').hidden && sheetCommit()) { hideSheet('#sheet', '#sheet-bg'); editingId = null; } showSheet0(s, bg); };   // 다른 창(AI·기록·견본 …)이 뜨면 나란히 뜬 편집 칸은 비켜 줌
 document.getElementById('undo').onclick = () => undoGo(true); document.getElementById('redo').onclick = () => undoGo(false);
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.closest('input, textarea, select') || [...document.querySelectorAll('.sheet:not([hidden])')].some(x => x.id !== 'sheet' || !sheetDocked())) return;

@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.23-2';
+const APP_VERSION = '2026.12.23-3';
 const store = {
   get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
@@ -1138,7 +1138,7 @@ function stepSay(s) {
     case 'click': { const n = s.rec && sayCut(s.rec.name); return { t: sayAct({ ...s, act: 'click' }, n ? `'${n}' 자리` : '화면의 한 곳'), d: `X ${s.x}, Y ${s.y} 자리` }; }
     case 'drag': return { t: '끌어서 놓기', d: `X ${s.x1}, Y ${s.y1} → X ${s.x2}, Y ${s.y2}` };
     case 'hotkey': return { t: `${stepDesc(s)} 누르기`, d: '' };
-    case 'text': return { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHowDesc(s).replace(/^\s*[·(]\s*|\)$/g, '') };
+    case 'text': return { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHow(s) ? TYPE_HOW[s.how] : '' };
     case 'win': return { t: `'${sayCut(s.title) || '?'}' 창을 앞으로`, d: '' };
     case 'scroll': case 'wait': return { t: stepDesc(s), d: '' };
     case 'imgclick': return { t: sayAct(s, `'${cleanImgName(s.img) || '?'}' 그림`), d: nf };
@@ -1148,7 +1148,7 @@ function stepSay(s) {
       if (isReadStep(s)) return { t: `${w} 읽기 → {${cleanVarName(s.readTo) || '?'}}`, d: [s.read === 'number' ? '숫자만' : '', nf].filter(Boolean).join(' · ') };
       if (isSetStep(s)) {
         const k = setKind(s), v = String(s.value ?? ''), on = setOnOff(v), val = setMasked(s) ? '●●●●' : `"${sayCut(v, 30)}"`;
-        return { t: k === 'checkbox' && on >= 0 ? `${w} ${on ? '켜기' : '끄기'}` : k === 'radio' && v.trim() === '1' ? `${w} 고르기` : v === '' ? `${w} 비우기` : k === 'combobox' || k === 'radio' ? `${w}에서 ${val} 고르기` : `${w}에 ${val} 넣기`, d: nf };
+        return { t: k === 'checkbox' && on >= 0 ? `${w} ${on ? '켜기' : '끄기'}` : k === 'radio' && v.trim() === '1' ? `${w} 고르기` : v === '' ? `${w} 비우기` : k === 'combobox' || k === 'radio' ? `${w}에서 ${val} 고르기` : `${w}에 ${val} 넣기`, d: [typeHow(s) ? TYPE_HOW[s.how] : '', nf].filter(Boolean).join(' · ') };
       }
       return { t: sayAct(s, w), d: nf };
     }
