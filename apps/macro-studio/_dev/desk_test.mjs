@@ -27,7 +27,8 @@ const joined = path.join(out, 'app+desk.js');
 fs.writeFileSync(joined, read('app.js').toString('utf8') + '\n;var window = {}; const rlOpen = () => {};' + strip('desk.js').replace(/\ndeskGetUI\(\);\s*$/, '') + '\n;globalThis.__d = { deskZipFiles, DESK_APP, DESK_LIB, DESK_CSP, zipBytes };');
 const S0 = { screen: { w: 1920, h: 1080 }, folderSeq: 1, loops: [{ id: 'web1', name: '웹에서 만든 것', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], folder: 'macro-1', steps: [{ id: 'w1', type: 'wait', sec: 1 }] }] };
 const D = loadApp(S0, joined).__d;
-const files = await D.deskZipFiles(async p => new Uint8Array(read(p)));
+const asSite = p => (/\.(bat|ps1)$/.test(p) ? Buffer.from(read(p).toString('latin1').replace(/\r\n/g, '\n'), 'latin1') : read(p));   // 사이트에 올라간 모양: git 이 줄바꿈을 LF 로 바꿈
+const files = await D.deskZipFiles(async p => new Uint8Array(asSite(p)));
 const box = path.join(out, 'pc'); fs.rmSync(box, { recursive: true, force: true });
 for (const f of files) { const p = path.join(box, f.name); if (f.data) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, Buffer.from(f.data)); } else fs.mkdirSync(p, { recursive: true }); }
 const root = path.join(box, 'macro-studio'), prog = path.join(root, 'program');
@@ -38,8 +39,8 @@ const root = path.join(box, 'macro-studio'), prog = path.join(root, 'program');
   ok(!/https?:\/\//.test(pk) && !/manifest/.test(pk), '프로그램 화면에 바깥 주소·manifest 없음');
   ok(pk.includes('http-equiv="Content-Security-Policy"') && !/script-src[^;]*unsafe|connect-src[^;]*https/.test(pk), 'CSP: 안에 든 코드만, 밖으로 요청 없음');
   ok(!/<script(?![^>]*\ssrc=)/.test(pk) && !/\son[a-z]+="/.test(pk), '안에 적힌 스크립트 없음(CSP 에 막힐 것 없음)');
-  const ps = read('desktop/studio.ps1'), bat = read('desktop/STUDIO.bat').toString('latin1');
-  ok(ps[0] === 0xEF && ps[1] === 0xBB && !/[^\r]\n/.test(ps.toString('latin1')), 'studio.ps1 은 BOM + CRLF');
+  const ps = fs.readFileSync(path.join(prog, 'studio.ps1')), bat = fs.readFileSync(path.join(root, 'STUDIO.bat')).toString('latin1');   // 받은 zip 안의 것
+  ok(ps[0] === 0xEF && ps[1] === 0xBB && !/[^\r]\n/.test(ps.toString('latin1')), '받은 studio.ps1 은 BOM + CRLF'); ok(ps.toString('latin1').replace(/\r\n/g, '\n') === asSite('desktop/studio.ps1').toString('latin1') && (bat.match(/\r\n/g) || []).length > 8, '줄바꿈 말고는 그대로');
   ok(!/[^\x20-\x7E\r\n]/.test(bat) && !/[^\r]\n/.test(bat) && /program\\studio\.ps1/.test(bat), 'STUDIO.bat 은 영문만 + CRLF');
   const sha = { 'Microsoft.Web.WebView2.Core.dll': 'e0d7ce1a7cd11f5ba3ca15986eef8fee405b40b72aa69d0fa98030baa910b9e7', 'Microsoft.Web.WebView2.WinForms.dll': '8427511721a4cb7ada8d0e4466a46ef34106a20f9dfdf51f3ff0b12d969ec494', 'WebView2Loader.dll': 'aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3' };
   for (const [n, h] of Object.entries(sha)) ok(crypto.createHash('sha256').update(read('desktop/lib/' + n)).digest('hex') === h, `${n} 은 마이크로소프트가 준 1.0.4402.50 그대로`);
