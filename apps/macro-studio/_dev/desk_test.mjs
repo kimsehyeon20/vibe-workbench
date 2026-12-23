@@ -79,13 +79,14 @@ class Host {
 }
 
 /* 가짜 AI 서버: Claude 모양(SSE) · 회사 GPT 모양 */
-const reqs = []; let answer = null;
+const reqs = []; let answer = null, models = null;   // models(요청) → [상태, 답] : 모델 목록을 따로 정할 때
 const srv = http.createServer((q, r) => {
   let b = ''; q.setEncoding('utf8'); q.on('data', d => { b += d; }); q.on('end', () => {
     reqs.push({ url: q.url, method: q.method, h: q.headers, body: b });
     if (q.url.startsWith('/slow')) return;
     if (q.url.startsWith('/away')) { r.writeHead(302, { location: '/v1/models' }); r.end(); return; }
     if (q.headers['x-api-key'] === 'bad' || q.headers.authorization === 'Bearer bad') { r.writeHead(401, { 'content-type': 'application/json' }); r.end('{"error":{"message":"키 틀림"}}'); return; }
+    if (models && /\/models(\?|$)/.test(q.url)) { const [st, o] = models(q); r.writeHead(st, { 'content-type': 'application/json' }); r.end(typeof o === 'string' ? o : JSON.stringify(o)); return; }
     if (q.url.startsWith('/v1/models')) { r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"data":[],"has_more":false}'); return; }
     if (q.url.startsWith('/v1/messages')) {
       r.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
@@ -163,6 +164,10 @@ $b = $u.GetBytes("10:00:01\`t▶ 한글 이름  #abc\`r\`n"); A $b[0..14]; Start
   r = await H.ask({ do: 'ai.call', path: 'chat', text: '{"가":1}' }); ok(r.ok && reqs[0].url === '/api/v1/chat/completions' && reqs[0].method === 'POST' && reqs[0].body === '{"가":1}' && reqs[0].h.authorization === 'Bearer co-KEY-2' && /application\/json/.test(reqs[0].h['content-type']) && !reqs[0].h['x-api-key'], '회사 GPT 모양 요청 ' + JSON.stringify(reqs[0]));
   await H.ask({ do: 'ai.set', kind: 'openai', base: AI + '/openai/deployments/d/chat/completions?api-version=2024-10-21', model: '', k: 'az-KEY-3' }); reqs.length = 0;
   r = await H.ask({ do: 'ai.call', path: 'chat', text: '{}' }); ok(reqs[0].url === '/openai/deployments/d/chat/completions?api-version=2024-10-21' && reqs[0].h['api-key'] === 'az-KEY-3' && !reqs[0].h.authorization, 'Azure 주소는 그대로 + api-key ' + JSON.stringify(reqs[0]));
+  // 모델 목록 (L3): 주소가 어떤 모양이어도 같은 집의 /models 로만
+  for (const [b, u, h] of [['/api/v1', '/api/v1/models', 'authorization'], ['/api/v1/chat/completions', '/api/v1/models', 'authorization'], ['/openai/deployments/d/chat/completions?api-version=2024-10-21', '/openai/deployments/d/models?api-version=2024-10-21', 'api-key'], ['/x?api-version=1', '/x/models?api-version=1', 'api-key']]) {
+    await H.ask({ do: 'ai.set', kind: 'openai', base: AI + b, model: '', k: 'list-KEY' }); reqs.length = 0; r = await H.ask({ do: 'ai.call', path: 'models', text: '' });
+    ok(r.ok && reqs.length === 1 && reqs[0].method === 'GET' && reqs[0].url === u && /list-KEY$/.test(reqs[0].h[h] || ''), '모델 목록 주소 ' + b + ' → ' + JSON.stringify(reqs[0] && reqs[0].url)); }
   await H.ask({ do: 'ai.set', kind: 'openai', base: AI + '/away/chat/completions', model: '', k: 'go-KEY-4' }); reqs.length = 0;
   r = await H.ask({ do: 'ai.call', path: 'chat', text: '{}' }); ok(r.status === 302 && reqs.length === 1, '다른 주소로 넘겨도 안 따라감(키가 안 새게)');
   await H.ask({ do: 'ai.set', kind: 'openai', base: AI + '/slow', model: '', k: 'slow-KEY-5' }); const wait = H.ask({ id: 777, do: 'ai.call', path: 'chat', text: '{}' });
@@ -249,6 +254,16 @@ async function screen() {
   // AI: Claude 모양
   await pg.click('[data-desk="ai"]'); await pg.fill('#desk-ai-base', AI); await pg.fill('#desk-ai-k', 'claude-KEY-9'); reqs.length = 0; await pg.click('#desk-ai-save'); await until(async () => /연결됐어요/.test(await pg.locator('#ai-status').innerText()));
   ok(/연결됐어요/.test(await pg.locator('#ai-status').innerText()) && reqs[0].h['x-api-key'] === 'claude-KEY-9' && await pg.locator('#desk-ai-k').count() === 0, 'Claude 연결 확인');
+  // 모델 고르기 (L3)
+  const cap = (s, e) => ({ structured_outputs: { supported: s }, effort: { supported: e } }), stat = () => pg.locator('#ai-status').innerText(), pick = () => pg.locator('#desk-ai-pick option').evaluateAll(a => a.map(o => o.value + '|' + o.textContent + (o.selected ? '*' : '')));
+  models = () => [200, { has_more: false, data: [{ id: 'old-1', display_name: '옛 모델', created_at: '2024-01-01T00:00:00Z', capabilities: cap(false, false) }, { id: 'mid-2', display_name: '가운데 <b>', created_at: '2025-06-01T00:00:00Z', capabilities: cap(true, true), max_tokens: 64000 }, { id: 'new-3', display_name: '새 모델', created_at: '2026-06-01T00:00:00Z', capabilities: cap(true, true), max_tokens: 128000 }, { id: 'small-4', display_name: '짧은 답', created_at: '2026-07-01T00:00:00Z', capabilities: cap(true, true), max_tokens: 8000 }] }];
+  const was = await pg.evaluate(() => desk.ai.model); reqs.length = 0; await pg.click('#desk-ai-list'); await until(async () => /모델 2개/.test(await stat())); let ms = await pick();
+  ok(reqs[0].url === '/v1/models?limit=100' && reqs[0].h['x-api-key'] === 'claude-KEY-9' && ms.length === 3 && ms[0] === 'new-3|새 모델 (new-3)' && ms[1] === 'mid-2|가운데 <b> (mid-2)' && ms[2].startsWith(was + '|') && /목록에 없음\)\*$/.test(ms[2]), '모델 목록: 쓸 수 있는 것만, 새것부터, 지금 것은 그대로 ' + JSON.stringify(ms));
+  await pg.selectOption('#desk-ai-pick', 'new-3'); await pg.click('#desk-ai-use'); await until(async () => /연결됐어요/.test(await stat())); ok(await pg.evaluate(() => desk.ai.model === 'new-3' && desk.ai.has && !desk.aiModels) && /new-3/.test(await pg.locator('.desk-ai-ok').innerText()), '[이 모델로] → 키를 다시 안 넣고 바뀜 ' + await stat());
+  const names = await pg.evaluate(async () => { const keep = desk.ai, call = window.deskAi, out = {}; const go = async (kind, status, body) => { desk.ai = { ...keep, kind }; window.deskAi = async () => ({ status, body: typeof body === 'string' ? body : JSON.stringify(body) }); try { return (await deskAiModels()).map(m => m.id).join(); } catch (e) { return '✗' + e.message; } };
+    out.gpt = await go('openai', 200, { data: [{ id: 'text-embedding-3', created: 9 }, { id: 'gpt-a', created: 5 }, { id: 'whisper-1', created: 8 }, { id: 'gpt-b', created: 7 }, { id: '', created: 9 }, null, 7] }); out.arr = await go('openai', 200, [{ id: 'llama' }]); out.only = await go('openai', 200, { data: [{ id: 'my-search-model' }] });
+    out.none = await go('openai', 200, { data: [] }); out.html = await go('openai', 200, '<html>로그인'); out.n404 = await go('openai', 404, ''); out.n401 = await go('openai', 401, '{"error":{"message":"키 틀림"}}'); window.deskAi = call; desk.ai = keep; return out; });
+  ok(names.gpt === 'gpt-b,gpt-a' && names.arr === 'llama' && names.only === 'my-search-model' && /알려 주지 않아요 \(빈 목록\)/.test(names.none) && /목록이 아닌 답/.test(names.html) && /\(404\).*직접 적으세요/.test(names.n404) && /\(401\)/.test(names.n401), '회사 AI 목록: 글 쓰는 모델만 · 없으면 까닭 ' + JSON.stringify(names)); models = null;
   answer = b => { const u = typeof b.messages.at(-1).content === 'string' ? b.messages.at(-1).content : ''; answer.last = u; return { summary: '대기를 늘림', todo: [], ops: [{ op: 'update', target: 'S3', set: [{ k: 'sec', v: '5' }] }] }; };
   await pg.fill('#ai-req', '대기를 5초로'); reqs.length = 0; await pg.click('#ai-send'); await until(async () => await pg.locator('#ai-apply').count(), 15000);
   ok(reqs.length >= 1 && /^\/v1\/messages(\?beta=true)?$/.test(reqs[0].url) && reqs[0].h['x-api-key'] === 'claude-KEY-9' && !/fallbacks/.test(reqs[0].body) && !/홍길동/.test(reqs[0].body), 'PC 쪽으로 보냄(값은 가림, 중계 주소엔 특별 기능 뺌) ' + (reqs[0] || {}).url + ' ' + await pg.locator('#ai-status').innerText());

@@ -881,6 +881,7 @@ async function aiAsk(c, model, system, messages, schema) {
   const msg = await c.client.beta.messages.stream(aiRequestParams(model, system, messages, schema), { signal: ai.abort.signal }).finalMessage();
   if (msg.stop_reason === 'refusal') throw new Error('AI 가 이 요청을 거절했어요. 표현을 바꿔 다시 해 보세요.');
   if (msg.stop_reason === 'max_tokens') throw new Error('답이 너무 길어 잘렸어요. 요청을 작게 나눠 주세요.');
+  if (msg.stop_reason === 'schema_enforcement_failed') throw new Error('AI 답이 정해 둔 모양에 안 맞아 버렸어요. 다시 보내 보세요.');
   if (msg.stop_reason !== 'end_turn') throw new Error('AI 답이 끝나지 않았어요 (' + msg.stop_reason + ')');
   const tb = (msg.content || []).find(b => b.type === 'text');
   return { text: tb ? tb.text : '', content: msg.content, usage: msg.usage || {}, model: msg.model || model };

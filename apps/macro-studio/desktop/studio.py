@@ -675,6 +675,8 @@ class Studio:
     def ai_url(self, c, path):
         b = S(c, 'base')
         if c.get('kind') == 'openai':
+            if path == 'models':   # 쓸 수 있는 모델 목록 (L3)
+                return re.sub(r'\A([^?]*?)(?:/chat/completions)?/?(\?.*)?\Z', lambda x: x.group(1) + '/models' + (x.group(2) or ''), b)
             return b if re.search(r'/chat/completions(\?.*)?\Z', b) else b + '/chat/completions'
         if not re.fullmatch(r'/v1/(messages|models)(\?[A-Za-z0-9_=&.-]{0,200})?', path):
             raise Bad('쓸 수 없는 AI 요청이에요: ' + path)

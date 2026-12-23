@@ -321,7 +321,7 @@ function DoAiSet($m){
 }
 function DoAiClear(){ $f = AiFile; if(Test-Path -LiteralPath $f){ [System.IO.File]::Delete($f) }; return @{ ai = (AiInfo) } }
 function AiUrl($c, [string]$path){
-  if($c.kind -ceq 'openai'){ $b = [string]$c.base; if($b -match '/chat/completions(\?.*)?\z'){ return $b }; return ($b + '/chat/completions') }
+  if($c.kind -ceq 'openai'){ $b = [string]$c.base; if($path -ceq 'models'){ return ($b -replace '\A([^?]*?)(/chat/completions)?/?(\?.*)?\z', '$1/models$3') }; if($b -match '/chat/completions(\?.*)?\z'){ return $b }; return ($b + '/chat/completions') }
   if($path -cnotmatch '\A/v1/(messages|models)(\?[A-Za-z0-9_=&.-]{0,200})?\z'){ throw "쓸 수 없는 AI 요청이에요: $path" }
   return (([string]$c.base) -replace '/v1\z', '') + $path
 }

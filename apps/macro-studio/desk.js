@@ -257,7 +257,7 @@ function deskOwnBase() { return desk.ai.has && desk.ai.kind === 'anthropic' && d
 function deskHttpErr(r) {   // AI 서버가 돌려준 오류 → 쉬운 말
   let why = ''; try { const o = JSON.parse(r.body), e = o.error || o; why = String((e && (e.message || e.detail)) || (typeof e === 'string' ? e : '')); } catch { why = r.body; }
   why = why.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
-  const t = r.status === 401 ? '키가 맞지 않아요 (401)' : r.status === 403 ? '이 키로는 쓸 수 없어요 (403)' : r.status === 404 ? '주소나 모델 이름이 맞지 않아요 (404)' : r.status === 429 ? '요청이 많거나 한도에 걸렸어요 (429)' : r.status >= 300 && r.status < 400 ? `다른 주소로 넘기려 해서 멈췄어요 (${r.status}) — 회사 로그인 화면일 수 있어요` : `AI 서버 오류 (${r.status})`;
+  const t = r.status === 401 ? '키가 맞지 않아요 (401)' : r.status === 403 ? '이 키로는 쓸 수 없어요 (403)' : r.status === 404 ? '주소나 모델 이름이 맞지 않아요 (404) — [모델 고르기]로 지금 쓸 수 있는 것을 보세요' : r.status === 429 ? '요청이 많거나 한도에 걸렸어요 (429)' : r.status >= 300 && r.status < 400 ? `다른 주소로 넘기려 해서 멈췄어요 (${r.status}) — 회사 로그인 화면일 수 있어요` : `AI 서버 오류 (${r.status})`;
   return Object.assign(new Error(t + (why ? ': ' + why : '')), { plain: true });
 }
 /* 회사 AI (OpenAI 모양 chat/completions) — 회사마다 받는 칸이 달라 꼭 필요한 것만 보냄 */
@@ -283,7 +283,7 @@ function deskAiHtml() {
   const a = desk.ai, edit = desk.aiEdit || !a.has, kind = desk.aiKind || a.kind || 'anthropic', same = a.has && a.kind === kind;
   let host = a.base || ''; try { host = new URL(a.base).host; } catch { /* */ }
   if (!edit) return `<div class="ai-key"><p class="desk-ai-ok">✔ <b>${escapeHtml(DESK_KIND[a.kind] || a.kind)}</b> 에 연결해 뒀어요<br><small>${escapeHtml(host)}${a.model ? ' · ' + escapeHtml(a.model) : ''} · 키는 이 PC 에만 잠가 뒀어요</small></p>
-      <div class="ai-row"><button type="button" class="mini" id="desk-ai-check">연결 확인</button><button type="button" class="mini ghost" id="desk-ai-edit">바꾸기</button><button type="button" class="mini ghost danger" id="desk-ai-del">지우기</button></div></div>`;
+      <div class="ai-row"><button type="button" class="mini" id="desk-ai-check">연결 확인</button><button type="button" class="mini" id="desk-ai-list">모델 고르기</button><button type="button" class="mini ghost" id="desk-ai-edit">바꾸기</button><button type="button" class="mini ghost danger" id="desk-ai-del">지우기</button></div>${desk.aiModels ? `<div class="ai-row desk-models"><select id="desk-ai-pick" aria-label="모델">${desk.aiModels.map(m => `<option value="${escapeHtml(m.id)}"${m.id === a.model ? ' selected' : ''}>${escapeHtml(m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id)}</option>`).join('')}${a.model && !desk.aiModels.some(m => m.id === a.model) ? `<option value="${escapeHtml(a.model)}" selected>${escapeHtml(a.model)} — 지금 것 (목록에 없음)</option>` : ''}${a.model ? '' : '<option value="" selected>안 정함 (회사가 정한 것)</option>'}</select><button type="button" class="mini" id="desk-ai-use">이 모델로</button></div>` : ''}</div>`;
   return `<div class="ai-key">
       <label class="field"><span>어떤 AI 인가요?</span><select id="desk-ai-kind">${Object.entries(DESK_KIND).map(([v, t]) => `<option value="${v}"${v === kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field"><span>주소${kind === 'anthropic' ? ' (회사가 따로 준 주소가 없으면 그대로)' : ' (회사 안내에 적힌 API 주소)'}</span><input type="url" id="desk-ai-base" autocomplete="off" spellcheck="false" placeholder="https://…/v1" value="${escapeHtml(same ? a.base : kind === 'anthropic' ? 'https://api.anthropic.com' : '')}"></label>
@@ -300,6 +300,15 @@ function deskAiBind() {
   if (g('desk-ai-cancel')) g('desk-ai-cancel').onclick = () => { desk.aiEdit = false; desk.aiKind = ''; redo(); };
   if (g('desk-ai-del')) g('desk-ai-del').onclick = async () => { if (!confirm('이 PC 에 넣어 둔 API 키를 지울까요?')) return; try { desk.ai = (await deskCall('ai.clear')).ai; redo(); aiStatus('키를 지웠어요', 'ok'); } catch (e) { aiStatus(e.message, 'err'); } };
   if (g('desk-ai-check')) g('desk-ai-check').onclick = deskAiCheck;
+  if (g('desk-ai-list')) g('desk-ai-list').onclick = async () => {
+    aiStatus('쓸 수 있는 모델을 물어보는 중…');
+    try { desk.aiModels = await deskAiModels(); redo(); aiStatus(`모델 ${desk.aiModels.length}개를 받았어요. 골라서 [이 모델로]를 누르세요.`, 'ok'); g('desk-ai-pick').focus(); }
+    catch (e) { aiStatus(e.message, 'err'); }
+  };
+  if (g('desk-ai-use')) g('desk-ai-use').onclick = async () => {
+    const a = desk.ai, m = g('desk-ai-pick').value; aiStatus('바꾸고 확인하는 중…');
+    try { desk.ai = (await deskCall('ai.set', { kind: a.kind, base: a.base, model: m, k: '' })).ai; desk.aiModels = null; redo(); await deskAiCheck(); } catch (e) { aiStatus(e.message, 'err'); }
+  };
   if (g('desk-ai-save')) g('desk-ai-save').onclick = async () => {
     try {
       const r = await deskCall('ai.set', { kind: k.value, base: g('desk-ai-base').value, model: g('desk-ai-model').value, k: g('desk-ai-k').value });
@@ -307,11 +316,23 @@ function deskAiBind() {
     } catch (e) { aiStatus(e.message, 'err'); }
   };
 }
+/* 쓸 수 있는 모델 목록을 그 AI 회사에 물어봄 (L3): 새 모델이 나와도 프로그램을 안 고치고 고르게 */
+const AI_NOT_CHAT = /embed|whisper|tts|dall-?e|image|moderation|audio|realtime|transcri|sora|rerank|search|speech|babbage|davinci/i;
+async function deskAiModels() {
+  const own = desk.ai.kind === 'openai', r = await deskAi(own ? 'models' : '/v1/models?limit=100', '', own ? {} : { version: '2023-06-01' });
+  const no = why => Object.assign(new Error(`이 주소는 모델 목록을 알려 주지 않아요 (${why}). 안내에 적힌 이름을 [바꾸기]에 직접 적으세요.`), { plain: true });
+  if ([404, 405, 501].includes(r.status)) throw no(r.status); if (r.status !== 200) throw deskHttpErr(r);
+  let o = null; try { o = JSON.parse(r.body); } catch { throw no('목록이 아닌 답'); }
+  let a = (Array.isArray(o) ? o : Array.isArray(o && o.data) ? o.data : []).filter(m => m && typeof m.id === 'string' && m.id && m.id.length <= 200).map(m => ({ id: m.id, name: String(m.display_name || '').slice(0, 80), at: Number(m.created) || Date.parse(m.created_at || '') / 1000 || 0, cap: m.capabilities, max: Number(m.max_tokens) || 0 }));
+  if (own) { const chat = a.filter(m => !AI_NOT_CHAT.test(m.id)); if (chat.length) a = chat; }
+  else a = a.filter(m => !m.cap || (m.cap.structured_outputs && m.cap.structured_outputs.supported && m.cap.effort && m.cap.effort.supported && (!m.max || m.max >= 32000)));   // 우리 부탁(정해 둔 모양으로 답하기)을 받는 것만
+  if (!a.length) throw no('빈 목록'); return a.sort((x, y) => y.at - x.at || x.id.localeCompare(y.id)).slice(0, 200);
+}
 async function deskAiCheck() {
   aiStatus('연결을 확인하는 중…');
   try {
     if (desk.ai.kind === 'openai') await deskChat(desk.ai.model, '짧게 답하세요.', [{ role: 'user', content: '{"ok":true} 라고만 답하세요.' }], { type: 'object' });
-    else { const r = await deskAi('/v1/models?limit=1', '', { version: '2023-06-01' }); if (r.status !== 200) throw deskHttpErr(r); }
+    else { const m = String(desk.ai.model || ''), r = await deskAi('/v1/models?limit=100', '', { version: '2023-06-01' }); if (r.status !== 200) throw deskHttpErr(r); let o = null; try { o = JSON.parse(r.body); } catch { /* 회사 중계 */ } if (m && !deskOwnBase() && o && Array.isArray(o.data) && o.data.length && !o.has_more && !o.data.some(x => x.id === m || String(x.id).startsWith(m + '-'))) { aiStatus(`연결은 됐지만 "${m}" 모델이 목록에 없어요. [모델 고르기]로 바꾸세요.`, 'warn'); return; } }
     aiStatus('연결됐어요 ✔ 이제 위에 하고 싶은 일을 적고 보내세요.', 'ok');
   } catch (e) { aiStatus(e.why === 'net' ? '연결하지 못했어요 — 주소와 회사 인터넷 설정을 확인하세요: ' + e.message : e.message, 'err'); }
 }
