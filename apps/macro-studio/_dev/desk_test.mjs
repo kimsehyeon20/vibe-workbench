@@ -52,14 +52,15 @@ const root = path.join(box, 'macro-studio'), prog = path.join(root, 'program');
 }
 
 /* ---------- PC 쪽 ---------- */
-const PW = process.env.PWSH || 'pwsh', fake = path.join(out, 'fake.ps1');
+const PY = process.env.DESK_HOST === 'py', PW = process.env.PWSH || 'pwsh', fake = path.join(out, 'fake.ps1');
 fs.writeFileSync(fake, `param($file, $extra)
 $ErrorActionPreference = 'Stop'; $s = Join-Path $PSScriptRoot 'scene.ps1'; . $s $file $extra; exit $LASTEXITCODE`);
 const scene = t => fs.writeFileSync(path.join(out, 'scene.ps1'), t);
 class Host {
   constructor(rootDir, dataDir) {
     this.starts = []; this.win = []; this.wait = new Map(); this.evs = []; this.n = 0; this.on = null; this.raw = '';
-    this.p = spawn(PW, ['-NoProfile', '-File', path.join(here, 'desk_host.ps1'), path.join(rootDir, 'program/studio.ps1'), rootDir, dataDir, fake], { env: { ...process.env, POWERSHELL_TELEMETRY_OPTOUT: '1', ANTHROPIC_API_KEY: '' } });
+    const [exe, args] = PY ? ['python3', [path.join(here, 'desk_host.py'), path.join(rootDir, 'program/studio.py')]] : [PW, ['-NoProfile', '-File', path.join(here, 'desk_host.ps1'), path.join(rootDir, 'program/studio.ps1')]];
+    this.p = spawn(exe, [...args, rootDir, dataDir, fake], { env: { ...process.env, POWERSHELL_TELEMETRY_OPTOUT: '1', ANTHROPIC_API_KEY: '' } });
     let buf = ''; this.p.stdout.setEncoding('utf8'); this.p.stderr.setEncoding('utf8'); this.p.stderr.on('data', d => { this.raw += d; });
     this.up = new Promise(r => { this.go = r; });
     this.p.stdout.on('data', d => {
@@ -102,7 +103,7 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r)); const AI = `http://127.0.
 /* ---------- ② 다리만 ---------- */
 async function bridge() {
   const R = path.join(out, 'b', 'macro-studio'), DD = path.join(out, 'b', 'data'); fs.rmSync(path.join(out, 'b'), { recursive: true, force: true });
-  fs.mkdirSync(path.join(R, 'program'), { recursive: true }); fs.copyFileSync(path.join(prog, 'studio.ps1'), path.join(R, 'program/studio.ps1'));
+  fs.mkdirSync(path.join(R, 'program'), { recursive: true }); for (const x of ['studio.ps1', 'studio.py']) fs.copyFileSync(path.join(prog, x), path.join(R, 'program', x));
   fs.mkdirSync(path.join(R, 'tools')); fs.writeFileSync(path.join(R, 'tools/backup-20261201-0900.json'), '{"loops":[1]}'); fs.writeFileSync(path.join(R, 'tools/backup-20261220-1000.json'), '{"loops":[2]}');
   const H = new Host(R, DD), no = async (o, m, re) => { const r = await H.ask(o); ok(r.ok === false && (!re || re.test(r.err)), `거절: ${m} → ${JSON.stringify(r).slice(0, 160)}`); };
   let r = await H.ask({ do: 'hello' });
@@ -285,5 +286,5 @@ const which = process.env.DESK_PART || '';
 const jobs = [['b', bridge], ['s', screen]].filter(([k]) => !which || which === k);   // 가짜 매크로 글(scene.ps1)을 같이 써서 차례로
 for (const [k, f] of jobs) { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 4).join(' | ')}`); } }
 srv.close(); srv.closeAllConnections();
-console.log(`PC 프로그램 시험: ${pass} 통과 / ${fail} 실패  (→ ${out})`);
+console.log(`PC 프로그램 시험${PY ? ' (파이썬)' : ''}: ${pass} 통과 / ${fail} 실패  (→ ${out})`);
 process.exit(fail ? 1 : 0);

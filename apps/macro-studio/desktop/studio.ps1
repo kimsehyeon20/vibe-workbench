@@ -1,4 +1,4 @@
-﻿# -*- 매크로 설계소 PC 프로그램 -*-  (STUDIO.bat 이 여는 창: 작업방·녹화·고치기·AI·실행을 한곳에서)
+﻿# -*- 매크로 설계소 PC 프로그램 -*-  (파이썬이 없는 PC 용 — 있으면 MacroStudio.pyw. STUDIO.bat 이 여는 창: 작업방·녹화·고치기·AI·실행을 한곳에서)
 # 창 안에는 program\app 의 화면을 그대로 띄우고, 화면이 부탁한 "정해 둔 일"만 여기서 해요. 포트를 열지 않고, AI 요청 말고는 밖으로 나가지 않아요.
 param([switch]$NoWindow, [string]$Root = '', [string]$Data = '')
 $ErrorActionPreference = 'Stop'
@@ -111,7 +111,15 @@ function DoRun($m){
   } finally { $env:ANTHROPIC_API_KEY = $old }
   $script:run = $st; & $script:Hide; return @{}
 }
-function DoRunStop(){ if($script:run){ try { $script:run.proc.Kill() } catch {} }; return @{} }
+function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
+  if($script:run){
+    $p = $script:run.proc; $in = @(); $todo = @($p.Id)
+    try { $py = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -match '^(py|pyw|python[0-9.]*w?)\.exe$' }); while($todo.Count){ $todo = @($py | Where-Object { $todo -contains $_.ParentProcessId -and $in -notcontains $_.ProcessId } | ForEach-Object { [int]$_.ProcessId }); $in += $todo } } catch {}
+    try { $p.Kill() } catch {}
+    foreach($i in $in){ try { Stop-Process -Id $i -Force -ErrorAction Stop } catch {} }
+  }
+  return @{}
+}
 function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
   $d = Join-Path (LoopDir ([string]$m.folder)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return @{ text = '' } }
   $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ return @{ text = '' } }
@@ -302,8 +310,8 @@ function OldWay([string]$why){   # 창 부품을 못 쓰는 PC: 지금까지의 
   if(Test-Path -LiteralPath $s){ if(Ask ($why + "`n`n대신 지금까지 쓰던 START 메뉴를 열까요?")){ Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $s + '""') -WorkingDirectory $Root } }
   else { Say ($why + "`n`n대신 웹 매크로 설계소에서 [PC로 받기]를 쓰세요.") }
 }
-# 같은 폴더의 프로그램을 두 번 열면 서로 덮어쓰므로 하나만
-$name = 'Local\MacroStudio-' + [Math]::Abs($Root.ToLower().GetHashCode()); $mutex = New-Object System.Threading.Mutex $false, $name
+# 같은 폴더의 프로그램을 두 번 열면 서로 덮어쓰므로 하나만 (studio.py 와 같은 이름)
+$name = $Root.ToLowerInvariant().Replace('\', '/'); $name = 'Local\MacroStudio-' + $name.Substring([Math]::Max(0, $name.Length - 200)); $mutex = New-Object System.Threading.Mutex $false, $name
 $mine = $false; try { $mine = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
 if(-not $mine){ Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.'; exit 0 }
 $lib = Join-Path $Prog 'lib'; $dlls = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')

@@ -114,7 +114,7 @@ function flowRun(l, answers, opts) {
             if (k >= FLOW_MAX_LOOP) put(depth, s, 'skip', `흐름 보기는 ${FLOW_MAX_LOOP}줄까지만 따라가요 — 다음 줄은 빈 칸으로 보고 반복 뒤로 (PC 에선 빈 칸까지, 많아야 ${ROWS_MAX}줄)`);
             break;
           }
-          const n = Number(s.count) > 0 ? Math.floor(Number(s.count)) : 0;
+          const n = repCount(s);
           put(depth, s, 'loop', n ? `반복 ${n}번` : '끝없이 반복 (빠져나가기·멈춤이 있어야 끝나요)');
           const cap = n || FLOW_MAX_LOOP;
           let k = 0;

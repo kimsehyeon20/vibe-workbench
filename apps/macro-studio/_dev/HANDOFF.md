@@ -163,6 +163,42 @@
 | **E5 이 동작만 / 여기부터 실행** (Selenium IDE 의 Execute this command · Play from here — 사용자 2026-12-23 "셀레니움에 프로그램하나로 그안에서 다 돌리거든 … 단계별로 다 만들어지고") | ✅ 아래 E5 설계대로. 앞에서 담는 변수는 값을 물어(`prompt`) 맨 앞에 `partvar` 동작으로 넣음(비밀번호·처음 값이 있는 것은 안 물음). `desk_test` 가 봄 |
 | **E4 진짜 윈도우 자동 시험** (GitHub 의 윈도우 PC 에서 프로그램 열기·녹화·연습장 9/9) | `.github/workflows` 에 파일 1개가 필요해 **사용자 허락 뒤** (글은 `_dev/win/macro-studio-windows.yml`, 시험은 `_dev/win/run.ps1`·`pack.mjs` 로 만들어 둠) — 창 프로그램은 리눅스에서 못 돌려 봐서 E1 도 이것이 있어야 확인됨 |
 
+### G. PC 프로그램을 파이썬으로 (2026-12-23, 진행 중)
+사용자: "이거 bat으로 실행하는게아니라 파이썬프로그램으로만들면안되나". → 창과 PC 쪽 다리(studio.ps1 이 하던 일)를 파이썬으로. 녹화기·매크로 자체는 그대로 PowerShell(윈도우에 늘 있음, 시험 1만 개가 이것을 봄).
+
+**모양**: `MacroStudio.pyw`(두 번 누르는 것 · 짧은 문지기) → `program/studio.py`(본체, **표준 라이브러리만** — pip 설치 없음, 파이썬 3.8+). 파이썬이 없는 PC 를 위해 `STUDIO.bat` 도 zip 에 같이 둠(같은 작업방 파일을 씀, 둘을 같이 열 수는 없게 같은 이름의 뮤텍스).
+**창**: 127.0.0.1 에만 여는 작은 서버 + 엣지(없으면 크롬)를 앱 모양 창(`--app`)으로. WebView2 DLL 을 안 쓰므로 "인터넷에서 받은 파일" 표시 문제도 없음.
+**다리**: 화면(desk.js)은 안 고침. 서버가 index.html 에 `host.js` 를 끼우고, 그것이 `chrome.webview` 와 같은 모양을 흉내 냄 → 보내기 = `POST /do`(차례대로), 받기 = `EventSource /ev`(끊기면 이어서).
+**지킬 것**: 한 번만 쓰는 표(ticket) → HttpOnly·SameSite=Strict 쿠키 · Host 와 Origin 이 정확히 이 서버일 때만 · 정해 둔 파일만 · 포트는 폴더마다 늘 같게(견본·이력이 브라우저 저장소에 있어 주소가 바뀌면 안 보임).
+**윈도우 쪽(ctypes)**: 키 잠그기 DPAPI(PS 5.1 의 ConvertFrom-SecureString 과 같은 모양이라 ai.json 을 같이 씀) · AI 요청은 WinHTTP(회사 프록시·PAC·회사 인증서를 윈도우 설정 그대로. 넘겨주기는 안 따라감) · 창 내리기/올리기 · 앞으로 나올 권리 넘기기(매크로가 창을 앞으로 가져와야 하므로).
+**스토어 파이썬**: AppData 쓰기가 따로 숨겨져 녹화기·엣지가 그 파일을 못 봄 → 그때는 `%USERPROFILE%\.macro-studio` 를 씀.
+
+**고칠 때**: 화면이 부탁하는 일을 더하거나 바꾸면 studio.py 와 studio.ps1 둘 다 — `desk_test`(ps1)와 `desk_py_test`(py)가 같은 시험. 다리 코드(host.js)는 studio.py 의 `HOST_JS`.
+**Wine 으로 윈도우용 파이썬 돌리기**: `apt-get install wine wine64`, `https://api.nuget.org/v3-flatcontainer/python/<판>/python.<판>.nupkg`(zip) 를 풀어 `tools/python.exe`. 환경 변수를 비우고(`env -i`) 돌려야 Wine 이 안 죽음. `xvfb-run` 안에서.
+**못 본 것**: 진짜 엣지 창(내리기·올리기·앞으로 가져올 권리), 회사 프록시·인증서, 진짜 녹화기·매크로 → `_dev/win/run.ps1 -How py`.
+
+| 번호 | 할 일 | 상태 |
+|---|---|---|
+| G1 | `desktop/studio.py` 다리(정해 둔 일) — `desk_test` 의 다리·화면 시험을 `DESK_HOST=py` 로 똑같이 통과 | 됨 (177) |
+| G2 | 서버·표·쿠키·host.js·창 닫기·다시 열기 — `pyhost_test.mjs`(진짜 크로미움 앱 창) | 됨 |
+| G3 | 윈도우 쪽(DPAPI·WinHTTP·뮤텍스·창) — Wine + 진짜 윈도우용 파이썬 3.8·3.14 로 (`win_py_test.py`, 51개씩) | 됨 |
+| G4 | `MacroStudio.pyw`, zip·받기 안내·안내서·새 판 확인 글 | 됨 |
+| G5 | 일부러 깨 보기(18/18) · 전체 검사 · 판 올리기 · PR · 배포 확인 | 됨 (배포는 G6 과 한 번에) |
+| G6 | 처음부터 끝까지 기능 전체 버그 시험 (사용자: "다끝나면 처음부터끝까지 기능부터 버그테스트해줘") — 화면의 모든 단추·동작 종류를 처음 쓰는 사람 순서로 | 됨 |
+
+#### G6 결과 (원래 세션, 2026-12-23)
+새 시험 4개(모두 `run_all` 이 저절로 돌림): `field_test`(모든 칸 × 이상한 값 + 따로 정한 확인) · `load_test`(저장·불러오기 왕복, 망가진 파일) · `monkey_test`(아무거나 누르기, 폰·PC 프로그램. 가짜 PC 는 늦게·실패하게·엉뚱한 글로 답함) · `aifuzz_test`(AI 의 엉뚱한 답 → 미리보기·적용·되돌리기). 더 오래: `node _dev/monkey_test.mjs 60 300 1000`, `node _dev/aifuzz_test.mjs 6000`.
+
+**찾아서 고친 것**
+- 안전: [강제로 끝내기]가 파이썬 방식에서 검은 창만 끄고 매크로는 계속 돌았음 → 안의 파이썬까지(`Win.stop`/`inside`, ps1 `DoRunStop`). 매크로가 연 엑셀·브라우저는 안 끔.
+- 안전: 반복 횟수를 비우면 끝없이 돌았음 → 빈칸·글자·음수는 1번, `0` 만 멈출 때까지. 모르는 종류의 동작을 말없이 건너뛰던 것 → 그 자리에서 멈춤.
+- 잃어버림: 빈 백업을 불러오면 작업방이 지워짐 / 녹화 중 새로 고침하면 녹화가 사라짐 / 고치는 중 다른 작업방의 녹화가 끝나면 고친 것이 사라짐 / 저장이 한 번 막히면 다음에 고칠 때까지 다시 안 함(→ 3초 뒤 다시).
+- 표시: 크기 0 영역에 ⚠ 없음, 망가진 파일을 불러올 때 아무 말 없음, 긴 안내 글이 1.8초 만에 사라짐, 첫 화면 단추 줄이 카드에 붙음.
+- 그 밖: 같은 동작 번호가 겹치거나 비는 길 3개(AI 가 두 번 감싸기, 지운 동작 [저장하기]), `constructor` 라는 종류 이름에 AI 도우미가 죽음, 두 폴더의 프로그램이 한 엣지를 나눠 써 창이 헷갈림(→ `edge-<폴더 번호>`), 화면이 잠깐 끊기면 프로그램이 꺼짐.
+
+**시험을 믿을 수 있나**: 고친 것을 되돌리면 새 확인이 실패하는지, 일부러 심은 버그를 잡는지 봄. 심은 글(XSS)은 onerror 를 기다리면 놓침 → `[onerror]` 가 화면에 있는지 바로 봄. `recset`·`set` 은 다른 시험과 겹치면 시간 때문에 흔들려 `run_all` 이 맨 끝에 따로 돌림.
+**못 본 것**: ps1 쪽 강제 종료의 진짜 프로세스 찾기(가짜 목록으로 고르는 규칙만 봄). 진짜 윈도우 전부(위와 같음).
+
 ### F. 처음 쓰는 사람이 바로 알아보게 (2026-12-23)
 사용자 요청: "UI나 기능에서 사용자가 좀 더 손쉽게 이해하고 사용할 수 있도록 전문가들 방식이나 프로그램들 벤치마킹".
 
@@ -218,7 +254,7 @@
 - **실행은 토큰 0** 그대로: 프로그램이 만든 매크로 파일(`macro.ps1`)을 돌림.
 - 부품이 없거나 막힌 PC → 지금의 `START.bat` 메뉴 + 웹 방식으로(안내 한 줄).
 - **사용자 확인(2026-12-23)**: "이미 사내 바이브코딩 관련 깃허브나 api 사용가능해" → 회사에서 API 를 써도 됨. 어느 API 인지는 아직 모름 → **두 모양 다**: ① Anthropic(주소 바꿀 수 있음 — 회사 중계 서버) ② OpenAI 모양(`…/chat/completions`, Azure 주소 포함 — 회사 GPT).
-- **파일**: `desktop/studio.ps1`(창 + 다리) · `desktop/STUDIO.bat` · `desktop/lib/`(WebView2 DLL 3개 + 라이선스) · `desk.js`(화면 쪽: 다리·프로그램 줄·결과·프로그램 받기 zip). 받는 zip = `macro-studio/STUDIO.bat` + `macro-studio/program/{studio.ps1, app/…, lib/…}` → 지금 쓰는 `macro-studio` 폴더 위에 풀면 이어받음.
+- **파일**: (G 이후) `desktop/MacroStudio.pyw` → `desktop/studio.py` 가 먼저, 아래는 파이썬이 없는 PC 용 · `desktop/studio.ps1`(창 + 다리) · `desktop/STUDIO.bat` · `desktop/lib/`(WebView2 DLL 3개 + 라이선스) · `desk.js`(화면 쪽: 다리·프로그램 줄·결과·프로그램 받기 zip). 받는 zip = `macro-studio/STUDIO.bat` + `macro-studio/program/{studio.ps1, app/…, lib/…}` → 지금 쓰는 `macro-studio` 폴더 위에 풀면 이어받음.
 - **다리 말**(화면 → PC, 모두 글자 JSON `{id, do, …}` → 답 `{id, ok, …}` / PC → 화면 `{ev, …}`):
   | do | 하는 일 |
   |---|---|
@@ -921,7 +957,7 @@
 - 미리보기: 기존 목록 모양 + 새로/바뀜/옮김/지움 표시 + 이유 + 할 일(todo) → [적용] → "AI 변경 되돌리기"(다음 AI 변경 전까지 유지). 다른 작업방·고친 뒤의 오래된 제안은 거절.
 
 ## 시험 방법
-- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 48개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
+- 한 번에: `node apps/macro-studio/_dev/run_all.mjs` (시험 56개, CPU 개수만큼 동시에 — `JOBS=1` 이면 하나씩, 뒤에 이름 일부를 주면 그 시험만; 환경변수 `PWSH` 에 pwsh 경로를 주면 `inject_test` 가 PS 문법·끼워 넣기까지, `confirm_test`·`secret_test`·`at_test`·`calc_test`(PS `Calc`)·`file_test`(PS 파일 무늬)·`next_test`(PS 다음 바퀴로)·`textop_test`(PS 글자 다듬기)·`gone_test`(PS 사라질 때까지·찾기 함수 예외 표시)·`rows_test`(PS 엑셀 줄마다)·`pccheck_test`(PC 점검 실제 실행·제한 모드·가짜 UIA 요소 요약) 가 PS 실행까지 봄. `practice_test` 는 미리 깔린 Playwright(Chromium)로 연습장을 실제로 돌림(없으면 브라우저 부분 건너뜀). `mcs`·`mono` 가 있으면 `at_test`·`offset_test`·`wait_test`·`order_test`·`kind_test` 가 녹화기 C# 5 컴파일·실행까지(`edit4_test` 는 gcc 도 있으면 가짜 user32 로 진짜 훅 함수까지), `wait_test` 는 pwsh 로 `rec_core_test.ps1` 도. 세 언어를 같은 가짜 나무에서 돌리는 도구는 `_dev/uia_harness.mjs`). `scroll_test` 는 `ONLY=ps|py|cs|js` 로 한 언어만(브라우저 부분은 빠짐).
 - `node apps/macro-studio/_dev/check.mjs <출력폴더>` → macro.ps1/py/ahk, record.ps1, menu.ps1, rec_core.cs 생성.
 - PowerShell 7 로 구문 검사: `[System.Management.Automation.Language.Parser]::ParseFile(...)`, `python3 -m py_compile`.
 - 녹화기 핵심: `pwsh -File apps/macro-studio/_dev/rec_core_test.ps1 <출력폴더>/rec_core.cs` (현재 69/69).

@@ -56,6 +56,7 @@ function aiFindBase() {
 function aiStepSpec() {
   const myIds = (state.myKeys || []).map(k => 'my:' + k.id);
   return {
+    __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
     move: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' } },
     click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false } },
@@ -534,7 +535,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
       case 'wrap': {
         const n = tmpName(o.tmp, what); if (!n) return;
         if (!o.step || !CONTAINERS[o.step.type]) { errs.push(`${what}: 감쌀 동작은 repeat 또는 if 여야 해요`); return; }
-        const ts = (Array.isArray(o.targets) ? o.targets : []).map(t => ref(t, what));
+        const ts = [...new Set((Array.isArray(o.targets) ? o.targets : []).map(t => ref(t, what)))];   // 같은 동작을 두 번 적어도 한 번만
         if (!ts.length || ts.some(t => !t)) { if (!ts.length) errs.push(`${what}: 감쌀 동작이 없어요`); return; }
         const ps = ts.map(t => where(work.steps, t));
         if (ps.some(p => p.arr !== ps[0].arr)) { errs.push(`${what}: 같은 목록에 있는 동작만 감쌀 수 있어요`); return; }

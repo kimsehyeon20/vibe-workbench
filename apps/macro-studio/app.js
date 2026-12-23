@@ -3,14 +3,18 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.23-3';
+const APP_VERSION = '2026.12.23-4';
 const store = {
-  get(d) { try { const v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  get(d) {
+    let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
+    catch { try { if (v) localStorage.setItem(KEY + '-broken', v); } catch { /* */ } return d; }   // 못 읽는 글이면 새로 시작하되(곧 덮어씀) 원래 글은 옆에 남김
+  },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
 };
 
 /* ===== 동작 종류 정의 ===== */
 const TYPES = {
+  __proto__: null,   // 'constructor' 같은 이름이 있는 것처럼 보이지 않게
   url:      { ico: '🌐', label: '주소 열기 (URL)' },
   move:     { ico: '🖱️', label: '마우스 이동' },
   click:    { ico: '👆', label: '클릭' },
@@ -39,6 +43,7 @@ const TYPES = {
 
 /* 묶음(컨테이너) 동작: 안에 다른 동작들을 담는 하위 목록 */
 const CONTAINERS = {
+  __proto__: null,
   repeat: [{ key: 'children', label: '반복할 동작' }],
   if:     [{ key: 'children', label: '맞으면 실행할 동작' }, { key: 'elseChildren', label: '아니면 (선택)' }],
 };
@@ -286,6 +291,7 @@ function setFind(s) { const k = setKind(s); return k === 'any' ? 'field' : k ===
 /* 목록·편집 창·설명서에 보일 아이콘과 이름. 글자 읽기는 종류(type)가 webclick 그대로지만 사람에게는 따로 보임 (편집 창의 종류 이름은 'webread'), 값 넣기도 (→ 'webset') */
 const READ_TYPE = { ico: '📖', label: '웹 글자 읽기 (→ 변수)' };
 const SET_TYPE = { ico: '✍️', label: '웹 칸에 값 넣기' };
+function newStepSay(s) { return `이 버전이 모르는 동작(${String(s.type).replace(/[^\w가-힣-]/g, '').slice(0, 20)})이라 여기서 멈춰요. 매크로 설계소를 새로 고친 뒤 다시 받으세요.`; }
 function stepType(s) { return isReadStep(s) ? READ_TYPE : isSetStep(s) ? SET_TYPE : TYPES[s.type] || { ico: '•', label: s.type }; }
 function sheetKind(s) { return isReadStep(s) ? 'webread' : isSetStep(s) ? 'webset' : s.type; }
 function readName(s) { return cleanVarName(webText(s).replace(/\{[^{}]*\}|\s+/g, '').replace(/^[([][^()[\]]*[)\]](?=[\p{L}\p{Nd}])/u, '').replace(/(.)[([][^()[\]]*[)\]][^\p{L}\p{Nd}]*$/u, '$1').replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{Nd}]+$/gu, '')); }   // 담을 변수를 안 적었을 때: 이름표 그대로 (접수번호 : → 접수번호, 금액(원) → 금액)
@@ -774,6 +780,7 @@ function refreshOrphans(l) {
 }
 
 /* ===== 상태 ===== */
+let droppedN = 0;   // cleanSteps 가 뺀 망가진 동작 수 (불러올 때 알림에 씀)
 let state = normalize(store.get(null));
 ensureFolders(); save();
 let activeId = state.loops[0].id;
@@ -791,20 +798,29 @@ function ensureFolders(s = state) {
   s.loops.forEach(l => { if (!l.folder) l.folder = `macro-${++s.folderSeq}`; });
 }
 
+/* 저장된 것·불러온 것에서 동작이 아닌 것(망가진 자리)을 뺌. 모르는 종류(새 판에서 만든 것)는 지우지 않고 그대로 둠 */
+function cleanSteps(a) {
+  if (!Array.isArray(a)) { if (a != null) droppedN++; return []; }
+  const r = a.filter(s => s && typeof s === 'object' && !Array.isArray(s) && typeof s.type === 'string' && !(s.type in {})); droppedN += a.length - r.length;
+  r.forEach(s => (childListsOf(s) || []).forEach(c => { if (s[c.key] != null) s[c.key] = cleanSteps(s[c.key]); }));
+  return r;
+}
 function normalize(s) {
+  if (s && Array.isArray(s.loops)) s.loops = s.loops.filter(l => l && typeof l === 'object' && !Array.isArray(l));
   if (!s || !Array.isArray(s.loops) || s.loops.length === 0) s = seed();
-  s.screen = s.screen && s.screen.w ? s.screen : { w: 1920, h: 1080 };
+  s.screen = s.screen && Number(s.screen.w) > 0 && Number(s.screen.h) > 0 ? s.screen : { w: 1920, h: 1080 };
   // 내 단축키 (직접 만들어 이름 붙여 저장한 키 조합) — 모든 작업방에서 같이 씀
   if (!Array.isArray(s.myKeys)) s.myKeys = [];
   s.myKeys = s.myKeys.filter(k => k && k.id).map(k => ({ id: String(k.id), name: String(k.name || '내 단축키'), combo: String(k.combo || '') }));
   s.loops.forEach(l => {
-    if (!l.id) l.id = uid();
+    if (typeof l.id !== 'string' || !l.id) l.id = uid();
+    if (typeof l.name !== 'string') l.name = typeof l.name === 'number' ? String(l.name) : '작업방';
     if (typeof l.gap !== 'number') l.gap = 0.5;
     if (typeof l.delay !== 'number') l.delay = 3;
     if (typeof l.startAt !== 'string') l.startAt = '';
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
-    if (!Array.isArray(l.vars)) l.vars = [];
-    if (!Array.isArray(l.steps)) l.steps = [];
+    l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); });
+    l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
     // 옛 "작업방 반복 횟수"를 "반복문" 동작으로 감싸 그대로 유지
     if (typeof l.repeat === 'number' && l.repeat !== 1 && l.steps.length) {
@@ -817,7 +833,7 @@ function normalize(s) {
 
 /* 저장된 옛 동작을 새 구조로 맞춤(아이디·묶음 배열 보강, 옛 조건·이미지 슬롯 변환) */
 function migrateStep(s) {
-  if (!s.id) s.id = uid();
+  if (typeof s.id !== 'string' || !s.id) s.id = uid();
   if (s.note != null) { s.note = cleanNote(s.note); if (!s.note) delete s.note; }   // 메모는 한 줄 (녹화·AI·불러오기로 들어온 것도)
   if (s.confirm !== true) delete s.confirm;
   if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
@@ -861,7 +877,7 @@ function migrateStep(s) {
   }
   if (s.type === 'imgclick') {
     // 옛 "슬롯 번호" → 이미지 이름 (옛 파일 template_N.png 그대로 찾음)
-    if (s.img == null || s.img === '') s.img = 'template_' + (num(s.slot) || 1);
+    if (s.img == null || (s.img === '' && s.slot != null)) s.img = 'template_' + (num(s.slot) || 1);   // 새 동작에서 비워 둔 이름은 그대로(⚠ 가 사라지지 않게)
     delete s.slot; delete s.skipN;
     if (s.notfound === 'skip') s.notfound = 'continue';
     if (!NF[s.notfound]) s.notfound = 'pause';
@@ -967,10 +983,11 @@ function activeLoop() { return state.loops.find(l => l.id === activeId) || state
 
 /* ===== 공통 ===== */
 const $ = s => document.querySelector(s);
+const toastMs = (msg, min) => Math.min(9000, Math.max(min, 1000 + String(msg).length * 70));   // 읽을 시간: 글이 길면 더 오래
 function toast(msg) {
   const t = $('#toast');
-  t.textContent = msg; t.hidden = false;
-  clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, 1800);
+  t.textContent = msg; t.hidden = false; t.onclick = () => { t.hidden = true; };   // 가리면 눌러서 닫기
+  clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, toastMs(msg, 1800));
 }
 function toastAction(msg, label, cb) {
   const t = $('#toast');
@@ -978,8 +995,8 @@ function toastAction(msg, label, cb) {
   const span = document.createElement('span'); span.textContent = msg;
   const btn = document.createElement('button'); btn.className = 'toast-btn'; btn.textContent = label;
   btn.onclick = () => { t.hidden = true; clearTimeout(t._t); cb(); };
-  t.append(span, btn); t.hidden = false;
-  clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, 4500);
+  t.append(span, btn); t.hidden = false; t.onclick = null;
+  clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, toastMs(msg, 4500));
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function num(v) { return Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0; }
@@ -1104,7 +1121,7 @@ function stepDesc(s) {
     case 'repeat': { const n = kidsText(s.children), iv = cleanVarName(s.indexVar);
       if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
         return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
-      return al + `${num(s.count) > 0 ? `${num(s.count)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
+      return al + `${repCount(s) > 0 ? `${repCount(s)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
@@ -1179,7 +1196,7 @@ function setMasked(s) { const v = String(s.value ?? ''); return v !== '' && !tex
 function findDesc(s) {
   if (s.act === 'gone') {   // ⏳ 누르지 않고 사라질 때까지 (최대 = 횟수 × 간격)
     const nf = s.notfound === 'continue' ? '넘어감' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지';
-    return `${num(s.nth) > 1 ? `${num(s.nth)}번째 ` : ''}사라질 때까지 기다리기 (최대 ${Math.max(1, num(s.retries) || 8)}번×${Number(s.every) || 0.7}초, 안 사라지면 ${nf})`;
+    return `${num(s.nth) > 1 ? `${num(s.nth)}번째 ` : ''}사라질 때까지 기다리기 (최대 ${Math.max(1, num(s.retries) || 8)}번×${everySec(s)}초, 안 사라지면 ${nf})`;
   }
   if (isReadStep(s)) {   // 📖 글자 읽기 → 변수
     const nf = s.notfound === 'continue' ? '빈 값' : s.notfound === 'stop' ? '멈춤' : s.notfound === 'next' ? '이번 바퀴 건너뜀' : '일시정지', n = String(s.nthVar ?? '').trim();
@@ -1219,16 +1236,17 @@ function stepIssue(s) {
   if (isOff(s)) return null;   // ⏸ 꺼 둔 동작은 안 봄 (묶음 안의 동작은 부르는 쪽이 walkOn 으로 건너뜀)
   const bad = v => v === '' || v == null || !Number.isFinite(Number(v));
   const badR = r => { r = r || {}; return bad(r.x1) || bad(r.y1) || bad(r.x2) || bad(r.y2); };
-  const badArea = r => badR(r) || Number(r.x2) <= Number(r.x1) || Number(r.y2) <= Number(r.y1);
+  const noArea = r => badR(r) || Math.round(r.x1) === Math.round(r.x2) || Math.round(r.y1) === Math.round(r.y2);   // 크기가 0 이면 늘 못 읽음 (거꾸로 끈 네모는 돌 때 바로잡음)
+  const badArea = r => noArea(r) || Number(r.x2) <= Number(r.x1) || Number(r.y2) <= Number(r.y1);
   const areaIssue = x => (x.area === 'region' && badArea(x.region)) ? '찾을 네모(왼쪽<오른쪽, 위<아래)를 정하세요' : null;
   const nextOut = x => (x.notfound === 'next' && ORPHAN.has(x.id)) ? "'이번 바퀴 건너뛰기'는 반복문 안에서만 돼요 (밖에선 일시정지처럼 멈춰요)" : null;
   switch (s.type) {
-    case 'url': { const u = (s.url || '').trim(); return (!u || u === 'https://' || u === 'http://') ? '주소를 입력하세요' : null; }
+    case 'url': { const u = String(s.url ?? '').trim(); return (!u || u === 'https://' || u === 'http://') ? '주소를 입력하세요' : null; }
     case 'move': case 'click': return (bad(s.x) || bad(s.y)) ? '좌표(X·Y)를 입력하세요' : null;
     case 'drag': return (bad(s.x1) || bad(s.y1) || bad(s.x2) || bad(s.y2)) ? '시작·끝 좌표를 입력하세요' : null;
     case 'hotkey': { const rk = resolveHotkey(s); return rk ? parseCombo(rk.combo).error : null; }
     case 'text': return (s.text || '') === '' ? '입력할 글자가 비었어요' : null;
-    case 'win': return (s.title || '').trim() === '' ? '창 제목을 입력하세요' : null;
+    case 'win': return String(s.title ?? '').trim() === '' ? '창 제목을 입력하세요' : null;
     case 'scroll': return (bad(s.amount) || Number(s.amount) < 1) ? '스크롤 칸 수를 입력하세요' : null;
     case 'wait': return (bad(s.sec) || Number(s.sec) < 0) ? '대기 시간을 입력하세요' : null;
     case 'imgclick':
@@ -1260,7 +1278,7 @@ function stepIssue(s) {
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
       return areaIssue(s) || nextOut(s);
-    case 'readput': return badR(s.region) ? '읽을 영역을 정하세요' : null;
+    case 'readput': return noArea(s.region) ? '읽을 영역을 정하세요' : null;
     case 'excel': {
       if (s.pos === 'next') {
         const c = String(s.col || '').trim();
@@ -1279,7 +1297,7 @@ function stepIssue(s) {
     case 'imgpaste': return cleanImgName(s.img) ? null : '붙여넣을 이미지 이름을 정하세요';
     case 'setvar':
       if (!cleanVarName(s.name)) return '변수 이름을 정하세요';
-      if (s.from === 'read' && badR(s.region)) return '읽을 영역을 정하세요';
+      if (s.from === 'read' && noArea(s.region)) return '읽을 영역을 정하세요';
       if (s.from === 'excel' && !String(s.cell || '').trim()) return '읽을 칸을 정하세요 (예: A2 또는 A{줄})';
       if (s.from === 'calc') { const e = String(s.value ?? '').trim(); if (!e) return '계산식을 적으세요 (예: {줄} + 1)'; const rest = e.replace(/\{[^{}]+\}/g, '1').replace(/(\d),(?=\d{3})/g, '$1'); if (!/^[0-9+\-*/(). ]+$/.test(rest) || /\*\*|\/\//.test(rest)) return '계산식엔 숫자·{변수}·+ - * / ( ) 만 써요'; if ((rest.match(/\d+(?:\.\d+)?/g) || []).some(x => x.split('.')[0].replace(/^0+/, '').length > 15)) return '숫자는 15자리까지예요'; }
       if (s.from === 'textop') {
@@ -1301,7 +1319,7 @@ function stepIssue(s) {
         if (cleanVarName(s.rowVar) && cleanVarName(s.rowVar).toLowerCase() === cleanVarName(s.indexVar).toLowerCase()) return '줄 번호 변수와 값 변수 이름이 같아요';
       } else if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)';
       if (!countOf(s.children)) return '반복할 동작을 넣으세요';
-      if (!isRowsLoop(s) && num(s.count) === 0 && s.children.every(isOff)) return '안의 동작이 모두 꺼져 있어 끝없이 헛돌아요 — 하나는 켜거나 이 반복을 끄세요';
+      if (!isRowsLoop(s) && repCount(s) === 0 && s.children.every(isOff)) return '안의 동작이 모두 꺼져 있어 끝없이 헛돌아요 — 하나는 켜거나 이 반복을 끄세요';
       return null;
     }
     case 'if': {
@@ -1318,8 +1336,8 @@ function stepIssue(s) {
         if (!cleanVarName(s.varName)) return '확인할 변수 이름을 정하세요';
         if (s.op !== 'empty' && (s.value ?? '') === '') return '비교할 값을 입력하세요';
       } else {
-        if (badR(s.region)) return '읽을 영역①을 정하세요';
-        if (s.src === 'region2' && s.op !== 'empty') { if (badR(s.region2)) return '비교할 영역②를 정하세요'; }
+        if (noArea(s.region)) return '읽을 영역①을 정하세요';
+        if (s.src === 'region2' && s.op !== 'empty') { if (noArea(s.region2)) return '비교할 영역②를 정하세요'; }
         else if (s.op !== 'empty' && (s.value ?? '') === '') return '비교할 값을 입력하세요';
       }
       if (!countOf(s.children) && !countOf(s.elseChildren)) return '맞으면 실행할 동작을 넣으세요';
@@ -1334,7 +1352,7 @@ function stepIssue(s) {
     }
     case 'break': case 'next': return ORPHAN.has(s.id) ? '반복문 안에 넣어야 해요 (밖에선 갈 곳이 없어요)' : null;
     case 'stop': return null;
-    default: return null;
+    default: return TYPES[s.type] ? null : '이 버전이 모르는 동작이에요 — 화면을 새로 고치거나, 필요 없으면 지우세요';
   }
 }
 function hasIssues(l) { refreshOrphans(l); return anyStep(l.steps, stepIssue); }
@@ -1597,6 +1615,7 @@ let kindOpen = false, kindFind = '', advOpen = false, cleanDraft = '';   // 종�
 
 function openStepSheet(id, parentId, key, after) {   // after = 이 동작 바로 뒤에 새 동작 넣기 (F6)
   if (typeof sheetLeave === 'function' && !sheetLeave()) return;   // 넓은 창에서 편집하다 다른 동작을 누름 → 고친 것부터 저장 (F7)
+  if (!$('#toast').querySelector('button')) $('#toast').hidden = true;   // 앞의 안내가 편집 창을 가리지 않게 ([되돌리기]가 있는 것은 그대로)
   editingId = id; kindOpen = id == null; advOpen = false; kindFind = '';
   addTarget = { parentId: parentId ?? null, key: key ?? null, after: after ?? null };
   if (id == null) draft = { type: 'click', x: 100, y: 100, button: 'left', double: false };
@@ -2400,7 +2419,7 @@ $('#sheet-save').onclick = () => {
   } else {
     const r = locate(editingId);
     if (r) { draft.id = editingId; r.arr[r.idx] = draft; }
-    else activeLoop().steps.push(draft);
+    else { walkSteps([draft], x => { x.id = uid(); }); activeLoop().steps.push(draft); }   // 고치는 사이 그 동작이 지워졌음 → 새 동작으로 (번호도 새로)
   }
   save(); renderSteps(); hideSheet('#sheet', '#sheet-bg');
 };
@@ -2508,7 +2527,7 @@ function flattenPreview(steps, out) {
     if (out.length >= 80) return false;        // 너무 길면 자름
     if (isOff(s)) { out.push(s); continue; }   // ⏸ 꺼 둔 동작: 흐린 칸 하나만 (묶음이면 안은 안 풂, 멈춤·빠져나가기도 안 함)
     if (s.type === 'repeat') {
-      const n = isRowsLoop(s) ? 1 : Number(s.count) > 0 ? Math.min(Number(s.count), 3) : 3;   // 📗 엑셀 줄마다는 몇 줄일지 몰라 한 바퀴만
+      const n = isRowsLoop(s) ? 1 : repCount(s) > 0 ? Math.min(repCount(s), 3) : 3;   // 📗 엑셀 줄마다는 몇 줄일지 몰라 한 바퀴만
       for (let k = 0; k < n; k++) { if (flattenPreview(s.children, out) === true) break; }
     } else if (s.type === 'if') {
       out.push(s);                             // 조건을 보여주고
@@ -2688,7 +2707,7 @@ async function runPreview() {
   }
 
   const flat = prev.flat || [];
-  const hasInfinite = anyStep(steps, s => s.type === 'repeat' && !(Number(s.count) > 0));
+  const hasInfinite = anyStep(steps, s => s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0);
   if (anyStep(steps, s => s.type === 'repeat')) setCap(`반복문은 최대 3바퀴만 미리보기${hasInfinite ? ' (무한 반복 포함)' : ''}`);
   let stopped = false;
   for (let i = 0; i < flat.length; i++) {
@@ -3146,7 +3165,7 @@ function emitAHK(steps, L, pad0, ctx) {
       L.push(pad + `; [📗 엑셀 줄마다 반복] 은 .ahk 에서 엑셀을 못 읽어 0번 돌아요(안에 담은 동작 ${n}개도 안 함) — "무설치(윈도우)"나 파이썬으로 받으세요.` + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
       L.push(pad + `MsgBox("${ahkStr(`📗 엑셀 줄마다 반복은 .ahk 에서 엑셀을 못 읽어 건너뛰어요 (안에 담은 동작 ${n}개도 안 해요).\n제대로 쓰려면 "무설치(윈도우)"나 파이썬으로 받으세요.`)}", "매크로 설계소 - 안내", "Icon! T10 0x40000")`);
     } else if (s.type === 'repeat') {
-      L.push(pad + (num(s.count) > 0 ? `Loop ${num(s.count)} {` : 'Loop {   ; 무한 반복') + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
+      L.push(pad + (repCount(s) > 0 ? `Loop ${repCount(s)} {` : 'Loop {   ; 무한 반복') + (s.alias ? `   ; [${String(s.alias).replace(/[\r\n]/g, ' ')}]` : ''));
       if (cleanVarName(s.indexVar)) L.push(pad + `    MacroVars["${ahkStr(cleanVarName(s.indexVar))}"] := String(A_Index + ${repStart(s) - 1})   ; 몇 번째`);
       ctx.rep = (ctx.rep || 0) + 1;
       emitAHK(s.children, L, pad + '    ', ctx);
@@ -3176,6 +3195,8 @@ function emitAHK(steps, L, pad0, ctx) {
       else L.push(pad + '; (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
     } else if (s.type === 'stop') {
       L.push(pad + 'ExitApp   ; [멈춤] 매크로 종료');
+    } else if (!TYPES[s.type]) {   // 새 판에서 만든 동작: 빼고 이어 가면 다음 입력이 엉뚱한 곳에 들어감 → 멈춤
+      L.push(pad + `MsgBox("${ahkStr(newStepSay(s))}", "매크로 설계소", "Icon!")`, pad + 'ExitApp');
     } else if (s.type === 'setvar') {
       const n = `"${ahkStr(cleanVarName(s.name))}"`;
       if (s.from === 'clip') L.push(pad + `MacroVars[${n}] := A_Clipboard`);
@@ -3243,7 +3264,7 @@ function ahkCond(s, c) {
 function ahkFindImg(s, inRep) {
   const nf = s.notfound === 'next' && !inRep ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼
   const name = cleanImgName(s.img);
-  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
+  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000);
   const path = `imgDir "\\${ahkStr(name)}.png"`;
   const noFile = `"이미지 '${ahkStr(name)}' 파일이 없어요 (이미지 캡처 도우미나 PC로 받기 폴더의 START 메뉴 [이미지 찍기] 로 찍어 두세요).\`n"`, badFile = `"이미지 '${ahkStr(name)}' 파일을 읽을 수 없어요.\`n"`;
   if (s.act === 'gone') return ahkGoneImg(s, nf, name, retries, everyMs, path, noFile, badFile);
@@ -5717,7 +5738,7 @@ function setLost(s) { return ` 을(를) 창에서 찾을 수 없어요 (${Math.m
 const SET_FAIL = '에 값을 못 넣었어요 — ';
 function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k));
-  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000), xy = genXy.has(s.id);
+  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000), xy = genXy.has(s.id);
   const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}`, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
   const put = `$ok = SetWeb ${psFill(webText(s))} '${webMatch(s)}' '${setFind(s)}' ${psFill(s.win || '')} ${Math.max(1, num(s.nth) || 1)} ${retries} ${everyMs} ${see} ${tail}`;
   const L = ['while($true){',
@@ -5742,7 +5763,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
 }
 function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k)), xy = genXy.has(s.id);
-  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'}`, retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7, altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'}`, retries = Math.max(1, num(s.retries) || 8), every = everySec(s), altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
   const put = `_ok = set_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(setFind(s))}, ${pyFill(s.win || '')}, ${Math.max(1, num(s.nth) || 1)}, ${retries}, ${every}, ${see}, ${tail})`;
   const L = ['while True:',
     ...(alt ? [`    _p = alt_step(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
@@ -7684,7 +7705,7 @@ def read_put(to, raw, number=False, hide=False, table=False):   # 읽은 글자�
     print("   {" + to + "} = " + ("(가림)" if hide else v + "   (읽은 글자: " + s + ")" if number and v != raw else s))`;
 function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, to = cleanVarName(s.readTo) || '읽은글', n = String(s.nthVar ?? '').trim();
-  const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7, nth = !readNth(s) ? 1 : n ? pyFill(n) : Math.max(1, num(s.nth) || 1);
+  const retries = Math.max(1, num(s.retries) || 8), every = everySec(s), nth = !readNth(s) ? 1 : n ? pyFill(n) : Math.max(1, num(s.nth) || 1);
   const alt = altWays(s).length > 0, altArgs = `${retries}, ${every}, ${s.fill === true ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}`;   // PS 와 같게 (D20)
   const L = [(alt ? pyAltData(s) + '; ' : '') + '_t = None' + (nf === 'next' ? '; _nx = False' : ''), 'while True:',
     ...(alt ? [`    _t = alt_read(_alt, True, ${altArgs})   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`, '    if _t is not None or _alt_skip[0]: break'] : []),
@@ -7963,6 +7984,9 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
     `run_log("   📗 " + str(_rr${k}) + "줄")`,
   ];
 }
+/* 몇 번 반복할지. 0 = 멈출 때까지 — 0 을 적었을 때만. 비었거나 이상한 값·음수는 1번(⚠ 로 알림): 빈칸 때문에 끝없이 돌면 안 됨 */
+function repCount(s) { const v = s && s.count; if (v === '' || v == null || !Number.isFinite(Number(v)) || Number(v) < 0) return 1; return Number(v) === 0 ? 0 : Math.max(1, Math.round(Number(v))); }
+function everySec(s) { const v = Number(s && s.every); return Number.isFinite(v) && v > 0 ? v : 0.7; }   // 다시 찾는 간격(초): 음수로 기다리면 매크로가 오류로 멈춤
 function repStart(s) { const v = Number(s && s.indexFrom); return Number.isFinite(v) && s.indexFrom !== '' && s.indexFrom != null ? Math.max(0, Math.floor(v)) : 1; }   // 반복 번호 변수의 첫 번호
 function needsTextFind(steps) { return anyStep(steps, s => s.type === 'textclick' || (s.type === 'if' && s.what === 'text')); }   // 글자 찾기(기억한 그림으로 먼저 찾음)
 function needsClipImg(steps) { return anyStep(steps, s => s.type === 'clipsave' || s.type === 'imgpaste'); }
@@ -8302,7 +8326,7 @@ function emitPS(steps, P, pad0, ctx) {
       P.push(pad + '}');
     } else if (s.type === 'repeat') {
       const k = ctx.n++;
-      P.push(pad + `$rc${k} = ${num(s.count)}   # 0 = 무한`);
+      P.push(pad + `$rc${k} = ${repCount(s)}   # 0 = 무한`);
       P.push(pad + `for($ri${k} = 0; $rc${k} -eq 0 -or $ri${k} -lt $rc${k}; $ri${k}++){   # for: 다음 바퀴로(continue)도 횟수를 올림`);
       P.push(pad + '  Pump');
       if (cleanVarName(s.indexVar)) P.push(pad + `  SetVar ${psStr(cleanVarName(s.indexVar))} ([string]($ri${k} + ${repStart(s)}))   # 몇 번째`);
@@ -8327,6 +8351,8 @@ function emitPS(steps, P, pad0, ctx) {
       P.push(pad + (loops.length ? 'Start-Sleep -Milliseconds 10; continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
     } else if (s.type === 'stop') {
       P.push(pad + 'RunEnd "[멈춤] 매크로 종료"; Write-Host "[] 멈춤"; exit');
+    } else if (!TYPES[s.type]) {
+      P.push(pad + `RunEnd ${psStr('[오류] ' + newStepSay(s))}; Write-Host ${psStr('[오류] ' + newStepSay(s))} -ForegroundColor Red; exit`);
     } else if (s.type === 'file') {
       psFileStep(s).forEach(x => P.push(pad + x));
     } else if (s.type === 'setvar') {
@@ -8399,7 +8425,7 @@ function psFindCall(s, r, e, see = -1) {   // see = 웹 요소: 화면 밖이면
 function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
-  const checks = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
+  const checks = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000);
   const nth = Math.max(1, num(s.nth) || 1);
   const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const blank = !isImg && (name.includes('{') || !name.trim());   // {변수}가 비면 FindWeb·FindText 는 "못 찾음"을 돌려줌 → 사라짐이 아니라 이름 빔 오류로
@@ -8438,7 +8464,7 @@ function readSay(s, fill, str, join) {   // 못 읽었을 때의 말: 찾는 글
 const READ_KEYS = 'F8 = 다시 읽기 / F7 = 이 동작 건너뛰기 (빈 값) / F9 = 종료';
 function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, to = cleanVarName(s.readTo) || '읽은글', n = String(s.nthVar ?? '').trim();
-  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000), nth = !readNth(s) ? 1 : n ? psFill(n) : Math.max(1, num(s.nth) || 1);
+  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000), nth = !readNth(s) ? 1 : n ? psFill(n) : Math.max(1, num(s.nth) || 1);
   const alt = altWays(s).length > 0, altArgs = `${retries} ${everyMs} $${s.fill === true ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}`;   // 🔁 녹화 때 본 다른 방법 (D20)
   const L = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), 'while($true){',
     ...(alt ? [`  $ok = AltRead $alt $true ${altArgs}; if($ok -or $script:altSkip){ break }   # 이번 실행에서 이미 다른 방법으로 읽었으면 그 방법부터`] : []),
@@ -8460,7 +8486,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
 function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // '이번 바퀴 건너뛰기'는 반복문 안에서만 — 밖이면 일시정지처럼(멈춰 묻기)
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
-  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round((Number(s.every) || 0.7) * 1000);
+  const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000);
   const nth = Math.max(1, num(s.nth) || 1);
   const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const see = isWeb ? webSee(s, nf, genXy.has(s.id)) : -1;
@@ -9666,9 +9692,9 @@ function emitPY(steps, out0, ctx) {
       if (!(g > 0)) inner.push('time.sleep(0.01)   # 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       push('    ', inner);
     } else if (s.type === 'repeat') {
-      const iv = cleanVarName(s.indexVar), rk = `_ri${ctx.n++}`, inf = !(num(s.count) > 0);
+      const iv = cleanVarName(s.indexVar), rk = `_ri${ctx.n++}`, inf = repCount(s) === 0;
       if (inf) out.push(`${rk} = 0`);
-      out.push(inf ? 'while True:   # 무한 반복' : `for ${rk} in range(${num(s.count)}):`);
+      out.push(inf ? 'while True:   # 무한 반복' : `for ${rk} in range(${repCount(s)}):`);
       const inner = ['control()'];
       if (iv) inner.push(`V[${pyJ(iv)}] = str(${rk} + ${repStart(s)})   # 몇 번째`);
       if (inf) inner.push(`${rk} += 1`);
@@ -9694,6 +9720,8 @@ function emitPY(steps, out0, ctx) {
       out.push(loops.length ? 'time.sleep(0.01); continue   # 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : 'pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
     } else if (s.type === 'stop') {
       out.push('raise SystemExit("[멈춤] 매크로 종료")');
+    } else if (!TYPES[s.type]) {
+      out.push(`raise SystemExit(${pyJ('[오류] ' + newStepSay(s))})`);
     } else if (s.type === 'setvar') {
       genPYSetVar(s).forEach(x => out.push(x));
     } else if (s.type === 'file') {
@@ -9918,7 +9946,7 @@ function pyFindCall(s, r, e, see = -1) {
 function pyGoneStep(s, rnd) {
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // PS 와 같게: 반복문 밖이면 일시정지처럼
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
-  const checks = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
+  const checks = Math.max(1, num(s.retries) || 8), every = everySec(s);
   const nth = Math.max(1, num(s.nth) || 1);
   const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const blank = !isImg && (name.includes('{') || !name.trim());   // PS 와 같게: {변수}가 비면 이름 빔 오류
@@ -9948,7 +9976,7 @@ function pyGoneStep(s, rnd) {
 }
 function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(파이썬 식), 반복문 밖이면 null. conf 가 있으면 PS psFindStep 과 같게: 찾고 → 자리 보여 주고 → 묻고 → 그대로인지 다시 보고 누름
   const isImg = s.type === 'imgclick', isWeb = s.type === 'webclick';
-  const retries = Math.max(1, num(s.retries) || 8), every = Number(s.every) || 0.7;
+  const retries = Math.max(1, num(s.retries) || 8), every = everySec(s);
   const nth = Math.max(1, num(s.nth) || 1);
   const name = isImg ? cleanImgName(s.img) : isWeb ? webText(s) : String(s.text || ''), say = isWeb ? webSay(s) : ["글자 '", '', "'"];
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound;   // PS 와 같게: 반복문 밖이면 일시정지처럼
@@ -10742,7 +10770,7 @@ function genPYStep(s) {
     case 'readput': return genPYReadPut(s);
     case 'excel': return pyExcelStep(s);
     case 'clipsave': case 'imgpaste': return pyClipImgStep(s, genClipMade.has(cleanImgName(s.img)));
-    default: return [`print("[주의] 이 버전이 모르는 동작이라 건너뜁니다: " + ${pyJ(String(s.type || ''))})`];
+    default: return [];
   }
 }
 function genPYReadPut(s) {
@@ -13510,14 +13538,20 @@ function recordedHere(o) {
 }
 function importDesignText(text) {
   const o = parseDesignText(text);
-  if (!o) { toast('설계도를 찾지 못했어요 (이 앱에서 받은 파일만 돼요)'); return false; }
+  if (!o || typeof o !== 'object') { toast('설계도를 찾지 못했어요 (이 앱에서 받은 파일만 돼요)'); return false; }
   if (o.kind === 'macro-studio-target') { toast('🎯 가리킨 대상이에요 — 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요'); return false; }
+  const more = () => (droppedN ? ` · 망가진 동작 ${droppedN}개는 빼고 가져왔어요` : ''); droppedN = 0;
   if (Array.isArray(o.loops)) {
+    if (!o.loops.some(l => l && Array.isArray(l.steps))) { toast('이 백업에는 작업방이 없어요 — 지금 것을 그대로 뒀어요'); return false; }
     if (!confirm('전체 백업 파일이에요. 지금 작업방들을 모두 이 백업으로 바꿀까요?')) return false;
-    restoreAll(o); toast('백업을 불러왔어요');
+    restoreAll(o); toast('백업을 불러왔어요' + more());
     return true;
   }
-  if (o.kind === 'macro-studio-design' && o.loop && o.recorded === true && Array.isArray(o.loop.steps) && o.loop.steps.length) {
+  if (o.kind === 'macro-studio-design') {
+    if (!o.loop || !Array.isArray(o.loop.steps)) { toast('파일이 망가져서 불러오지 못했어요 — 다시 받은 파일로 해 보세요'); return false; }
+    o.loop.steps = cleanSteps(o.loop.steps);
+  }
+  if (o.kind === 'macro-studio-design' && o.loop && o.recorded === true && o.loop.steps.length) {
     // 녹화기로 만든 파일: 지금 작업방의 📌 자리(정해 뒀으면)나 끝에 넣거나(되돌리기 가능) 새 작업방으로
     const cur = activeLoop(), n = o.loop.steps.length, at = recAtInfo(cur);
     if (confirm(`녹화한 동작 ${n}개를 가져와요.\n\n[확인] 지금 작업방 "${cur.name || '작업방'}"${at ? `의 ${at.label}에 끼워 넣기` : ' 끝에 붙이기'}\n[취소] 새 작업방으로 만들기`)) {
@@ -13527,7 +13561,7 @@ function importDesignText(text) {
     recSecretPrep(o.loop, []);   // 새 작업방으로: 아래 일반 불러오기로
   }
   if (o.kind === 'macro-studio-design' && o.loop) {
-    const l = JSON.parse(JSON.stringify(o.loop));
+    const l = normalize({ screen: state.screen, loops: [JSON.parse(JSON.stringify(o.loop))] }).loops[0];
     // 함께 온 내 단축키: 없으면 추가, 같은 아이디인데 키가 다르면 그 동작은 적힌 키로("직접 만들기")
     (Array.isArray(o.myKeys) ? o.myKeys : []).forEach(k => {
       if (!k || !k.id) return;
@@ -13536,7 +13570,7 @@ function importDesignText(text) {
       else if (have.combo !== k.combo) walkSteps(l.steps || [], s => { if (s.type === 'hotkey' && s.preset === 'my:' + k.id) s.preset = 'custom'; });
     });
     // 아이디·PC 폴더 번호는 되도록 그대로 (기기 데이터를 잃고 복원해도 같은 PC 폴더로 이어지게)
-    const srcId = l.id;
+    const srcId = o.loop.id;
     if (!l.id || state.loops.some(x => x.id === l.id)) l.id = uid();
     walkSteps(l.steps || [], s => { s.id = uid(); });
     const want = /^macro-\d{1,4}$/.test(l.folder || '') ? l.folder : '';
@@ -13547,7 +13581,7 @@ function importDesignText(text) {
     const fixed = normalize({ screen: state.screen, loops: [l] }).loops[0];
     state.loops.push(fixed);
     ensureFolders(); activeId = fixed.id;   // 비워 둔(양보한) 작업방은 여기서 새 번호를 받음
-    save(); renderAll(); toast(`"${fixed.name}" 작업방으로 복원했어요`);
+    save(); renderAll(); toast(`"${fixed.name}" 작업방으로 복원했어요${more()}`);
     return true;
   }
   toast('알 수 없는 파일이에요');
@@ -14415,7 +14449,7 @@ const HELP = `
 
 <h4>🔰 처음이세요? — 5분 따라하기 (PC 프로그램)</h4>
 <ol>
-<li><b>받기</b>: 윈도우 PC 에서 이 페이지를 열고 <b>● 녹화하기</b> → <b>🖥️ PC 프로그램 받기</b>. 압축을 풀고 <code>STUDIO.bat</code> 를 두 번 눌러요. (설치 과정은 없어요)</li>
+<li><b>받기</b>: 윈도우 PC 에서 이 페이지를 열고 <b>● 녹화하기</b> → <b>🖥️ PC 프로그램 받기</b>. 압축을 풀고 <code>MacroStudio.pyw</code> 를 두 번 눌러요. (설치 과정은 없어요 · 파이썬이 없는 PC 는 <code>STUDIO.bat</code>)</li>
 <li><b>녹화</b>: <b>● 녹화</b> → 평소처럼 클릭·입력 → <b>F9</b>. 한 동작씩 목록에 들어와요. 단추·칸은 좌표가 아니라 <b>이름</b>으로 기억해요.</li>
 <li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요. 고친 줄의 <b>▶</b> 는 그 동작 하나만 해 봐요.</li>
 <li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>

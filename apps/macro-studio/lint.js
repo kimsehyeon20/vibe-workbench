@@ -158,7 +158,7 @@ function lintRun(l) {
           () => { Object.assign(s, { from: 'ask', value: '', askText: '비밀번호를 입력하세요', askDefault: '', secret: true }); });
       }
       // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
-      if (s.type === 'repeat' && !isRowsLoop(s) && num(s.count) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
+      if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
         add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);
       }
       // 15) 📗 엑셀 줄마다 반복 안에서 반복이 이미 읽은 칸(끝을 볼 열 + 이번 줄)을 다시 읽음 → 반복의 값 변수를 쓰면 돼요
@@ -183,7 +183,7 @@ function lintRun(l) {
         scan(s.children);
       }
       // 16) 예전 모양 "멈출 때까지 + 번호 변수 + 엑셀 칸 읽기 + 비었으면 빠져나가기" → 📗 엑셀 줄마다 한 동작으로 (같은 뜻: F7 로 못 읽은 칸도 빈 칸 → 끝)
-      if (s.type === 'repeat' && !isRowsLoop(s) && num(s.count) === 0 && cleanVarName(s.indexVar)) {
+      if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && cleanVarName(s.indexVar)) {
         const iv = cleanVarName(s.indexVar), [rd, chk] = (s.children || []).filter(x => !isOff(x));   // 꺼 둔 동작은 빼고 맨 앞 둘
         const m = rd && rd.type === 'setvar' && rd.from === 'excel' && !rd.confirm && cleanVarName(rd.name) && cleanVarName(rd.name) !== iv && /^\s*\$?([A-Za-z]{1,3})\$?\{([^{}]+)\}\s*$/.exec(String(rd.cell || ''));
         if (m && cleanVarName(m[2]) === iv && chk && chk.type === 'if' && chk.what === 'var' && chk.op === 'empty' && !chk.confirm && cleanVarName(chk.varName) === cleanVarName(rd.name)
