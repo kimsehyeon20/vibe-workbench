@@ -79,7 +79,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 
 /* ---------- 3) 녹화기 코드 모양: 뒤 창 클릭 · 스레드 DPI (윈도우 함수라 실행은 윈도우에서) ---------- */
 {
-  ok(CS.includes('IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1;') && CS.includes('r.Back = !SameTop(hp, GetForegroundWindow()); } }'),
+  ok(CS.includes('IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1;') && CS.includes('r.Back = !SameTop(hp, GetForegroundWindow()); r.Pic = Snap(m.pt.X, m.pt.Y); } }'),
     '훅(누를 때): 누른 창이 맨 앞 창인지 그 자리에서 봄(클릭이 창을 앞으로 가져오기 전)');
   ok(/static bool SameTop\(IntPtr hp, IntPtr fg\) \{\s*if \(hp == IntPtr\.Zero \|\| fg == IntPtr\.Zero\) return false;\s*return GetAncestor\(hp, 2\) == GetAncestor\(fg, 2\) \|\| GetAncestor\(hp, 3\) == GetAncestor\(fg, 3\);/.test(CS)
     && CS.includes('[DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);'), '앞 창 = 같은 최상위 창(GA_ROOT) 또는 같은 주인(GA_ROOTOWNER: 메뉴·목록 펼침), 모르면 뒤 창(좌표)');

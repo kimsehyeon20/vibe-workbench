@@ -156,6 +156,9 @@ class Win:
     def start_ps(self, file, extra, style, env=None):
         return self.start('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), os.path.dirname(file), style, env)
 
+    def ask_ps(self, file, extra):   # 창 없이 돌리고 끝날 때까지 기다림
+        subprocess.run('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), cwd=os.path.dirname(file), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=60)
+
     def start_bat(self, file, arg, env=None):
         return self.start('"%s" /c ""%s" %s"' % (os.environ.get('ComSpec', 'cmd.exe'), file, arg), os.path.dirname(file), self.SHOW, env)
 
@@ -386,6 +389,7 @@ class Studio:
         self.win = win
         self.url = ''
         self.parts, self.asks = {}, {}
+        self.late = collections.deque()   # 나중에 보낼 답 (바탕화면 아이콘)
         self.run = self.rec = None
         self.lock = threading.RLock()
 
@@ -579,6 +583,28 @@ class Studio:
         self.win.open(p)
         return {}
 
+    def do_icon(self, m, i):   # 🖥️ 바탕화면 아이콘·단축키 (K7): .lnk 는 윈도우 부품으로만 만들 수 있어 studio.ps1 에 맡김. 1~2초 걸려 답은 나중에
+        q = {'what': S(m, 'what'), 'folder': S(m, 'folder'), 'name': S(m, 'name'), 'key': S(m, 'key')}
+
+        def go():
+            d = os.path.join(self.data, 'live')
+            f = os.path.join(d, 'icon-%s.json' % secrets.token_hex(8))
+            try:
+                write_safe(f, J(q).encode('ascii'))
+                self.win.ask_ps(os.path.join(self.prog, 'studio.ps1'), ' -Root "%s" -Icon "%s"' % (self.root, f))
+                r = json.loads(read_text(f + '.out') or '{"ok":false,"err":"답이 없어요. 회사 보안 설정이 PowerShell 을 막았을 수 있어요."}')
+            except Exception as e:
+                r = {'ok': False, 'err': str(e) or type(e).__name__}
+            for x in (f, f + '.out'):
+                try:
+                    os.remove(x)
+                except OSError:
+                    pass
+            r['id'] = i
+            self.late.append(r)
+        threading.Thread(target=go, daemon=True).start()
+        return None
+
     # --- AI (키는 윈도우 계정으로 잠가 이 PC 에만. 주소와 한 벌이라 주소를 바꾸면 키를 다시 넣어야 함) ---
     def ai_file(self):
         return os.path.join(self.data, 'ai.json')
@@ -676,7 +702,7 @@ class Studio:
 
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'link': do_link,
           'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''
@@ -738,6 +764,8 @@ class Studio:
                     out.append({'ev': rc['ev'] + '.end', 'text': t, 'folder': rc['folder'], 'code': code - (1 << 32) if code > 0x7fffffff else code})
             if (st and not self.run) or (rc and not self.rec):
                 self.win.back()
+            while self.late:
+                out.append(self.late.popleft())
             for k in list(self.asks):
                 a = self.asks[k]
                 if a['stop'].is_set():

@@ -660,3 +660,6 @@ body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .wide .step .st-ico.pic { cursor: zoom-in; }
 #pic-peek { position: fixed; z-index: 60; pointer-events: none; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.22); }
 #pic-peek .rec-pic { margin: 0; } #pic-peek img { max-width: 360px; }
+/* 🖥️ 바탕화면 아이콘 (K7) */
+.room-icon { margin-left: 6px; font-size: 11.5px; opacity: .75; white-space: nowrap; }
+.icon-box .field { display: block; margin: 12px 0; } .icon-box #icon-say.bad { color: #c62f3b; font-weight: 600; }

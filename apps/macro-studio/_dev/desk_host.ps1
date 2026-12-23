@@ -1,6 +1,7 @@
 # 개발용: desktop/studio.ps1 의 "창 없는 부분"을 진짜로 불러, 표준 입력 한 줄 = 화면의 말, 표준 출력 한 줄 = 답/알림 (desk_test.mjs 가 씀)
 param([string]$Studio, [string]$Root, [string]$Data, [string]$Fake)
 . $Studio -NoWindow -Root $Root -Data $Data
+. (Join-Path $PSScriptRoot 'desk_icon.ps1')
 $pw = (Get-Process -Id $PID).Path
 # 윈도우 창 대신: 무엇을 어떻게 켜려 했는지 남기고, 대역(가짜 매크로·녹화기)을 켬
 function StartPs([string]$file, [string]$extra, [string]$style){

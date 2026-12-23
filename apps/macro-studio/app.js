@@ -898,6 +898,7 @@ function normalize(s) {
     if (typeof l.delay !== 'number') l.delay = 3;
     if (typeof l.startAt !== 'string') l.startAt = '';
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
+    if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); });
     l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
@@ -1108,6 +1109,7 @@ function renderChips() {
     w.className = 'room'; w.dataset.loop = l.id;
     b.className = 'chip' + (l.id === activeId ? ' on' : ''); b.type = 'button';
     b.textContent = l.name || '이름 없음'; if (l.id === activeId) b.setAttribute('aria-current', 'true');
+    if (l.icon) { const i = document.createElement('span'); i.className = 'room-icon'; i.textContent = l.icon === 'on' ? '🖥️' : '🖥️' + l.icon; i.title = '바탕화면 아이콘' + (l.icon === 'on' ? '' : ` · Ctrl+Alt+${l.icon}`); b.append(i); }
     b.onclick = () => { activeId = l.id; renderAll(); };
     m.type = 'button'; m.className = 'room-more'; m.innerHTML = ICON.more; m.title = '실행 · 이름 바꾸기 · 복제 · 지우기 …'; m.setAttribute('aria-haspopup', 'menu'); m.setAttribute('aria-label', `${l.name || '이름 없음'} — 할 일 더 보기`);
     m.onclick = () => roomMenu(l.id, m);   // pick.js
@@ -3010,7 +3012,7 @@ function b64decodeUtf8(b64) {
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
 function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
-  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg;
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon;
   const used = [];
   walkSteps(loop.steps, s => {
     delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
@@ -3655,6 +3657,7 @@ let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
 let genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
+const ONE_NAME = 'MacroStudio-run';   // 🖥️ 한 번에 하나만 도는 자물쇠 이름 (K7: 무설치·파이썬이 같이 씀)
 let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -9085,6 +9088,10 @@ function genPS1(l, opts = {}) {
     P.push('  Pump; Start-Sleep -Seconds 1');
     P.push('}');
   }
+  if (pack) {   // 🖥️ (K7) 단축키는 두 번 누르기 쉬움 → 아이콘으로 켰는데 다른 매크로가 돌고 있으면 시작 안 함. 앞 창을 안 뺏으려고 소리로만 알림
+    P.push(`$mcOne = New-Object System.Threading.Mutex $false, "Local\\${ONE_NAME}"; $mcMine = $false; try { $mcMine = $mcOne.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mcMine = $true } catch { $mcMine = $true }`);
+    P.push('if($env:MACRO_STUDIO -eq "icon"){ if(-not $mcMine){ Write-Host "다른 매크로가 돌고 있어 시작하지 않았어요."; try { [console]::Beep(330, 350) } catch {}; exit 0 }; try { [console]::Beep(880, 120) } catch {} }');
+  }
   P.push(`WaitMs ${Math.round((l.delay || 0) * 1000)}   # 시작 전 대기`);
   P.push(`RunLog ${psStr('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))}`);
   P.push('$script:canRestart = $true   # 여기서부터 F10 재실행 가능');
@@ -9103,6 +9110,7 @@ function genPS1(l, opts = {}) {
   if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
   P.push('RunLog "=== 끝까지 실행했어요"');
   P.push('Write-Host "✅ 매크로가 끝났어요."');
+  if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){ try { [console]::Beep(1175, 120) } catch {} }');
   P.push(...designBlock(src, 'ps', pack));
   return P.join('\r\n') + '\r\n';
 }
@@ -10446,6 +10454,17 @@ function genPY(l, opts = {}) {
   P.push('');
   if (hasNextFind(l.steps)) P.push('_skip_rounds = [0]   # 못 찾아 건너뛴 바퀴 수 (끝에 알려 줌)');
   P.push('# ==== RUN ====');
+  if (pack) P.push('def one_only():   # 바탕화면 아이콘·단축키로 켰는데 다른 매크로가 돌고 있으면 시작 안 함 (앞 창을 안 뺏으려고 소리로만 알림)',
+    '    icon = os.environ.get("MACRO_STUDIO") == "icon"; mine = True',
+    '    try:',
+    '        import ctypes, winsound',
+    '        k = ctypes.WinDLL("kernel32"); k.CreateMutexW.restype = ctypes.c_void_p; k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]; k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]',
+    `        mine = k.WaitForSingleObject(k.CreateMutexW(None, 0, "Local\\\\${ONE_NAME}"), 0) in (0, 0x80)`,
+    '        if icon: winsound.Beep(880 if mine else 330, 120 if mine else 350)',
+    '    except Exception: pass',
+    '    if icon and not mine: print("다른 매크로가 돌고 있어 시작하지 않았어요.")',
+    '    return mine or not icon',
+    '');
   P.push('def run():');
   const p = hhmmParts(l.startAt);
   if (p) {
@@ -10460,6 +10479,7 @@ function genPY(l, opts = {}) {
     P.push('        if _ev["f7"]: _ev["f7"] = False; break');
     P.push('        time.sleep(1)');
   }
+  if (pack) P.push('    if not one_only(): return');
   P.push(`    time.sleep(${Number(l.delay) || 0})`);
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
@@ -11783,6 +11803,8 @@ public class RecStep {
   public int Amount;
   public double Sec;
   public int Retries = 8;
+  public bool Lead;                    // 맨 처음 누른 것이 시작 화면(J1)의 창: 그때는 녹화 창이 맨 앞이라 '뒤 창'으로 보이지만, 재생에서는 시작 화면 맞추기가 그 창을 먼저 앞으로 가져옴 → 이름으로 적어도 됨
+  public RecStep Named() { RecStep s = (RecStep)MemberwiseClone(); s.Lead = false; s.Type = "webclick"; s.Target = Target.Copy(); s.Target.Back = false; return s; }
   public double RecWait;   // 녹화 때 쉰 시간 중 '다시 찾기'로 바꾼 초(0.5 단위) — 설계도 recWait, 편집 화면 안내용
   public string Note = "";
   public long T0, T1;
@@ -11945,7 +11967,7 @@ public class RecCore {
       RecStep s = new RecStep(); s.X = x; s.Y = y; s.Button = btn;
       bool known = tg != null && (tg.Findable || (tg.Name.Length > 0 && tg.Name.Length <= 60));
       if (UseNames && known && tg.Findable && !tg.Back) { s.Type = "webclick"; s.Target = tg; }
-      else { s.Type = "click"; if (known) s.Target = tg; else if (tg != null && (tg.Url.Length > 0 || tg.Title.Length > 0)) s.Target = tg.Bare(); }
+      else { s.Type = "click"; s.Lead = UseNames && known && tg.Findable && Leads(tg); if (known) s.Target = tg; else if (tg != null && (tg.Url.Length > 0 || tg.Title.Length > 0)) s.Target = tg.Bare(); }
       Place(s, tDown, tUp); lastX = x; lastY = y; return s;
     }
   }
@@ -12167,7 +12189,7 @@ public class RecCore {
         if (s.Act == "read") return "[읽기] " + (s.Reads.Count > 0 ? RecPoint.WayText(s.Reads[0]) : What(s.Target, 24)) + " → 변수에";
         if (s.Act == "none" || s.Act == "gone") return "[기다리기] " + What(s.Target, 24) + (s.Act == "none" ? " 보일 때까지" : " 사라질 때까지");
         if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "combobox" ? "'" + Short(s.Want, 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
-      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
+      case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back && !s.Lead ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
       case "move": return "[이동] X " + s.X + ", Y " + s.Y;
@@ -12277,6 +12299,12 @@ public class RecCore {
       if (front != null) foreach (McTop w in all) if (w.H == front.H) front = w;   // 주소를 읽어 넣는 그것으로
     } catch { }
   }
+  bool Leads(RecTarget t) {   // 이 녹화의 첫 동작이고, 시작 화면으로 적힐 창(아래 Start)을 눌렀나
+    if (start == null || t.Title.Length == 0) return false;
+    foreach (RecStep s in Steps) if (s.Type != "wait" && s.Type != "move") return false;
+    foreach (McTop w in start) if (!w.Min && w.Title == t.Title && !McView.Ours(w.Title)) return true;
+    return false;
+  }
   // 맨 앞에 떠 있던 창. 다만 처음 누른 곳이 뒤에 있던 다른 창이면 그 창 (맨 앞의 메신저 등은 상관없는 것)
   McTop Start() {
     if (startAsk != null) startAsk.Join(3000);
@@ -12305,7 +12333,7 @@ public class RecCore {
     lock (Gate) {
       EndTextNoLock();
       List<string> parts = new List<string>();
-      foreach (RecStep s in Steps) { string j = StepJson(s); if (j.Length > 0) parts.Add(j); }
+      foreach (RecStep s in Steps) { string j = StepJson(s.Lead && start != null ? s.Named() : s); if (j.Length > 0) parts.Add(j); }
       if (parts.Count > 0 && start != null) parts.Insert(0, SceneJson(Start()));
       string vars = "[]";   // 비밀 자리표시({비밀번호}…)는 앱이 가져올 때 "실행할 때 가려서 묻기"로 바꿈
       return "{\"kind\":\"macro-studio-design\",\"v\":1,\"recorded\":true,\"screen\":{\"w\":" + screenW + ",\"h\":" + screenH + "},"
@@ -12538,7 +12566,7 @@ public static class RecUia {
   }
   // 📋 가리킨 글자를 읽는 방법들 (D13): 창을 읽기만 함. 바로 앞에서 CaptureIn 이 같은 자리를 물었으므로 한 번만 물어도 정말 보이는 것 (D17). 시간이 다 되면 그때까지 찾은 것
   public static List<ReadWay> WaysIn(int x, int y, int ms) {
-    return Within<List<ReadWay>>(delegate () { AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); string z; return e == null ? new List<ReadWay>() : McNear.Ways(Zone(TopOf(e), e, out z), e, x, y, IdOk, ms - 1000); }, ms, new List<ReadWay>());
+    return Within<List<ReadWay>>(delegate () { AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); string z; if (e != null) e = Above(e, x, y); return e == null ? new List<ReadWay>() : McNear.Ways(Zone(TopOf(e), e, out z), e, x, y, IdOk, ms - 1000); }, ms, new List<ReadWay>());
   }
   static RecTarget Capture(int x, int y, RecTarget[] box, bool point, RecPress p, Func<bool> held) {
     object live = null; AutomationElement e = point ? McType.Hit(x, y) : p == null ? AutomationElement.FromPoint(new System.Windows.Point(x, y)) : Later(p, x, y, held, out live);
@@ -12575,7 +12603,22 @@ public static class RecUia {
   public static RecTarget CaptureOf(AutomationElement e, int[] at, int ms) {
     return Within<RecTarget>(delegate () { int[] g = Geo(e.Current.BoundingRectangle); at[0] = g[0]; at[1] = g[1]; return Of(e, g[0], g[1], null, null); }, ms, null);
   }
+  // 브라우저 알림창(확인·취소)은 자리로 물으면 그 밑에 깔린 쪽이 답함 (진짜 엣지에서 확인, K6) → 알림창 안에서 그 자리의 가장 작은 것
+  static AutomationElement Above(AutomationElement e, int x, int y) {
+    try {
+      if (e.Current.FrameworkId != "Chrome") return e;
+      AutomationElement top = TopOf(e), w = McPage.Browser(top) ? McPage.In(top) : null, best; System.Windows.Point q = new System.Windows.Point(x, y);
+      if (w == null || w.Current.ControlType != ControlType.Window || Automation.Compare(w, top) || !w.Current.BoundingRectangle.Contains(q) || McPage.Has(w, e)) return e;
+      double area = double.MaxValue; best = w;
+      foreach (AutomationElement k in w.FindAll(TreeScope.Descendants, Condition.TrueCondition)) try {
+        System.Windows.Rect r = k.Current.BoundingRectangle; if (r.IsEmpty || !r.Contains(q) || k.Current.IsOffscreen || r.Width * r.Height > area) continue;
+        best = k; area = r.Width * r.Height;
+      } catch { }
+      return best;
+    } catch { return e; }
+  }
   static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live) {
+    AutomationElement on = Above(e, x, y); if (!object.ReferenceEquals(on, e)) { e = on; live = null; }
     AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
@@ -14165,8 +14208,9 @@ function genPyBat(l, pyName) {
     // 3) 기본 부품이 끝내 안 깔렸으면 .py 로 넘어가지 않고 여기서 멈춤 (엉뚱한 오류 2연발 방지)
     `%PY% -c "import ${base.join(', ')}" >nul 2>nul || goto baderr`,
     ':run',
+    'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"',   // 🖥️ 바탕화면 아이콘·단축키 (K7)
     '%PY% "%F%" %*',   // %* = 메뉴가 넘기는 --capture / --editvars
-    'if errorlevel 1 if not defined MACRO_STUDIO pause',
+    'if errorlevel 1 if not "%MACRO_STUDIO%"=="1" pause',
     'exit /b',
     ':baderr',
     'echo.',
@@ -14242,8 +14286,10 @@ function genRunBat() {
     'if /i "%~1"=="--editvars" set "A=-EditVars"',
     'if /i "%~1"=="--step" set "A=-Step"',
     'if /i "%~1"=="--dry" set "A=-Dry"',
+    'if /i "%~1"=="--icon" set "MACRO_STUDIO=icon"',   // 🖥️ 바탕화면 아이콘·단축키 (K7): 잘 끝나면 창을 닫고, 다른 매크로가 돌고 있으면 시작 안 함
     'powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0macro.ps1" %A%',
     'if errorlevel 1 echo  [!] Error above? If it says the script was blocked by antivirus, see README.txt (macro-studio folder).',
+    'if not errorlevel 1 if "%MACRO_STUDIO%"=="icon" exit /b',
     'echo.', 'pause', 'exit /b', ...NOEXT_BAT, ''].join('\r\n');
 }
 /* START 메뉴 (작업방 목록은 tools\macros.json 에서 읽음 → 메뉴 코드는 늘 같음) */

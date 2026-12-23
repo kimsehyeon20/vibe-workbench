@@ -164,7 +164,7 @@ const roomBusy = id => (typeof desk === 'object' && desk.run && desk.run.loopId 
 function roomGo(id) { if (id !== activeId && loopBy(id)) { activeId = id; renderAll(); } }
 function roomDup(id) {
   const src = loopBy(id); if (!src) return; const copy = JSON.parse(JSON.stringify(src));
-  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
+  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
   state.loops.splice(state.loops.indexOf(src) + 1, 0, copy); ensureFolders(); activeId = copy.id; save(); renderAll(); toast('작업방을 복제했어요');
 }
 async function roomDel(id) {
@@ -174,12 +174,38 @@ async function roomDel(id) {
   const ok = await askBox({ title: `"${name}" 작업방을 지울까요?`, yes: '지우기', danger: true, lines: [
     n || v ? `안의 ${[n ? `동작 ${n}개` : '', v ? `변수 ${v}개` : ''].filter(Boolean).join('와 ')}도 함께 지워져요.` : '비어 있는 작업방이에요.',
     ...(by.length ? [`⚠ 이 작업방을 불러 쓰는 작업방이 있어요: ${by.slice(0, 5).map(x => `"${x.name || '이름 없음'}"`).join(', ')}${by.length > 5 ? ` 외 ${by.length - 5}개` : ''}. 지우면 그쪽 실행이 그 자리에서 멈춰요.`] : []),
+    ...(l.icon ? ['🖥️ 바탕화면 아이콘(단축키)도 함께 지워요.'] : []),
     `PC의 macro-studio\\${l.folder} 폴더(찍은 그림·실행 기록)는 그대로 남아요. 필요 없으면 직접 지우세요.`, ...(n && typeof histRevive === 'function' ? ['잘못 지웠으면 바로 [되돌리기]를 누르거나, 한 달 안에 [🕘 바꾼 기록]에서 되살리세요.'] : [])] });
   const i = state.loops.indexOf(l); if (!ok || i < 0 || state.loops.length <= 1 || roomBusy(id)) return;
   if (activeId === id && !q1('#sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
   if (typeof histCapture === 'function') histCapture(); const was = activeId;   // 마지막 모습을 기록에 남기고 지움
+  if (l.icon) { deskCall('icon', { what: 'del', folder: l.folder }).catch(e => toast('바탕화면 아이콘은 못 지웠어요 — 직접 지우세요: ' + e.message)); delete l.icon; }
   state.loops.splice(i, 1); if (activeId === id) activeId = state.loops[Math.min(i, state.loops.length - 1)].id; save(); renderAll();
   toastAction(`"${name.slice(0, 30)}" 작업방을 지웠어요`, '되돌리기', () => { if (loopBy(id)) return; state.loops.splice(Math.min(i, state.loops.length), 0, l); if (was === id) activeId = id; save(); renderAll(); });
+}
+/* 🖥️ 바탕화면 아이콘 · 단축키 (K7): 프로그램을 안 열고 두 번 누르기나 Ctrl+Alt+숫자로 실행. 무엇이 있는지는 바탕화면을 보고 앎(사람이 지웠을 수 있어서) */
+function roomIconSync(r) { let ch = false; state.loops.forEach(l => { const x = r.list.find(y => y.folder === l.folder), v = x ? x.key || 'on' : undefined; if (l.icon !== v) { ch = true; if (v) l.icon = v; else delete l.icon; } }); if (ch) { save(); renderChips(); } }
+function roomIcon(id) {
+  const l = loopBy(id); if (!l || !inDesk()) return; if (!l.steps.length) { toast('먼저 ● 녹화하거나 동작을 추가하세요'); return; }
+  const d = document.createElement('dialog'); d.className = 'ask-box icon-box'; d.setAttribute('aria-labelledby', 'icon-t');
+  d.innerHTML = `<h3 id="icon-t">🖥️ 바탕화면 아이콘 · 단축키</h3><p>프로그램을 안 열어도 이 매크로가 바로 돌아요. 고치면 아이콘에도 저절로 들어가요.</p>
+    <label class="field"><span>아이콘 이름</span><input type="text" id="icon-name" maxlength="60" disabled></label>
+    <label class="field"><span>단축키</span><select id="icon-key" disabled></select></label>
+    <p id="icon-say" role="status">바탕화면을 보는 중…</p>
+    <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn secondary" data-a="del" hidden>아이콘 지우기</button><button type="button" class="btn" data-a="yes" disabled>만들기</button></div>`;
+  const el = s => d.querySelector(s), say = el('#icon-say'), end = () => { d.close(); d.remove(); }, lock = on => d.querySelectorAll('input, select, [data-a="del"], [data-a="yes"]').forEach(x => { x.disabled = on; });
+  const fill = r => {
+    const me = r.list.find(x => x.folder === l.folder), used = new Map(r.busy.map(k => [k, '다른 아이콘'])); r.list.forEach(x => { if (x !== me && x.key) used.set(x.key, x.name); });
+    const free = [...'1234567890'].find(k => !used.has(k)) || '', now = me ? me.key : free;
+    el('#icon-name').value = me ? me.name : l.name || '매크로'; el('#icon-key').innerHTML = '<option value="">없음 (아이콘만)</option>' + [...'1234567890'].map(k => `<option value="${k}"${used.has(k) ? ' disabled' : ''}${k === now ? ' selected' : ''}>Ctrl + Alt + ${k}${used.has(k) ? ` — ${escapeHtml(used.get(k))}` : ''}</option>`).join('');
+    el('[data-a="del"]').hidden = !me; el('[data-a="yes"]').textContent = me ? '바꾸기' : '만들기'; roomIconSync(r); lock(false);
+  };
+  const go = async (q, then) => { lock(true); say.className = ''; say.textContent = '잠깐만요…'; try { if (q.what === 'make') { if (hasIssues(l)) throw new Error('입력이 빠진 동작(빨간 ⚠)이 있어요. 먼저 채워 주세요.'); if (!await deskFlush()) throw new Error(desk.err); await deskPut([l]); } const r = await deskCall('icon', q); if (d.isConnected) fill(r); else roomIconSync(r); then(r); } catch (e) { say.className = 'bad'; say.textContent = e.message; lock(false); } };
+  d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.addEventListener('keydown', e => e.stopPropagation());
+  d.onclick = e => { const b = e.target.closest('[data-a]'), a = b && b.dataset.a; if (a === 'no') end();
+    else if (a === 'yes') go({ what: 'make', folder: l.folder, name: el('#icon-name').value.trim() || l.name || '매크로', key: el('#icon-key').value }, r => { const x = r.list.find(y => y.folder === l.folder); end(); toast(`바탕화면에 "${x ? x.name : l.name}" 아이콘을 만들었어요 — 두 번 누르기${x && x.key ? ` 또는 Ctrl+Alt+${x.key}` : ''}`); });
+    else if (a === 'del') go({ what: 'del', folder: l.folder }, () => { end(); toast('바탕화면 아이콘을 지웠어요 (작업방은 그대로예요)'); }); };
+  document.body.append(d); d.showModal(); go({ what: 'list' }, () => { say.textContent = '실행하는 동안 멈추기는 F9예요. 다른 매크로가 돌고 있으면 시작하지 않아요.'; el('#icon-name').focus(); el('#icon-name').select(); });
 }
 function roomMove(id, d) { const i = state.loops.findIndex(l => l.id === id), j = i + d; if (i < 0 || j < 0 || j >= state.loops.length) return; state.loops.splice(j, 0, state.loops.splice(i, 1)[0]); save(); renderChips(); }
 function roomRename(id) {
@@ -191,9 +217,9 @@ function roomRename(id) {
 function roomMenu(id, el, at) {
   const l = loopBy(id); if (!l) return; const i = state.loops.indexOf(l), on = inDesk(), clip = pickClipN(), run = on && l.steps.length, can = id !== activeId && callCan().includes(l);
   popMenu([...(run ? [['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], null] : []), ['name', '✎', '이름 바꾸기', 'F2'], ['dup', '⧉', '복제'], ...(i > 0 ? [['up', '↑', '위로']] : []), ...(i < state.loops.length - 1 ? [['down', '↓', '아래로']] : []), null,
-    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
+    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
     if (k === 'run' || k === 'dry') { roomGo(id); deskRun(k); } else if (k === 'name') roomRename(id); else if (k === 'dup') roomDup(id); else if (k === 'up' || k === 'down') roomMove(id, k === 'up' ? -1 : 1);
-    else if (k === 'call') callPut(id); else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
+    else if (k === 'call') callPut(id); else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'icon') roomIcon(id); else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
   });
 }
 function railMenu(el, at) {   // 작업방 줄의 빈 곳
@@ -327,7 +353,7 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
   }
   const b = t.closest('[data-desk="run"], [data-desk="rec"], #add-step'); if (b && !b.disabled) {
     if (b.id === 'add-step') popMenu([['url', '🌐', '웹 주소 열기'], ['webclick', '🧭', '웹 요소 누르기'], ['webset', '✍️', '웹 칸에 값 넣기'], ['text', '⌨️', '글자 입력'], ['hotkey', '🎹', '키 누르기'], ['wait', '⏱', '기다리기'], ['repeat', '🔁', '반복'], ['if', '❓', '조건'], null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
-    else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩']], b, at, '실행하는 법', k => deskRun(k));
+    else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : deskRun(k)));
     else { const a = pickNow().pop(), l = activeLoop(); popMenu([['end', '●', l.steps.length ? '맨 끝에 이어서 녹화' : '녹화'], ...(a ? [['after', '📌', `${stepNo(a, l.steps)} 동작 뒤에 녹화해 넣기`]] : []), ['new', '＋', '새 작업방에 녹화']], b, at, '녹화하는 법', k => { if (k === 'new') q1('#add-loop').click(); recAt = k === 'after' ? { loopId: l.id, id: a, before: false } : null; renderSteps(); deskRec(); }); }
     return true;
   }
@@ -369,7 +395,7 @@ function paneUI() {
   }); paneApply();
 }
 /* 🖱 무엇을 어디에서 할 수 있는지 한눈에 (오른쪽 칸) */
-const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
+const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·바탕화면 아이콘·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
   ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
 /* 📷 줄의 그림 위에 마우스를 잠깐 두면 녹화할 때 누른 곳이 보임 (K4) */
 let peekT = 0;

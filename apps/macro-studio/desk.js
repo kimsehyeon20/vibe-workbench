@@ -62,6 +62,21 @@ async function deskPut(loops) {
   for (const f of fs) { const t = dec.decode(f.data), bom = t.charCodeAt(0) === 0xFEFF; await deskCall('put', { name: f.name.replace(/^macro-studio\//, ''), bom }, bom ? t.slice(1) : t); }
 }
 
+/* 🖥️ 바탕화면 아이콘이 있는 작업방 (K7): 고치면 1초 뒤 실행 파일도 새로 — 고쳤는데 아이콘은 옛 매크로를 돌리는 일이 없게. 빨간 ⚠ 가 있는 동안은 마지막으로 멀쩡하던 모습 그대로 */
+const deskIconWas = new Map();
+function deskIconSoon() { clearTimeout(desk.iconT); if (desk.ready && state.loops.some(l => l.icon)) desk.iconT = setTimeout(deskIcons, 1000); }
+async function deskIcons() {
+  if (desk.run || desk.rec || desk.iconBusy) { deskIconSoon(); return; }
+  desk.iconBusy = true;
+  try {
+    for (const l of state.loops.filter(x => x.icon && x.steps.length && !hasIssues(x))) {
+      const k = JSON.stringify([flatCalls(l), state.myKeys, state.screen, state.packLang, APP_VERSION]); if (deskIconWas.get(l.id) === k) continue;
+      await deskPut([l]); deskIconWas.set(l.id, k);
+    }
+  } catch { /* 폴더가 잠깐 잠김 → 다음에 고칠 때나 켤 때 다시 */ }
+  desk.iconBusy = false;
+}
+
 /* ---------- 실행 ---------- */
 const DESK_MODE = { part: '골라서 실행', run: '실행', dry: '시험 실행', step: '한 단계씩', capture: '이미지 찍기', editvars: '변수 고치기' };
 async function deskRun(mode = 'run') {
@@ -415,6 +430,7 @@ async function deskBoot() {
     if (web && o) deskOfferWeb(web); else if (web) await deskCall('web.done');
     deskBar();
     await deskPut([]);   // 공용 도구(녹화기·메뉴)
+    deskIconSoon();
   } catch (e) { desk.msg = { kind: 'bad', text: 'PC 쪽과 연결하지 못했어요: ' + e.message }; deskBar(); }
 }
 function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 둘 다 있음 → 묻고 새 작업방으로 더함 (덮어쓰지 않음)
@@ -464,7 +480,7 @@ function deskStartRec() {   // 첫 화면의 [● 녹화하기]
 /* 이어 붙이기 */
 if (desk.on) {
   const save0 = save, render0 = renderSteps, toast0 = toast;
-  save = function () { save0(); deskDirty(); };
+  save = function () { save0(); deskDirty(); deskIconSoon(); };
   renderSteps = function () { render0(); deskRowUI(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; if (deskIsWide() && desk.wideFor !== activeLoop().id + activeLoop().gap + !activeLoop().steps.length) { desk.wideFor = activeLoop().id + activeLoop().gap + !activeLoop().steps.length; deskBar(); } };
   toast = function (t) { toast0(String(t).replace(/PC로 다시 받으면 적용돼요/, '다음 실행부터 적용돼요')); };
   rlOpen = function () { deskOpenLog().catch(e => { rlOpen0(); toast(e.message); }); };

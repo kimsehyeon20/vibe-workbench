@@ -1,6 +1,6 @@
 ﻿# -*- 매크로 설계소 PC 프로그램 -*-  (파이썬이 없는 PC 용 — 있으면 MacroStudio.pyw. STUDIO.bat 이 여는 창: 작업방·녹화·고치기·AI·실행을 한곳에서)
 # 창 안에는 program\app 의 화면을 그대로 띄우고, 화면이 부탁한 "정해 둔 일"만 여기서 해요. 포트를 열지 않고, AI 요청 말고는 밖으로 나가지 않아요.
-param([switch]$NoWindow, [string]$Root = '', [string]$Data = '')
+param([switch]$NoWindow, [string]$Root = '', [string]$Data = '', [string]$Icon = '')
 $ErrorActionPreference = 'Stop'
 if($Root -eq ''){ $Root = Split-Path -Parent $PSScriptRoot }
 if($Data -eq ''){ $Data = Join-Path $env:LOCALAPPDATA 'MacroStudio' }
@@ -145,6 +145,85 @@ function DoPic($m){   # 📷 녹화할 때 누른 곳의 그림 하나
   return @{ img = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($f)) }
 }
 
+# ---------- 바탕화면 아이콘 · 단축키 (K7): 그 작업방의 RUN.bat 을 켜는 바로 가기(.lnk) ----------
+function LinkType(){
+  if('StudioLink' -as [type]){ return }
+  Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices; using System.Runtime.InteropServices.ComTypes;
+public static class StudioLink {
+  [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class Shell { }
+  [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")] interface ILink {
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n, IntPtr find, uint flags);
+    void GetIDList(out IntPtr p); void SetIDList(IntPtr p);
+    void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n); void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n); void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n); void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetHotkey(out ushort k); void SetHotkey(ushort k);
+    void GetShowCmd(out int n); void SetShowCmd(int n);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n, out int i); void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int i);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, uint r); void Resolve(IntPtr h, uint flags); void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
+  }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern void SHChangeNotify(int what, uint flags, string path, IntPtr b);
+  public static void Tell(string file, bool made) { SHChangeNotify(made ? 2 : 4, 0x1005, file, IntPtr.Zero); }   // 바탕화면이 바로 알게 (단축키도 이때 외움)
+  public static string Read(string file, out int key) {
+    object o = new Shell(); try { ((IPersistFile)o).Load(file, 0); StringBuilder s = new StringBuilder(1024); ushort k; ((ILink)o).GetPath(s, s.Capacity, IntPtr.Zero, 4); ((ILink)o).GetHotkey(out k); key = k; return s.ToString(); }
+    finally { Marshal.FinalReleaseComObject(o); }
+  }
+  public static void Write(string file, string target, string args, string dir, string icon, string say, int key) {
+    object o = new Shell(); try { ILink l = (ILink)o; l.SetPath(target); l.SetArguments(args); l.SetWorkingDirectory(dir); l.SetDescription(say); if (icon.Length > 0) l.SetIconLocation(icon, 0); l.SetShowCmd(7); l.SetHotkey((ushort)key); ((IPersistFile)o).Save(file, true); }
+    finally { Marshal.FinalReleaseComObject(o); }
+  }
+}
+"@
+}   # SetShowCmd 7 = 작업 표시줄에만(앞으로 안 나옴): 쓰던 창이 그대로 앞에 있어야 누르고 칠 곳이 안 바뀜
+function DeskDir(){ return [Environment]::GetFolderPath('DesktopDirectory') }
+function LinkRead([string]$f){ LinkType; $k = 0; $t = [StudioLink]::Read($f, [ref]$k); return @{ target = $t; key = $k } }
+function LinkWrite([string]$f, [string]$target, [string]$say, [int]$key){ LinkType; [StudioLink]::Write($f, $target, '--icon', (Split-Path -Parent $target), (IconFile), $say, $key); [StudioLink]::Tell($f, $true) }
+function LinkGone([string]$f){ [System.IO.File]::Delete($f); LinkType; [StudioLink]::Tell($f, $false) }
+function IconFile(){   # 보라색 네모에 ▶ (한 번 그려 두고 같이 씀). 못 그리면 기본 그림
+  $f = Join-Path $Prog 'macro.ico'; if(Test-Path -LiteralPath $f){ return $f }
+  try {
+    Add-Type -AssemblyName System.Drawing; $sizes = 32, 48, 256; $png = New-Object System.Collections.ArrayList
+    foreach($n in $sizes){
+      $b = New-Object System.Drawing.Bitmap $n, $n; $g = [System.Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'; $r = [int]($n * 0.44); $e = $n - $r - 1
+      $p = New-Object System.Drawing.Drawing2D.GraphicsPath; $p.AddArc(0, 0, $r, $r, 180, 90); $p.AddArc($e, 0, $r, $r, 270, 90); $p.AddArc($e, $e, $r, $r, 0, 90); $p.AddArc(0, $e, $r, $r, 90, 90); $p.CloseFigure()
+      $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(103, 58, 183))), $p)
+      $g.FillPolygon([System.Drawing.Brushes]::White, [System.Drawing.PointF[]]@((New-Object System.Drawing.PointF ($n * 0.37), ($n * 0.26)), (New-Object System.Drawing.PointF ($n * 0.37), ($n * 0.74)), (New-Object System.Drawing.PointF ($n * 0.76), ($n * 0.5))))
+      $s = New-Object System.IO.MemoryStream; $b.Save($s, [System.Drawing.Imaging.ImageFormat]::Png); [void]$png.Add($s.ToArray()); $g.Dispose(); $b.Dispose()
+    }
+    $o = New-Object System.IO.MemoryStream; $w = New-Object System.IO.BinaryWriter $o; $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count); $at = 6 + 16 * $sizes.Count
+    for($i = 0; $i -lt $sizes.Count; $i++){ $z = [byte]($sizes[$i] % 256); $w.Write($z); $w.Write($z); $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$png[$i].Length); $w.Write([uint32]$at); $at += $png[$i].Length }
+    foreach($x in $png){ $w.Write([byte[]]$x) }; $w.Flush(); [System.IO.File]::WriteAllBytes($f, $o.ToArray()); return $f
+  } catch { return '' }
+}
+function IconAll(){   # 바탕화면의 바로 가기 → 우리 작업방 것(list)과 남이 쓰는 Ctrl+Alt+숫자(busy)
+  $list = New-Object System.Collections.ArrayList; $busy = New-Object System.Collections.ArrayList; $d = DeskDir
+  if($d -ne '' -and (Test-Path -LiteralPath $d)){ foreach($f in [System.IO.Directory]::GetFiles($d, '*.lnk')){
+    try { $x = LinkRead $f } catch { continue }
+    $key = $(if(($x.key -shr 8) -eq 6 -and ($x.key -band 255) -ge 48 -and ($x.key -band 255) -le 57){ [string][char]($x.key -band 255) } else { '' }); $dir = Split-Path -Parent ([string]$x.target)
+    if([string]$x.target -ne '' -and (Split-Path -Leaf $x.target) -eq 'RUN.bat' -and (Split-Path -Parent $dir) -eq $Root -and (Split-Path -Leaf $dir) -match '\Amacro-[0-9]{1,6}\z'){ [void]$list.Add(@{ folder = (Split-Path -Leaf $dir).ToLowerInvariant(); name = [System.IO.Path]::GetFileNameWithoutExtension($f); key = $key; file = $f }) }
+    elseif($key -ne ''){ [void]$busy.Add($key) }
+  } }
+  return @{ list = $list.ToArray(); busy = $busy.ToArray() }
+}
+function IconOut(){ $a = IconAll; $l = @($a.list | ForEach-Object { @{ folder = $_.folder; name = $_.name; key = $_.key } }); return @{ list = [array]$l; busy = [array]$a.busy } }
+function DoIcon($m){
+  $what = [string]$m.what; if($what -eq 'list'){ return (IconOut) }
+  $folder = [string]$m.folder; $bat = Join-Path (LoopDir $folder) 'RUN.bat'; $all = IconAll; $old = @($all.list | Where-Object { $_.folder -eq $folder })
+  if($what -eq 'del'){ foreach($o in $old){ LinkGone $o.file }; return (IconOut) }
+  if($what -ne 'make'){ throw "모르는 부탁이에요: icon $what" }
+  if(-not (Test-Path -LiteralPath $bat -PathType Leaf)){ throw "실행 파일이 없어요: $bat" }
+  $d = DeskDir; if($d -eq '' -or -not (Test-Path -LiteralPath $d)){ throw '바탕화면 폴더를 못 찾았어요.' }
+  $key = [string]$m.key; if($key -cnotmatch '\A[0-9]?\z'){ throw "단축키는 숫자 하나예요: $key" }
+  if($key -ne '' -and ($all.busy -contains $key -or @($all.list | Where-Object { $_.key -eq $key -and $_.folder -ne $folder }).Count -gt 0)){ throw "Ctrl+Alt+$key 는 다른 아이콘이 쓰고 있어요." }
+  $n = [regex]::Replace([string]$m.name, '[\\/:*?"<>|\x00-\x1f\x7f]', ' ').Trim([char[]]' .'); if($n.Length -gt 60){ $n = $n.Substring(0, 60).TrimEnd([char[]]@([char]32, [char]46, [char]0xD83C, [char]0xD83D, [char]0xD83E)) }
+  if($n -eq '' -or $n -match '\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z'){ $n = ('매크로 ' + $n).Trim() }
+  $mine = @($old | ForEach-Object { $_.file }); $f = Join-Path $d ($n + '.lnk'); for($i = 2; (Test-Path -LiteralPath $f) -and $mine -notcontains $f; $i++){ $f = Join-Path $d ($n + " ($i).lnk") }   # 남의 바로 가기는 안 덮어씀
+  foreach($o in $mine){ LinkGone $o }
+  LinkWrite $f $bat '매크로 설계소에서 만든 매크로 — 두 번 누르면 바로 실행' $(if($key -ne ''){ 0x600 -bor [int][char]$key } else { 0 })
+  return (IconOut)
+}
+
 # ---------- 도구·폴더 ----------
 function DoTool($m){
   $n = [string]$m.name; if($n -cnotmatch '\A(menu|images|find-xy|pick-region|ocr-test|pc-check)\z'){ throw "모르는 도구예요: $n" }
@@ -247,6 +326,7 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'pick'     { $r = DoRec $true }
       'tool'     { $r = DoTool $m }
       'open'     { $r = DoOpen $m }
+      'icon'     { $r = DoIcon $m }
       'ai.set'   { $r = DoAiSet $m }
       'ai.clear' { $r = DoAiClear }
       'ai.call'  { DoAiCall $m $id; return '' }
@@ -283,6 +363,10 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   }
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()
+}
+if($Icon -ne ''){   # 파이썬 창(studio.py)이 부탁한 바탕화면 아이콘 일 하나만 하고 끝냄 (파일로 주고받음)
+  try { $o = DoIcon ([System.IO.File]::ReadAllText($Icon, $Enc) | ConvertFrom-Json); $o.ok = $true } catch { $o = @{ ok = $false; err = $_.Exception.Message } }
+  [System.IO.File]::WriteAllText($Icon + '.out', (J $o), $Enc); return
 }
 if($NoWindow){ return }   # 시험용: 위의 일만 불러 씀
 

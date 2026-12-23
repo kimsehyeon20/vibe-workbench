@@ -1,5 +1,5 @@
 # 개발용: desktop/studio.py 의 "창 없는 부분"을 진짜로 불러, 표준 입력 한 줄 = 화면의 말, 표준 출력 한 줄 = 답/알림 (desk_test.mjs 가 DESK_HOST=py 일 때 씀. desk_host.ps1 과 같은 약속)
-import importlib.util, json, os, subprocess, sys, threading, time
+import importlib.util, json, os, shlex, subprocess, sys, tempfile, threading, time
 sys.dont_write_bytecode = True
 studio, root, data, fake = sys.argv[1:5]
 sp = importlib.util.spec_from_file_location('studio', studio); M = importlib.util.module_from_spec(sp); sp.loader.exec_module(M)
@@ -10,6 +10,10 @@ class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 �
     def start_ps(self, file, extra, style, env=None):
         out('@' + json.dumps({'start': file, 'extra': extra, 'style': style, 'key': bool((env or os.environ).get('ANTHROPIC_API_KEY'))}))
         return subprocess.Popen([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL)
+    def ask_ps(self, file, extra):   # 진짜 studio.ps1 의 -Icon 을 그대로 돌리되, 바탕화면·.lnk 만 대역으로 (desk_icon.ps1)
+        t = open(file, encoding='utf-8-sig').read(); cut = "if($Icon -ne ''){"; assert t.count(cut) == 1; f = os.path.join(tempfile.mkdtemp(prefix='icon-'), 'studio.ps1')
+        with open(f, 'w', encoding='utf-8-sig') as w: w.write(t.replace(cut, ". '%s'\n%s" % (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'desk_icon.ps1'), cut)))
+        r = subprocess.run([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', f] + shlex.split(extra), capture_output=True, text=True, timeout=60, env={**os.environ, 'LOCALAPPDATA': data}); out('@' + json.dumps({'start': 'icon', 'extra': extra, 'said': (r.stdout + r.stderr).strip()}))
     def open(self, u): out('@' + json.dumps({'win': u}))
     def hide(self): out('@{"win":"hide"}')
     def back(self): out('@{"win":"back"}')
