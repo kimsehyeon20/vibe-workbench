@@ -46,9 +46,9 @@ async function deskFlush() {
   clearTimeout(desk.timer);
   if (!desk.ready || !desk.dirty) return !desk.err;
   const t = JSON.stringify(state); desk.dirty = false;
-  if (t === desk.saved) return true;
+  if (t === desk.saved) { if (desk.err) { desk.err = ''; deskBar(); } return true; }
   try { await deskCall('ws.save', {}, t); desk.saved = t; if (desk.err) { desk.err = ''; deskBar(); } }
-  catch (e) { desk.dirty = true; desk.err = '저장하지 못했어요: ' + e.message; deskBar(); return false; }
+  catch (e) { desk.dirty = true; desk.err = '저장하지 못했어요 (잠시 뒤 다시 해 볼게요): ' + e.message; clearTimeout(desk.timer); desk.timer = setTimeout(deskFlush, 3000); deskBar(); return false; }   // 백신·동기화가 잠깐 잡고 있던 파일이면 저절로 풀림
   return true;
 }
 async function deskBye() { await deskFlush(); deskCall('bye').catch(() => {}); }
@@ -192,15 +192,15 @@ async function deskRec() {
   desk.rec = { loopId: activeLoop().id, lines: [] }; desk.msg = null; deskBar();
   try { await deskFlush(); await deskCall('rec'); } catch (e) { desk.rec = null; desk.msg = { kind: 'bad', text: '녹화를 시작하지 못했어요: ' + e.message }; deskBar(); }
 }
-function deskRecLive(m) {
-  if (!desk.rec) return;
-  try { const o = JSON.parse(m.text); if (Array.isArray(o.lines)) { desk.rec.lines = o.lines.map(String); deskBar(); } } catch { /* 쓰는 중이던 파일 */ }
+function deskRecLive(m) {   // 녹화 중에 화면이 새로 열렸으면(새로 고침) desk.rec 이 없음 → 여기서 이어받아 녹화한 것을 안 버림
+  if (!desk.ready) return;
+  try { const o = JSON.parse(m.text); if (Array.isArray(o.lines)) { if (!desk.rec) desk.rec = { loopId: activeLoop().id, lines: [] }; desk.rec.lines = o.lines.map(String); deskBar(); } } catch { /* 쓰는 중이던 파일 */ }
 }
 function deskRecEnd(m) {
-  const r = desk.rec; if (!r) return; desk.rec = null;
+  const r = desk.rec || (desk.ready && m.text ? { loopId: activeLoop().id } : null); if (!r) return; desk.rec = null;
   const o = m.text ? parseDesignText(m.text) : null, st = o && o.recorded === true && o.loop && Array.isArray(o.loop.steps) ? o.loop.steps : [];
   if (!st.length) { desk.msg = m.code ? { kind: 'bad', text: '녹화 창이 오류로 닫혔어요. [더 보기] → PC 점검으로 확인하세요.' } : { kind: '', text: '녹화한 동작이 없어요' }; deskBar(); return; }
-  if (state.loops.some(l => l.id === r.loopId) && activeId !== r.loopId) { activeId = r.loopId; renderAll(); }
+  if (state.loops.some(l => l.id === r.loopId) && activeId !== r.loopId) { if (!document.getElementById('sheet').hidden) sheetCommit(); activeId = r.loopId; renderAll(); }   // 다른 작업방을 고치던 중이면 그것부터 저장
   recordedHere(o);
   desk.msg = { kind: 'ok', text: `🎥 녹화한 동작 ${st.length}개를 넣었어요. [시험 실행]으로 제대로 찾는지 먼저 보세요.`, dry: true }; deskBar();
 }

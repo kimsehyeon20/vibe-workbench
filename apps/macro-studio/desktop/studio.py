@@ -107,6 +107,7 @@ class Win:
     def __init__(self):
         self.proc = None
         self.hwnd = None
+        self.sure = False   # 우리가 켠 브라우저의 창을 한 번이라도 봤나
         if not WIN:
             return
         P, D, I, W = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
@@ -157,6 +158,40 @@ class Win:
     def start_bat(self, file, arg, env=None):
         return self.start('"%s" /c ""%s" %s"' % (os.environ.get('ComSpec', 'cmd.exe'), file, arg), os.path.dirname(file), self.SHOW, env)
 
+    def stop(self, proc):   # 강제로 끝내기: 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
+        try:
+            inner = self.inside(proc.pid) if WIN else []
+        except (AttributeError, OSError):
+            inner = []
+        for f in [proc.kill] + [lambda p=p: os.kill(p, 9) for p in inner]:
+            try:
+                f()
+            except OSError:
+                pass
+
+    def inside(self, top):   # 이 프로세스가 켠 파이썬들의 번호 (py.exe → python.exe 처럼 이어진 것까지)
+        class Entry(ctypes.Structure):
+            _fields_ = [('size', ctypes.c_uint32), ('use', ctypes.c_uint32), ('pid', ctypes.c_uint32), ('heap', ctypes.c_size_t), ('mod', ctypes.c_uint32), ('threads', ctypes.c_uint32),
+                        ('parent', ctypes.c_uint32), ('pri', ctypes.c_int32), ('flags', ctypes.c_uint32), ('exe', ctypes.c_wchar * 260)]
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.CreateToolhelp32Snapshot.restype, k.CreateToolhelp32Snapshot.argtypes = ctypes.c_void_p, [ctypes.c_uint32, ctypes.c_uint32]
+        k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        h, e, kids = k.CreateToolhelp32Snapshot(2, 0), Entry(), {}
+        e.size = ctypes.sizeof(Entry)
+        more = k.Process32FirstW(h, ctypes.byref(e))
+        while more:
+            if re.fullmatch(r'(?i)(py|pyw|python[0-9.]*w?)\.exe', e.exe):
+                kids.setdefault(e.parent, []).append(e.pid)
+            more = k.Process32NextW(h, ctypes.byref(e))
+        k.CloseHandle(h)
+        out, todo = [], [top]
+        while todo:
+            new = [p for p in kids.pop(todo.pop(), []) if p not in out and p != os.getpid()]
+            out += new
+            todo += new
+        return out
+
     def open(self, u):   # 주소는 평소 쓰는 브라우저로, 폴더는 탐색기로
         os.startfile(u)
 
@@ -194,7 +229,7 @@ class Win:
     def more(self):
         return []
 
-    def window(self):   # 우리 창 찾기: 우리가 켠 브라우저의 창, 없으면 제목으로
+    def window(self):   # 우리 창 찾기: 우리가 켠 브라우저의 창, 없으면 제목으로 (한 번 우리 창을 봤으면 그 뒤로는 제목만 같은 다른 폴더의 창을 안 봄)
         if not WIN:
             return self.proc if self.proc and self.proc.poll() is None else None
         if self.hwnd and self.u.IsWindow(self.hwnd) and self.u.IsWindowVisible(self.hwnd):
@@ -208,11 +243,12 @@ class Win:
             if c.value.startswith('Chrome_WidgetWin_') and self.u.IsWindowVisible(h) and self.u.GetWindowTextW(h, t, 300):
                 self.u.GetWindowThreadProcessId(h, ctypes.byref(pid))
                 ours = bool(self.proc) and pid.value == self.proc.pid
-                if ours or (t.value.startswith(TITLE) and not re.search(r'(Edge|Chrome)\W*$', t.value)):
+                if ours or (not self.sure and t.value.startswith(TITLE) and not re.search(r'(Edge|Chrome)\W*$', t.value)):
                     got.append((not ours, h))
             return 1
         self.u.EnumWindows(ctypes.cast(each, ctypes.c_void_p), None)
         self.hwnd = min(got)[1] if got else None
+        self.sure = self.sure or bool(got and not min(got)[0])
         return self.hwnd
 
     def hide(self):   # 실행·녹화 동안 창 내리기
@@ -450,10 +486,7 @@ class Studio:
 
     def do_run_stop(self, m, i):
         if self.run:
-            try:
-                self.run['proc'].kill()
-            except OSError:
-                pass
+            self.win.stop(self.run['proc'])
         return {}
 
     def do_log_read(self, m, i):   # 가장 최근 실행 기록 (끝 1MB)
@@ -885,7 +918,7 @@ class App:
 
     def serve(self):
         threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
-        self.win.show(self.studio.url + '?t=' + self.ticket, os.path.join(self.studio.data, 'edge'))
+        self.win.show(self.studio.url + '?t=' + self.ticket, os.path.join(self.studio.data, 'edge-%08x' % zlib.crc32(self.studio.root.lower().encode('utf-8', 'replace'))))   # 폴더마다 따로: 같이 쓰면 두 번째 프로그램의 창이 첫 번째 엣지에 딸려 떠서 서로 헷갈림
         t0 = time.monotonic()
         while True:
             time.sleep(0.15)

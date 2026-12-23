@@ -111,7 +111,15 @@ function DoRun($m){
   } finally { $env:ANTHROPIC_API_KEY = $old }
   $script:run = $st; & $script:Hide; return @{}
 }
-function DoRunStop(){ if($script:run){ try { $script:run.proc.Kill() } catch {} }; return @{} }
+function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
+  if($script:run){
+    $p = $script:run.proc; $in = @(); $todo = @($p.Id)
+    try { $py = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -match '^(py|pyw|python[0-9.]*w?)\.exe$' }); while($todo.Count){ $todo = @($py | Where-Object { $todo -contains $_.ParentProcessId -and $in -notcontains $_.ProcessId } | ForEach-Object { [int]$_.ProcessId }); $in += $todo } } catch {}
+    try { $p.Kill() } catch {}
+    foreach($i in $in){ try { Stop-Process -Id $i -Force -ErrorAction Stop } catch {} }
+  }
+  return @{}
+}
 function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
   $d = Join-Path (LoopDir ([string]$m.folder)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return @{ text = '' } }
   $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ return @{ text = '' } }

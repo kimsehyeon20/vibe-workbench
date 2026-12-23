@@ -14,6 +14,7 @@ const store = {
 
 /* ===== 동작 종류 정의 ===== */
 const TYPES = {
+  __proto__: null,   // 'constructor' 같은 이름이 있는 것처럼 보이지 않게
   url:      { ico: '🌐', label: '주소 열기 (URL)' },
   move:     { ico: '🖱️', label: '마우스 이동' },
   click:    { ico: '👆', label: '클릭' },
@@ -42,6 +43,7 @@ const TYPES = {
 
 /* 묶음(컨테이너) 동작: 안에 다른 동작들을 담는 하위 목록 */
 const CONTAINERS = {
+  __proto__: null,
   repeat: [{ key: 'children', label: '반복할 동작' }],
   if:     [{ key: 'children', label: '맞으면 실행할 동작' }, { key: 'elseChildren', label: '아니면 (선택)' }],
 };
@@ -2417,7 +2419,7 @@ $('#sheet-save').onclick = () => {
   } else {
     const r = locate(editingId);
     if (r) { draft.id = editingId; r.arr[r.idx] = draft; }
-    else activeLoop().steps.push(draft);
+    else { walkSteps([draft], x => { x.id = uid(); }); activeLoop().steps.push(draft); }   // 고치는 사이 그 동작이 지워졌음 → 새 동작으로 (번호도 새로)
   }
   save(); renderSteps(); hideSheet('#sheet', '#sheet-bg');
 };

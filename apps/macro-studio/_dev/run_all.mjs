@@ -7,8 +7,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SLOW = ['set', 'put', 'read_page', 'edit4', 'inject', 'pccheck', 'practice', 'read', 'gone', 'rows', 'next', 'webif', 'confirm', 'fuzz'];   // 오래 걸리는 것부터 시작해야 전체가 빨리 끝남
+const SLOW = ['put', 'read_page', 'edit4', 'inject', 'pccheck', 'practice', 'read', 'gone', 'rows', 'next', 'webif', 'confirm', 'fuzz'];   // 오래 걸리는 것부터 시작해야 전체가 빨리 끝남
 const rank = f => { const i = SLOW.findIndex(s => f.startsWith(s + '_')); return i < 0 ? SLOW.length : i; };
+const ALONE = ['recset', 'set'];   // 진짜 브라우저의 시간에 맞춰 녹화·입력을 보는 것: 다른 시험과 겹치면 흔들림 → 맨 끝에 이 둘만
 const want = process.argv.slice(2);
 const tests = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs') && (!want.length || want.some(w => f.includes(w)))).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
 const jobs = Math.max(1, Number(process.env.JOBS) || Math.min(4, os.cpus().length)), T0 = Date.now();
@@ -27,7 +28,7 @@ const one = t => new Promise(done => {
     done();
   });
 });
-const queue = tests.slice();
-await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await one(queue.shift()); }));
+const calm = f => ALONE.some(s => f.startsWith(s + '_')), run = async queue => { await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await one(queue.shift()); })); };
+await run(tests.filter(f => !calm(f))); await run(tests.filter(calm));
 console.log(`\n시험 ${tests.length}개 중 실패 ${bad}개 · 통과한 확인 ${total}개${noSum ? ` · 요약 줄 없음 ${noSum}개` : ''}  (동시에 ${jobs}개씩, ${((Date.now() - T0) / 1000).toFixed(0)}초)`);
 process.exit(bad || !tests.length ? 1 : 0);

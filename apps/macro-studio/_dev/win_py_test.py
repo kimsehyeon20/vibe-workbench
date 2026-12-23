@@ -88,7 +88,7 @@ def window(cls, title):
 def _():
     X = M.Win(); ps = [window('Notepad', '매크로 설계소'), window('Chrome_WidgetWin_1', '매크로 설계소 - 프로필 1 - Microsoft\u200b Edge'), window('Chrome_WidgetWin_1', '전자결재')]; ok(all(p.h for p in ps), '시험용 창 ' + repr([p.h for p in ps]))
     ok(X.window() is None, '브라우저 탭·다른 프로그램은 우리 창이 아님'); X.hide(); X.back(); a = window('Chrome_WidgetWin_1', '매크로 설계소'); ps.append(a); ok(X.window() == a.h, '제목으로 우리 창 찾기'); X.hide(); ok(until(lambda: X.u.IsIconic(a.h), 3), '실행할 때 내리기'); X.back(); ok(until(lambda: not X.u.IsIconic(a.h), 3), '끝나면 올리기')
-    ok(not any(X.u.IsIconic(p.h) for p in ps[:3]), '남의 창은 안 건드림'); Y = M.Win(); Y.proc = ps[2]; ok(Y.window() == ps[2].h, '우리가 켠 브라우저의 창이 먼저'); a.kill(); a.wait(); ok(until(lambda: X.window() is None, 3) or X.window() is None, '닫히면 없음')
+    ok(not any(X.u.IsIconic(p.h) for p in ps[:3]), '남의 창은 안 건드림'); Y = M.Win(); Y.proc = ps[2]; ok(Y.window() == ps[2].h, '우리가 켠 브라우저의 창이 먼저'); ps[2].kill(); ps[2].wait(); ok(until(lambda: Y.window() is None, 3) or Y.window() is None, '우리 창이 닫혔으면, 다른 폴더의 같은 제목 창을 우리 것으로 안 봄'); ok(X.window() == a.h, '(그 창은 아직 있음)'); a.kill(); a.wait(); ok(until(lambda: X.window() is None, 3) or X.window() is None, '닫히면 없음')
     for p in ps: p.kill()
     X.dpi(); w, h = X.screen(); ok(w > 100 and h > 100, '화면 크기 %dx%d' % (w, h))
 
@@ -103,13 +103,24 @@ def _():
     ok(g[0] == ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', f, '-Dry'] and os.path.samefile(g[1], d) and g[2] == 'k1' and p.poll() == 7 and 'ANTHROPIC_API_KEY' not in os.environ, '매크로 켜기: 경로·인자·폴더·키·끝난 코드 ' + repr((g, p.poll())))
     b = os.path.join(d, 'RUN.bat'); out = os.path.join(T, 'bat.txt'); open(b, 'wb').write(('@echo off\r\necho [%%1] > "%s"\r\nexit /b 3\r\n' % out).encode('ascii')); p = M.Win().start_bat(b, '--dry'); p.wait(15); ok(p.poll() == 3 and open(out).read().strip() == '[--dry]', '파이썬 방식 RUN.bat ' + repr((p.poll(), os.path.exists(out) and open(out).read())))
 
+@part('stop')
+def _():   # 강제로 끝내기: 검은 창(cmd) 안의 파이썬까지, 매크로가 연 다른 프로그램은 그대로
+    beat, other, m, b = (os.path.join(T, n) for n in ('beat.txt', 'other.txt', 'loop.py', 'STOP.bat')); size = lambda: os.path.getsize(beat) if os.path.exists(beat) else 0
+    open(m, 'w', encoding='utf-8').write('import subprocess, sys, time\nif len(sys.argv) < 2: sys.exit(subprocess.call([sys.executable, __file__, "in"]))\np = subprocess.Popen(["notepad.exe"]); open(%r, "w").write(str(p.pid))\nfor i in range(300):\n    open(%r, "a").write("x"); time.sleep(0.1)\n' % (other, beat))
+    open(b, 'wb').write(('@echo off\r\n"%s" "%s"\r\necho after > "%s"\r\n' % (sys.executable, m, os.path.join(T, 'after.txt'))).encode('mbcs')); X = M.Win(); p = X.start_bat(b, ''); ok(until(lambda: size() > 3, 20), '(파이썬 매크로가 돌고 있음)'); inn = X.inside(p.pid); n = int(open(other).read() or 0)
+    X.stop(p); p.wait(10); time.sleep(0.6); a = size(); time.sleep(1); ok(len(inn) == 2 and size() == a and not os.path.exists(os.path.join(T, 'after.txt')), '강제로 끝내면 안의 파이썬도 멈춤 ' + repr((inn, a, size())))
+    h = ctypes.windll.kernel32.OpenProcess(0x100000, 0, n); live = h and ctypes.windll.kernel32.WaitForSingleObject(h, 0) == 258; ok(live, '매크로가 연 다른 프로그램은 그대로 ' + repr((n, h)));
+    try: os.kill(n, 9)
+    except OSError: pass
+    X.stop(p); ok(True, '이미 끝난 것을 또 끝내도 안 죽음')
+
 @part('pythonw')
 def _():
     fake, note = os.path.join(T, 'edge.py'), os.path.join(T, 'edge.txt'); open(fake, 'w', encoding='utf-8').write('import sys; open(%r,"w",encoding="utf-8").write("\\n".join(sys.argv[1:]))' % note); bat = os.path.join(T, 'msedge.bat'); open(bat, 'wb').write(('@"%s" "%s" %%*\r\n' % (sys.executable, fake)).encode('mbcs'))
     k = 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe'; h = winreg.CreateKey(winreg.HKEY_CURRENT_USER, k); winreg.SetValueEx(h, '', 0, winreg.REG_SZ, bat); winreg.CloseKey(h); ok(M.Win().browser() == bat, '엣지 찾기(레지스트리)')
     env = dict(os.environ, LOCALAPPDATA=os.path.join(T, 'local')); w = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
     try:
-        p = subprocess.Popen([w, os.path.join(ROOT, 'MacroStudio.pyw')], env=env, cwd=T); a = until(lambda: open(note, encoding='utf-8').read().split('\n') if os.path.exists(note) and os.path.getsize(note) else None, 20) or ['']; ok(a[0].startswith('--app=http://127.0.0.1:') and '--user-data-dir=' + os.path.join(T, 'local', 'MacroStudio', 'edge') in a, '엣지를 앱 모양 창으로 ' + repr(a))
+        p = subprocess.Popen([w, os.path.join(ROOT, 'MacroStudio.pyw')], env=env, cwd=T); a = until(lambda: open(note, encoding='utf-8').read().split('\n') if os.path.exists(note) and os.path.getsize(note) else None, 20) or ['']; ok(a[0].startswith('--app=http://127.0.0.1:') and any(re.fullmatch(re.escape('--user-data-dir=' + os.path.join(T, 'local', 'MacroStudio', 'edge-')) + '[0-9a-f]{8}', x) for x in a), '엣지를 앱 모양 창으로 ' + repr(a))
         port, tick = re.search(r':(\d+)/\?t=([\w-]+)', a[0]).groups(); port = int(port); host = '127.0.0.1:%d' % port
         def ask(m, path, body=None, **h):
             c = http.client.HTTPConnection('127.0.0.1', port, timeout=8); c.request(m, path, body, {k.replace('_', '-'): v for k, v in h.items()}); r = c.getresponse(); return r.status, r.headers, (b'' if path == '/ev' else r.read()), c, r

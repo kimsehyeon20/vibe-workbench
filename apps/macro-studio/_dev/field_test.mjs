@@ -48,6 +48,18 @@ const special = async () => {
   const t = document.getElementById('toast'); toast('짧은 글'); const a = toastMs('짧은 글', 1800), z = toastMs('가'.repeat(100), 1800); out.push([a === 1800 && z >= 6000 && z <= 9000, '안내 글이 길면 더 오래', [a, z]]); t.click(); out.push([t.hidden, '안내를 누르면 닫힘']);
   { const st = window.setTimeout; let ms = 0; window.setTimeout = (f, m) => { ms = m; return st(f, m); }; toast('가'.repeat(100)); const x = ms; toastAction('가'.repeat(100), '되돌리기', () => {}); const y = ms; window.setTimeout = st; t.hidden = true; out.push([x >= 6000 && y >= 6000, '긴 안내는 정말 오래 떠 있음', [x, y]]); }
   toast('앞의 안내'); openStepSheet(null); out.push([t.hidden, '편집 창을 열면 앞의 안내는 사라짐']); hideSheet('#sheet', '#sheet-bg'); toastAction('지웠어요', '되돌리기', () => {}); openStepSheet(null); out.push([!t.hidden, '[되돌리기]가 있는 안내는 남음']); hideSheet('#sheet', '#sheet-bg');
+  {   // 고치다 닫은 동작을 그새 지웠어도 [저장하기]로 되살아나고 번호가 새로 붙음 / 다른 작업방을 고치는 중에 녹화가 끝나도 고친 것이 안 사라짐
+    const l = activeLoop(), all = () => { const r = []; state.loops.forEach(x => walkSteps(x.steps, s => r.push(s.id))); return r; }, fine = () => { const r = all(); return r.every(x => typeof x === 'string' && x) && new Set(r).size === r.length; };
+    l.steps.push({ id: 'gone1', type: 'wait', sec: 1 }); save(); renderAll(); openStepSheet('gone1'); draft = { type: 'click', x: 5, y: 6, button: 'left', double: false }; sheetClose(); l.steps.pop(); const n = l.steps.length; [...t.querySelectorAll('button')].pop().click();
+    out.push([l.steps.length === n + 1 && l.steps[n].x === 5 && fine(), '지운 동작을 [저장하기] 하면 새 번호로', l.steps[n]]); l.steps.length = n; save(); renderAll();
+    const other = { id: 'lp2', name: '둘', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps: [{ id: 'ed1', type: 'wait', sec: 1 }] }; state.loops.push(other); ensureFolders(); activeId = 'lp2'; renderAll(); desk.ready = true; desk.rec = { loopId: l.id, lines: [] }; openStepSheet('ed1'); draft.sec = 42;
+    deskRecEnd({ code: 0, text: JSON.stringify({ kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: '녹화', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: [{ type: 'wait', sec: 7 }] }, myKeys: [] }) });
+    out.push([activeId === l.id && l.steps[l.steps.length - 1].sec === 7 && other.steps[0].sec === 42 && fine(), '고치는 중에 다른 작업방의 녹화가 끝나도 둘 다 남음', [activeId === l.id, other.steps[0].sec]]);
+    { const st = window.setTimeout, put0 = deskCall, waits = []; let fails = 1, sent = 0; window.setTimeout = (f, m) => { if (m === 3000) { waits.push(f); return 0; } return st(f, m); }; deskCall = async w => { if (w === 'ws.save') { sent++; if (fails-- > 0) throw new Error('잠김'); } return {}; };
+      desk.dirty = true; const r1 = await deskFlush(), e1 = desk.err; if (waits[0]) await waits[0](); out.push([!r1 && /저장하지 못했어요/.test(e1) && sent === 2 && !desk.err && !desk.dirty, '저장이 한 번 막히면 저절로 다시 해 봄', [r1, e1, sent, desk.err]]);
+      fails = 1; const was = desk.saved, nm = l.name; l.name = '바뀜'; desk.dirty = true; await deskFlush(); l.name = nm; desk.dirty = true; await deskFlush(); out.push([!desk.err && desk.saved === was, '저장된 모습으로 돌아오면 알림도 없어짐', desk.err]); window.setTimeout = st; deskCall = put0; }
+    l.steps.pop(); state.loops = state.loops.filter(x => x.id !== 'lp2'); desk.ready = false; desk.rec = null; desk.msg = null; hideSheet('#sheet', '#sheet-bg'); save(); renderAll();
+  }
   return out;
 };
 const b = await pw.chromium.launch(), page = async () => { const p = await b.newPage(); p.on('pageerror', e => ok(false, '화면 오류', e.message)); await p.route(/^https?:/, r => r.abort()); await p.goto('file://' + app + '/index.html'); return p; };
