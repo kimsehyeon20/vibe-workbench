@@ -77,7 +77,7 @@ ${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>'
 }
 
 function docInjectUI() {
-  const exp = document.querySelector('.export');
+  const exp = document.getElementById('more-files');
   if (!exp || document.getElementById('doc-make')) return;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'out wide-out'; b.id = 'doc-make';

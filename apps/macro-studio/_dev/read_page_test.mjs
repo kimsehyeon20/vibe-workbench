@@ -193,7 +193,7 @@ async function sheet() {
     await open('v1'); await p.click('[data-act="to-read"]'); eq([(await d()).readTo, await p.evaluate(() => draft.read), await p.evaluate(() => draft.type)], ['대기수', 'number', 'webclick'], '편집 창: 화면 영역 읽기에서 바꾸면 변수 이름·숫자만 그대로'); await p.fill('[data-k="near"]', '결재 대기'); await keep();
     const v1 = await saved(2); eq([v1.type, v1.act, v1.near, v1.readTo, v1.read, 'from' in v1, 'region' in v1], ['webclick', 'read', '결재 대기', '대기수', 'number', false, false], '편집 창: 저장하면 📖 동작 하나로'); await open('v2'); await p.click('[data-act="to-read"]'); eq((await d()).readTo, '이름', '편집 창: 클립보드에서 바꿔도 변수 이름 그대로'); await p.click('#sheet-close');
     // F12 도우미: 소스를 붙여넣으면 읽을 글자 줄이 나오고, 단추를 누르면 동작이 생김 (값은 동작에 안 들어감)
-    await p.fill('#html-input', '<table><tr><th>접수번호</th><td>2026-1234</td><th>기안자 <span>*</span></th><td><a href="#">홍길동</a></td></tr></table>'); await p.click('#analyze-btn');
+    await p.click('.fold.analyze > summary'); await p.fill('#html-input', '<table><tr><th>접수번호</th><td>2026-1234</td><th>기안자 <span>*</span></th><td><a href="#">홍길동</a></td></tr></table>'); await p.click('#analyze-btn');
     eq(await p.$$eval('#analyze-result .an-item.read .an-text', L => L.map(x => x.textContent)), ["'접수번호' 오른쪽 글자 → 2026-1234", "'기안자' 오른쪽 글자 → 홍길동"], 'F12: 읽을 수 있는 글자 줄'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'F12: 옆으로 안 넘침');
     await p.locator('#analyze-result .an-item.read .an-add').nth(1).click(); const f = await saved(-1); eq([f.type, f.act, f.by, f.near, f.side, f.nth, f.readTo, f.name, JSON.stringify(f).includes('홍길동')], ['webclick', 'read', 'near', '기안자', 'right', 1, '기안자', '', false], 'F12: 단추를 누르면 읽기 동작이 생김');
     eq(errs, [], '편집 창: 화면 오류 없음');
