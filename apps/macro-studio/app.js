@@ -12947,6 +12947,10 @@ public class RecHook {
   [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
+  [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
+  [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint msg, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr w; public IntPtr l; public uint time; public PT pt; public uint more; }
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
@@ -12979,34 +12983,37 @@ public class RecHook {
   public volatile RecPoint Pointed;      // 가리키기: F8 로 고른 것 — 화면이 Take 로 가져감
   RecPoint missed, missedHover;          // 다시 가리켜야 하는 F8 (까닭을 보여 줄 동안) · 그때의 Hover
   volatile bool asked, hovBusy;          // F8 을 처리하는 중 · 미리 보기를 읽는 중
-  int held;                              // 누르고 있는 F8·F9 (꾹 눌러도 한 번으로)
+  volatile int held;                     // 누르고 있는 F8·F9 (꾹 눌러도 한 번으로)
   int hovX = int.MinValue, hovY = int.MinValue; bool hovDone;
   // 📌 녹화 중 F7 메뉴 (J5b): 마우스 아래 것을 읽어 두면 화면이 그 옆에 작은 창을 띄움. 숫자 키는 여기서 먹음(다른 프로그램에 안 넘어감), 다른 일을 하면 닫힘
   public volatile RecPoint Menu;         // 다 읽음 → 화면이 보여 줄 것 (null = 닫을 것)
   public volatile string Word = "";      // F7 이 안 된 까닭 (상태 줄에)
   volatile int ask7; int seq7, eaten; long at7;   // 읽는 중·메뉴가 떠 있는 F7 의 번호(0 = 없음) · 먹은 숫자 키(뗄 때까지) · F7 을 누른 때
+  readonly object gate7 = new object();  // F7 메뉴는 훅·작업·화면 세 줄기가 함께 만짐 → 한 번에 하나씩
   public bool Asking { get { return ask7 != 0 && Menu == null; } }
-  void Open7() {
+  void Open7() { lock (gate7) Open7In(); }
+  void Open7In() {
     if (ask7 != 0) { Close7(); return; }   // 다시 누르면 닫음
     PT p; if (!GetCursorPos(out p)) return;
     IntPtr hp = WindowFromPoint(p); Word = "";
     if (Mine(hp)) { Word = "녹화기 창 위예요 — 다른 프로그램 위에서 F7 을 누르세요."; return; }
     Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; r.Pic = Snap(p.X, p.Y); q.Enqueue(r); wake.Set();
   }
-  void Close7() { Word = ""; if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); }
-  public void Choose(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
+  void Close7() { Word = ""; lock (gate7) { if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); } }
+  public void Choose(int k) { lock (gate7) ChooseIn(k); }
+  void ChooseIn(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
     RecPoint p = Menu; if (p == null) return;
     if (k < 1 || k > 4) { Close7(); return; }
     if (p.Why(k).Length > 0) return;
     ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 9; r.T = Now; r.Data = k; r.P = p; q.Enqueue(r); wake.Set();
   }
   static int Digit(int vk) { return vk >= 0x31 && vk <= 0x34 ? vk - 0x30 : vk >= 0x61 && vk <= 0x64 ? vk - 0x60 : vk == 0x1B ? 9 : 0; }
-  public volatile int Errors;
+  public volatile int Errors;            // 세기만 (정확한 수가 아니어도 됨)
   HookProc mouseFn, keyFn;               // 대리자를 붙잡아 둠 (쓰레기 수거로 훅이 죽지 않게)
   IntPtr hMouse = IntPtr.Zero, hKey = IntPtr.Zero;
   readonly ConcurrentQueue<Raw> q = new ConcurrentQueue<Raw>();
   readonly AutoResetEvent wake = new AutoResetEvent(false);
-  Thread worker; volatile bool quit;
+  Thread worker, hookTh; volatile bool quit; uint hookId;   // hookTh = 훅만 받는 줄기
   readonly uint myPid = (uint)Process.GetCurrentProcess().Id;
   readonly Stopwatch clock = Stopwatch.StartNew();
   // 작업 스레드 상태
@@ -13023,25 +13030,37 @@ public class RecHook {
   public long Now { get { return clock.ElapsedMilliseconds; } }
 
   public bool Start() {
-    if (hMouse != IntPtr.Zero) return true;
-    RecUia.DpiThread();   // 훅을 거는 스레드(훅 함수가 도는 곳): WindowFromPoint 가 실제 픽셀로
+    if (hookTh != null) return true;
+    RecUia.DpiThread();   // 화면 줄기도 실제 픽셀로 (가리키기 미리 보기·F7 창 자리)
     try { dblMs = (int)GetDoubleClickTime(); } catch { }
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
     mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
-    IntPtr mod = GetModuleHandle(Process.GetCurrentProcess().MainModule.ModuleName);
-    hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
-    hKey = SetWindowsHookEx(13, keyFn, mod, 0);
-    if (hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
     quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue;
+    ManualResetEvent set = new ManualResetEvent(false);
+    hookTh = new Thread(delegate () { Pump(set); }); hookTh.IsBackground = true; hookTh.Priority = ThreadPriority.Highest; hookTh.Start();
+    if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
     worker = new Thread(Work); worker.IsBackground = true; worker.Start();
     return true;
+  }
+  // 훅은 저만의 줄기에서 받음: 윈도우는 훅의 답이 0.3~1초 늦으면 그 클릭·키를 훅 없이 그냥 지나가게 함 → 화면(목록 그리기·파일 쓰기)이 바쁜 느린 PC 에서도 안 놓치게
+  void Pump(ManualResetEvent set) {
+    try {
+      RecUia.DpiThread();   // 훅 함수가 도는 줄기: WindowFromPoint 가 실제 픽셀로
+      hookId = GetCurrentThreadId();
+      IntPtr mod = GetModuleHandle(Process.GetCurrentProcess().MainModule.ModuleName);
+      hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
+      hKey = SetWindowsHookEx(13, keyFn, mod, 0);
+    } catch { Errors++; }
+    set.Set();
+    MSG m; try { while (hMouse != IntPtr.Zero && hKey != IntPtr.Zero && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { } } catch { Errors++; }   // 훅은 이 안에서 불림
+    if (hMouse != IntPtr.Zero) { UnhookWindowsHookEx(hMouse); hMouse = IntPtr.Zero; }   // 건 줄기에서 풂
+    if (hKey != IntPtr.Zero) { UnhookWindowsHookEx(hKey); hKey = IntPtr.Zero; }
   }
   // 훅을 풀고, 대기열에 남은 사건(마지막 클릭 등)은 마저 기록한 뒤 끝냄
   public void Stop() {
     Active = false; Close7();
-    if (hMouse != IntPtr.Zero) { UnhookWindowsHookEx(hMouse); hMouse = IntPtr.Zero; }
-    if (hKey != IntPtr.Zero) { UnhookWindowsHookEx(hKey); hKey = IntPtr.Zero; }
+    if (hookTh != null) { for (int i = 0; i < 150; i++) { if (hookId != 0) PostThreadMessage(hookId, 0x12, IntPtr.Zero, IntPtr.Zero); if (hookTh.Join(20)) break; } hookTh = null; hookId = 0; }   // 0x12 = WM_QUIT (받을 준비가 되기 전이면 안 가므로 끝날 때까지 다시)
     quit = true; wake.Set();
     if (worker != null) { worker.Join(4000); worker = null; }
   }
@@ -13252,7 +13271,7 @@ public class RecHook {
       Core.PauseClock(r.T); at7 = r.T;
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
-      if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
+      lock (gate7) if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
       return;
     }
     if (r.Kind == 8 || r.Kind == 9) {

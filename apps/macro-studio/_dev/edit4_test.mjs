@@ -511,7 +511,7 @@ const notes = [];
   // 시작 화면·웹 주소(VIEW_CS, J1·J2)는 쪽(Document)의 주소만 읽음 → 따로 봄
   ok(CS.includes(G.VIEW_CS) && (G.VIEW_CS.match(/ValuePattern\.Pattern/g) || []).length === 1 && (CS.match(/DocUrl\(/g) || []).length === 3 && CS.includes('DocUrl(McPage.In(top))') && CS.includes('if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top));'), '녹화기: 주소는 웹 페이지(Document)에서만 읽음');
   { const part = CS.replace(G.VIEW_CS, ''), own = part.slice(0, part.indexOf('public class ReadWay ')), json = own.slice(own.indexOf('public static string WaysJson('), own.indexOf('public static class RecUia'));
-    ok(own.length > 1000 && !/ValuePattern|TextPattern|LegacyIAccessible/.test(own) && (own.match(/WaysIn\(/g) || []).length === 3 && own.includes('if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);') && own.includes('if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }\n      if (ask7 == r.Data) Menu = o;'), '녹화기: 칸의 내용(값)은 가리키기 F8 과 녹화 중 F7 에서만 읽음 — 누르기·미리 보기는 이름·자리만');
+    ok(own.length > 1000 && !/ValuePattern|TextPattern|LegacyIAccessible/.test(own) && (own.match(/WaysIn\(/g) || []).length === 3 && own.includes('if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);') && own.includes('if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }\n      lock (gate7) if (ask7 == r.Data) Menu = o;'), '녹화기: 칸의 내용(값)은 가리키기 F8 과 녹화 중 F7 에서만 읽음 — 누르기·미리 보기는 이름·자리만');
     ok((own.match(/\.Value\b/g) || []).length === 2 && json.length > 100 && !/\.Value\b/.test(json), '녹화기: 읽은 값은 이 창에 보여 주기만(ReadLine) — 복사하는 글(Json)에는 안 넣음'); }
 
   /* ---------- 4-1) 녹화기 C#: 진짜 훅 함수로 녹화한 것과 가리킨 것이 같은 칸 ---------- */
@@ -520,7 +520,7 @@ const notes = [];
   if (TL.cs && gcc) {
     fs.writeFileSync(path.join(out, 'point_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
     const body = [
-      ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'int FakePassed()', 'int FakeActed()'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+      ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'int FakePassed()', 'int FakeActed()', 'int FakeApart()'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
       `  static void Tree() { ${csTree(NODES, 'doc')} }`,
       // 녹화: 훅을 걸고 그 자리를 눌렀다 뗌 → 설계도
       '  static string Rec(int x, int y) { Tree(); RecCore c = new RecCore(); RecHook h = new RecHook(c, false); if (!h.Start()) return "NOHOOK"; h.Active = true; FakeMouse(0x201, x, y); FakeMouse(0x202, x, y); h.Stop(); return c.ToJson("r", 1920, 1080); }',
@@ -545,6 +545,8 @@ const notes = [];
       ['moving', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); string s = ""; for (int i = 0; i < 4; i++) { FakeCursor(110 + i, 105); h.Look(); System.Threading.Thread.Sleep(30); s += h.Hover == null ? "-" : "H"; } h.Look(); for (int i = 0; i < 300 && h.Hover == null; i++) System.Threading.Thread.Sleep(10); s += h.Hover == null ? "-" : "H" + h.Hover.X; h.StopPoint(); return s;'],
       ['after', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); h.StopPoint(); h.Start(); h.Active = true; FakeCursor(110, 105); FakeKey(0x77, 1); FakeKey(0x77, 0); System.Threading.Thread.Sleep(60); string s = h.Signal + "" + (h.Pointed == null); h.Stop(); return s;'],
       ['off', 'Tree(); RecHook h = new RecHook(new RecCore(), false); h.StartPoint(); h.StopPoint(); FakeCursor(110, 105); h.Look(); h.Look(); System.Threading.Thread.Sleep(50); return FakeKey(0x77, 1) + "|" + (h.Hover == null) + "|" + h.Installed;'],
+      // 훅은 화면과 다른 줄기에서 받음(화면이 바빠도 클릭을 안 놓치게) · 여러 번 껐다 켜도 됨 · 끝내면 바로 풀림
+      ['apart', 'Tree(); RecHook h = new RecHook(new RecCore(), false); string s = ""; int t0 = Environment.TickCount; for (int i = 0; i < 5; i++) { bool ok = h.Start() && h.Start(); s += ok && FakeApart() == 1 && FakeMouse(0x200, 1, 1) == 0 ? "o" : "x"; h.Stop(); h.Stop(); s += FakeMouse(0x200, 1, 1) + (h.Installed ? "!" : "."); } return s + (Environment.TickCount - t0 < 3000) + h.Errors;'],
     ], 'point');
     ok(r.compiled, '녹화기 C#(C# 5) + 가짜 user32 컴파일 ' + (r.err || ''));
     const g = r.got, parse = t => { try { return JSON.parse(t); } catch { return null; } };
@@ -567,6 +569,7 @@ const notes = [];
     eq(g.moving, '----H113', '마우스가 움직이는 동안엔 안 읽고, 멈추면 그 자리를 읽음');
     eq(g.after, '1True', '가리키기를 끝내고 녹화하면 F8 = 잠깐 멈춤으로 돌아옴');
     eq(g.off, '-1|True|False', '그만두면 훅이 풀리고 더 안 읽음');
+    eq(g.apart, 'o-1.'.repeat(5) + 'True0', '훅은 화면과 다른 줄기에서 받고, 다섯 번 껐다 켜도 매번 걸리고 풀림');
     notes.push('녹화기 훅 실행: mono + 가짜 user32');
   } else notes.push('mcs·mono·gcc 가 없어 녹화기 실행은 건너뜀');
   const TXT = k => got[k] || JSON.stringify(AT.find(a => a[0] === k)[4]), OBJ = k => { const o = JSON.parse(TXT(k)); if (o.read) o.rec.read = o.read; return o; };   // 웹은 읽는 방법(read)을 rec 안에 둠

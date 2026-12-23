@@ -2,6 +2,7 @@
 // 녹화기가 부르는 것만, 이름·형태만 같게. 시험이 Fake… 로 키·마우스를 넣음. 만들기: gcc -shared -fPIC -o libfakeuser32.so fake_user32.c (edit4_test 가 함)
 #include <stdint.h>
 #include <unistd.h>
+#include <sys/syscall.h>
 typedef struct { int32_t x, y; } PT;
 typedef struct { PT pt; uint32_t data, flags, time; intptr_t extra; } MSLL;
 typedef struct { uint32_t vk, scan, flags, time; intptr_t extra; } KBLL;
@@ -11,8 +12,15 @@ static PT cur;
 static int passed, acted, clicks, sx, sy, cx, cy, held[256], tapped[256];
 #define MINE 77      /* 녹화기 창 = x 가 5000 이상인 곳 */
 #define OTHER 88
-intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { if (id == 14) hMouse = fn; else hKey = fn; return id; }
 int UnhookWindowsHookEx(intptr_t h) { if (h == 14) hMouse = 0; else hKey = 0; return 1; }
+/* 훅만 받는 줄기(RecHook.Pump): 진짜처럼 WM_QUIT 이 올 때까지 GetMessage 에서 기다림. 시험의 Fake… 는 부른 줄기에서 바로 훅을 부름 */
+static volatile uint32_t quitFor;
+uint32_t GetCurrentThreadId(void) { return (uint32_t)syscall(SYS_gettid); }
+int PostThreadMessage(uint32_t th, uint32_t msg, intptr_t w, intptr_t l) { if (msg == 0x12) quitFor = th; return 1; }
+int GetMessage(void *m, intptr_t h, uint32_t a, uint32_t b) { while (quitFor != GetCurrentThreadId()) usleep(1000); quitFor = 0; return 0; }
+static uint32_t hookBy;
+intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { hookBy = GetCurrentThreadId(); if (id == 14) hMouse = fn; else hKey = fn; return id; }
+int FakeApart(void) { return hookBy && hookBy != GetCurrentThreadId(); }   /* 훅을 건 줄기가 부른 줄기(화면)와 다른가 */
 intptr_t CallNextHookEx(intptr_t h, int code, intptr_t w, intptr_t l) { passed++; return 0; }
 intptr_t GetModuleHandle(void *name) { return 1; }
 intptr_t GetModuleHandleW(void *name) { return 1; }

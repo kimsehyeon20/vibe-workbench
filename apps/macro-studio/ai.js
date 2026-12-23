@@ -648,7 +648,7 @@ async function aiShotPick(file, l) {
   const url = URL.createObjectURL(file), img = new Image();
   try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; }); } catch { aiStatus('이 그림을 열 수 없어요', 'err'); URL.revokeObjectURL(url); return; }
   const [w, h] = aiShotSize(img.naturalWidth, img.naturalHeight), flat = document.createElement('canvas'); flat.width = w; flat.height = h; flat.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
-  ai.shot = { loopId: l.id, img: flat, w, h, box: [] }; aiRender(); aiStatus('사진을 붙였어요. 이름·번호·금액은 보내기 전에 끌어서 가리세요.', 'warn');
+  ai.shot = { loopId: l.id, img: flat, w, h, box: [] }; aiRender(); document.getElementById('toast').hidden = true; aiStatus('사진을 붙였어요. 이름·번호·금액은 보내기 전에 끌어서 가리세요.', 'warn');
 }
 function aiShotBind(l) {
   const f = document.getElementById('ai-shot-file'); if (f) f.onchange = () => aiShotPick((f.files || [])[0], l);
