@@ -648,3 +648,8 @@ body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 #desk-log li.head { font-weight: 700; }
 #desk-log li.bad { color: var(--danger); font-weight: 650; }
 #desk-log li.none { color: var(--text-3); }
+/* 🧩 다른 작업방 실행: 그 작업방의 앞 몇 줄 (K5) */
+.call-peek { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 10px; margin: 0 0 10px; }
+.call-peek ol { margin: 0 0 8px; padding: 0 0 0 20px; font-size: 13.5px; line-height: 1.7; }
+.call-peek li.off { color: var(--text-3, var(--text-2)); text-decoration: line-through; }
+.call-peek .hint { margin: 0 0 8px; }

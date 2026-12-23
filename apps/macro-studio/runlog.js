@@ -74,9 +74,9 @@ function rlSummary(parsed, l) {
   if (l) walkOn(l.steps, s => { const d = stepDesc(s); byDesc.set(d, byDesc.has(d) ? null : s); });   // 꺼 둔 동작은 기록을 안 남김 → 설명으로 짝짓지 않음
   const list = [...map.values()].map(a => {
     let step = null;
-    if (l && a.id) { const r = locate(a.id, l.steps); if (r) step = r.step; }
+    if (l && a.id) { const r = stepHome(a.id, l); if (r) step = r.step; }   // 🧩 부른 작업방 안의 동작이면 그 작업방의 것
     if (!step && l) step = byDesc.get(a.desc) || null;
-    return Object.assign(a, { step, advice: rlAdvice(a, step, l) });
+    return Object.assign(a, { step, at: step ? (a.id && stepHome(a.id, l) ? a.id : step.id) : '', advice: rlAdvice(a, step, l) });   // at = 누르면 열 자리
   });
   const score = a => a.err * 3 + a.die * 3 + a.cutHere * 3 + a.skip * 2 + a.aiFail * 2 + a.cSkip + a.note + a.again + a.heal.length + a.alt.length + (a.stepSkip >= 2 ? 1 : 0);   // 한 단계씩에서 한 번 건너뛴 건 시험해 본 것이라 안 셈
   list.sort((x, y) => score(y) - score(x));
@@ -172,7 +172,7 @@ function rlShape(l) {   // 동작 id → { own: 그 동작의 칸(안의 동작�
   const m = new Map();
   const go = (arr, up) => (arr || []).forEach((s, i) => {
     const cl = childListsOf(s) || [], o = { ...s }; cl.forEach(c => { delete o[c.key]; }); delete o.note;
-    m.set(s.id, { own: JSON.stringify(o), prev: i ? arr[i - 1].id : up });
+    m.set(s.id, { own: JSON.stringify(o) + callMark(s), prev: i ? arr[i - 1].id : up });
     cl.forEach(c => go(s[c.key], s.id + '/' + c.key));
   });
   go(l.steps, ''); return m;
@@ -209,7 +209,7 @@ function rlWhy(msg, type) {   // 오류 글 → 정해 둔 말. 까닭은 끝에
   return hit(RL_WHY0, m) || hit(RL_WHY0, m.split(' — ')[0]) || RL_WHY1[type] || '모르는 까닭';
 }
 function rlAiText(log, l, handles) {   // handles = 지금 개요의 손잡이 차례(id) → S1, S2 …
-  const s = rlSummary(log.p, l), now = rlShape(l), H = new Map(handles.map((id, i) => [id, 'S' + (i + 1)])), lines = [], miss = s.problems.filter(a => !a.step || !H.has(a.step.id)).length;
+  const s = rlSummary(log.p, l), now = rlShape(l), H = new Map(handles.map((id, i) => [id, 'S' + (i + 1)])), lines = [], far = s.problems.filter(a => a.step && !H.has(a.step.id) && H.has(String(a.at).split('--')[0])).length, miss = s.problems.filter(a => !a.step || !H.has(a.step.id)).length - far;
   s.problems.filter(a => a.step && H.has(a.step.id)).slice(0, 12).forEach(a => {
     const w = rlAltWay(a, a.step), ch = rlChanged(log, a.step.id, now), h = a.heal[a.heal.length - 1];
     lines.push(`- ${H.get(a.step.id)}: ` + [`${a.runs}번 실행`, a.err && `${a.err}번 실패(마지막 까닭: ${rlWhy(a.errMsg, a.step.type)})`, a.die && `예상 못 한 오류로 ${a.die}번 끝남`, a.retry && `다시 시도 ${a.retry}번`, a.skip && `사람이 건너뜀 ${a.skip}번`, a.skipRound && `이번 바퀴 건너뜀 ${a.skipRound}번`, a.cutHere && `실행이 여기서 끝남 ${a.cutHere}번`, a.cSkip && `확인에서 사람이 아니라고 함 ${a.cSkip}번`, a.note && `알림만 ${a.note}번(${rlWhy('알림 — ' + a.noteMsg)})`, a.aiFail && `AI 에게 못 물어봄 ${a.aiFail}번`,
@@ -217,7 +217,7 @@ function rlAiText(log, l, handles) {   // handles = 지금 개요의 손잡이 �
   });
   return `# PC 에서 돌린 실행 기록 (세어 본 것 — 원문은 보내지 않았어요)
 - 전체 ${s.runs}번: 끝까지 ${s.done} · 멈춤 ${s.stopped} · 중간에 끝남 ${s.cut}
-${lines.join('\n') || '- 멈추거나 건너뛴 동작 없음'}${miss ? `\n- (지금 작업방에 없는 동작 ${miss}개는 뺐어요)` : ''}
+${lines.join('\n') || '- 멈추거나 건너뛴 동작 없음'}${far ? `\n- (call 로 부른 다른 작업방 안에서 문제가 난 동작 ${far}개는 뺐어요 — 그 작업방에서 고쳐야 한다고 todo 에 적으세요)` : ''}${miss ? `\n- (지금 작업방에 없는 동작 ${miss}개는 뺐어요)` : ''}
 
 # 기록을 보고 고칠 때
 - 위에서 문제가 있던 동작과 꼭 필요한 바로 앞뒤만 최소로 고치고, 나머지 동작은 그대로 두세요. summary 에 어느 까닭을 어떻게 고쳤는지 적으세요.
@@ -283,9 +283,9 @@ function rlShow(p) {
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
   h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 튼튼하게 점검도 해 보기</button>`;
   out.innerHTML = h;
-  out.querySelectorAll('[data-rl]').forEach(b => { b.onclick = () => { const a = s.problems[Number(b.dataset.rl)]; rlClose(); openStepSheet(a.step.id); }; });
+  out.querySelectorAll('[data-rl]').forEach(b => { b.onclick = () => { const a = s.problems[Number(b.dataset.rl)]; rlClose(); openStepSheet(a.at); }; });
   out.querySelectorAll('[data-rlalt]').forEach(b => { b.onclick = () => {   // 편집 창을 열어 그 방법으로 바꿔 두기만 함 — [저장]은 사람이
-    const a = s.problems[Number(b.dataset.rlalt)], w = rlAltWay(a, a.step); rlClose(); openStepSheet(a.step.id); if (w) { useWay(w); renderSheetBody(); toast('방법을 바꿔 뒀어요 — 보고 [저장]을 누르세요'); }
+    const a = s.problems[Number(b.dataset.rlalt)], w = rlAltWay(a, a.step); rlClose(); openStepSheet(a.at); if (w) { useWay(w); renderSheetBody(); toast('방법을 바꿔 뒀어요 — 보고 [저장]을 누르세요'); }
   }; });
   const ab = document.getElementById('rl-ai'); if (ab) ab.onclick = () => { rlClose(); aiAttachLog(rl); };
   const lb = document.getElementById('rl-lint'); if (lb) lb.onclick = () => { rlClose(); if (typeof lintOpen === 'function') lintOpen(); };

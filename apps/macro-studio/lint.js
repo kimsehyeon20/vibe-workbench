@@ -168,13 +168,13 @@ function lintRun(l) {
       // 17) 📂 '안 되면 처음부터 다시' 묶음: 되돌릴 수 없는 동작 뒤에서 처음으로 돌아가면 두 번 함 · 다시 시작할 화면이 안 정해짐
       if (groupTries(s) > 1) {
         const inn = []; walkOn(s.children, x => inn.push(x));
-        const once = inn.findIndex(x => lintNoTwice(x)), after = once < 0 ? null : inn.slice(once + 1).find(x => isFindStep(x) && x.notfound !== 'continue');
+        const once = inn.findIndex(x => lintNoTwice(x) || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, lintNoTwice)))), after = once < 0 ? null : inn.slice(once + 1).find(x => isFindStep(x) && x.notfound !== 'continue');
         if (after) add(inn[once], 'warn', '묶음을 다시 하면 두 번 하게 돼요', `이 동작을 한 뒤 "${stepSay(after).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 이 동작을 한 번 더 해요. 이 동작부터는 묶음 밖으로 빼세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
         const first = (s.children || []).find(x => !isOff(x));
-        if (!after && first && !['scene', 'url', 'win'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
+        if (!after && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
       }
       // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
-      if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop')) {
+      if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop' || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, y => y.type === 'stop'))))) {
         add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);
       }
       // 15) 📗 엑셀 줄마다 반복 안에서 반복이 이미 읽은 칸(끝을 볼 열 + 이번 줄)을 다시 읽음 → 반복의 값 변수를 쓰면 돼요

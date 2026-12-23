@@ -73,7 +73,7 @@ const phone = async () => {
   // ④ ⋯ 메뉴
   const N = n => ({ id: n, type: 'wait', sec: n.charCodeAt(0) - 96 }); const ids = async () => (await steps(p)).map(s => (s.id.length === 1 ? s.id : '+' + s.type));
   await put(p, [N('a'), N('b'), { id: 'r', type: 'repeat', mode: 'count', count: 2, children: [N('c'), N('d')] }]);
-  await menu(p, 0); eq(await p.locator('#st-menu [data-do]').evaluateAll(e => e.map(x => x.dataset.do)), ['after', 'rec', 'copy', 'cut', 'dup', 'off', 'down', 'wrap', 'pick', 'del'], '맨 위 동작: 위로 없음 · 웹에는 실행 없음');
+  await menu(p, 0); eq(await p.locator('#st-menu [data-do]').evaluateAll(e => e.map(x => x.dataset.do)), ['after', 'rec', 'copy', 'cut', 'dup', 'off', 'down', 'wrap', 'out', 'pick', 'del'], '맨 위 동작: 위로 없음 · 웹에는 실행 없음');
   ok(await p.evaluate(() => { const r = document.querySelector('#st-menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }), '메뉴가 화면 안에'); await p.keyboard.press('ArrowDown'); eq(await p.evaluate(() => document.activeElement.dataset.do), 'rec', '화살표로 옮기기'); await p.keyboard.press('Escape'); eq(await p.evaluate(() => [!!document.querySelector('#st-menu'), document.activeElement.dataset.act]), [false, 'menu'], 'Esc = 닫고 제자리로');
   await menu(p, 0); await p.mouse.click(5, 300); eq(await p.locator('#st-menu').count(), 0, '바깥을 누르면 닫힘');
   await menu(p, 0, 'after'); ok(/1번 동작 뒤에 넣기/.test(await p.locator('#sheet-title').innerText()), '어디에 넣는지 보임'); await p.click('#sheet-body [data-type="scroll"]'); await p.click('#sheet-save'); eq(await ids(), ['a', '+scroll', 'b', 'r'], '사이에 넣기');

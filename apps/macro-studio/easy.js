@@ -11,12 +11,12 @@ const KINDS = [
   ['화면에서 찾기·읽기', [['webread', '웹 글자 읽기', '접수번호·건수·표 → 변수'], ['imgclick', '그림 찾아 누르기', '이름이 없는 단추에'], ['textclick', '보이는 글자 찾아 누르기', '브라우저가 아닌 프로그램에'],
     ['readput', '영역 글자 읽어 넣기', '네모 안의 글자·숫자'], ['win', '창을 앞으로', '제목으로 찾아요'], ['scene', '시작 화면 맞추기', '맨 앞에 — 웹 페이지·창·바탕화면'], ['scroll', '스크롤하기', '위·아래로'], ['click', '화면 자리 누르기', '좌표 — 이름·그림이 안 될 때'], ['drag', '끌어서 놓기', '시작 자리 → 끝 자리'], ['move', '마우스 옮기기', '누르지 않고 올려 두기']]],
   ['엑셀·파일·값', [['excel', '엑셀에 넣기', '파일·시트·칸'], ['setvar', '값 담아 두기 (변수)', '날짜·엑셀 값·계산·물어보기'], ['file', '파일 옮기기·복사', '폴더 정리'], ['clipsave', '복사한 그림 보관', '이름 붙여 두기'], ['imgpaste', '보관한 그림 붙여넣기', '메일·문서에']]],
-  ['반복·판단', [['repeat', '반복하기', '엑셀 줄마다·정한 횟수만큼'], ['if', '조건으로 나누기', '보이면 이것, 아니면 저것'], ['group', '동작 묶기', '이름 붙이고 접기 · 안 되면 처음부터 다시'], ['aiask', 'AI에게 묻기', '정해 둘 수 없는 판단 한 곳만'], ['next', '다음 바퀴로', '이번 줄만 건너뛰기'], ['break', '반복 끝내기', '다 했으면 빠져나오기'], ['stop', '매크로 끝내기', '더 할 일이 없을 때']]],
+  ['반복·판단', [['repeat', '반복하기', '엑셀 줄마다·정한 횟수만큼'], ['if', '조건으로 나누기', '보이면 이것, 아니면 저것'], ['group', '동작 묶기', '이름 붙이고 접기 · 안 되면 처음부터 다시'], ['call', '다른 작업방 실행', '로그인처럼 함께 쓰는 부분을 불러 써요'], ['aiask', 'AI에게 묻기', '정해 둘 수 없는 판단 한 곳만'], ['next', '다음 바퀴로', '이번 줄만 건너뛰기'], ['break', '반복 끝내기', '다 했으면 빠져나오기'], ['stop', '매크로 끝내기', '더 할 일이 없을 때']]],
 ];
 const KIND_WORDS = {   // 찾을 때 쓸 만한 다른 말
   webclick: '클릭 버튼 웹 요소 메뉴 탭 기다리기 로딩 사라질 때까지', webset: '입력 양식 신청서 날짜 콤보 드롭다운 체크 라디오 선택', text: '타이핑 치기 쓰기 키보드', hotkey: '키보드 엔터 탭 ctrl alt 복사 붙여넣기 저장 닫기', url: '사이트 홈페이지 인터넷 브라우저 링크 파일 프로그램 실행',
   wait: '대기 쉬기 초 로딩 시간', webread: '복사 추출 표 긁기 스크래핑 번호 가져오기', imgclick: '이미지 사진 아이콘 단추 버튼 클릭', textclick: '텍스트 ocr 버튼 클릭', readput: 'ocr 숫자 복사', win: '창 활성화 프로그램 전환', scene: '처음 시작 화면 주소 로그인 바탕화면 창 크기 확인', scroll: '휠 내리기 올리기', click: '클릭 좌표 마우스', drag: '드래그', move: '이동 커서 호버',
-  excel: '엑셀 셀 시트 표 저장 xlsx 쓰기', setvar: '변수 이름 오늘 날짜 계산 엑셀 읽기 클립보드 비밀번호', file: '폴더 이동 다운로드 정리 pdf', clipsave: '클립보드 이미지 캡처', imgpaste: '클립보드 이미지', repeat: '반복문 여러 번 목록 줄 루프', if: '조건문 만약 있으면 없으면 분기', group: '그룹 폴더 접기 정리 재시도 다시 하기 오류 처리 복구', aiask: '인공지능 판단 분류 gpt 클로드', next: '건너뛰기 continue', break: '탈출 빠져나가기', stop: '종료 멈춤',
+  excel: '엑셀 셀 시트 표 저장 xlsx 쓰기', setvar: '변수 이름 오늘 날짜 계산 엑셀 읽기 클립보드 비밀번호', file: '폴더 이동 다운로드 정리 pdf', clipsave: '클립보드 이미지 캡처', imgpaste: '클립보드 이미지', repeat: '반복문 여러 번 목록 줄 루프', if: '조건문 만약 있으면 없으면 분기', group: '그룹 폴더 접기 정리 재시도 다시 하기 오류 처리 복구', call: '부르기 불러오기 함수 공통 로그인 재사용 서브 이어서 실행', aiask: '인공지능 판단 분류 gpt 클로드', next: '건너뛰기 continue', break: '탈출 빠져나가기', stop: '종료 멈춤',
 };
 function kindInfo(k) { for (const [, list] of KINDS) for (const x of list) if (x[0] === k) return x; return [k, (TYPES[k] || {}).label || k, '']; }
 function kindIco(k) { return (k === 'webset' ? SET_TYPE : k === 'webread' ? READ_TYPE : TYPES[k] || {}).ico || '•'; }
@@ -140,7 +140,7 @@ function stepMenu(btn, id, at) {
     ['after', '＋', '이 뒤에 동작 넣기'], ['rec', '●', on ? '이 뒤에 녹화해 넣기' : '이 뒤를 녹화 자리로'], null,
     ['copy', '📋', '복사', 'Ctrl+C'], ['cut', '✂', '잘라내기', 'Ctrl+X'], ...(clip ? [['paste', '📥', `이 뒤에 붙여넣기 (${clip}개)`, 'Ctrl+V']] : []), ['dup', '⧉', '복제', 'Ctrl+D'], null,
     ...(top ? [['off', isOff(s) ? '▶' : '⏸', isOff(s) ? '다시 켜기' : '잠깐 끄기', 'Ctrl+/']] : []), ...(r.idx > 0 ? [['up', '↑', '위로', 'Alt+↑']] : []), ...(r.idx < r.arr.length - 1 ? [['down', '↓', '아래로', 'Alt+↓']] : []), null,
-    ['wrap', '📂', '묶기'], ...(box && canUnwrap(s) ? [['unwrap', '📤', '묶음 풀기']] : []), ...(box ? [['fold', isFold(id) ? '▸' : '▾', isFold(id) ? '펴기' : '접기']] : []), ['pick', '☑', '여러 개 고르기'], null,
+    ...(s.type === 'call' && callLoop(s) ? [['open', '🧩', '그 작업방 열기'], ['inline', '📤', '그 동작들을 여기에 펼치기']] : []), ['wrap', '📂', '묶기'], ['out', '🧩', '새 작업방으로 빼기'], ...(box && canUnwrap(s) ? [['unwrap', '📤', '묶음 풀기']] : []), ...(box ? [['fold', isFold(id) ? '▸' : '▾', isFold(id) ? '펴기' : '접기']] : []), ['pick', '☑', '여러 개 고르기'], null,
     ['del', '🗑', '지우기', 'Del']], btn, at, '이 동작으로 할 일', k => stepMenuDo(k, id), id);
 }
 function stepMenuDo(k, id) {
@@ -148,7 +148,8 @@ function stepMenuDo(k, id) {
   if (k === 'one') deskPart(id, false); else if (k === 'on') deskPart(id, true); else if (k === 'to') deskPart(id, 'to'); else if (k === 'look') deskPart(id, false, true);
   else if (k === 'after') openStepSheet(null, null, null, id);
   else if (k === 'rec') { setRecAt({ loopId: activeLoop().id, id, before: false }); if (typeof deskOn === 'function' && deskOn()) deskRec(); else toast('📌 다음에 가져오는 녹화가 이 뒤에 들어가요'); }
-  else if (['copy', 'cut', 'paste', 'wrap', 'unwrap', 'fold', 'pick'].includes(k)) pickDo(k, [id]);   // pick.js (K2)
+  else if (k === 'open') roomGo(r.step.loop);
+  else if (['copy', 'cut', 'paste', 'wrap', 'unwrap', 'fold', 'pick', 'out', 'inline'].includes(k)) pickDo(k, [id]);   // pick.js (K2)
   else stepAction(k, id);
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#st-menu') && !(menuAt && menuAt.matches('button') && menuAt.contains(e.target))) stepMenuClose(); }, true);

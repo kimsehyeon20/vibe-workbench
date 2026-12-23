@@ -65,7 +65,7 @@ function flowDate(part, off, now) {
 function flowTable(v) { const L = String(v).split('\n'); return v ? `${L.length}줄 × ${Math.max(...L.map(x => x.split('\t').length))}칸` : '0줄'; }
 /* 따라가기. answers = 지금까지 고른 답(순서대로). 돌려줌: { trace, vars, need(더 고를 것 | null), end: done|stop|limit|need, warns } */
 function flowRun(l, answers, opts) {
-  opts = opts || {};
+  opts = opts || {}; l = flatCalls(l);   // 🧩 부른 작업방 안까지 따라감 (K5)
   const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = String(v.value ?? ''); });
   const trace = [], warns = []; let ai = 0, count = 0, need = null, end = 'done';
   const STOP = { stop: 1 }, BREAK = { brk: 1 }, NEXT = { next: 1 }, NEED = { need: 1 }, LIMIT = { limit: 1 };
@@ -343,7 +343,7 @@ function flowRender() {
   if (okb) { const go = () => { flowUi.answers.push(inp.value); flowRender(); }; okb.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => inp.focus(), 0); }
   const back = document.getElementById('flow-back'); if (back) back.onclick = () => { flowUi.answers.pop(); flowRender(); };
   document.getElementById('flow-restart').onclick = () => { flowUi.answers = []; flowRender(); };
-  body.querySelectorAll('[data-fid]').forEach(li => { li.title = '눌러서 이 동작 고치기'; li.onclick = () => { if (!locate(li.dataset.fid)) return; hideSheet('#flow-sheet', '#flow-bg'); openStepSheet(li.dataset.fid); }; });
+  body.querySelectorAll('[data-fid]').forEach(li => { li.title = '눌러서 이 동작 고치기'; li.onclick = () => { if (!stepHome(li.dataset.fid)) return; hideSheet('#flow-sheet', '#flow-bg'); openStepSheet(li.dataset.fid); }; });
   const q = body.querySelector('.flow-q, .flow-end'); if (q && q.scrollIntoView) q.scrollIntoView({ block: 'nearest' });
 }
 

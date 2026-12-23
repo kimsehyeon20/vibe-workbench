@@ -47,7 +47,7 @@ function undoTo(msg, list) { toastAction(msg, '되돌리기', () => { list.forEa
 function freshSteps(steps) { const c = JSON.parse(JSON.stringify(steps)); walkSteps(c, x => { const old = x.id; x.id = uid(); if (isFold(old)) state.fold[x.id] = 1; }); return c; }   // 새 번호로 베끼기 (접은 모습은 그대로)
 function carryVars(vars, steps) { const t = JSON.stringify(steps); return (vars || []).filter(v => { const n = cleanVarName(v.name); return n && (t.includes(`{${n}}`) || t.includes(JSON.stringify(n))); }).map(v => ({ name: v.name, value: v.value })); }   // 이 동작들이 쓰는 변수의 처음 값
 function addVars(l, vars) { l.vars = l.vars || []; vars.forEach(v => { if (!l.vars.some(x => cleanVarName(x.name) === cleanVarName(v.name))) l.vars.push({ ...v }); }); }
-function imgNote(steps, other) { const n = other ? imgNames({ steps, vars: [] }, true).length : 0; return n ? ` · 🖼 그림 ${n}개는 그 작업방에서 다시 찍으세요` : ''; }   // 찍은 그림은 작업방 폴더마다 따로
+function imgNote(steps, a, b) { const n = a && b && a !== b && imgDirOf(a) !== 'images' && imgDirOf(a) !== imgDirOf(b) ? imgNames({ steps, vars: [] }, true).length : 0; return n ? ` · 🖼 그림 ${n}개는 그 작업방에서 다시 찍으세요` : ''; }   // 그림은 공용 폴더(images)에 있어 어느 작업방에서나 찾음 — 폴더를 따로 정한 작업방에서 온 것만
 function pickCopy(ids, cut) {
   const l = activeLoop(), steps = ids.map(id => locate(id).step); if (!steps.length) return;
   pick.clip = { steps: JSON.parse(JSON.stringify(steps)), vars: carryVars(l.vars, steps), loop: l.id };
@@ -62,32 +62,55 @@ function pickPut(l, arr, at, steps, vars, msg) {   // 새 번호로 넣고, 넣�
 function pickPaste(ids, l) {   // ids 의 마지막 뒤, 없으면 맨 끝. l = 다른 작업방이면 그 맨 끝
   const c = pick.clip; if (!c) { toast('먼저 동작을 복사하세요 (Ctrl+C)'); return; } l = l || activeLoop();
   const r = l.id === activeId && ids.length ? locate(ids[ids.length - 1]) : null, arr = r ? r.arr : l.steps;
-  pickPut(l, arr, r ? r.idx + 1 : arr.length, c.steps, c.vars, `${c.steps.length}개를 붙여넣었어요` + imgNote(c.steps, c.loop !== l.id));
+  pickPut(l, arr, r ? r.idx + 1 : arr.length, c.steps, c.vars, `${c.steps.length}개를 붙여넣었어요` + imgNote(c.steps, loopBy(c.loop), l));
 }
 function pickDel(ids, msg) { const l = activeLoop(), was = shot(l); ids.forEach(id => { const r = locate(id); if (r) r.arr.splice(r.idx, 1); }); pick.ids.clear(); save(); renderSteps(); undoTo(msg || (ids.length > 1 ? `동작 ${ids.length}개를 지웠어요` : '동작을 지웠어요'), [[l, was]]); }
 function pickDup(ids) { const l = activeLoop(), last = locate(ids[ids.length - 1]); pickPut(l, last.arr, last.idx + 1, ids.map(id => locate(id).step), [], ids.length > 1 ? `${ids.length}개를 복제했어요` : '동작을 복제했어요'); }
 function pickOff(ids) { const ss = ids.map(id => locate(id).step), off = ss.every(isOff); ss.forEach(s => { if (off) delete s.off; else s.off = true; }); save(); renderSteps(); toast(off ? '다시 켰어요' : '껐어요 — 실행할 때 건너뛰어요'); }
 /* 묶기: 고른 것을 모두 담는 가장 안쪽 목록에서, 처음 것부터 마지막 것까지 통째로 (사이에 낀 것도 함께 — 순서가 안 바뀌게) */
-function pickWrap(ids, type) {
-  const chain = id => { const p = stepPath(id); return p.map(s => { const r = locate(s.id); return { arr: r.arr, idx: r.idx }; }); }, all = ids.map(chain); if (!all.length) return;
+function pickSpan(ids) {   // 고른 것을 모두 담는 가장 안쪽 목록 arr 의 a~b (more = 사이에 낀 것)
+  const chain = id => stepPath(id).map(s => { const r = locate(s.id); return { arr: r.arr, idx: r.idx }; }), all = ids.map(chain); if (!all.length) return null;
   let d = 0; while (all.every(c => c.length > d + 1 && c[d + 1].arr === all[0][d + 1].arr)) d++;
-  const arr = all[0][d].arr, at = all.map(c => c[d].idx), a = Math.min(...at), b = Math.max(...at), more = b - a + 1 - new Set(at).size;
+  const at = all.map(c => c[d].idx), a = Math.min(...at), b = Math.max(...at); return { arr: all[0][d].arr, a, b, more: b - a + 1 - new Set(at).size };
+}
+function pickWrap(ids, type) {
+  const g = pickSpan(ids); if (!g) return; const { arr, a, b, more } = g;
   const box = newStep(type, { children: arr.slice(a, b + 1) }); arr.splice(a, b - a + 1, box); pick.ids.clear(); pick.mode = false; save(); renderSteps(); openStepSheet(box.id);
   const i = q1('#sheet-body [data-k="alias"]'); if (type === 'group' && i) i.focus();
   toast(more ? `사이에 있던 동작 ${more}개도 함께 묶었어요` : type === 'group' ? '묶었어요 — 이름을 적어 두면 접어도 알아보기 쉬워요' : '묶었어요 — 오른쪽에서 조건·횟수를 정하세요');
 }
-function pickWrapMenu(ids, el, at) { popMenu([['group', '📂', '이름 묶음으로 (접기·다시 하기)'], ['repeat', '🔁', '반복으로'], ['if', '❓', '조건으로 (맞을 때만)']], el, at, '무엇으로 묶을까요', k => pickWrap(ids, k)); }
+function pickWrapMenu(ids, el, at) { popMenu([['group', '📂', '이름 묶음으로 (접기·다시 하기)'], ['repeat', '🔁', '반복으로'], ['if', '❓', '조건으로 (맞을 때만)'], ['out', '🧩', '새 작업방으로 빼기 (불러 쓰기)']], el, at, '무엇으로 묶을까요', k => (k === 'out' ? pickOut(ids) : pickWrap(ids, k))); }
 function canUnwrap(s) { return isContainer(s) && !(s.type === 'if' && countOf(s.elseChildren)); }   // '아니면' 이 있는 조건은 어느 쪽인지 정할 수 없어 못 풂
 function pickUnwrap(id) {
   const l = activeLoop(), r = locate(id); if (!r || !canUnwrap(r.step)) return; const was = shot(l), kids = r.step.children || [];
   if (isOff(r.step)) kids.forEach(k => { k.off = true; });   // 꺼 둔 묶음이면 안의 동작도 꺼 둔 채로
   r.arr.splice(r.idx, 1, ...kids); if (state.fold) delete state.fold[id]; save(); renderSteps(); undoTo('묶음을 풀었어요 — 안의 동작은 그 자리에 그대로예요', [[l, was]]);
 }
+/* 🧩 다른 작업방 실행 (K5): 작업방을 목록에 넣기 · 고른 동작을 새 작업방으로 빼기 · 부른 동작을 여기에 펼치기 */
+function callPut(id, p) {   // p = dropSpot 자리 (없으면 고른 것 뒤, 그것도 없으면 맨 끝)
+  const l = activeLoop(), t = loopBy(id); if (!t) return; if (!callCan().includes(t)) { toast(t.id === l.id ? '자기 자신은 부를 수 없어요' : t.steps.length ? `"${callName({ loop: id })}" 작업방이 이미 이 작업방을 불러요 — 서로 부르면 끝나지 않아요` : '동작이 없는 작업방이에요 — 먼저 동작을 넣으세요'); return; }
+  const last = pickNow().pop(), r = last && locate(last), s = p ? spotList(p) : r ? { arr: r.arr, at: r.idx + 1 } : { arr: l.steps, at: l.steps.length }; if (s) pickPut(l, s.arr, s.at, [newStep('call', { loop: id, name: callName({ loop: id }) })], [], `"${callName({ loop: id }).slice(0, 24)}" 작업방을 실행하는 동작을 넣었어요`);
+}
+function pickOut(ids) {
+  const l = activeLoop(), g = pickSpan(ids); if (!g) return; const steps = g.arr.slice(g.a, g.b + 1); refreshOrphans(l); const had = ORPHAN; refreshOrphans({ id: l.id, steps }); const lost = [...ORPHAN].some(id => !had.has(id)); refreshOrphans(l);
+  if (lost) { toast('바깥 반복을 끝내거나 건너뛰는 동작이 들어 있어 뺄 수 없어요 — 반복까지 함께 고르세요'); return; }
+  const was = shot(l), box = steps.length === 1 && steps[0].type === 'group' && steps[0].alias ? steps[0] : null, base = String(box ? box.alias : `${l.name || '작업방'} 부분`).slice(0, 60); let name = base, k = 2; while (state.loops.some(x => x.name === name)) name = `${base} ${k++}`;
+  const n = { id: uid(), name, delay: l.delay, gap: l.gap, startAt: '', imgDir: l.imgDir || 'images', vars: carryVars(l.vars, steps), steps };   // 동작은 번호까지 그대로 옮김
+  state.loops.splice(state.loops.indexOf(l) + 1, 0, n); ensureFolders(); g.arr.splice(g.a, g.b - g.a + 1, newStep('call', { loop: n.id, name })); pick.ids.clear(); pick.mode = false; save(); renderAll();
+  toastAction(`동작 ${steps.length}개를 새 작업방 "${name.slice(0, 24)}"(으)로 뺐어요 — 이름을 정하세요`, '되돌리기', () => { const o = JSON.parse(was); l.steps = o.steps; l.vars = o.vars; const i = state.loops.indexOf(n); if (i >= 0 && !callsTo(n.id).length) { state.loops.splice(i, 1); if (activeId === n.id) activeId = l.id; } save(); renderAll(); });
+  roomRename(n.id);
+}
+function pickInline(id) {
+  const l = activeLoop(), r = locate(id), t = r && r.step.type === 'call' && callLoop(r.step); if (!t) return; if (callIssue(r.step, l.id) && !t.steps.length) { toast('그 작업방에 동작이 없어요'); return; }
+  const was = shot(l), flat = flatCalls({ ...l, vars: [], steps: [{ ...r.step, off: false }] }), box = flat.steps[0]; if (box.type !== 'group') { toast('서로 부르는 작업방이라 펼칠 수 없어요'); return; }
+  delete box.called; if (isOff(r.step)) box.off = true; const add = freshSteps([box]); walkSteps(add, s => { delete s.called; }); r.arr.splice(r.idx, 1, ...add); addVars(l, flat.vars); save(); renderSteps();
+  undoTo(`"${callName({ loop: t.id }).slice(0, 24)}" 작업방의 동작을 여기에 베껴 펼쳤어요 — 이제 그 작업방을 고쳐도 여기는 그대로예요`, [[l, was]]);
+}
 function pickDo(k, ids, el, at) {
   ids = ids || pickNow(); if (k === 'none') { pickClear(); return; } if (k === 'paste') { pickPaste(ids); return; } if (!ids.length) return;
   if (k === 'copy' || k === 'cut') pickCopy(ids, k === 'cut'); else if (k === 'del') pickDel(ids); else if (k === 'dup') pickDup(ids); else if (k === 'off') pickOff(ids);
   else if (k === 'wrap') { const a = el || headEl(ids[0]) || document.body, b = a.getBoundingClientRect(); pickWrapMenu(ids, a, at || (el ? null : { x: b.left + 40, y: b.bottom })); }
-  else if (k === 'group' || k === 'repeat' || k === 'if') pickWrap(ids, k); else if (k === 'unwrap') pickUnwrap(ids[0]);
+  else if (k === 'group' || k === 'repeat' || k === 'if') pickWrap(ids, k); else if (k === 'unwrap') pickUnwrap(ids[0]); else if (k === 'out') pickOut(ids); else if (k === 'inline') pickInline(ids[0]);
   else if (k === 'fold') setFold([ids[0]], !isFold(ids[0])); else if (k === 'pick') { pick.mode = !deskIsWide(); pickSet([ids[0]]); }
   else if (k === 'run') deskPart(ids[0], ids.length > 1 ? ids : false);
 }
@@ -147,9 +170,10 @@ function roomDup(id) {
 async function roomDel(id) {
   const l = loopBy(id); if (!l) return; const name = l.name || '이름 없음', busy = roomBusy(id);
   if (busy) { toast(`${busy} 지울 수 없어요`); return; } if (state.loops.length <= 1) { toast('마지막 작업방은 지울 수 없어요'); return; }
-  const n = countSteps(l), v = (l.vars || []).length;
+  const n = countSteps(l), v = (l.vars || []).length, by = callsTo(id);
   const ok = await askBox({ title: `"${name}" 작업방을 지울까요?`, yes: '지우기', danger: true, lines: [
     n || v ? `안의 ${[n ? `동작 ${n}개` : '', v ? `변수 ${v}개` : ''].filter(Boolean).join('와 ')}도 함께 지워져요.` : '비어 있는 작업방이에요.',
+    ...(by.length ? [`⚠ 이 작업방을 불러 쓰는 작업방이 있어요: ${by.slice(0, 5).map(x => `"${x.name || '이름 없음'}"`).join(', ')}${by.length > 5 ? ` 외 ${by.length - 5}개` : ''}. 지우면 그쪽 실행이 그 자리에서 멈춰요.`] : []),
     `PC의 macro-studio\\${l.folder} 폴더(찍은 그림·실행 기록)는 그대로 남아요. 필요 없으면 직접 지우세요.`, ...(n && typeof histRevive === 'function' ? ['잘못 지웠으면 바로 [되돌리기]를 누르거나, 한 달 안에 [🕘 바꾼 기록]에서 되살리세요.'] : [])] });
   const i = state.loops.indexOf(l); if (!ok || i < 0 || state.loops.length <= 1 || roomBusy(id)) return;
   if (activeId === id && !q1('#sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
@@ -161,15 +185,15 @@ function roomMove(id, d) { const i = state.loops.findIndex(l => l.id === id), j 
 function roomRename(id) {
   const l = loopBy(id), w = q1(`.room[data-loop="${CSS.escape(id)}"]`); if (!l || !w) return;
   const i = document.createElement('input'); i.type = 'text'; i.className = 'room-name'; i.value = l.name || ''; i.maxLength = 80; i.setAttribute('aria-label', '작업방 이름'); w.replaceChildren(i); i.focus(); i.select(); let done = false;
-  const end = ok => { if (done) return; done = true; const v = i.value.trim(); if (ok && v && v !== l.name) { l.name = v; save(); } renderChips(); if (l.id === activeId) q1('#loop-name').value = l.name; const c = q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c && ok !== 'blur') c.focus({ preventScroll: true }); };
-  i.onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') end(true); else if (e.key === 'Escape') { e.preventDefault(); end(false); } }; i.onblur = () => end('blur');
+  const end = ok => { if (done) return; done = true; const v = i.value.trim(); if (ok && v && v !== l.name) { l.name = v; save(); if (callHas(activeLoop().steps, id)) renderSteps(); } renderChips(); if (l.id === activeId) q1('#loop-name').value = l.name; const c = q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c && ok !== 'blur') c.focus({ preventScroll: true }); };
+  i.onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } }; i.onblur = () => end('blur');
 }
 function roomMenu(id, el, at) {
-  const l = loopBy(id); if (!l) return; const i = state.loops.indexOf(l), on = inDesk(), clip = pickClipN(), run = on && l.steps.length;
+  const l = loopBy(id); if (!l) return; const i = state.loops.indexOf(l), on = inDesk(), clip = pickClipN(), run = on && l.steps.length, can = id !== activeId && callCan().includes(l);
   popMenu([...(run ? [['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], null] : []), ['name', '✎', '이름 바꾸기', 'F2'], ['dup', '⧉', '복제'], ...(i > 0 ? [['up', '↑', '위로']] : []), ...(i < state.loops.length - 1 ? [['down', '↓', '아래로']] : []), null,
-    ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
+    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
     if (k === 'run' || k === 'dry') { roomGo(id); deskRun(k); } else if (k === 'name') roomRename(id); else if (k === 'dup') roomDup(id); else if (k === 'up' || k === 'down') roomMove(id, k === 'up' ? -1 : 1);
-    else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
+    else if (k === 'call') callPut(id); else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
   });
 }
 function railMenu(el, at) {   // 작업방 줄의 빈 곳
@@ -254,7 +278,7 @@ function roomDrop(to, ids, copy) {   // 동작을 다른 작업방 위에 놓음
   const l = activeLoop(), t = loopBy(to), steps = ids.map(id => locate(id)).filter(Boolean).map(r => r.step); if (!t || !steps.length) return;
   const was = [[l, shot(l)], [t, shot(t)]], add = freshSteps(steps); t.steps.push(...add); addVars(t, carryVars(l.vars, steps));
   if (!copy) ids.forEach(id => { const r = locate(id); if (r) r.arr.splice(r.idx, 1); }); pick.ids.clear(); save(); renderAll();
-  undoTo(`동작 ${steps.length}개를 "${String(t.name || '작업방').slice(0, 24)}" 맨 끝${copy ? '에 복사했어요' : '으로 옮겼어요'}${imgNote(steps, true)}`, was);
+  undoTo(`동작 ${steps.length}개를 "${String(t.name || '작업방').slice(0, 24)}" 맨 끝${copy ? '에 복사했어요' : '으로 옮겼어요'}${imgNote(steps, l, t)}`, was);
 }
 /* 작업방 순서 (마우스만: 폰에서는 옆으로 넘겨 보는 것과 겹침) */
 document.addEventListener('pointerdown', e => {
@@ -262,12 +286,12 @@ document.addEventListener('pointerdown', e => {
   const id = w.dataset.loop, x0 = e.clientX, y0 = e.clientY, was = state.loops.slice(); let on = false;
   const move = ev => {
     if (!on) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return; on = true; document.body.classList.add('drag-on'); }
-    const el = document.elementFromPoint(ev.clientX, ev.clientY), o = el && el.closest('.room'); if (!o || o.dataset.loop === id) { mark(); return; }
+    const el = document.elementFromPoint(ev.clientX, ev.clientY), o = el && el.closest('.room'), p = !o && id !== activeId ? dropSpot(ev.clientX, ev.clientY) : null; spotDraw(p); dragSay(p ? `🧩 "${callName({ loop: id }).slice(0, 20)}" 실행을 여기에` : '', ev); if (!o || o.dataset.loop === id) { mark(); return; }
     const r = o.querySelector('.chip').getBoundingClientRect(), low = deskIsWide() ? ev.clientY > r.top + r.height / 2 : ev.clientX > r.left + r.width / 2, l = loopBy(id), rest = state.loops.filter(x => x !== l);
     rest.splice(rest.indexOf(loopBy(o.dataset.loop)) + (low ? 1 : 0), 0, l); if (rest.some((x, i) => x !== state.loops[i])) { state.loops = rest; renderChips(); } mark();
   };
   const mark = () => { const c = q1(`.room[data-loop="${CSS.escape(id)}"]`); if (c) c.classList.add('dragging'); };
-  const end = ok => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); document.removeEventListener('keydown', key, true); if (!on) return; document.body.classList.remove('drag-on'); noClick(); if (!ok) state.loops = was; else if (state.loops.some((x, i) => x !== was[i])) save(); renderChips(); };
+  const end = ok => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); document.removeEventListener('keydown', key, true); if (!on) return; const p = spotNow; spotDraw(null); dragSay(''); document.body.classList.remove('drag-on'); noClick(); if (ok && p) { state.loops = was; renderChips(); callPut(id, p); return; } if (!ok) state.loops = was; else if (state.loops.some((x, i) => x !== was[i])) save(); renderChips(); };
   const up = ev => end(ev.type === 'pointerup'), key = ev => { if (ev.key === 'Escape' && on) { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } };
   document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up); document.addEventListener('keydown', key, true);
 });
@@ -298,7 +322,7 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
   if (t.closest('.loops')) { railMenu(t.closest('.loops'), at); return true; }
   const h = t.closest('.step > .step-head'); if (h) {
     const id = h.parentElement.dataset.id, many = pickTop();
-    if (many.length > 1 && many.includes(id)) popMenu([...(inDesk() ? [['run', '▶', `고른 ${many.length}개만 실행`], null] : []), ['group', '📂', '이름 묶음으로 묶기'], ['repeat', '🔁', '반복으로 묶기'], ['if', '❓', '조건으로 묶기'], null, ['copy', '📋', '복사', 'Ctrl+C'], ['cut', '✂', '잘라내기', 'Ctrl+X'], ['dup', '⧉', '복제', 'Ctrl+D'], ['off', '⏸', many.every(x => isOff(locate(x).step)) ? '다시 켜기' : '잠깐 끄기', 'Ctrl+/'], null, ['del', '🗑', `${many.length}개 지우기`, 'Del'], ['none', '✕', '고르기 끝', 'Esc']], h, at, `고른 동작 ${many.length}개로 할 일`, k => pickDo(k, k === 'none' ? null : many));
+    if (many.length > 1 && many.includes(id)) popMenu([...(inDesk() ? [['run', '▶', `고른 ${many.length}개만 실행`], null] : []), ['group', '📂', '이름 묶음으로 묶기'], ['repeat', '🔁', '반복으로 묶기'], ['if', '❓', '조건으로 묶기'], ['out', '🧩', '새 작업방으로 빼기 (불러 쓰기)'], null, ['copy', '📋', '복사', 'Ctrl+C'], ['cut', '✂', '잘라내기', 'Ctrl+X'], ['dup', '⧉', '복제', 'Ctrl+D'], ['off', '⏸', many.every(x => isOff(locate(x).step)) ? '다시 켜기' : '잠깐 끄기', 'Ctrl+/'], null, ['del', '🗑', `${many.length}개 지우기`, 'Del'], ['none', '✕', '고르기 끝', 'Esc']], h, at, `고른 동작 ${many.length}개로 할 일`, k => pickDo(k, k === 'none' ? null : many));
     else { if (pick.ids.size) pickClear(); stepMenu(headEl(id) && t.closest('#steps') ? headEl(id) : h, id, at); } return true;
   }
   const b = t.closest('[data-desk="run"], [data-desk="rec"], #add-step'); if (b && !b.disabled) {
@@ -309,7 +333,7 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
   }
   const g = t.closest('.var-grip'); if (g) { const v = (activeLoop().vars || [])[qa('.var-grip').indexOf(g)]; if (v) varMenu(v, g, at); return true; }
   const li = t.closest('#desk-log li'); if (li && (li.dataset.id || li.querySelector('time'))) {
-    const id = li.dataset.id, s = id && locate(id) ? locate(id).step : null, busy = desk.run || desk.rec;
+    const id = li.dataset.id, h = id ? stepHome(id) : null, s = h && h.step, busy = desk.run || desk.rec || (h && h.l !== activeLoop());   // 부른 작업방 안의 동작은 그 작업방에서
     popMenu([...(s ? [['fix', '✏️', '이 동작 고치기'], ...(busy ? [] : [['one', '▶', '이 동작만 해 보기'], ['on', '⏩', '여기부터 끝까지']]), null] : []), ['line', '📋', '이 줄 복사'], ['all', '📋', '기록 전부 복사']], li, at, '이 기록으로 할 일', async k => {
       if (k === 'fix') openStepSheet(id); else if (k === 'one' || k === 'on') deskPart(id, k === 'on');
       else { try { await navigator.clipboard.writeText(k === 'line' ? [...li.children].map(x => x.textContent).join('  ') : deskLogRows(desk.log, 1e6).map(r => `${r.at}  ${r.say}`).join('\r\n')); toast('복사했어요'); } catch { toast('복사하지 못했어요'); } }
@@ -345,7 +369,7 @@ function paneUI() {
   }); paneApply();
 }
 /* 🖱 무엇을 어디에서 할 수 있는지 한눈에 (오른쪽 칸) */
-const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·지우기 · 끌기 = 순서'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
+const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
   ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
 const pickWide0 = deskWide;
 deskWide = function (on) {

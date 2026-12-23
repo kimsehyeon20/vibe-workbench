@@ -33,6 +33,7 @@ function docSteps(steps, depth, offUp) {
 }
 /* 설명서 HTML. opts.values = 변수 처음 값도 넣기 */
 function docBuild(l, opts = {}) {
+  l = flatCalls(l);   // 🧩 부른 작업방의 동작까지 적음 (K5)
   const all = []; walkOn(l.steps, s => all.push(s));   // 실제로 도는 동작만 (꺼 둔 동작은 목록에만 흐리게)
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   const name = String(l.name || '작업방');

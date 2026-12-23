@@ -38,6 +38,7 @@ const TYPES = {
   repeat:   { ico: '🔁', label: '반복문 (동작을 묶어 반복)' },
   if:       { ico: '❓', label: '조건 (맞으면 동작 실행)' },
   group:    { ico: '📂', label: '이름 묶음 (동작을 한 덩어리로)' },
+  call:     { ico: '🧩', label: '다른 작업방 실행' },
   break:    { ico: '⏏️', label: '반복 빠져나가기' },
   next:     { ico: '⏭️', label: '다음 바퀴로 (이번 바퀴 건너뛰기)' },
   stop:     { ico: '🛑', label: '멈춤 (매크로 끝내기)' },
@@ -57,6 +58,56 @@ function isContainer(s) { return !!CONTAINERS[s.type]; }
 function groupTries(s) { const n = s && s.type === 'group' ? Math.round(Number(s.tries)) : 1; return Number.isFinite(n) && n >= 2 ? Math.min(10, n) : 1; }
 function groupName(s) { return String((s && s.alias) || '').replace(/[\r\n]/g, ' ').trim() || '이름 없는 묶음'; }
 function needsAgain(steps) { return anyStep(steps, s => groupTries(s) > 1); }
+/* 🧩 다른 작업방 실행 (K5): { type:'call', loop: 작업방 id, name: 그때 이름 }. 실행 파일을 만들 때 flatCalls 가 그 작업방의 동작을 이름 묶음으로 펼침 → 실행 부품은 새로 없음.
+   펼친 동작의 id = 부른id--원래id (실행 기록·결과를 부른 줄에 모으고, 누르면 그 작업방의 그 동작을 엶: stepHome) */
+const CALL_MAX = 300;   // 펼치는 횟수 한도 (서로 겹겹이 부르면 끝없이 커짐)
+function callLoop(s) { return state.loops.find(x => x.id === s.loop) || null; }
+function callName(s) { const t = callLoop(s); return String((t ? t.name : s.name) || '').replace(/[\r\n]/g, ' ').trim() || '이름 없음'; }
+function callRooms(steps, seen = new Set()) {   // 이 동작들이 (건너서라도) 부르는 작업방 id
+  walkOn(steps, s => { if (s.type !== 'call' || seen.has(s.loop)) return; const t = callLoop(s); if (t) { seen.add(t.id); callRooms(t.steps, seen); } });
+  return seen;
+}
+function callsTo(id) { return state.loops.filter(l => l.id !== id && callHas(l.steps, id)); }   // 이 작업방을 바로 부르는 작업방들
+function callHas(steps, id) { let hit = false; walkSteps(steps, s => { if (s.type === 'call' && s.loop === id) hit = true; }); return hit; }
+function callLoops(t, own) { const r = callRooms(t.steps); return t.id === own || r.has(own) || r.has(t.id); }   // own 에서 t 를 부르면 돌고 도나
+function callHoles(t, seen = new Set()) {   // 부를 작업방 안에 입력이 빠진 동작 수 (그 안에서 또 부르는 것까지, 한 번씩)
+  if (seen.has(t.id)) return 0; seen.add(t.id); let n = 0;
+  walkOn(t.steps, s => { if (s.type === 'call') { const u = callLoop(s); n += u && u.steps.length ? callHoles(u, seen) : 1; } else if (stepIssue(s)) n++; });
+  return n;
+}
+function callIssue(s, own) {
+  if (!s.loop) return '실행할 작업방을 고르세요';
+  const t = callLoop(s); if (!t) return `'${callName(s)}' 작업방이 없어요 — 지웠으면 다른 작업방을 고르세요`;
+  if (callLoops(t, own)) return `'${callName(s)}' 작업방이 다시 이 작업방을 불러요 — 끝나지 않으니 다른 작업방을 고르세요`;
+  if (!t.steps.length) return `'${callName(s)}' 작업방에 동작이 없어요`;
+  const n = callHoles(t); return n ? `'${callName(s)}' 작업방에 입력이 빠진 동작이 ${n}개 있어요` : null;
+}
+function callMark(s) { return s.type === 'call' ? [...callRooms([{ ...s, off: false }])].map(id => JSON.stringify(state.loops.find(l => l.id === id).steps)).join() : ''; }   // 부른 작업방을 고치면 부른 동작도 '고친 것'
+/* 부른 작업방을 펼친 모습 (부르는 것이 없으면 l 그대로). 변수의 처음 값은 부르는 쪽 것이 먼저. 시작 전 대기·예약·동작 사이는 부르는 쪽 것만 */
+function flatCalls(l) {
+  if (!l || !anyStep(l.steps, s => s.type === 'call')) return l;
+  const vars = (l.vars || []).map(v => ({ ...v })), more = [], own = l.id || activeId; let n = 0;
+  const open = (steps, pre, path, inRep) => (steps || []).map(s0 => {
+    const s = { ...s0, id: pre + s0.id };
+    if (pre && !inRep) { if (s.type === 'break' || s.type === 'next') s.off = true; else if (s.notfound === 'next') s.notfound = 'pause'; }   // 부른 작업방에서 갈 곳이 없던 것은 부른 쪽 반복을 건드리지 않게
+    if (isOff(s)) return s;
+    if (s.type !== 'call') { (childListsOf(s) || []).forEach(c => { s[c.key] = open(s[c.key], pre, path, inRep || s.type === 'repeat'); }); return s; }
+    const t = callLoop(s), bad = !t || path.includes(t.id) || ++n > CALL_MAX;
+    if (bad) return { id: s.id, type: 'stop', note: `'${callName(s)}' 작업방을 실행할 수 없어 여기서 끝냄` };   // 빼고 이어 가면 엉뚱한 화면에 입력할 수 있음
+    (t.vars || []).forEach(v => { const k = cleanVarName(v.name); if (k && !vars.some(x => cleanVarName(x.name) === k)) vars.push({ ...v }); });
+    if (t.folder && imgNames(t).length && !more.some(m => m.folder === t.folder)) more.push({ folder: t.folder, dir: imgDirOf(t) });   // 공용 폴더에 없을 때 볼 그 작업방의 이미지 폴더
+    return { id: s.id, type: 'group', called: true, alias: callName(s), ...(s.note ? { note: s.note } : {}), ...(s.confirm ? { confirm: true } : {}), children: open(t.steps, s.id + '--', [...path, t.id], false) };
+  });
+  const steps = open(l.steps, '', [own], false);
+  return { ...l, vars, steps, ...(more.length ? { moreImg: more } : {}) };
+}
+/* 실행 기록의 id → { l: 그 동작이 든 작업방, step, id }. 부른 작업방 안의 동작이면 그 작업방에서 */
+function stepHome(id, l = activeLoop()) {
+  id = String(id || ''); const r = locate(id, l.steps); if (r) return { l, step: r.step, id };
+  const i = id.indexOf('--'), c = i > 0 && locate(id.slice(0, i), l.steps), t = c && c.step.type === 'call' && callLoop(c.step);
+  return t && t !== l ? stepHome(id.slice(i + 2), t) : null;
+}
+function stepTop(id) { id = String(id || ''); const i = id.indexOf('--'); return i > 0 && !locate(id) ? id.slice(0, i) : id; }   // 지금 목록에 보이는 동작 (부른 작업방 안이면 부른 줄)
 /* 트리 전체를 순회(묶음 안의 동작까지) */
 function walkSteps(steps, fn) {
   (steps || []).forEach(s => {
@@ -744,9 +795,11 @@ function varNames(l, all) {
     if (isReadStep(x) && cleanVarName(x.readTo)) s.add(cleanVarName(x.readTo));   // 📖 웹 글자 읽기 (D13)
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
     if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}
+    if (x.type === 'call') callRooms([{ ...x, off: false }]).forEach(id => { const t = state.loops.find(y => y.id === id); varNames({ vars: t.vars, steps: noCalls(t.steps) }).forEach(n => s.add(n)); });   // 🧩 부른 작업방과 변수를 함께 씀
   });
   return [...s];
 }
+function noCalls(steps) { return (steps || []).filter(s => s.type !== 'call').map(s => { const o = { ...s }; (childListsOf(s) || []).forEach(c => { o[c.key] = noCalls(s[c.key]); }); return o; }); }
 /* 아직 안 쓴 기본 이미지 이름 (이미지1, 이미지2 …) */
 function freeImgName(l, base = '이미지') { const used = new Set([...imgNames(l, true), ...clipImgNames(l, true)]); let n = 1; while (used.has(`${base}${n}`)) n++; return `${base}${n}`; }
 /* 미리 찍어 둬야 하는 이미지 (찾기용 + 보관 동작이 만들지 않는 붙여넣기용) */
@@ -765,7 +818,7 @@ function clipImgNames(l, all) {
   return [...s];
 }
 /* 반복문 밖에 놓인 "반복 빠져나가기"·"다음 바퀴로"·찾기의 '이번 바퀴 건너뛰기'(갈 곳이 없음) */
-let ORPHAN = new Set();
+let ORPHAN = new Set(), issueLoop = '';   // issueLoop = 지금 살펴보는 작업방 (🧩 돌고 도는 부르기 찾기)
 /* 반복문 안의 찾기 동작이 '못 찾으면 이번 바퀴 건너뛰기'인가 — 끝에 "건너뛴 바퀴 N번"을 셀지 */
 function hasNextFind(steps) {
   let f = false;
@@ -794,7 +847,7 @@ function skipRoundWhy(steps) {
   return w.length ? w.map((x, i) => x[i === w.length - 1 ? 1 : 0]).join(' ') : '못 찾아';
 }
 function refreshOrphans(l) {
-  ORPHAN = new Set();
+  ORPHAN = new Set(); issueLoop = l.id || '';
   (function rec(steps, inRep) {
     (steps || []).forEach(s => {
       if ((s.type === 'break' || s.type === 'next' || (isFindStep(s) && s.notfound === 'next')) && !inRep) ORPHAN.add(s.id);
@@ -907,6 +960,8 @@ function migrateStep(s) {
     if (s.alias != null) s.alias = String(s.alias);
     if (groupTries(s) > 1) s.tries = groupTries(s); else delete s.tries;
   }
+  if (s.type === 'call') { s.loop = String(s.loop ?? ''); s.name = String(s.name ?? '').slice(0, 80); }   // 🧩 (K5)
+  if (s.type === 'group') delete s.called;
   if (s.type === 'hotkey') {
     // 옛 "직접 입력"(수식키 버튼 + 키 하나) → 글로 적는 키 조합 "Ctrl+Shift+N"
     if (s.preset === 'custom' && s.combo == null) s.combo = [...(s.mods || []).map(m => MOD_LABEL[m] || m), s.key].filter(Boolean).join('+');
@@ -973,10 +1028,13 @@ function listOf(parentId, key) {
 /* 📌 녹화 끼울 자리 (D12): 메모리에만(새로고침하면 사라짐). 동작 앞/뒤, 또는 묶음 안 맨 끝(빈 묶음에도 넣게).
    동작의 번호가 아니라 아이디로 기억 → 옮겨도 따라가고, 지웠거나 다른 작업방이면 없는 것 */
 let recAt = null;   // { loopId, id, before } 또는 { loopId, parentId, key }
-function stepNo(id, steps) {   // "3번" · 묶음 안이면 "2번 안 1번"
+function stepNo(id, steps) {   // "3번" · 묶음 안이면 "2번 안 1번" · 부른 작업방 안이면 부른 줄의 번호
+  const i = String(id || '').indexOf('--'); return stepNoIn(id, steps) || (i > 0 ? stepNoIn(id.slice(0, i), steps) : '');
+}
+function stepNoIn(id, steps) {
   for (let i = 0; i < (steps || []).length; i++) {
     if (steps[i].id === id) return `${i + 1}번`;
-    for (const c of childListsOf(steps[i]) || []) { const r = stepNo(id, steps[i][c.key]); if (r) return `${i + 1}번${c.key === 'elseChildren' ? '의 "아니면"' : ''} 안 ${r}`; }
+    for (const c of childListsOf(steps[i]) || []) { const r = stepNoIn(id, steps[i][c.key]); if (r) return `${i + 1}번${c.key === 'elseChildren' ? '의 "아니면"' : ''} 안 ${r}`; }
   }
   return '';
 }
@@ -1166,7 +1224,8 @@ function stepDesc(s) {
       if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
         return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
       return al + `${repCount(s) > 0 ? `${repCount(s)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
-    case 'group': return al + `묶음 (동작 ${kidsText(s.children)})${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}`;
+    case 'call': return `작업방 '${callName(s)}' 실행${callLoop(s) ? ` (동작 ${countSteps(callLoop(s))}개)` : ''}`;
+    case 'group': return s.called ? `작업방 '${groupName(s)}' 실행 (동작 ${countSteps({ steps: s.children })}개)` : al + `묶음 (동작 ${kidsText(s.children)})${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}`;
     case 'if': return al + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
@@ -1222,6 +1281,7 @@ function stepSay(s) {
     case 'imgpaste': return { t: `'${cleanImgName(s.img) || '?'}' 그림 붙여넣기`, d: '' };
     case 'aiask': return { t: `${s.who === 'human' ? '사람' : 'AI'}에게 묻기 → {${cleanVarName(s.saveTo) || '?'}}`, d: String(s.question || '').replace(/\s+/g, ' ').trim() };
     case 'repeat': case 'if': { const x = al(stepDesc(s)), i = s.type === 'if' ? x.lastIndexOf(' → ') : x.indexOf(' (동작 '); return i > 0 ? { t: x.slice(0, i).replace(/웹 요소 '/, "'"), d: x.slice(i).replace(/^ → |^ /, '').replace(/^\((동작 [^)]*)\)/, '$1') } : { t: x, d: '' }; }
+    case 'call': return { t: `'${callName(s)}' 작업방 실행`, d: callLoop(s) ? `동작 ${countSteps(callLoop(s))}개` : '' };
     case 'group': return { t: '이름 묶음', d: `동작 ${kidsText(s.children)}${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}` };
     case 'break': return { t: '반복 끝내기', d: '가장 가까운 반복문의 다음 동작으로' };
     case 'next': return { t: '다음 바퀴로', d: '이번 바퀴의 남은 동작은 건너뜀' };
@@ -1263,6 +1323,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'aiask': return [s.who === 'human' ? '사람에게 묻기' : 'AI에게 묻기', x.d, `→ {${cleanVarName(s.saveTo) || '?'}}`];
     case 'repeat': return ['반복', x.t, x.d];
     case 'if': return ['조건', x.t, x.d];
+    case 'call': return ['작업방 실행', s.loop ? callName(s) : '', x.d];
     case 'group': return ['묶음', s.alias ? '' : '(이름 없음)', x.d];
     default: return [x.t, '', x.d];
   }
@@ -1442,6 +1503,7 @@ function stepIssue(s) {
       return null;
     }
     case 'group': return countOf(s.children) ? null : '묶을 동작을 넣으세요';
+    case 'call': return callIssue(s, issueLoop || activeId);
     case 'break': case 'next': return ORPHAN.has(s.id) ? '반복문 안에 넣어야 해요 (밖에선 갈 곳이 없어요)' : null;
     case 'stop': return null;
     default: return TYPES[s.type] ? null : '이 버전이 모르는 동작이에요 — 화면을 새로 고치거나, 필요 없으면 지우세요';
@@ -1507,7 +1569,7 @@ function offAbove(id, steps) { return stepPath(id, steps).some(isOff); }
 function isFold(id) { return !!(state.fold && state.fold[id]); }
 function setFold(ids, on) { const f = state.fold || (state.fold = {}); ids.forEach(id => { if (on) f[id] = 1; else delete f[id]; }); save(); renderSteps(); }
 function unfoldTo(id) { const shut = stepPath(id).slice(0, -1).filter(s => isFold(s.id)).map(s => s.id); if (shut.length) setFold(shut, false); }   // 접힌 묶음 안의 동작을 볼 때 펴기
-function shownRow(id) { const p = stepPath(id), i = p.findIndex(s => isFold(s.id)); return i >= 0 && i < p.length - 1 ? p[i].id : id; }   // 접혀 안 보이면 접힌 묶음의 줄
+function shownRow(id) { id = stepTop(id); const p = stepPath(id), i = p.findIndex(s => isFold(s.id)); return i >= 0 && i < p.length - 1 ? p[i].id : id; }   // 접혀 안 보이면 접힌 묶음의 줄
 
 /* 묶음 칸의 머리줄: 이름 · 📌(녹화를 이 칸 맨 끝에) · + 동작 넣기 */
 function childHead(s, c) {
@@ -1745,6 +1807,8 @@ let draft = null, editingId = null, addTarget = { parentId: null, key: null, aft
 let kindOpen = false, kindFind = '', advOpen = false, cleanDraft = '';   // 종류 고르는 중 · 찾는 말 · 🔧 자세한 설정 펼침 · 열었을 때 모습(고쳤는지 보려고)
 
 function openStepSheet(id, parentId, key, after) {   // after = 이 동작 바로 뒤에 새 동작 넣기 (F6)
+  const far = id != null && !locate(id) ? stepHome(id) : null;
+  if (far) { if (typeof sheetLeave === 'function' && !sheetLeave()) return; activeId = far.l.id; id = far.id; renderAll(); toast(`🧩 "${String(far.l.name || '작업방').slice(0, 24)}" 작업방 안의 동작이에요`); }   // 부른 작업방 안의 동작 → 그 작업방에서 (K5)
   if (id != null) unfoldTo(id);   // 접힌 묶음 안이면 펴서 보이게 (K3)
   if (typeof sheetLeave === 'function' && !sheetLeave()) return;   // 넓은 창에서 편집하다 다른 동작을 누름 → 고친 것부터 저장 (F7)
   if (!$('#toast').querySelector('button')) $('#toast').hidden = true;   // 앞의 안내가 편집 창을 가리지 않게 ([되돌리기]가 있는 것은 그대로)
@@ -1826,6 +1890,7 @@ function setType(type) {
     setvar:   { type, name: varNames(activeLoop())[0] || '변수1', from: 'text', value: '', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), datePart: 'yyyy', dateOffset: 0, askText: '', askDefault: '' },
     repeat:   { type, alias: '', count: 3, children: [] },
     group:    { type, alias: '', children: [] },
+    call:     { type, loop: (callCan()[0] || {}).id || '', name: '' },
     if:       { type, alias: '', what: 'region', read: 'number', mode: 'screen', region: reg(100, 100, 300, 150), src: 'const', op: 'ge', value: '', mode2: 'screen', region2: reg(100, 300, 300, 350),
                 varName: '', img: '', text: '', area: 'screen', tol: 25, sim: 100, bright: false, children: [], elseChildren: [] },
     break:    { type },
@@ -2357,6 +2422,14 @@ function fieldsFor(type) {
         + `<p class="hint">돌 때마다 {${ivn}} 에 첫 번호부터 1씩 늘어난 값(1, 2, 3 …)이 들어가요. 글자 "{${ivn}}번째"·파일 이름 "보고서_{${ivn}}" 처럼 써요. 엑셀 목록을 한 줄씩이면 위의 <b>📗 엑셀 줄마다</b>가 더 쉬워요(빈 칸에서 알아서 끝).</p></details>`;
       return h;
     }
+    case 'call': {   // 🧩 다른 작업방 실행 (K5)
+      const can = callCan(), now = callLoop(draft), all = now && !can.includes(now) ? [now, ...can] : can, t = now;
+      if (!all.length && !draft.loop) return '<p class="hint" style="margin-top:0"><b>부를 작업방이 아직 없어요.</b> 왼쪽 <b>[+ 새 작업방]</b>에 로그인처럼 자주 쓰는 앞부분을 따로 만들어 두면 여기서 고를 수 있어요. 이미 만든 동작을 골라 우클릭 → <b>새 작업방으로 빼기</b>도 돼요.</p>';
+      return selF('실행할 작업방', 'loop', { ...(now ? {} : { [draft.loop || '']: draft.loop ? `(없는 작업방) ${callName(draft)}` : '고르세요' }), ...Object.fromEntries(all.map(x => [x.id, escapeHtml(`${x.name || '이름 없음'} · 동작 ${countSteps(x)}개`)])) })
+        + (t ? `<div class="call-peek"><ol>${t.steps.slice(0, 5).map(x => `<li${isOff(x) ? ' class="off"' : ''}><span aria-hidden="true">${stepType(x).ico}</span> ${escapeHtml(stepSay(x).t)}</li>`).join('')}</ol>${t.steps.length > 5 ? `<p class="hint">… 모두 ${t.steps.length}줄</p>` : ''}<button type="button" class="mini" id="call-go">🧩 그 작업방 열기</button></div>` : '')
+        + `<p class="hint">로그인처럼 <b>여러 매크로가 함께 쓰는 부분</b>을 작업방 하나로 두고 불러 써요. 그 작업방을 고치면 부르는 곳이 <b>모두 함께</b> 바뀌어요.</p>`
+        + `<details class="adv"><summary>더 알아 두기</summary><p class="hint">변수는 함께 써요(그 작업방에서 담은 {접수번호} 를 뒤에서 그대로). 같은 이름의 처음 값이 다르면 <b>이 작업방의 값</b>을 써요. 그 작업방의 시작 전 대기·예약·동작 사이는 안 써요. 그 안의 🛑 매크로 끝내기는 <b>전체</b>를 끝내요. 공유 링크·따로 받은 파일에는 그 동작이 펼쳐져 들어가요.</p></details>`;
+    }
     case 'group': {   // 📂 이름 묶음 (K3)
       const n = groupTries(draft), o = { 1: '정한 대로 (멈춤 등)', 2: '처음부터 1번 더', 3: '처음부터 2번 더', 5: '처음부터 4번 더' }; if (!o[n]) o[n] = `처음부터 ${n - 1}번 더`;
       return inpT('묶음 이름', 'alias', '예: 로그인', 'maxlength="40"')
@@ -2381,9 +2454,10 @@ function chk(group, value, label, on) {
   const active = on !== undefined ? on : String(draft[group]) === String(value);
   return `<button class="chk${active ? ' on' : ''}" data-group="${group}" data-value="${value}">${label}</button>`;
 }
-const RERENDER_KEYS = ['preset', 'notfound', 'op'];
+const RERENDER_KEYS = ['preset', 'notfound', 'op', 'loop'];
+function callCan() { const own = activeLoop().id; return state.loops.filter(t => !callLoops(t, own) && t.steps.length); }   // 지금 작업방에서 부를 수 있는 작업방 (돌고 도는 것·빈 것 빼고)
 function bindFields() {
-  const body = $('#sheet-body');
+  const body = $('#sheet-body'), go = $('#call-go'); if (go) go.onclick = () => { const t = callLoop(draft); if (!t || !sheetCommit()) return; activeId = t.id; renderAll(); toast(`🧩 "${callName(draft)}" 작업방이에요 — 여기서 고치면 부르는 곳이 모두 바뀌어요`); };
   body.querySelectorAll('input[data-k], select[data-k]').forEach(el => {
     el.oninput = () => {
       const k = el.dataset.k;
@@ -2536,6 +2610,7 @@ function finalizeDraft(d) {
       d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d);
     }
   }
+  if (d.type === 'call') d.name = callLoop(d) ? callName(d) : String(d.name || '');   // 🧩 (K5): 지운 뒤에도 무엇이었는지 알게
   if (d.type === 'group') { d.tries = groupTries(d); if (d.tries < 2) delete d.tries; }   // 📂 (K3)
   if (d.type === 'excel') { if (d.many !== true) delete d.many; if (d.clear !== true || !d.many || d.pos === 'next') delete d.clear; }   // 📊 표로 나눠 넣기 (D18)
   if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
@@ -2694,7 +2769,7 @@ function buildPreviewSteps() {
   const box = $('#prev-steps');
   box.innerHTML = '';
   prev.flat = [];
-  flattenPreview(previewSteps(), prev.flat);
+  flattenPreview(flatCalls({ ...activeLoop(), steps: previewSteps() }).steps, prev.flat);
   prev.flat.forEach((s, i) => {
     const t = stepType(s);
     const d = document.createElement('div');
@@ -2930,10 +3005,11 @@ function b64decodeUtf8(b64) {
 
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
-function designOf(l) {
-  const loop = JSON.parse(JSON.stringify(l));
+function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg;
   const used = [];
-  walkSteps(loop.steps, s => {   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
+  walkSteps(loop.steps, s => {
+    delete s.called;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
     if (s.type === 'hotkey' && String(s.preset).startsWith('my:')) {
       const mk = myKey(s.preset.slice(3));
       if (mk) { s.combo = mk.combo; s.keyName = mk.name; if (!used.some(u => u.id === mk.id)) used.push({ ...mk }); }
@@ -2944,8 +3020,8 @@ function designOf(l) {
 /* 설계도는 "읽을 수 있는 JSON 글자" 그대로 넣음.
    ★ 예전엔 base64(알아볼 수 없는 긴 글자 덩어리)였는데, 회사 백신(AMSI)이 "숨겨 둔 악성 코드"로 오해해 .ps1 을 막을 수 있어 바꿈.
    주석이 끝나지 않게 > * 는 \u 로 바꿔 적고, 줄마다 "| " 를 붙여 나눔(줄 끝이 빈칸이 되지 않게 자름) */
-function designBlock(l, style) {
-  const json = JSON.stringify(designOf(l)).replace(/[<>*\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+function designBlock(l, style, keep) {
+  const json = JSON.stringify(designOf(l, keep)).replace(/[<>*\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   const rows = [];
   for (let i = 0; i < json.length;) {
     let j = Math.min(json.length, i + 100);
@@ -3013,6 +3089,7 @@ function zipBytes(files) {
 
 /* --- AutoHotkey v2 --- */
 function genAHK(l) {
+  l = flatCalls(l);
   refreshOrphans(l);
   genSecrets = new Set(secretVarNames(l));
   const L = [];
@@ -8715,6 +8792,7 @@ function needsClipImg(steps) { return anyStep(steps, s => s.type === 'clipsave' 
 function needsAi(steps) { return anyStep(steps, s => s.type === 'aiask'); }
 
 function genPS1(l, opts = {}) {
+  const src = l; l = flatCalls(l);   // 🧩 부른 작업방 펼치기 (K5)
   refreshOrphans(l);
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
@@ -8943,6 +9021,7 @@ function genPS1(l, opts = {}) {
   } else {
     P.push('$IMGDIRS = @($IMGDIR)');
   }
+  (l.moreImg || []).filter(m => pack || /^([A-Za-z]:|\\\\)/.test(m.dir)).forEach(m => P.push(/^([A-Za-z]:|\\\\)/.test(m.dir) ? `$IMGDIRS += ${psStr(m.dir)}   # 부른 작업방의 이미지 폴더` : `$IMGDIRS += Join-Path (Split-Path -Parent $PSScriptRoot) ${psStr(m.folder + '\\' + m.dir)}   # 부른 작업방의 이미지 폴더`));
   P.push("function ImgPath($name){ foreach($d in $IMGDIRS){ $p = Join-Path $d ([string]$name + '.png'); if(Test-Path -LiteralPath $p){ return $p } }; return (Join-Path $IMGDIRS[0] ([string]$name + '.png')) }   # 있는 곳을 먼저, 없으면 새로 저장할 곳(공용 먼저)");
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
@@ -9020,7 +9099,7 @@ function genPS1(l, opts = {}) {
   if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
   P.push('RunLog "=== 끝까지 실행했어요"');
   P.push('Write-Host "✅ 매크로가 끝났어요."');
-  P.push(...designBlock(l, 'ps'));
+  P.push(...designBlock(src, 'ps', pack));
   return P.join('\r\n') + '\r\n';
 }
 /* 📂 '안 되면 처음부터 다시' 묶음 (K3). 다시 하기도 for 라서, 그 안에서 바깥 반복의 다음 바퀴·빠져나가기는 이름표(PS `continue r3`)나 쪽지 변수(파이썬 `_gl5`)로 묶음을 지나감.
@@ -9903,6 +9982,7 @@ function pyConf(s) {
   return Math.round(Math.min(0.99, Math.max(0.5, base + adj)) * 100) / 100;
 }
 function genPY(l, opts = {}) {
+  const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
   pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
@@ -10245,6 +10325,7 @@ function genPY(l, opts = {}) {
   } else {
     P.push('IMGDIRS = [IMGDIR]');
   }
+  (l.moreImg || []).filter(m => pack || /^([A-Za-z]:|\\\\)/.test(m.dir)).forEach(m => P.push(/^([A-Za-z]:|\\\\)/.test(m.dir) ? `IMGDIRS.append(${pyJ(m.dir)})   # 부른 작업방의 이미지 폴더` : `IMGDIRS.append(os.path.join(os.path.dirname(BASE_DIR), ${pyJ(m.folder)}, ${pyJ(m.dir)}))   # 부른 작업방의 이미지 폴더`));
   P.push('def img_path(name):   # 있는 곳을 먼저, 없으면 새로 저장할 곳(공용 먼저)');
   P.push('    for _d in IMGDIRS:');
   P.push('        _p = os.path.join(_d, str(name) + ".png")');
@@ -10431,7 +10512,7 @@ function genPY(l, opts = {}) {
     P.push('        try: input("엔터를 누르면 창을 닫아요...")');
     P.push('        except Exception: pass');
   }
-  P.push(...designBlock(l, 'py'));
+  P.push(...designBlock(src, 'py', pack));
   return P.join('\r\n') + '\r\n';
 }
 /* 묶음(반복문·조건)까지 재귀로 파이썬 코드 생성 (들여쓰기 중요) */
@@ -14063,7 +14144,7 @@ function genPyBat(l, pyName) {
 }
 /* .ahk 에서 안 되는 기능 목록 (내보낼 때 알려줌) */
 function ahkUnsupported(l) {
-  const m = new Set();
+  const m = new Set(); l = flatCalls(l);
   walkOn(l.steps, s => {   // 꺼 둔 동작은 어차피 안 돎
     if (s.type === 'readput') m.add('영역 값 읽어 입력');
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
@@ -14088,7 +14169,7 @@ function ahkUnsupported(l) {
 }
 /* 건너뛰는 조건 안에 "멈춤/반복 빠져나가기"가 있으면 반복이 안 끝날 수 있음 */
 function ahkLostExit(l) {
-  return anyStep(l.steps, s => s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text' || s.what === 'web')
+  return anyStep(flatCalls(l).steps, s => s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text' || s.what === 'web')
     && anyStep([...(s.children || []), ...(s.elseChildren || [])], x => x.type === 'stop' || x.type === 'break'));
 }
 
@@ -14270,7 +14351,7 @@ function genMenu() {
 function countSteps(l) { let n = 0; walkSteps(l.steps, () => n++); return n; }
 function packList(lang = 'ps') {
   return state.loops.map(l => ({ folder: l.folder, name: String(l.name || '').replace(/[\r\n]/g, ' '), steps: countSteps(l),
-    images: imgNames(l), imgDir: imgDirOf(l), vars: (l.vars || []).filter(v => cleanVarName(v.name)).length, lang }));
+    images: imgNames(flatCalls(l)), imgDir: imgDirOf(l), vars: (flatCalls(l).vars || []).filter(v => cleanVarName(v.name)).length, lang }));
 }
 function packReadme(list, built) {
   const isPy = (list[0] && list[0].lang) === 'py';
@@ -14440,7 +14521,7 @@ function doExport(kind) {
     toast('글자 찾기 시험 도우미를 받았어요 (text-find-test) — 매크로 파일과 같은 폴더에 두세요');
   } else if (kind === 'imgcap') {
     const ps1 = 'image-capture.ps1';
-    download(ps1, genImageCapturer(imgNames(l), imgDirOf(l)), 'text/plain;charset=utf-8');
+    download(ps1, genImageCapturer(imgNames(flatCalls(l)), imgDirOf(l)), 'text/plain;charset=utf-8');
     download('image-capture-run.bat', genHelperBat(ps1), 'application/bat');
     toast('이미지 캡처 도우미를 받았어요 — 매크로 파일과 같은 폴더에 두세요');
   } else if (kind === 'backup') {

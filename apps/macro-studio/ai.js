@@ -166,6 +166,7 @@ function aiStepSpec() {
       by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name' }, name: { t: 'str', d: '' }, aid: { t: 'str', d: '' }, near: { t: 'str', d: '' }, side: { t: 'enum', e: Object.keys(SIDES), d: 'right' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 },
     },
+    call: { loop: { t: 'enum', e: typeof callCan === 'function' ? callCan().map(x => x.id) : [], h: '실행할 작업방 = 지금 작업방 JSON 의 otherLoops 에 있는 id. 로그인처럼 이미 따로 만든 부분을 다시 만들지 말고 부를 때. 변수는 함께 씀. 그 작업방의 동작은 여기서 못 고침' } },
     break: {},
     next: {},
     stop: {},
@@ -246,13 +247,14 @@ function aiOutline(l, masker, spec = aiStepSpec()) {
     (childListsOf(s) || []).forEach(c => { o[c.key] = (s[c.key] || []).map(one); });
     return o;
   };
-  const steps = (l.steps || []).map(one);
+  const steps = (l.steps || []).map(one), other = typeof callCan === 'function' ? callCan().map(x => ({ id: x.id, name: String(x.name || '').slice(0, 60), steps: x.steps.length })) : [];   // 🧩 부를 수 있는 작업방 이름만 (안의 동작은 안 보냄)
   return {
     handles,
     data: {
       loop: { name: l.name || '', gap: l.gap, delay: l.delay },
       vars: (l.vars || []).map(v => cleanVarName(v.name)).filter(Boolean),   // 이름만 (값은 안 보냄)
       myKeys: (state.myKeys || []).map(k => ({ preset: 'my:' + k.id, name: k.name, combo: k.combo })),
+      ...(other.length ? { otherLoops: other } : {}),
       steps,
     },
   };
