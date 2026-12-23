@@ -707,6 +707,20 @@ function recSecretPrep(loop, taken) {
   steps.unshift(...asks); loop.steps = steps;
   return asks.length;
 }
+/* 📖 녹화 중 F7 → '글자 읽어 담기' (J5b): 가리킨 대상을 붙여넣은 것과 같은 칸으로 바꾸고, 담을 변수는 이름표로 지음(이미 있으면 번호). 돌려줌: 지은 이름들 */
+function recReadPrep(loop, taken) {
+  const busy = new Set(taken || []), out = [], steps = Array.isArray(loop.steps) ? loop.steps : [];
+  walkSteps(steps, x => { const k = x.type === 'setvar' ? cleanVarName(x.name) : ''; if (k) busy.add(k); });
+  walkSteps(steps, x => {
+    if (x.type !== 'webclick' || x.act !== 'read' || !Array.isArray(x.read)) return;
+    const r = { ...(x.rec && typeof x.rec === 'object' ? x.rec : {}), read: x.read }, w = readWays(r)[0]; delete x.read;
+    if (w) { ['by', 'aid', 'near', 'side'].forEach(k => delete x[k]); Object.assign(x, waySet(w, r)); }
+    x.rec = READ_FIELDS.includes(r.ctype) ? r : { ...r, name: '' };   // 칸이 아니면 이름이 곧 그때의 값이라 안 남김
+    const base = readName(x) || '읽은글자'; let n = base, i = 1; while (busy.has(n)) n = base.slice(0, 37) + (++i);
+    busy.add(n); out.push(n); x.readTo = n;
+  });
+  return out;
+}
 function btnOf(s) { return s && (s.button === 'right' || s.button === 'middle') ? s.button : 'left'; }   // 생성 코드에 넣는 마우스 단추는 이 셋만 (불러온·공유받은 설계도의 다른 글자가 코드로 끼어들지 않게)
 function cleanVarName(v) { return String(v == null ? '' : v).replace(/[{}=\r\n\t`]/g, '').trim().replace(/^#+\s*/, '').slice(0, 40); }   // # 로 시작하면 variables.txt 에서 메모 줄이 돼서 뗌
 function imgDirOf(l) { const d = String((l && l.imgDir) || '').replace(/["'`\r\n\t]/g, '').trim().replace(/[\\/]+$/, ''); return d || 'images'; }
@@ -11540,7 +11554,8 @@ public class RecStep {
   public string Button = "left";
   public bool Double;
   public RecTarget Target;
-  public string Act = "", Want = "";   // 요소 동작: "" = 누르기 · "set" = 값 넣기(Want = 넣을 값, D19)
+  public string Act = "", Want = "";   // 요소 동작: "" = 누르기 · "set" = 값 넣기(Want = 넣을 값, D19) · F7 로 넣은 것(J5b): "move" 올리기 · "read" 글자 읽기 · "none" 보일 때까지 · "gone" 사라질 때까지
+  public List<ReadWay> Reads;          // 글자 읽기: 읽는 방법들 (가리키기 F8 과 같은 것)
   public string Text = "";
   public string Preset = "";
   public string Combo = "";
@@ -11666,7 +11681,9 @@ public class RecCore {
   void Place(RecStep s, long t0, long t1) {
     if (RecordWaits && lastEnd >= 0) {
       long gap = Math.Min(30000L, t0 - lastEnd - PausedBetween(lastEnd, t0));
-      if (gap >= 1200) {
+      if (gap >= 1200 && Last != null && Last.Act == "gone") {   // ⏳ 사라지기를 기다린 시간 → 그 동작이 찾아보는 횟수로 (기다리기를 또 넣지 않음)
+        Last.Retries = Math.Min(60, Math.Max(Last.Retries, (int)Math.Ceiling((gap / 1000.0 + 3) / 0.7)));
+      } else if (gap >= 1200) {
         double g = gap / 1000.0;
         bool fold = s.Type == "webclick" && s.Target != null && !SameTarget(Last, s.Target);
         RecStep w = new RecStep(); w.Type = "wait"; w.T0 = lastEnd; w.T1 = t0;
@@ -11701,7 +11718,7 @@ public class RecCore {
     lock (Gate) {
       EndTextNoLock();
       RecStep L = Last;
-      if (L != null && (L.Type == "click" || L.Type == "webclick") && L.Button == btn && !L.Double
+      if (L != null && (L.Type == "click" || L.Type == "webclick") && (L.Act == "" || L.Act == "set") && L.Button == btn && !L.Double
           && tDown - L.T0 <= DblTimeMs && Math.Abs(L.X - x) <= DblDist && Math.Abs(L.Y - y) <= DblDist) {
         if (L.Act != "set") L.Double = true; L.T1 = tUp; lastEnd = tUp; return L;   // 벌써 '값 넣기'가 된 체크박스를 얼른 또 누름 → 마지막 값만 다시 봄 (RecHook)
       }
@@ -11713,6 +11730,18 @@ public class RecCore {
     }
   }
   public RecStep Latest { get { lock (Gate) { return Last; } } }
+  // 📌 녹화 중 F7 로 고른 일 (J5b): 1 = 마우스 올리기 · 2 = 글자 읽기 · 3 = 보일 때까지 · 4 = 사라질 때까지. t = F7 을 누른 때 (고르는 동안은 시계를 멈춰 둠)
+  public bool Pick(RecPoint p, int k, long t) {
+    if (p == null || p.Why(k).Length > 0) return false;
+    lock (Gate) {
+      EndTextNoLock();
+      RecStep s = new RecStep(); s.X = p.X; s.Y = p.Y;
+      if (k == 1 && !(UseNames && p.Findable)) s.Type = "move";
+      else { s.Type = "webclick"; s.Target = p.Target; s.Act = k == 1 ? "move" : k == 2 ? "read" : k == 3 ? "none" : "gone"; if (k == 2) s.Reads = p.Reads; }
+      Place(s, t, t); if (k == 1) { lastX = p.X; lastY = p.Y; }
+      return true;
+    }
+  }
   // ✍️ '값 넣기'로 바꿈 (D19): s 를 누른 것부터 to 까지가 한 칸의 값을 고른 일이었음 → s 하나로 접음. keep = to 는 남김(Tab·다른 단추). t = 누른 글자 대신 그 이름표의 칸(가운데 x, y). 그사이 목록에서 지워졌거나 두 번 클릭이면 그대로 두고 false
   public bool ToSet(RecStep s, string value, RecStep to, bool keep, RecTarget t, int x, int y) {
     lock (Gate) {
@@ -11893,7 +11922,11 @@ public class RecCore {
   // ---------- 보여주기 ----------
   public static string Describe(RecStep s) {
     switch (s.Type) {
-      case "webclick": if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "combobox" ? "'" + Short(s.Want, 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
+      case "webclick":
+        if (s.Act == "move") return "[올리기] " + What(s.Target, 24) + "에 마우스 올리기";
+        if (s.Act == "read") return "[읽기] " + (s.Reads.Count > 0 ? RecPoint.WayText(s.Reads[0]) : What(s.Target, 24)) + " → 변수에";
+        if (s.Act == "none" || s.Act == "gone") return "[기다리기] " + What(s.Target, 24) + (s.Act == "none" ? " 보일 때까지" : " 사라질 때까지");
+        if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "combobox" ? "'" + Short(s.Want, 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
       case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
@@ -11979,7 +12012,7 @@ public class RecCore {
     string note = s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "";
     switch (s.Type) {
       case "webclick":
-        return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
+        return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : s.Act == "move" ? Who(s.Target, s.X, s.Y) + ",\"act\":\"move\"" : s.Act == "read" ? Who(s.Target, "") + ",\"act\":\"read\",\"read\":" + RecPoint.WaysJson(s.Reads) : s.Act.Length > 0 ? Who(s.Target, "") + ",\"act\":" + J(s.Act) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
           + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\"" + note + "}";
       case "click":
         return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
@@ -12070,19 +12103,35 @@ public class RecPoint {
     if (Target.Name.Length == 0) return "(이름 없음) X " + X + ", Y " + Y;
     return "'" + RecCore.Short(Target.Name, 24) + "'" + RecCore.KindWord(Target.CType) + (Target.Nth < 1 ? "" : Target.Count > 1 ? " · 같은 이름 " + Target.Count + "개 중 " + Target.Nth + "번째" : " · 같은 이름 1개") + (Target.Nth > 0 && Target.Off > 0 ? " (화면 밖에 " + Target.Off + "개 더)" : "");
   }
+  // 📌 녹화 중 F7 메뉴 (J5b): 이름·칸 번호·옆 글자로 다시 찾을 수 있나 (재생은 맨 앞 창에서 찾으므로 뒤 창의 것은 안 됨)
+  public bool Findable { get { return Target != null && Target.Findable && !Target.Back; } }
+  // 그 줄을 못 고르는 까닭 ("" = 됨). 1 올리기(못 찾으면 자리로) · 2 읽기 · 3 보일 때까지 · 4 사라질 때까지
+  public string Why(int k) {
+    if (Mine) return "녹화기 창 위예요";
+    if (k == 1) return "";
+    if (Target == null) return "여기 있는 것을 읽지 못했어요";
+    if (Target.Back) return "뒤에 있는 창이에요 — 먼저 눌러 앞으로";
+    if (k == 2) return Reads.Count > 0 ? "" : "옆에 이름표가 없어 읽는 방법을 못 찾았어요";
+    return Target.Findable ? "" : Target.Name.Length > 0 && Target.Name.Length <= 60 && !Target.Padded ? "지금 못 누르는 상태(회색)라 못 세요" : "이름이 없어 다시 찾을 수 없어요";
+  }
   // 📖 웹 글자 읽기 동작에 붙여넣으면 어떻게 무엇을 읽나 ("" = 읽는 방법을 못 찾음). 읽은 글자는 이 창에만 보여 주고 복사하지 않음
   public string ReadLine() {
     if (Reads.Count == 0) return "";
-    ReadWay w = Reads[0]; string t = "'" + RecCore.Short(w.Text, 30) + "'", n = w.Nth > 1 ? w.Nth + "번째 " : "";
-    return (w.By == "id" ? "칸 번호 " + t : w.By == "name" ? t + (w.Match == "has" ? " 이(가) 든 글자" : RecCore.KindWord(w.Kind)) : t + (w.Side == "below" ? " 아래 " : w.Side == "left" ? " 왼쪽 " : " 오른쪽 ") + n + (w.Kind == "cell" ? "칸" : w.Kind == "any" || w.Kind == "text" ? "글자" : RecCore.KindWord(w.Kind).Trim()))
-      + (w.Own ? " (가리킨 것이 이름표 같아서 그 옆을 읽어요)" : "") + " → " + (w.Value.Length == 0 ? "(지금은 비어 있음)" : "'" + RecCore.Short(w.Value.Replace('\n', ' '), 40) + "'") + (w.Mark.Length > 0 ? " (" + w.Mark + ")" : "");
+    ReadWay w = Reads[0];
+    return WayText(w) + (w.Own ? " (가리킨 것이 이름표 같아서 그 옆을 읽어요)" : "") + " → " + (w.Value.Length == 0 ? "(지금은 비어 있음)" : "'" + RecCore.Short(w.Value.Replace('\n', ' '), 40) + "'") + (w.Mark.Length > 0 ? " (" + w.Mark + ")" : "");
+  }
+  // 읽는 방법을 사람 말로 (읽은 값은 안 넣음 — 녹화 목록·프로그램 화면에도 나오므로)
+  public static string WayText(ReadWay w) {
+    string t = "'" + RecCore.Short(w.Text, 30) + "'", n = w.Nth > 1 ? w.Nth + "번째 " : "";
+    return (w.By == "id" ? "칸 번호 " + t : w.By == "name" ? t + (w.Match == "has" ? " 이(가) 든 글자" : RecCore.KindWord(w.Kind)) : t + (w.Side == "below" ? " 아래 " : w.Side == "left" ? " 왼쪽 " : " 오른쪽 ") + n + (w.Kind == "cell" ? "칸" : w.Kind == "any" || w.Kind == "text" ? "글자" : RecCore.KindWord(w.Kind).Trim()));
   }
   // 웹 편집 창의 [📋 가리킨 대상 붙여넣기]가 읽는 한 줄. read = 글자 읽기 동작이 쓰는 방법들
-  public string Json() {
+  public static string WaysJson(List<ReadWay> ways) {
     string r = "";
-    foreach (ReadWay w in Reads) r += (r.Length > 0 ? "," : "") + "{\"by\":" + RecCore.J(w.By) + ",\"t\":" + RecCore.J(w.Text) + (w.By == "near" ? ",\"side\":" + RecCore.J(w.Side) : "") + ",\"kind\":" + RecCore.J(w.Kind) + (w.Match == "has" ? ",\"match\":\"has\"" : "") + ",\"nth\":" + w.Nth + "}";
-    return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + ",\"read\":[" + r + "]}";
+    foreach (ReadWay w in ways) r += (r.Length > 0 ? "," : "") + "{\"by\":" + RecCore.J(w.By) + ",\"t\":" + RecCore.J(w.Text) + (w.By == "near" ? ",\"side\":" + RecCore.J(w.Side) : "") + ",\"kind\":" + RecCore.J(w.Kind) + (w.Match == "has" ? ",\"match\":\"has\"" : "") + ",\"nth\":" + w.Nth + "}";
+    return "[" + r + "]";
   }
+  public string Json() { return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + ",\"read\":" + WaysJson(Reads) + "}"; }
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
@@ -12406,6 +12455,12 @@ public static class RecUia {
   }
 }
 
+// F7 메뉴 창: 앞으로 나오지 않음 — 올려서 뜬 메뉴·커서 자리가 그대로 남게 (WS_EX_NOACTIVATE. TopMost 속성을 쓰면 앞으로 나와서 창 스타일로 맨 위에)
+public class RecPop : System.Windows.Forms.Form {
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override System.Windows.Forms.CreateParams CreateParams { get { System.Windows.Forms.CreateParams c = base.CreateParams; c.ExStyle |= 0x08000000 | 0x80 | 0x8; return c; } }
+}
+
 // 저수준 훅으로 사람의 클릭·키를 받아 RecCore 로 (훅 안에서는 대기열에만 넣고, 무거운 일은 작업 스레드에서)
 public class RecHook {
   delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
@@ -12426,7 +12481,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
@@ -12438,6 +12493,26 @@ public class RecHook {
   volatile bool asked, hovBusy;          // F8 을 처리하는 중 · 미리 보기를 읽는 중
   int held;                              // 누르고 있는 F8·F9 (꾹 눌러도 한 번으로)
   int hovX = int.MinValue, hovY = int.MinValue; bool hovDone;
+  // 📌 녹화 중 F7 메뉴 (J5b): 마우스 아래 것을 읽어 두면 화면이 그 옆에 작은 창을 띄움. 숫자 키는 여기서 먹음(다른 프로그램에 안 넘어감), 다른 일을 하면 닫힘
+  public volatile RecPoint Menu;         // 다 읽음 → 화면이 보여 줄 것 (null = 닫을 것)
+  public volatile string Word = "";      // F7 이 안 된 까닭 (상태 줄에)
+  volatile int ask7; int seq7, eaten; long at7;   // 읽는 중·메뉴가 떠 있는 F7 의 번호(0 = 없음) · 먹은 숫자 키(뗄 때까지) · F7 을 누른 때
+  public bool Asking { get { return ask7 != 0 && Menu == null; } }
+  void Open7() {
+    if (ask7 != 0) { Close7(); return; }   // 다시 누르면 닫음
+    PT p; if (!GetCursorPos(out p)) return;
+    IntPtr hp = WindowFromPoint(p); Word = "";
+    if (Mine(hp)) { Word = "녹화기 창 위예요 — 다른 프로그램 위에서 F7 을 누르세요."; return; }
+    Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; q.Enqueue(r); wake.Set();
+  }
+  void Close7() { Word = ""; if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); }
+  public void Choose(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
+    RecPoint p = Menu; if (p == null) return;
+    if (k < 1 || k > 4) { Close7(); return; }
+    if (p.Why(k).Length > 0) return;
+    ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 9; r.T = Now; r.Data = k; r.P = p; q.Enqueue(r); wake.Set();
+  }
+  static int Digit(int vk) { return vk >= 0x31 && vk <= 0x34 ? vk - 0x30 : vk >= 0x61 && vk <= 0x64 ? vk - 0x60 : vk == 0x1B ? 9 : 0; }
   public volatile int Errors;
   HookProc mouseFn, keyFn;               // 대리자를 붙잡아 둠 (쓰레기 수거로 훅이 죽지 않게)
   IntPtr hMouse = IntPtr.Zero, hKey = IntPtr.Zero;
@@ -12469,13 +12544,13 @@ public class RecHook {
     hMouse = SetWindowsHookEx(14, mouseFn, mod, 0);
     hKey = SetWindowsHookEx(13, keyFn, mod, 0);
     if (hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
-    quit = false; held = 0; pressed = asking = false; ready = null; restX = int.MinValue;
+    quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue;
     worker = new Thread(Work); worker.IsBackground = true; worker.Start();
     return true;
   }
   // 훅을 풀고, 대기열에 남은 사건(마지막 클릭 등)은 마저 기록한 뒤 끝냄
   public void Stop() {
-    Active = false;
+    Active = false; Close7();
     if (hMouse != IntPtr.Zero) { UnhookWindowsHookEx(hMouse); hMouse = IntPtr.Zero; }
     if (hKey != IntPtr.Zero) { UnhookWindowsHookEx(hKey); hKey = IntPtr.Zero; }
     quit = true; wake.Set();
@@ -12519,6 +12594,8 @@ public class RecHook {
     bool first = isDown && held != vk;
     if (isDown) held = vk; else if (held == vk) held = 0;
     if (!first) return;
+    if (vk == 0x76) { Open7(); return; }
+    Close7();
     if (vk == 0x77 && Pointing) { PT p; if (!asked && GetCursorPos(out p)) { asked = true; Ask(6, p); } }
     else Signal = vk == 0x77 ? 1 : 2;
   }
@@ -12539,6 +12616,7 @@ public class RecHook {
           if (msg == 0x201 || msg == 0x204 || msg == 0x207) { IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; r.Back = !SameTop(hp, GetForegroundWindow()); } }
           else if (msg == 0x202 || msg == 0x205 || msg == 0x208) { r = new Raw(); r.Kind = 2; r.Data = msg == 0x202 ? 0 : msg == 0x205 ? 1 : 2; }
           else if (msg == 0x20A) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 3; r.Data = (short)((m.data >> 16) & 0xFFFF); } }
+          if (r != null && r.Kind != 2) Close7();   // 메뉴를 두고 다른 일을 함 (메뉴 창 위의 누르기는 여기 안 옴)
           if (r != null) { r.X = m.pt.X; r.Y = m.pt.Y; r.T = Now; if (r.Kind == 1) { pressed = true; r.Ups = ups; } else if (r.Kind == 2) { pressed = false; ups++; } q.Enqueue(r); wake.Set(); }
         }
       }
@@ -12553,10 +12631,13 @@ public class RecHook {
         bool down = msg == 0x100 || msg == 0x104, up = msg == 0x101 || msg == 0x105;
         if ((k.flags & 0x10) == 0 && (down || up)) {
           int vk = (int)k.vk;
-          if (vk == 0x77 || vk == 0x78) {   // F8·F9 = 녹화·가리키기 제어 (다른 프로그램에 안 넘김)
+          if (vk == 0x77 || vk == 0x78 || (vk == 0x76 && (Active || held == vk))) {   // F8·F9 = 녹화·가리키기 제어, 녹화 중 F7 = 마우스 아래 것으로 더 하기 (다른 프로그램에 안 넘김)
             Control(vk, down);
             return new IntPtr(1);
           }
+          if (eaten == vk) { if (up) eaten = 0; return new IntPtr(1); }   // 메뉴에서 고른 숫자 키: 꾹 눌러도 글자로 안 들어가게
+          if (Active && down && Menu != null && Digit(vk) > 0) { eaten = vk; Choose(Digit(vk)); return new IntPtr(1); }
+          if (Active && down && !IsShift(vk) && !IsCtrl(vk) && !IsAlt(vk)) Close7();
           if (Active && !Mine(GetForegroundWindow())) { Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.T = Now; q.Enqueue(r); wake.Set(); }
         }
       }
@@ -12678,6 +12759,18 @@ public class RecHook {
       if (r.Kind == 5) { Hover = o; hovBusy = false; } else { Pointed = o; asked = false; }
       return;
     }
+    if (r.Kind == 7) {   // 📌 F7: 누르지 않고 읽기만. 고를 때까지 시계를 멈춰 고민한 시간이 '기다리기'로 안 들어가게
+      Core.PauseClock(r.T); at7 = r.T;
+      RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; int px = r.X, py = r.Y;
+      o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
+      if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
+      return;
+    }
+    if (r.Kind == 8 || r.Kind == 9) {
+      Core.ResumeClock(r.T);
+      if (r.Kind == 9) { if (deal != null) { if (deal.End != null || deal.G.Kind != "combobox") Settle(); else deal = null; } Core.Pick(r.P, r.Data, at7); }
+      return;
+    }
     if (r.Kind == 1) {
       down = r;
       int x = r.X, y = r.Y;
@@ -12794,10 +12887,17 @@ public class RecPlayer {
           case "click": Click(s.X, s.Y, s.Button, s.Double); break;
           case "webclick": {
             string set = "~"; int again = 0; sent = 0;
+            if (s.Act == "read") break;   // 📖 읽어 담기: 재생에는 담을 곳이 없음 (매크로로 만들면 함)
+            if (s.Act == "gone") {   // ⏳ 사라질 때까지 (느려서 답이 없으면 아직 있는 것으로 봄)
+              bool left = true; RecStep g = s;
+              for (int k = 0; k < Math.Max(1, s.Retries) && left; k++) { left = RecUia.Within<int[]>(delegate () { return RecUia.FindForReplay(g.Target, g.X, g.Y, false, false); }, 5000, new int[0], Quit) != null; if (left && !Sleep(700)) { Status = "멈췄어요"; return; } }
+              if (left) { Status = "아직 안 사라져서 멈췄어요: " + RecCore.Describe(s); return; }
+              break;
+            }
           find:
             int[] p = null;
             int tries = Math.Max(1, s.Retries), did = 0;
-            bool sure = RecCore.SeeOff(steps, i);
+            bool sure = s.Act != "none" && RecCore.SeeOff(steps, i);
             for (int k = 0; k < tries && p == null; k++) {
               RecStep cs = s; bool see = sure && did < 2, fresh = k > 0 || Environment.TickCount - movedAt < 1500;
               p = RecUia.Within<int[]>(delegate () { return RecUia.FindForReplay(cs.Target, cs.X, cs.Y, see, fresh); }, see ? 8000 : 5000, null, Quit);
@@ -12806,6 +12906,8 @@ public class RecPlayer {
             }
             if (p == null && sent > 0) { note = " — " + (i + 1) + "번째 값 넣기: 값을 넣자 화면이 바뀌어 그 칸이 없어졌어요. 제대로 들어갔는지 확인하세요"; break; }
             if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s) + (RecUia.LastGray > 0 ? " — 보이지만 회색이에요" : RecUia.LastOff > 0 ? " — 화면 밖에 " + RecUia.LastOff + "개 있어요" : RecCore.Other(s.Target) ? " — 매크로로 만들어 실행하면 녹화 때 본 다른 방법으로도 찾아요" : ""); return; }
+            if (s.Act == "none") break;
+            if (s.Act == "move") { SetCursorPos(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3])); Thread.Sleep(300); break; }
             if (s.Act != "set") { Click(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3]), s.Button, s.Double); break; }   // 찾은 가운데 + 누른 자리 보정(요소 안으로)
             set = SetIt(RecUia.LastHit, s.Want, p[0], p[1]);
             if (stop) { Status = "멈췄어요"; return; }
@@ -12882,7 +12984,7 @@ function genRecorder() {
     '$opt.Controls.AddRange(@($cWait, $cName))',
     '$lb = New-Object System.Windows.Forms.ListBox; $lb.Dock = "Fill"; $lb.IntegralHeight = $false; $lb.HorizontalScrollbar = $true',
     '$hint = New-Object System.Windows.Forms.Label; $hint.Dock = "Bottom"; $hint.AutoSize = $false; $hint.Height = [int](38 * $k); $hint.Padding = New-Object System.Windows.Forms.Padding 8, 2, 8, 2',
-    '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝 (두 키는 다른 프로그램에 안 넘어가요)`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않고, 실행할 때 가려서 물어요."',
+    '$hint.Text = "녹화 중: F8 = 잠깐 멈춤/계속, F9 = 녹화 끝, F7 = 마우스 아래 것 읽기·기다리기·올리기`n재생 중: F9 = 멈춤.  비밀번호 칸의 글자는 기록하지 않고, 실행할 때 가려서 물어요."',
     '# 🖥️ PC 프로그램이 연 것이면(-Live): 단추를 줄이고, 동작은 파일로 돌려줌',
     "$fromApp = $Live -ne ''",
     'function LiveOut($t){ try { [System.IO.File]::WriteAllText($Live, [string]$t, (New-Object System.Text.UTF8Encoding $false)) } catch {} }',
@@ -12908,6 +13010,26 @@ function genRecorder() {
     '  if($why -eq ""){ Say ("복사했어요: " + $what + $title + $read + "`n`n웹 매크로 설계소에서 바꿀 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르세요.`n무엇이 바뀌는지 먼저 보여 줘요.") }',
     '  else { Say ($why + " 찾아서 누르는 동작에는 못 써요." + $title + $read + "`n`n자리(X " + $p.X + ", Y " + $p.Y + ")는 복사했어요 — 웹의 \'클릭\' 동작을 열고 [📋 가리킨 대상 붙여넣기]를 누르면 X·Y 가 바뀌어요.") }',
     '}',
+    '# 📌 녹화 중 F7: 마우스 옆에 작은 창 (앞으로 나오지 않음). 숫자 키나 누르기로 고름 — 고른 일은 훅이 적음',
+    '$pop = New-Object RecPop; $pop.Text = "매크로 설계소 — 고르기"; $pop.FormBorderStyle = "None"; $pop.ShowInTaskbar = $false; $pop.StartPosition = "Manual"; $pop.AutoScaleMode = "None"; $pop.Font = $form.Font; $pop.BackColor = [System.Drawing.Color]::FromArgb(94, 53, 177); $pop.Padding = New-Object System.Windows.Forms.Padding 2',
+    '$popBox = New-Object System.Windows.Forms.FlowLayoutPanel; $popBox.FlowDirection = "TopDown"; $popBox.WrapContents = $false; $popBox.AutoSize = $true; $popBox.AutoSizeMode = "GrowAndShrink"; $popBox.BackColor = [System.Drawing.Color]::White; $popBox.Padding = New-Object System.Windows.Forms.Padding 6; $popBox.Location = New-Object System.Drawing.Point 2, 2; $pop.Controls.Add($popBox)',
+    'function PopRow($n, $text, $on){',
+    '  $l = New-Object System.Windows.Forms.Label; $l.AutoSize = $true; $l.MinimumSize = New-Object System.Drawing.Size ([int](300 * $k)), 0; $l.MaximumSize = New-Object System.Drawing.Size ([int](420 * $k)), 0; $l.Padding = New-Object System.Windows.Forms.Padding 6, 5, 6, 5; $l.Margin = New-Object System.Windows.Forms.Padding 0; $l.UseMnemonic = $false; $l.Text = $text; $l.Tag = $n',
+    '  if($n -eq 0){ $l.Font = New-Object System.Drawing.Font($form.Font, [System.Drawing.FontStyle]::Bold) } elseif(-not $on){ $l.ForeColor = [System.Drawing.Color]::Gray } else { $l.Cursor = "Hand"; $l.Add_MouseEnter({ param($sender, $e) $sender.BackColor = [System.Drawing.Color]::FromArgb(237, 231, 246) }); $l.Add_MouseLeave({ param($sender, $e) $sender.BackColor = [System.Drawing.Color]::White }); $l.Add_Click({ param($sender, $e) $hook.Choose([int]$sender.Tag); $pop.Hide() }) }',
+    '  $popBox.Controls.Add($l)',
+    '}',
+    'function PopShow($p){',
+    '  $popBox.SuspendLayout(); foreach($c in @($popBox.Controls)){ $popBox.Controls.Remove($c); $c.Dispose() }',
+    '  PopRow 0 $(if($null -eq $p.Target){ "이 자리" } else { $p.Text() }) $false',
+    '  $names = @("", "마우스 올리기", "글자 읽어 변수에 담기", "보일 때까지 기다리기", "사라질 때까지 기다리기")',
+    '  for($n = 1; $n -le 4; $n++){ $why = $p.Why($n); PopRow $n ([string]$n + "  " + $names[$n] + $(if($why -ne ""){ " — " + $why } elseif($n -eq 2){ "`n     " + $p.ReadLine() } else { "" })) ($why -eq "") }',
+    '  PopRow 9 "Esc  그만" $true; $popBox.ResumeLayout($true)',
+    '  $sz = $popBox.PreferredSize; $pop.ClientSize = New-Object System.Drawing.Size ($sz.Width + 4), ($sz.Height + 4)',
+    '  $a = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point $p.X, $p.Y)).WorkingArea; $d = [int](18 * $k)   # 마우스를 안 가리게 오른쪽 아래, 자리가 없으면 반대쪽',
+    '  $x = $(if($p.X + $d + $pop.Width -le $a.Right){ $p.X + $d } else { [Math]::Max($a.Left, $p.X - $d - $pop.Width) }); $y = $(if($p.Y + $d + $pop.Height -le $a.Bottom){ $p.Y + $d } else { [Math]::Max($a.Top, $p.Y - $d - $pop.Height) })',
+    '  $pop.Location = New-Object System.Drawing.Point $x, $y; $pop.Show()',
+    '}',
+    'function PopTick(){ $m = $hook.Menu; if([object]::ReferenceEquals($m, $script:popped)){ return }; $script:popped = $m; if($null -eq $m){ $pop.Hide() } else { PopShow $m } }',
     'function StartRec(){',
     '  if($script:playing){ return }',
     '  if($script:point){ StopPoint }',
@@ -12981,6 +13103,7 @@ function genRecorder() {
     '  try {',
     '    $sig = $hook.Signal',
     '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요."; if($fromApp){ $form.Close(); return } } elseif($sig -eq 2 -and $script:rec){ if($fromApp){ LiveEnd; return }; StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
+    '    PopTick',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',
     '      $sel = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear(); foreach($x in $snap){ [void]$lb.Items.Add($x) }; $lb.EndUpdate()',
@@ -12995,7 +13118,7 @@ function genRecorder() {
     '      $status.Text = $player.Status',
     '      if(-not $player.Running){ $script:playing = $false; $form.WindowState = "Normal"; $form.Activate() }',
     '    } elseif($script:rec){',
-    '      $status.Text = $(if($hook.Active){ "● 녹화 중 (" + $snap.Length + "개) — 평소처럼 클릭·입력하세요. F9 = 끝" } else { "|| 잠깐 멈춤 — F8 = 계속, F9 = 녹화 끝" })',
+    '      $status.Text = $(if($hook.Active){ "● 녹화 중 (" + $snap.Length + "개) — 평소처럼 클릭·입력하세요. F9 = 끝`n" + $(if($hook.Word -ne ""){ $hook.Word } elseif($hook.Asking){ "마우스 아래 것을 읽는 중…" } else { "F7 = 마우스 아래 것 읽기·기다리기·올리기" }) } else { "|| 잠깐 멈춤 — F8 = 계속, F9 = 녹화 끝" })',
     '    } elseif($snap.Length -gt 0){',
     '      $status.Text = "동작 " + $snap.Length + "개. [▶ 재생]으로 확인하고 [💾 저장]으로 웹에 가져가세요.`n" + $(if($script:saved){ "저장했어요." } else { "아직 저장하지 않았어요." })',
     '    }',
@@ -13005,7 +13128,7 @@ function genRecorder() {
     '  if($fromApp -and -not $Point -and -not $script:lived){ if($script:rec){ StopRec }; $script:saved = $true; $script:lived = $true; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" } }   # X 로 닫아도 녹화한 것은 돌려줌',
     '  if(-not $script:saved -and $core.Copy().Length -gt 0 -and -not (Ask "저장하지 않은 녹화가 있어요. 그래도 닫을까요?")){ $e.Cancel = $true; return }',
     '  if($script:rec){ StopRec }',
-    '  $timer.Stop(); $hook.StopPoint(); $player.Stop()',
+    '  $timer.Stop(); $hook.StopPoint(); $player.Stop(); $pop.Dispose()',
     '})',
     '$form.Controls.Add($lb); $form.Controls.Add($opt); $form.Controls.Add($bar); $form.Controls.Add($status); $form.Controls.Add($hint)',
     '$timer.Start()',
@@ -14218,7 +14341,7 @@ function recordedHere(o) {
   const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt;
   const rl = JSON.parse(JSON.stringify(o.loop)); if (at || cur.steps.length) rl.steps = rl.steps.filter(x => !x || x.type !== 'scene');   // 🚩 시작 화면은 작업방의 첫 녹화에만 (이어서·끼워 넣은 녹화가 도중에 화면을 되돌리지 않게)
   const flag = rl.steps.some(x => x && x.type === 'scene');
-  const asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
+  const reads = recReadPrep(rl, varNames(cur, true)), asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
   const add = rl.steps;
   walkSteps(add, x => { x.id = uid(); });
   add.forEach(migrateStep);
@@ -14230,7 +14353,7 @@ function recordedHere(o) {
   });
   save(); renderAll();
   if (at) { const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
-  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
 }
 function importDesignText(text) {
   const o = parseDesignText(text);
@@ -14254,7 +14377,7 @@ function importDesignText(text) {
       recordedHere(o);
       return true;
     }
-    recSecretPrep(o.loop, []);   // 새 작업방으로: 아래 일반 불러오기로
+    recReadPrep(o.loop, []); recSecretPrep(o.loop, []);   // 새 작업방으로: 아래 일반 불러오기로
   }
   if (o.kind === 'macro-studio-design' && o.loop) {
     const l = normalize({ screen: state.screen, loops: [JSON.parse(JSON.stringify(o.loop))] }).loops[0];

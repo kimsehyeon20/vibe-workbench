@@ -311,7 +311,7 @@ function deskBar() {
   if (desk.more) h += `<div class="desk-more">${DESK_MORE.filter(x => !wide || !['dry', 'step'].includes(x[0])).map(([k, t, d]) => `<button type="button" class="mini ghost" data-desk="${k}"${busy ? ' disabled' : ''}>${t}<small>${d}</small></button>`).join('')}</div>`;
   h += '<div class="desk-msg" role="status">';
   if (desk.err) h += `<p class="bad">⚠ ${escapeHtml(desk.err)}</p>`;
-  if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤</p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
+  if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 것을 <b>읽기·기다리기·올리기</b></p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
   else if (r) { const no = r.cur ? stepNo(r.cur, activeLoop().steps) : ''; h += `<p><b>▶ ${r.what ? r.what + ' 실행' : DESK_MODE[r.mode]} 중</b>${no ? ` — ${no} 동작${r.mode === 'part' || r.mode === 'look' ? '' : ` / 모두 ${activeLoop().steps.length}개`}${r.bad ? '에서 멈춰 있어요 (검은 창을 보세요)' : ''}` : ''} · <b>F9 = 끝내기</b> <button type="button" class="mini ghost" data-desk="stop">강제로 끝내기</button></p>`; }
   else if (m) {
     const st = m.step && locate(m.step) ? locate(m.step).step : null;
