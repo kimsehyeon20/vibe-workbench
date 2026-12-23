@@ -3,6 +3,7 @@
 # - 파이썬 표준 라이브러리만 씀(pip 설치 없음). program/app 의 화면을 엣지(없으면 크롬)의 앱 모양 창에 띄우고, 화면이 부탁한 "정해 둔 일"만 여기서 함.
 # - 이 PC 안(127.0.0.1)에서만 열리고, 이 창만 갖는 쿠키가 없으면 아무것도 안 줌. AI 요청 말고는 밖으로 나가지 않음.
 # - 녹화기와 매크로는 윈도우에 늘 있는 PowerShell 로 켬. 하는 일의 목록과 규칙은 studio.ps1(파이썬이 없는 PC 용)과 같게 — 같은 시험(desk_test)을 둘 다 통과해야 함.
+import base64
 import collections
 import ctypes
 import datetime
@@ -507,7 +508,7 @@ class Studio:
         return {'text': read_new({'log': a[0], 'pos': max(0, os.path.getsize(a[0]) - 1000000)}), 'name': os.path.basename(a[0])}
 
     # --- 녹화·가리키기 ---
-    def record(self, point):
+    def record(self, point, m=None):   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
         if self.rec:
             raise Bad('이미 녹화 창이 열려 있어요.')
         if self.run:
@@ -515,13 +516,25 @@ class Studio:
         f = os.path.join(self.root, 'tools', 'record.ps1')
         if not os.path.isfile(f):
             raise Bad('녹화 도구가 없어요: ' + f)
+        folder = S(m or {}, 'folder')
+        pics = os.path.join(self.loop_dir(folder), '녹화그림') if folder and not point and m.get('pics') is True else ''
         d = os.path.join(self.data, 'live')
         os.makedirs(d, exist_ok=True)
         live = os.path.join(d, uuid.uuid4().hex + '.json')
-        p = self.win.start_ps(f, ' -Live "%s"%s' % (live, ' -Point' if point else ''), Win.MIN)
-        self.rec = {'proc': p, 'live': live, 'seen': '', 'ev': 'pick' if point else 'rec'}
+        p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.MIN)
+        self.rec = {'proc': p, 'live': live, 'seen': '', 'ev': 'pick' if point else 'rec', 'folder': folder}
         self.win.hide()
         return {}
+
+    def do_pic(self, m, i):   # 📷 녹화할 때 누른 곳의 그림 하나
+        n = S(m, 'name')
+        if not re.fullmatch(r'[0-9a-f]{10}', n):
+            raise Bad('그림 이름이 이상해요: ' + n)
+        f = os.path.join(self.loop_dir(S(m, 'folder')), '녹화그림', n + '.png')
+        if not os.path.isfile(f) or os.path.getsize(f) > 3000000:
+            return {'img': ''}
+        with open(f, 'rb') as h:
+            return {'img': base64.b64encode(h.read()).decode('ascii')}
 
     # --- 도구·폴더·링크 ---
     def do_tool(self, m, i):
@@ -663,7 +676,7 @@ class Studio:
 
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False), 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'link': do_link,
           'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''
@@ -722,7 +735,7 @@ class Studio:
                     except OSError:
                         pass
                     self.rec = None
-                    out.append({'ev': rc['ev'] + '.end', 'text': t, 'code': code - (1 << 32) if code > 0x7fffffff else code})
+                    out.append({'ev': rc['ev'] + '.end', 'text': t, 'folder': rc['folder'], 'code': code - (1 << 32) if code > 0x7fffffff else code})
             if (st and not self.run) or (rc and not self.rec):
                 self.win.back()
             for k in list(self.asks):

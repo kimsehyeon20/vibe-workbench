@@ -688,10 +688,11 @@ function applyTarget(text) {   // 편집 중인 초안에 넣음 → '' 또는 �
   const p = parseTarget(text); if (p.error) return p.error;
   const r = targetSet(draft, p.t); if (r.error) return r.error;
   if (tgtNote) undoTarget();   // 또 붙여넣으면 처음 것과 견줌
-  const was = Object.keys(r.set).map(k => [k, k in draft, draft[k]]), before = targetLook(draft);
+  const was = Object.keys(r.set).map(k => [k, k in draft, draft[k]]), before = targetLook(draft), pic0 = draft.pic;
   Object.keys(r.set).forEach(k => { if (r.set[k] === undefined) delete draft[k]; else draft[k] = r.set[k]; });
+  delete draft.pic;   // 📷 녹화 때의 그림은 바꾸기 전 것
   const after = targetLook(draft), way = ['이름', '칸 번호(id)', '옆 글자'].filter(k => k in before !== k in after);   // 찾는 방법이 바뀌면 '이름: 저장 → (안 씀)' · '옆 글자: (안 씀) → …'
-  tgtNote = { was, changes: [...way.filter(k => k in before).map(k => [k, before[k], '(안 씀)']), ...Object.keys(after).filter(k => (k in before || way.includes(k)) && before[k] !== after[k]).map(k => [k, before[k] ?? '(안 씀)', after[k]])], title: p.t.rec.title };
+  tgtNote = { was: [...was, ['pic', !!pic0, pic0]], changes: [...way.filter(k => k in before).map(k => [k, before[k], '(안 씀)']), ...Object.keys(after).filter(k => (k in before || way.includes(k)) && before[k] !== after[k]).map(k => [k, before[k] ?? '(안 씀)', after[k]])], title: p.t.rec.title };
   return '';
 }
 function undoTarget() { if (!tgtNote) return; tgtNote.was.forEach(([k, had, v]) => { if (had) draft[k] = v; else delete draft[k]; }); tgtNote = null; }
@@ -962,6 +963,7 @@ function migrateStep(s) {
   }
   if (s.type === 'call') { s.loop = String(s.loop ?? ''); s.name = String(s.name ?? '').slice(0, 80); }   // 🧩 (K5)
   if (s.type === 'group') delete s.called;
+  if ('pic' in s && !/^macro-\d{1,6}\/[0-9a-f]{10}$/.test(s.pic)) delete s.pic;   // 📷 녹화할 때 누른 곳의 그림 (K4): 그 작업방 폴더\녹화그림 의 이름만. 그림은 이 PC 에만
   if (s.type === 'hotkey') {
     // 옛 "직접 입력"(수식키 버튼 + 키 하나) → 글로 적는 키 조합 "Ctrl+Shift+N"
     if (s.preset === 'custom' && s.combo == null) s.combo = [...(s.mods || []).map(m => MOD_LABEL[m] || m), s.key].filter(Boolean).join('+');
@@ -1122,6 +1124,7 @@ function renderSettings() {
   $('#loop-startat').value = l.startAt || '';
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
+  $('#loop-pic').value = l.noPic === true ? 'off' : 'on';   // 📷 녹화할 때 누른 곳의 그림 (K4)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
   const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · ${l.startAt} 예약` : ''}`;
   renderVars();
@@ -1131,6 +1134,7 @@ $('#loop-delay').oninput = e => { activeLoop().delay = Math.max(0, parseFloat(e.
 $('#loop-gap').oninput = e => { activeLoop().gap = Math.max(0, parseFloat(e.target.value) || 0); save(); };
 $('#loop-startat').oninput = e => { activeLoop().startAt = e.target.value || ''; save(); };
 $('#loop-shot').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noShot = true; else delete l.noShot; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
+$('#loop-pic').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noPic = true; else delete l.noPic; save(); toast(e.target.value === 'off' ? '다음 녹화부터 안 남겨요 — 이미 남긴 그림은 PC 폴더의 녹화그림 폴더를 지우면 돼요' : '다음 녹화부터 남겨요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
 
 /* 변수 목록 (작업방마다 "처음 값"). 실행 중 "변수에 값 저장"으로 바뀌고, PC 작업방 폴더의 variables.txt 값이 우선 */
@@ -1602,7 +1606,7 @@ function stepLi(s, i, offUp) {
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       ${box ? `<button type="button" class="st-fold" aria-expanded="${!fold}" aria-label="${escapeHtml(sayCut(s.alias || say.t, 30))} ${fold ? '펴기' : '접기'}" title="${fold ? '펴기' : '접기'}">${fold ? '▸' : '▾'}</button>` : ''}
       <div class="st-main">
-        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
+        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico${s.pic ? ' pic' : ''}">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
         ${!col && (where || desc) ? `<div class="st-desc">${where ? `<span class="st-where">${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
@@ -3009,7 +3013,7 @@ function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이
   const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg;
   const used = [];
   walkSteps(loop.steps, s => {
-    delete s.called;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
+    delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
     if (s.type === 'hotkey' && String(s.preset).startsWith('my:')) {
       const mk = myKey(s.preset.slice(3));
       if (mk) { s.combo = mk.combo; s.keyName = mk.name; if (!used.some(u => u.id === mk.id)) used.push({ ...mk }); }
@@ -11762,6 +11766,7 @@ public class RecTarget {
 }
 
 // 녹화한 동작 하나
+public class RecPic { public volatile byte[] Png; public volatile bool Done; public string Name = ""; }   // 📷 누른 곳 둘레의 작은 그림 (K4). Name = 파일 이름(폴더에 넣은 뒤)
 public class RecStep {
   public string Type = "";
   public int X, Y, X2, Y2;
@@ -11782,6 +11787,7 @@ public class RecStep {
   public string Note = "";
   public long T0, T1;
   public int KeyVk;
+  public RecPic Pic;
   public string SecretVar = "";   // 기록하지 않은 글자(비밀번호 칸 또는 칸 종류를 모름) 대신 넣은 {변수} 이름
 }
 
@@ -11942,6 +11948,26 @@ public class RecCore {
       else { s.Type = "click"; if (known) s.Target = tg; else if (tg != null && (tg.Url.Length > 0 || tg.Title.Length > 0)) s.Target = tg.Bare(); }
       Place(s, tDown, tUp); lastX = x; lastY = y; return s;
     }
+  }
+  // 📷 누른 곳의 그림 (K4): 비밀번호(또는 모르는 칸)를 친 뒤 30초 동안 누른 곳은 안 남김 — '비밀번호 보기'를 켜 두었을 수 있음
+  long hideTill = long.MinValue;
+  public void Attach(RecStep s, RecPic p, long t) { lock (Gate) { if (s != null && p != null && s.Pic == null && t > hideTill) s.Pic = p; } }
+  // 녹화를 마칠 때: 남은 동작의 그림만 그 폴더에 (이름은 설계도의 pic). 오래된 것부터 지워 600장까지
+  public int SavePics(string dir) {
+    int n = 0;
+    foreach (RecStep s in Copy()) {
+      RecPic p = s.Pic; if (p == null || p.Name.Length > 0) continue;
+      for (int i = 0; i < 40 && !p.Done; i++) Thread.Sleep(25);
+      if (p.Png == null) continue;
+      System.IO.Directory.CreateDirectory(dir); string nm = Guid.NewGuid().ToString("N").Substring(0, 10);
+      System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, nm + ".png"), p.Png); p.Name = nm; n++;
+    }
+    if (n == 0) return 0;
+    List<System.IO.FileInfo> all = new List<System.IO.FileInfo>();
+    foreach (System.IO.FileInfo f in new System.IO.DirectoryInfo(dir).GetFiles("*.png")) if (System.Text.RegularExpressions.Regex.IsMatch(f.Name, "^[0-9a-f]{10}[.]png$")) all.Add(f);
+    all.Sort(delegate (System.IO.FileInfo a, System.IO.FileInfo b) { return a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc); });
+    for (int i = 0; i < all.Count - 600; i++) try { all[i].Delete(); } catch { }
+    return n;
   }
   public RecStep Latest { get { lock (Gate) { return Last; } } }
   // 📌 녹화 중 F7 로 고른 일 (J5b): 1 = 마우스 올리기 · 2 = 글자 읽기 · 3 = 보일 때까지 · 4 = 사라질 때까지. t = F7 을 누른 때 (고르는 동안은 시계를 멈춰 둠)
@@ -12106,7 +12132,7 @@ public class RecCore {
       Place(s, t, t); textStep = s;
     }
     textStep.T1 = t; lastEnd = t;
-    if (pwSeg) return;
+    if (pwSeg) { hideTill = t + 30000; return; }
     bool letter = vk >= 0x41 && vk <= 0x5A;
     if (hangul && letter) han.Jamo(Hangul.KeyJamo((char)('a' + (vk - 0x41)), shift));
     else han.Other(AsciiOf(vk, shift, caps).ToString());
@@ -12223,7 +12249,7 @@ public class RecCore {
   }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
-    string note = s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "";
+    string note = (s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "") + (s.Pic != null && s.Pic.Name.Length > 0 ? ",\"pic\":" + J(s.Pic.Name) : "");
     switch (s.Type) {
       case "webclick":
         return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : s.Act == "move" ? Who(s.Target, s.X, s.Y) + ",\"act\":\"move\"" : s.Act == "read" ? Who(s.Target, "") + ",\"act\":\"read\",\"read\":" + RecPoint.WaysJson(s.Reads) : s.Act.Length > 0 ? Who(s.Target, "") + ",\"act\":" + J(s.Act) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
@@ -12294,6 +12320,7 @@ public class RecPoint {
   public int X, Y;
   public bool Mine;          // 녹화기 창 위였음
   public RecTarget Target;   // null = 못 읽음(시간 초과·오류)
+  public RecPic Pic;         // 📷 F7 을 누른 때의 그림 (K4)
   public List<ReadWay> Reads = new List<ReadWay>();   // 📋 그 글자를 읽는 방법들, 좋은 것부터 (D13, F8 일 때만 찾음)
   bool Named { get { return Target != null && Target.Name.Length > 0 && Target.Name.Length <= 60 && !Target.Padded; } }   // 이름으로 찾을 수 있는 이름 (녹화가 웹 요소로 만드는 조건과 같게)
   bool Other { get { return Target != null && Target.By != "name" && Target.Findable; } }   // 🧷 id·옆 글자로 찾을 수 있음 (D14)
@@ -12695,10 +12722,29 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; public RecPic Pic; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
+  public double Pics;                    // 📷 0 = 안 찍음, 그 밖 = 화면 배율 (K4)
+  int shots;
+  // 누르는 순간(화면이 바뀌기 전)의 둘레 360×200 을 딴 줄에서 찍고 누른 자리에 빨간 동그라미. 훅은 기다리지 않음
+  RecPic Snap(int x, int y) {
+    if (Pics <= 0 || shots >= 400) return null;
+    shots++; RecPic o = new RecPic(); double k = Math.Min(2.5, Math.Max(1, Pics));
+    ThreadPool.QueueUserWorkItem(delegate (object u) { try { RecUia.DpiThread(); o.Png = Shoot(x, y, k); } catch { } finally { o.Done = true; } });
+    return o;
+  }
+  static byte[] Shoot(int x, int y, double k) {
+    System.Drawing.Rectangle v = System.Windows.Forms.SystemInformation.VirtualScreen;
+    int w = Math.Min((int)(360 * k), v.Width), h = Math.Min((int)(200 * k), v.Height), l = Math.Max(v.Left, Math.Min(x - w / 2, v.Right - w)), t = Math.Max(v.Top, Math.Min(y - h / 2, v.Bottom - h));
+    using (System.Drawing.Bitmap b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb)) using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b)) {
+      g.CopyFromScreen(l, t, 0, 0, b.Size); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; float r = (float)(13 * k);
+      using (System.Drawing.Pen a = new System.Drawing.Pen(System.Drawing.Color.White, (float)(5.5 * k))) g.DrawEllipse(a, x - l - r, y - t - r, r * 2, r * 2);
+      using (System.Drawing.Pen a = new System.Drawing.Pen(System.Drawing.Color.FromArgb(225, 29, 72), (float)(2.8 * k))) g.DrawEllipse(a, x - l - r, y - t - r, r * 2, r * 2);
+      using (System.IO.MemoryStream m = new System.IO.MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); return m.ToArray(); }
+    }
+  }
   public volatile int Signal;            // 1 = F8(잠깐 멈춤/계속), 2 = F9(녹화 끝·가리키기 그만)
   public volatile bool Pointing;         // 🎯 가리키기 중: F8 = 지금 마우스 자리 읽기 (기록은 안 함)
   public volatile RecPoint Hover;        // 가리키기: 마우스가 멈춘 곳 (미리 보여 주기)
@@ -12717,7 +12763,7 @@ public class RecHook {
     PT p; if (!GetCursorPos(out p)) return;
     IntPtr hp = WindowFromPoint(p); Word = "";
     if (Mine(hp)) { Word = "녹화기 창 위예요 — 다른 프로그램 위에서 F7 을 누르세요."; return; }
-    Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; q.Enqueue(r); wake.Set();
+    Raw r = new Raw(); r.Kind = 7; r.X = p.X; r.Y = p.Y; r.T = Now; r.Back = !SameTop(hp, GetForegroundWindow()); r.Data = ask7 = ++seq7; r.Pic = Snap(p.X, p.Y); q.Enqueue(r); wake.Set();
   }
   void Close7() { Word = ""; if (ask7 == 0) return; ask7 = 0; Menu = null; Raw r = new Raw(); r.Kind = 8; r.T = Now; q.Enqueue(r); wake.Set(); }
   public void Choose(int k) {   // 1~4 = 그 일을 적음, 그 밖 = 그만 (못 고르는 줄이면 그대로 둠)
@@ -12827,7 +12873,7 @@ public class RecHook {
         int msg = w.ToInt32();
         if ((m.flags & 3) == 0) {   // 프로그램이 보낸 입력은 기록 안 함
           Raw r = null;
-          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; r.Back = !SameTop(hp, GetForegroundWindow()); } }
+          if (msg == 0x201 || msg == 0x204 || msg == 0x207) { IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1; r.Data = msg == 0x201 ? 0 : msg == 0x204 ? 1 : 2; r.Back = !SameTop(hp, GetForegroundWindow()); r.Pic = Snap(m.pt.X, m.pt.Y); } }
           else if (msg == 0x202 || msg == 0x205 || msg == 0x208) { r = new Raw(); r.Kind = 2; r.Data = msg == 0x202 ? 0 : msg == 0x205 ? 1 : 2; }
           else if (msg == 0x20A) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 3; r.Data = (short)((m.data >> 16) & 0xFFFF); } }
           if (r != null && r.Kind != 2) Close7();   // 메뉴를 두고 다른 일을 함 (메뉴 창 위의 누르기는 여기 안 옴)
@@ -12975,14 +13021,14 @@ public class RecHook {
     }
     if (r.Kind == 7) {   // 📌 F7: 누르지 않고 읽기만. 고를 때까지 시계를 멈춰 고민한 시간이 '기다리기'로 안 들어가게
       Core.PauseClock(r.T); at7 = r.T;
-      RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; int px = r.X, py = r.Y;
+      RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
       if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
       return;
     }
     if (r.Kind == 8 || r.Kind == 9) {
       Core.ResumeClock(r.T);
-      if (r.Kind == 9) { if (deal != null) { if (deal.End != null || deal.G.Kind != "combobox") Settle(); else deal = null; } Core.Pick(r.P, r.Data, at7); }
+      if (r.Kind == 9) { if (deal != null) { if (deal.End != null || deal.G.Kind != "combobox") Settle(); else deal = null; } if (Core.Pick(r.P, r.Data, at7)) Core.Attach(Core.Latest, r.P.Pic, at7); }
       return;
     }
     if (r.Kind == 1) {
@@ -13000,7 +13046,7 @@ public class RecHook {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
       if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y);
-      else Clicked(Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget), downTarget, r);
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); }
       down = null; downTarget = null;
       return;
     }
@@ -13156,7 +13202,7 @@ public class RecPlayer {
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
-    "param([string]$Live = '', [switch]$Point)   # PC 프로그램이 넘김: 바로 시작하고, 끝나면 이 파일로 돌려주고 닫힘 (-Point = 가리키기만)",
+    "param([string]$Live = '', [switch]$Point, [string]$Pics = '')   # PC 프로그램이 넘김: 바로 시작하고, 끝나면 이 파일로 돌려주고 닫힘 (-Point = 가리키기만 · -Pics = 누른 곳의 작은 그림을 둘 폴더, 이 PC 에만)",
     'try {',
     ...psDpiFix(),
     'try { [DpiFix]::Apply() } catch {}',
@@ -13203,10 +13249,12 @@ function genRecorder() {
     "$fromApp = $Live -ne ''",
     'function LiveOut($t){ try { [System.IO.File]::WriteAllText($Live, [string]$t, (New-Object System.Text.UTF8Encoding $false)) } catch {} }',
     'function LiveLines($snap){ LiveOut (\'{"kind":"macro-studio-live","lines":[\' + ((@($snap) | ForEach-Object { [RecCore]::J([string]$_) }) -join ",") + "]}") }',
+    'if($Pics -ne "" -and -not $Point){ $hook.Pics = $k }',
+    'function PicsOut(){ if($Pics -ne ""){ try { [void]$core.SavePics($Pics) } catch {} } }   # 📷 그림을 폴더에 넣고 이름을 동작에 (못 넣어도 녹화는 그대로)',
     'function LiveEnd(){   # 녹화를 마치고 프로그램으로 (버리기면 빈 것)',
     '  if($script:rec){ StopRec }; $script:saved = $true',
     '  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
-    '  if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" }',
+    '  if($core.Copy().Length -gt 0){ PicsOut; LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" }',
     '  $script:lived = $true; $form.Close()',
     '}',
     '# 클립보드에 (윈도우 클립보드 기록 Win+V·클라우드 동기화에는 안 남게 표시 — 입력한 글자나 창 제목이 들어 있을 수 있어서). 됐으면 $true',
@@ -13339,7 +13387,7 @@ function genRecorder() {
     '  } catch {}',
     '})',
     '$form.Add_FormClosing({ param($sender, $e)',
-    '  if($fromApp -and -not $Point -and -not $script:lived){ if($script:rec){ StopRec }; $script:saved = $true; $script:lived = $true; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if($core.Copy().Length -gt 0){ LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" } }   # X 로 닫아도 녹화한 것은 돌려줌',
+    '  if($fromApp -and -not $Point -and -not $script:lived){ if($script:rec){ StopRec }; $script:saved = $true; $script:lived = $true; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if($core.Copy().Length -gt 0){ PicsOut; LiveOut ($core.ToJson(("녹화 " + (Get-Date -Format "yyyy-MM-dd HH:mm")), $b.Width, $b.Height)) } else { LiveOut "" } }   # X 로 닫아도 녹화한 것은 돌려줌',
     '  if(-not $script:saved -and $core.Copy().Length -gt 0 -and -not (Ask "저장하지 않은 녹화가 있어요. 그래도 닫을까요?")){ $e.Cancel = $true; return }',
     '  if($script:rec){ StopRec }',
     '  $timer.Stop(); $hook.StopPoint(); $player.Stop(); $pop.Dispose()',

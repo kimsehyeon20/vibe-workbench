@@ -370,7 +370,19 @@ function paneUI() {
 }
 /* 🖱 무엇을 어디에서 할 수 있는지 한눈에 (오른쪽 칸) */
 const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
-  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
+  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
+/* 📷 줄의 그림 위에 마우스를 잠깐 두면 녹화할 때 누른 곳이 보임 (K4) */
+let peekT = 0;
+function peekOff() { clearTimeout(peekT); const b = document.getElementById('pic-peek'); if (b) b.remove(); }
+document.addEventListener('mouseover', e => {
+  const i = e.target.closest && e.target.closest('.st-ico.pic'); peekOff(); if (!i || !inDesk() || !document.documentElement.classList.contains('wide') || document.body.classList.contains('drag-on')) return;
+  peekT = setTimeout(() => {
+    const r = i.isConnected && locate(i.closest('.step').dataset.id), h = r ? deskPicHtml(r.step) : ''; if (!h) return;
+    const b = document.createElement('div'); b.id = 'pic-peek'; b.hidden = true; b.innerHTML = h; document.body.append(b);
+    deskPicFill(b, f => { f.querySelector('img').onload = () => { if (!b.isConnected || !i.isConnected) { b.remove(); return; } b.hidden = false; const a = i.getBoundingClientRect(), w = b.getBoundingClientRect(); b.style.left = Math.min(a.right + 14, innerWidth - w.width - 8) + 'px'; b.style.top = Math.max(8, Math.min(a.top - 20, innerHeight - w.height - 8)) + 'px'; }; });
+  }, 300);
+});
+document.addEventListener('mousedown', peekOff, true); document.addEventListener('scroll', peekOff, true);
 const pickWide0 = deskWide;
 deskWide = function (on) {
   pickWide0(on); paneUI(); const h = q1('#side .side-hi');

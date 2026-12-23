@@ -127,14 +127,22 @@ function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
 }
 
 # ---------- 녹화·가리키기 ----------
-function DoRec([bool]$point){
+function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
   if($script:rec){ throw '이미 녹화 창이 열려 있어요.' }
   if($script:run){ throw '매크로가 돌고 있어요. 끝난 뒤에 다시 하세요.' }
   $f = Join-Path (Join-Path $Root 'tools') 'record.ps1'; if(-not (Test-Path -LiteralPath $f)){ throw "녹화 도구가 없어요: $f" }
+  $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
-  $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
-  $script:rec = @{ proc = $p; live = $live; seen = ''; ev = $(if($point){ 'pick' } else { 'rec' }) }
+  $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
+  $script:rec = @{ proc = $p; live = $live; seen = ''; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
   & $script:Hide; return @{}
+}
+
+function DoPic($m){   # 📷 녹화할 때 누른 곳의 그림 하나
+  $n = [string]$m.name; if($n -cnotmatch '\A[0-9a-f]{10}\z'){ throw "그림 이름이 이상해요: $n" }
+  $f = Join-Path (Join-Path (LoopDir ([string]$m.folder)) '녹화그림') ($n + '.png')
+  if(-not (Test-Path -LiteralPath $f -PathType Leaf) -or (New-Object System.IO.FileInfo $f).Length -gt 3000000){ return @{ img = '' } }
+  return @{ img = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($f)) }
 }
 
 # ---------- 도구·폴더 ----------
@@ -234,7 +242,8 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'run'      { $r = DoRun $m }
       'run.stop' { $r = DoRunStop }
       'log.read' { $r = DoLogRead $m }
-      'rec'      { $r = DoRec $false }
+      'rec'      { $r = DoRec $false $m }
+      'pic'      { $r = DoPic $m }
       'pick'     { $r = DoRec $true }
       'tool'     { $r = DoTool $m }
       'open'     { $r = DoOpen $m }
@@ -269,7 +278,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
     if($gone){
       $code = 0; try { $code = [int]$st.proc.ExitCode } catch {}
       try { if(Test-Path -LiteralPath $st.live){ [System.IO.File]::Delete($st.live) } } catch {}
-      $script:rec = $null; & $script:Back; [void]$out.Add((J @{ ev = ($st.ev + '.end'); text = $t; code = $code }))
+      $script:rec = $null; & $script:Back; [void]$out.Add((J @{ ev = ($st.ev + '.end'); text = $t; code = $code; folder = $st.folder }))
     }
   }
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
