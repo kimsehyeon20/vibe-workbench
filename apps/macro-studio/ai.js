@@ -53,6 +53,7 @@ function aiFindBase() {
     saveTo: { t: 'str', d: '', h: '찾으면 1, 못 찾으면 0 을 이 변수에 저장(선택)' },
   };
 }
+const AI_ZONE = { t: 'enum', e: ['', 'page', 'win'], d: '', h: '찾을 곳. 보통 비움(브라우저면 웹 페이지 안에서만). 탭·새로 고침·주소창처럼 브라우저 자체의 것을 찾을 때만 win' };
 function aiStepSpec() {
   const myIds = (state.myKeys || []).map(k => 'my:' + k.id);
   return {
@@ -83,7 +84,7 @@ function aiStepSpec() {
       side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
       ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
-      win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' },
+      win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' }, zone: AI_ZONE,
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
       value: { t: 'str', d: '', sec: true, h: 'act=set: 넣을 값. 글자·날짜(2026-12-22)=바꿔 씀, 목록·라디오=고를 이름, 체크박스=1/0, 비우면 칸을 비움' }, how: AI_HOW,
       readTo: { t: 'str', d: '', h: 'act=read: 읽은 글자를 담을 변수(꼭)' }, read: { t: 'enum', e: ['text', 'number'], d: 'text', h: 'act=read: number=숫자만(쉼표 뺌)' },
@@ -158,7 +159,7 @@ function aiStepSpec() {
       varName: { t: 'str', d: '' }, img: { t: 'str', d: '' }, text: { t: 'str', d: '' }, area: { t: 'enum', e: ['screen', 'region'], d: 'screen' },
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false }, sharp: { t: 'bool', d: false },
       by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name' }, name: { t: 'str', d: '' }, aid: { t: 'str', d: '' }, near: { t: 'str', d: '' }, side: { t: 'enum', e: Object.keys(SIDES), d: 'right' },
-      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, nth: { t: 'int', d: 1 },
+      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 },
     },
     break: {},
     next: {},

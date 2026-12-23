@@ -477,6 +477,7 @@ class Studio:
         if c and c.get('kind') == 'anthropic' and c.get('base') == 'https://api.anthropic.com':
             env['ANTHROPIC_API_KEY'] = self.win.unlock(S(c, 'key'))
         if py:
+            env['MACRO_STUDIO'] = '1'   # 끝나면 엔터를 기다리지 않고 닫힘 (결과는 이 프로그램이 보여 줌)
             st['proc'] = self.win.start_bat(f, RUN_ARG[mode].strip().lower().replace('-', '--'), env)
         else:
             st['proc'] = self.win.start_ps(f, RUN_ARG[mode], Win.MIN if mode in ('capture', 'editvars') else Win.SHOW, env)

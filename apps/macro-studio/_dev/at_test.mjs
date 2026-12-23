@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
-import { psFn, PS_WEB_FNS } from './uia_harness.mjs';
+import { psFn, PS_WEB_FNS, psFakeCs } from './uia_harness.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'at-test-'));
@@ -60,12 +60,12 @@ const PS = G.genPS1(LOOP), PY = G.genPY(LOOP);
   ok(psCalls.length === 3 && psCalls.every(x => /\$script:lastErr -eq 'notfound'|\$psrc -eq 'at'/.test(x)), 'PS: 쓰는 동작만(2개, 확인 뒤 다시 보기 1) · 이름으로 하나도 못 찾았을 때만 ' + psCalls.length);
   ok(!/#n'[\s\S]*?WebAtPoint[\s\S]*?#c'/.test(PS.slice(PS.indexOf("#n'"))) && PS.indexOf("#n'") > 0, 'PS: 못 쓰는 동작엔 안 넣음');
   ok(/WebAtPoint '확인' 'button' \(Fill '메일 \{창\}'\) 120 215/.test(PS), 'PS: 찾을 창도 같이 넘김');
-  ok(/if\(\$psrc -ne 'find' -and \$psrc -ne 'at'\)\{ break \}/.test(PS) && /if\(\$psrc -eq 'at'\)\{ \$q = WebAtPoint /.test(PS), 'PS: 확인(F8) 뒤 녹화한 자리 요소를 다시 확인');
+  ok(/if\(\$psrc -ne 'find' -and \$psrc -ne 'at'\)\{ break \}/.test(PS) && /if\(\$psrc -eq 'at'\)\{ \$q = \(InWin \{ WebAtPoint /.test(PS), 'PS: 확인(F8) 뒤 녹화한 자리 요소를 다시 확인');
   ok(/^function WebAtPoint\(\$name, \$ctype, \$win, \$x, \$y\)\{/m.test(PS), 'PS: WebAtPoint(이름, 종류, 창, x, y)');
   const pyCalls = PY.split('\n').filter(x => /web_at_point\("/.test(x));
   ok(pyCalls.length === 3, 'PY: 쓰는 동작만 ' + pyCalls.length);
   ok((PY.match(/if not _p and _last_err\[0\] == 'notfound'/g) || []).length === 2, 'PY: 이름으로 하나도 못 찾았을 때만');
-  ok(/_q = web_at_point\("확인", "button", fill\("메일 \{창\}"\), 120, 215\) if _psrc == 'at' else find_web/.test(PY) && /if _psrc != 'find' and _psrc != 'at': break/.test(PY), 'PY: 확인 뒤 다시 확인');
+  ok(/_q = _in_win\(lambda: web_at_point\("확인", "button", fill\("메일 \{창\}"\), 120, 215\)\) if _psrc == 'at' else _in_win\(lambda: find_web/.test(PY) && /if _psrc != 'find' and _psrc != 'at': break/.test(PY), 'PY: 확인 뒤 다시 확인');
   ok(/^def web_at_point\(name, ctype, win, x, y\):/m.test(PY), 'PY: web_at_point(이름, 종류, 창, x, y)');
   const cs = G.REC_CS || '';
   ok(/t\.Count = hits\.Count;/.test(cs) && /\\"count\\":" \+ t\.Count/.test(cs), '녹화기: 같은 이름 개수를 기록(count)');
@@ -184,13 +184,13 @@ if (pwsh) {
   const fn = name => psFn(PS, name);
   const q = s => "'" + String(s).replace(/'/g, "''") + "'";
   const fake = path.join(out, 'fake_uia_own.cs');
-  fs.writeFileSync(fake, '#define OWN_GEOM\n' + fs.readFileSync(path.join(here, 'fake_uia.cs'), 'utf8'));
+  fs.writeFileSync(fake, psFakeCs(PS));
   const tree = (nodes, focus) => ['[FakeUia]::Reset()', ...nodes.map(n => `[FakeUia]::Add(${n.map((v, i) => (i >= 4 && i <= 7 ? v : q(v))).join(', ')})`), `[FakeUia]::SetFocus(${q(focus)})`].join('; ');
   const fmt = "function Fmt($r){ if($null -eq $r){ 'NONE' } else { '' + $r[0] + ',' + $r[1] } }";
   const script = [
     "$ErrorActionPreference = 'Stop'",
     `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${q(fake)}))`,
-    '$script:uiaReady = $true; $script:lastErr = ""',
+    '$script:uiaReady = $true; $script:lastErr = ""; $webZone = "page"',
     'function Pump {}', 'function WaitMs($ms) {}', fmt,
     ...PS_WEB_FNS.map(fn),
     ...CASES.map((c, i) => `${tree(NODES, c[7] ?? 'doc')}; 'A${i} ' + (Fmt (WebAtPoint ${q(c[0])} ${q(c[1])} ${q(c[2])} ${c[3]} ${c[4]}))`),

@@ -39,7 +39,7 @@ function Look([string]$why){   # 사진은 밖에서 못 볼 수 있어, 떠 있
   Write-Host ('  프로그램: ' + $(if($p){ if($p.HasExited){ '끝남 ' + $p.ExitCode } else { '돌고 있음' } } else { '없음' }))
 }
 function Part($w, [string]$like, [string]$type = ''){ foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { if($e.Current.Name -like $like -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -eq "ControlType.$type")){ return $e } } catch {} }; return $null }
-function Push([string]$like){ $b = Until { $w = Win '매크로 설계소'; if($w){ Part $w $like 'Button' } } 25; if(-not $b){ return $false }; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
+function Push([string]$like){ $b = Until { $w = Win '매크로 설계소'; if($w){ $p = Part $w $like 'Button'; if($p -and $p.Current.IsEnabled){ $p } } } 25; if(-not $b){ return $false }; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
 function Ws(){ return ([System.IO.File]::ReadAllText((Join-Path $App 'program\workspace.json'), $utf8) | ConvertFrom-Json) }
 function LogText([string]$dir){ $d = Join-Path (Join-Path $App $dir) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return '' }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name)[-1]; $s = New-Object System.IO.FileStream $f.FullName, 'Open', 'Read', 'ReadWrite'; $r = New-Object System.IO.StreamReader $s, $utf8; try { return $r.ReadToEnd() } finally { $r.Dispose() } }
 function Dates(){   # 진짜 엣지의 날짜 조각이 어떻게 보이는지 (이름·범위·값·형제)

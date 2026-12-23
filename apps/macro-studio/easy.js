@@ -43,14 +43,14 @@ function kindRender(body) {
 function kindNowHtml() { const k = sheetKind(draft); return `<div class="kind-now"><span class="ti">${kindIco(k)}</span><b>${kindInfo(k)[1]}</b><button type="button" class="mini ghost" data-kind-change>종류 바꾸기</button></div>`; }
 
 /* ---------- 편집 창 (F2): 꼭 필요한 칸 먼저, 나머지는 🔧 자세한 설정 ---------- */
-const ADV_FIND = new Set(['fresh', 'ctype', 'match', 'win', 'nth', 'nthVar', 'atX', 'atY', 'button', 'double', 'dx', 'dy', 'every', 'retries', 'notfound', 'saveTo', 'how', 'alt', 'head', 'area', 'tol', 'sim', 'bright', 'region.x1', 'region.y1', 'region.x2', 'region.y2']);
+const ADV_FIND = new Set(['fresh', 'ctype', 'match', 'win', 'zone', 'nth', 'nthVar', 'atX', 'atY', 'button', 'double', 'dx', 'dy', 'every', 'retries', 'notfound', 'saveTo', 'how', 'alt', 'head', 'area', 'tol', 'sim', 'bright', 'region.x1', 'region.y1', 'region.x2', 'region.y2']);
 const ADV_ONE = { text: ['how'] };
 function advIs(k) { if (k === 'ctype' && isReadStep(draft)) return false;   // 📖 무엇을 읽을지는 꼭 필요한 칸
   if (k === 'act') return isReadStep(draft) || isSetStep(draft);   // 읽기·넣기를 골랐으면 [종류 바꾸기]와 같은 말 → 값 칸이 먼저 보이게
   return isFindStep(draft) || (draft.type === 'if' && ['img', 'text', 'web'].includes(draft.what)) ? ADV_FIND.has(k) : (ADV_ONE[draft.type] || []).includes(k); }
 function advSay(d) {   // 접힌 채로도 보이게: 기본과 다르게 정해 둔 것
   const o = [], find = isFindStep(d) || d.type === 'if';
-  if (find && String(d.win || '').trim()) o.push(`창 '${sayCut(d.win, 12)}'`);
+  if (find && String(d.win || '').trim()) o.push(`창 '${sayCut(d.win, 12)}'`); if (d.zone === 'win') o.push('브라우저 창 전체에서');
   if (find && !isReadStep(d) && webBy(d) !== 'id' && CTYPE[d.ctype] && d.ctype !== 'any') o.push(CTYPE[d.ctype]);
   if (d.match === 'has') o.push('이름 포함'); if (find && (String(d.nthVar || '').trim() || num(d.nth) > 1)) o.push(`${String(d.nthVar || '').trim() || num(d.nth)}번째`);
   if (d.act === 'click' && d.double) o.push('두 번 누르기'); if (d.act === 'click' && d.button && d.button !== 'left') o.push(d.button === 'right' ? '오른쪽 단추' : '가운데 단추');
