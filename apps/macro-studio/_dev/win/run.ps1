@@ -130,7 +130,8 @@ try {
   $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''
   foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '매크로 연습장*' -and $w.Current.ClassName -like 'Chrome_WidgetWin_*'){ $r = $w.Current.BoundingRectangle; $box += "$($r.X),$($r.Y),$($r.Width),$($r.Height) " } }
   Ok ($box.Contains('120,40,900,900')) ('창 크기·자리를 맞춤: ' + $box); Ok ($x -match '녹화할 때와 다른 화면이라[^\r\n]*example\.com/other[^\r\n]*지금: file:') '다른 페이지면 자리를 안 누르고 멈춤 (지금 주소도 알려 줌)'
-  if($x -match '녹화할 때와 다른'){ [Hand]::Key(0x76) }; $e = RunEnd 'macro-3' 60; Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e)
+  if($x -match '녹화할 때와 다른'){ [void](Until { (LogText 'macro-3') -match '📷 사진' } 20); foreach($k in 1..6){ Start-Sleep -Milliseconds 1200; if((LogText 'macro-3') -match '건너뜀\(F7\)'){ break }; [Hand]::Key(0x76) } }; $e = RunEnd 'macro-3' 60;   # 멈춤 창이 다 뜨기 전에 누른 키는 일부러 무시함 → 뜬 뒤에
+   Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e)
   $x = LogText 'macro-3'; $sc = @([regex]::Matches($x, '→ 시작 화면: ([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value }); Ok (($sc -join ' | ') -match '^(주소를 열었어요|이미 떠 있는 웹 페이지) \| 바탕화면 \| (주소를 열었어요|이미 떠 있는 웹 페이지) \| 떠 있는 창을 앞으로$') ('시작 화면 기록: ' + ($sc -join ' | ')); Tail 'macro-3' 24
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-3') -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
