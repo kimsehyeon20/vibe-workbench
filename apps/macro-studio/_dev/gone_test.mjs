@@ -78,7 +78,7 @@ const blockOf = (src, from, to) => { const a = src.indexOf(from), b = src.indexO
   ok(/'F8 = 다시 기다리기 \/ F7 = 이 동작 건너뛰기 \/ F9 = 종료'/.test(psB) && /keys="F8 = 다시 기다리기 \/ F7 = 이 동작 건너뛰기 \/ F9 = 종료" if _p else None/.test(pyB), '일시정지 키 안내 = 다시 기다리기 (아직 보일 때만)');
   // 찾기 함수의 '예외였나' 표시와 맨 위 초기값
   ok(/^\$script:findEx = \$false\b/m.test(ps) && /_last_err = \[""\]; _find_ex = \[False\]/.test(py), '맨 위 초기값: findEx (PS·파이썬)');
-  ok(/\} catch \{ if\("\$_" -eq "RESTART"\)\{ throw \}; \$script:findEx = \$true \}/.test(psFn(ps, 'FindWeb')) && /catch \{ \$r = @\(\[int\]::MinValue, 0\); \$script:findEx = \$true \}/.test(psFn(ps, 'FindImg')) && /\$script:findEx = \(\$script:ocrReady -and \$null -eq \$cap\)/.test(psFn(ps, 'FindText')), 'PS 찾기 함수 셋 다 예외 = findEx');
+  ok(/\} catch \{ if\("\$_" -eq "RESTART"\)\{ throw \}; \$script:findEx = \$true; \$werr = [^\n]*\}/.test(psFn(ps, 'FindWeb')) && /catch \{ \$r = @\(\[int\]::MinValue, 0\); \$script:findEx = \$true \}/.test(psFn(ps, 'FindImg')) && /\$script:findEx = \(\$script:ocrReady -and \$null -eq \$cap\)/.test(psFn(ps, 'FindText')), 'PS 찾기 함수 셋 다 예외 = findEx');
   ok(/_find_ex\[0\] = True/.test(blockOf(py, 'def find_web(', 'def ')) && /_find_ex\[0\] = type\(_e\)\.__name__ != "ImageNotFoundException"/.test(py) && /_find_ex\[0\] = bool\(_ocr\) and not g/.test(py), '파이썬 찾기 함수 셋 다 예외 = _find_ex (못 찾음 예외는 빼고)');
   // 확인: 기다리기 전에 묻고, 건너뛰면 0
   const lc = WS([gImg('c', { confirm: true }), say('t', '끝')]);

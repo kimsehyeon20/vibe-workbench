@@ -61,6 +61,8 @@ def main(title):
     import uiautomation as u
     u.SetGlobalSearchTimeout(1); f = u.GetFocusedControl(); t = f.GetTopLevelControl() if f else None
     print("  [파이썬] 키보드 자리 %s '%s' < 창 '%s' %s" % (f and f.ControlTypeName, f and f.Name, t and t.Name, t and t.ClassName))
+    for x, y in (108, 161), (138, 109):
+        p = u.ControlFromPoint(x, y); q = p.GetTopLevelControl() if p else None; print("  [파이썬] 자리 %d,%d = %s '%s' < '%s'" % (x, y, p and p.ControlTypeName, p and p.Name, q and q.Name))
     for w in u.GetRootControl().GetChildren():
         if title not in (w.Name or ''): continue
         web = (w.ClassName or '').startswith('Chrome_WidgetWin_'); print("  [파이썬이 본 창] '%s' %s %s" % (w.Name, w.ClassName, w.BoundingRectangle)); path = {}; t0 = time.time(); n = 0
@@ -161,7 +163,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $s = Until { $x = @((Ws).loops[3].steps); if($x.Count -gt 0){ ,$x } } 30; $j = $s | ConvertTo-Json -Depth 8 -Compress
   Ok ($j -match '시험 단추') ('단추를 이름으로 녹화: ' + $j); Ok ($j -match '(?i)"abc"') '친 글자를 녹화'; Ok ((@($s | Where-Object { $_.type -eq 'webclick' } | ForEach-Object { $_.act }) -join ',') -eq 'click,move,read,none' -and $j -match '"readTo":"접수번호"' -and $j -notmatch 'A-2026-17') 'F7 로 고른 셋을 녹화 (읽힌 값은 안 적음)'; Ok (@($s)[0].type -eq 'scene' -and @($s)[0].on -eq 'app' -and @($s)[0].win -eq '시험 창') '맨 앞에 시작 화면(누른 창)을 적음'; Shot 'recorded-end'
   Write-Host '④ 녹화한 것을 실행'
-  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[3].folder; $e = RunEnd $dir 90; if($e -notlike '=== 끝까지*' -and $Lang -eq 'py'){ [Hand]::Click(300, 60); PyLook '시험 창' }; Shot 'replay'
+  [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[3].folder; $e = RunEnd $dir 90; if($e -notlike '=== 끝까지*' -and $Lang -eq 'py'){ PyLook '시험 창'; [Hand]::Click(400, 110); PyLook '시험 창' }; Shot 'replay'
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $got = [System.IO.File]::ReadAllText($flag, $utf8); Ok ($got -match 'click' -and $got -match '(?i)text=abc') ('단추가 눌리고 글자가 들어감: ' + ($got -replace '\r?\n', ' / '))
   [System.IO.File]::WriteAllText((Join-Path $Out 'replay-log.txt'), (LogText $dir), $utf8)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '녹화한 것도 결과가 나옴'   # 도는 중에 닫으면 한 번 물으므로 끝난 것을 보고 닫음

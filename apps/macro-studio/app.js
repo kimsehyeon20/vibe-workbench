@@ -7233,7 +7233,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  $AE = [System.Windows.Automation.AutomationElement]',
     '  $CT = [System.Windows.Automation.ControlType]',
     '  $types = WebTypes',
-    '  $noWin = $false; $sc = 0; $n = 0; $cond = $null; $top = $null; $w0 = $null',
+    '  $noWin = $false; $sc = 0; $n = 0; $cond = $null; $top = $null; $w0 = $null; $werr = ""',
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
     `    $script:findEx = $false; $script:webOff = 0; $script:webGray = 0${look === 'if' ? '; $script:webOn = $false; $script:webFar = 0' : ''}`,
@@ -7282,11 +7282,12 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     `          elseif($did -gt 0){ ${set || alt ? '$script:webEl = $one; ' : ''}$g = WebSpot $one $w0; if($null -ne $g){ return $g } }`,
     '        }',
     '      }',
-    '    } catch { if("$_" -eq "RESTART"){ throw }; $script:findEx = $true }   # 자리가 멈추길 기다리는 동안의 F10(다시 시작)은 넘겨주고, 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
+    '    } catch { if("$_" -eq "RESTART"){ throw }; $script:findEx = $true; $werr = ([string]$_) -replace "\\s+", " "; if($werr.Length -gt 160){ $werr = $werr.Substring(0, 160) } }   # 자리가 멈추길 기다리는 동안의 F10(다시 시작)은 넘겨주고, 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
     '    if($k -lt $retries - 1){ WaitMs $everyMs }',
     '  }',
     ...(look ? ['  if($see -lt 0 -and -not $noWin -and -not $script:findEx -and (WebBlind $w0)){ $script:findEx = $true; $script:webNear = "" }   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
     "  if(-not $noWin -and $see -ge 0 -and $null -ne $top -and $n -eq 0 -and $null -ne $cond -and $match -ne 'has' -and -not $near -and -not [System.Windows.Automation.Automation]::Compare($top, $w0)){ try { if($null -ne $w0.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)){ $script:webNear = $script:ONLYWIN } } catch {} }",
+    '  if($werr -ne "" -and $script:findEx -and $see -ge 0){ RunLog ("   → 찾다가 난 오류: " + $werr) }   # 못 찾은 까닭이 화면이 아니라 부품·브라우저 쪽일 때 (AI 로 고칠 때 단서)',
     '  $script:lastErr = $(if($noWin){ "nowin" } else { "notfound" }); return $null',
     '}',
     ...(look ? psLookFns(look, near) : []),
@@ -8506,7 +8507,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       `        if not key: _last_err[0] = "notfound"; ${look ? '_find_ex[0] = True; ' : ''}_web_near[0] = " — 기준 글자가 비었거나 기호뿐이에요"; return None`,
     ] : []),
     "    want = _WEB_TYPES.get(ctype)",
-    '    no_win = False; sc = 0; top = w0 = None; hits = []',
+    '    no_win = False; sc = 0; top = w0 = None; hits = []; err = ""',
     '    for k in range(retries):',
     `        control(); _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0${look === 'if' ? '; _web_on[0] = False; _web_far[0] = 0' : ''}`,
     '        try:',
@@ -8554,7 +8555,8 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     ...(set || alt ? ['                        if g: _web_el[0] = one'] : []),
     '                        if g: return g',
     '        except _Restart: raise',
-    '        except Exception:',
+    '        except Exception as e:',
+    '            err = type(e).__name__ + " " + " ".join(str(e).split())[:160]',
     '            _find_ex[0] = True   # 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
     '        if k < retries - 1: time.sleep(every)',
     ...(look ? ['    if see < 0 and not no_win and not _find_ex[0] and _web_blind(w0): _find_ex[0] = True; _web_near[0] = ""   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
@@ -8562,6 +8564,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        try:',
     "            if any(((c.AutomationId if match == 'id' else c.Name) or '').lower() == t.lower() and (not want or c.ControlTypeName == want) for c, _d in _uia.WalkControl(w0, maxDepth=0xFFFF)): _web_near[0] = _WEB_ONLYWIN",
     '        except Exception: pass',
+    '    if err and _find_ex[0] and see >= 0: run_log("   → 찾다가 난 오류: " + err)   # 못 찾은 까닭이 화면이 아니라 부품·브라우저 쪽일 때 (AI 로 고칠 때 단서)',
     '    _last_err[0] = "nowin" if no_win else "notfound"; return None',
     ...(read ? PY_READ.split('\n') : []),
     ...(alt ? pyAltFns(read) : []),
@@ -12075,7 +12078,7 @@ public class RecCore {
 }
 
 // 🎯 가리키기 (D12): F8 을 누른 때 마우스가 있던 곳의 요소 — 읽기만 하고 누르지 않음([전송]·[삭제]를 가리켜도 안 눌림).
-// 값(칸에 든 글자)은 F8 을 누른 때만, 글자 읽기 동작(D13)이 무엇을 읽을지 이 창에 보여 주려고 읽음 — 클립보드·녹화 파일에는 안 넣고, 비밀번호 칸은 안 읽음
+// 값(칸에 든 글자)은 F8(가리키기)·F7(녹화 중 메뉴)을 누른 때만, 글자 읽기 동작(D13)이 무엇을 읽을지 이 창에 보여 주려고 읽음 — 클립보드·녹화 파일에는 안 넣고, 비밀번호 칸은 안 읽음
 public class RecPoint {
   public int X, Y;
   public bool Mine;          // 녹화기 창 위였음

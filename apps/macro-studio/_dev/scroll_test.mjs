@@ -342,8 +342,8 @@ if (T.cs) {
     ], 'play');
     ok(r2.compiled, '녹화기 C# + 가짜 user32 컴파일 ' + (r2.err || ''));
     fs.copyFileSync(path.join(out, 'play_driver.exe.config'), path.join(out, 'play2_driver.exe.config'));
-    ok(fast.split('!Sleep(700)').length === 2, '녹화기 재생이 다시 찾기 전에 쉬는 곳');
-    const r3 = runCs(out, fast.replace('!Sleep(700)', '!Sleep(7)'), body2, [['p_stuck', `${csTree([W, D, B('b', 700, 2000, 'offscreen')], 'D')} RecStep w = Web(0, 1); w.Retries = 5; return Play(0, w) + "|" + FakeUia.Scrolled;`]], 'play2');   // 시계만 빨리
+    ok(fast.split('p == null && !Sleep(700)').length === 2, '녹화기 재생이 다시 찾기 전에 쉬는 곳');
+    const r3 = runCs(out, fast.replace('p == null && !Sleep(700)', 'p == null && !Sleep(7)'), body2, [['p_stuck', `${csTree([W, D, B('b', 700, 2000, 'offscreen')], 'D')} RecStep w = Web(0, 1); w.Retries = 5; return Play(0, w) + "|" + FakeUia.Scrolled;`]], 'play2');   // 시계만 빨리
     ok((/\|(b@\d+,b@\d+,)$/.exec(r3.got.p_stuck || '') || [])[1] && String(r3.got.p_stuck).startsWith('0|'), '재생: 스크롤해도 안 보이면 두 번까지만 ' + (r3.got.p_stuck || r3.err));
     const g = r2.got, cap = String(g.cap || '').split(/\|(.*)/s);
     eq(cap[0], '1,1,2', '녹화: 보이는 것 1개·1번째·화면 밖 2개(회색도)');
