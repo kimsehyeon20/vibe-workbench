@@ -702,4 +702,6 @@ body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .when-days button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; } .when-days .q { font-weight: 500; background: var(--surface-2); }
 .desk-models select { flex: 1; min-width: 0; } .desk-models button { flex: none; white-space: nowrap; }
 .when-box #when-say { min-height: 42px; color: var(--text); } .when-box #when-say.bad { color: var(--danger); font-weight: 600; overflow-wrap: anywhere; } .when-warn p { font-size: 13px; }
+.day-box .field { margin-bottom: 14px; }
+.watch-box .field { display: block; margin: 10px 0 6px; } .watch-box .field input, .watch-box .field select { width: 100%; } .watch-box [hidden] { display: none; } .watch-same { display: flex; gap: 8px; align-items: center; font-size: 13.5px; margin: 0 0 10px; }
 .icon-box .field { display: block; margin: 12px 0; } .icon-box #icon-say.bad { color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }

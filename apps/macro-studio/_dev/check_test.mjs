@@ -147,6 +147,7 @@ C.forEach(([nm, l, keys, want, has, hasnt], i) => {
 {
   const W = (id, o) => ({ id, type: 'webclick', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 1, every: 0.1, notfound: 'pause', ...o });
   const rd = W('r', { name: '합계', ctype: 'any', act: 'read', readTo: '금액' }), put = W('p', { name: '금액', ctype: 'edit', act: 'set', value: '{금액}' }), go = W('g', { name: '상신' });
+  ok(T.lintRun(WS([ck('c', { value: '{없는것}' })], [])).some(x => x.id === 'c' && /없는 변수 \{없는것\}/.test(x.title)), '값 확인에 적은 없는 변수도 점검이 알림');
   const tip = steps => T.lintRun(WS(steps, [])).filter(x => /누르기 전에 값이 맞는지 확인해 보세요/.test(x.title)).map(x => x.id);
   eq(tip([rd, put, go]), ['g'], '읽은 값을 넣고 바로 상신 → 알려 줌');
   eq(tip([rd, put, ck('c', { varName: '금액' }), go]), [], '사이에 ✅ 확인이 있으면 안 알림');

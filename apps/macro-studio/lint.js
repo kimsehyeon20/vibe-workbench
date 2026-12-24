@@ -260,6 +260,7 @@ function lintRun(l) {
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
   const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  VAR_FIELDS.check = VAR_FIELDS.if;   // ✅ 값 확인도 조건과 같은 칸
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
@@ -270,6 +271,9 @@ function lintRun(l) {
   // 9) 메모가 거의 없는 긴 매크로
   let total = 0, noted = 0; walkOn(l.steps, s => { total++; if (cleanNote(s.note)) noted++; });
   if (total >= 8 && noted / total < 0.2) out.push({ id: null, level: 'tip', title: '메모를 달아 두세요', why: `동작 ${total}개 중 메모가 ${noted}개예요. 메모(무엇을·왜)가 있으면 나중에 고치기 쉽고, 실행 창·AI 도우미가 그 뜻을 알아요. AI 도우미에 "메모 채우기"를 부탁할 수 있어요.`, fix: null, desc: '작업방 전체' });
+  // 📅 녹화한 날짜가 그대로 (요즘 날짜만). 무엇으로 바꿀지는 사람이 고름 — [모두 고치기]에 안 들어감
+  const days = typeof daysOf === 'function' ? daysOf(l).filter(x => dayNear(x)) : [];
+  if (days.length) add(days[0].step, 'tip', `늘 같은 날짜가 들어가요: ${days[0].word}${days.length > 1 ? ` 등 ${days.length}곳` : ''}`, '언제 돌려도 녹화한 그 날짜예요. 돌리는 날에 맞춰 바뀌어야 하면 오늘·어제·이번 달 1일 같은 것으로 바꾸세요.', null), out[out.length - 1].open = () => daysOpen(l);
   return out;
 }
 
@@ -307,11 +311,12 @@ function lintOpen() {
   let h = `<p class="hint" style="margin-top:0">AI 없이 규칙으로 찾아요. <b>고치기</b>는 되돌릴 수 있어요.</p>`;
   if (!items.length) h += `<p class="lint-ok">✔ 찾은 약한 곳이 없어요.</p>`;
   else {
-    h += items.map((it, i) => `<div class="lint-item ${it.level}"><div class="lint-step">${escapeHtml(it.desc)}</div><b>${it.level === 'warn' ? '⚠ ' : '💡 '}${escapeHtml(it.title)}</b><div class="lint-why">${escapeHtml(it.why)}</div>${it.fix ? `<button type="button" class="mini" data-lint="${i}">고치기</button>` : ''}</div>`).join('');
+    h += items.map((it, i) => `<div class="lint-item ${it.level}"><div class="lint-step">${escapeHtml(it.desc)}</div><b>${it.level === 'warn' ? '⚠ ' : '💡 '}${escapeHtml(it.title)}</b><div class="lint-why">${escapeHtml(it.why)}</div>${it.fix ? `<button type="button" class="mini" data-lint="${i}">고치기</button>` : it.open ? `<button type="button" class="mini" data-lint-open="${i}">골라서 바꾸기</button>` : ''}</div>`).join('');
     if (fixable.length > 1) h += `<button type="button" class="btn" id="lint-all">고칠 수 있는 ${fixable.length}곳 모두 고치기</button>`;
   }
   body.innerHTML = h;
   body.querySelectorAll('[data-lint]').forEach(b => { b.onclick = () => { lintFix(l, [items[Number(b.dataset.lint)]]); lintOpen(); }; });
+  body.querySelectorAll('[data-lint-open]').forEach(b => { b.onclick = () => { lintClose(); items[Number(b.dataset.lintOpen)].open(); }; });   // 사람이 골라야 하는 것 ([모두 고치기]에 안 들어감)
   const all = document.getElementById('lint-all'); if (all) all.onclick = () => { lintFix(l, fixable); lintOpen(); };
   showSheet('#lint-sheet', '#lint-bg');
 }

@@ -10,13 +10,18 @@ function StartPs([string]$file, [string]$extra, [string]$style){
   foreach($a in @('-NoProfile', '-File', $Fake, $file, ('x' + $extra))){ $i.ArgumentList.Add($a) }
   return [System.Diagnostics.Process]::Start($i)
 }
+function StartAuto([string]$file){   # 🚦 (P4) 대역: 진짜 auto.ps1 처럼 실행기록에 적는 node 한 장
+  [Console]::Out.WriteLine('@' + (J @{ auto = $file; why = "$env:MACRO_WHY"; file = "$env:MACRO_FILE"; secret = $(if("$env:MACRO_SECRET" -ne ''){ OpenText $env:MACRO_SECRET } else { '' }); ai = ("$env:MACRO_AI" -ne '') }))
+  $i = New-Object System.Diagnostics.ProcessStartInfo 'node'; $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.ArgumentList.Add($env:FAKE_AUTO); $i.ArgumentList.Add((Split-Path -Parent $file)); return [System.Diagnostics.Process]::Start($i)
+}
+function Titles(){ return @([System.IO.File]::ReadAllLines($env:FAKE_TITLES) | Where-Object { $_ -ne '' }) }
 function OpenUrl([string]$u){ [Console]::Out.WriteLine('@' + (J @{ win = $u })) }
 $script:Hide = { [Console]::Out.WriteLine('@{"win":"hide"}') }; $script:Back = { [Console]::Out.WriteLine('@{"win":"back"}') }
 $in = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), (New-Object System.Text.UTF8Encoding $false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::Out.WriteLine('@{"ready":true}'); $t = $in.ReadLineAsync()
 while($true){
-  if($t.IsCompleted){ $l = $t.Result; if($null -eq $l){ break }; if($l.StartsWith('!~')){ foreach($k in @($script:sec.Keys)){ $script:sec[$k].at = $script:sec[$k].at.AddSeconds(-[double]$l.Substring(2)) }; $t = $in.ReadLineAsync(); continue }; if($l[0] -eq '!'){ LinkOut $l.Substring(1); [Console]::Out.WriteLine('@{"win":"--"}'); $t = $in.ReadLineAsync(); continue }; $r = Handle $l; if($r -ne ''){ [Console]::Out.WriteLine($r) }; $t = $in.ReadLineAsync(); continue }
+  if($t.IsCompleted){ $l = $t.Result; if($null -eq $l){ break }; if($l.StartsWith('!w')){ $script:every = [double]$l.Substring(2); $t = $in.ReadLineAsync(); continue }; if($l.StartsWith('!~')){ foreach($k in @($script:sec.Keys)){ $script:sec[$k].at = $script:sec[$k].at.AddSeconds(-[double]$l.Substring(2)) }; $t = $in.ReadLineAsync(); continue }; if($l[0] -eq '!'){ LinkOut $l.Substring(1); [Console]::Out.WriteLine('@{"win":"--"}'); $t = $in.ReadLineAsync(); continue }; $r = Handle $l; if($r -ne ''){ [Console]::Out.WriteLine($r) }; $t = $in.ReadLineAsync(); continue }
   foreach($x in (Poll)){ [Console]::Out.WriteLine($x) }
   Start-Sleep -Milliseconds 15
 }

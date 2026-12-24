@@ -79,8 +79,8 @@ const LAST_SAY = { ok: ['✔', '끝까지 했어요'], bad: ['⚠', '멈췄어�
 function lastWhen(d, now = new Date()) { return whenDate(d, now).startsWith('오늘') ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : whenDate(d, now).startsWith('어제') ? '어제' : `${d.getMonth() + 1}/${d.getDate()}`; }
 function roomMarks(l) {   // app.js 의 renderChips 가 이름 뒤에 붙임
   const out = [], add = (c, t, title) => { const i = document.createElement('span'); i.className = 'room-icon ' + c; i.textContent = t; i.title = title; out.push(i); }, w = whenOf(l), x = inDesk() && deskLast.get(l.folder);
-  if (w) add('when', '⏰', `저절로 실행: ${whenSay(w)}`);
-  if (x && l.steps.length) add('last ' + x.kind, `${LAST_SAY[x.kind][0]} ${lastWhen(x.at)}`, `지난 실행 ${whenDate(x.at)}${x.run.auto ? ' (저절로)' : ''}: ${LAST_SAY[x.kind][1]}${x.run.stopReason && x.kind !== 'ok' ? ` — ${x.run.stopReason}` : ''}`);
+  if (w) add('when', '⏰', `저절로 실행: ${whenSay(w)}`); const eye = inDesk() && typeof watchMark === 'function' && watchMark(l); if (eye) add(...eye);
+  if (x && l.steps.length) add('last ' + x.kind, `${LAST_SAY[x.kind][0]} ${lastWhen(x.at)}`, `지난 실행 ${whenDate(x.at)}${x.run.auto ? ` (저절로${x.run.why ? ' — ' + x.run.why : ''})` : ''}: ${LAST_SAY[x.kind][1]}${x.run.stopReason && x.kind !== 'ok' ? ` — ${x.run.stopReason}` : ''}`);
   return out;
 }
 async function deskLasts() {

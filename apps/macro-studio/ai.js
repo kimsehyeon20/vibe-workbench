@@ -87,7 +87,7 @@ function aiStepSpec() {
       ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' }, zone: AI_ZONE,
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
-      value: { t: 'str', d: '', sec: true, h: 'act=set: 넣을 값. 글자·날짜(2026-12-22)=바꿔 씀, 목록·라디오=고를 이름, 체크박스=1/0, 비우면 칸을 비움' }, how: AI_HOW,
+      value: { t: 'str', d: '', sec: true, h: 'act=set: 넣을 값. 글자·날짜(2026-12-22)=바꿔 씀(달력으로만 고르는 칸도 됨), 목록·라디오=고를 이름, 체크박스=1/0, 비우면 칸을 비움' }, how: AI_HOW,
       readTo: { t: 'str', d: '', h: 'act=read: 읽은 글자를 담을 변수(꼭)' }, read: { t: 'enum', e: ['text', 'number'], d: 'text', h: 'act=read: number=숫자만(쉼표 뺌)' },
       fill: { t: 'bool', d: false, h: 'act=read: 비어 있으면 채워질 때까지 다시 읽기' }, fresh: { t: 'bool', d: false, h: 'act=read: 같은 readTo 에 전에 담은 것과 달라질 때까지 다시 읽기(다음 쪽·다시 조회). 끝내 같으면 못 읽음' }, head: { t: 'bool', d: true, h: 'ctype=table: false=머리글 줄 빼고' },
       nthVar: { t: 'str', d: '', h: 'act=read: 몇 번째 줄·칸을 변수로 — "{번}" 처럼(비우면 nth)' },
@@ -117,9 +117,9 @@ function aiStepSpec() {
     clipsave: { img: { t: 'str', d: '복사이미지1', h: '보관할 이름' } },
     imgpaste: { img: { t: 'str', d: '', h: '붙여넣을 이미지 이름' } },
     setvar: {
-      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=오늘 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell), calc=계산(value 에 식), textop=글자 다듬기(value=다듬을 글자, op·a·b·n)' },
+      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=실행하는 날의 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell), calc=계산(value 에 식), textop=글자 다듬기(value=다듬을 글자, op·a·b·n)' },
       value: { t: 'str', d: '', sec: true }, read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
-      ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0 },
+      ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0, h: 'dateBase 에서 며칠 뒤/전' }, dateBase: { t: 'enum', e: Object.keys(DATE_BASE), d: 'today', h: 'first=이번 달 1일, last=이번 달 말일, pfirst=지난달 1일, plast=지난달 말일' },
       askText: { t: 'str', d: '' }, askDefault: { t: 'str', d: '', sec: true }, sharp: { t: 'bool', d: false },
       secret: { t: 'bool', d: false, h: 'from=ask 일 때 입력 글자 가리기(비밀번호·인증번호)' },
       file: { t: 'str', d: '', h: 'from=excel: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '' }, cell: { t: 'str', d: 'A2', h: 'from=excel: 읽을 칸. 반복 번호 변수로 A{줄} 가능' },
@@ -338,10 +338,11 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 # 지켜야 할 것
 - 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
+- 녹화한 좌표 동작(click·drag·move)은 녹화한 창을 따라가며 실행됩니다. 좌표 숫자를 바꾸면 화면 자리 고정으로 바뀌니, 부탁받지 않은 좌표는 그대로 두세요.
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
 - 이름이 없는 입력칸은 Tab 으로 옮겨 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. HTML id 를 알 때만 by=id(지어내지 마세요). "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
-- 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
+- 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 날짜는 달력을 누르는 동작 대신 value="2026-12-22"(달력으로만 고르는 읽기 전용 칸도 달력을 펴서 고름). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
 - 브라우저 알림 창(alert·confirm: [확인]·[취소])이 떠 있는 동안에는 그 뒤 화면을 누르거나 읽을 수 없습니다. 읽기·값 넣기는 알림 창을 닫는 동작 뒤에 두고, 마지막 바퀴에만 알림 창이 뜨면 그 바퀴에서는 조건(if)으로 건너뛰세요.
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
@@ -517,6 +518,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const given = new Set((o.step.fields || []).map(p => p && p.k));
         ['note', 'confirm', 'off'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인·꺼 둠은 유지
         if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
+        if (s.type === old.type && old.at) s.at = old.at;   // 🪟 좌표가 그대로일 때만 창을 따라감 (winAt)
         const p = where(work.steps, old); p.arr[p.idx] = s;
         H.forEach((v, k) => { if (v === old) H.set(k, s); });
         mark.changed.add(s.id);

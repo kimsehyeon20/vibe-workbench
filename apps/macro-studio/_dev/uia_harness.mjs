@@ -121,7 +121,7 @@ const FAKE_VIEW = `public static class McWin { public static List<McTop> Fake = 
 public static class McView { public static bool Ours(string t) { return false; } public static bool IsWeb(string a) { return a == "msedge"; } public static string Clean(string u) { return u; } public static void Read(List<McTop> l, int ms) { } public static McTop Front() { foreach (McTop w in McWin.Fake) if (!w.Min) return w; return null; } }`;
 export function recCoreCs(CS) {
   const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
-  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay|McTop) .*$/gm) || []).join('\n') + '\n' + FAKE_VIEW : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
+  return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay|McTop|McBase) .*$/gm) || []).join('\n') + '\n' + FAKE_VIEW : CS).replace(/^using System\.Windows\.Automation;\n/m, '');
 }
 /* 출력 줄 "키 값" → {키: 값} */
 export function keyed(text) {
@@ -141,5 +141,12 @@ const FAKE_WIN = `public static class McWin {
   public static string Title(IntPtr h) { McTop w = At(h); return w == null ? "" : w.Title; }
   public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }
   public static Dictionary<int, string> NAMES = new Dictionary<int, string>();
+  // 🪟 창을 따라가는 자리 (P2): 안쪽 네모·배율·큰 칸·가려졌나를 시험이 정함. 계산(Near·Spot·Fit)은 진짜 그대로
+  public static Dictionary<int, int[]> BOX = new Dictionary<int, int[]>(), PART = new Dictionary<int, int[]>(); public static Dictionary<int, string> CLS = new Dictionary<int, string>(); public static Dictionary<int, int> DPI = new Dictionary<int, int>(); public static List<int> Under = new List<int>();
+  public static int[] Box(IntPtr h) { int[] r; if (BOX.TryGetValue(h.ToInt32(), out r)) return r; McTop w = At(h); return new int[] { w.X, w.Y, w.W, w.Ht }; }
+  public static int Dpi(IntPtr h) { int d; return DPI.TryGetValue(h.ToInt32(), out d) ? d : 96; }
+  public static int[] Part(IntPtr h, string cls) { string c; return CLS.TryGetValue(h.ToInt32(), out c) && c == cls ? PART[h.ToInt32()] : null; }
+  public static bool Here(IntPtr h, int x, int y) { return !Under.Contains(h.ToInt32()) || Wins[0].H == h; }
+  public static McBase Base(IntPtr root, int x, int y) { McTop w = At(root); if (w == null) return null; McBase b = new McBase(); b.App = w.App; b.Title = w.Title; int[] r = Box(root); b.R = new int[] { Dpi(root), r[0], r[1], r[2], r[3] }; int k = root.ToInt32(); if (CLS.ContainsKey(k)) { b.In = CLS[k]; b.P = PART[k]; } return b; }
 }`;
 export const swapWin = cs => cs.replace(/\/\/ WIN-BEGIN[\s\S]*?\/\/ WIN-END/, m => FAKE_WIN.replace('/*FIND*/', () => m.slice(m.indexOf('  public static string Flat('), m.indexOf('  static bool Front('))));

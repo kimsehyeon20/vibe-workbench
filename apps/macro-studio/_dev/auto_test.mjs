@@ -24,6 +24,7 @@ if (T.pwsh) {
 $script:t0 = Get-Date; function At(){ return ((Get-Date) - $script:t0).TotalSeconds }
 function Locked(){ if($env:T_LOCK2){ $script:nl = 1 + $script:nl; return ($script:nl -ge 2) }; return ($env:T_LOCK -eq '1') }
 function F9(){ if($env:T_F9 -ne '1'){ return $false }; $script:n9 = 1 + $script:n9; return ($script:n9 -ge 3) }
+function HoldF9([bool]$on){ Write-Host ('(F9 ' + $(if($on){ '잡음' } else { '놓음' }) + ')') }
 function ShowMe(){ Write-Host '(창을 보임)' }
 function Go(){ if($env:T_GO -eq 'throw'){ throw '막혔어요' }; $env:MACRO_AUTO = '1'; return (Start-Process -FilePath '${T.pwsh}' -ArgumentList ('-NoProfile -File "' + $env:T_GO + '" "' + $Dir + '"') -PassThru) }
 function Stop-Tree($p){ Write-Host '(끝냄)'; try { $p.Kill() } catch {}; [void]$p.WaitForExit(3000) }
@@ -56,6 +57,7 @@ $script:en = Get-Date; function Enter(){ return (((Get-Date) - $script:en).Total
   chk('slow', 0, [A, '=== 시작: x', '▶ 오래 기다리기  #a1', '=== 끝까지 실행했어요'], '', '오래 걸리는 동작은 안 끝냄'); chk('back', 0, [A, '=== 시작: x', WAIT, '[사람] 뭐 → 예', '=== 끝까지 실행했어요'], '', '사람이 답했으면 그대로'); chk('night', 0, [A, '=== 시작: x', '▶ 누르기  #a1', '=== 끝까지 실행했어요'], '', '자정을 넘김'); eq(all.night.files, 2, '기록이 두 날');
   chk('lock', 1, [A, S, '=== 멈춤: ' + lock], lock, '잠긴 화면'); chk('lock2', 1, [A, S, '=== 멈춤: ' + lock], lock, '알림 동안 잠김'); chk('f9', 0, [A, S, '=== 멈춤: 종료(F9) — 시작 전에'], '', 'F9 = 이번엔 안 함'); chk('nobat', 1, [A, S, '=== 멈춤: 실행 파일이 없어요 — 매크로 설계소에서 이 작업방을 한 번 실행하세요'], '실행 파일이 없어요', '실행 파일 없음');
   chk('old', 1, [A, '=== 시작: macro-1', '=== 멈춤: ' + no], no, '옛 기록의 [끝까지]에 안 속음 · 이름표가 없으면 폴더 이름'); chk('busy', 1, [A, S, '=== 멈춤: 다른 매크로가 30분 넘게 돌고 있어 시작하지 않았어요'], '다른 매크로가', '겹침');
+  for (const k of ['done', 'f9']) ok(/\(F9 잡음\)[\s\S]*\(F9 놓음\)/.test(all[k].s), `${k}: 알리는 동안만 F9 를 잡음 — ${all[k].s}`); ok(!/F9 잡음/.test(all.lock.s + all.busy.s) && src.lastIndexOf('HoldF9 $false') < src.indexOf('$p = Go'), '기다리는 동안은 안 잡고, 매크로를 켜기 전에 놓음'); ok(/RegisterHotKey\(IntPtr\.Zero, 0x7709, 0x4000, 0x78\)/.test(src), 'F9 를 앞 창에 안 넘김');
   // 기록을 화면이 읽는 방법과 맞는지는 when_test 에서
 }
 console.log(fail ? `✗ ${fail}개 실패, ${pass}개 통과` : `✔ ${pass} 통과`); process.exit(fail ? 1 : 0);

@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.24-2';
+const APP_VERSION = '2026.12.24-3';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -191,11 +191,19 @@ function textOpDesc(s) {
   }
 }
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
-const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
+const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', dot: '날짜 (2026.10.07)', slash: '날짜 (2026/10/07)', num: '날짜 (20261007)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
+/* 어느 날부터 셀지 (P5): 비우면 오늘. 며칠 뒤/전(dateOffset)은 거기서 셈 → [이번 달 1일 + 24일] = 이번 달 25일 */
+const DATE_BASE = { today: '오늘', first: '이번 달 1일', last: '이번 달 말일', pfirst: '지난달 1일', plast: '지난달 말일' };
+function dateBaseOf(s) { return Object.hasOwn(DATE_BASE, s.dateBase) ? s.dateBase : 'today'; }
+function dayWord(base, off) { const n = num(off), k = Object.hasOwn(DATE_BASE, base) ? base : 'today'; return k === 'today' && Math.abs(n) === 1 ? (n > 0 ? '내일' : '어제') : k === 'first' && n > 0 && n < 28 ? `이번 달 ${n + 1}일` : DATE_BASE[k] + (n ? ` ${Math.abs(n)}일 ${n > 0 ? '뒤' : '전'}` : ''); }
+/* 그 날을 만드는 식. now = 지금을 뜻하는 식 */
+function psDay(s, now = '(Get-Date)') { const n = num(s.dateOffset) || 0, one = `${now}.AddDays(1 - ${now}.Day)`; return { today: `${now}.AddDays(${n})`, first: `${one}.AddDays(${n})`, last: `${one}.AddMonths(1).AddDays(${n - 1})`, pfirst: `${one}.AddMonths(-1).AddDays(${n})`, plast: `${one}.AddDays(${n - 1})` }[dateBaseOf(s)]; }
+function pyDay(s, now = 'datetime.datetime.now()') { const n = num(s.dateOffset) || 0, day = k => `datetime.timedelta(days=${k})`, one = `${now}.replace(day=1)`; return { today: `${now} + ${day(n)}`, first: `${one} + ${day(n)}`, last: `(${one} + ${day(31)}).replace(day=1) + ${day(n - 1)}`, pfirst: `(${one} - ${day(1)}).replace(day=1) + ${day(n)}`, plast: `${one} + ${day(n - 1)}` }[dateBaseOf(s)]; }
+function ahkDay(s) { const n = num(s.dateOffset) || 0, one = 'FormatTime(A_Now, "yyyyMM") "01" FormatTime(A_Now, "HHmmss")', first = (x, k) => `FormatTime(DateAdd(${x}, ${k}, "Days"), "yyyyMM") "01" FormatTime(A_Now, "HHmmss")`; return { today: `DateAdd(A_Now, ${n}, "Days")`, first: `DateAdd(${one}, ${n}, "Days")`, last: `DateAdd(${first(one, 31)}, ${n - 1}, "Days")`, pfirst: `DateAdd(${first(one, -1)}, ${n}, "Days")`, plast: `DateAdd(${one}, ${n - 1}, "Days")` }[dateBaseOf(s)]; }
 /* 각 언어로 "그 조각" 값을 만드는 식 (PS: $dte, PY: _dte, AHK: dte 라는 날짜값을 미리 둠) */
-function psDatePart(part) { return ({ yyyy: '$dte.Year.ToString()', M: '$dte.Month.ToString()', MM: "$dte.ToString('MM')", d: '$dte.Day.ToString()', dd: "$dte.ToString('dd')", date: "$dte.ToString('yyyy-MM-dd')", datek: '("{0}년 {1}월 {2}일" -f $dte.Year, $dte.Month, $dte.Day)', HH: "$dte.ToString('HH')", mm: "$dte.ToString('mm')", time: "$dte.ToString('HH:mm')" })[part] || '$dte.Year.ToString()'; }
-function pyDatePart(part) { return ({ yyyy: 'str(_dte.year)', M: 'str(_dte.month)', MM: 'f"{_dte.month:02d}"', d: 'str(_dte.day)', dd: 'f"{_dte.day:02d}"', date: '_dte.strftime("%Y-%m-%d")', datek: 'f"{_dte.year}년 {_dte.month}월 {_dte.day}일"', HH: 'f"{_dte.hour:02d}"', mm: 'f"{_dte.minute:02d}"', time: '_dte.strftime("%H:%M")' })[part] || 'str(_dte.year)'; }
-function ahkDatePart(part) { return ({ yyyy: 'FormatTime(dte, "yyyy")', M: '(FormatTime(dte, "MM") + 0)', MM: 'FormatTime(dte, "MM")', d: '(FormatTime(dte, "dd") + 0)', dd: 'FormatTime(dte, "dd")', date: 'FormatTime(dte, "yyyy-MM-dd")', datek: '(FormatTime(dte, "yyyy") "년 " (FormatTime(dte, "MM") + 0) "월 " (FormatTime(dte, "dd") + 0) "일")', HH: 'FormatTime(dte, "HH")', mm: 'FormatTime(dte, "mm")', time: 'FormatTime(dte, "HH:mm")' })[part] || 'FormatTime(dte, "yyyy")'; }
+function psDatePart(part) { return ({ yyyy: '$dte.Year.ToString()', M: '$dte.Month.ToString()', MM: "$dte.ToString('MM')", d: '$dte.Day.ToString()', dd: "$dte.ToString('dd')", date: "$dte.ToString('yyyy-MM-dd')", datek: '("{0}년 {1}월 {2}일" -f $dte.Year, $dte.Month, $dte.Day)', dot: "$dte.ToString('yyyy.MM.dd')", slash: "($dte.ToString('yyyy') + '/' + $dte.ToString('MM') + '/' + $dte.ToString('dd'))", num: "$dte.ToString('yyyyMMdd')", HH: "$dte.ToString('HH')", mm: "$dte.ToString('mm')", time: "$dte.ToString('HH:mm')" })[part] || '$dte.Year.ToString()'; }
+function pyDatePart(part) { return ({ yyyy: 'str(_dte.year)', M: 'str(_dte.month)', MM: 'f"{_dte.month:02d}"', d: 'str(_dte.day)', dd: 'f"{_dte.day:02d}"', date: '_dte.strftime("%Y-%m-%d")', datek: 'f"{_dte.year}년 {_dte.month}월 {_dte.day}일"', dot: '_dte.strftime("%Y.%m.%d")', slash: '_dte.strftime("%Y/%m/%d")', num: '_dte.strftime("%Y%m%d")', HH: 'f"{_dte.hour:02d}"', mm: 'f"{_dte.minute:02d}"', time: '_dte.strftime("%H:%M")' })[part] || 'str(_dte.year)'; }
+function ahkDatePart(part) { return ({ yyyy: 'FormatTime(dte, "yyyy")', M: '(FormatTime(dte, "MM") + 0)', MM: 'FormatTime(dte, "MM")', d: '(FormatTime(dte, "dd") + 0)', dd: 'FormatTime(dte, "dd")', date: 'FormatTime(dte, "yyyy-MM-dd")', datek: '(FormatTime(dte, "yyyy") "년 " (FormatTime(dte, "MM") + 0) "월 " (FormatTime(dte, "dd") + 0) "일")', dot: 'FormatTime(dte, "yyyy.MM.dd")', slash: '(FormatTime(dte, "yyyy") "/" FormatTime(dte, "MM") "/" FormatTime(dte, "dd"))', num: 'FormatTime(dte, "yyyyMMdd")', HH: 'FormatTime(dte, "HH")', mm: 'FormatTime(dte, "mm")', time: 'FormatTime(dte, "HH:mm")' })[part] || 'FormatTime(dte, "yyyy")'; }
 
 const HOTKEYS = {
   copy:     { label: '복사 (Ctrl+C)',         ahk: '^c',      py: ['ctrl', 'c'],  sk: '^c' },
@@ -537,6 +545,17 @@ function recNear(s) {   // 녹화할 때 확인해 둔 기준 글자들 [{ t, si
   return a.filter(x => x && typeof x === 'object' && typeof x.t === 'string' && nearKey(x.t) !== '' && Object.prototype.hasOwnProperty.call(SIDES, x.side) && Number.isInteger(x.nth) && x.nth >= 1)
     .slice(0, 4).map(x => ({ t: x.t.slice(0, 60), side: x.side, nth: x.nth, one: x.one === true, sure: x.sure === true }));
 }
+/* 🪟 창을 따라가는 자리 (P2): 녹화한 누르기·끌기·마우스 이동에 적힌 at = { app, title, r:[배율, 창 안쪽 x·y·너비·높이], in·p(그 안의 큰 칸), xy(녹화한 자리), to(끌기에서 놓은 다른 창, app 빈 것 = 바탕화면) }.
+   좌표가 녹화한 그대로일 때만 씀 — 사람이나 AI 가 고친 좌표는 지금 화면의 자리이므로. still = true 면 안 따라감 */
+const AT_TYPES = ['click', 'move', 'drag'];
+function atBaseOk(b, end) {
+  const ints = (v, n) => Array.isArray(v) && v.length === n && v.every(x => Number.isInteger(x) && Math.abs(x) < 200000), str = (v, n) => typeof v === 'string' && v.length <= n;
+  if (!b || typeof b !== 'object' || !str(b.app, 60)) return false; if (b.app === '') return end === true;
+  return (b.title === undefined || str(b.title, 90)) && ints(b.r, 5) && b.r[0] >= 48 && b.r[0] <= 960 && b.r[3] > 0 && b.r[4] > 0 && (b.in === undefined ? b.p === undefined : str(b.in, 80) && b.in !== '' && ints(b.p, 4) && b.p[2] > 0 && b.p[3] > 0);
+}
+function atXy(s) { return s.type === 'drag' ? [s.x1, s.y1, s.x2, s.y2] : [s.x, s.y]; }
+function atOk(s) { const a = s.at, xy = atXy(s); return AT_TYPES.includes(s.type) && atBaseOk(a) && Array.isArray(a.xy) && a.xy.length === xy.length && a.xy.every(Number.isInteger) && (a.to === undefined || (s.type === 'drag' && atBaseOk(a.to, true))); }
+function winAt(s) { return s.still !== true && s.at && atOk(s) && atXy(s).every((v, i) => num(v) === s.at.xy[i]) ? s.at : null; }
 /* 화면 자리(X·Y·네모)로 하는 동작: 앞에서 저절로 스크롤하면 엉뚱한 곳이 됨. 마우스 이동은 누르지 않아 안 셈 */
 function usesXy(s) {
   if (s.type === 'click' || s.type === 'drag') return true;
@@ -683,12 +702,13 @@ function parseTarget(text) {   // → { t } 또는 { error: 이유 한 줄 }
     || !r || typeof r !== 'object' || !who(r) || !int(r.count, 0, 99999) || !(r.off === undefined || int(r.off, 0, 99999)) || !str(r.app, 200) || !str(r.title, 200) || !(r.url === undefined || str(r.url, 500)) || ![undefined, 'page', 'win'].includes(r.zone) || !by || !ways(r) || !(no0(o.read) || (Array.isArray(o.read) && o.read.length <= 4 && o.read.every(readWayOk)))) return bad('가리킨 대상의 모양이 맞지 않아요 — PC 에서 다시 가리켜 복사하세요.');
   const keep = {}; ['aid', 'aidN', 'aidI', 'aidOff'].forEach(k => { if (r[k] !== undefined) keep[k] = r[k]; }); if (r.near && r.near.length) keep.near = r.near.map(q => ({ t: q.t, side: q.side, nth: q.nth, one: q.one, ...(q.sure ? { sure: true } : {}) }));
   const rec = { name: r.name, ctype: r.ctype, nth: r.nth, count: r.count, dx: r.dx, dy: r.dy, ...(r.off === undefined ? {} : { off: r.off }), ...(r.zone ? { zone: r.zone } : {}), ...keep, app: r.app, title: r.title, ...(r.url && urlClean(r.url) ? { url: urlClean(r.url) } : {}), ...(o.read ? { read: o.read.map(q => ({ by: q.by, t: q.t, ...(q.by === 'near' ? { side: q.side } : {}), kind: q.kind, ...(q.match ? { match: q.match } : {}), nth: q.nth })) } : {}) };   // 아는 칸만
-  return { t: { ...(o.by === 'id' ? { by: 'id', aid: o.aid.trim() } : o.by === 'near' ? { by: 'near', near: o.near, side: o.side } : {}), name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
+  const at = { type: 'click', x: o.atX, y: o.atY, at: o.at };   // 🪟 가리킨 자리의 창 (P2)
+  return { t: { ...(atOk(at) && winAt(at) ? { at: o.at } : {}), ...(o.by === 'id' ? { by: 'id', aid: o.aid.trim() } : o.by === 'near' ? { by: 'near', near: o.near, side: o.side } : {}), name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
 }
 /* 이 동작에 넣을 값 → { set: {칸: 값(undefined = 지움)} } 또는 { error }. 찾는 동작은 녹화가 '웹 요소'로 만드는 것과 같은 조건일 때만 (이름, 또는 녹화기가 고른 칸 번호·옆 글자) */
 function targetSet(s, t) {
   const named = t.name !== '' && t.name.length <= 60;
-  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named || recWays(t.rec).length ? t.rec : undefined } };
+  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named || recWays(t.rec).length ? t.rec : undefined, at: t.at } };
   if (s.type !== 'webclick' && !isWebIf(s)) return { error: '이 동작엔 못 써요 — 웹 요소 찾아 클릭 또는 클릭 동작에서 붙여넣으세요.' };
   // 찾을 창: 녹화처럼 맨 앞 창(비움). 이미 적어 둔 창 제목이 가리킨 창에 들어 있으면(실행할 때와 같은 비교) 그대로 — {변수}가 있거나 제목이 잘려 못 견주면 손대지 않음
   const win = String(s.win || ''), ti = t.rec.title, keep = win.trim() !== '' && (ti === '' || ti.endsWith('…') || win.includes('{') || ti.includes(win)), zone = t.rec.zone === 'win' ? 'win' : undefined, at = { win: t.win || (keep ? win : ''), zone, dx: t.dx, dy: t.dy, atX: t.atX, atY: t.atY };
@@ -845,6 +865,13 @@ function varNames(l, all) {
   });
   return [...s];
 }
+/* 🚦 무엇을 볼지 (P4): {kind:'file', dir, pat, same?} | {kind:'win', title}. 이상하면 null */
+function watchClean(w) {
+  const t = (v, n) => (typeof v === 'string' ? v.replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n) : ''); if (!w || typeof w !== 'object') return null;
+  if (w.kind === 'win') { const title = t(w.title, 120).replace(/\s+/g, ' '); return title.length >= 2 ? { kind: 'win', title } : null; }
+  const dir = t(w.dir, 300), pat = t(w.pat, 200); return w.kind === 'file' && dir && pat ? { kind: 'file', dir, pat, ...(w.same === true ? { same: true } : {}) } : null;
+}
+function hasNewFile(l) { return (l.vars || []).some(v => cleanVarName(v.name) === '새파일' && !v.secret); }
 function noCalls(steps) { return (steps || []).filter(s => s.type !== 'call').map(s => { const o = { ...s }; (childListsOf(s) || []).forEach(c => { o[c.key] = noCalls(s[c.key]); }); return o; }); }
 /* 아직 안 쓴 기본 이미지 이름 (이미지1, 이미지2 …) */
 function freeImgName(l, base = '이미지') { const used = new Set([...imgNames(l, true), ...clipImgNames(l, true)]); let n = 1; while (used.has(`${base}${n}`)) n++; return `${base}${n}`; }
@@ -951,6 +978,7 @@ function normalize(s) {
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
     if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     if ('when' in l && !(/^([01]\d|2[0-3]):[0-5]\d(,([01]\d|2[0-3]):[0-5]\d){0,5}\/[1-9]\d{0,2}$/.test(l.when) && Number(l.when.split('/')[1]) < 128)) delete l.when;   // ⏰ 정해진 시각에 저절로 ('08:50,13:00/62' = 시각들/요일 비트, L1)
+    if ('watch' in l) { const w = watchClean(l.watch); if (w) l.watch = w; else delete l.watch; }   // 🚦 파일이 생기거나 창이 뜨면 저절로 (P4)
     l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); if (v.secret === true) v.value = ''; else delete v.secret; });   // 🔒 암호 변수는 값을 저장하지 않음 (M1)
     l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
@@ -972,6 +1000,8 @@ function migrateStep(s) {
   if (s.zone != null && s.zone !== 'page' && s.zone !== 'win') delete s.zone;   // 찾을 곳 (J0)
   if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
+  if (s.at !== undefined && !atOk(s)) delete s.at;   // 🪟 창을 따라가는 자리 (P2)
+  if (s.still !== true) delete s.still;
   if (s.type === 'scene') {   // 🚩 시작 화면 (J1)
     if (!['web', 'app', 'desktop'].includes(s.on)) s.on = 'web'; if (!['fix', 'ask', 'new'].includes(s.diff) || (s.diff === 'new' && s.on !== 'web')) s.diff = 'fix';
     s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; if (s.max !== true) delete s.max;
@@ -1282,7 +1312,7 @@ function stepDesc(s) {
       const n = cleanVarName(s.name) || '?';
       if (s.from === 'read') return `{${n}} ← 화면 영역의 ${s.read === 'number' ? '숫자' : '글자'}`;
       if (s.from === 'clip') return `{${n}} ← 클립보드(복사한 값)`;
-      if (s.from === 'date') { const off = num(s.dateOffset); return `{${n}} ← 오늘 ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}${off ? ` (${off > 0 ? '+' : ''}${off}일)` : ''}`; }
+      if (s.from === 'date') return `{${n}} ← ${dayWord(s.dateBase, s.dateOffset)} ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}`;
       if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기${s.secret === true ? ' (가림)' : ''}`;
       if (s.from === 'calc') return `{${n}} ← 계산 ${String(s.value ?? '').slice(0, 30)}`;
       if (s.from === 'textop') return SECRET_NAME.test(n) ? `{${n}} ← 글자 다듬기 (가림)` : `{${n}} ← 다듬기: ${textOpDesc(s)}`;
@@ -1402,7 +1432,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
   }
 }
 /* 🪟 어느 창에서 하는 동작인가: 창이 바뀌는 동작에만 적음 */
-function whereName(s) { return sayCut(winTitle(s.win || (s.rec && s.rec.title) || (s.type === 'win' ? s.title : '')), 28); }
+function whereName(s) { return sayCut(winTitle(s.win || (s.rec && s.rec.title) || (s.type === 'win' ? s.title : (winAt(s) || {}).title)), 28); }
 function winTitle(v) {   // 창 제목에서 때마다 달라지는 곳(페이지 수·프로필·브라우저 이름·저장 안 한 표시)을 뺌
   return String(v || '').replace(/[\u200b\u200e\u200f]/g, '').replace(/^\*\s*|…$/g, '').replace(/\s*(외 페이지 \d+개|및 \d+개 페이지.*|and \d+ more pages?).*$/i, '').replace(/\s[-–—]\s(프로필 \d+|개인|회사|Profile \d+|Personal|Work)(?=\s[-–—]|$)/gi, '').replace(/\s[-–—]\s(Microsoft Edge|Google Chrome|Chrome|Whale|Mozilla Firefox|Internet Explorer)$/i, '').trim();
 }
@@ -1909,7 +1939,7 @@ function renderSheetBody() {
   const l = activeLoop();
   $('#sheet').classList.toggle('choosing', kindOpen);
   if (kindOpen) { kindRender(body); return; }   // 종류 고르는 화면 (F3, easy.js)
-  let html = kindNowHtml() + fieldsFor(draft.type);
+  let html = kindNowHtml() + fieldsFor(draft.type) + (editingId != null && typeof dayHint === 'function' ? dayHint(draft) : '');   // 📅 늘 같은 날짜 (dates.js)
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
   html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm || draft.off ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인 · ⏸ 끄기</summary>`
     + inpT('메모 (무엇을·왜 — 실행 창과 AI 도우미가 읽어요)', 'note', '예: 결재 올리기 단추 누르기', 'maxlength="200"')
@@ -2253,15 +2283,15 @@ function fieldsFor(type) {
     case 'url':
       return inpT('열 주소', 'url', 'https://...') + `<p class="hint">기본 브라우저에서 이 주소를 열어요. 뒤에 "몇 초 대기"나 "이미지 찾기(찾기만)"로 페이지가 뜰 때까지 기다리세요. <b>파일 경로</b>(예: D:\\보고서\\양식.xlsx 또는 📁 파일 동작이 담은 {파일})를 넣으면 그 파일을 기본 프로그램으로 열어요.</p>` + varHint();
     case 'move':
-      return xy('가로 X', '세로 Y', 'x', 'y') + coordHint();
+      return xy('가로 X', '세로 Y', 'x', 'y') + coordHint() + atHtml();
     case 'click':
-      return targetHtml() + xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
+      return targetHtml() + xy('가로 X', '세로 Y', 'x', 'y') + coordHint() + atHtml()
         + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭')
         + (urlClean((draft.rec || {}).url) ? `<p class="hint">🌐 녹화한 웹 페이지: <b>${escapeHtml(urlSay(draft.rec.url, 60))}</b> — 누르기 전에 이 페이지가 맞는지 보고, 다르면 멈춰서 물어요.</p>` + toggle('anyPage', '어느 페이지에서나 누르기 (확인 안 함)') : '')
         + recClickHtml(draft);
     case 'drag':
       return `<p class="hint">시작 위치에서 누른 채로 끝 위치까지 끌어요.</p>`
-        + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint();
+        + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint() + atHtml();
     case 'hotkey': {
       // 저장된 내 단축키가 없어졌으면(지웠거나 다른 기기에서 불러옴) 이 동작에 적힌 키로 "직접 만들기"
       if (String(draft.preset).startsWith('my:') && !myKey(draft.preset.slice(3))) draft.preset = 'custom';
@@ -2396,8 +2426,8 @@ function fieldsFor(type) {
         h += `<p class="hint">바로 앞에 <b>단축키 "복사"</b>를 넣으세요. 복사된 글자가 변수에 담겨요(엑셀 칸 값 등).</p>` + toReadHtml('끌어서 고르고 복사하지 않아도 이름표 옆 글자를 바로 담아요.');
       } else if (draft.from === 'date') {
         if (!DATE_PARTS[draft.datePart]) draft.datePart = 'yyyy';
-        h += selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('며칠 뒤/전 (0=오늘, 1=내일, -1=어제)', 'dateOffset')
-          + `<p class="hint">PC 시계의 <b>오늘 날짜·시각</b>을 넣어요. 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
+        h += selF('어느 날', 'dateBase', DATE_BASE) + selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('거기서 며칠 뒤/전 (0=그날, 1=다음 날, -1=전날)', 'dateOffset')
+          + `<p class="hint">PC 시계의 <b>실행하는 날</b>로 계산해 넣어요(이번 달 1일 + 24일 = 이번 달 25일). 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
       } else if (draft.from === 'ask') {
         h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
           + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
@@ -2540,6 +2570,12 @@ function fieldsFor(type) {
   }
 }
 
+function atHtml() {   // 🪟 녹화한 창을 따라가나 (P2)
+  if (!atOk(draft)) return '';
+  const a = draft.at, nm = b => `<b>${escapeHtml(sayCut(winTitle(b.title) || b.app, 40))}</b>`, on = atXy(draft).every((v, i) => num(v) === a.xy[i]);
+  return `<p class="hint">🪟 녹화한 창: ${nm(a)}${a.to ? ` → ${a.to.app ? nm(a.to) : '바탕화면'}` : ''} — ` + (on ? '실행할 때 그 창이 옮겨졌거나 크기가 달라도 <b>창 안의 같은 자리</b>에서 해요.</p>' + toggle('still', '창을 안 따라가고 화면 자리 그대로')
+    : `좌표를 고쳐서 이제 <b>화면 자리 그대로</b> 해요. 녹화한 자리(${a.xy.join(', ')})로 되돌리면 다시 창을 따라가요.</p>`);
+}
 function coordHint() {
   return `<p class="hint">X·Y 숫자를 모르면 START 메뉴의 [좌표 찾기]를 눌러 마우스를 원하는 곳에 올려 보세요. 숫자가 보여요.</p>`;
 }
@@ -2602,6 +2638,8 @@ function bindFields() {
   };
   const toSet = body.querySelector('[data-act="to-set"]');
   if (toSet) toSet.onclick = () => { setType('webset'); toast('✍️ 웹 칸에 값 넣기로 바꿨어요 — 칸 옆의 이름표를 적고 [저장]. 앞에 그 칸을 누르는 동작이 있으면 지워도 돼요'); };
+  const toDay = body.querySelector('[data-act="to-day"]');
+  if (toDay) toDay.onclick = () => { const id = editingId; if (!sheetCommit()) return; hideSheet('#sheet', '#sheet-bg'); daysOpen(activeLoop(), id); };
   const toRead = body.querySelector('[data-act="to-read"]');
   if (toRead) toRead.onclick = () => {   // 변수 ← 화면 영역·클립보드 → 📖 웹 글자 읽기 (담을 변수·숫자만은 그대로)
     const was = draft; setType('webread');
@@ -2709,6 +2747,7 @@ function finalizeDraft(d) {
   if (d.type === 'group') { d.tries = groupTries(d); if (d.tries < 2) delete d.tries; }   // 📂 (K3)
   if (d.type === 'excel') { if (d.many !== true) delete d.many; if (d.clear !== true || !d.many || d.pos === 'next') delete d.clear; }   // 📊 표로 나눠 넣기 (D18)
   if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
+  if (d.type === 'setvar' && (d.from !== 'date' || dateBaseOf(d) === 'today')) delete d.dateBase;
   if (d.type === 'hotkey') {
     if (String(d.preset).startsWith('my:')) {
       const mk = myKey(d.preset.slice(3));
@@ -3108,7 +3147,7 @@ function b64decodeUtf8(b64) {
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
 function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
-  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when;
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when; delete loop.watch;
   const used = [];
   walkSteps(loop.steps, s => {
     delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
@@ -3548,7 +3587,7 @@ function emitAHK(steps, L, pad0, ctx) {
       const n = `"${ahkStr(cleanVarName(s.name))}"`;
       if (s.from === 'clip') L.push(pad + `MacroVars[${n}] := A_Clipboard`);
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
-      else if (s.from === 'date') { L.push(pad + `dte := DateAdd(A_Now, ${num(s.dateOffset) || 0}, "Days")`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
+      else if (s.from === 'date') { L.push(pad + `dte := ${ahkDay(s)}`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
       else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
       else if (s.from === 'textop') L.push(pad + `MacroVars[${n}] := TextOp(${ahkFill(s.value)}, "${textOpOf(s)}", ${ahkFill(s.a)}, ${ahkFill(s.b)}, ${textOpN(s)})   ; [변수 ← 글자 다듬기]`);
       else if (s.from === 'calc') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 계산] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
@@ -4018,7 +4057,7 @@ function psConfirmFn(l) {
     '  try {',
     '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     "    while($r -eq ''){",
-    '      Start-Sleep -Milliseconds 80',
+    '      Start-Sleep -Milliseconds 80; if($script:bell){ Remind }',
     "      if(TakeKey 4){ RunLog '   → 확인 창에서 끝냄(F9)'; Write-Host '[] 확인에서 매크로를 끝냈어요'; exit }",
     '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
     "      if(TakeKey 1){ $r = 'skip' } elseif($script:StepOn -and (TakeKey 16)){ $r = 'skip'; $by = 'F6' } elseif(TakeKey 2){ $r = 'yes' } elseif(TakeKey 16){ $r = 'all' }   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저",
@@ -6052,12 +6091,143 @@ const SET_CS = String.raw`
     System.Windows.Rect was = k.Current.BoundingRectangle; for (int i = 0; i < 15; i++) { if (Nap(80)) return ""; System.Windows.Rect r = k.Current.BoundingRectangle; if (r == was) break; was = r; }
     int x, y; if (!Mid(k, out x, out y) || !Under(k, x, y)) return "그 보기가 다른 것에 가려져 있어 누르지 않았어요"; Press(x, y); return "";
   }
+  // ---- 📅 글자를 안 받는 날짜 칸 (P1): 사람처럼 달력을 펴고, 달을 넘기고, 그날을 누른 뒤 칸의 날짜를 확인 ----
+  public class Cell { public AutomationElement E; public string N = ""; public ControlType T; public System.Windows.Rect R; public int D, YM = -1; public double X, C; }   // D = 며칠 · YM = 이름에 년·월까지 있으면 년*12+(월-1) · X, C = 가운데
+  public class Cal { public int YM = -1, First = -1; public double MX, MY; public System.Windows.Rect Box; public List<Cell> Days = new List<Cell>(), All; }   // First = 0 일요일 먼저 · 1 월요일 먼저 · -1 모름 · MX, MY = '몇 월' 글자의 가운데
+  const string MONS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec", NAV = "달력을 그 달로 넘기지 못했어요 (이전·다음 달 단추를 못 찾음)";
+  static int Mon(string s) { return Array.IndexOf(MONS.Split('|'), s.Substring(0, 3).ToLowerInvariant()); }
+  public static int Day(string s) { int[] w = When(s, false); return w == null || w[0] < 1900 || w[2] <= 0 || w[3] >= 0 ? 0 : w[0] * 10000 + w[1] * 100 + w[2]; }   // 글 전체가 날짜 하나면 20261224 꼴, 아니면 0
+  public static int DayIn(string s, out int ym) {   // 달력 한 칸의 이름 → 며칠 (24 · 24일 · 25 성탄절 · 2026년 12월 24일 목요일 · December 24th, 2026). 아니면 0
+    ym = -1; s = System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); if (s.Length == 0 || s.Length > 60) return 0;
+    System.Text.RegularExpressions.Match m = Re(s, "^(0?[1-9]|[12][0-9]|3[01]) ?일?(?: [^0-9]{1,20})?$"); if (m.Success) return int.Parse(m.Groups[1].Value);
+    int y, k, d;
+    if ((m = Re(s, "(?<![0-9])([12][0-9]{3}) ?(?:[-./]|년) ?([0-9]{1,2}) ?(?:[-./]|월) ?([0-9]{1,2})(?![0-9])")).Success) { y = Num(m, 1); k = Num(m, 2) - 1; d = Num(m, 3); }
+    else if ((m = Re(s, "\\b(" + MONS + ")[a-z]*\\.? ([0-9]{1,2})(?:st|nd|rd|th)?,? ([12][0-9]{3})")).Success) { y = Num(m, 3); k = Mon(m.Groups[1].Value); d = Num(m, 2); }
+    else if ((m = Re(s, "\\b([0-9]{1,2}) (" + MONS + ")[a-z]*\\.?,? ([12][0-9]{3})")).Success) { y = Num(m, 3); k = Mon(m.Groups[2].Value); d = Num(m, 1); }
+    else return 0;
+    if (k < 0 || k > 11 || d < 1 || d > 31) return 0; ym = y * 12 + k; return d;
+  }
+  static int Head(string s) {   // 달력 머리글 → 년*12+(월-1). 아니면 -1
+    System.Text.RegularExpressions.Match m = Re(s, "^[^0-9]{0,12}([12][0-9]{3}) ?(?:[-./]|년)? ?(0?[1-9]|1[0-2]) ?월?[^0-9]{0,12}$"); if (m.Success) return Num(m, 1) * 12 + Num(m, 2) - 1;
+    if ((m = Re(s, "^(" + MONS + ")[a-z]*\\.?,? ([12][0-9]{3})$")).Success) return Num(m, 2) * 12 + Mon(m.Groups[1].Value);
+    if ((m = Re(s, "^([12][0-9]{3})[ .년]*(" + MONS + ")[a-z]*\\.?$")).Success) return Num(m, 1) * 12 + Mon(m.Groups[2].Value);
+    return (m = Re(s, "^(0?[1-9]|1[0-2]) ?(?:월|[-./]) ?([12][0-9]{3})년?$")).Success ? Num(m, 2) * 12 + Num(m, 1) - 1 : -1;
+  }
+  static bool Right(Cal c, int ym) {   // 그 달이 정말 이 모양인가: 며칠까지 있나 + 1일이 무슨 요일 자리인가(일요일 먼저·월요일 먼저)
+    if (ym < 1900 * 12 || ym > 2200 * 12) return false; int y = ym / 12, m = ym % 12 + 1; if (DateTime.DaysInMonth(y, m) != c.Days.Count) return false;
+    double lo = 1e9, hi = -1e9; foreach (Cell k in c.Days) { lo = Math.Min(lo, k.X); hi = Math.Max(hi, k.X); }
+    if (c.First < 0) foreach (Cell k in c.All) if (Math.Abs(k.X - lo) <= 12 && k.R.Bottom <= c.Box.Top + 4 && k.R.Top >= c.Box.Top - 60) { if (Re(k.N, "^(일|일요일|su|sun|sunday)$").Success) c.First = 0; else if (Re(k.N, "^(월|월요일|mo|mon|monday)$").Success) c.First = 1; }
+    int col = (int)Math.Round((c.Days[0].X - lo) / Math.Max(1, (hi - lo) / 6)), gap = ((int)new DateTime(y, m, 1).DayOfWeek - col + 7) % 7; return c.First < 0 ? gap <= 1 : gap == c.First;
+  }
+  static AutomationElement PageOf(AutomationElement e) { AutomationElement doc = null, up = e; for (int i = 0; i < 200 && up != null; i++, up = TreeWalker.RawViewWalker.GetParent(up)) if (up.Current.ControlType == ControlType.Document) doc = up; return doc ?? TopOf(e); }   // 맨 바깥 쪽
+  static List<Cell> Cells(AutomationElement root) {
+    List<Cell> l = new List<Cell>(); AutomationElementCollection all; CacheRequest q = new CacheRequest(); q.TreeFilter = Automation.RawViewCondition;
+    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty);
+    q.Push(); try { all = root.FindAll(TreeScope.Descendants, Condition.TrueCondition); } finally { q.Pop(); }
+    foreach (AutomationElement k in all) {
+      Cell c = new Cell(); c.E = k; c.R = k.Cached.BoundingRectangle; if (c.R.IsEmpty || c.R.Width < 1 || c.R.Height < 1 || c.R.Width > 420 || c.R.Height > 130 || k.Cached.IsOffscreen) continue;
+      c.T = k.Cached.ControlType; c.N = System.Text.RegularExpressions.Regex.Replace(k.Cached.Name ?? "", "\\s+", " ").Trim(); c.X = c.R.X + c.R.Width / 2; c.C = c.R.Y + c.R.Height / 2;
+      if (c.R.Width <= 130) c.D = DayIn(c.N, out c.YM); l.Add(c);
+    }
+    return l;
+  }
+  // 화면에 보이는 달력들: 1 옆에 2, 줄이 바뀌면 왼쪽 아래 … 28~31 까지 이어지고 이레 뒤가 바로 밑인 것
+  public static List<Cal> Cals(AutomationElement root) {
+    List<Cell> all = Cells(root), num = all.FindAll(delegate (Cell c) { return c.D > 0; }); List<Cal> got = new List<Cal>();
+    foreach (Cell a in num) {
+      if (a.D != 1 || got.Exists(delegate (Cal g) { return Math.Abs(g.Days[0].X - a.X) < 14 && Math.Abs(g.Days[0].C - a.C) < 14; })) continue;
+      Cal c = new Cal(); c.All = all; c.Days.Add(a); Cell cur = a;
+      for (int d = 2; d <= 31; d++) {
+        Cell best = null; double low = 0;
+        foreach (Cell k in num) {
+          if (k.D != d) continue; double dx = k.X - cur.X, dy = k.C - cur.C, w; if (Math.Abs(dy) <= 8 && dx > 8 && dx <= 130) w = dx; else if (dy > 8 && dy <= 110 && dx < -8) w = 1000 + dy; else continue;
+          if (best == null || w < low - 4 || (w <= low + 4 && best.T == ControlType.Text && k.T != ControlType.Text)) { best = k; low = w; }   // 같은 자리의 겉과 속이면 글자 조각보다 칸·단추
+        }
+        if (best == null) break; c.Days.Add(best); cur = best;
+      }
+      bool ok = c.Days.Count >= 28; for (int i = 0; ok && i + 7 < c.Days.Count; i++) ok = Math.Abs(c.Days[i].X - c.Days[i + 7].X) <= 10; if (!ok) continue;
+      double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; foreach (Cell k in c.Days) { x0 = Math.Min(x0, k.R.Left); y0 = Math.Min(y0, k.R.Top); x1 = Math.Max(x1, k.R.Right); y1 = Math.Max(y1, k.R.Bottom); } c.Box = new System.Windows.Rect(x0, y0, x1 - x0, y1 - y0);
+      Titled(c); got.Add(c);
+    }
+    return got;
+  }
+  static void Titled(Cal c) {   // 몇 년 몇 월인가: 날 칸의 이름 → 위쪽 머리글(한 덩어리 · 년과 월이 따로 · 월만)
+    List<Cell> up = c.All.FindAll(delegate (Cell k) { return k.R.Bottom <= c.Box.Top + 4 && k.R.Top >= c.Box.Top - 170 && k.X >= c.Box.Left - 30 && k.X <= c.Box.Right + 30; }); up.Sort(delegate (Cell a, Cell b) { return b.C.CompareTo(a.C); });
+    c.MX = c.Box.X + c.Box.Width / 2; c.MY = -1; int full = c.Days[14].YM; if (full >= 0) c.YM = full;
+    foreach (Cell k in up) { int ym = Head(k.N); if (ym >= 0 && (full >= 0 ? ym == full : Right(c, ym))) { c.YM = ym; c.MX = k.X; c.MY = k.C; return; } }
+    List<Cell> ys = new List<Cell>(), ms = new List<Cell>(); Dictionary<Cell, int> v = new Dictionary<Cell, int>();
+    foreach (Cell k in up) {
+      string n = k.N; if (k.T == ControlType.ComboBox) try { n = (Text(k.E) ?? "").Trim(); } catch { }
+      System.Text.RegularExpressions.Match m = Re(n, "^([12][0-9]{3}) ?년? ?[.]?$"); if (m.Success) { ys.Add(k); v[k] = Num(m, 1); continue; }
+      if ((m = Re(n, "^(0?[1-9]|1[0-2]) ?월? ?[.]?$")).Success) { ms.Add(k); v[k] = Num(m, 1) - 1; } else if ((m = Re(n, "^(" + MONS + ")[a-z]*\\.?$")).Success) { ms.Add(k); v[k] = Mon(m.Groups[1].Value); }
+    }
+    foreach (Cell y in ys) foreach (Cell m in ms) { int ym = v[y] * 12 + v[m]; if (Math.Abs(y.C - m.C) <= 40 && (full >= 0 ? ym == full : Right(c, ym))) { c.YM = ym; c.MX = m.X; c.MY = m.C; return; } }
+    if (c.YM >= 0 || ys.Count > 0) return; int now = DateTime.Now.Year;
+    foreach (Cell m in ms) foreach (int y in new int[] { now, now + 1, now - 1, now + 2, now - 2 }) if (Right(c, y * 12 + v[m])) { c.YM = y * 12 + v[m]; c.MX = m.X; c.MY = m.C; return; }
+  }
+  static string Key(Cal c, Cell k) { return k.N + "/" + (int)Math.Round((k.X - c.Box.X) / 12) + "/" + (int)Math.Round((c.Box.Y - k.C) / 12); }
+  static Cell Arrow(Cal c, bool next, List<string> bad) {   // 다음(이전) 달 단추: 이름으로, 이름이 없거나 뜻 모를 그림이면 '몇 월' 글자의 그쪽 옆
+    Cell best = null; double low = 0;
+    foreach (Cell k in c.All) {
+      if (k.R.Bottom > c.Box.Top + 4 || k.R.Top < c.Box.Top - 170 || k.X < c.Box.Left - 70 || k.X > c.Box.Right + 70 || k.R.Width > 120 || k.R.Height > 70 || k.T == ControlType.ComboBox || k.T == ControlType.Edit || k.T == ControlType.Document) continue;
+      bool fwd = Re(k.N, "다음|이후|next|forward|right|^[>›▶▷→〉❯»≫]+$").Success, back = Re(k.N, "이전|전월|전달|지난|prev|back|left|^[<‹◀◁←〈❮«≪]+$").Success, year = Re(k.N, "해|년|year|[»«≫≪]|>>|<<").Success; if (next ? back && !fwd : fwd && !back) continue;
+      if (!(next ? fwd : back)) {
+        if (c.MY < 0 || Math.Abs(k.C - c.MY) > 24 || (next ? k.X <= c.MX + 8 : k.X >= c.MX - 8) || k.R.Width > 70 || k.R.Width < 6 || (k.N.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(k.N, "[0-9A-Za-z가-힣]") && k.T != ControlType.Image)) continue;
+      }
+      double w = Math.Abs(k.X - c.MX) + (next ? fwd ? 0 : 500 : back ? 0 : 500) + (year ? 2000 : 0); if ((best != null && w >= low) || bad.Contains(Key(c, k))) continue; best = k; low = w;
+    }
+    return best;
+  }
+  static Cell Beside(List<Cell> all, System.Windows.Rect f) {   // 칸 옆(또는 칸 안 끝)의 달력 단추. 다른 일을 하는 단추(조회·지우기)는 아님
+    Cell best = null; double low = 0;
+    foreach (Cell k in all) {
+      if (Math.Abs(k.C - (f.Y + f.Height / 2)) > f.Height / 2 + 4 || k.R.Width > 70 || k.R.Height > 70 || k.R.Width < 6 || k.T == ControlType.Edit || k.T == ControlType.Text || k.T == ControlType.ComboBox || k.T == ControlType.Document || k.T == ControlType.CheckBox || k.T == ControlType.RadioButton) continue;
+      double gap = k.X >= f.Right - 45 ? k.X - f.Right : k.X < f.Left ? f.Left - k.X : 999; if (gap > 70) continue;
+      bool says = Re(k.N, "달력|날짜|일자|calendar|date").Success; if (!says && k.X < f.Left) continue; if (!says && k.N.Length > 0 && k.N != "..." && k.N != "…" && k.N != "📅" && k.N != "▼") continue;
+      double w = Math.Abs(gap) + (says ? 0 : 100); if (best == null || w < low) { best = k; low = w; }
+    }
+    return best;
+  }
+  static bool Same(Cal a, Cal b) { return a.YM == b.YM && Math.Abs(a.Box.X - b.Box.X) < 3 && Math.Abs(a.Box.Y - b.Box.Y) < 3; }
+  static Cal Shown(AutomationElement root, List<Cal> old, int want, int ms, int not) {   // 새로 나타난(not = 그 달이 아니게 된) 달력을, 움직임이 멈춘 뒤에. 여럿이면 그 달에 가까운 것
+    Cal was = null;
+    for (int t0 = Environment.TickCount; ; ) {
+      Cal hit = null; foreach (Cal k in Cals(root)) if (k.YM >= 0 && !old.Exists(delegate (Cal o) { return Same(o, k); }) && (hit == null || Math.Abs(k.YM - want) < Math.Abs(hit.YM - want))) hit = k;
+      if (hit != null && hit.YM != not && was != null && Same(was, hit)) return hit; was = hit != null && hit.YM == not ? null : hit;
+      if (Environment.TickCount - t0 >= ms || Nap(60)) return null;
+    }
+  }
+  static bool Off() { return Quit != null && Quit(); }
+  static bool Push(Cell k) {   // 그 자리에 정말 그것이 보일 때만 누름
+    for (int i = 0; i < 3; i++) try { int ym; AutomationElement h = Hit(k.X, k.C); if (Below(h, k.E) || (k.D > 0 && DayIn(h.Current.Name, out ym) == k.D)) { Press((int)k.X, (int)k.C); return true; } System.Windows.Rect r = h.Current.BoundingRectangle; if (r.Width <= 140 && r.Height <= 140 && Below(k.E, h)) { Press((int)k.X, (int)k.C); return true; } } catch { }
+    return false;
+  }
+  static string Dated(AutomationElement e, int day, int x, int y) {
+    AutomationElement root = PageOf(e); System.Windows.Rect f = e.Current.BoundingRectangle; List<Cal> old = Cals(root); Cal c = null; int want = day / 10000 * 12 + day / 100 % 100 - 1; List<string> bad = new List<string>();
+    if (!Under(e, x, y)) return COVER; Press(x, y); c = Shown(root, old, want, 1200, -1);
+    if (c == null && !Off()) { Cell b = Beside(Cells(root), f); if (b != null && Push(b)) c = Shown(root, old, want, WaitList, -1); }
+    if (c == null && !Off()) c = Shown(root, old.FindAll(delegate (Cal o) { return o.Box.X > f.Right + 200 || o.Box.Right < f.X - 200 || o.Box.Y > f.Bottom + 200 || o.Box.Bottom < f.Y - 200; }), want, 300, -1);   // 앞에서 이미 펴 놓았음
+    if (Off()) return ""; if (c == null) return LOCKED;
+    for (int n = 0, miss = 0; c.YM != want; n++) {
+      int was = c.YM; Cell a = n > 60 ? null : Arrow(c, want > was, bad); if (a == null) return NAV; string key = Key(c, a);
+      Cal now = Push(a) ? Shown(root, old, want, WaitSet / 2, was) : null; if (Off()) return ""; if (now == null) { if (++miss > 2) return NAV; bad.Add(key); continue; }
+      if ((long)(now.YM - was) * (want - was) < 0 || Math.Abs(now.YM - was) > Math.Abs(want - was)) bad.Add(key); c = now;   // 거꾸로 갔거나 해를 넘기는 단추였음
+    }
+    if (!Push(c.Days[day % 100 - 1])) return "달력의 그날이 다른 것에 가려져 있어 누르지 않았어요";
+    for (int k = 0; k < 2; k++) {
+      for (int t0 = Environment.TickCount; ; ) { if (Day(Text(e)) == day) { Nap(120); return Day(Text(e)) == day ? "" : STUCK; } if (Environment.TickCount - t0 >= WaitSet / 2) break; if (Nap(40)) return ""; }
+      Cell ok = k > 0 ? null : Cells(root).Find(delegate (Cell b) { return b.T == ControlType.Button && Re(b.N, "^(확인|적용|선택|완료|ok|apply|done|set)$").Success && b.X > c.Box.Left - 80 && b.X < c.Box.Right + 120 && b.C > c.Box.Top - 200 && b.C < c.Box.Bottom + 140; });
+      if (ok == null || !Push(ok)) break;
+    }
+    return "달력에서 그날을 눌렀는데 칸의 날짜가 바뀌지 않았어요 (고를 수 없는 날일 수 있어요)";
+  }
   // 글자 칸: 누르고 모두 고르기까지. 넣는 것은 부른 쪽(붙여넣기 → 확인 → 키보드, D19-1)
   static string before = ""; static bool blind;
   static string Open(AutomationElement e, string v, int x, int y) {
     string was = Text(e); before = was ?? ""; blind = was == null || e.Current.IsPassword || Inner(e);   // blind = 값을 못 읽는 칸(비밀번호·서식 편집 칸)
     if (!blind && Equal(was, v)) return "";
-    if (ReadOnly(e)) return LOCKED;
+    int day = Day(v); if (day > 0 && !blind && Day(was) == day) return "";   // 2026.1.5 = 2026-01-05
+    if (ReadOnly(e)) return day > 0 ? Dated(e, day, x, y) : LOCKED;
     if (e.Current.ControlType == ControlType.Spinner && v.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(v, "[0-9]")) return DIGITS;
     if (Under(e, x, y)) Press(x, y); else try { e.SetFocus(); } catch { }
     for (int t0 = Environment.TickCount; !Held(e); ) { if (Environment.TickCount - t0 >= WaitSet / 2) return "칸을 눌렀는데 키보드가 그 칸으로 안 가요 (다른 창이나 안내 창이 덮고 있을 수 있어요)"; if (Nap(40)) return ""; }
@@ -6136,7 +6306,7 @@ const REC_VAL_CS = String.raw`
     g.At = Environment.TickCount; return g.Row.Count > 0 ? g : null;
   }
   // ✍️ 지금 글자를 치는 웹 칸 (R4): 글자·숫자 칸은 그 칸, 날짜 칸은 조각들이 든 칸. 값을 못 읽거나(편집기) 골라 넣는 칸(목록)·시간 칸·읽기 전용이면 null
-  public class Fld { public AutomationElement E; public string Kind = "", Name = ""; public TyBox B; public System.Windows.Rect At; }
+  public class Fld { public AutomationElement E; public string Kind = "", Name = ""; public TyBox B; public System.Windows.Rect At, Box; public string Was, Now; public bool Fixed; public volatile bool Known, Busy; public IntPtr Root; }   // 뒤쪽은 달력(P1): 누르기 전·지금 값 · Fixed = 글자를 안 받음 · Known = 재생 때도 고를 수 있는 달력(Box)이 떴음
   public static bool SameEl(AutomationElement a, AutomationElement b) { try { return a != null && b != null && Automation.Compare(a, b); } catch { return false; } }
   public static Fld Grab(AutomationElement e) {
     try {
@@ -6161,6 +6331,27 @@ const REC_VAL_CS = String.raw`
       if (!f.B.Parts.Exists(delegate (TyPart p) { return p.K == 'h'; })) return d;
       int h = w['A'] > 0 ? w['h'] % 12 + (w['A'] == 2 ? 12 : 0) : w['h'] % 24; return (d.Length > 0 ? d + " " : "") + h.ToString("D2") + ":" + w['m'].ToString("D2") + (w['s'] > 0 ? ":" + w['s'].ToString("D2") : "");
     } catch { return null; }
+  }
+  // 📅 달력에서 고른 날짜 (P1): 누른 자리와 같은 줄에 있는 입력칸들과 지금 값
+  static readonly Condition EDIT = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
+  public static List<Fld> Row(AutomationElement e, int x, int y) {   // 자리로 다시 묻지 않음: 녹화기가 그다음 누르는 것을 묻는 중일 수 있고, 브라우저는 한 번에 한 자리만 제대로 답함
+    List<Fld> l = new List<Fld>(); AutomationElement up = e, p; if (e.Current.FrameworkId != "Chrome") return l;
+    for (int i = 0; i < 14 && up.Current.ControlType != ControlType.Document; i++, up = p) { System.Windows.Rect r = up.Current.BoundingRectangle; if ((!r.IsEmpty && r.Height > 130) || (p = TreeWalker.RawViewWalker.GetParent(up)) == null || p.Current.ControlType == ControlType.Window) break; }
+    CacheRequest q = new CacheRequest(); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.IsPasswordProperty); AutomationElementCollection all; q.Push(); try { all = up.FindAll(TreeScope.Descendants, EDIT); } finally { q.Pop(); }
+    foreach (AutomationElement k in all) try {
+      System.Windows.Rect r = k.Cached.BoundingRectangle; if (r.IsEmpty || r.Width < 20 || k.Cached.IsPassword || Math.Abs(r.Y + r.Height / 2 - y) > r.Height * 0.75 + 6 || x < r.Left - 320 || x > r.Right + 320) continue;
+      Fld f = new Fld(); f.E = k; f.At = r; f.Kind = "text"; f.Fixed = ReadOnly(k); AutomationElement d = DateOf(k, ControlType.Edit);
+      if (d != null) { TyBox b = new TyBox(); b.E = d; if (f.Fixed || !Split(b, d.Current.ProcessId) || b.Parts.Exists(delegate (TyPart o) { return o.K == '?'; })) continue; f.B = b; f.Kind = "date"; }
+      f.Was = Filled(f); if (f.Was != null && f.Was.IndexOf('\n') < 0) l.Add(f); if (l.Count >= 8) break;
+    } catch { }
+    return l;
+  }
+  public static bool Shows(Fld f, int x, int y) {   // 글자를 안 받는 칸: 재생 때 똑같이 고를 수 있는 달력이 떠 있나 (몇 월인지·넘기는 단추까지 알아봄)
+    Cal c = null; double low = 0; List<string> none = new List<string>();
+    foreach (Cal k in Cals(PageOf(f.E))) { double far = Math.Abs(k.Box.X - f.At.X) + Math.Abs(k.Box.Y - f.At.Bottom); if (k.YM >= 0 && (c == null || far < low) && (Arrow(k, true, none) != null || Arrow(k, false, none) != null)) { c = k; low = far; } }
+    if (c == null) return false; System.Windows.Point p = new System.Windows.Point(x, y);
+    if (!f.At.Contains(p)) { Cell b = Beside(c.All, f.At); if (b == null || !b.R.Contains(p)) return false; }
+    f.Box = c.Box; return true;
   }
   public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
 `;
@@ -6240,6 +6431,7 @@ function urlSame(want, got) {
 function urlSay(u, n = 60) { const c = urlClean(u); if (!c) return sayCut(u, n); const t = urlDec(/^[a-z]+:\/\/([^?]*)/.exec(c)[1]).replace(/^www\./, '').replace(/\/$/, ''); return sayCut(c.startsWith('file:') ? t.split('/').pop() : t, n); }
 
 const VIEW_CS = String.raw`public class McTop { public IntPtr H; public string Title = "", App = "", Url = ""; public bool Min, Max, Up; public int X, Y, W, Ht; }
+public class McBase { public string App = "", Title = "", In = ""; public int[] R, P; }   // 누른 자리의 창 (P2): R = 배율·안쪽 네모, In·P = 그 안의 큰 칸
 // WIN-BEGIN
 public static class McWin {
   delegate bool Each(IntPtr h, IntPtr p);
@@ -6295,6 +6487,26 @@ public static class McWin {
     }
     return !loose ? null : same == 1 ? one : any;
   }
+  // 🪟 창을 따라가는 자리 (P2): 자리(X·Y)로 하는 동작이 녹화 때 어느 창의 어디였는지. 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것
+  public static McTop Near(string title, string app) {
+    string n = Flat(title), a = Flat(app); McTop one = null; if (n.Length + a.Length == 0) return null;
+    foreach (McTop w in All()) {
+      string t = Flat(w.Title); if (t.StartsWith("매크로 설계소", StringComparison.Ordinal) || t.EndsWith("— 매크로 설계소", StringComparison.Ordinal) || (a.Length > 0 && Flat(w.App) != a)) continue;
+      if (n.Length > 0 && t.IndexOf(n, StringComparison.Ordinal) >= 0) return w; if (a.Length > 0 && (one == null || (one.Min && !w.Min))) one = w;
+    }
+    return one;
+  }
+  // r = 녹화 때 { 화면 배율(96 = 100%), 창 안쪽의 x·y·너비·높이 }, cls·p = 누른 자리가 들어 있던 큰 칸(웹 페이지·편집칸)의 종류와 네모. 돌려줌 = { 창 밖이 된 점의 수, 크기가 다르면 1, x, y, … }
+  public static int[] Spot(IntPtr h, int[] r, string cls, int[] p, int[] pts) {
+    int[] a = { r[1], r[2], r[3], r[4] }, b = Box(h), q = (cls ?? "").Length > 0 && p != null && p.Length == 4 ? Part(h, cls) : null; double k = r[0] > 0 ? Dpi(h) / (double)r[0] : 1; if (q != null) { a = p; b = q; }
+    int[] o = new int[pts.Length + 2]; o[1] = Math.Abs(b[2] - a[2] * k) > 3 || Math.Abs(b[3] - a[3] * k) > 3 ? 1 : 0;
+    for (int i = 0; i + 1 < pts.Length; i += 2) { bool x, y; o[i + 2] = Fit(pts[i], a[0], a[2], b[0], b[2], k, out x); o[i + 3] = Fit(pts[i + 1], a[1], a[3], b[1], b[3], k, out y); if (x || y) o[0]++; }
+    return o;
+  }
+  static int Fit(int v, int a, int len, int b, int now, double k, out bool lost) {   // 왼쪽·위에서 잰 만큼. 오른쪽·아래 끝(스크롤 막대)에 붙은 것은 그 끝에서 잼
+    lost = false; double d = v - a, end = len - d; if (d >= 0 && end <= 24) return b + now - (int)Math.Round(end * k, MidpointRounding.AwayFromZero);
+    d *= k; if (d >= now) { lost = true; d = now - 1; } return b + (int)Math.Round(d, MidpointRounding.AwayFromZero);
+  }
   static bool Front(IntPtr h) { IntPtr f = GetForegroundWindow(); return f == h || (f != IntPtr.Zero && GetAncestor(f, 3) == h); }   // 그 창이 띄운 작은 창(저장할까요?)이 앞이어도
   static bool Until(IntPtr h, Func<bool> f, int ms) { for (int i = 0; i < ms / 50; i++) { if (f()) return true; System.Threading.Thread.Sleep(50); } return f(); }
   // 앞으로. 윈도우가 안 바꿔 주면 내렸다 올림
@@ -6314,6 +6526,41 @@ public static class McWin {
   }
   static bool Near(IntPtr h, RC q) { RC r; return GetWindowRect(h, out r) && Math.Abs(r.L - q.L) <= 2 && Math.Abs(r.T - q.T) <= 2 && Math.Abs(r.R - q.R) <= 2 && Math.Abs(r.B - q.B) <= 2; }
   public static void Clear() { foreach (McTop w in All()) if (!w.Min) ShowWindowAsync(w.H, 6); IntPtr c = Con(); if (c != IntPtr.Zero) ShowWindowAsync(c, 6); }   // 모두 내리기 (우리 검은 창도)
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct PT { public int X, Y; }
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr p);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RC r);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref PT p);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [System.Runtime.InteropServices.DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int t, out uint x, out uint y);
+  public static int[] Box(IntPtr h) { RC r; PT p = new PT(); if (!GetClientRect(h, out r) || !ClientToScreen(h, ref p)) return new int[] { 0, 0, 0, 0 }; return new int[] { p.X, p.Y, r.R, r.B }; }   // 창 안쪽(제목 줄·테두리 뺌)
+  public static int Dpi(IntPtr h) { try { uint x, y; if (GetDpiForMonitor(MonitorFromWindow(h, 2), 0, out x, out y) == 0 && x > 0) return (int)x; } catch { } return 96; }
+  static string Cls(IntPtr h) { StringBuilder b = new StringBuilder(256); GetClassName(h, b, 256); return b.ToString(); }
+  public static int[] Part(IntPtr h, string cls) { string c = cls; return Kid(h, delegate (string n, int[] r) { return n == c; }, true, out c); }   // 창 안의 그 종류 칸 가운데 가장 큰 것
+  static int[] Kid(IntPtr h, Func<string, int[], bool> ok, bool big, out string cls) {
+    int[] best = null; string name = "";
+    EnumChildWindows(h, delegate (IntPtr c, IntPtr p) {
+      RC r; if (!IsWindowVisible(c) || !GetWindowRect(c, out r)) return true; int[] q = { r.L, r.T, r.R - r.L, r.B - r.T }; if (q[2] < 8 || q[3] < 8) return true;
+      if (best != null && (big ? (long)q[2] * q[3] <= (long)best[2] * best[3] : (long)q[2] * q[3] >= (long)best[2] * best[3])) return true;
+      string n = Cls(c); if (n.Length > 0 && n.Length <= 80 && ok(n, q)) { best = q; name = n; } return true;
+    }, IntPtr.Zero);
+    cls = name; return best;
+  }
+  static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
+  public static bool Here(IntPtr h, int x, int y) { PT p; p.X = x; p.Y = y; IntPtr t = WindowFromPoint(p); return t != IntPtr.Zero && (GetAncestor(t, 2) == h || GetAncestor(t, 3) == h || Pid(t) == Pid(h)); }   // 그 자리에 그 창(이나 그 프로그램이 띄운 것)이 보이나
+  // 녹화: 누른 곳의 창. 이름 없는 작은 창(메뉴·목록)이면 그것을 띄운 창. 바탕화면·작업 표시줄이면 null
+  public static McBase Base(IntPtr root, int x, int y) {
+    IntPtr fg = GetForegroundWindow(); IntPtr[] a = { root, GetAncestor(root, 3), fg, GetAncestor(fg, 3) };
+    if (root == IntPtr.Zero || Array.IndexOf(SKIP, Cls(root)) >= 0) return null;
+    for (int i = 0; i < 4; i++) {
+      IntPtr h = a[i]; if (h == IntPtr.Zero || (i > 1 && Pid(h) != Pid(root)) || !IsWindowVisible(h) || IsIconic(h) || (GetWindowLong(h, -20) & 0x08000080) != 0) continue;
+      string t = Title(h); if (t.Trim().Length == 0 || Array.IndexOf(SKIP, Cls(h)) >= 0) continue; int[] r = Box(h); if (r[2] < 60 || r[3] < 40) continue;
+      McBase b = new McBase(); b.Title = t; b.R = new int[] { Dpi(h), r[0], r[1], r[2], r[3] }; try { b.App = System.Diagnostics.Process.GetProcessById((int)Pid(h)).ProcessName; } catch { }
+      long all = (long)r[2] * r[3]; string c; int[] q = Kid(h, delegate (string n, int[] k) { return x >= k[0] && y >= k[1] && x < k[0] + k[2] && y < k[1] + k[3] && (long)k[2] * k[3] * 5 >= all * 2 && (k[2] < r[2] - 2 || k[3] < r[3] - 2); }, false, out c);
+      if (q != null) { b.In = c; b.P = q; } return b.App.Length > 0 ? b : null;
+    }
+    return null;
+  }
 }
 // WIN-END
 public static class McView {
@@ -6565,7 +6812,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
 /* 글자 넣기의 파이썬 판 (D19) — C# McType + PS TypeText 를 옮겨 적음. 기다리는 곳은 _ty_nap 만(F9·F10 을 봄), 그 바깥을 except 로 감싸지 않음 (_Restart 를 삼키면 F10 이 안 먹음) */
 const PY_TYPE = String.raw`# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 무설치 판의 McType 과 같은 규칙) ----
 # 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
-import calendar, unicodedata
+import calendar, datetime, unicodedata
 _ty_lib = [None, False]; _ty_go = [False, False]; _ty_wait = {"paste": 3.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
 _ty_woke = set(); _ty_ranged = set(); _ty_skip = set(); _ty_typed = set()   # 요소 정보를 켠 브라우저 · 조각의 범위까지 기다려 본 브라우저 · 사람이 "그냥 계속"을 고른 칸(더 안 봄) · "키보드로"를 고른 칸
 _TY_HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요"
@@ -7111,10 +7358,187 @@ def _ty_tapped(k):   # 화면으로 만든 목록의 항목을 누름 (펼쳐지
     m = _ty_mid(k)
     if not m or not _ty_under(k, *m): return "그 보기가 다른 것에 가려져 있어 누르지 않았어요"
     _ty_click(*m); return ""
+# ---- 📅 글자를 안 받는 날짜 칸 (P1): 사람처럼 달력을 펴고, 달을 넘기고, 그날을 누른 뒤 칸의 날짜를 확인. 무설치 판의 McType.Dated 와 같은 규칙 ----
+_TY_MONS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"; _TY_NAV = "달력을 그 달로 넘기지 못했어요 (이전·다음 달 단추를 못 찾음)"
+def _ty_mon(s): return _TY_MONS.split("|").index(s[:3].lower())
+def _ty_rx(s, p): return re.search(p, s, re.I)
+def _ty_day(s):   # 글 전체가 날짜 하나면 20261224 꼴, 아니면 0
+    w = _ty_when(s, False); return 0 if not w or w[0] < 1900 or w[2] <= 0 or w[3] >= 0 else w[0] * 10000 + w[1] * 100 + w[2]
+def _ty_day_in(s):   # 달력 한 칸의 이름 → (며칠, 년*12+(월-1) 또는 -1). 아니면 (0, -1)
+    s = re.sub(r"\s+", " ", s or "").strip()
+    if not s or len(s) > 60: return 0, -1
+    m = _ty_rx(s, "^(0?[1-9]|[12][0-9]|3[01]) ?일?(?: [^0-9]{1,20})?$")
+    if m: return int(m.group(1)), -1
+    m = _ty_rx(s, "(?<![0-9])([12][0-9]{3}) ?(?:[-./]|년) ?([0-9]{1,2}) ?(?:[-./]|월) ?([0-9]{1,2})(?![0-9])")
+    if m: y, k, d = int(m.group(1)), int(m.group(2)) - 1, int(m.group(3))
+    else:
+        m = _ty_rx(s, r"\b(" + _TY_MONS + r")[a-z]*\.? ([0-9]{1,2})(?:st|nd|rd|th)?,? ([12][0-9]{3})")
+        if m: y, k, d = int(m.group(3)), _ty_mon(m.group(1)), int(m.group(2))
+        else:
+            m = _ty_rx(s, r"\b([0-9]{1,2}) (" + _TY_MONS + r")[a-z]*\.?,? ([12][0-9]{3})")
+            if not m: return 0, -1
+            y, k, d = int(m.group(3)), _ty_mon(m.group(2)), int(m.group(1))
+    return (d, y * 12 + k) if 0 <= k <= 11 and 1 <= d <= 31 else (0, -1)
+def _ty_head(s):   # 달력 머리글 → 년*12+(월-1). 아니면 -1
+    m = _ty_rx(s, "^[^0-9]{0,12}([12][0-9]{3}) ?(?:[-./]|년)? ?(0?[1-9]|1[0-2]) ?월?[^0-9]{0,12}$")
+    if m: return int(m.group(1)) * 12 + int(m.group(2)) - 1
+    m = _ty_rx(s, "^(" + _TY_MONS + r")[a-z]*\.?,? ([12][0-9]{3})$")
+    if m: return int(m.group(2)) * 12 + _ty_mon(m.group(1))
+    m = _ty_rx(s, "^([12][0-9]{3})[ .년]*(" + _TY_MONS + r")[a-z]*\.?$")
+    if m: return int(m.group(1)) * 12 + _ty_mon(m.group(2))
+    m = _ty_rx(s, "^(0?[1-9]|1[0-2]) ?(?:월|[-./]) ?([12][0-9]{3})년?$"); return int(m.group(2)) * 12 + int(m.group(1)) - 1 if m else -1
+class _TyCell: pass   # e 요소 · n 이름 · t 종류 · r (왼, 위, 오른, 아래) · d 며칠 · ym · x, c 가운데
+class _TyCal: pass    # ym · mx, my '몇 월' 글자의 가운데 · box · days · all
+def _ty_right(c, ym):   # 그 달이 정말 이 모양인가: 며칠까지 있나 + 1일이 무슨 요일 자리인가(일요일 먼저·월요일 먼저)
+    if not 1900 * 12 <= ym <= 2200 * 12: return False
+    a = datetime.date(ym // 12, ym % 12 + 1, 1); b = datetime.date((ym + 1) // 12, (ym + 1) % 12 + 1, 1)
+    if (b - a).days != len(c.days): return False
+    lo = min(k.x for k in c.days); hi = max(k.x for k in c.days); col = int((c.days[0].x - lo) / max(1, (hi - lo) / 6) + 0.5)
+    if c.first < 0:   # 0 일요일 먼저 · 1 월요일 먼저 · -1 모름
+        for k in c.all:
+            if abs(k.x - lo) <= 12 and k.r[3] <= c.box[1] + 4 and k.r[1] >= c.box[1] - 60:
+                if _ty_rx(k.n, "^(일|일요일|su|sun|sunday)$"): c.first = 0
+                elif _ty_rx(k.n, "^(월|월요일|mo|mon|monday)$"): c.first = 1
+    gap = (a.isoweekday() % 7 - col) % 7; return gap <= 1 if c.first < 0 else gap == c.first
+def _ty_page_of(e):   # 맨 바깥 쪽
+    doc = None; up = e
+    while up:
+        if up.ControlTypeName == "DocumentControl": doc = up
+        up = up.GetParentControl()
+    return doc or _ty_top_of(e)
+def _ty_cells(root):
+    out = []
+    for k, _d in _ty_lib[0].WalkControl(root, maxDepth=0xFFFF):
+        try:
+            r = _ty_rect(k); w = r[2] - r[0]; h = r[3] - r[1]
+            if w < 1 or h < 1 or w > 420 or h > 130 or k.IsOffscreen: continue
+            c = _TyCell(); c.e = k; c.r = r; c.w = w; c.h = h; c.t = k.ControlTypeName; c.n = re.sub(r"\s+", " ", k.Name or "").strip(); c.x = r[0] + w / 2; c.c = r[1] + h / 2
+            c.d, c.ym = _ty_day_in(c.n) if w <= 130 else (0, -1); out.append(c)
+        except _Restart: raise
+        except Exception: pass
+    return out
+def _ty_cals(root):   # 화면에 보이는 달력들: 1 옆에 2, 줄이 바뀌면 왼쪽 아래 … 28~31 까지 이어지고 이레 뒤가 바로 밑인 것
+    every = _ty_cells(root); by = {}; got = []
+    for c in every:
+        if c.d: by.setdefault(c.d, []).append(c)
+    for a in by.get(1, []):
+        if any(abs(g.days[0].x - a.x) < 14 and abs(g.days[0].c - a.c) < 14 for g in got): continue
+        c = _TyCal(); c.all = every; c.first = -1; c.days = [a]; cur = a
+        for d in range(2, 32):
+            best = None; low = 0
+            for k in by.get(d, []):
+                dx = k.x - cur.x; dy = k.c - cur.c
+                if abs(dy) <= 8 and 8 < dx <= 130: w = dx
+                elif 8 < dy <= 110 and dx < -8: w = 1000 + dy
+                else: continue
+                if best is None or w < low - 4 or (w <= low + 4 and best.t == "TextControl" and k.t != "TextControl"): best = k; low = w   # 같은 자리의 겉과 속이면 글자 조각보다 칸·단추
+            if not best: break
+            c.days.append(best); cur = best
+        if len(c.days) < 28 or any(abs(p.x - q.x) > 10 for p, q in zip(c.days, c.days[7:])): continue
+        c.box = (min(k.r[0] for k in c.days), min(k.r[1] for k in c.days), max(k.r[2] for k in c.days), max(k.r[3] for k in c.days)); _ty_titled(c); got.append(c)
+    return got
+def _ty_titled(c):   # 몇 년 몇 월인가: 날 칸의 이름 → 위쪽 머리글(한 덩어리 · 년과 월이 따로 · 월만)
+    b = c.box; up = sorted((k for k in c.all if k.r[3] <= b[1] + 4 and k.r[1] >= b[1] - 170 and b[0] - 30 <= k.x <= b[2] + 30), key=lambda k: -k.c)
+    c.mx = (b[0] + b[2]) / 2; c.my = -1; c.ym = full = c.days[14].ym; fits = lambda ym: ym == full if full >= 0 else _ty_right(c, ym)
+    def at(k, ym): c.ym = ym; c.mx = k.x; c.my = k.c
+    for k in up:
+        ym = _ty_head(k.n)
+        if ym >= 0 and fits(ym): return at(k, ym)
+    ys = []; ms = []
+    for k in up:
+        n = k.n
+        if k.t == "ComboBoxControl":
+            try: n = (_ty_text(k.e) or "").strip()
+            except _Restart: raise
+            except Exception: pass
+        m = _ty_rx(n, "^([12][0-9]{3}) ?년? ?[.]?$")
+        if m: ys.append((k, int(m.group(1)))); continue
+        m = _ty_rx(n, "^(0?[1-9]|1[0-2]) ?월? ?[.]?$")
+        if m: ms.append((k, int(m.group(1)) - 1)); continue
+        m = _ty_rx(n, "^(" + _TY_MONS + r")[a-z]*\.?$")
+        if m: ms.append((k, _ty_mon(m.group(1))))
+    for y, v in ys:
+        for m, w in ms:
+            if abs(y.c - m.c) <= 40 and fits(v * 12 + w): return at(m, v * 12 + w)
+    if c.ym >= 0 or ys: return
+    now = datetime.date.today().year
+    for m, w in ms:
+        for y in (now, now + 1, now - 1, now + 2, now - 2):
+            if _ty_right(c, y * 12 + w): return at(m, y * 12 + w)
+def _ty_key(c, k): return (k.n, round((k.x - c.box[0]) / 12), round((c.box[1] - k.c) / 12))
+def _ty_arrow(c, after, bad):   # 다음(이전) 달 단추: 이름으로, 이름이 없거나 뜻 모를 그림이면 '몇 월' 글자의 그쪽 옆
+    best = None; low = 0; b = c.box
+    for k in c.all:
+        if k.r[3] > b[1] + 4 or k.r[1] < b[1] - 170 or not b[0] - 70 <= k.x <= b[2] + 70 or k.w > 120 or k.h > 70 or k.t in ("ComboBoxControl", "EditControl", "DocumentControl"): continue
+        fwd = _ty_rx(k.n, "다음|이후|next|forward|right|^[>›▶▷→〉❯»≫]+$"); back = _ty_rx(k.n, "이전|전월|전달|지난|prev|back|left|^[<‹◀◁←〈❮«≪]+$"); year = _ty_rx(k.n, "해|년|year|[»«≫≪]|>>|<<")
+        if back and not fwd if after else fwd and not back: continue
+        says = fwd if after else back
+        if not says and (c.my < 0 or abs(k.c - c.my) > 24 or (k.x <= c.mx + 8 if after else k.x >= c.mx - 8) or not 6 <= k.w <= 70 or (re.search("[0-9A-Za-z가-힣]", k.n) and k.t != "ImageControl")): continue
+        w = abs(k.x - c.mx) + (0 if says else 500) + (2000 if year else 0)
+        if (best and w >= low) or _ty_key(c, k) in bad: continue
+        best = k; low = w
+    return best
+def _ty_beside(every, f):   # 칸 옆(또는 칸 안 끝)의 달력 단추. 다른 일을 하는 단추(조회·지우기)는 아님
+    best = None; low = 0
+    for k in every:
+        if abs(k.c - (f[1] + f[3]) / 2) > (f[3] - f[1]) / 2 + 4 or not 6 <= k.w <= 70 or k.h > 70 or k.t in ("EditControl", "TextControl", "ComboBoxControl", "DocumentControl", "CheckBoxControl", "RadioButtonControl"): continue
+        gap = k.x - f[2] if k.x >= f[2] - 45 else f[0] - k.x if k.x < f[0] else 999
+        if gap > 70: continue
+        says = _ty_rx(k.n, "달력|날짜|일자|calendar|date")
+        if not says and (k.x < f[0] or k.n not in ("", "...", "…", "📅", "▼")): continue
+        w = abs(gap) + (0 if says else 100)
+        if not best or w < low: best = k; low = w
+    return best
+def _ty_same_cal(a, b): return a.ym == b.ym and abs(a.box[0] - b.box[0]) < 3 and abs(a.box[1] - b.box[1]) < 3
+def _ty_shown(root, old, want, sec, bar):   # 새로 나타난(bar = 그 달이 아니게 된) 달력을, 움직임이 멈춘 뒤에. 여럿이면 그 달에 가까운 것
+    was = None; t0 = time.monotonic()
+    while True:
+        l = [k for k in _ty_cals(root) if k.ym >= 0 and not any(_ty_same_cal(o, k) for o in old)]; hit = min(l, key=lambda k: abs(k.ym - want)) if l else None
+        if hit and hit.ym == bar: hit = None
+        if hit and was and _ty_same_cal(was, hit): return hit
+        was = hit
+        if time.monotonic() - t0 >= sec: return None
+        _ty_nap(0.06)
+def _ty_push(k):   # 그 자리에 정말 그것이 보일 때만 누름
+    for i in range(3):
+        try:
+            h = _ty_at(int(k.x), int(k.c)); r = _ty_rect(h)
+            if _ty_below(h, k.e) or (k.d and _ty_day_in(h.Name)[0] == k.d) or (r[2] - r[0] <= 140 and r[3] - r[1] <= 140 and _ty_below(k.e, h)): _ty_click(int(k.x), int(k.c)); return True
+        except _Restart: raise
+        except Exception: pass
+    return False
+def _ty_dated(e, day, x, y):
+    root = _ty_page_of(e); f = _ty_rect(e); old = _ty_cals(root); want = day // 10000 * 12 + day // 100 % 100 - 1; bad = set()
+    if not _ty_under(e, x, y): return _TY_COVER
+    _ty_click(x, y); c = _ty_shown(root, old, want, 1.2, -1)
+    if not c:
+        b = _ty_beside(_ty_cells(root), f)
+        if b and _ty_push(b): c = _ty_shown(root, old, want, _ty_wait["list"], -1)
+    if not c: c = _ty_shown(root, [o for o in old if o.box[0] > f[2] + 200 or o.box[2] < f[0] - 200 or o.box[1] > f[3] + 200 or o.box[3] < f[1] - 200], want, 0.3, -1)   # 앞에서 이미 펴 놓았음
+    if not c: return _TY_LOCKED
+    n = miss = 0
+    while c.ym != want:
+        n += 1; was = c.ym; a = _ty_arrow(c, want > was, bad) if n <= 60 else None
+        if not a: return _TY_NAV
+        key = _ty_key(c, a); now = _ty_shown(root, old, want, _ty_wait["set"] / 2, was) if _ty_push(a) else None
+        if not now:
+            miss += 1; bad.add(key)
+            if miss > 2: return _TY_NAV
+            continue
+        if (now.ym - was) * (want - was) < 0 or abs(now.ym - was) > abs(want - was): bad.add(key)   # 거꾸로 갔거나 해를 넘기는 단추였음
+        c = now
+    if not _ty_push(c.days[day % 100 - 1]): return "달력의 그날이 다른 것에 가려져 있어 누르지 않았어요"
+    for k in range(2):
+        if _ty_until(lambda: _ty_day(_ty_text(e)) == day, _ty_wait["set"] / 2): _ty_nap(0.12); return "" if _ty_day(_ty_text(e)) == day else _TY_STUCK
+        b = c.box; ok = [] if k else [q for q in _ty_cells(root) if q.t == "ButtonControl" and _ty_rx(q.n, "^(확인|적용|선택|완료|ok|apply|done|set)$") and b[0] - 80 < q.x < b[2] + 120 and b[1] - 200 < q.c < b[3] + 140]
+        if not ok or not _ty_push(ok[0]): break
+    return "달력에서 그날을 눌렀는데 칸의 날짜가 바뀌지 않았어요 (고를 수 없는 날일 수 있어요)"
 def _ty_open(e, v, x, y):   # 글자 칸: 누르고 모두 고르기까지. 넣는 것은 부른 쪽(붙여넣기 → 확인 → 키보드, D19-1)
     was = _ty_text(e); blind = was is None or bool(e.IsPassword) or _ty_inner(e); _ty_was[:] = [was or "", blind]   # blind = 값을 못 읽는 칸(비밀번호·서식 편집 칸)
     if not blind and _ty_equal(was, v): return ""
-    if _ty_ro(e): return _TY_LOCKED
+    day = _ty_day(v)
+    if day and not blind and _ty_day(was) == day: return ""   # 2026.1.5 = 2026-01-05
+    if _ty_ro(e): return _ty_dated(e, day, x, y) if day else _TY_LOCKED
     if e.ControlTypeName == "SpinnerControl" and v.strip() and not re.search("[0-9]", v): return _TY_DIGITS
     if _ty_under(e, x, y): _ty_click(x, y)
     else:
@@ -7253,8 +7677,55 @@ function sceneWant(s) { return s.on === 'app' ? String(s.win || '').trim() : s.o
 function scenePlace(s) { const v = ['x', 'y', 'w', 'h'].map(k => Math.round(num(s[k]))); return s.fit === true && s.on !== 'desktop' && (s.max === true || (v[2] >= 60 && v[3] >= 40)) ? [s.max === true, ...v] : null; }
 /* 🪟 창 앞으로(win): { title, app?, miss? } — 창 목록을 보고 찾음 (내려가 있는 창·한 프로그램의 여러 창도). 없으면 멈춰 물음(miss:'go' = 알리고 계속). 옛 매크로도 같음 */
 const WIN_KEYS = '창을 띄운 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
-function needsWin(steps) { return anyStep(steps, s => s.type === 'win'); }
+function needsWin(steps) { return anyStep(steps, s => s.type === 'win' || !!winAt(s)); }
+function needsAt(steps) { return anyStep(steps, s => !!winAt(s)); }
 function winApp(s) { return String(s.app ?? '').trim().replace(/\.exe$/i, '').slice(0, 60); }
+const AT_KEYS = '창을 맞춘 뒤 F8 = 다시 보기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
+/* 🪟 자리를 지금 창에 맞춤 (P2). 창이 없으면 10초까지 기다렸다가 물음. how: 0 = 그 자리가 다른 창에 가려졌으면 앞으로 · 1 = 마우스만 옮기는 동작(안 물음) · 2 = 끌기에서 놓을 곳(앞으로 안 가져옴) */
+function psAtFns() {
+  return ['function WinAt($app, $title, $r, $cls, $p, $pts, $how = 0){   # 녹화한 창이 옮겨졌거나 크기가 달라도 창 안의 같은 자리. $null = 이 동작 건너뛰기',
+    "  if($null -eq ('McWin' -as [type])){ return ,$pts }",
+    '  while($true){',
+    "    $w = $null; $o = $null; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $nm = $(if($title){ $title } else { $app })",
+    '    while($true){ Pump; $w = [McWin]::Near($title, $app); if($null -ne $w -or $sw.ElapsedMilliseconds -ge $(if($how -eq 1 -or $script:DryRun){ 1500 } else { 10000 })){ break }; WaitMs 250 }',
+    "    $why = \"녹화할 때 있던 '\" + $nm + \"' 창이 없어 자리(X·Y)를 누르지 않았어요\"",
+    '    if($null -ne $w){',
+    '      if($w.Min -and -not $script:DryRun){ $null = [McWin]::Up($w.H); Start-Sleep -Milliseconds 300 }',
+    '      $o = [McWin]::Spot($w.H, [int[]]$r, $cls, [int[]]$p, [int[]]$pts)',
+    '      if($how -eq 0 -and -not $script:DryRun -and -not [McWin]::Here($w.H, $o[2], $o[3])){ $null = [McWin]::Up($w.H); Start-Sleep -Milliseconds 300; $o = [McWin]::Spot($w.H, [int[]]$r, $cls, [int[]]$p, [int[]]$pts) }',
+    "      if($o[1] -and -not $script:atSaid){ $script:atSaid = $true; $m = \"   → '\" + $nm + \"' 창의 크기나 화면 배율이 녹화 때와 달라요 (자리는 맞춰서 해요. 어긋나면 창 크기를 녹화 때처럼 맞추세요)\"; Write-Host $m -ForegroundColor Yellow; RunLog $m }",
+    '      if($o[0] -eq 0 -or $how -eq 1 -or $script:DryRun){ return ,@($o[2..($o.Length - 1)]) }',
+    "      $why = \"'\" + $nm + \"' 창이 녹화 때보다 작아 그 자리가 창 밖이에요\"",
+    '    } elseif($how -eq 1 -or $script:DryRun){ return ,$pts }',
+    `    if((ErrorPause $why $null $null ${psStr(AT_KEYS)}) -eq 'skip'){ return $null }`,
+    '  }',
+    '}'];
+}
+function psAt(b, pts, how) { return `WinAt ${psStr(b.app)} ${psStr(b.title || '')} @(${b.r.join(', ')}) ${b.in ? `${psStr(b.in)} @(${b.p.join(', ')})` : "'' @()"} @(${pts.join(', ')})${how ? ' ' + how : ''}`; }
+function pyAt(b, pts, how) { return `win_at(${pyJ(b.app)}, ${pyJ(b.title || '')}, (${b.r.join(', ')}), ${b.in ? `${pyJ(b.in)}, (${b.p.join(', ')})` : '"", ()'}, (${pts.join(', ')})${how ? ', ' + how : ''})`; }
+function pyAtFns() {
+  return ['', 'def win_at(app, title, r, cls, p, pts, how=0):   # 🪟 녹화한 창이 옮겨졌거나 크기가 달라도 창 안의 같은 자리. None = 이 동작 건너뛰기. how: 1 = 마우스만 옮김(안 물음) · 2 = 끌기에서 놓을 곳',
+    '    if sys.platform != "win32": return pts',
+    '    nm = title or app; dry = "_dry" in globals() and _dry["v"]',
+    '    while True:',
+    '        t0 = time.monotonic()',
+    '        while True:',
+    '            control(); w = _win_near(title, app)',
+    '            if w or time.monotonic() - t0 >= (1.5 if how == 1 or dry else 10): break',
+    '            time.sleep(0.25)',
+    '        why = "녹화할 때 있던 \'" + nm + "\' 창이 없어 자리(X·Y)를 누르지 않았어요"',
+    '        if w:',
+    '            if w.min and not dry: _win_up(w.h); time.sleep(0.3)',
+    '            o = _win_spot(w.h, r, cls, p, pts)',
+    '            if how == 0 and not dry and not _win_here(w.h, o[2], o[3]): _win_up(w.h); time.sleep(0.3); o = _win_spot(w.h, r, cls, p, pts)',
+    '            if o[1] and not _at_said[0]:',
+    '                _at_said[0] = True; m = "   → \'" + nm + "\' 창의 크기나 화면 배율이 녹화 때와 달라요 (자리는 맞춰서 해요. 어긋나면 창 크기를 녹화 때처럼 맞추세요)"; print(m); run_log(m)',
+    '            if not o[0] or how == 1 or dry: return tuple(o[2:])',
+    '            why = "\'" + nm + "\' 창이 녹화 때보다 작아 그 자리가 창 밖이에요"',
+    '        elif how == 1 or dry: return pts',
+    `        if error_pause(why, keys=${pyJ(AT_KEYS)}) == "skip": return None`,
+    '_at_said = [False]'];
+}
 function psWinBoot() {   // 시작 화면 부품(VIEW_CS)이 안 들어갈 때 창 다루는 것만
   return ["$winCs = @'", 'using System; using System.Collections.Generic; using System.Text;', ...VIEW_CS.slice(0, VIEW_CS.indexOf('// WIN-END')).trimEnd().split('\n'), "'@",
     "if($null -eq ('McWin' -as [type])){ try { Add-Type -TypeDefinition $winCs } catch { Write-Host ('[주의] 창 목록을 읽는 부품을 못 켜서 예전 방법으로 찾아요: ' + $_.Exception.Message) -ForegroundColor Yellow } }"];
@@ -7467,6 +7938,56 @@ function pySceneFns() {
     '        if a and mine: same.append(w)',
     '        if has and not other: other = w',
     '    return None if not loose else same[0] if len(same) == 1 else other',
+    'def _win_near(title, app):   # 🪟 창을 따라가는 자리 (P2): 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것',
+    '    n = _win_flat(title); a = _win_flat(app); one = None',
+    '    if not n and not a: return None',
+    '    for w in _win_all():',
+    '        t = _win_flat(w.title)',
+    '        if t.startswith("매크로 설계소") or t.endswith("— 매크로 설계소") or (a and _win_flat(w.app) != a): continue',
+    '        if n and n in t: return w',
+    '        if a and (one is None or (one.min and not w.min)): one = w',
+    '    return one',
+    'def _win_fit(v, a, size, b, now, k):   # 왼쪽·위에서 잰 만큼. 오른쪽·아래 끝(스크롤 막대)에 붙은 것은 그 끝에서 잼 → (자리, 창 밖인가)',
+    '    d = v - a; end = size - d; r = lambda x: int(abs(x) + 0.5) * (1 if x >= 0 else -1)',
+    '    if d >= 0 and end <= 24: return b + now - r(end * k), False',
+    '    d *= k',
+    '    return (b + r(now - 1), True) if d >= now else (b + r(d), False)',
+    'def _win_spot(h, r, cls, p, pts):   # [창 밖이 된 점의 수, 크기가 다른가, x, y, …] — 무설치 판의 McWin.Spot 과 같은 규칙',
+    '    a = r[1:]; b = _win_box(h); q = _win_part(h, cls) if cls and len(p) == 4 else None; k = _win_dpi(h) / float(r[0]) if r[0] else 1.0',
+    '    if q: a, b = p, q',
+    '    o = [0, abs(b[2] - a[2] * k) > 3 or abs(b[3] - a[3] * k) > 3]',
+    '    for i in range(0, len(pts), 2):',
+    '        x, l1 = _win_fit(pts[i], a[0], a[2], b[0], b[2], k); y, l2 = _win_fit(pts[i + 1], a[1], a[3], b[1], b[3], k); o += [x, y]; o[0] += 1 if l1 or l2 else 0',
+    '    return o',
+    'def _win_box(h):   # 창 안쪽(제목 줄·테두리 뺌)의 x·y·너비·높이',
+    '    ctypes, t, u, _k = _w32(); r = t.RECT(); p = t.POINT(0, 0); H = t.HWND',
+    '    u.GetClientRect.argtypes = [H, ctypes.POINTER(t.RECT)]; u.ClientToScreen.argtypes = [H, ctypes.POINTER(t.POINT)]',
+    '    return (p.x, p.y, r.right, r.bottom) if u.GetClientRect(h, ctypes.byref(r)) and u.ClientToScreen(h, ctypes.byref(p)) else (0, 0, 0, 0)',
+    'def _win_dpi(h):',
+    '    ctypes, t, u, _k = _w32()',
+    '    try:',
+    '        s = ctypes.WinDLL("shcore"); u.MonitorFromWindow.argtypes = [t.HWND, t.DWORD]; u.MonitorFromWindow.restype = t.HANDLE; s.GetDpiForMonitor.argtypes = [t.HANDLE, ctypes.c_int, ctypes.POINTER(t.UINT), ctypes.POINTER(t.UINT)]',
+    '        x = t.UINT(0); y = t.UINT(0)',
+    '        if s.GetDpiForMonitor(u.MonitorFromWindow(h, 2), 0, ctypes.byref(x), ctypes.byref(y)) == 0 and x.value: return x.value',
+    '    except Exception: pass',
+    '    return 96',
+    'def _win_part(h, cls):   # 창 안의 그 종류 칸 가운데 가장 큰 것',
+    '    ctypes, t, u, _k = _w32(); best = [None]',
+    '    def one(c, _p):',
+    '        try:',
+    '            r = t.RECT(); b = ctypes.create_unicode_buffer(256)',
+    '            if u.IsWindowVisible(c) and u.GetWindowRect(c, ctypes.byref(r)):',
+    '                q = (r.left, r.top, r.right - r.left, r.bottom - r.top); u.GetClassNameW(c, b, 256)',
+    '                if q[2] >= 8 and q[3] >= 8 and b.value == cls and (best[0] is None or q[2] * q[3] > best[0][2] * best[0][3]): best[0] = q',
+    '        except Exception: pass',
+    '        return True',
+    '    u.EnumChildWindows(t.HWND(h), ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(one), 0); return best[0]',
+    'def _win_here(h, x, y):   # 그 자리에 그 창(이나 그 프로그램이 띄운 것)이 보이나',
+    '    ctypes, t, u, _k = _w32(); u.WindowFromPoint.argtypes = [t.POINT]; u.WindowFromPoint.restype = t.HWND',
+    '    c = u.WindowFromPoint(t.POINT(int(x), int(y)))',
+    '    if not c: return False',
+    '    a = t.DWORD(); b = t.DWORD(); u.GetWindowThreadProcessId(c, ctypes.byref(a)); u.GetWindowThreadProcessId(h, ctypes.byref(b))',
+    '    return u.GetAncestor(c, 2) == h or u.GetAncestor(c, 3) == h or a.value == b.value',
     'def _win_until(f, sec):',
     '    t0 = time.monotonic()',
     '    while not f():',
@@ -9367,7 +9888,7 @@ function genPS1(l, opts = {}) {
   P.push('$script:kq = 0   # 눌린 제어 키 모음 (1=F7, 2=F8, 4=F9, 8=F10)');
   P.push('function KeyDown($vk){ return (([int][U]::GetAsyncKeyState($vk)) -band 0x8000) -ne 0 }');
   P.push('function TakeKey($bit){ $script:kq = $script:kq -bor [U]::Pressed(); if($script:kq -band $bit){ $script:kq = $script:kq -band (-bnot $bit); return $true }; return $false }');
-  P.push('function Pump(){');
+  P.push('function Pump(){ if($script:bell){ ManCame }');
   P.push('  if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }   # F9');
   P.push('  if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }   # F10 재실행');
   P.push('  if(TakeKey 2){ $script:paused = $true; Write-Host "|| 일시정지 (F8로 재생)" }   # F8');
@@ -9394,7 +9915,7 @@ function genPS1(l, opts = {}) {
   P.push('function Drag($x1,$y1,$x2,$y2){');
   P.push('  [U]::SetCursorPos($x1,$y1) | Out-Null; Start-Sleep -Milliseconds 70');
   P.push('  [U]::mouse_event(0x02,0,0,0,0); Start-Sleep -Milliseconds 80');
-  P.push('  [U]::SetCursorPos($x2,$y2) | Out-Null; Start-Sleep -Milliseconds 150');
+  P.push('  for($k = 1; $k -le 12; $k++){ [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $k / 12), [int]($y1 + ($y2 - $y1) * $k / 12)) | Out-Null; Start-Sleep -Milliseconds 15 }; Start-Sleep -Milliseconds 150   # 사람처럼 지나가며 (한 번에 건너뛰면 끌기로 안 보는 화면이 있음)');
   P.push('  [U]::mouse_event(0x04,0,0,0,0)');
   P.push('}');
   P.push('function Keys($s){ [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 90 }');
@@ -9432,7 +9953,8 @@ function genPS1(l, opts = {}) {
   P.push('}');
   P.push("function Scroll($dir,$amt){ for($i=0;$i -lt $amt;$i++){ [U]::mouse_event(0x800,0,0,$(if($dir -eq 'up'){120}else{-120}),0); Start-Sleep -Milliseconds 50 } }");
   P.push('function OpenUrl($u){ Start-Process $u }');
-  P.push('function WaitMan(){ if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
+  P.push(...psBellFns(l));
+  P.push('function WaitMan(){ CallMan; if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
   P.push('function FocusConsole(){ [U]::FrontCon() }');
   P.push(...psRunLogFns(l));
   if (needsAgain(l.steps)) P.push(...psAgainFn());
@@ -9443,14 +9965,14 @@ function genPS1(l, opts = {}) {
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
   P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
-  P.push('  try { [console]::Beep(880, 250) } catch {}');
+  P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan ' + psStr(BELL_STOP));
   P.push('  $prevWin = [U]::ShowCon()');
   P.push('  if($learn){ [U]::HookLearn() }');
   P.push('  try {');
   P.push('    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 이전에 눌러 둔 F7·F8·F6 은 무시');
   P.push('    $r = ""');
   P.push('    while($r -eq ""){');
-  P.push('      Start-Sleep -Milliseconds 80');
+  P.push('      Start-Sleep -Milliseconds 80; if($script:bell){ Remind }');
   P.push('      if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
   P.push('      if((TakeKey 8) -and $script:canRestart){ [U]::HideCon($prevWin); throw "RESTART" }');
   P.push('      if(TakeKey 2){ Write-Host $(if($keys){ "> 계속해요" } else { "> 다시 찾아요" }); $r = "retry" }');
@@ -9511,6 +10033,7 @@ function genPS1(l, opts = {}) {
   P.push('      if($i -gt 0){ SetVar ($t.Substring(0, $i).Trim()) ($t.Substring($i + 1).Trim()) }');
   P.push('    }');
   P.push('  }');
+  if (hasNewFile(l)) P.push(`  if("$env:MACRO_FILE" -ne ''){ $script:NewFile = [string]$env:MACRO_FILE; $env:MACRO_FILE = $null }; if($script:NewFile){ SetVar ${psStr('새파일')} $script:NewFile }   # 🚦 저절로 돌 때: 새로 생긴 파일의 자리`);
   secAll.forEach(n => P.push(secUsed.includes(n) ? `  SetVar ${psStr(n)} (AskSec ${psStr(n)} ${psStr(secSay(n))})   # 🔒 암호: 파일에 없음` : `  SetVar ${psStr(n)} ''   # 🔒 이 실행에서는 안 씀`));
   P.push('}');
   P.push(`$IMGDIR = ${psStr(imgDirOf(l))}   # 이미지 폴더 (상대 경로면 이 파일이 있는 폴더 기준)`);
@@ -9528,6 +10051,7 @@ function genPS1(l, opts = {}) {
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
   if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps))); else if (genView) P.push(...psPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...psWinBoot());
+  if (needsAt(l.steps)) P.push(...psAtFns());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs(needsTable(l.steps)));
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -9733,7 +10257,7 @@ function genPSSetVar(s) {
     `  if($null -ne $xv){ SetVar ${k} $xv; Write-Host (${psStr('   {' + nm + '} = ')} + $xv); break }`,
     `  if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg)) -eq 'skip'){ SetVar ${k} ''; break }`, '}'];
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
-  if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`$dte = (Get-Date).AddDays(${off})`, `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
+  if (s.from === 'date') { return [...(dateBaseOf(s) === 'today' ? [`$dte = ${psDay(s)}`] : ['$dt0 = Get-Date', `$dte = ${psDay(s, '$dt0')}`]), `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
     if (s.secret === true) return [`SetVar ${k} (AskSec ${k} ${psStr(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
     const def = String(s.askDefault || ''); const label = String(s.askText || '값을 입력하세요') + (def ? ` (기본값 ${def} — 그냥 엔터)` : '');
@@ -10380,14 +10904,18 @@ function genPSStep(s) {
   switch (s.type) {
     case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix')} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
     case 'url': return [`OpenUrl ${psFill(s.url)}`];
-    case 'move': return [`MoveMouse ${num(s.x)} ${num(s.y)}`];
+    case 'move': { const a = winAt(s); return [a ? `$at = ${psAt(a, a.xy, 1)}; MoveMouse $at[0] $at[1]` : `MoveMouse ${num(s.x)} ${num(s.y)}`]; }
     case 'click': {
-      const c = `ClickAt ${num(s.x)} ${num(s.y)} '${btnOf(s)}' $${s.double ? 'true' : 'false'}`, u = pageGuard(s);
+      const a = winAt(s), how = `'${btnOf(s)}' $${s.double ? 'true' : 'false'}`, c = a ? `$at = ${psAt(a, a.xy)}; if($at){ ClickAt $at[0] $at[1] ${how} }` : `ClickAt ${num(s.x)} ${num(s.y)} ${how}`, u = pageGuard(s);
       if (u && genAgain.length) return [`$pg = PageCheck ${psStr(u)} $true`, `if($pg -eq 'again'){   # 📂 다른 웹 페이지면 묶음 처음부터 다시 (남은 번이 없으면 예전처럼 멈춰 물음)`,
         `  $msg = ${psStr(PAGE_AGAIN)}`, ...psAgain(), `  $pg = PageCheck ${psStr(u)}`, '}', `if($pg){ ${c} }`];
       return [u ? `if(PageCheck ${psStr(u)}){ ${c} }` : c];
     }
-    case 'drag': return [`Drag ${num(s.x1)} ${num(s.y1)} ${num(s.x2)} ${num(s.y2)}`];
+    case 'drag': {
+      const a = winAt(s); if (!a) return [`Drag ${num(s.x1)} ${num(s.y1)} ${num(s.x2)} ${num(s.y2)}`];
+      if (!a.to) return [`$at = ${psAt(a, a.xy)}; if($at){ Drag $at[0] $at[1] $at[2] $at[3] }`];
+      return a.to.app ? [`$to = ${psAt(a.to, a.xy.slice(2), 2)}`, `if($to){ $at = ${psAt(a, a.xy.slice(0, 2))}; if($at){ Drag $at[0] $at[1] $to[0] $to[1] } }`] : [`$at = ${psAt(a, a.xy.slice(0, 2))}; if($at){ Drag $at[0] $at[1] ${num(s.x2)} ${num(s.y2)} }`];
+    }
     case 'hotkey': {
       if (s.preset === 'alttab') return ['AltTab'];
       const hex = v => '0x' + v.toString(16).toUpperCase();
@@ -10599,6 +11127,7 @@ function genPY(l, opts = {}) {
   P.push('    print("(F8/F9 단축키는 pip install keyboard 후 사용 가능. 급할 땐 마우스를 왼쪽 위 구석으로)")');
   P.push('');
   P.push('def control():');
+  P.push('    if _bell["n"]: man_came()');
   P.push('    if _stop["v"]: raise SystemExit("종료")');
   P.push('    if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
   P.push('    while _paused["v"]:');
@@ -10788,7 +11317,9 @@ function genPY(l, opts = {}) {
   P.push('        if mn: u.ShowWindow(ctypes.c_void_p(h), 7)');
   P.push('    except Exception: pass');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn(l));
+  P.push(...pyBellFns(l));
   P.push('def wait_man():   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\\\auto.ps1 이 끝냄)');
+  P.push('    call_man()');
   P.push('    if os.environ.get("MACRO_AUTO") == "1": run_log("' + AUTO_WAIT + '")');
   P.push('def focus_console():   # 멈춤으로 끝날 때 실행 창을 앞으로');
   P.push('    try:');
@@ -10801,12 +11332,12 @@ function genPY(l, opts = {}) {
   P.push('    print(); print("[오류] " + msg)');
   P.push('    print("   -> " + (keys or "화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료"))');
   P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
-  P.push('    st = show_console()');
+  P.push('    call_man(' + pyJ(BELL_STOP) + '); st = show_console()');
   P.push('    try:');
   P.push('        if keyboard:');
   P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = bool(learn)   # 이전에 눌러 둔 키는 무시');
   P.push('            while True:');
-  P.push('                time.sleep(0.08)');
+  P.push('                time.sleep(0.08); remind()');
   P.push('                if _stop["v"]: raise SystemExit("종료")');
   P.push('                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
   P.push('                if _ev["f8"]: _key_up(); print("> 계속해요" if keys else "> 다시 찾아요"); return "retry"');
@@ -10832,6 +11363,7 @@ function genPY(l, opts = {}) {
   const secAll = secVarAll(l), secUsed = secVarUsed(l);   // 🔒 (M1)
   P.push(`INIT_VARS = {${(l.vars || []).filter(v => cleanVarName(v.name) && !secAll.includes(cleanVarName(v.name))).map(v => `${pyJ(cleanVarName(v.name))}: ${pyJ(v.value ?? '')}`).join(', ')}}`);
   if (needsClipImg(l.steps)) P.push('_clip_stale = set()   # 이번 실행에서 보관을 건너뛴 이미지 이름 (뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게)');
+  if (hasNewFile(l)) P.push('NEW_FILE = os.environ.pop("MACRO_FILE", "")   # 🚦 저절로 돌 때: 새로 생긴 파일의 자리');
   P.push('def init_vars():');
   P.push('    V.clear(); V.update(INIT_VARS)');
   if (needsClipImg(l.steps)) P.push('    _clip_stale.clear()');
@@ -10851,6 +11383,7 @@ function genPY(l, opts = {}) {
   P.push("            if '=' in ln:");
   P.push("                k, v = ln.split('=', 1)");
   P.push('                if k.strip(): V[k.strip()] = v.strip()');
+  if (hasNewFile(l)) P.push(`    if NEW_FILE: V[${pyJ('새파일')}] = NEW_FILE`);
   secAll.forEach(n => P.push(secUsed.includes(n) ? `    V[${pyJ(n)}] = ask_sec(${pyJ(n)}, ${pyJ(secSay(n))})   # 🔒 암호: 파일에 없음` : `    V[${pyJ(n)}] = ""   # 🔒 이 실행에서는 안 씀`));
   P.push('def get_var(k): return str(V.get(k, ""))');
   P.push('def fill(s):   # 글자 속 {변수이름} 을 값으로');
@@ -11023,6 +11556,7 @@ function genPY(l, opts = {}) {
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
   if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps))); else if (genView) P.push('', ...pyPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...pyWinBoot());
+  if (needsAt(l.steps)) P.push(...pyAtFns());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs(needsTable(l.steps)));
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -11225,7 +11759,7 @@ function genPYSetVar(s) {
     `    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]`, "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
     `    if error_pause(_msg) == 'skip': V[${k}] = ''; break`];
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
-  if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`_dte = datetime.datetime.now() + datetime.timedelta(days=${off})`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
+  if (s.from === 'date') { return [`_dte = ${pyDay(s)}`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
   if (isSecAsk(s)) return [`V[${k}] = ask_sec(${k}, ${pyJ(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
   if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['wait_man(); focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
   if (s.from === 'read') {
@@ -11354,6 +11888,7 @@ function pyConfirmFn(l) {
     '    if sid in _confirm_all: print("   (확인: 이번 실행 동안은 묻지 않고 실행)"); return True',
     '    head = "[확인] 다음 동작을 실행할까요?" + (("   (반복 %d번째" % n + (", %d줄" % row if row else "") + ")") if n else "")',
     '    body = fill_show(text) + ("\\n   메모: " + fill_show(note) if note else "")',
+    '    _ring = [globals().get(k, lambda: None) for k in ("call_man", "remind")]; _ring[0]()',
     '    if os.environ.get("MACRO_AUTO") == "1": _rl("' + AUTO_WAIT + '")',
     '    if keyboard:   # 실행 창에 묻고 키보드는 대상 창에 그대로 (열린 메뉴·목록이 안 닫히고, 다음 입력이 엉뚱한 창으로 안 감)',
     '        print(); print(head); print("   " + body)',
@@ -11363,7 +11898,7 @@ function pyConfirmFn(l) {
     '        try:',
     '            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = True   # 미리 눌러 둔 키는 무시',
     '            while not a:',
-    '                time.sleep(0.08)',
+    '                time.sleep(0.08); _ring[1]()',
     '                if _stop["v"]: _rl("   → 확인 창에서 끝냄(F9)"); raise SystemExit("[멈춤] 확인에서 매크로를 끝냈어요")',
     '                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()',
     '                a = "n" if _ev["f7"] or (_ev["f6"] and _step["v"]) else "y" if _ev["f8"] else "a" if _ev["f6"] else ""   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저',
@@ -12198,17 +12733,21 @@ function genPYStep(s) {
   switch (s.type) {
     case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix')}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
     case 'url': return [`webbrowser.open(${pyFill(s.url)})`];
-    case 'move': return [`pyautogui.moveTo(*_xy(${num(s.x)}, ${num(s.y)}), duration=0.2)`];
+    case 'move': { const a = winAt(s); return [`pyautogui.moveTo(*_xy(${a ? '*' + pyAt(a, a.xy, 1) : `${num(s.x)}, ${num(s.y)}`}), duration=0.2)`]; }
     case 'click': {
-      const a = [`*_xy(${num(s.x)}, ${num(s.y)})`];
+      const w = winAt(s), a = [w ? '*_xy(*_at)' : `*_xy(${num(s.x)}, ${num(s.y)})`];
       if (btnOf(s) !== 'left') a.push(`button=${J(btnOf(s))}`);
       if (s.double) a.push('clicks=2');
-      const u = pageGuard(s);
+      const u = pageGuard(s), go = k => (w ? [`_at = ${k ? `${k} and ` : ''}${pyAt(w, w.xy)}`, `if _at: pyautogui.click(${a.join(', ')})`] : [(k ? `if ${k}: ` : '') + `pyautogui.click(${a.join(', ')})`]);
       if (u && genAgain.length) return [`_pg = page_check(${pyJ(u)}, True)`, 'if _pg is None:   # 📂 다른 웹 페이지면 묶음 처음부터 다시 (남은 번이 없으면 예전처럼 멈춰 물음)',
-        `    _msg = ${pyJ(PAGE_AGAIN)}`, ...pyAgain(), `    _pg = page_check(${pyJ(u)})`, `if _pg: pyautogui.click(${a.join(', ')})`];
-      return [(u ? `if page_check(${pyJ(u)}): ` : '') + `pyautogui.click(${a.join(', ')})`];
+        `    _msg = ${pyJ(PAGE_AGAIN)}`, ...pyAgain(), `    _pg = page_check(${pyJ(u)})`, ...go('_pg')];
+      return go(u ? `page_check(${pyJ(u)})` : '');
     }
-    case 'drag': return [`pyautogui.moveTo(*_xy(${num(s.x1)}, ${num(s.y1)}), duration=0.2)`, `pyautogui.dragTo(*_xy(${num(s.x2)}, ${num(s.y2)}), duration=0.3, button='left')`];
+    case 'drag': {
+      const a = winAt(s), go = (p, q, k) => [`${k}pyautogui.moveTo(*_xy(${p}), duration=0.2)`, `${k}pyautogui.dragTo(*_xy(${q}), duration=0.3, button='left')`]; if (!a) return go(`${num(s.x1)}, ${num(s.y1)}`, `${num(s.x2)}, ${num(s.y2)}`, '');
+      if (!a.to) return [`_at = ${pyAt(a, a.xy)}`, 'if _at:', ...go('*_at[:2]', '*_at[2:]', '    ')];
+      return a.to.app ? [`_to = ${pyAt(a.to, a.xy.slice(2), 2)}`, `_at = _to and ${pyAt(a, a.xy.slice(0, 2))}`, 'if _at:', ...go('*_at', '*_to', '    ')] : [`_at = ${pyAt(a, a.xy.slice(0, 2))}`, 'if _at:', ...go('*_at', `${num(s.x2)}, ${num(s.y2)}`, '    ')];
+    }
     case 'hotkey': {
       const rk = resolveHotkey(s);
       if (!rk) { const h = buildHotkey(s); return h.singlePy ? [`pyautogui.press(${J(h.py[0])})`] : [`pyautogui.hotkey(${h.py.map(J).join(', ')})`]; }
@@ -12336,7 +12875,7 @@ public class RecTarget {
   public string By = "name";   // 무엇으로 찾나: name = 이름 · id = 칸 번호 · near = 옆 글자 (웹 동작의 by 와 같은 말)
   public string Aid = "";      // 칸 번호(HTML id → AutomationId) — 쓸 만한 것만(RecUia.IdOk)
   public int AidN, AidI, AidOff;   // 그 번호(·종류)가 보이던 수 · 그중 누른 것이 몇 번째(0 = 못 셈) · 화면 밖 수. 안 세었으면 AidN = -1
-  public object El, Top; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 찾고 셀 곳(웹 페이지나 창) · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
+  public object El, Hot, Top; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 누른 바로 그것(이름이 없어도) · 찾고 셀 곳(웹 페이지나 창) · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
   public object Live;          // 녹화하는 동안만: 누른 체크박스·라디오·목록의 값(McType.Grip) → 누른 뒤 값이 바뀌었으면 '값 넣기'로 (D19)
   public List<NearLabel> Near = new List<NearLabel>();   // 같은 규칙으로 다시 찾아 확인한 기준 글자 (가까운 것부터)
   // 이 정보로 찾기 동작을 만들 수 있나 (이름은 60자까지·몇 번째를 셌을 때만)
@@ -12362,6 +12901,7 @@ public class RecStep {
   public string Button = "left";
   public bool Double;
   public RecTarget Target;
+  public McBase At, At2;               // 자리로 하는 동작의 창 (P2) · 끌기에서 놓은 곳의 창(null = 누른 창과 같음, App 빈 것 = 바탕화면)
   public string Title = "", App = "";  // 창 앞으로(win, T2): 다음에 찾을 제목의 일부 · 그 프로그램
   public string Act = "", Want = "";   // 요소 동작: "" = 누르기 · "set" = 값 넣기(Want = 넣을 값, D19) · F7 로 넣은 것(J5b): "move" 올리기 · "read" 글자 읽기 · "none" 보일 때까지 · "gone" 사라질 때까지
   public List<ReadWay> Reads;          // 글자 읽기: 읽는 방법들 (가리키기 F8 과 같은 것)
@@ -12666,7 +13206,8 @@ public class RecCore {
       Place(s, tDown, tUp); lastX = x2; lastY = y2;
     }
   }
-  public void MouseWheel(long t, int x, int y, int notches) {
+  public void MouseWheel(long t, int x, int y, int notches) { MouseWheel(t, x, y, notches, null); }
+  public void MouseWheel(long t, int x, int y, int notches, Func<McBase> at) {   // at = 굴린 곳의 창 (마우스를 옮긴 때만 물음)
     if (notches == 0) return;
     lock (Gate) {
       EndTextNoLock();
@@ -12677,7 +13218,7 @@ public class RecCore {
         L.Amount = Math.Min(50, L.Amount + n); L.T1 = t; lastEnd = t; return;
       }
       if (lastX == int.MinValue || Math.Abs(lastX - x) > 20 || Math.Abs(lastY - y) > 20) {
-        RecStep m = new RecStep(); m.Type = "move"; m.X = x; m.Y = y; Place(m, t, t);
+        RecStep m = new RecStep(); m.Type = "move"; m.X = x; m.Y = y; m.At = at == null ? null : at(); Place(m, t, t);
       }
       RecStep s = new RecStep(); s.Type = "scroll"; s.Dir = dir; s.Amount = Math.Min(50, n); s.X = x; s.Y = y;
       Place(s, t, t); lastX = x; lastY = y;
@@ -12916,6 +13457,12 @@ public class RecCore {
     for (int j = i + 1; j < steps.Length; j++) if (steps[j].Type == "click" || steps[j].Type == "drag") return false;
     return true;
   }
+  static string Ints(int[] a) { string o = ""; foreach (int v in a) o += (o.Length > 0 ? "," : "") + v; return "[" + o + "]"; }
+  static string Base(McBase b) { return "{\"app\":" + J(b.App) + (b.App.Length == 0 ? "" : ",\"title\":" + J(Short(Key(b.Title, McView.IsWeb(b.App)), 80)) + ",\"r\":" + Ints(b.R) + (b.In.Length > 0 ? ",\"in\":" + J(b.In) + ",\"p\":" + Ints(b.P) : "")); }
+  public static string AtJson(McBase b, int x, int y) { RecStep s = new RecStep(); s.Type = "click"; s.X = x; s.Y = y; s.At = b; return AtJson(s); }
+  static string AtJson(RecStep s) {   // 🪟 자리의 창 (P2). xy = 녹화한 자리: 사람이 좌표를 고치면 안 맞게 되어 화면 자리 그대로 씀
+    if (s.At == null || s.At.App.Length == 0) return ""; return ",\"at\":" + Base(s.At) + ",\"xy\":" + Ints(s.Type == "drag" ? new int[] { s.X, s.Y, s.X2, s.Y2 } : new int[] { s.X, s.Y }) + (s.Type == "drag" && s.At2 != null ? ",\"to\":" + Base(s.At2) + "}" : "") + "}";
+  }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
     string note = (s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "") + (s.Pic != null && s.Pic.Name.Length > 0 ? ",\"pic\":" + J(s.Pic.Name) : "");
@@ -12924,10 +13471,10 @@ public class RecCore {
         return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : s.Act == "move" ? Who(s.Target, s.X, s.Y) + ",\"act\":\"move\"" : s.Act == "read" ? Who(s.Target, "") + ",\"act\":\"read\",\"read\":" + RecPoint.WaysJson(s.Reads) + (s.Expect != null ? ",\"expect\":" + J(s.Expect) : "") : s.Act.Length > 0 ? Who(s.Target, "") + ",\"act\":" + J(s.Act) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
           + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":" + (s.Auto ? "\"continue\"" : "\"pause\"") + ",\"saveTo\":\"\"" + note + "}";
       case "click":
-        return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
-      case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
+        return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + AtJson(s) + note + "}";
+      case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + AtJson(s) + note + "}";
       case "scroll": return "{" + id + "\"type\":\"scroll\",\"dir\":" + J(s.Dir) + ",\"amount\":" + s.Amount + note + "}";
-      case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + note + "}";
+      case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + AtJson(s) + note + "}";
       case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + note + "}";
       case "hotkey": return "{" + id + "\"type\":\"hotkey\",\"preset\":" + J(s.Preset) + (s.Preset == "custom" ? ",\"combo\":" + J(s.Combo) : "") + note + "}";
       case "win": return "{" + id + "\"type\":\"win\",\"title\":" + J(s.Title) + (s.App.Length > 0 ? ",\"app\":" + J(s.App) : "") + note + "}";
@@ -13055,7 +13602,8 @@ public class RecPoint {
     foreach (ReadWay w in ways) r += (r.Length > 0 ? "," : "") + "{\"by\":" + RecCore.J(w.By) + ",\"t\":" + RecCore.J(w.Text) + (w.By == "near" ? ",\"side\":" + RecCore.J(w.Side) : "") + ",\"kind\":" + RecCore.J(w.Kind) + (w.Match == "has" ? ",\"match\":\"has\"" : "") + ",\"nth\":" + w.Nth + "}";
     return "[" + r + "]";
   }
-  public string Json() { return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + ",\"read\":" + WaysJson(Reads) + "}"; }
+  public McBase At;   // 🪟 가리킨 자리의 창 (P2)
+  public string Json() { return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + RecCore.AtJson(At, X, Y) + ",\"read\":" + WaysJson(Reads) + "}"; }
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
@@ -13356,7 +13904,7 @@ public static class RecUia {
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
     top = Zone(top, e, out t.Zone); t.Top = top;   // 여기부터 top = 찾고 셀 곳
     if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top)); if (t.Url.Length > 500) t.Url = ""; } catch { }
-    t.El = pick; try { AutomationElement k = first ?? pick; if (k != null && k.Current.ControlType == ControlType.Edit) t.Pass = k.Current.IsPassword ? 1 : 0; } catch { }
+    t.El = pick; t.Hot = first ?? pick ?? e; try { AutomationElement k = first ?? pick; if (k != null && k.Current.ControlType == ControlType.Edit) t.Pass = k.Current.IsPassword ? 1 : 0; } catch { }
     if (pick != null) {
       Offset(t, pick, x, y);
       string raw = pick.Current.Name ?? "";
@@ -13395,7 +13943,7 @@ public static class RecUia {
   static RecTarget Other(RecTarget t, AutomationElement e, bool blank, AutomationElement top, int x, int y) {
     if (!e.Current.IsEnabled || e.Current.IsOffscreen) return t;
     RecTarget u = t;
-    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Zone = t.Zone; u.Url = t.Url; u.Live = t.Live; u.El = e; u.Pass = t.Pass; u.CType = KindOf(e); Offset(u, e, x, y); }
+    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Zone = t.Zone; u.Url = t.Url; u.Live = t.Live; u.El = u.Hot = e; u.Pass = t.Pass; u.CType = KindOf(e); Offset(u, e, x, y); }
     else u = t.Copy();   // 시간이 모자라 t 가 이미 쓰이고 있을 수 있어 따로
     string id = (e.Current.AutomationId ?? "").Trim();
     if (IdOk(id)) { u.Aid = id; u.AidN = -1; }
@@ -13731,6 +14279,7 @@ public class RecHook {
       Raw r; bool end = quit;   // 비우기 전에 봐 둠: 비운 뒤 끝나는 사이에 들어온 마지막 사건을 잃지 않게
       while (q.TryDequeue(out r)) { try { Handle(r); } catch { Errors++; } }
       try { Later(end); } catch { Errors++; deal = null; }
+      try { Days(end); } catch { DayDrop(); }
       try { Fills(end); } catch { Errors++; fill = lost = null; fills.Clear(); }
       try { Hovers(end, false); } catch { Errors++; hovs.Clear(); }
       try { Swap(end); } catch { Errors++; sw = null; }
@@ -13767,6 +14316,7 @@ public class RecHook {
     Settle();
   }
   void Pressed() {   // 새로 누름 (무엇을 눌렀는지는 이미 읽음)
+    try { DayNow(); } catch { DayDrop(); }
     if (deal == null) return;
     if (deal.End != null || deal.G.Kind != "combobox") { Settle(); return; }
     deal.Open = Peek(deal.G); deal.Mid = Read(deal.G); deal.MidAt = Environment.TickCount;
@@ -13813,6 +14363,88 @@ public class RecHook {
     else if (d.Pop) Core.ToSet(d.S, now, d.End, false, null, 0, 0);
     else if (moved && (g.Own || (by && !d.Key && !d.Keep && !g.Writes && d.Item.Length == 0 && !McType.Alike(now, d.Name, true)))) Core.ToSet(d.S, now, d.End, d.Keep || !by, null, 0, 0);   // 뒤쪽 = 펼친 보기를 안 알려 주는 브라우저 (화면으로 만든 목록이면 누른 것의 이름이 칸에 보임 → 누른 그대로)
   }
+  // ---------- 📅 달력에서 고른 날짜: "칸 · 다음 달 · 24" 누르기 셋 대신 "칸 ← 2026-12-24" (P1) ----------
+  // 웹에서 누를 때마다 그 줄 입력칸의 값을 적어 두고, 달력의 날(또는 [적용])을 누른 뒤 한 칸만 날짜로 바뀌었으면 달력을 연 누르기부터 하나로 접음. 달력이 닫힌 뒤에 접음(다시 고르기·[닫기]). 모르겠으면 누른 그대로
+  // 묻는 일은 모두 딴 줄기에서(DayPeek·Fold): 여기서 기다리면 그사이 누른 것이 무엇인지 늦게 물어 좌표로 남음. 자리로 묻기(FromPoint)도 안 씀 — 브라우저는 한 번에 한 자리만 제대로 답함
+  class Tap { public RecStep S; public int X, Y; public IntPtr Root; public string Name = ""; public bool Edit, Seen; public AutomationElement E, Top; public volatile List<McType.Fld> Row; }
+  class DayPeek { public Tap A; public List<McType.Fld> Hit = new List<McType.Fld>(); public List<string> Now = new List<string>(); public bool Open; public volatile bool Done; }
+  class DayLine { public RecStep S, End; public string Val; public RecTarget T; public int[] At = new int[2]; public volatile bool Got; }
+  class DayPick { public List<Tap> L = new List<Tap>(); public List<McType.Fld> F = new List<McType.Fld>(); public McType.Fld Of; public Tap At, End; public int Due, Tries; public DayPeek K; }   // Of = 날짜가 바뀐 칸 · At = 바꾼 누르기 · End = 달력에서 한 마지막 누르기
+  DayPick picks = new DayPick(); readonly List<DayPick> shut = new List<DayPick>(); readonly List<DayLine> folds = new List<DayLine>();   // shut = 키·끌기로 끝났지만 아직 답을 기다리는 것
+  const string DONE = "확인|적용|선택|완료|닫기|ok|apply|done|set|close|x|×|✕|✖";
+  static bool Says(string s, string p) { return System.Text.RegularExpressions.Regex.IsMatch((s ?? "").Trim(), "^(" + p + ")$", System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+  void Aside(Action f) { RecUia.Within<bool>(delegate () { f(); return true; }, 0, false); }
+  void Tapped(RecStep s, RecTarget t, Raw up) {
+    DayPick g = picks; int due = (Environment.TickCount + AFTER) | 1;
+    if (s != null && s.Double && g.L.Count > 0 && g.L[g.L.Count - 1].S == s) { g.Due = due; g.L[g.L.Count - 1].Seen = false; return; }   // [다음 달]을 빠르게 두 번 = 한 동작
+    if (!Core.UseNames || s == null || up.Data != 0 || down.Bar || down.Back || s.Double) { DayOff(); return; }
+    Tap a = new Tap(); a.S = s; a.X = down.X; a.Y = down.Y; a.Root = down.Root; a.Name = t == null || t.By != "name" ? "" : t.Name ?? ""; a.Edit = t != null && t.CType == "edit"; if (t != null && t.Zone != "win") { a.E = t.Hot as AutomationElement; a.Top = t.Top as AutomationElement; }
+    g.L.Add(a); if (g.L.Count > 40) g.L.RemoveAt(0); g.Due = due; g.Tries = 6;
+    if (a.E != null) Aside(delegate () { a.Row = McType.Row(a.E, a.X, a.Y); });
+  }
+  static bool On(McType.Fld f, Tap a) { return a.Root == f.Root && a.Y >= f.At.Top - 6 && a.Y <= f.At.Bottom + 6 && a.X >= f.At.Left - 60 && a.X <= f.At.Right + 70; }   // 그 칸이나 바로 옆의 달력 단추
+  static bool Inside(McType.Fld f, Tap a, Tap p) { return a.Root == p.Root && (a.Root != f.Root || (Math.Abs(a.X - p.X) <= 420 && Math.Abs(a.Y - p.Y) <= 420)); }
+  static bool Open(Tap a) {   // 누른 달력이 아직 떠 있나: 누른 날이 살아 있음, 달력을 새로 그렸으면 그 자리에 같은 이름
+    if (RootAt(a.X, a.Y) != a.Root || a.E == null) return false; System.Windows.Point p = new System.Windows.Point(a.X, a.Y);
+    try { if (a.E.Current.BoundingRectangle.Contains(p) && !a.E.Current.IsOffscreen) return true; } catch { }
+    if (a.Name.Length > 0 && a.Top != null) try { foreach (AutomationElement k in a.Top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, a.Name))) if (k.Current.BoundingRectangle.Contains(p)) return true; } catch { }
+    return false;
+  }
+  static bool Suits(McType.Fld f, Tap a) {   // 이 누르기가 그 날짜를 고른 것인가
+    if (Says(a.Name, ".*(오늘|금일|today).*")) return false;   // [오늘]은 누른 그대로: 다음에도 그날의 오늘
+    if (a.Root != f.Root) return true;   // 달력이 제 창(크로미움의 날짜 칸)
+    if (f.Fixed && (!f.Known || a.X < f.Box.Left - 90 || a.X > f.Box.Right + 90 || a.Y < f.Box.Top - 170 || a.Y > f.Box.Bottom + 140)) return false;
+    int ym, d = McType.DayIn(a.Name, out ym); return d > 0 ? d == McType.Day(f.Now) % 100 : Says(a.Name, DONE);
+  }
+  void DayAsk(DayPick g) {   // 지금 값과, 고른 달력이 아직 떠 있는지
+    DayPeek k = new DayPeek(); k.A = g.L[g.L.Count - 1]; k.A.Seen = true; g.K = k; g.Due = 0;
+    foreach (Tap a in g.L) { List<McType.Fld> row = a.Row; if (row == null) continue; a.Row = null; foreach (McType.Fld f in row) if (!g.F.Exists(delegate (McType.Fld o) { return McType.SameEl(o.E, f.E); })) { f.Root = a.Root; g.F.Add(f); } }
+    McType.Fld[] l = g.F.ToArray(); Tap day = g.Of == null ? null : g.At;
+    Aside(delegate () {
+      try { foreach (McType.Fld f in l) { string now = McType.Filled(f); if (now != null && now != f.Was) { k.Hit.Add(f); k.Now.Add(now); } } Tap t = k.Hit.Count == 1 ? k.A : day; if (t != null) k.Open = Open(t); }
+      finally { k.Done = true; }
+    });
+  }
+  void DayTold(DayPick g) {
+    DayPeek k = g.K; g.K = null; Tap a = k.A; if (g.L.IndexOf(a) < 0) return;
+    if (k.Hit.Count > 1) { g.Of = null; g.L.Clear(); g.F.Clear(); g.Due = 0; return; }   // 두 칸이 한꺼번에(기간) → 누른 그대로
+    if (k.Hit.Count == 1) {
+      McType.Fld f = k.Hit[0]; if (g.Of != null && g.Of != f) DayFold(g); f.Now = f.Was = k.Now[0];
+      if (f.Now.Length > 0 && (f.Kind == "date" || McType.Day(f.Now) > 0) && Suits(f, a)) { g.Of = f; g.At = g.End = a; } else if (g.Of == f) { g.Of = null; g.L.Clear(); return; }
+    } else if (g.Of != null && a != g.End && a != g.At) {
+      if (Inside(g.Of, a, g.At) && Says(a.Name, DONE + "|.*(다음|이전|next|prev).*|[<>‹›«»◀▶]+")) g.End = a; else { DayFold(g); }
+    }
+    if (g.Of != null && (!k.Open || (g.End != g.At && Says(g.End.Name, DONE)))) DayFold(g);
+    if (g != picks || g.L.Count == 0) return; bool more = g.Of != null; a = g.L[g.L.Count - 1];
+    foreach (McType.Fld f in g.F) if (f.Fixed && !f.Known && On(f, a)) { more = true; if (!f.Busy) { McType.Fld n = f; n.Busy = true; Aside(delegate () { try { n.Known = McType.Shows(n, a.X, a.Y); } finally { n.Busy = false; } }); } }
+    if (more && g.Due == 0 && g.Tries-- > 0) g.Due = (Environment.TickCount + 400) | 1;
+  }
+  void DayFold(DayPick g) {
+    McType.Fld f = g.Of; g.Of = null; int at = g.L.IndexOf(g.At), to = g.L.IndexOf(g.End), from = -1; if (f == null || at < 0 || to < at) return;
+    for (int i = at - 1; i >= 0; i--) if (On(f, g.L[i])) from = i; else if (from >= 0 || g.L[i].Edit || !Inside(f, g.L[i], g.At)) break;
+    if (from >= 0) {
+      DayLine o = new DayLine(); o.S = g.L[from].S; o.End = g.L[to].S; o.Val = f.Was; folds.Add(o); RecTarget h = o.S.Target; Tap a = g.L[from];
+      if (h != null && h.Findable && h.CType == "edit" && McType.SameEl(h.El as AutomationElement, f.E)) { o.T = h; o.At = new int[] { a.X, a.Y }; o.Got = true; }
+      else Aside(delegate () { try { RecTarget t = RecUia.CaptureOf(f.E, o.At, 1500); if (t != null && h != null && h.Title.Length > 0) { t = t.Copy(); t.Title = h.Title; } o.T = t; } finally { o.Got = true; } });
+    }
+    g.L.RemoveRange(0, to + 1);
+  }
+  void DayNow() { DayPick g = picks; if (g.L.Count > 0 && g.K == null && (g.Due != 0 || g.Of != null)) DayAsk(g); }   // 다음 것을 누르기 직전
+  void DayOff() { DayPick g = picks; if (g.L.Count == 0) return; picks = new DayPick(); if (g.L.Count > 1 || g.Of != null) { shut.Add(g); if (g.K == null) DayAsk(g); } }   // 키·끌기·휠: 달력에서 고르기가 끝남
+  void Days(bool end) {
+    if (end && picks.L.Count > 0) { int left = picks.Due - Environment.TickCount; if (picks.Due != 0 && left > 0) Thread.Sleep(Math.Min(left, AFTER)); DayOff(); }
+    for (int t0 = Environment.TickCount; ; Thread.Sleep(15)) {
+      DayPick g = picks; if (g.K != null && g.K.Done) DayTold(g); if (g.K == null && g.L.Count > 0 && g.Due != 0 && Environment.TickCount - g.Due >= 0) DayAsk(g);
+      for (int i = 0; i < shut.Count; ) {
+        g = shut[i]; if (g.K != null) { if (!g.K.Done) { i++; continue; } DayTold(g); }
+        if (g.L.Count > 0 && !g.L[g.L.Count - 1].Seen) { DayAsk(g); i++; continue; }
+        if (g.Of != null) DayFold(g); shut.RemoveAt(i);
+      }
+      for (int i = 0; i < folds.Count; ) { DayLine o = folds[i]; if (!o.Got) { i++; continue; } folds.RemoveAt(i); if (o.T != null && o.T.Findable && o.T.CType == "edit" && o.T.Zone != "win" && !o.T.Back) Core.ToSet(o.S, o.Val, o.End, false, o.T, o.At[0], o.At[1]); }
+      if (!end || (shut.Count == 0 && folds.Count == 0) || Environment.TickCount - t0 > 3000) return;
+    }
+  }
+  void DayDrop() { Errors++; picks = new DayPick(); shut.Clear(); folds.Clear(); }
   // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
   // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
   // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
@@ -13988,7 +14620,8 @@ public class RecHook {
   // ---------- 🪟 창 바꾸기 (T2) ----------
   // Alt+Tab·작업 표시줄로 창을 바꾸면, 바뀐 뒤 맨 앞에 온 창을 보고 '창 앞으로'로 바꿔 적음. 모르겠으면(새로 켠 프로그램·바탕화면) 누른 그대로
   class Sw { public readonly List<RecStep> S = new List<RecStep>(); public IntPtr From; public List<IntPtr> Had; public bool Key, Held; public int At, Due, End; }   // From = 바꾸기 전의 창 · Had = 그때 떠 있던 창들 · Key = Alt+Tab · Held = Alt 를 아직 누르고 고르는 중
-  Sw sw; List<IntPtr> barHad; McTop downWin; IntPtr onTop;   // onTop = 마지막 동작을 한 창 (주인까지)
+  static McBase BaseAt(IntPtr root, int x, int y) { try { return McWin.Base(root, x, y); } catch { return null; } }   // 🪟 (P2)
+  McBase downAt; Sw sw; List<IntPtr> barHad; McTop downWin; IntPtr onTop;   // onTop = 마지막 동작을 한 창 (주인까지)
   // 자판은 맨 앞 창으로 감: 누르지 않았는데 앞 창이 바뀌었으면(프로그램이 켜짐·팝업·닫고 돌아옴) 그 창. 재생이 더 빨라도 뜰 때까지 기다리게. 처음·바탕화면·작업 표시줄·우리 창이면 null
   McTop Newly(IntPtr fg) { IntPtr o = GetAncestor(fg, 3); if (o == IntPtr.Zero || onTop == IntPtr.Zero || o == onTop) { if (onTop == IntPtr.Zero) onTop = o; return null; } McTop w = TopAt(fg) ?? TopAt(GetAncestor(fg, 2)) ?? TopAt(o); return w == null || McView.Ours(w.Title) ? null : w; }
   static List<IntPtr> Tops() { List<IntPtr> l = new List<IntPtr>(); foreach (McTop w in McWin.All()) l.Add(w.H); return l; }
@@ -14030,17 +14663,22 @@ public class RecHook {
     return vk == 0x15 || vk == 0x17 || vk == 0x18 || vk == 0x19 || (vk >= 0x1C && vk <= 0x1F) || vk == 0xE5 || vk == 0x90 || vk == 0x91 || vk == 0x13
       || (vk >= 0xA6 && vk <= 0xB7) || vk == 0xFF || vk == 0x00 || (vk >= 0x01 && vk <= 0x06);
   }
+  void Dragged(Raw up) {   // 끌기: 누른 창과, 놓은 곳이 다른 창이면 그 창도 (제목 줄을 끌면 창이 따라 움직임 → 누를 때의 창으로 잼)
+    RecStep s = Core.Latest; if (s == null || s.Type != "drag" || downAt == null) return; s.At = downAt; IntPtr r = RootAt(up.X, up.Y); if (r == down.Root) return;
+    McBase b = OursAt(r) ? null : BaseAt(r, up.X, up.Y); if (b == null) b = new McBase(); else if (b.App == downAt.App && b.Title == downAt.Title) return; s.At2 = b;
+  }
   void Handle(Raw r) {
     if (r.Kind == 5 || r.Kind == 6) {   // 🎯 가리키기 (F8 이면 더 오래 기다려 줌 — 뒤따르는 클릭이 없으니까)
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Mine = r.Mine;
       int px = r.X, py = r.Y;
       if (!o.Mine) o.Target = RecUia.CaptureIn(px, py, r.Kind == 6 ? 4000 : 1500);
       if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);
+      if (r.Kind == 6 && !o.Mine) o.At = BaseAt(RootAt(px, py), px, py);
       if (r.Kind == 5) { Hover = o; hovBusy = false; } else { Pointed = o; asked = false; }
       return;
     }
     if (r.Kind == 7) {   // 📌 F7: 누르지 않고 읽기만. 고를 때까지 시계를 멈춰 고민한 시간이 '기다리기'로 안 들어가게
-      Core.PauseClock(r.T); at7 = r.T; Leave();
+      Core.PauseClock(r.T); at7 = r.T; Leave(); DayOff();
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
       lock (gate7) if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
@@ -14054,7 +14692,7 @@ public class RecHook {
     if (r.Kind == 1) {
       if (sw != null && sw.Held) { down = null; return; }   // Alt+Tab 화면에서 마우스로 고름
       if (sw != null) Switched(r.Fg, !r.Bar); if (r.Bar) barHad = Tops(); else if (OursAt(r.Root)) { down = null; return; }
-      down = r; downWin = null; if (!r.Bar && r.Root != IntPtr.Zero) onTop = GetAncestor(r.Root, 3);
+      down = r; downWin = null; if (!r.Bar && r.Root != IntPtr.Zero) onTop = GetAncestor(r.Root, 3); downAt = r.Bar ? null : BaseAt(r.Root, r.X, r.Y);
       int x = r.X, y = r.Y;
       RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; Rested(r.Tick, x, y); downOn = Dwelt(); downRests = new List<int[]>(rests); rests.Clear(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
       Func<bool> held = delegate () { return ups == r.Ups; };
@@ -14078,15 +14716,15 @@ public class RecHook {
     if (r.Kind == 2) {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
-      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) { Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y); if (downWin != null) Core.PutWin(Core.Latest, downWin); }
-      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests, down.Root); } catch { Errors++; } if (downWin != null) Core.PutWin(s, downWin); else if (down.Bar && r.Data == 0) Switching(s, false, down.Fg, barHad); }
+      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) { DayOff(); Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y); Dragged(r); if (downWin != null) Core.PutWin(Core.Latest, downWin); }
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); if (s != null && s.At == null) s.At = downAt; Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); Tapped(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests, down.Root); } catch { Errors++; } if (downWin != null) Core.PutWin(s, downWin); else if (down.Bar && r.Data == 0) Switching(s, false, down.Fg, barHad); }
       down = null; downTarget = null; downWin = null; downOn = null; downRests = null;
       return;
     }
     Stir();
     if (r.Kind == 3 && sw != null) Switched(GetForegroundWindow(), true);
     if (r.Kind == 3 && OursAt(RootAt(r.X, r.Y))) return;
-    if (r.Kind == 3) { Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120); return; }
+    if (r.Kind == 3) { DayOff(); Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120, delegate () { return BaseAt(RootAt(r.X, r.Y), r.X, r.Y); }); return; }
     int vk = r.Vk;
     if (r.Up) {
       if (IsShift(vk)) shift = false;
@@ -14103,6 +14741,7 @@ public class RecHook {
     if (vk == 0x14) { caps = !caps; return; }
     if (vk == 0x15) { hangul = !hangul; return; }
     if (Ignored(vk)) return;
+    DayOff();
     if (sw != null && sw.Held) { if (alt && (vk == 0x09 || vk == 0x0D || vk == 0x1B || vk == 0x20 || (vk >= 0x25 && vk <= 0x28))) return; Released(); }   // 창 고르는 화면에서 고르는 키 (Tab 을 거듭·화살표·Esc)
     if (sw != null) Switched(r.Fg, true);
     bool tabbing = vk == 0x09 && alt && !ctrl && !win;   // 단축키는 모두 키 그대로 적고, 창 차례에 따라 가는 곳이 달라지는 Alt+Tab 만 따로 봄
@@ -14187,6 +14826,10 @@ public class RecPlayer {
     if (why == "#") { if (sent >= 2) return "값을 넣으면 칸이 새로 그려지면서 값이 지워져요"; why = Put(v, e); if (why == "" || why.StartsWith("+")) { sent++; string d = McType.Done(e, v); if (d != "") why = d; } }
     return why;
   }
+  static int[] Moved(McBase a, int x, int y) {   // 🪟 창을 옮겼으면 그 창 안의 같은 자리로 (P2)
+    try { McTop w = a == null || a.App.Length == 0 ? null : McWin.Near(RecCore.Key(a.Title, McView.IsWeb(a.App)), a.App); if (w != null && !w.Min) { int[] o = McWin.Spot(w.H, a.R, a.In, a.P, new int[] { x, y }); return new int[] { o[2], o[3] }; } } catch { }
+    return new int[] { x, y };
+  }
   void Run(RecStep[] steps, int gapMs) {
     string note = "";   // 끝에 보여 줄 알림 (입력한 글자가 칸에 든 것과 다름 등)
     int movedAt = Environment.TickCount - 100000;   // 마지막으로 화면을 굴린 때(휠·스크롤 막대·PageDown 등) — 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름
@@ -14196,7 +14839,7 @@ public class RecPlayer {
         if (stop || F9()) { Status = "멈췄어요 (" + i + "/" + steps.Length + ")"; return; }
         Status = "재생 " + (i + 1) + "/" + steps.Length + ": " + RecCore.Describe(s);
         switch (s.Type) {
-          case "click": Click(s.X, s.Y, s.Button, s.Double); break;
+          case "click": { int[] q = Moved(s.At, s.X, s.Y); Click(q[0], q[1], s.Button, s.Double); break; }
           case "webclick": {
             string set = "~"; int again = 0; sent = 0;
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
@@ -14232,9 +14875,10 @@ public class RecPlayer {
             break;
           }
           case "drag":
-            SetCursorPos(s.X, s.Y); Thread.Sleep(70); mouse_event(0x02, 0, 0, 0, 0); Thread.Sleep(80);
-            SetCursorPos(s.X2, s.Y2); Thread.Sleep(150); mouse_event(0x04, 0, 0, 0, 0); movedAt = Environment.TickCount; break;
-          case "move": SetCursorPos(s.X, s.Y); Thread.Sleep(60); break;
+            int[] d1 = Moved(s.At, s.X, s.Y), d2 = Moved(s.At2 ?? s.At, s.X2, s.Y2);
+            SetCursorPos(d1[0], d1[1]); Thread.Sleep(70); mouse_event(0x02, 0, 0, 0, 0); Thread.Sleep(80);
+            for (int k = 1; k <= 12; k++) { SetCursorPos(d1[0] + (d2[0] - d1[0]) * k / 12, d1[1] + (d2[1] - d1[1]) * k / 12); Thread.Sleep(15); } Thread.Sleep(150); mouse_event(0x04, 0, 0, 0, 0); movedAt = Environment.TickCount; break;
+          case "move": { int[] q = Moved(s.At, s.X, s.Y); SetCursorPos(q[0], q[1]); Thread.Sleep(60); break; }
           case "scroll": for (int k = 0; k < s.Amount; k++) { mouse_event(0x800, 0, 0, s.Dir == "up" ? 120 : -120, 0); Thread.Sleep(50); } movedAt = Environment.TickCount; break;
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
@@ -15304,8 +15948,45 @@ function genStartBat() {
 /* ⏰ 정해진 시각에 저절로 실행 (L1): 윈도우 작업 스케줄러 → RUN.bat --auto → tools\auto.ps1. 두 방식(무설치·파이썬) 공통.
    보이는 창으로만 돎(숨기지 않음 — 무엇이 도는지 사람이 알아야 하고, 숨긴 창은 보안 프로그램이 의심함). 사람 대신 [실행]·[확인]을 눌러 주는 일은 없음 */
 const AUTO_WAIT = '   … 사람을 기다려요';
+/* 🔔 사람을 기다릴 때 윈도우 알림 (P3) — 이 PC 안에서만, 바깥으로 아무것도 안 보냄. 잠금 화면에도 뜰 수 있어 작업방 이름과 누를 키만 적음(화면 내용·값은 안 적음).
+   아무도 안 오면 1분·5분·15분에 소리 한 번씩. 답하면(다음 동작) 알림을 거둠 */
+const BELL_STOP = '멈춰서 기다려요. 검은 창을 보고 F8 = 계속 · F7 = 건너뛰기 · F9 = 끝내기', BELL_ASK = '답을 기다려요. 검은 창을 보세요 (F9 = 끝내기)';
+function bellName(l) { return ('매크로 ' + sayCut(String(l.name || '').replace(/[\x00-\x1f]+/g, ' '), 40)).slice(0, 60).replace(/[\ud800-\udbff]$/, ''); }   // 윈도우 한도: 제목 63글자, 넘치면 알림이 안 뜸
+function psBellFns(l) {
+  return [`function CallMan($say = ${psStr(BELL_ASK)}){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
+    '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}`,
+    '}',
+    'function Remind(){ $s = $script:bellT.Elapsed.TotalSeconds; if($script:bellN -lt 3 -and $s -ge @(60, 300, 900)[$script:bellN]){ $script:bellN++; try { [console]::Beep(880, 200); [console]::Beep(660, 200) } catch {} } }   # 아무도 안 오면 1분·5분·15분에 소리',
+    'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null } }   # 답했으니 알림을 거둠'];
+}
+function pyBellFns(l) {
+  return ['_bell = {"n": None, "t": 0.0, "k": 0}',
+    `def call_man(say=${pyJ(BELL_ASK)}):   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
+    '    man_came()',
+    '    if sys.platform != "win32": return',
+    '    try:',
+    '        import ctypes; from ctypes import wintypes as t; u = ctypes.WinDLL("user32"); s = ctypes.WinDLL("shell32")',
+    '        class N(ctypes.Structure): _fields_ = [("size", t.DWORD), ("hwnd", t.HWND), ("id", t.UINT), ("flags", t.UINT), ("msg", t.UINT), ("icon", t.HICON), ("tip", t.WCHAR * 128), ("state", t.DWORD), ("mask", t.DWORD), ("info", t.WCHAR * 256), ("ver", t.UINT), ("title", t.WCHAR * 64), ("kind", t.DWORD), ("guid", ctypes.c_byte * 16), ("big", t.HICON)]',
+    '        u.CreateWindowExW.restype = t.HWND; u.CreateWindowExW.argtypes = [t.DWORD, t.LPCWSTR, t.LPCWSTR, t.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, t.HWND, t.HMENU, t.HINSTANCE, t.LPVOID]',
+    '        u.LoadIconW.restype = t.HICON; u.LoadIconW.argtypes = [t.HINSTANCE, ctypes.c_void_p]; u.DestroyWindow.argtypes = [t.HWND]; s.Shell_NotifyIconW.argtypes = [t.DWORD, ctypes.POINTER(N)]',
+    '        n = N(); n.size = ctypes.sizeof(N); n.hwnd = u.CreateWindowExW(0, "STATIC", "", 0, 0, 0, 0, 0, None, None, None, None); n.id = 1; n.flags = 2 | 4 | 16; n.icon = u.LoadIconW(None, 32515)',
+    `        n.tip = ${pyJ(bellName(l))}; n.title = ${pyJ(bellName(l))}; n.info = str(say)[:250]; n.kind = 2`,
+    '        s.Shell_NotifyIconW(0, ctypes.byref(n)); _bell["n"] = lambda: (s.Shell_NotifyIconW(2, ctypes.byref(n)), u.DestroyWindow(n.hwnd)); _bell["t"] = time.monotonic(); _bell["k"] = 0',
+    '    except Exception: pass',
+    'def remind():   # 아무도 안 오면 1분·5분·15분에 소리',
+    '    if _bell["n"] and _bell["k"] < 3 and time.monotonic() - _bell["t"] >= (60, 300, 900)[_bell["k"]]:',
+    '        _bell["k"] += 1',
+    '        try: import winsound; winsound.Beep(880, 200); winsound.Beep(660, 200)',
+    '        except Exception: pass',
+    'def man_came():   # 답했으니 알림을 거둠',
+    '    f = _bell["n"]; _bell["n"] = None',
+    '    if f:',
+    '        try: f()',
+    '        except Exception: pass',
+    'import atexit; atexit.register(man_came)'];
+}
 function genAuto() {
-  return String.raw`# -*- 매크로 설계소: 정해진 시각에 저절로 실행 -*-   (윈도우 작업 스케줄러 → 작업방의 RUN.bat --auto → 이 파일)
+  return String.raw`# -*- 매크로 설계소: 저절로 실행 -*-   (정해진 시각 = 윈도우 작업 스케줄러 · 파일이나 창이 생기면 = 매크로 설계소 → 작업방의 RUN.bat --auto → 이 파일)
 # 하는 일: 화면이 잠겨 있으면 안 함 → 다른 매크로가 끝나기를 기다림 → 10초 전에 알림(F9 = 이번엔 안 함) → 실행
 #          → 멈춤 창·확인 창에서 10분 동안 아무도 없으면 끝냄 → 끝까지 못 했으면 까닭을 적은 창을 남김. 결과는 작업방의 실행기록에
 param([string]$Dir)
@@ -15328,12 +16009,21 @@ public static class McAuto {
     IntPtr h = OpenInputDesktop(0, false, 1); if (h == IntPtr.Zero) return true;
     StringBuilder b = new StringBuilder(256); int need; bool ok = GetUserObjectInformation(h, 2, b, 512, out need); CloseDesktop(h); return ok && b.ToString() != "Default";
   }
-  public static bool F9() { return (GetAsyncKeyState(0x78) & 0x8001) != 0; }
+  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+  [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint a, uint b, uint rm);
+  [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public IntPtr w; public IntPtr l; public uint time; public int x; public int y; }
+  static bool held;
+  public static void Hold(bool on) {   // 알리는 동안만 F9 를 우리가 받음 → 앞에 있는 엑셀·엣지로 안 넘어감 (못 잡으면 눌림 상태로만 봄)
+    try { if (on && !held) held = RegisterHotKey(IntPtr.Zero, 0x7709, 0x4000, 0x78); else if (!on && held) { UnregisterHotKey(IntPtr.Zero, 0x7709); held = false; } } catch { held = false; }
+  }
+  public static bool F9() { MSG m; bool r = false; while (held && PeekMessage(out m, IntPtr.Zero, 0x0312, 0x0312, 1)) r = true; return r | (GetAsyncKeyState(0x78) & 0x8001) != 0; }   // | = 눌림 상태도 늘 읽어 지난 것을 비움
   public static void Show() { IntPtr h = GetConsoleWindow(); if (h == IntPtr.Zero) return; IntPtr o = GetAncestor(h, 3); ShowWindow(o == IntPtr.Zero ? h : o, 4); }   // 4 = 되살리되 앞 창의 키보드는 안 뺏음
 }
 "@
 function Locked(){ if([McAuto]::Locked()){ return $true }; $me = (Get-Process -Id $PID).SessionId; return (@(Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $me }).Count -gt 0) }
 function F9(){ return [McAuto]::F9() }
+function HoldF9([bool]$on){ [McAuto]::Hold($on) }
 function ShowMe(){ try { [McAuto]::Show() } catch {} }
 function Go(){ $env:MACRO_AUTO = '1'; return (Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $Dir 'RUN.bat') + '" --icon"') -WorkingDirectory $Dir -NoNewWindow -PassThru) }
 function Stop-Tree($p){ try { & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null } catch {}; try { [void]$p.WaitForExit(5000) } catch {} }
@@ -15358,7 +16048,8 @@ function Stay([string]$why){
 }
 function Skip([string]$why){ Log ('=== 시작: ' + $name); Log ('=== 멈춤: ' + $why); Stay $why }
 $name = MacroName; try { $Host.UI.RawUI.WindowTitle = '⏰ ' + $name } catch {}
-Write-Host ("⏰ 저절로 실행 — '" + $name + "'") -ForegroundColor Cyan; Log '[저절로] 정한 시각이 됨'
+$why = ([string]$env:MACRO_WHY -replace '[\x00-\x1f]+', ' ').Trim(); $env:MACRO_WHY = $null; if($why.Length -gt 160){ $why = $why.Substring(0, 160) }; if($why -eq ''){ $why = '정한 시각이 됨' }   # 🚦 파일·창이 생겨서 켜졌으면 프로그램이 까닭을 넘김
+Write-Host ("⏰ 저절로 실행 — '" + $name + "'  (" + $why + ')') -ForegroundColor Cyan; Log ('[저절로] ' + $why)
 if(-not (Test-Path -LiteralPath (Join-Path $Dir 'RUN.bat'))){ Skip '실행 파일이 없어요 — 매크로 설계소에서 이 작업방을 한 번 실행하세요' }
 if(Locked){ Skip '화면이 잠겨 있어 시작하지 않았어요' }
 $one = New-Object System.Threading.Mutex $false, ('Local' + [char]92 + '${ONE_NAME}'); $end = (Get-Date).AddSeconds($BUSY); $said = $false
@@ -15369,7 +16060,8 @@ while($true){
   if((Get-Date) -ge $end){ Skip '다른 매크로가 30분 넘게 돌고 있어 시작하지 않았어요' }
 }
 Write-Host ('   ' + $SOON + '초 뒤에 시작해요. 그때부터는 마우스·키보드를 쉬어 주세요.   F9 = 이번엔 안 함')
-[void](F9); $end = (Get-Date).AddSeconds($SOON); while((Get-Date) -lt $end){ if(F9){ Log ('=== 시작: ' + $name); Log '=== 멈춤: 종료(F9) — 시작 전에'; exit 0 }; Start-Sleep -Milliseconds 100 }
+HoldF9 $true; [void](F9); $end = (Get-Date).AddSeconds($SOON); while((Get-Date) -lt $end){ if(F9){ HoldF9 $false; Log ('=== 시작: ' + $name); Log '=== 멈춤: 종료(F9) — 시작 전에'; exit 0 }; Start-Sleep -Milliseconds 100 }
+HoldF9 $false   # 매크로가 제 것으로 잡게
 if(Locked){ Skip '화면이 잠겨 있어 시작하지 않았어요' }
 $p = $null; try { $p = Go } catch { Skip ('시작하지 못했어요 (' + $_.Exception.Message + ')') }
 $seen = -1; $quiet = $t0 = Get-Date; $on = $false
@@ -15743,14 +16435,15 @@ document.querySelectorAll('[data-export]').forEach(b => b.onclick = () => doExpo
 
 /* ===== 불러오기: 전체 백업 / 설계도(json) / 받은 코드 파일(.ps1·.py·.ahk) → 그대로 복원 ===== */
 /* 전체 백업으로 바꾸기 (묻는 건 부르는 쪽) */
-function restoreAll(o) {
+function restoreAll(o, outside) {   // outside = 밖에서 들여온 백업 (프로그램이 제 작업 내용을 읽을 때는 아님)
   // 폴더 번호: 백업에 없으면 같은 작업방(아이디)이 쓰던 번호를 이어 쓰고, 이 기기에서 이미 쓴 번호는 다시 쓰지 않음
   const prevSeq = state.folderSeq || 0, prevById = new Map(state.loops.map(x => [x.id, x.folder]));
-  state = normalize(o);
+  state = normalize(o); const eye = outside ? state.loops.filter(x => x.watch) : []; eye.forEach(x => { delete x.watch; });   // 🚦 는 꺼 둔 채로 들여옴 (다른 PC 의 폴더일 수 있고, 불러온 매크로가 저절로 돌지 않게)
   state.loops.forEach(x => { if (!x.folder && prevById.has(x.id)) x.folder = prevById.get(x.id); });
   state.folderSeq = Math.max(Number.isInteger(state.folderSeq) ? state.folderSeq : 0, prevSeq);
   ensureFolders(); activeId = state.loops[0].id;
   save(); renderAll();
+  return eye.length;
 }
 function recCount(steps) { return steps.filter(x => x && x.type !== 'scene').length; }   // 사람이 한 동작 수 (녹화기가 적은 🚩 시작 화면은 빼고)
 /* 녹화를 지금 작업방에: 📌 자리(정해 뒀으면)나 끝에. 되돌리기 알림까지 */
@@ -15781,7 +16474,7 @@ function importDesignText(text) {
   if (Array.isArray(o.loops)) {
     if (!o.loops.some(l => l && Array.isArray(l.steps))) { toast('이 백업에는 작업방이 없어요 — 지금 것을 그대로 뒀어요'); return false; }
     if (!confirm('전체 백업 파일이에요. 지금 작업방들을 모두 이 백업으로 바꿀까요?')) return false;
-    restoreAll(o); toast('백업을 불러왔어요' + more());
+    const eye = restoreAll(o, true); toast('백업을 불러왔어요' + more() + (eye ? ` — 🚦 파일·창이 생기면 저절로 도는 것 ${eye}개는 꺼 두었어요` : ''));
     return true;
   }
   if (o.kind === 'macro-studio-design') {
@@ -15807,7 +16500,7 @@ function importDesignText(text) {
       else if (have.combo !== k.combo) walkSteps(l.steps || [], s => { if (s.type === 'hotkey' && s.preset === 'my:' + k.id) s.preset = 'custom'; });
     });
     // 아이디·PC 폴더 번호는 되도록 그대로 (기기 데이터를 잃고 복원해도 같은 PC 폴더로 이어지게)
-    const srcId = o.loop.id;
+    const srcId = o.loop.id; delete l.watch;
     if (!l.id || state.loops.some(x => x.id === l.id)) l.id = uid();
     walkSteps(l.steps || [], s => { s.id = uid(); });
     const want = /^macro-\d{1,4}$/.test(l.folder || '') ? l.folder : '';
@@ -16166,7 +16859,7 @@ function psRunLogFns(l) {
     "    [System.IO.File]::AppendAllText($script:RunLogFile, ((Get-Date).ToString('HH:mm:ss') + \"`t\" + ([string]$msg -replace '[\\r\\n]+', ' ') + \"`r`n\"), (New-Object System.Text.UTF8Encoding $true))",
     '  } catch {}',
     '}',
-    'function RunEnd($why){ if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
+    'function RunEnd($why){ if($script:bell){ ManCame }; if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
     'function RunDie($e){   # 예상 못 한 오류로 끝날 때. 글에는 값이 섞일 수 있어 종류와 줄 번호만',
     "  RunLog ('[오류] 예상 못 한 오류 (' + $e.Exception.GetType().Name + ', ' + $e.InvocationInfo.ScriptLineNumber + '번째 줄)'); FailShot; RunEnd '예상 못 한 오류'",
     '}',

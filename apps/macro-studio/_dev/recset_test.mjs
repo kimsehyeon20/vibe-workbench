@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
+import { CAL } from './cal_page.mjs';
 import { loadApp } from './harness.mjs';
 import { openLive, runLive, recTyper, fakeUser32, blockOf } from './live_uia.mjs';
 import { swapWin } from './uia_harness.mjs';
@@ -28,8 +29,11 @@ const steps = j => JSON.parse(j).loop.steps, line = j => { try { return steps(j)
 
 /* ---------- 손으로 만든 화면 ----------
    글(script): d/u/c 요소 = 누름·뗌·누르고 뗌 · f 요소 깃발 = 상태 바꿈 · o 목록 = 펼침(보기 셋이 나타남) · x 목록 = 접음 · k 키 · n ms · w 요소 칸 = 휠 · 지움 i · 멈춤 · 끝 */
+const NOTE = ['notepad', '메모장'], AT = { atclick: [['click', ...NOTE, [1850, 1290], '']], atdrag: [['drag', ...NOTE, [1700, 700, 1800, 900], '']], atdragto: [['drag', ...NOTE, [1700, 700, 1800, 900], 'excel']], atdragdesk: [['drag', ...NOTE, [1700, 700, 1800, 900], '바탕화면']], atwheel: [['move', ...NOTE, [1700, 700], '']], atnone: [['drag']] };
 const TOPS = 'win 88 회사_-_Microsoft_Edge msedge;win 89 제목_없음_-_메모장 notepad;win 90 재고.xlsx_-_Excel excel;d c2;n 60;u;f c2 on;n 450;';   // 떠 있는 창 셋, 웹에서 하나 누름
 const FAKE = [   // [이름, 글, 맞는 녹화]
+  // 🪟 창을 따라가는 자리 (P2): 자리로만 남는 누르기 · 끌기(같은 창 · 다른 창 · 바탕화면) · 휠 앞의 마우스 옮기기
+  ['atclick', TOPS + 'at 89 89;d @1850,1290;n 60;u;n 450', /./], ['atdrag', TOPS + 'at 89 89;d @1700,700;n 60;u @1800,900;n 450', /drag$/], ['atdragto', TOPS + 'at 89 89;d @1700,700;n 60;at 90 90;u @1800,900;n 450', /drag$/], ['atdragdesk', TOPS + 'at 89 89;d @1700,700;n 60;at 91 91;u @1800,900;n 450', /drag$/], ['atwheel', TOPS + 'at 89 89;w @1700,700 -3;n 450', /./], ['atnone', TOPS + 'at 91 91;d @1700,700;n 60;u @1800,900;n 450', /drag$/],
   ['check', 'd c1;n 60;u;f c1 on;n 450', '동의:checkbox=1'], ['uncheck', 'f c1 on;d c1;n 60;u;f c1;n 450', '동의:checkbox=0'],
   ['stop', 'd c1;n 60;u;f c1 on', '동의:checkbox=1'],                                   // 뗀 뒤 바로 녹화 끝 → 남은 것까지 보고 끝냄
   ['same', 'd c1;n 60;u;n 450', '동의:checkbox'],                                       // 눌렀는데 그대로(되돌려짐·확인 창) → 누른 그대로
@@ -126,7 +130,7 @@ const FAKE_CS = String.raw`
     string id = a.Length > 1 ? (a[1] == "c7" ? "c7b" : a[1]) : "";
     switch (a[0]) {
       case "d": p = id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); at = p; FakeMouse(0x201, p[0], p[1]); break;
-      case "u": p = id != "" ? Mid(id) : at; FakeMouse(0x202, p[0], p[1]); break;
+      case "u": p = id == "" ? at : id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); FakeMouse(0x202, p[0], p[1]); break;
       case "r": p = Mid(id); FakeMouse(0x204, p[0], p[1]); System.Threading.Thread.Sleep(40); FakeMouse(0x205, p[0], p[1]); break;
       case "f": FakeUia.Flags(id, W + (a.Length > 2 ? a[2] : "")); break;
       case "v": { string keep = id == "e1" ? "edit " : FakeUia.At(id).FakeFold == 1 ? "exp " : FakeUia.At(id).FakeFold == 0 && id != "p1" ? "col " : ""; FakeUia.Flags(id, W + keep + "val=" + U(rest.Substring(a[1].Length + 1))); break; }
@@ -136,7 +140,7 @@ const FAKE_CS = String.raw`
       case "kill": FakeUia.At(id).FakeDead = true; FakeUia.At(id).FakeParent.FakeKids.Remove(FakeUia.At(id)); break;
       case "k": FakeKey(int.Parse(a[1]), 1); FakeKey(int.Parse(a[1]), 0); break;
       case "ctrl": FakeKey(0x11, 1); FakeKey(int.Parse(a[1]), 1); FakeKey(int.Parse(a[1]), 0); FakeKey(0x11, 0); break;
-      case "w": p = Mid(id); FakeWheel(int.Parse(a[2]) * 120, p[0], p[1]); break;
+      case "w": p = id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); FakeWheel(int.Parse(a[2]) * 120, p[0], p[1]); break;
       case "n": System.Threading.Thread.Sleep(int.Parse(a[1])); break;
       case "lag": FakeUia.Lag = int.Parse(a[1]); break;
       case "gui": FakeGui(a[1], int.Parse(a[2])); break;
@@ -173,6 +177,7 @@ async function fake() {
     const [j = '', snap = '', errs = ''] = String(r.got[k] || '').split('\t'); if (SHOW) console.log(k, '→', line(j), '|', snap);
     if (want instanceof RegExp) ok(want.test(line(j)), `녹화 ${k}: ${line(j)}`); else eq(line(j), want, `녹화 ${k}`); ok(errs === '0', `녹화 ${k}: 훅 안에서 오류 없음 (${errs})`);
     if (k === 'check') { const s = steps(j)[0]; ok(!('button' in s || 'double' in s || 'dx' in s || 'atX' in s) && s.rec && s.rec.name === '동의' && s.notfound === 'pause', '값 넣기에는 누를 자리·단추가 없고 녹화 때 본 것(rec)은 있음 ' + JSON.stringify(s)); eq(snap, "1. [값] '동의' 체크박스 ← 켜기", '녹화기 목록 글'); }
+    if (AT[k]) eq(steps(j).filter(s => ['click', 'drag', 'move'].includes(s.type)).map(s => (s.at ? [s.type, s.at.app, s.at.title, s.at.xy, s.at.to ? s.at.to.app || '바탕화면' : ''] : [s.type])), AT[k], `녹화 ${k}: 어느 창의 자리인지`);
     if (k === 'uncheck') eq(snap, "1. [값] '동의' 체크박스 ← 끄기", '녹화기 목록 글(끄기)'); if (k === 'radio') eq(snap, "1. [값] '여' 라디오 ← 고르기", '녹화기 목록 글(라디오)'); if (k === 'pick') eq(snap, "1. [값] '부서' 콤보 상자 ← '인사팀'", '녹화기 목록 글(목록)');
   }
 }
@@ -192,6 +197,18 @@ const MENU2 = `document.querySelector('.g ul').innerHTML='<li><a href=# >기안�
 const MENU3 = (how, old = '') => `<button id=o onclick="mn.hidden=false">더 보기</button><ul id=mn role=menu hidden style="position:absolute;top:60px;left:40px;margin:0;padding:0;list-style:none;width:160px;background:#fff;border:1px solid"><li role=menuitem id=m1 style="height:28px">이름 바꾸기</li><li role=menuitem id=m2 style="height:28px">복사본 만들기</li></ul><input id=r value="${old}" style="position:absolute;top:300px"><script>mn.addEventListener('${how}', e => { r.value = e.target.textContent; mn.hidden = true; });</script>`;
 const TABS = on => `<input id=n><p>${SEL(on)}</p><input id=m>`;
 const PRESS = (js, old = '') => `<button id=o>준비</button><div style="margin-top:30px"><button id=b onmousedown="r.value+='저장함';${js}">저장</button></div><input id=r value="${old}" style="position:absolute;top:200px"><script>o.onclick=()=>{r.value=''}</script>`;
+// 📅 달력에서 고르기 (P1). b = 재생할 때의 화면: 다른 달이 펴진 채 시작 → 녹화한 누르기를 그대로 되풀이하면 다른 날이 들어감
+const C1 = o => CAL({ name: '휴가일', ...o }), C2 = (o, v = '2026-10-05') => CAL({ name: '휴가일', v, ...o }), SAVE = '<p style="margin-top:260px"><button id=b onclick="r.value+=\'끝\'">저장</button> <input id=r tabindex=-1></p>', PICK = (d, n = 0, id = 'a') => `c #${id};n 500;${'c #' + id + 'n;n 300;'.repeat(1)}`.replace(/c #\wn;n 300;$/, `c #${id}n;n 300;`.repeat(n)) + `c #${id}${d};n 700`;
+const DAYS = [
+  ['cal', PICK(24), C1(), C2(), '휴가일:edit=2026-12-24'], ['calro', PICK(24), C1({ ro: 1 }), C2({ ro: 1 }), '휴가일:edit=2026-12-24'], ['calnext', PICK(3, 2) + ';c #b;n 400', C1({ ro: 1 }) + SAVE, C2({ ro: 1 }) + SAVE, '휴가일:edit=2027-02-03 · 저장:button'],
+  ['calicon', 'c #ai;n 500;c #an;n 300;c #a15;n 700', C1({ ro: 1, icon: '달력' }), C2({ ro: 1, icon: '달력' }), '휴가일:edit=2027-01-15'], ['calboth', 'c #a;n 400;c #ai;n 500;c #a15;n 700', C1({ icon: '달력' }), C2({ icon: '달력' }), '휴가일:edit=2026-12-15'],
+  ['calaria', PICK(22, 1), C1({ ro: 1, head: 'en', nav: 'sym', cell: 'aria' }), C2({ ro: 1, head: 'en', nav: 'sym', cell: 'aria' }), '휴가일:edit=2027-01-22'], ['calapply', 'c #a;n 500;c #a9;n 300;c #aok;n 700', C1({ ro: 1, apply: 1 }), C2({ ro: 1, apply: 1 }), '휴가일:edit=2026-12-09'],
+  ['calkeep', 'c #a;n 500;c #a9;n 400;c #a11;n 400;c #ax;n 700', C1({ keep: 1 }), C2({ keep: 1 }), '휴가일:edit=2026-12-11'], ['calfast', 'c #a;n 120;c #a24;n 60;c #b;n 400', C1() + SAVE, C2() + SAVE, '휴가일:edit=2026-12-24 · 저장:button'],
+  ['caltwo', PICK(24) + ';c #z;n 500;c #zn;n 300;c #z2;n 700', C1({ ro: 1 }) + ' ' + CAL({ id: 'z', name: '복귀일', ro: 1 }), C2({ ro: 1 }) + ' ' + CAL({ id: 'z', name: '복귀일', ro: 1, v: '2027-05-01' }), '휴가일:edit=2026-12-24 · 복귀일:edit=2027-01-02'],
+  // 접지 않는 것: [오늘]은 다음에도 그날의 오늘 · 기간(두 날) · 달력을 알아볼 수 없는 읽기 전용 칸 · 날짜와 상관없는 목록에서 24
+  ['caltoday', 'c #a;n 500;c #at;n 600', C1({ keep: 1 }), C1({ keep: 1 }), '휴가일:edit · 오늘:button'], ['calrange', 'c #a;n 500;c #a9;n 400;c #a11;n 600', C1({ range: 1 }), C1({ range: 1 }), /^휴가일:edit · 9:\w+ · 11:\w+$/], ['calnonav', PICK(24), C1({ ro: 1, nav: 'no' }), C1({ ro: 1, nav: 'no' }), /^휴가일:edit · 24:\w+$/],
+  ['calsearch', 'c #n;n 500;c #x24;n 600', TX('n') + '<ul><li><button id=x24 onclick="n.value=\'홍길동\'">24</button></ul>', TX('n') + '<ul><li><button id=x24 onclick="n.value=\'홍길동\'">24</button></ul>', '성명:edit · 24:button'],
+];
 const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 녹화(정규식 또는 글)]
   ['check', 'c #a;n 400', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'], ['checkoff', 'c #a;n 400', BR('a', 1), BR('a'), '개인정보 a 동의:checkbox=0'], ['checkstop', 'c #a', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'],
   ['checkmany', 'c #a 50;n 60;c #b 50;n 60;c #c 50;n 60;c #b 50;n 500', [BR('a'), BR('b'), BR('c')].join('<br>'), [BR('a', 1), BR('b', 1), BR('c')].join('<br>'), /^개인정보 a 동의:checkbox=1 · 개인정보 b 동의:checkbox=1 · 개인정보 c 동의:checkbox=1 · 개인정보 b 동의:checkbox=0$/],
@@ -240,6 +257,7 @@ const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 �
   ['fillpass', 'c #n;n 300;t secret1;n 400', TX('n').replace('<input', '<input type=password'), TX('n').replace('<input', '<input type=password'), '성명:edit={비밀번호}'], ['fillbody', 'c #n;n 300;t ab;n 400', '<div id=n contenteditable aria-label=본문 role=textbox style="width:300px;height:60px;border:1px solid"></div>', '<div id=n contenteditable aria-label=본문 role=textbox style="width:300px;height:60px;border:1px solid"></div>', /"ab"$/],
   ['fillbutton', 'c #b;n 300;t ab;n 400', '<button id=b onclick="n.focus()">찾기</button> ' + TX('n'), '<button id=b onclick="n.focus()">찾기</button> ' + TX('n', 'q'), '찾기:button · 성명:edit=ab'], ['fillsame', 'c #n;n 300;t ab;n 300;k 13;n 450', FORM(), FORM('ab'), '성명:edit=ab · {enter}'],
 ];
+LIVE.push(...DAYS);
 const LIVE_CS = String.raw`for (string[] q; (q = Wire.Next()) != null; ) {
       string[] part = q[1].Split('\u0001'); RecCore c = new RecCore(); c.RecordWaits = false; RecHook h = new RecHook(c, false); h.Start(); h.Active = true;
       foreach (string one in part[0].Split(';')) Man(one.Trim());
