@@ -6052,12 +6052,143 @@ const SET_CS = String.raw`
     System.Windows.Rect was = k.Current.BoundingRectangle; for (int i = 0; i < 15; i++) { if (Nap(80)) return ""; System.Windows.Rect r = k.Current.BoundingRectangle; if (r == was) break; was = r; }
     int x, y; if (!Mid(k, out x, out y) || !Under(k, x, y)) return "그 보기가 다른 것에 가려져 있어 누르지 않았어요"; Press(x, y); return "";
   }
+  // ---- 📅 글자를 안 받는 날짜 칸 (P1): 사람처럼 달력을 펴고, 달을 넘기고, 그날을 누른 뒤 칸의 날짜를 확인 ----
+  public class Cell { public AutomationElement E; public string N = ""; public ControlType T; public System.Windows.Rect R; public int D, YM = -1; public double X, C; }   // D = 며칠 · YM = 이름에 년·월까지 있으면 년*12+(월-1) · X, C = 가운데
+  public class Cal { public int YM = -1, First = -1; public double MX, MY; public System.Windows.Rect Box; public List<Cell> Days = new List<Cell>(), All; }   // First = 0 일요일 먼저 · 1 월요일 먼저 · -1 모름 · MX, MY = '몇 월' 글자의 가운데
+  const string MONS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec", NAV = "달력을 그 달로 넘기지 못했어요 (이전·다음 달 단추를 못 찾음)";
+  static int Mon(string s) { return Array.IndexOf(MONS.Split('|'), s.Substring(0, 3).ToLowerInvariant()); }
+  public static int Day(string s) { int[] w = When(s, false); return w == null || w[0] < 1900 || w[2] <= 0 || w[3] >= 0 ? 0 : w[0] * 10000 + w[1] * 100 + w[2]; }   // 글 전체가 날짜 하나면 20261224 꼴, 아니면 0
+  public static int DayIn(string s, out int ym) {   // 달력 한 칸의 이름 → 며칠 (24 · 24일 · 25 성탄절 · 2026년 12월 24일 목요일 · December 24th, 2026). 아니면 0
+    ym = -1; s = System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); if (s.Length == 0 || s.Length > 60) return 0;
+    System.Text.RegularExpressions.Match m = Re(s, "^(0?[1-9]|[12][0-9]|3[01]) ?일?(?: [^0-9]{1,20})?$"); if (m.Success) return int.Parse(m.Groups[1].Value);
+    int y, k, d;
+    if ((m = Re(s, "(?<![0-9])([12][0-9]{3}) ?(?:[-./]|년) ?([0-9]{1,2}) ?(?:[-./]|월) ?([0-9]{1,2})(?![0-9])")).Success) { y = Num(m, 1); k = Num(m, 2) - 1; d = Num(m, 3); }
+    else if ((m = Re(s, "\\b(" + MONS + ")[a-z]*\\.? ([0-9]{1,2})(?:st|nd|rd|th)?,? ([12][0-9]{3})")).Success) { y = Num(m, 3); k = Mon(m.Groups[1].Value); d = Num(m, 2); }
+    else if ((m = Re(s, "\\b([0-9]{1,2}) (" + MONS + ")[a-z]*\\.?,? ([12][0-9]{3})")).Success) { y = Num(m, 3); k = Mon(m.Groups[2].Value); d = Num(m, 1); }
+    else return 0;
+    if (k < 0 || k > 11 || d < 1 || d > 31) return 0; ym = y * 12 + k; return d;
+  }
+  static int Head(string s) {   // 달력 머리글 → 년*12+(월-1). 아니면 -1
+    System.Text.RegularExpressions.Match m = Re(s, "^[^0-9]{0,12}([12][0-9]{3}) ?(?:[-./]|년)? ?(0?[1-9]|1[0-2]) ?월?[^0-9]{0,12}$"); if (m.Success) return Num(m, 1) * 12 + Num(m, 2) - 1;
+    if ((m = Re(s, "^(" + MONS + ")[a-z]*\\.?,? ([12][0-9]{3})$")).Success) return Num(m, 2) * 12 + Mon(m.Groups[1].Value);
+    if ((m = Re(s, "^([12][0-9]{3})[ .년]*(" + MONS + ")[a-z]*\\.?$")).Success) return Num(m, 1) * 12 + Mon(m.Groups[2].Value);
+    return (m = Re(s, "^(0?[1-9]|1[0-2]) ?(?:월|[-./]) ?([12][0-9]{3})년?$")).Success ? Num(m, 2) * 12 + Num(m, 1) - 1 : -1;
+  }
+  static bool Right(Cal c, int ym) {   // 그 달이 정말 이 모양인가: 며칠까지 있나 + 1일이 무슨 요일 자리인가(일요일 먼저·월요일 먼저)
+    if (ym < 1900 * 12 || ym > 2200 * 12) return false; int y = ym / 12, m = ym % 12 + 1; if (DateTime.DaysInMonth(y, m) != c.Days.Count) return false;
+    double lo = 1e9, hi = -1e9; foreach (Cell k in c.Days) { lo = Math.Min(lo, k.X); hi = Math.Max(hi, k.X); }
+    if (c.First < 0) foreach (Cell k in c.All) if (Math.Abs(k.X - lo) <= 12 && k.R.Bottom <= c.Box.Top + 4 && k.R.Top >= c.Box.Top - 60) { if (Re(k.N, "^(일|일요일|su|sun|sunday)$").Success) c.First = 0; else if (Re(k.N, "^(월|월요일|mo|mon|monday)$").Success) c.First = 1; }
+    int col = (int)Math.Round((c.Days[0].X - lo) / Math.Max(1, (hi - lo) / 6)), gap = ((int)new DateTime(y, m, 1).DayOfWeek - col + 7) % 7; return c.First < 0 ? gap <= 1 : gap == c.First;
+  }
+  static AutomationElement PageOf(AutomationElement e) { AutomationElement doc = null, up = e; for (int i = 0; i < 200 && up != null; i++, up = TreeWalker.RawViewWalker.GetParent(up)) if (up.Current.ControlType == ControlType.Document) doc = up; return doc ?? TopOf(e); }   // 맨 바깥 쪽
+  static List<Cell> Cells(AutomationElement root) {
+    List<Cell> l = new List<Cell>(); AutomationElementCollection all; CacheRequest q = new CacheRequest(); q.TreeFilter = Automation.RawViewCondition;
+    q.Add(AutomationElement.NameProperty); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.ControlTypeProperty); q.Add(AutomationElement.IsOffscreenProperty);
+    q.Push(); try { all = root.FindAll(TreeScope.Descendants, Condition.TrueCondition); } finally { q.Pop(); }
+    foreach (AutomationElement k in all) {
+      Cell c = new Cell(); c.E = k; c.R = k.Cached.BoundingRectangle; if (c.R.IsEmpty || c.R.Width < 1 || c.R.Height < 1 || c.R.Width > 420 || c.R.Height > 130 || k.Cached.IsOffscreen) continue;
+      c.T = k.Cached.ControlType; c.N = System.Text.RegularExpressions.Regex.Replace(k.Cached.Name ?? "", "\\s+", " ").Trim(); c.X = c.R.X + c.R.Width / 2; c.C = c.R.Y + c.R.Height / 2;
+      if (c.R.Width <= 130) c.D = DayIn(c.N, out c.YM); l.Add(c);
+    }
+    return l;
+  }
+  // 화면에 보이는 달력들: 1 옆에 2, 줄이 바뀌면 왼쪽 아래 … 28~31 까지 이어지고 이레 뒤가 바로 밑인 것
+  public static List<Cal> Cals(AutomationElement root) {
+    List<Cell> all = Cells(root), num = all.FindAll(delegate (Cell c) { return c.D > 0; }); List<Cal> got = new List<Cal>();
+    foreach (Cell a in num) {
+      if (a.D != 1 || got.Exists(delegate (Cal g) { return Math.Abs(g.Days[0].X - a.X) < 14 && Math.Abs(g.Days[0].C - a.C) < 14; })) continue;
+      Cal c = new Cal(); c.All = all; c.Days.Add(a); Cell cur = a;
+      for (int d = 2; d <= 31; d++) {
+        Cell best = null; double low = 0;
+        foreach (Cell k in num) {
+          if (k.D != d) continue; double dx = k.X - cur.X, dy = k.C - cur.C, w; if (Math.Abs(dy) <= 8 && dx > 8 && dx <= 130) w = dx; else if (dy > 8 && dy <= 110 && dx < -8) w = 1000 + dy; else continue;
+          if (best == null || w < low - 4 || (w <= low + 4 && best.T == ControlType.Text && k.T != ControlType.Text)) { best = k; low = w; }   // 같은 자리의 겉과 속이면 글자 조각보다 칸·단추
+        }
+        if (best == null) break; c.Days.Add(best); cur = best;
+      }
+      bool ok = c.Days.Count >= 28; for (int i = 0; ok && i + 7 < c.Days.Count; i++) ok = Math.Abs(c.Days[i].X - c.Days[i + 7].X) <= 10; if (!ok) continue;
+      double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; foreach (Cell k in c.Days) { x0 = Math.Min(x0, k.R.Left); y0 = Math.Min(y0, k.R.Top); x1 = Math.Max(x1, k.R.Right); y1 = Math.Max(y1, k.R.Bottom); } c.Box = new System.Windows.Rect(x0, y0, x1 - x0, y1 - y0);
+      Titled(c); got.Add(c);
+    }
+    return got;
+  }
+  static void Titled(Cal c) {   // 몇 년 몇 월인가: 날 칸의 이름 → 위쪽 머리글(한 덩어리 · 년과 월이 따로 · 월만)
+    List<Cell> up = c.All.FindAll(delegate (Cell k) { return k.R.Bottom <= c.Box.Top + 4 && k.R.Top >= c.Box.Top - 170 && k.X >= c.Box.Left - 30 && k.X <= c.Box.Right + 30; }); up.Sort(delegate (Cell a, Cell b) { return b.C.CompareTo(a.C); });
+    c.MX = c.Box.X + c.Box.Width / 2; c.MY = -1; int full = c.Days[14].YM; if (full >= 0) c.YM = full;
+    foreach (Cell k in up) { int ym = Head(k.N); if (ym >= 0 && (full >= 0 ? ym == full : Right(c, ym))) { c.YM = ym; c.MX = k.X; c.MY = k.C; return; } }
+    List<Cell> ys = new List<Cell>(), ms = new List<Cell>(); Dictionary<Cell, int> v = new Dictionary<Cell, int>();
+    foreach (Cell k in up) {
+      string n = k.N; if (k.T == ControlType.ComboBox) try { n = (Text(k.E) ?? "").Trim(); } catch { }
+      System.Text.RegularExpressions.Match m = Re(n, "^([12][0-9]{3}) ?년? ?[.]?$"); if (m.Success) { ys.Add(k); v[k] = Num(m, 1); continue; }
+      if ((m = Re(n, "^(0?[1-9]|1[0-2]) ?월? ?[.]?$")).Success) { ms.Add(k); v[k] = Num(m, 1) - 1; } else if ((m = Re(n, "^(" + MONS + ")[a-z]*\\.?$")).Success) { ms.Add(k); v[k] = Mon(m.Groups[1].Value); }
+    }
+    foreach (Cell y in ys) foreach (Cell m in ms) { int ym = v[y] * 12 + v[m]; if (Math.Abs(y.C - m.C) <= 40 && (full >= 0 ? ym == full : Right(c, ym))) { c.YM = ym; c.MX = m.X; c.MY = m.C; return; } }
+    if (c.YM >= 0 || ys.Count > 0) return; int now = DateTime.Now.Year;
+    foreach (Cell m in ms) foreach (int y in new int[] { now, now + 1, now - 1, now + 2, now - 2 }) if (Right(c, y * 12 + v[m])) { c.YM = y * 12 + v[m]; c.MX = m.X; c.MY = m.C; return; }
+  }
+  static string Key(Cal c, Cell k) { return k.N + "/" + (int)Math.Round((k.X - c.Box.X) / 12) + "/" + (int)Math.Round((c.Box.Y - k.C) / 12); }
+  static Cell Arrow(Cal c, bool next, List<string> bad) {   // 다음(이전) 달 단추: 이름으로, 이름이 없거나 뜻 모를 그림이면 '몇 월' 글자의 그쪽 옆
+    Cell best = null; double low = 0;
+    foreach (Cell k in c.All) {
+      if (k.R.Bottom > c.Box.Top + 4 || k.R.Top < c.Box.Top - 170 || k.X < c.Box.Left - 70 || k.X > c.Box.Right + 70 || k.R.Width > 120 || k.R.Height > 70 || k.T == ControlType.ComboBox || k.T == ControlType.Edit || k.T == ControlType.Document) continue;
+      bool fwd = Re(k.N, "다음|이후|next|forward|right|^[>›▶▷→〉❯»≫]+$").Success, back = Re(k.N, "이전|전월|전달|지난|prev|back|left|^[<‹◀◁←〈❮«≪]+$").Success, year = Re(k.N, "해|년|year|[»«≫≪]|>>|<<").Success; if (next ? back && !fwd : fwd && !back) continue;
+      if (!(next ? fwd : back)) {
+        if (c.MY < 0 || Math.Abs(k.C - c.MY) > 24 || (next ? k.X <= c.MX + 8 : k.X >= c.MX - 8) || k.R.Width > 70 || k.R.Width < 6 || (k.N.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(k.N, "[0-9A-Za-z가-힣]") && k.T != ControlType.Image)) continue;
+      }
+      double w = Math.Abs(k.X - c.MX) + (next ? fwd ? 0 : 500 : back ? 0 : 500) + (year ? 2000 : 0); if ((best != null && w >= low) || bad.Contains(Key(c, k))) continue; best = k; low = w;
+    }
+    return best;
+  }
+  static Cell Beside(List<Cell> all, System.Windows.Rect f) {   // 칸 옆(또는 칸 안 끝)의 달력 단추. 다른 일을 하는 단추(조회·지우기)는 아님
+    Cell best = null; double low = 0;
+    foreach (Cell k in all) {
+      if (Math.Abs(k.C - (f.Y + f.Height / 2)) > f.Height / 2 + 4 || k.R.Width > 70 || k.R.Height > 70 || k.R.Width < 6 || k.T == ControlType.Edit || k.T == ControlType.Text || k.T == ControlType.ComboBox || k.T == ControlType.Document || k.T == ControlType.CheckBox || k.T == ControlType.RadioButton) continue;
+      double gap = k.X >= f.Right - 45 ? k.X - f.Right : k.X < f.Left ? f.Left - k.X : 999; if (gap > 70) continue;
+      bool says = Re(k.N, "달력|날짜|일자|calendar|date").Success; if (!says && k.X < f.Left) continue; if (!says && k.N.Length > 0 && k.N != "..." && k.N != "…" && k.N != "📅" && k.N != "▼") continue;
+      double w = Math.Abs(gap) + (says ? 0 : 100); if (best == null || w < low) { best = k; low = w; }
+    }
+    return best;
+  }
+  static bool Same(Cal a, Cal b) { return a.YM == b.YM && Math.Abs(a.Box.X - b.Box.X) < 3 && Math.Abs(a.Box.Y - b.Box.Y) < 3; }
+  static Cal Shown(AutomationElement root, List<Cal> old, int want, int ms, int not) {   // 새로 나타난(not = 그 달이 아니게 된) 달력을, 움직임이 멈춘 뒤에. 여럿이면 그 달에 가까운 것
+    Cal was = null;
+    for (int t0 = Environment.TickCount; ; ) {
+      Cal hit = null; foreach (Cal k in Cals(root)) if (k.YM >= 0 && !old.Exists(delegate (Cal o) { return Same(o, k); }) && (hit == null || Math.Abs(k.YM - want) < Math.Abs(hit.YM - want))) hit = k;
+      if (hit != null && hit.YM != not && was != null && Same(was, hit)) return hit; was = hit != null && hit.YM == not ? null : hit;
+      if (Environment.TickCount - t0 >= ms || Nap(60)) return null;
+    }
+  }
+  static bool Off() { return Quit != null && Quit(); }
+  static bool Push(Cell k) {   // 그 자리에 정말 그것이 보일 때만 누름
+    for (int i = 0; i < 3; i++) try { int ym; AutomationElement h = Hit(k.X, k.C); if (Below(h, k.E) || (k.D > 0 && DayIn(h.Current.Name, out ym) == k.D)) { Press((int)k.X, (int)k.C); return true; } System.Windows.Rect r = h.Current.BoundingRectangle; if (r.Width <= 140 && r.Height <= 140 && Below(k.E, h)) { Press((int)k.X, (int)k.C); return true; } } catch { }
+    return false;
+  }
+  static string Dated(AutomationElement e, int day, int x, int y) {
+    AutomationElement root = PageOf(e); System.Windows.Rect f = e.Current.BoundingRectangle; List<Cal> old = Cals(root); Cal c = null; int want = day / 10000 * 12 + day / 100 % 100 - 1; List<string> bad = new List<string>();
+    if (!Under(e, x, y)) return COVER; Press(x, y); c = Shown(root, old, want, 1200, -1);
+    if (c == null && !Off()) { Cell b = Beside(Cells(root), f); if (b != null && Push(b)) c = Shown(root, old, want, WaitList, -1); }
+    if (c == null && !Off()) c = Shown(root, old.FindAll(delegate (Cal o) { return o.Box.X > f.Right + 200 || o.Box.Right < f.X - 200 || o.Box.Y > f.Bottom + 200 || o.Box.Bottom < f.Y - 200; }), want, 300, -1);   // 앞에서 이미 펴 놓았음
+    if (Off()) return ""; if (c == null) return LOCKED;
+    for (int n = 0, miss = 0; c.YM != want; n++) {
+      int was = c.YM; Cell a = n > 60 ? null : Arrow(c, want > was, bad); if (a == null) return NAV; string key = Key(c, a);
+      Cal now = Push(a) ? Shown(root, old, want, WaitSet / 2, was) : null; if (Off()) return ""; if (now == null) { if (++miss > 2) return NAV; bad.Add(key); continue; }
+      if ((long)(now.YM - was) * (want - was) < 0 || Math.Abs(now.YM - was) > Math.Abs(want - was)) bad.Add(key); c = now;   // 거꾸로 갔거나 해를 넘기는 단추였음
+    }
+    if (!Push(c.Days[day % 100 - 1])) return "달력의 그날이 다른 것에 가려져 있어 누르지 않았어요";
+    for (int k = 0; k < 2; k++) {
+      for (int t0 = Environment.TickCount; ; ) { if (Day(Text(e)) == day) { Nap(120); return Day(Text(e)) == day ? "" : STUCK; } if (Environment.TickCount - t0 >= WaitSet / 2) break; if (Nap(40)) return ""; }
+      Cell ok = k > 0 ? null : Cells(root).Find(delegate (Cell b) { return b.T == ControlType.Button && Re(b.N, "^(확인|적용|선택|완료|ok|apply|done|set)$").Success && b.X > c.Box.Left - 80 && b.X < c.Box.Right + 120 && b.C > c.Box.Top - 200 && b.C < c.Box.Bottom + 140; });
+      if (ok == null || !Push(ok)) break;
+    }
+    return "달력에서 그날을 눌렀는데 칸의 날짜가 바뀌지 않았어요 (고를 수 없는 날일 수 있어요)";
+  }
   // 글자 칸: 누르고 모두 고르기까지. 넣는 것은 부른 쪽(붙여넣기 → 확인 → 키보드, D19-1)
   static string before = ""; static bool blind;
   static string Open(AutomationElement e, string v, int x, int y) {
     string was = Text(e); before = was ?? ""; blind = was == null || e.Current.IsPassword || Inner(e);   // blind = 값을 못 읽는 칸(비밀번호·서식 편집 칸)
     if (!blind && Equal(was, v)) return "";
-    if (ReadOnly(e)) return LOCKED;
+    int day = Day(v); if (day > 0 && !blind && Day(was) == day) return "";   // 2026.1.5 = 2026-01-05
+    if (ReadOnly(e)) return day > 0 ? Dated(e, day, x, y) : LOCKED;
     if (e.Current.ControlType == ControlType.Spinner && v.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(v, "[0-9]")) return DIGITS;
     if (Under(e, x, y)) Press(x, y); else try { e.SetFocus(); } catch { }
     for (int t0 = Environment.TickCount; !Held(e); ) { if (Environment.TickCount - t0 >= WaitSet / 2) return "칸을 눌렀는데 키보드가 그 칸으로 안 가요 (다른 창이나 안내 창이 덮고 있을 수 있어요)"; if (Nap(40)) return ""; }
@@ -6136,7 +6267,7 @@ const REC_VAL_CS = String.raw`
     g.At = Environment.TickCount; return g.Row.Count > 0 ? g : null;
   }
   // ✍️ 지금 글자를 치는 웹 칸 (R4): 글자·숫자 칸은 그 칸, 날짜 칸은 조각들이 든 칸. 값을 못 읽거나(편집기) 골라 넣는 칸(목록)·시간 칸·읽기 전용이면 null
-  public class Fld { public AutomationElement E; public string Kind = "", Name = ""; public TyBox B; public System.Windows.Rect At; }
+  public class Fld { public AutomationElement E; public string Kind = "", Name = ""; public TyBox B; public System.Windows.Rect At, Box; public string Was, Now; public bool Fixed; public volatile bool Known, Busy; public IntPtr Root; }   // 뒤쪽은 달력(P1): 누르기 전·지금 값 · Fixed = 글자를 안 받음 · Known = 재생 때도 고를 수 있는 달력(Box)이 떴음
   public static bool SameEl(AutomationElement a, AutomationElement b) { try { return a != null && b != null && Automation.Compare(a, b); } catch { return false; } }
   public static Fld Grab(AutomationElement e) {
     try {
@@ -6161,6 +6292,27 @@ const REC_VAL_CS = String.raw`
       if (!f.B.Parts.Exists(delegate (TyPart p) { return p.K == 'h'; })) return d;
       int h = w['A'] > 0 ? w['h'] % 12 + (w['A'] == 2 ? 12 : 0) : w['h'] % 24; return (d.Length > 0 ? d + " " : "") + h.ToString("D2") + ":" + w['m'].ToString("D2") + (w['s'] > 0 ? ":" + w['s'].ToString("D2") : "");
     } catch { return null; }
+  }
+  // 📅 달력에서 고른 날짜 (P1): 누른 자리와 같은 줄에 있는 입력칸들과 지금 값
+  static readonly Condition EDIT = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
+  public static List<Fld> Row(AutomationElement e, int x, int y) {   // 자리로 다시 묻지 않음: 녹화기가 그다음 누르는 것을 묻는 중일 수 있고, 브라우저는 한 번에 한 자리만 제대로 답함
+    List<Fld> l = new List<Fld>(); AutomationElement up = e, p; if (e.Current.FrameworkId != "Chrome") return l;
+    for (int i = 0; i < 14 && up.Current.ControlType != ControlType.Document; i++, up = p) { System.Windows.Rect r = up.Current.BoundingRectangle; if ((!r.IsEmpty && r.Height > 130) || (p = TreeWalker.RawViewWalker.GetParent(up)) == null || p.Current.ControlType == ControlType.Window) break; }
+    CacheRequest q = new CacheRequest(); q.Add(AutomationElement.BoundingRectangleProperty); q.Add(AutomationElement.IsPasswordProperty); AutomationElementCollection all; q.Push(); try { all = up.FindAll(TreeScope.Descendants, EDIT); } finally { q.Pop(); }
+    foreach (AutomationElement k in all) try {
+      System.Windows.Rect r = k.Cached.BoundingRectangle; if (r.IsEmpty || r.Width < 20 || k.Cached.IsPassword || Math.Abs(r.Y + r.Height / 2 - y) > r.Height * 0.75 + 6 || x < r.Left - 320 || x > r.Right + 320) continue;
+      Fld f = new Fld(); f.E = k; f.At = r; f.Kind = "text"; f.Fixed = ReadOnly(k); AutomationElement d = DateOf(k, ControlType.Edit);
+      if (d != null) { TyBox b = new TyBox(); b.E = d; if (f.Fixed || !Split(b, d.Current.ProcessId) || b.Parts.Exists(delegate (TyPart o) { return o.K == '?'; })) continue; f.B = b; f.Kind = "date"; }
+      f.Was = Filled(f); if (f.Was != null && f.Was.IndexOf('\n') < 0) l.Add(f); if (l.Count >= 8) break;
+    } catch { }
+    return l;
+  }
+  public static bool Shows(Fld f, int x, int y) {   // 글자를 안 받는 칸: 재생 때 똑같이 고를 수 있는 달력이 떠 있나 (몇 월인지·넘기는 단추까지 알아봄)
+    Cal c = null; double low = 0; List<string> none = new List<string>();
+    foreach (Cal k in Cals(PageOf(f.E))) { double far = Math.Abs(k.Box.X - f.At.X) + Math.Abs(k.Box.Y - f.At.Bottom); if (k.YM >= 0 && (c == null || far < low) && (Arrow(k, true, none) != null || Arrow(k, false, none) != null)) { c = k; low = far; } }
+    if (c == null) return false; System.Windows.Point p = new System.Windows.Point(x, y);
+    if (!f.At.Contains(p)) { Cell b = Beside(c.All, f.At); if (b == null || !b.R.Contains(p)) return false; }
+    f.Box = c.Box; return true;
   }
   public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
 `;
@@ -6565,7 +6717,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
 /* 글자 넣기의 파이썬 판 (D19) — C# McType + PS TypeText 를 옮겨 적음. 기다리는 곳은 _ty_nap 만(F9·F10 을 봄), 그 바깥을 except 로 감싸지 않음 (_Restart 를 삼키면 F10 이 안 먹음) */
 const PY_TYPE = String.raw`# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 무설치 판의 McType 과 같은 규칙) ----
 # 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
-import calendar, unicodedata
+import calendar, datetime, unicodedata
 _ty_lib = [None, False]; _ty_go = [False, False]; _ty_wait = {"paste": 3.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
 _ty_woke = set(); _ty_ranged = set(); _ty_skip = set(); _ty_typed = set()   # 요소 정보를 켠 브라우저 · 조각의 범위까지 기다려 본 브라우저 · 사람이 "그냥 계속"을 고른 칸(더 안 봄) · "키보드로"를 고른 칸
 _TY_HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요"
@@ -7111,10 +7263,187 @@ def _ty_tapped(k):   # 화면으로 만든 목록의 항목을 누름 (펼쳐지
     m = _ty_mid(k)
     if not m or not _ty_under(k, *m): return "그 보기가 다른 것에 가려져 있어 누르지 않았어요"
     _ty_click(*m); return ""
+# ---- 📅 글자를 안 받는 날짜 칸 (P1): 사람처럼 달력을 펴고, 달을 넘기고, 그날을 누른 뒤 칸의 날짜를 확인. 무설치 판의 McType.Dated 와 같은 규칙 ----
+_TY_MONS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"; _TY_NAV = "달력을 그 달로 넘기지 못했어요 (이전·다음 달 단추를 못 찾음)"
+def _ty_mon(s): return _TY_MONS.split("|").index(s[:3].lower())
+def _ty_rx(s, p): return re.search(p, s, re.I)
+def _ty_day(s):   # 글 전체가 날짜 하나면 20261224 꼴, 아니면 0
+    w = _ty_when(s, False); return 0 if not w or w[0] < 1900 or w[2] <= 0 or w[3] >= 0 else w[0] * 10000 + w[1] * 100 + w[2]
+def _ty_day_in(s):   # 달력 한 칸의 이름 → (며칠, 년*12+(월-1) 또는 -1). 아니면 (0, -1)
+    s = re.sub(r"\s+", " ", s or "").strip()
+    if not s or len(s) > 60: return 0, -1
+    m = _ty_rx(s, "^(0?[1-9]|[12][0-9]|3[01]) ?일?(?: [^0-9]{1,20})?$")
+    if m: return int(m.group(1)), -1
+    m = _ty_rx(s, "(?<![0-9])([12][0-9]{3}) ?(?:[-./]|년) ?([0-9]{1,2}) ?(?:[-./]|월) ?([0-9]{1,2})(?![0-9])")
+    if m: y, k, d = int(m.group(1)), int(m.group(2)) - 1, int(m.group(3))
+    else:
+        m = _ty_rx(s, r"\b(" + _TY_MONS + r")[a-z]*\.? ([0-9]{1,2})(?:st|nd|rd|th)?,? ([12][0-9]{3})")
+        if m: y, k, d = int(m.group(3)), _ty_mon(m.group(1)), int(m.group(2))
+        else:
+            m = _ty_rx(s, r"\b([0-9]{1,2}) (" + _TY_MONS + r")[a-z]*\.?,? ([12][0-9]{3})")
+            if not m: return 0, -1
+            y, k, d = int(m.group(3)), _ty_mon(m.group(2)), int(m.group(1))
+    return (d, y * 12 + k) if 0 <= k <= 11 and 1 <= d <= 31 else (0, -1)
+def _ty_head(s):   # 달력 머리글 → 년*12+(월-1). 아니면 -1
+    m = _ty_rx(s, "^[^0-9]{0,12}([12][0-9]{3}) ?(?:[-./]|년)? ?(0?[1-9]|1[0-2]) ?월?[^0-9]{0,12}$")
+    if m: return int(m.group(1)) * 12 + int(m.group(2)) - 1
+    m = _ty_rx(s, "^(" + _TY_MONS + r")[a-z]*\.?,? ([12][0-9]{3})$")
+    if m: return int(m.group(2)) * 12 + _ty_mon(m.group(1))
+    m = _ty_rx(s, "^([12][0-9]{3})[ .년]*(" + _TY_MONS + r")[a-z]*\.?$")
+    if m: return int(m.group(1)) * 12 + _ty_mon(m.group(2))
+    m = _ty_rx(s, "^(0?[1-9]|1[0-2]) ?(?:월|[-./]) ?([12][0-9]{3})년?$"); return int(m.group(2)) * 12 + int(m.group(1)) - 1 if m else -1
+class _TyCell: pass   # e 요소 · n 이름 · t 종류 · r (왼, 위, 오른, 아래) · d 며칠 · ym · x, c 가운데
+class _TyCal: pass    # ym · mx, my '몇 월' 글자의 가운데 · box · days · all
+def _ty_right(c, ym):   # 그 달이 정말 이 모양인가: 며칠까지 있나 + 1일이 무슨 요일 자리인가(일요일 먼저·월요일 먼저)
+    if not 1900 * 12 <= ym <= 2200 * 12: return False
+    a = datetime.date(ym // 12, ym % 12 + 1, 1); b = datetime.date((ym + 1) // 12, (ym + 1) % 12 + 1, 1)
+    if (b - a).days != len(c.days): return False
+    lo = min(k.x for k in c.days); hi = max(k.x for k in c.days); col = int((c.days[0].x - lo) / max(1, (hi - lo) / 6) + 0.5)
+    if c.first < 0:   # 0 일요일 먼저 · 1 월요일 먼저 · -1 모름
+        for k in c.all:
+            if abs(k.x - lo) <= 12 and k.r[3] <= c.box[1] + 4 and k.r[1] >= c.box[1] - 60:
+                if _ty_rx(k.n, "^(일|일요일|su|sun|sunday)$"): c.first = 0
+                elif _ty_rx(k.n, "^(월|월요일|mo|mon|monday)$"): c.first = 1
+    gap = (a.isoweekday() % 7 - col) % 7; return gap <= 1 if c.first < 0 else gap == c.first
+def _ty_page_of(e):   # 맨 바깥 쪽
+    doc = None; up = e
+    while up:
+        if up.ControlTypeName == "DocumentControl": doc = up
+        up = up.GetParentControl()
+    return doc or _ty_top_of(e)
+def _ty_cells(root):
+    out = []
+    for k, _d in _ty_lib[0].WalkControl(root, maxDepth=0xFFFF):
+        try:
+            r = _ty_rect(k); w = r[2] - r[0]; h = r[3] - r[1]
+            if w < 1 or h < 1 or w > 420 or h > 130 or k.IsOffscreen: continue
+            c = _TyCell(); c.e = k; c.r = r; c.w = w; c.h = h; c.t = k.ControlTypeName; c.n = re.sub(r"\s+", " ", k.Name or "").strip(); c.x = r[0] + w / 2; c.c = r[1] + h / 2
+            c.d, c.ym = _ty_day_in(c.n) if w <= 130 else (0, -1); out.append(c)
+        except _Restart: raise
+        except Exception: pass
+    return out
+def _ty_cals(root):   # 화면에 보이는 달력들: 1 옆에 2, 줄이 바뀌면 왼쪽 아래 … 28~31 까지 이어지고 이레 뒤가 바로 밑인 것
+    every = _ty_cells(root); by = {}; got = []
+    for c in every:
+        if c.d: by.setdefault(c.d, []).append(c)
+    for a in by.get(1, []):
+        if any(abs(g.days[0].x - a.x) < 14 and abs(g.days[0].c - a.c) < 14 for g in got): continue
+        c = _TyCal(); c.all = every; c.first = -1; c.days = [a]; cur = a
+        for d in range(2, 32):
+            best = None; low = 0
+            for k in by.get(d, []):
+                dx = k.x - cur.x; dy = k.c - cur.c
+                if abs(dy) <= 8 and 8 < dx <= 130: w = dx
+                elif 8 < dy <= 110 and dx < -8: w = 1000 + dy
+                else: continue
+                if best is None or w < low - 4 or (w <= low + 4 and best.t == "TextControl" and k.t != "TextControl"): best = k; low = w   # 같은 자리의 겉과 속이면 글자 조각보다 칸·단추
+            if not best: break
+            c.days.append(best); cur = best
+        if len(c.days) < 28 or any(abs(p.x - q.x) > 10 for p, q in zip(c.days, c.days[7:])): continue
+        c.box = (min(k.r[0] for k in c.days), min(k.r[1] for k in c.days), max(k.r[2] for k in c.days), max(k.r[3] for k in c.days)); _ty_titled(c); got.append(c)
+    return got
+def _ty_titled(c):   # 몇 년 몇 월인가: 날 칸의 이름 → 위쪽 머리글(한 덩어리 · 년과 월이 따로 · 월만)
+    b = c.box; up = sorted((k for k in c.all if k.r[3] <= b[1] + 4 and k.r[1] >= b[1] - 170 and b[0] - 30 <= k.x <= b[2] + 30), key=lambda k: -k.c)
+    c.mx = (b[0] + b[2]) / 2; c.my = -1; c.ym = full = c.days[14].ym; fits = lambda ym: ym == full if full >= 0 else _ty_right(c, ym)
+    def at(k, ym): c.ym = ym; c.mx = k.x; c.my = k.c
+    for k in up:
+        ym = _ty_head(k.n)
+        if ym >= 0 and fits(ym): return at(k, ym)
+    ys = []; ms = []
+    for k in up:
+        n = k.n
+        if k.t == "ComboBoxControl":
+            try: n = (_ty_text(k.e) or "").strip()
+            except _Restart: raise
+            except Exception: pass
+        m = _ty_rx(n, "^([12][0-9]{3}) ?년? ?[.]?$")
+        if m: ys.append((k, int(m.group(1)))); continue
+        m = _ty_rx(n, "^(0?[1-9]|1[0-2]) ?월? ?[.]?$")
+        if m: ms.append((k, int(m.group(1)) - 1)); continue
+        m = _ty_rx(n, "^(" + _TY_MONS + r")[a-z]*\.?$")
+        if m: ms.append((k, _ty_mon(m.group(1))))
+    for y, v in ys:
+        for m, w in ms:
+            if abs(y.c - m.c) <= 40 and fits(v * 12 + w): return at(m, v * 12 + w)
+    if c.ym >= 0 or ys: return
+    now = datetime.date.today().year
+    for m, w in ms:
+        for y in (now, now + 1, now - 1, now + 2, now - 2):
+            if _ty_right(c, y * 12 + w): return at(m, y * 12 + w)
+def _ty_key(c, k): return (k.n, round((k.x - c.box[0]) / 12), round((c.box[1] - k.c) / 12))
+def _ty_arrow(c, after, bad):   # 다음(이전) 달 단추: 이름으로, 이름이 없거나 뜻 모를 그림이면 '몇 월' 글자의 그쪽 옆
+    best = None; low = 0; b = c.box
+    for k in c.all:
+        if k.r[3] > b[1] + 4 or k.r[1] < b[1] - 170 or not b[0] - 70 <= k.x <= b[2] + 70 or k.w > 120 or k.h > 70 or k.t in ("ComboBoxControl", "EditControl", "DocumentControl"): continue
+        fwd = _ty_rx(k.n, "다음|이후|next|forward|right|^[>›▶▷→〉❯»≫]+$"); back = _ty_rx(k.n, "이전|전월|전달|지난|prev|back|left|^[<‹◀◁←〈❮«≪]+$"); year = _ty_rx(k.n, "해|년|year|[»«≫≪]|>>|<<")
+        if back and not fwd if after else fwd and not back: continue
+        says = fwd if after else back
+        if not says and (c.my < 0 or abs(k.c - c.my) > 24 or (k.x <= c.mx + 8 if after else k.x >= c.mx - 8) or not 6 <= k.w <= 70 or (re.search("[0-9A-Za-z가-힣]", k.n) and k.t != "ImageControl")): continue
+        w = abs(k.x - c.mx) + (0 if says else 500) + (2000 if year else 0)
+        if (best and w >= low) or _ty_key(c, k) in bad: continue
+        best = k; low = w
+    return best
+def _ty_beside(every, f):   # 칸 옆(또는 칸 안 끝)의 달력 단추. 다른 일을 하는 단추(조회·지우기)는 아님
+    best = None; low = 0
+    for k in every:
+        if abs(k.c - (f[1] + f[3]) / 2) > (f[3] - f[1]) / 2 + 4 or not 6 <= k.w <= 70 or k.h > 70 or k.t in ("EditControl", "TextControl", "ComboBoxControl", "DocumentControl", "CheckBoxControl", "RadioButtonControl"): continue
+        gap = k.x - f[2] if k.x >= f[2] - 45 else f[0] - k.x if k.x < f[0] else 999
+        if gap > 70: continue
+        says = _ty_rx(k.n, "달력|날짜|일자|calendar|date")
+        if not says and (k.x < f[0] or k.n not in ("", "...", "…", "📅", "▼")): continue
+        w = abs(gap) + (0 if says else 100)
+        if not best or w < low: best = k; low = w
+    return best
+def _ty_same_cal(a, b): return a.ym == b.ym and abs(a.box[0] - b.box[0]) < 3 and abs(a.box[1] - b.box[1]) < 3
+def _ty_shown(root, old, want, sec, bar):   # 새로 나타난(bar = 그 달이 아니게 된) 달력을, 움직임이 멈춘 뒤에. 여럿이면 그 달에 가까운 것
+    was = None; t0 = time.monotonic()
+    while True:
+        l = [k for k in _ty_cals(root) if k.ym >= 0 and not any(_ty_same_cal(o, k) for o in old)]; hit = min(l, key=lambda k: abs(k.ym - want)) if l else None
+        if hit and hit.ym == bar: hit = None
+        if hit and was and _ty_same_cal(was, hit): return hit
+        was = hit
+        if time.monotonic() - t0 >= sec: return None
+        _ty_nap(0.06)
+def _ty_push(k):   # 그 자리에 정말 그것이 보일 때만 누름
+    for i in range(3):
+        try:
+            h = _ty_at(int(k.x), int(k.c)); r = _ty_rect(h)
+            if _ty_below(h, k.e) or (k.d and _ty_day_in(h.Name)[0] == k.d) or (r[2] - r[0] <= 140 and r[3] - r[1] <= 140 and _ty_below(k.e, h)): _ty_click(int(k.x), int(k.c)); return True
+        except _Restart: raise
+        except Exception: pass
+    return False
+def _ty_dated(e, day, x, y):
+    root = _ty_page_of(e); f = _ty_rect(e); old = _ty_cals(root); want = day // 10000 * 12 + day // 100 % 100 - 1; bad = set()
+    if not _ty_under(e, x, y): return _TY_COVER
+    _ty_click(x, y); c = _ty_shown(root, old, want, 1.2, -1)
+    if not c:
+        b = _ty_beside(_ty_cells(root), f)
+        if b and _ty_push(b): c = _ty_shown(root, old, want, _ty_wait["list"], -1)
+    if not c: c = _ty_shown(root, [o for o in old if o.box[0] > f[2] + 200 or o.box[2] < f[0] - 200 or o.box[1] > f[3] + 200 or o.box[3] < f[1] - 200], want, 0.3, -1)   # 앞에서 이미 펴 놓았음
+    if not c: return _TY_LOCKED
+    n = miss = 0
+    while c.ym != want:
+        n += 1; was = c.ym; a = _ty_arrow(c, want > was, bad) if n <= 60 else None
+        if not a: return _TY_NAV
+        key = _ty_key(c, a); now = _ty_shown(root, old, want, _ty_wait["set"] / 2, was) if _ty_push(a) else None
+        if not now:
+            miss += 1; bad.add(key)
+            if miss > 2: return _TY_NAV
+            continue
+        if (now.ym - was) * (want - was) < 0 or abs(now.ym - was) > abs(want - was): bad.add(key)   # 거꾸로 갔거나 해를 넘기는 단추였음
+        c = now
+    if not _ty_push(c.days[day % 100 - 1]): return "달력의 그날이 다른 것에 가려져 있어 누르지 않았어요"
+    for k in range(2):
+        if _ty_until(lambda: _ty_day(_ty_text(e)) == day, _ty_wait["set"] / 2): _ty_nap(0.12); return "" if _ty_day(_ty_text(e)) == day else _TY_STUCK
+        b = c.box; ok = [] if k else [q for q in _ty_cells(root) if q.t == "ButtonControl" and _ty_rx(q.n, "^(확인|적용|선택|완료|ok|apply|done|set)$") and b[0] - 80 < q.x < b[2] + 120 and b[1] - 200 < q.c < b[3] + 140]
+        if not ok or not _ty_push(ok[0]): break
+    return "달력에서 그날을 눌렀는데 칸의 날짜가 바뀌지 않았어요 (고를 수 없는 날일 수 있어요)"
 def _ty_open(e, v, x, y):   # 글자 칸: 누르고 모두 고르기까지. 넣는 것은 부른 쪽(붙여넣기 → 확인 → 키보드, D19-1)
     was = _ty_text(e); blind = was is None or bool(e.IsPassword) or _ty_inner(e); _ty_was[:] = [was or "", blind]   # blind = 값을 못 읽는 칸(비밀번호·서식 편집 칸)
     if not blind and _ty_equal(was, v): return ""
-    if _ty_ro(e): return _TY_LOCKED
+    day = _ty_day(v)
+    if day and not blind and _ty_day(was) == day: return ""   # 2026.1.5 = 2026-01-05
+    if _ty_ro(e): return _ty_dated(e, day, x, y) if day else _TY_LOCKED
     if e.ControlTypeName == "SpinnerControl" and v.strip() and not re.search("[0-9]", v): return _TY_DIGITS
     if _ty_under(e, x, y): _ty_click(x, y)
     else:
@@ -12336,7 +12665,7 @@ public class RecTarget {
   public string By = "name";   // 무엇으로 찾나: name = 이름 · id = 칸 번호 · near = 옆 글자 (웹 동작의 by 와 같은 말)
   public string Aid = "";      // 칸 번호(HTML id → AutomationId) — 쓸 만한 것만(RecUia.IdOk)
   public int AidN, AidI, AidOff;   // 그 번호(·종류)가 보이던 수 · 그중 누른 것이 몇 번째(0 = 못 셈) · 화면 밖 수. 안 세었으면 AidN = -1
-  public object El, Top; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 찾고 셀 곳(웹 페이지나 창) · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
+  public object El, Hot, Top; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 누른 바로 그것(이름이 없어도) · 찾고 셀 곳(웹 페이지나 창) · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
   public object Live;          // 녹화하는 동안만: 누른 체크박스·라디오·목록의 값(McType.Grip) → 누른 뒤 값이 바뀌었으면 '값 넣기'로 (D19)
   public List<NearLabel> Near = new List<NearLabel>();   // 같은 규칙으로 다시 찾아 확인한 기준 글자 (가까운 것부터)
   // 이 정보로 찾기 동작을 만들 수 있나 (이름은 60자까지·몇 번째를 셌을 때만)
@@ -13356,7 +13685,7 @@ public static class RecUia {
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
     top = Zone(top, e, out t.Zone); t.Top = top;   // 여기부터 top = 찾고 셀 곳
     if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top)); if (t.Url.Length > 500) t.Url = ""; } catch { }
-    t.El = pick; try { AutomationElement k = first ?? pick; if (k != null && k.Current.ControlType == ControlType.Edit) t.Pass = k.Current.IsPassword ? 1 : 0; } catch { }
+    t.El = pick; t.Hot = first ?? pick ?? e; try { AutomationElement k = first ?? pick; if (k != null && k.Current.ControlType == ControlType.Edit) t.Pass = k.Current.IsPassword ? 1 : 0; } catch { }
     if (pick != null) {
       Offset(t, pick, x, y);
       string raw = pick.Current.Name ?? "";
@@ -13395,7 +13724,7 @@ public static class RecUia {
   static RecTarget Other(RecTarget t, AutomationElement e, bool blank, AutomationElement top, int x, int y) {
     if (!e.Current.IsEnabled || e.Current.IsOffscreen) return t;
     RecTarget u = t;
-    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Zone = t.Zone; u.Url = t.Url; u.Live = t.Live; u.El = e; u.Pass = t.Pass; u.CType = KindOf(e); Offset(u, e, x, y); }
+    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Zone = t.Zone; u.Url = t.Url; u.Live = t.Live; u.El = u.Hot = e; u.Pass = t.Pass; u.CType = KindOf(e); Offset(u, e, x, y); }
     else u = t.Copy();   // 시간이 모자라 t 가 이미 쓰이고 있을 수 있어 따로
     string id = (e.Current.AutomationId ?? "").Trim();
     if (IdOk(id)) { u.Aid = id; u.AidN = -1; }
@@ -13731,6 +14060,7 @@ public class RecHook {
       Raw r; bool end = quit;   // 비우기 전에 봐 둠: 비운 뒤 끝나는 사이에 들어온 마지막 사건을 잃지 않게
       while (q.TryDequeue(out r)) { try { Handle(r); } catch { Errors++; } }
       try { Later(end); } catch { Errors++; deal = null; }
+      try { Days(end); } catch { DayDrop(); }
       try { Fills(end); } catch { Errors++; fill = lost = null; fills.Clear(); }
       try { Hovers(end, false); } catch { Errors++; hovs.Clear(); }
       try { Swap(end); } catch { Errors++; sw = null; }
@@ -13767,6 +14097,7 @@ public class RecHook {
     Settle();
   }
   void Pressed() {   // 새로 누름 (무엇을 눌렀는지는 이미 읽음)
+    try { DayNow(); } catch { DayDrop(); }
     if (deal == null) return;
     if (deal.End != null || deal.G.Kind != "combobox") { Settle(); return; }
     deal.Open = Peek(deal.G); deal.Mid = Read(deal.G); deal.MidAt = Environment.TickCount;
@@ -13813,6 +14144,88 @@ public class RecHook {
     else if (d.Pop) Core.ToSet(d.S, now, d.End, false, null, 0, 0);
     else if (moved && (g.Own || (by && !d.Key && !d.Keep && !g.Writes && d.Item.Length == 0 && !McType.Alike(now, d.Name, true)))) Core.ToSet(d.S, now, d.End, d.Keep || !by, null, 0, 0);   // 뒤쪽 = 펼친 보기를 안 알려 주는 브라우저 (화면으로 만든 목록이면 누른 것의 이름이 칸에 보임 → 누른 그대로)
   }
+  // ---------- 📅 달력에서 고른 날짜: "칸 · 다음 달 · 24" 누르기 셋 대신 "칸 ← 2026-12-24" (P1) ----------
+  // 웹에서 누를 때마다 그 줄 입력칸의 값을 적어 두고, 달력의 날(또는 [적용])을 누른 뒤 한 칸만 날짜로 바뀌었으면 달력을 연 누르기부터 하나로 접음. 달력이 닫힌 뒤에 접음(다시 고르기·[닫기]). 모르겠으면 누른 그대로
+  // 묻는 일은 모두 딴 줄기에서(DayPeek·Fold): 여기서 기다리면 그사이 누른 것이 무엇인지 늦게 물어 좌표로 남음. 자리로 묻기(FromPoint)도 안 씀 — 브라우저는 한 번에 한 자리만 제대로 답함
+  class Tap { public RecStep S; public int X, Y; public IntPtr Root; public string Name = ""; public bool Edit, Seen; public AutomationElement E, Top; public volatile List<McType.Fld> Row; }
+  class DayPeek { public Tap A; public List<McType.Fld> Hit = new List<McType.Fld>(); public List<string> Now = new List<string>(); public bool Open; public volatile bool Done; }
+  class DayLine { public RecStep S, End; public string Val; public RecTarget T; public int[] At = new int[2]; public volatile bool Got; }
+  class DayPick { public List<Tap> L = new List<Tap>(); public List<McType.Fld> F = new List<McType.Fld>(); public McType.Fld Of; public Tap At, End; public int Due, Tries; public DayPeek K; }   // Of = 날짜가 바뀐 칸 · At = 바꾼 누르기 · End = 달력에서 한 마지막 누르기
+  DayPick picks = new DayPick(); readonly List<DayPick> shut = new List<DayPick>(); readonly List<DayLine> folds = new List<DayLine>();   // shut = 키·끌기로 끝났지만 아직 답을 기다리는 것
+  const string DONE = "확인|적용|선택|완료|닫기|ok|apply|done|set|close|x|×|✕|✖";
+  static bool Says(string s, string p) { return System.Text.RegularExpressions.Regex.IsMatch((s ?? "").Trim(), "^(" + p + ")$", System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+  void Aside(Action f) { RecUia.Within<bool>(delegate () { f(); return true; }, 0, false); }
+  void Tapped(RecStep s, RecTarget t, Raw up) {
+    DayPick g = picks; int due = (Environment.TickCount + AFTER) | 1;
+    if (s != null && s.Double && g.L.Count > 0 && g.L[g.L.Count - 1].S == s) { g.Due = due; g.L[g.L.Count - 1].Seen = false; return; }   // [다음 달]을 빠르게 두 번 = 한 동작
+    if (!Core.UseNames || s == null || up.Data != 0 || down.Bar || down.Back || s.Double) { DayOff(); return; }
+    Tap a = new Tap(); a.S = s; a.X = down.X; a.Y = down.Y; a.Root = down.Root; a.Name = t == null || t.By != "name" ? "" : t.Name ?? ""; a.Edit = t != null && t.CType == "edit"; if (t != null && t.Zone != "win") { a.E = t.Hot as AutomationElement; a.Top = t.Top as AutomationElement; }
+    g.L.Add(a); if (g.L.Count > 40) g.L.RemoveAt(0); g.Due = due; g.Tries = 6;
+    if (a.E != null) Aside(delegate () { a.Row = McType.Row(a.E, a.X, a.Y); });
+  }
+  static bool On(McType.Fld f, Tap a) { return a.Root == f.Root && a.Y >= f.At.Top - 6 && a.Y <= f.At.Bottom + 6 && a.X >= f.At.Left - 60 && a.X <= f.At.Right + 70; }   // 그 칸이나 바로 옆의 달력 단추
+  static bool Inside(McType.Fld f, Tap a, Tap p) { return a.Root == p.Root && (a.Root != f.Root || (Math.Abs(a.X - p.X) <= 420 && Math.Abs(a.Y - p.Y) <= 420)); }
+  static bool Open(Tap a) {   // 누른 달력이 아직 떠 있나: 누른 날이 살아 있음, 달력을 새로 그렸으면 그 자리에 같은 이름
+    if (RootAt(a.X, a.Y) != a.Root || a.E == null) return false; System.Windows.Point p = new System.Windows.Point(a.X, a.Y);
+    try { if (a.E.Current.BoundingRectangle.Contains(p) && !a.E.Current.IsOffscreen) return true; } catch { }
+    if (a.Name.Length > 0 && a.Top != null) try { foreach (AutomationElement k in a.Top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, a.Name))) if (k.Current.BoundingRectangle.Contains(p)) return true; } catch { }
+    return false;
+  }
+  static bool Suits(McType.Fld f, Tap a) {   // 이 누르기가 그 날짜를 고른 것인가
+    if (Says(a.Name, ".*(오늘|금일|today).*")) return false;   // [오늘]은 누른 그대로: 다음에도 그날의 오늘
+    if (a.Root != f.Root) return true;   // 달력이 제 창(크로미움의 날짜 칸)
+    if (f.Fixed && (!f.Known || a.X < f.Box.Left - 90 || a.X > f.Box.Right + 90 || a.Y < f.Box.Top - 170 || a.Y > f.Box.Bottom + 140)) return false;
+    int ym, d = McType.DayIn(a.Name, out ym); return d > 0 ? d == McType.Day(f.Now) % 100 : Says(a.Name, DONE);
+  }
+  void DayAsk(DayPick g) {   // 지금 값과, 고른 달력이 아직 떠 있는지
+    DayPeek k = new DayPeek(); k.A = g.L[g.L.Count - 1]; k.A.Seen = true; g.K = k; g.Due = 0;
+    foreach (Tap a in g.L) { List<McType.Fld> row = a.Row; if (row == null) continue; a.Row = null; foreach (McType.Fld f in row) if (!g.F.Exists(delegate (McType.Fld o) { return McType.SameEl(o.E, f.E); })) { f.Root = a.Root; g.F.Add(f); } }
+    McType.Fld[] l = g.F.ToArray(); Tap day = g.Of == null ? null : g.At;
+    Aside(delegate () {
+      try { foreach (McType.Fld f in l) { string now = McType.Filled(f); if (now != null && now != f.Was) { k.Hit.Add(f); k.Now.Add(now); } } Tap t = k.Hit.Count == 1 ? k.A : day; if (t != null) k.Open = Open(t); }
+      finally { k.Done = true; }
+    });
+  }
+  void DayTold(DayPick g) {
+    DayPeek k = g.K; g.K = null; Tap a = k.A; if (g.L.IndexOf(a) < 0) return;
+    if (k.Hit.Count > 1) { g.Of = null; g.L.Clear(); g.F.Clear(); g.Due = 0; return; }   // 두 칸이 한꺼번에(기간) → 누른 그대로
+    if (k.Hit.Count == 1) {
+      McType.Fld f = k.Hit[0]; if (g.Of != null && g.Of != f) DayFold(g); f.Now = f.Was = k.Now[0];
+      if (f.Now.Length > 0 && (f.Kind == "date" || McType.Day(f.Now) > 0) && Suits(f, a)) { g.Of = f; g.At = g.End = a; } else if (g.Of == f) { g.Of = null; g.L.Clear(); return; }
+    } else if (g.Of != null && a != g.End && a != g.At) {
+      if (Inside(g.Of, a, g.At) && Says(a.Name, DONE + "|.*(다음|이전|next|prev).*|[<>‹›«»◀▶]+")) g.End = a; else { DayFold(g); }
+    }
+    if (g.Of != null && (!k.Open || (g.End != g.At && Says(g.End.Name, DONE)))) DayFold(g);
+    if (g != picks || g.L.Count == 0) return; bool more = g.Of != null; a = g.L[g.L.Count - 1];
+    foreach (McType.Fld f in g.F) if (f.Fixed && !f.Known && On(f, a)) { more = true; if (!f.Busy) { McType.Fld n = f; n.Busy = true; Aside(delegate () { try { n.Known = McType.Shows(n, a.X, a.Y); } finally { n.Busy = false; } }); } }
+    if (more && g.Due == 0 && g.Tries-- > 0) g.Due = (Environment.TickCount + 400) | 1;
+  }
+  void DayFold(DayPick g) {
+    McType.Fld f = g.Of; g.Of = null; int at = g.L.IndexOf(g.At), to = g.L.IndexOf(g.End), from = -1; if (f == null || at < 0 || to < at) return;
+    for (int i = at - 1; i >= 0; i--) if (On(f, g.L[i])) from = i; else if (from >= 0 || g.L[i].Edit || !Inside(f, g.L[i], g.At)) break;
+    if (from >= 0) {
+      DayLine o = new DayLine(); o.S = g.L[from].S; o.End = g.L[to].S; o.Val = f.Was; folds.Add(o); RecTarget h = o.S.Target; Tap a = g.L[from];
+      if (h != null && h.Findable && h.CType == "edit" && McType.SameEl(h.El as AutomationElement, f.E)) { o.T = h; o.At = new int[] { a.X, a.Y }; o.Got = true; }
+      else Aside(delegate () { try { RecTarget t = RecUia.CaptureOf(f.E, o.At, 1500); if (t != null && h != null && h.Title.Length > 0) { t = t.Copy(); t.Title = h.Title; } o.T = t; } finally { o.Got = true; } });
+    }
+    g.L.RemoveRange(0, to + 1);
+  }
+  void DayNow() { DayPick g = picks; if (g.L.Count > 0 && g.K == null && (g.Due != 0 || g.Of != null)) DayAsk(g); }   // 다음 것을 누르기 직전
+  void DayOff() { DayPick g = picks; if (g.L.Count == 0) return; picks = new DayPick(); if (g.L.Count > 1 || g.Of != null) { shut.Add(g); if (g.K == null) DayAsk(g); } }   // 키·끌기·휠: 달력에서 고르기가 끝남
+  void Days(bool end) {
+    if (end && picks.L.Count > 0) { int left = picks.Due - Environment.TickCount; if (picks.Due != 0 && left > 0) Thread.Sleep(Math.Min(left, AFTER)); DayOff(); }
+    for (int t0 = Environment.TickCount; ; Thread.Sleep(15)) {
+      DayPick g = picks; if (g.K != null && g.K.Done) DayTold(g); if (g.K == null && g.L.Count > 0 && g.Due != 0 && Environment.TickCount - g.Due >= 0) DayAsk(g);
+      for (int i = 0; i < shut.Count; ) {
+        g = shut[i]; if (g.K != null) { if (!g.K.Done) { i++; continue; } DayTold(g); }
+        if (g.L.Count > 0 && !g.L[g.L.Count - 1].Seen) { DayAsk(g); i++; continue; }
+        if (g.Of != null) DayFold(g); shut.RemoveAt(i);
+      }
+      for (int i = 0; i < folds.Count; ) { DayLine o = folds[i]; if (!o.Got) { i++; continue; } folds.RemoveAt(i); if (o.T != null && o.T.Findable && o.T.CType == "edit" && o.T.Zone != "win" && !o.T.Back) Core.ToSet(o.S, o.Val, o.End, false, o.T, o.At[0], o.At[1]); }
+      if (!end || (shut.Count == 0 && folds.Count == 0) || Environment.TickCount - t0 > 3000) return;
+    }
+  }
+  void DayDrop() { Errors++; picks = new DayPick(); shut.Clear(); folds.Clear(); }
   // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
   // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
   // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
@@ -14040,7 +14453,7 @@ public class RecHook {
       return;
     }
     if (r.Kind == 7) {   // 📌 F7: 누르지 않고 읽기만. 고를 때까지 시계를 멈춰 고민한 시간이 '기다리기'로 안 들어가게
-      Core.PauseClock(r.T); at7 = r.T; Leave();
+      Core.PauseClock(r.T); at7 = r.T; Leave(); DayOff();
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
       lock (gate7) if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
@@ -14078,15 +14491,15 @@ public class RecHook {
     if (r.Kind == 2) {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
-      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) { Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y); if (downWin != null) Core.PutWin(Core.Latest, downWin); }
-      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests, down.Root); } catch { Errors++; } if (downWin != null) Core.PutWin(s, downWin); else if (down.Bar && r.Data == 0) Switching(s, false, down.Fg, barHad); }
+      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) { DayOff(); Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y); if (downWin != null) Core.PutWin(Core.Latest, downWin); }
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); Tapped(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests, down.Root); } catch { Errors++; } if (downWin != null) Core.PutWin(s, downWin); else if (down.Bar && r.Data == 0) Switching(s, false, down.Fg, barHad); }
       down = null; downTarget = null; downWin = null; downOn = null; downRests = null;
       return;
     }
     Stir();
     if (r.Kind == 3 && sw != null) Switched(GetForegroundWindow(), true);
     if (r.Kind == 3 && OursAt(RootAt(r.X, r.Y))) return;
-    if (r.Kind == 3) { Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120); return; }
+    if (r.Kind == 3) { DayOff(); Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120); return; }
     int vk = r.Vk;
     if (r.Up) {
       if (IsShift(vk)) shift = false;
@@ -14103,6 +14516,7 @@ public class RecHook {
     if (vk == 0x14) { caps = !caps; return; }
     if (vk == 0x15) { hangul = !hangul; return; }
     if (Ignored(vk)) return;
+    DayOff();
     if (sw != null && sw.Held) { if (alt && (vk == 0x09 || vk == 0x0D || vk == 0x1B || vk == 0x20 || (vk >= 0x25 && vk <= 0x28))) return; Released(); }   // 창 고르는 화면에서 고르는 키 (Tab 을 거듭·화살표·Esc)
     if (sw != null) Switched(r.Fg, true);
     bool tabbing = vk == 0x09 && alt && !ctrl && !win;   // 단축키는 모두 키 그대로 적고, 창 차례에 따라 가는 곳이 달라지는 Alt+Tab 만 따로 봄

@@ -12,6 +12,7 @@ import { loadApp } from './harness.mjs';
 import { tools } from './uia_harness.mjs';
 import { openLive, runLive, psTyper, pyTyper, fakeUser32 } from './live_uia.mjs';
 import { SHEET, kind, kindNow, unfold } from './sheet_ui.mjs';
+import { CAL } from './cal_page.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'put-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const notes = [], T = tools();
@@ -104,6 +105,17 @@ PAGES.draw = [
   ['secret', ONKEY, '홍길동', { v: { a: '홍길동' }, ev: 'i:a=홍길동', say: 'SECRET' }, { hide: 1 }],
 ];
 PAGES.lag = [['text', 'empty swap same clear block nosel'], ['date', 'date dclear time'], ['check', 'on1 off0 mix hid slow'], ['radio', 'one move'], ['list', 'pick miss div divslow']].flatMap(([g, ks]) => ks.split(' ').map(k => PAGES[g].find(c => c[0] === k)));
+// 📅 글자를 안 받는 날짜 칸 (P1): 사이트가 만든 달력을 펴고 · 달을 넘기고 · 그날을 누름
+const RO = o => CAL({ name: '값', ro: 1, ...o }), D = (v, sep = '-') => ({ v: { a: v.replace(/-/g, sep) }, say: '', ev: ['고름=', 'c:a='].map(t => t + v.replace(/-/g, sep)).join(' ') });
+PAGES.cal = [
+  ['same', RO({ v: '2026.12.24', sep: '.' }), '2026-12-24', { v: { a: '2026.12.24' }, say: '', none: 1 }], ['now', RO(), '2026-12-24', D('2026-12-24')], ['next', RO(), '2027-02-03', D('2027-02-03')], ['prev', RO({ v: '2027-01-15' }), '2026.11.30', D('2026-11-30')],
+  ['icon', RO({ icon: '달력' }), '20261231', D('2026-12-31')], ['img', RO({ icon: 'img' }), '2026-12-01', D('2026-12-01')], ['bare', RO({ icon: '' }), '2026-12-07', D('2026-12-07')], ['near', '<table><tr><th>값<td>' + RO({ name: '' }).replace(/<label[^>]*><\/label>/, '') + '</table>', '2027-01-04', D('2027-01-04'), NEAR],
+  ['en', RO({ head: 'en', nav: 'sym', cell: 'btn' }), '2027-03-01', D('2027-03-01')], ['aria', RO({ head: 'en', nav: 'sym', cell: 'aria' }), '2027-01-22', D('2027-01-22')], ['full', RO({ head: 'dot', nav: 'sym', cell: 'full', sep: '.' }), '2027-01-22', D('2027-01-22', '.')],
+  ['two', RO({ head: 'two', nav: 'sym', cell: 'div' }), '2027-02-28', D('2027-02-28')], ['sel', RO({ head: 'sel', nav: 'sym' }), '2026-10-05', D('2026-10-05')], ['mon', RO({ head: 'mon', nav: 'sym', mon: 1 }), '2027-01-31', D('2027-01-31')],
+  ['yr', RO({ nav: 'yr', grey: 1, mon: 1 }), '2028-03-01', D('2028-03-01')], ['none', RO({ nav: 'none', grey: 1 }), '2027-01-01', D('2027-01-01')], ['hol', RO({ hol: 1, cell: 'btn' }), '2026-12-25', D('2026-12-25')], ['apply', RO({ apply: 1 }), '2026-12-09', D('2026-12-09')],
+  ['mini', CAL({ id: 'z', name: '일정', always: 1, keep: 1, left: 360 }) + '<br>' + RO(), '2027-01-08', D('2027-01-08')], ['nonav', RO({ nav: 'no' }), '2027-01-08', { v: { a: '' }, say: '!달력을 그 달로 넘기지 못했어요' }], ['off', RO({ off: '2026-12-20', cell: 'btn' }), '2026-12-03', { v: { a: '' }, say: '!칸의 날짜가 바뀌지 않았어요' }],
+  ['nocal', IN('text', 'readonly'), '2026-12-24', { v: { a: '' }, say: '!읽기 전용' }], ['text', RO({ ro: 0 }), '2026-12-24', { v: { a: '2026-12-24' }, say: '' }],
+];
 const NAME = { ps: '무설치', py: '파이썬' };
 
 function judge(x, n, c, g) {

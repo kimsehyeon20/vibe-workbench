@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
+import { CAL } from './cal_page.mjs';
 import { loadApp } from './harness.mjs';
 import { openLive, runLive, recTyper, fakeUser32, blockOf } from './live_uia.mjs';
 import { swapWin } from './uia_harness.mjs';
@@ -192,6 +193,18 @@ const MENU2 = `document.querySelector('.g ul').innerHTML='<li><a href=# >기안�
 const MENU3 = (how, old = '') => `<button id=o onclick="mn.hidden=false">더 보기</button><ul id=mn role=menu hidden style="position:absolute;top:60px;left:40px;margin:0;padding:0;list-style:none;width:160px;background:#fff;border:1px solid"><li role=menuitem id=m1 style="height:28px">이름 바꾸기</li><li role=menuitem id=m2 style="height:28px">복사본 만들기</li></ul><input id=r value="${old}" style="position:absolute;top:300px"><script>mn.addEventListener('${how}', e => { r.value = e.target.textContent; mn.hidden = true; });</script>`;
 const TABS = on => `<input id=n><p>${SEL(on)}</p><input id=m>`;
 const PRESS = (js, old = '') => `<button id=o>준비</button><div style="margin-top:30px"><button id=b onmousedown="r.value+='저장함';${js}">저장</button></div><input id=r value="${old}" style="position:absolute;top:200px"><script>o.onclick=()=>{r.value=''}</script>`;
+// 📅 달력에서 고르기 (P1). b = 재생할 때의 화면: 다른 달이 펴진 채 시작 → 녹화한 누르기를 그대로 되풀이하면 다른 날이 들어감
+const C1 = o => CAL({ name: '휴가일', ...o }), C2 = (o, v = '2026-10-05') => CAL({ name: '휴가일', v, ...o }), SAVE = '<p style="margin-top:260px"><button id=b onclick="r.value+=\'끝\'">저장</button> <input id=r tabindex=-1></p>', PICK = (d, n = 0, id = 'a') => `c #${id};n 500;${'c #' + id + 'n;n 300;'.repeat(1)}`.replace(/c #\wn;n 300;$/, `c #${id}n;n 300;`.repeat(n)) + `c #${id}${d};n 700`;
+const DAYS = [
+  ['cal', PICK(24), C1(), C2(), '휴가일:edit=2026-12-24'], ['calro', PICK(24), C1({ ro: 1 }), C2({ ro: 1 }), '휴가일:edit=2026-12-24'], ['calnext', PICK(3, 2) + ';c #b;n 400', C1({ ro: 1 }) + SAVE, C2({ ro: 1 }) + SAVE, '휴가일:edit=2027-02-03 · 저장:button'],
+  ['calicon', 'c #ai;n 500;c #an;n 300;c #a15;n 700', C1({ ro: 1, icon: '달력' }), C2({ ro: 1, icon: '달력' }), '휴가일:edit=2027-01-15'], ['calboth', 'c #a;n 400;c #ai;n 500;c #a15;n 700', C1({ icon: '달력' }), C2({ icon: '달력' }), '휴가일:edit=2026-12-15'],
+  ['calaria', PICK(22, 1), C1({ ro: 1, head: 'en', nav: 'sym', cell: 'aria' }), C2({ ro: 1, head: 'en', nav: 'sym', cell: 'aria' }), '휴가일:edit=2027-01-22'], ['calapply', 'c #a;n 500;c #a9;n 300;c #aok;n 700', C1({ ro: 1, apply: 1 }), C2({ ro: 1, apply: 1 }), '휴가일:edit=2026-12-09'],
+  ['calkeep', 'c #a;n 500;c #a9;n 400;c #a11;n 400;c #ax;n 700', C1({ keep: 1 }), C2({ keep: 1 }), '휴가일:edit=2026-12-11'], ['calfast', 'c #a;n 120;c #a24;n 60;c #b;n 400', C1() + SAVE, C2() + SAVE, '휴가일:edit=2026-12-24 · 저장:button'],
+  ['caltwo', PICK(24) + ';c #z;n 500;c #zn;n 300;c #z2;n 700', C1({ ro: 1 }) + ' ' + CAL({ id: 'z', name: '복귀일', ro: 1 }), C2({ ro: 1 }) + ' ' + CAL({ id: 'z', name: '복귀일', ro: 1, v: '2027-05-01' }), '휴가일:edit=2026-12-24 · 복귀일:edit=2027-01-02'],
+  // 접지 않는 것: [오늘]은 다음에도 그날의 오늘 · 기간(두 날) · 달력을 알아볼 수 없는 읽기 전용 칸 · 날짜와 상관없는 목록에서 24
+  ['caltoday', 'c #a;n 500;c #at;n 600', C1({ keep: 1 }), C1({ keep: 1 }), '휴가일:edit · 오늘:button'], ['calrange', 'c #a;n 500;c #a9;n 400;c #a11;n 600', C1({ range: 1 }), C1({ range: 1 }), /^휴가일:edit · 9:\w+ · 11:\w+$/], ['calnonav', PICK(24), C1({ ro: 1, nav: 'no' }), C1({ ro: 1, nav: 'no' }), /^휴가일:edit · 24:\w+$/],
+  ['calsearch', 'c #n;n 500;c #x24;n 600', TX('n') + '<ul><li><button id=x24 onclick="n.value=\'홍길동\'">24</button></ul>', TX('n') + '<ul><li><button id=x24 onclick="n.value=\'홍길동\'">24</button></ul>', '성명:edit · 24:button'],
+];
 const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 녹화(정규식 또는 글)]
   ['check', 'c #a;n 400', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'], ['checkoff', 'c #a;n 400', BR('a', 1), BR('a'), '개인정보 a 동의:checkbox=0'], ['checkstop', 'c #a', BR('a'), BR('a', 1), '개인정보 a 동의:checkbox=1'],
   ['checkmany', 'c #a 50;n 60;c #b 50;n 60;c #c 50;n 60;c #b 50;n 500', [BR('a'), BR('b'), BR('c')].join('<br>'), [BR('a', 1), BR('b', 1), BR('c')].join('<br>'), /^개인정보 a 동의:checkbox=1 · 개인정보 b 동의:checkbox=1 · 개인정보 c 동의:checkbox=1 · 개인정보 b 동의:checkbox=0$/],
@@ -240,6 +253,7 @@ const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 �
   ['fillpass', 'c #n;n 300;t secret1;n 400', TX('n').replace('<input', '<input type=password'), TX('n').replace('<input', '<input type=password'), '성명:edit={비밀번호}'], ['fillbody', 'c #n;n 300;t ab;n 400', '<div id=n contenteditable aria-label=본문 role=textbox style="width:300px;height:60px;border:1px solid"></div>', '<div id=n contenteditable aria-label=본문 role=textbox style="width:300px;height:60px;border:1px solid"></div>', /"ab"$/],
   ['fillbutton', 'c #b;n 300;t ab;n 400', '<button id=b onclick="n.focus()">찾기</button> ' + TX('n'), '<button id=b onclick="n.focus()">찾기</button> ' + TX('n', 'q'), '찾기:button · 성명:edit=ab'], ['fillsame', 'c #n;n 300;t ab;n 300;k 13;n 450', FORM(), FORM('ab'), '성명:edit=ab · {enter}'],
 ];
+LIVE.push(...DAYS);
 const LIVE_CS = String.raw`for (string[] q; (q = Wire.Next()) != null; ) {
       string[] part = q[1].Split('\u0001'); RecCore c = new RecCore(); c.RecordWaits = false; RecHook h = new RecHook(c, false); h.Start(); h.Active = true;
       foreach (string one in part[0].Split(';')) Man(one.Trim());
