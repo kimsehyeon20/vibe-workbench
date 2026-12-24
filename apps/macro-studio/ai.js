@@ -56,7 +56,7 @@ function aiFindBase() {
 const AI_ZONE = { t: 'enum', e: ['', 'page', 'win'], d: '', h: '찾을 곳. 보통 비움(브라우저면 웹 페이지 안에서만). 탭·새로 고침·주소창처럼 브라우저 자체의 것을 찾을 때만 win' };
 function aiStepSpec() {
   const myIds = (state.myKeys || []).map(k => 'my:' + k.id);
-  return {
+  const sp = {
     __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
     scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면을 맞춤: web = 그 주소가 떠 있으면 앞으로, 없으면 열고 뜰 때까지 기다림 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
@@ -68,7 +68,7 @@ function aiStepSpec() {
       combo: { t: 'str', d: '', h: 'preset=custom 일 때 "Ctrl+Shift+N" 처럼. 차례로 누르면 "Ctrl+K, Ctrl+C"' },
     },
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
-    win: { title: { t: 'str', d: '', h: '창 제목의 일부' } },
+    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 단축키 말고 이것 (Alt+Tab 은 창 차례에 따라 다른 곳으로 감)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' } },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
     wait: { sec: { t: 'num', d: 1 } },
     imgclick: {
@@ -136,7 +136,7 @@ function aiStepSpec() {
       see: { t: 'enum', e: ['screen', 'region', 'none'], d: 'screen', h: '화면을 같이 보낼지. 회사 화면이면 region 으로 좁히는 게 좋음' },
       ...aiRegion('region', '', '', '', ''),
       saveTo: { t: 'str', d: 'AI답', h: '답을 담을 변수 → 뒤에 if what=var 로 갈 길을 나눔' },
-      model: { t: 'enum', e: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], d: 'claude-opus-5-5' },
+      model: { t: 'enum', e: ['conn', ...Object.keys(AI_MODELS)], d: 'conn', h: 'conn=사용자가 연결한 AI 에서 고른 모델(보통 이대로 둠)' },
     },
     repeat: {
       alias: { t: 'str', d: '' },
@@ -171,6 +171,11 @@ function aiStepSpec() {
     next: {},
     stop: {},
   };
+  // ✅ 값 확인 (듀엣 1): 조건과 같은 칸 + 틀렸을 때 할 일. 안에 담는 동작 없음
+  sp.check = { ...sp.if, what: { ...sp.if.what, d: 'var' }, read: { ...sp.if.read, d: 'text' }, op: { ...sp.if.op, d: 'eq' },
+    fail: { t: 'enum', e: Object.keys(CHECK_FAIL), d: 'stop', h: 'stop=틀리면 멈춰 사람에게 물음(되돌릴 수 없는 단추 앞) · warn=기록에 적고 계속' },
+    wait: { t: 'int', d: 0, h: '0~120초. 맞을 때까지 0.5초마다 다시 봄(예: "처리 완료"가 뜰 때까지). what=var 면 0' } };
+  return sp;
 }
 const AI_COMMON = {
   note: { t: 'str', d: '', h: '이 동작을 왜 하는지 한 줄 메모(200자)' },
@@ -253,6 +258,7 @@ function aiOutline(l, masker, spec = aiStepSpec()) {
     data: {
       loop: { name: l.name || '', gap: l.gap, delay: l.delay },
       vars: (l.vars || []).map(v => cleanVarName(v.name)).filter(Boolean),   // 이름만 (값은 안 보냄)
+      ...(secVarAll(l).length ? { secretVars: secVarAll(l) } : {}),   // 🔒 실행할 때 사람이 넣는 암호 (M1)
       myKeys: (state.myKeys || []).map(k => ({ preset: 'my:' + k.id, name: k.name, combo: k.combo })),
       ...(other.length ? { otherLoops: other } : {}),
       steps,
@@ -336,6 +342,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 이름이 없는 입력칸은 Tab 으로 옮겨 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. HTML id 를 알 때만 by=id(지어내지 마세요). "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
 - 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
+- 브라우저 알림 창(alert·confirm: [확인]·[취소])이 떠 있는 동안에는 그 뒤 화면을 누르거나 읽을 수 없습니다. 읽기·값 넣기는 알림 창을 닫는 동작 뒤에 두고, 마지막 바퀴에만 알림 창이 뜨면 그 바퀴에서는 조건(if)으로 건너뛰세요.
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 표·목록 전체를 엑셀로면 한 줄씩 돌지 말고 ctype=table, near=머리글 글자 하나 → excel(many=true, value="{표}", cell=A1). 여러 쪽이면 그 뒤 repeat 안에 다음 단추(notfound=continue) → 같은 readTo 로 head=false, fill=true, fresh=true, notfound=continue, saveTo=읽음 → if(읽음 eq 0) break → excel(many=true, pos=next, col=A). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.
@@ -343,13 +350,14 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - off=true 인 동작은 사용자가 꺼 둔(실행하지 않는) 동작입니다. 지우지 말고, 켜 달라는 요청이 있을 때만 off=false 로 바꾸세요. 잠깐 빼 달라는 요청엔 delete 대신 off=true 를 쓰세요.
 - 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
 - ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.
-- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요.
+- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 에 있는 변수는 이미 실행할 때 사람이 넣는 암호이니 다시 묻거나 값을 정하지 말고 {이름} 으로 쓰기만 하세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
 - 엑셀 목록을 한 줄씩이면 repeat mode=rows: 클립보드·창 전환 대신 repeat(mode=rows, col=A, indexFrom=2, indexVar=줄, rowVar=값) 하나로 — A열 칸이 비면 알아서 끝나요(빈칸 검사 if·break 를 따로 넣지 마세요). 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
 - 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
+- 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
 
 # 동작 종류와 칸
@@ -431,11 +439,11 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     return s;
   };
   function webWay(s, list, was) {   // 🧷 찾는 방법(by)을 안 적고 칸만 적었으면 그 칸의 방법으로, 방법이 바뀌었는데 몇 번째를 안 적었으면 1
-    if (s.type !== 'webclick' && s.type !== 'if') return;
+    if (s.type !== 'webclick' && !isCond(s)) return;
     const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
-    if (s.type === 'if') {   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21). 안 맞는 비교는 뒤에서 "있으면"으로 조용히 고쳐지지 않게 여기서 거절
+    if (isCond(s)) {   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21). 안 맞는 비교는 뒤에서 "있으면"으로 조용히 고쳐지지 않게 여기서 거절
       if (!g.has('what') && w.length) s.what = 'web';
       if (s.what === 'web' && !OPS_WEB[s.op]) { if (g.has('op')) errs.push(`웹 요소 조건의 op "${s.op}" 은(는) 없어요 (가능: ${Object.keys(OPS_WEB).join(', ')})`); else s.op = 'yes'; }
       return;
@@ -563,6 +571,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const val = masker.unmask(o.value);
         if (masker.leftover(val)) { errs.push(`${what}: 변수 값에 모르는 가림 표시가 있어요`); return; }
         const v = work.vars.find(x => cleanVarName(x.name) === nm);
+        if (v && v.secret === true) { errs.push(`${what}: 🔒 암호 변수 "${nm}" 의 값은 정할 수 없어요 (실행할 때 사람이 넣음)`); return; }
         if (v) v.value = val; else work.vars.push({ name: nm, value: val });
         return;
       }
@@ -588,7 +597,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
   walkSteps(work.steps, s => {
     if (!mark.added.has(s.id) && !mark.changed.has(s.id)) return;
     finalizeDraft(s);
-    if (s.type === 'if') {
+    if (isCond(s)) {
       const w = s.what || 'region';
       const okOps = (w === 'img' || w === 'text') ? OPS_SEE : w === 'web' ? OPS_WEB : s.read === 'text' ? OPS_TEXT : OPS_NUM;
       if (!okOps[s.op]) errs.push(`조건 "${stepDesc(s)}": op "${s.op}" 은(는) ${w}/${s.read} 에 맞지 않아요 (가능: ${Object.keys(okOps).join(', ')})`);
@@ -708,10 +717,16 @@ function aiInjectUI() {
   document.getElementById('ai-close').onclick = aiClose;
   const open = document.getElementById('ai-open'); if (open) open.onclick = aiOpen;
 }
-function aiOpen() { aiRender(); showSheet('#ai-sheet', '#ai-bg'); }
+function aiOpen() { aiRender(); showSheet('#ai-sheet', '#ai-bg'); document.getElementById('ai-body').scrollTop = 0; }   // 지난번에 내려 둔 자리(미리보기)가 아니라 부탁 적는 칸부터
 function aiClose() { if (ai.busy && ai.abort) ai.abort.abort(); hideSheet('#ai-sheet', '#ai-bg'); }
 
+/* 다시 그려도 쓰던 칸의 커서는 그대로 (모델 목록을 다 불러왔을 때·연결 창을 닫았을 때 부탁을 적던 중이면 글자가 딴 데로 갔음) */
 function aiRender() {
+  const a = document.activeElement, id = a && a.id && a.closest('#ai-body') ? a.id : '', sel = id && a.tagName === 'TEXTAREA' ? [a.selectionStart, a.selectionEnd, a.scrollTop] : null; aiDraw();
+  const b = id && document.getElementById(id); if (!b || b === document.activeElement) return;
+  b.focus({ preventScroll: true }); if (sel) { b.setSelectionRange(sel[0], sel[1]); b.scrollTop = sel[2]; }
+}
+function aiDraw() {
   const body = document.getElementById('ai-body'); if (!body) return;
   const l = activeLoop();
   const req = (document.getElementById('ai-req') || {}).value ?? ai.lastReq ?? '';
@@ -735,7 +750,7 @@ function aiRender() {
       <button type="button" class="mini wide" id="ai-paste-go">③ 답 확인하고 미리보기</button>`;
   } else {
     const inDesk = typeof deskOn === 'function' && deskOn();   // 🖥️ PC 프로그램: 키는 PC 쪽이 갖고 있음 (desk.js)
-    h += inDesk ? deskAiHtml() : `<div class="ai-key">
+    h += inDesk ? deskAiLine() : `<div class="ai-key">
         <label class="field"><span>Anthropic API 키</span><input type="password" id="ai-key" autocomplete="off" placeholder="sk-ant-…" value="${escapeHtml(ai.key)}"></label>
         <label class="ai-remember"><input type="checkbox" id="ai-remember"${ai.remember ? ' checked' : ''}> 이 기기에 기억 <small>(같은 사이트의 다른 앱도 읽을 수 있어요 — 한도를 낮춘 전용 키를 쓰세요)</small></label>
         <div class="ai-row"><button type="button" class="mini" id="ai-key-check">키 확인</button><button type="button" class="mini ghost danger" id="ai-key-del">키 지우기</button></div>
@@ -747,7 +762,7 @@ function aiRender() {
   }
   h += `<details class="ai-peek"><summary>보낼 내용 보기 (가린 값 ⟦가림N⟧ 확인)</summary><pre id="ai-peek-pre"></pre></details>
     <div id="ai-status" class="ai-status" role="status"></div>
-    <div id="ai-preview"></div>`;
+    <div id="ai-preview" role="region" aria-label="AI 가 바꿀 내용 미리보기"></div>`;
   if (ai.undo && ai.undo.loopId === l.id) h += `<button type="button" class="mini wide ghost" id="ai-undo">↩ 마지막 AI 변경 되돌리기</button>`;
   const hm = l.aiHeal === 'ai' || l.aiHeal === 'human' ? l.aiHeal : 'off';
   h += `<div class="ai-key ai-heal"><label class="field"><span>🩹 PC에서 실행 중 못 찾으면 (이 작업방)</span><select id="ai-heal">
@@ -869,7 +884,7 @@ function aiRequestParams(model, system, messages, schema) {
     model, max_tokens: 32000,
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     messages,
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+    output_config: { ...(/-4-5|-3-/.test(model) ? {} : { effort: 'medium' }), format: { type: 'json_schema', schema } },   // 옛 모델은 effort 를 모름 (모델 목록에서 고를 수 있어서)
   };
   if (AI_FALLBACK_OK.has(model) && !(typeof deskOn === 'function' && deskOwnBase())) {   // 회사 중계 주소는 이 기능을 모를 수 있음
     p.betas = ['server-side-fallback-2026-07-01']; p.fallbacks = 'default'; }
@@ -890,7 +905,7 @@ async function aiSend() {
   const inDesk = typeof deskOn === 'function' && deskOn();
   const req = aiReq();
   if (!req) { aiStatus('먼저 무엇을 하고 싶은지 적어 주세요', 'warn'); return; }
-  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus('API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); return; }
+  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus(inDesk ? '먼저 [🔌 에이전트 연결]에서 AI 를 연결하세요 (없으면 "키 없이" 방식)' : 'API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); if (inDesk) agentOpen(); return; }
   const p = aiPrepare(), shot = aiShotOf(p.l), model = inDesk ? desk.ai.model || (desk.ai.kind === 'openai' ? '' : aiModel()) : (document.getElementById('ai-model') || {}).value || aiModel();
   const system = aiSystemPrompt(p.spec), schema = aiSchema(p.spec);
   ai.pending = null; aiRenderPreview();
@@ -980,7 +995,7 @@ function aiApply() {
   const before = aiSnap(l), w = p.result.work;
   l.name = w.name; l.vars = w.vars; l.steps = w.steps;
   ai.undo = { loopId: l.id, before, after: aiSnap(l) };
-  const had = !!aiLogOf(l); if (ai.lastReq === AI_LOG_REQ && had) { ai.lastReq = ''; const t = document.getElementById('ai-req'); if (t) t.value = ''; }
+  const had = !!aiLogOf(l), t = document.getElementById('ai-req'); ai.undo.req = ai.lastReq; ai.lastReq = ''; if (t) t.value = '';   // 끝난 부탁은 비움 (다음 부탁에 섞이지 않게). 되돌리면 다시 적어 둠
   ai.pending = null; if (had) ai.log = null; if (aiShotOf(l)) ai.shot = null;   // 고친 뒤엔 지난 기록 → 다음 요청에 또 딸려 가지 않게
   save(); renderAll();
   toastAction('AI 제안을 적용했어요', '되돌리기', aiUndo);
@@ -993,6 +1008,7 @@ function aiUndo() {
   if (aiSnap(l) !== u.after && !confirm('AI 변경 뒤에 직접 고친 내용이 있어요. 그것까지 되돌릴까요?')) return;
   const b = JSON.parse(u.before);
   l.name = b.name; l.vars = b.vars; l.steps = b.steps;
+  const t = document.getElementById('ai-req'); if (u.req && !(t ? t.value : ai.lastReq || '').trim()) { ai.lastReq = u.req; if (t) t.value = u.req; }
   ai.undo = null; save(); renderAll(); toast('AI 변경을 되돌렸어요');
   if (!document.getElementById('ai-sheet').hidden) aiRender();
 }

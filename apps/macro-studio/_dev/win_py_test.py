@@ -76,19 +76,21 @@ u.DefWindowProcW.argtypes = [t.HWND, t.UINT, t.WPARAM, t.LPARAM]; u.DefWindowPro
 class C(ctypes.Structure): _fields_ = [('style', t.UINT), ('proc', P), ('a', ctypes.c_int), ('b', ctypes.c_int), ('inst', t.HINSTANCE), ('icon', t.HICON), ('cur', t.HANDLE), ('bg', t.HBRUSH), ('menu', t.LPCWSTR), ('name', t.LPCWSTR)]
 c = C(); c.proc = P(lambda h, m, w, l: u.DefWindowProcW(h, m, w, l)); c.name = sys.argv[1]; u.RegisterClassW(ctypes.byref(c))
 u.CreateWindowExW.argtypes = [t.DWORD, t.LPCWSTR, t.LPCWSTR, t.DWORD] + [ctypes.c_int] * 4 + [t.HWND, t.HMENU, t.HINSTANCE, t.LPVOID]; u.CreateWindowExW.restype = t.HWND
-h = u.CreateWindowExW(0, sys.argv[1], sys.argv[2], 0x10CF0000, 50, 50, 400, 300, None, None, None, None); print(h, flush=True); m = t.MSG(); e = time.time() + 40
+h = u.CreateWindowExW(0, sys.argv[1], sys.argv[2], 0x10CF0000, 50, 50, 400, 300, int(sys.argv[3]) or None, None, None, None); print(h, flush=True); m = t.MSG(); e = time.time() + 40
 while time.time() < e:
     while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1): u.DispatchMessageW(ctypes.byref(m))
     time.sleep(0.02)
 '''
-def window(cls, title):
-    p = subprocess.Popen([sys.executable, '-c', WIN, cls, title], stdout=subprocess.PIPE); p.h = int(p.stdout.readline() or 0); return p
+def window(cls, title, owner=0):
+    p = subprocess.Popen([sys.executable, '-c', WIN, cls, title, str(owner)], stdout=subprocess.PIPE); p.h = int(p.stdout.readline() or 0); return p
 
 @part('window')
 def _():
     X = M.Win(); ps = [window('Notepad', '매크로 설계소'), window('Chrome_WidgetWin_1', '매크로 설계소 - 프로필 1 - Microsoft\u200b Edge'), window('Chrome_WidgetWin_1', '전자결재')]; ok(all(p.h for p in ps), '시험용 창 ' + repr([p.h for p in ps]))
     ok(X.window() is None, '브라우저 탭·다른 프로그램은 우리 창이 아님'); X.hide(); X.back(); a = window('Chrome_WidgetWin_1', '매크로 설계소'); ps.append(a); ok(X.window() == a.h, '제목으로 우리 창 찾기'); X.hide(); ok(until(lambda: X.u.IsIconic(a.h), 3), '실행할 때 내리기'); X.back(); ok(until(lambda: not X.u.IsIconic(a.h), 3), '끝나면 올리기')
-    ok(not any(X.u.IsIconic(p.h) for p in ps[:3]), '남의 창은 안 건드림'); Y = M.Win(); Y.proc = ps[2]; ok(Y.window() == ps[2].h, '우리가 켠 브라우저의 창이 먼저'); ps[2].kill(); ps[2].wait(); ok(until(lambda: Y.window() is None, 3) or Y.window() is None, '우리 창이 닫혔으면, 다른 폴더의 같은 제목 창을 우리 것으로 안 봄'); ok(X.window() == a.h, '(그 창은 아직 있음)'); a.kill(); a.wait(); ok(until(lambda: X.window() is None, 3) or X.window() is None, '닫히면 없음')
+    ok(not any(X.u.IsIconic(p.h) for p in ps[:3]), '남의 창은 안 건드림'); Y = M.Win(); Y.proc = ps[2]; ok(Y.window() == ps[2].h, '우리가 켠 브라우저의 창이 먼저'); ps[2].kill(); ps[2].wait(); ok(until(lambda: Y.window() is None, 3) or Y.window() is None, '우리 창이 닫혔으면, 다른 폴더의 같은 제목 창을 우리 것으로 안 봄'); ok(X.window() == a.h, '(그 창은 아직 있음)'); Y.fresh = time.monotonic() + 9; ok(Y.window() == a.h, '막 켰을 때 브라우저가 스스로 다시 켜진 것이면 제목으로 다시 찾음'); a.kill(); a.wait(); ok(until(lambda: X.window() is None, 3) or X.window() is None, '닫히면 없음')
+    Z = M.Win(); big = window('Chrome_WidgetWin_1', '매크로 설계소'); tip = window('Chrome_WidgetWin_1', 'Translate page from Korean?', big.h); ps += [big, tip]
+    Z.proc = tip; Z.sure = True; ok(Z.window() is None, '창에 딸린 말풍선(번역·암호 저장)은 프로그램 창이 아님'); Z.proc = big; ok(Z.window() == big.h, '말풍선이 떠 있어도 큰 창을 찾음')
     for p in ps: p.kill()
     X.dpi(); w, h = X.screen(); ok(w > 100 and h > 100, '화면 크기 %dx%d' % (w, h))
 

@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>매크로 설계소</title>
 <meta name="description" content="클릭·키보드 동작 순서를 짜서 미리 재생해보고, PC용 매크로 파일로 내보내요">
@@ -11,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2026.12.24-1">
-<link rel="stylesheet" href="ai.css?v=2026.12.24-1">
+<link rel="stylesheet" href="style.css?v=2026.12.24-2">
+<link rel="stylesheet" href="ai.css?v=2026.12.24-2">
 </head>
 <body>
 <header class="top">
@@ -115,6 +116,7 @@
       <div class="vars-head"><span>변수 (선택)</span><button class="mini" id="add-var">+ 변수</button></div>
       <p class="vars-empty" id="var-empty">아직 변수가 없어요. 이름 붙인 값을 만들어 글자 입력 등에 <b>{이름}</b>으로 넣을 수 있어요.</p>
       <div id="var-list" class="var-list"></div>
+      <div id="sec-line" class="sec-line" hidden></div>
       <em class="vars-hint">처음 값이에요. 실행 중 "변수에 값 저장"으로 바뀌어요. PC에서는 START 메뉴 [변수 고치기](작업방 폴더의 variables.txt)로 고치면 그 값이 우선이에요.</em>
     </div>
   </details>
@@ -264,20 +266,21 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=2026.12.24-1"></script>
-<script src="easy.js?v=2026.12.24-1"></script>
-<script src="ai.js?v=2026.12.24-1"></script>
-<script src="templates.js?v=2026.12.24-1"></script>
-<script src="lint.js?v=2026.12.24-1"></script>
-<script src="runlog.js?v=2026.12.24-1"></script>
-<script src="flow.js?v=2026.12.24-1"></script>
-<script src="share.js?v=2026.12.24-1"></script>
-<script src="doc.js?v=2026.12.24-1"></script>
-<script src="history.js?v=2026.12.24-1"></script>
-<script src="help.js?v=2026.12.24-1"></script>
-<script src="desk.js?v=2026.12.24-1"></script>
-<script src="pick.js?v=2026.12.24-1"></script>
-<script src="when.js?v=2026.12.24-1"></script>
-<script src="a11y.js?v=2026.12.24-1"></script>
+<script src="app.js?v=2026.12.24-2"></script>
+<script src="easy.js?v=2026.12.24-2"></script>
+<script src="ai.js?v=2026.12.24-2"></script>
+<script src="templates.js?v=2026.12.24-2"></script>
+<script src="lint.js?v=2026.12.24-2"></script>
+<script src="runlog.js?v=2026.12.24-2"></script>
+<script src="flow.js?v=2026.12.24-2"></script>
+<script src="share.js?v=2026.12.24-2"></script>
+<script src="doc.js?v=2026.12.24-2"></script>
+<script src="history.js?v=2026.12.24-2"></script>
+<script src="help.js?v=2026.12.24-2"></script>
+<script src="desk.js?v=2026.12.24-2"></script>
+<script src="pick.js?v=2026.12.24-2"></script>
+<script src="when.js?v=2026.12.24-2"></script>
+<script src="secret.js?v=2026.12.24-2"></script>
+<script src="a11y.js?v=2026.12.24-2"></script>
 </body>
 </html>

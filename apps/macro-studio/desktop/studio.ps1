@@ -9,6 +9,7 @@ $AppUrl = 'https://macro-studio.example/'   # 이 창 안에서만 통하는 가
 $Enc = New-Object System.Text.UTF8Encoding $false
 $psExe = 'powershell.exe'
 if("$env:SystemRoot" -ne ''){ $x = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'; if(Test-Path -LiteralPath $x){ $psExe = $x } }
+$script:sec = New-Object 'System.Collections.Generic.Dictionary[string,object]'; $script:hours = 12   # 🔒 기억한 암호 (작업방<탭>이름 → 잠근 글·넣은 때) — 메모리에만. <탭>api = 저장하지 않기로 한 API 키
 $script:parts = @{}; $script:run = $null; $script:rec = $null; $script:asks = @{}; $script:http = $null; $script:bye = $false
 $script:Hide = {}; $script:Back = {}   # 창 부분이 채움: 실행·녹화 동안 창 내리기 / 다시 올리기
 
@@ -22,7 +23,11 @@ function J($v){   # 값 → JSON (PS 5.1 의 변환 한도에 안 걸리게 직�
   $t = ([string]$v).Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
   return '"' + [regex]::Replace($t, '[\x00-\x1f\x7f\u2028\u2029]', { param($m) '\u' + ([int][char]$m.Value[0]).ToString('x4') }) + '"'
 }
-function ReadText([string]$p){ if(Test-Path -LiteralPath $p -PathType Leaf){ return [System.IO.File]::ReadAllText($p) }; return $null }
+function ReadText([string]$p){   # 백신·다른 프로그램이 잠깐 잡고 있으면 조금 뒤 다시
+  if(-not (Test-Path -LiteralPath $p -PathType Leaf)){ return $null }
+  for($i = 0; $i -lt 5; $i++){ try { return [System.IO.File]::ReadAllText($p) } catch { Start-Sleep -Milliseconds 50 } }
+  return [System.IO.File]::ReadAllText($p)
+}
 function NeedDir([string]$d){ if(-not (Test-Path -LiteralPath $d)){ [void][System.IO.Directory]::CreateDirectory($d) } }
 function WriteSafe([string]$p, [byte[]]$b){   # 임시 파일에 다 쓴 뒤 바꿔치기 (중간에 꺼져도 반쪽 파일이 안 남게)
   NeedDir (Split-Path -Parent $p); $tmp = $p + '.tmp'
@@ -102,13 +107,15 @@ function DoRun($m){
   $part = ($mode -eq 'part' -or $mode -eq 'look'); $py = ([string]$m.lang -eq 'py' -and -not $part); $file = Join-Path $dir $(if($py){ 'RUN.bat' } elseif($part){ 'part.ps1' } else { 'macro.ps1' })   # part = 이 동작만·여기부터, look = 누르지 않고 자리만 (예약 실행이 쓰는 macro.ps1 은 안 건드림)
   if(-not (Test-Path -LiteralPath $file)){ throw "실행 파일이 없어요: $file" }
   $log = LogPath $dir; $st = @{ dir = $dir; log = $log; pos = (LogSize $log); mode = $mode; t0 = (Get-Date) }
-  $old = $env:ANTHROPIC_API_KEY; $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
+  $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
   try {
-    if($c -and $c.kind -eq 'anthropic' -and $c.base -eq 'https://api.anthropic.com'){ $env:ANTHROPIC_API_KEY = AiKeyText $c }
+    if($c -and (AiKey $c)){ $env:MACRO_AI = (@{ kind = [string]$c.kind; url = (AiUrl $c '/v1/messages'); model = [string]$c.model; key = [string](AiKey $c) } | ConvertTo-Json -Compress) }   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
+    $give = SecGive ([string]$m.room) @($m.sec); if($give -ne ''){ $env:MACRO_SECRET = $give }   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
     if($py){ $env:MACRO_STUDIO = '1'; $a = $RunArg[$mode].Trim().ToLower().Replace('-', '--'); $st.proc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $file + '" ' + $a + '"') -WorkingDirectory $dir -PassThru -ErrorAction Stop }
     else { $st.proc = StartPs $file $RunArg[$mode] $(if($mode -eq 'capture' -or $mode -eq 'editvars'){ 'Minimized' } else { 'Normal' }) }
     try { [void]$st.proc.Handle } catch {}   # 이렇게 잡아 둬야 끝난 뒤 종료 코드를 읽을 수 있음
-  } finally { $env:ANTHROPIC_API_KEY = $old; $env:MACRO_STUDIO = $null }   # MACRO_STUDIO = 파이썬 매크로가 끝나면 엔터를 기다리지 않고 닫힘
+  } finally { $env:MACRO_AI = $null; $env:MACRO_STUDIO = $null; $env:MACRO_SECRET = $null }   # MACRO_STUDIO = 파이썬 매크로가 끝나면 엔터를 기다리지 않고 닫힘
+  if($give -ne '' -and $script:hours -eq 0){ foreach($n in @($m.sec)){ [void]$script:sec.Remove([string]$m.room + "`t" + [string]$n) } }   # 기억 안 함: 한 번 넘겼으면 잊음
   $script:run = $st; & $script:Hide; return @{}
 }
 function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
@@ -134,7 +141,7 @@ function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림�
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
   $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
-  $script:rec = @{ proc = $p; live = $live; seen = ''; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
+  $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
   & $script:Hide; return @{}
 }
 
@@ -269,7 +276,7 @@ function DoRuns($m){
   $l = New-Object System.Collections.ArrayList
   foreach($x in @($m.folders | Select-Object -First 200)){
     try { $d = Join-Path (LoopDir ([string]$x)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ continue }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ continue }
-      $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 60000) }; [void]$l.Add(@{ folder = [string]$x; name = $f.Name; size = $f.Length; text = $(if([string]$m.have -ne '' -and ([string]$m.have).Contains('|' + [string]$x + ':' + $f.Name + ':' + $f.Length + '|')){ $null } else { ReadNew $st }) }) } catch {}
+      $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 60000) }; [void]$l.Add(@{ folder = [string]$x; name = $f.Name; size = $f.Length; at = [int64][Math]::Floor(($f.LastWriteTimeUtc - [datetime]'1970-01-01').TotalSeconds); text = $(if([string]$m.have -ne '' -and ([string]$m.have).Contains('|' + [string]$x + ':' + $f.Name + ':' + $f.Length + '|')){ $null } else { ReadNew $st }) }) } catch {}
   }
   return @{ list = $l.ToArray() }
 }
@@ -296,13 +303,58 @@ function DoOpen($m){
   Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $p + '"') -ErrorAction Stop; return @{}
 }
 
+# ---------- 🔒 암호 기억 (M1): 이 프로그램의 메모리에만, 이 윈도우 계정으로 잠근 채. 끄면 사라지고, 파일·기록에는 안 적음. 화면에 값을 다시 돌려주지 않음 ----------
+function LockText([string]$t){ $ss = New-Object System.Security.SecureString; foreach($c in $t.ToCharArray()){ $ss.AppendChar($c) }; return (ConvertFrom-SecureString $ss) }   # 명령에 글자째 넘기면 회사 PC 의 PowerShell 기록에 남을 수 있어 한 글자씩
+function OpenText([string]$t){
+  $p = [IntPtr]::Zero
+  try { $p = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString $t)); return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) }
+  catch { throw '이 PC 의 윈도우 계정으로 잠근 것을 풀지 못했어요. 다시 넣어 주세요.' }
+  finally { if($p -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) } }
+}
+function SecLeft([string]$k){   # 남은 초. -1 = 프로그램을 끌 때까지
+  if($script:hours -lt 0 -or ($script:hours -eq 0 -and $k -ceq "`tapi")){ return -1 }
+  $gone = ([DateTime]::UtcNow - $script:sec[$k].at).TotalSeconds; if($gone -lt -60){ return 0 }   # 시계를 되돌렸으면 잊음
+  $max = $script:hours * 3600; if($max -eq 0){ $max = 600 }   # 매번 묻기(0)는 넣고 바로 실행할 동안만
+  return [int][Math]::Max(0, [Math]::Floor($max - $gone))
+}
+function SecTidy(){ $n = 0; foreach($k in @($script:sec.Keys)){ if((SecLeft $k) -eq 0){ [void]$script:sec.Remove($k); $n++ } }; return ($n -gt 0) }   # 시간이 지난 것을 잊음 → 잊은 것이 있나
+function SecSay(){
+  $a = New-Object System.Collections.ArrayList
+  foreach($k in @($script:sec.Keys)){ $i = $k.IndexOf("`t"); if($i -gt 0){ [void]$a.Add(@{ room = $k.Substring(0, $i); name = $k.Substring($i + 1); left = (SecLeft $k) }) } }
+  return @{ list = $a.ToArray(); ai = (AiInfo) }
+}
+function SecGive([string]$room, $names){   # 이번 실행에 넘길 것: "이름=값" 줄들을 통째로 잠근 글
+  $null = SecTidy; if($room -eq ''){ return '' }
+  $a = @(); foreach($n in $names){ $k = $room + "`t" + [string]$n; if($n -is [string] -and $script:sec.ContainsKey($k)){ $a += ($n + '=' + (OpenText $script:sec[$k].v)) } }
+  if($a.Count -eq 0){ return '' }; return (LockText ($a -join "`n"))
+}
+function DoSec($m){
+  $what = [string]$m.what; $room = [string]$m.room; $name = [string]$m.name
+  if($null -ne $m.hours -and @(-1, 0, 1, 4, 8, 12, 24) -contains $m.hours){ $script:hours = [int]$m.hours }
+  if(($what -ceq 'set' -or $what -ceq 'use') -and $room -notmatch '\A[^\t\r\n]{1,100}\z'){ throw '작업방을 찾지 못했어요' }
+  if($what -ceq 'set'){
+    $new = @(); foreach($ln in (TextOf $m).Split([char]10)){
+      $i = $ln.IndexOf('='); if($i -lt 1 -or $i -gt 40 -or $ln.Length - $i -lt 2 -or $ln.Length - $i -gt 1001 -or $ln -match '[\x00-\x1f]'){ throw '암호가 비었거나 넣을 수 없는 글자가 있어요' }   # 값은 오류 글에 안 적음
+      $new += ,@($ln.Substring(0, $i), $ln.Substring($i + 1))
+    }
+    foreach($x in $new){ $script:sec[$room + "`t" + $x[0]] = @{ v = (LockText $x[1]); at = [DateTime]::UtcNow } }
+  } elseif($what -ceq 'use'){   # 다른 작업방에 넣어 둔 같은 이름의 것을 이 작업방에도 (넣은 때는 그대로)
+    $null = SecTidy; $k = [string]$m.from + "`t" + $name; if([string]$m.from -eq '' -or -not $script:sec.ContainsKey($k)){ throw '그 암호는 이미 잊었어요. 새로 넣어 주세요.' }
+    $script:sec[$room + "`t" + $name] = $script:sec[$k]
+  } elseif($what -ceq 'clear'){   # 이름·작업방을 안 적으면 모두 (기억만 해 둔 API 키까지)
+    foreach($k in @($script:sec.Keys)){ if($room -eq '' -or $k -ceq ($room + "`t" + $name) -or ($name -eq '' -and $k.StartsWith($room + "`t", [StringComparison]::Ordinal))){ [void]$script:sec.Remove($k) } }
+  } elseif($what -cne 'list'){ throw "모르는 부탁이에요: $what" }
+  $null = SecTidy; return (SecSay)
+}
+
 # ---------- AI (키는 윈도우 계정으로 잠가 이 PC 에만. 주소와 한 벌이라 주소를 바꾸면 키를 다시 넣어야 함) ----------
 function AiFile(){ return (Join-Path $Data 'ai.json') }
-function AiLoad(){ $t = ReadText (AiFile); if(-not $t){ return $null }; try { return ($t | ConvertFrom-Json) } catch { return $null } }
-function AiInfo(){ $c = AiLoad; if(-not $c){ return @{ has = $false } }; return @{ has = $true; kind = [string]$c.kind; base = [string]$c.base; model = [string]$c.model } }
-function AiKeyText($c){
-  $ss = ConvertTo-SecureString ([string]$c.key); $p = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)
-  try { return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
+function AiLoad(){ try { $t = ReadText (AiFile); if(-not $t){ return $null }; return ($t | ConvertFrom-Json) } catch { return $null } }   # 깨졌거나 잠깐 못 읽음 → 없는 셈
+function AiKey($c){ if([string]$c.keep -cne 'mem'){ return [string]$c.key }; $null = SecTidy; if($script:sec.ContainsKey("`tapi")){ return [string]$script:sec["`tapi"].v }; return '' }   # 잠긴 키. keep=mem 이면 파일이 아니라 이 프로그램의 메모리에
+function AiInfo(){   # has = 키까지 있음, set = 주소·모델은 정해 둠(키는 잊었을 수 있음)
+  $c = AiLoad; if(-not $c){ return @{ has = $false } }
+  $k = AiKey $c; $mem = ([string]$c.keep -ceq 'mem'); $left = -1; if($mem -and $k -ne ''){ $left = SecLeft "`tapi" }
+  return @{ has = ($k -ne ''); set = $true; kind = [string]$c.kind; base = [string]$c.base; model = [string]$c.model; keep = $(if($mem){ 'mem' } else { 'disk' }); left = $left }
 }
 function AiBase([string]$t){
   $u = $null; $t = $t.Trim().TrimEnd('/')
@@ -314,12 +366,15 @@ function AiBase([string]$t){
 function DoAiSet($m){
   $kind = [string]$m.kind; if($kind -cne 'anthropic' -and $kind -cne 'openai'){ throw "모르는 AI 방식이에요: $kind" }
   $base = AiBase ([string]$m.base); $key = ([string]$m.k).Trim(); $old = AiLoad
-  if($key -eq ''){ if($old -and $old.kind -ceq $kind -and $old.base -ceq $base){ $sec = [string]$old.key } else { throw 'API 키를 넣어 주세요. (주소를 바꾸면 키도 다시 넣어야 해요)' } }
-  else { if($key -notmatch '\A[\x21-\x7e]{1,4000}\z'){ throw 'API 키에 한글이나 빈칸이 섞여 있어요.' }; $sec = ConvertFrom-SecureString (ConvertTo-SecureString $key -AsPlainText -Force) }
-  WriteSafe (AiFile) (Bytes (J @{ kind = $kind; base = $base; model = ([string]$m.model).Trim(); key = $sec }) $false)
+  $keep = [string]$m.keep; if($keep -eq '' -and $old){ $keep = [string]$old.keep }; if($keep -eq ''){ $keep = 'disk' }; if($keep -cne 'mem' -and $keep -cne 'disk'){ throw "모르는 기억 방법이에요: $keep" }
+  $at = [DateTime]::UtcNow; if($key -eq '' -and $script:sec.ContainsKey("`tapi")){ $at = $script:sec["`tapi"].at }   # 키를 그대로 두고 모델만 바꾸면 넣은 때도 그대로
+  if($key -eq ''){ if($old -and $old.kind -ceq $kind -and $old.base -ceq $base -and (AiKey $old) -ne ''){ $sec = AiKey $old } else { throw 'API 키를 넣어 주세요. (주소를 바꾸면 키도 다시 넣어야 해요)' } }
+  else { if($key -notmatch '\A[\x21-\x7e]{1,4000}\z'){ throw 'API 키에 한글이나 빈칸이 섞여 있어요.' }; $sec = LockText $key }
+  [void]$script:sec.Remove("`tapi"); if($keep -ceq 'mem'){ $script:sec["`tapi"] = @{ v = $sec; at = $at } }
+  WriteSafe (AiFile) (Bytes (J @{ kind = $kind; base = $base; model = ([string]$m.model).Trim(); keep = $keep; key = $(if($keep -ceq 'mem'){ '' } else { $sec }) }) $false)
   return @{ ai = (AiInfo) }
 }
-function DoAiClear(){ $f = AiFile; if(Test-Path -LiteralPath $f){ [System.IO.File]::Delete($f) }; return @{ ai = (AiInfo) } }
+function DoAiClear(){ $f = AiFile; if(Test-Path -LiteralPath $f){ [System.IO.File]::Delete($f) }; [void]$script:sec.Remove("`tapi"); return @{ ai = (AiInfo) } }
 function AiUrl($c, [string]$path){
   if($c.kind -ceq 'openai'){ $b = [string]$c.base; if($path -ceq 'models'){ return ($b -replace '\A([^?]*?)(/chat/completions)?/?(\?.*)?\z', '$1/models$3') }; if($b -match '/chat/completions(\?.*)?\z'){ return $b }; return ($b + '/chat/completions') }
   if($path -cnotmatch '\A/v1/(messages|models)(\?[A-Za-z0-9_=&.-]{0,200})?\z'){ throw "쓸 수 없는 AI 요청이에요: $path" }
@@ -335,10 +390,10 @@ function Http(){
   $script:http = $c; return $c
 }
 function DoAiCall($m, [int]$id){   # 보내기만 하고, 답은 Poll 이 받아서 돌려줌 (창이 안 멈추게)
-  $c = AiLoad; if(-not $c){ throw 'API 키를 먼저 넣어 주세요.' }
+  $c = AiLoad; if(-not $c -or (AiKey $c) -eq ''){ throw 'API 키를 먼저 넣어 주세요. ([🔌 에이전트 연결])' }
   $body = TextOf $m; $url = AiUrl $c ([string]$m.path); $cl = Http
   $q = New-Object System.Net.Http.HttpRequestMessage $(if($body -eq ''){ [System.Net.Http.HttpMethod]::Get } else { [System.Net.Http.HttpMethod]::Post }), $url
-  $key = AiKeyText $c
+  $key = OpenText (AiKey $c)
   if($c.kind -ceq 'anthropic'){
     [void]$q.Headers.TryAddWithoutValidation('x-api-key', $key)
     foreach($n in @('version', 'beta')){ $v = [string]$m.$n; if($v -match '\A[\x21-\x7e]{1,500}\z'){ [void]$q.Headers.TryAddWithoutValidation(('anthropic-' + $n), $v) } }
@@ -379,6 +434,7 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'icon'     { $r = DoIcon $m }
       'when'     { $r = DoWhen $m }
       'runs'     { $r = DoRuns $m }
+      'sec'      { $r = DoSec $m }
       'ai.set'   { $r = DoAiSet $m }
       'ai.clear' { $r = DoAiClear }
       'ai.call'  { DoAiCall $m $id; return '' }
@@ -406,6 +462,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   }
   if($script:rec){
     $st = $script:rec; $gone = $st.proc.HasExited; $t = $null; try { $t = ReadText $st.live } catch {}
+    if($gone -and $null -eq $t -and $st.wait -lt 40 -and (Test-Path -LiteralPath $st.live)){ $st.wait++; $gone = $false }   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
     if(-not $gone -and $t -and $t -ne $st.seen){ $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
     if($gone){
       $code = 0; try { $code = [int]$st.proc.ExitCode } catch {}
@@ -413,6 +470,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
       $script:rec = $null; & $script:Back; [void]$out.Add((J @{ ev = ($st.ev + '.end'); text = $t; code = $code; folder = $st.folder }))
     }
   }
+  if(SecTidy){ $o = SecSay; $o.ev = 'sec'; [void]$out.Add((J $o)) }   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()
 }

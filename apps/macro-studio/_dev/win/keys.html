@@ -1,0 +1,25 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>단축키 시험</title>
+<!-- 개발용: 웹 쪽 안에서 일하며 윈도우·브라우저 단축키를 섞어 쓰는 시험(edits.ps1 ④-11)의 쪽. 연 차례(길)·누른 것·마지막 값이 새로고침·다른 탭에도 남음 -->
+<style>
+  body { font: 15px "Malgun Gothic", sans-serif; margin: 10px 14px; } button, input, textarea { font: inherit; } label { display: block; margin: 7px 0; } label span { display: inline-block; width: 60px; vertical-align: top; }
+  #tools { margin-top: 40px; } body.b #form { display: none; } body:not(.b) #two { display: none; }
+</style></head><body>
+<p id="log" role="status">-</p>
+<p id="two"><button id="second">둘째 단추</button></p>
+<div id="form">
+  <label for="a"><span>이름</span><input id="a" autocomplete="off"></label>
+  <label for="d"><span>부서명</span><input id="d" autocomplete="off"></label>
+  <label for="m"><span>메모</span><textarea id="m" rows="4" cols="30"></textarea></label>
+  <button id="count">세기</button> <a href="keys.html?b" id="link">둘째 쪽</a>
+</div>
+<div id="tools"><button id="reset">처음으로</button></div>
+<script>
+  const $ = i => document.getElementById(i), B = location.search === '?b', K = 'keys-test'; if (B) { document.body.className = 'b'; document.title = '단축키 둘째'; }
+  const get = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } }, blank = () => ({ road: '', n: '', v: {} });
+  const say = () => { const o = { ...blank(), ...get() }; $('log').textContent = `길 ${o.road} | 세기 ${o.n || '없음'} | 이름 ${o.v.a || ''} / 부서명 ${o.v.d || ''} / 메모 ${(o.v.m || '').replace(/\n/g, '⏎')}`; };
+  const put = f => { const o = { ...blank(), ...get() }; f(o); localStorage.setItem(K, JSON.stringify(o)); say(); };
+  addEventListener('pageshow', () => put(o => { o.road += B ? 'B' : 'A'; })); addEventListener('storage', say); addEventListener('focus', say);
+  $('count').onclick = () => put(o => { o.n += innerWidth < screen.availWidth * .6 ? '좁' : innerWidth > screen.availWidth * .95 ? '꽉' : '중'; }); $('second').onclick = () => put(o => { o.n += '둘'; });
+  for (const i of ['a', 'd', 'm']) $(i).addEventListener('input', () => put(o => { o.v[i] = $(i).value; }));
+  $('reset').onclick = () => { localStorage.removeItem(K); for (const i of ['a', 'd', 'm']) $(i).value = ''; put(o => { o.road = 'A'; }); };
+</script></body></html>

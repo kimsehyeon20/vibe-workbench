@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'WebRoot', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'NumStr', 'SetVar', 'ReadPut'];
+export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'WebRoot', 'WebPop', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'Half', 'NumStr', 'SetVar', 'ReadPut'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -34,7 +34,7 @@ export function pyWebBlock(py) {
   const a = py.indexOf("_web_zone = ['page']"), endMark = '_last_err[0] = "nowin" if no_win else "notfound"; return None';
   let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
   const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
-  if (r) { b += r.index + r[0].length - 1; num = n ? n[0] : ''; }
+  if (r) { b += r.index + r[0].length - 1; num = n ? ((/^def half\(.*\r?\n/m.exec(py) || [''])[0]) + n[0] : ''; }
   const h = /\ndef web_has\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)); if (h) b += h.index + h[0].length - 1;   // 조건: 웹 요소가 있나 (D21)
   if (py.slice(0, a).includes('_web_el = [None]')) num = '_web_el = [None]\n' + num;   // 값 넣기(D19)가 있을 때
   if (py.slice(0, a).includes('_web_many = [False]')) num = '_web_many = [False]\n' + num;   // 다른 방법으로 찾기(D20)가 있을 때
@@ -129,3 +129,17 @@ export function keyed(text) {
   text.split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^([\w-]+) (.*)$/); if (m) got[m[1]] = m[2]; });
   return got;
 }
+/* 창 목록(McWin)을 시험이 정하는 것으로 바꿈: 찾는 규칙(Flat·Find)은 진짜 그대로 */
+const FAKE_WIN = `public static class McWin {
+  public static List<McTop> Wins = new List<McTop>(); public static List<string> Log = new List<string>();
+  public static void Set(int h, string t, string a, bool min, bool up) { McTop w = new McTop(); w.H = new IntPtr(h); w.Title = t; w.App = a; w.Min = min; w.Up = up; w.W = 800; w.Ht = 600; Wins.Add(w); }
+/*FIND*/
+  static McTop At(IntPtr h) { return Wins.Find(delegate (McTop w) { return w.H == h; }); }
+  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; o.Add(v); } return o; }
+  public static bool Up(IntPtr h) { McTop w = At(h); w.Min = false; Wins.Remove(w); Wins.Insert(0, w); Log.Add("up " + NAMES[h.ToInt32()]); return true; }
+  public static int Place(IntPtr h, bool max, int x, int y, int w, int ht) { Log.Add("place " + (max ? 1 : 0) + " " + x + " " + y + " " + w + " " + ht); return 1; }
+  public static string Title(IntPtr h) { McTop w = At(h); return w == null ? "" : w.Title; }
+  public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }
+  public static Dictionary<int, string> NAMES = new Dictionary<int, string>();
+}`;
+export const swapWin = cs => cs.replace(/\/\/ WIN-BEGIN[\s\S]*?\/\/ WIN-END/, m => FAKE_WIN.replace('/*FIND*/', () => m.slice(m.indexOf('  public static string Flat('), m.indexOf('  static bool Front('))));

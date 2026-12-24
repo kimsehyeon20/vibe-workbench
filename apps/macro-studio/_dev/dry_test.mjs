@@ -119,9 +119,9 @@ try {
   const L2 = { id: 'S', name: '값 넣기', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps: [S] }, plain = { ...L2, steps: [steps[0]] };
   const p2 = G.genPS1(L2).replace(/\r/g, ''), y2 = G.genPY(L2).replace(/\r/g, '');
   const arity = (p2.match(/^function SetWeb\(([^)]*)\)/m) || ['', ''])[1].split(',').map(x => x.trim()).join(), over = (p2.match(/function script:SetWeb\(([^)]*)\)/) || ['', ''])[1].split(',').map(x => x.trim()).join();
-  ok(arity.split(',').length === 11 && arity === over, 'PS: 시험 실행의 SetWeb 인자 = 원래 SetWeb 인자 ' + over);
+  ok(arity.split(',').length === 12 && arity === over, 'PS: 시험 실행의 SetWeb 인자 = 원래 SetWeb 인자 ' + over);
   const pdef = (y2.match(/^def set_web\(([^)]*)\)/m) || ['', ''])[1], pover = (y2.match(/^ +def _sw\(([^)]*)\)/m) || ['', ''])[1];
-  ok(pdef.split(',').length === 11 && pdef === pover, '파이썬: 시험 실행의 set_web 인자 = 원래 인자 ' + pover);
+  ok(pdef.split(',').length === 12 && pdef === pover, '파이썬: 시험 실행의 set_web 인자 = 원래 인자 ' + pover);
   ok(!/^function SetWeb\(/m.test(G.genPS1(plain).replace(/\r/g, '')) && !/^def set_web\(/m.test(G.genPY(plain).replace(/\r/g, '')), '값 넣기가 없는 매크로에는 그 함수도 없음(있을 때만 바꿈)');
   const want = '[시험] 값 넣기 홍길동|[시험] 값 넣기 ●●●● (비밀 값)|True,True,False|10,20;10,20|0';
   const cut = (t, a, b) => t.slice(t.indexOf(a), t.indexOf(b, t.indexOf(a)) + b.length);

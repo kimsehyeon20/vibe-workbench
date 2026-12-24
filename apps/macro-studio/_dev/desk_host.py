@@ -8,7 +8,7 @@ def out(t):
     with gate: sys.stdout.buffer.write((t + '\n').encode('utf-8')); sys.stdout.buffer.flush()
 class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 남기고, 대역(가짜 매크로·녹화기)을 켬
     def start_ps(self, file, extra, style, env=None):
-        out('@' + json.dumps({'start': file, 'extra': extra, 'style': style, 'key': bool((env or os.environ).get('ANTHROPIC_API_KEY'))}))
+        out('@' + json.dumps({'start': file, 'extra': extra, 'style': style, 'key': bool((env or os.environ).get('ANTHROPIC_API_KEY')), 'ai': (env or os.environ).get('MACRO_AI', ''), 'secret': self.unlock((env or os.environ).get('MACRO_SECRET', ''))}))
         return subprocess.Popen([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL)
     def ask_ps(self, file, extra):   # 진짜 studio.ps1 의 -Icon 을 그대로 돌리되, 바탕화면·.lnk 만 대역으로 (desk_icon.ps1)
         t = open(file, encoding='utf-8-sig').read(); cut = "if($Icon -ne ''){"; assert t.count(cut) == 1; f = os.path.join(tempfile.mkdtemp(prefix='icon-'), 'studio.ps1')
@@ -27,6 +27,7 @@ def poll():
 threading.Thread(target=poll, daemon=True).start(); out('@{"ready":true}')
 for l in sys.stdin.buffer:
     l = l.decode('utf-8').rstrip('\n')
+    if l[:2] == '!~': S.sec = {k: (v[0], v[1] - float(l[2:])) for k, v in S.sec.items()}; continue   # 암호를 넣은 지 몇 초 더 지난 셈
     if l[:1] == '!': S.link_out(l[1:]); out('@{"win":"--"}'); continue
     r = S.handle(l)
     if r: out(r)

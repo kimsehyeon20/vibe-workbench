@@ -36,7 +36,7 @@ const ROWS = [
   ['끝에A', 'between', 'A', 'B', 1, ''],                              // A 가 맨 끝, B 없음
   ['010-1234-5678', 'digits', '', '', 1, '01012345678'],
   ['12,000원 (-3.5)', 'digits', '', '', 1, '1200035'],
-  ['１２３ 456', 'digits', '', '', 1, '456'],                         // 전각 숫자는 지움
+  ['１２３ 456', 'digits', '', '', 1, '123456'],                      // 전각 숫자도 숫자 (N2: 지우면 값이 달라짐)
   ['  완료 \r\n', 'trim', '', '', 1, '완료'],
   ['\u00a0\u3000 홍길동\t\u3000', 'trim', '', '', 1, '홍길동'],
   ['  가 나 \n', 'trim', '', '', 1, '가 나'],                         // 가운데 빈칸은 그대로
@@ -84,7 +84,7 @@ const pyAll = G.genPY(ANY);
 {
   const fn = pyAll.slice(pyAll.indexOf('def text_op('), pyAll.indexOf('\ndef text_cond('));
   ok(fn.startsWith('def text_op(') && fn.length > 200, '파이썬: text_op 도우미가 들어감');
-  fs.writeFileSync(path.join(out, 'text_op.py'), fn + '\n');
+  fs.writeFileSync(path.join(out, 'text_op.py'), 'import re\n' + (G.genPY(ANY).match(/^def half\(.*$/m) || [''])[0] + '\n' + fn + '\n');
   fs.writeFileSync(path.join(out, 'rows.json'), J(ROWS.map(([s, op, a, b, n]) => ({ s, op, a, b, n }))));
   fs.writeFileSync(path.join(out, 'run_rows.py'), 'import json, sys\nexec(open(sys.argv[1], encoding="utf-8").read())\nrows = json.load(open(sys.argv[2], encoding="utf-8"))\nprint(json.dumps([text_op(r["s"], r["op"], r["a"], r["b"], r["n"]) for r in rows]))\n');
   let got = null;
@@ -104,7 +104,7 @@ if (pwsh) {
   fs.writeFileSync(rowsF, J(ROWS.map(([s, op, a, b, n]) => ({ s: codes(s), op, a: codes(a), b: codes(b), n }))));   // 글자는 번호로 (JSON 날짜 바꾸기·인코딩 걱정 없이)
   fs.rmSync(resF, { force: true });
   const sc = [
-    psFn(psAll, 'TextOp'),
+    (psAll.match(/^function Half\(.*$/m) || [''])[0], psFn(psAll, 'TextOp'),
     "$q = { param($c) -join @(@($c) | Where-Object { $null -ne $_ } | ForEach-Object { [char][int]$_ }) }",
     `$rows = [System.IO.File]::ReadAllText('${rowsF}') | ConvertFrom-Json`,
     '$res = foreach($r in $rows){ $o = TextOp (& $q $r.s) $r.op (& $q $r.a) (& $q $r.b) ([int]$r.n); (@([int[]][char[]][string]$o) -join \',\') }',
@@ -136,12 +136,12 @@ const E1 = WS([
   ok(ps.includes("$tsrc = (Fill '{읽은글}'); $tv = TextOp $tsrc 'between' '결재번호: ' (Fill '{구분}') 1") && ps.includes("$tv = TextOp $tsrc 'after' (Fill '{앞말}') '' 1") && ps.includes("SetVar '번호' $tv"), 'PS 동작: Fill → TextOp → SetVar (a·b 의 변수도 채움)');
   ok(ps.includes("Write-Host ('   {번호} = ' + $tv)") && ps.includes("Write-Host '   {비밀번호} = (가림)'") && !ps.includes("('   {비밀번호} = ' + $tv)"), 'PS: 결과를 보여 주되 비밀 변수는 (가림)');
   ok(/if\(\$tv -eq '' -and \$tsrc -ne ''\)\{ Write-Host '\[주의\] \{빈것\}: 글자 다듬기 결과가 비었어요/.test(ps), 'PS: 빈 결과 [주의]');
-  ok(/IndexOf\(\$a, \$O\)/.test(ps) && /IndexOf\(\$b, \$st, \$O\)/.test(ps) && /\$O = \[StringComparison\]::Ordinal/.test(ps) && !/-replace/.test(psFn(ps, 'TextOp').replace(/#.*$/gm, '')) && /\[regex\]::Replace\(\$s, '\[\^0-9\]', ''\)/.test(ps), 'PS TextOp: Ordinal·.Replace·[^0-9] (정규식 -replace·\\d 안 씀)');
+  ok(/IndexOf\(\$a, \$O\)/.test(ps) && /IndexOf\(\$b, \$st, \$O\)/.test(ps) && /\$O = \[StringComparison\]::Ordinal/.test(ps) && !/-replace/.test(psFn(ps, 'TextOp').replace(/#.*$/gm, '')) && /\[regex\]::Replace\(\(Half \$s\), '\[\^0-9\]', ''\)/.test(ps), 'PS TextOp: Ordinal·.Replace·[^0-9] (정규식 -replace·\\d 안 씀)');
   ok(py.includes('_tsrc = fill("{읽은글}"); V["번호"] = text_op(_tsrc, "between", "결재번호: ", fill("{구분}"), 1)') && py.includes('else: print("   {비밀번호} = (가림)")') && py.includes('else: print("   {번호} = " + V["번호"])'), '파이썬 동작: fill → text_op, 비밀 변수는 (가림)');
   ok(ahk.includes('MacroVars["번호"] := TextOp(Fill("{읽은글}"), "between", "결재번호: ", Fill("{구분}"), 1)   ; [변수 ← 글자 다듬기]') && ahk.includes('MacroVars["날짜"] := TextOp("2026.12.21", "replace", ".", "-", 1)'), 'AHK 동작: TextOp(Fill(..), ...)');
   const af = ahk.slice(ahk.indexOf('TextOp(s, op, a, b, n) {'));
   ok((ahk.match(/^TextOp\(s, op, a, b, n\) \{/gm) || []).length === 1 && af.includes('StrReplace(s, a, b, true)') && af.includes('InStr(s, a, true)') && af.includes('InStr(s, b, true, st)') && af.includes('i := a = "" ? 1 :')
-    && af.includes('SubStr(s, Max(1, StrLen(s) - n + 1))') && af.includes('Chr(0x3000)') && af.includes('RegExReplace(s, "[^0-9]")') && af.includes('Trim(s, " `t`r`n" . Chr(0xA0) . Chr(0x3000))'), 'AHK TextOp: 대소문자 구분(true)·빈 A 미리 처리·오른쪽 N글자·빈칸 글자들');
+    && af.includes('SubStr(s, Max(1, StrLen(s) - n + 1))') && af.includes('Chr(0x3000)') && af.includes('RegExReplace(Half(s), "[^0-9]")') && af.includes('Trim(s, " `t`r`n" . Chr(0xA0) . Chr(0x3000))'), 'AHK TextOp: 대소문자 구분(true)·빈 A 미리 처리·오른쪽 N글자·빈칸 글자들');
   ok(!G.ahkUnsupported(E1).some(m => /다듬기/.test(m)), 'AHK 에서 안 되는 목록에 글자 다듬기 없음 (.ahk 에서도 됨)');
   const none = WS([say('t', '안녕')]);
   ok(!G.genPS1(none).includes('function TextOp') && !G.genPY(none).includes('def text_op') && !G.genAHK(none).includes('TextOp(s, op'), '글자 다듬기가 없으면 도우미도 안 넣음');

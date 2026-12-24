@@ -91,8 +91,8 @@ function lintRun(l) {
       const to = isReadStep(s) ? cleanVarName(s.readTo) : '';
       if (to && s.notfound === 'continue') {
         const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near', ...(isSetStep(x) ? ['value'] : [])] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
-        const use = arr.slice(i + 1).find(x => (x.type === 'if' && x.what === 'var' && [to, cleanVarName(s.saveTo)].includes(cleanVarName(x.varName))) || has(x));   // 조건으로 확인하는 것이 먼저면 괜찮음
-        if (use && use.type !== 'if') add(s, 'warn', '못 읽으면 빈 값이 그대로 들어가요', `못 읽어도 넘어가게 돼 있는데, 뒤에서 {${to}} 를 확인 없이 써요. 못 읽으면 멈추고 사람이 확인하게 바꿔요.${inRepeat ? " (사람 없이 돌릴 거면 편집 창에서 '이번 바퀴 건너뛰기'도 돼요)" : ''}`,
+        const use = arr.slice(i + 1).find(x => (isCond(x) && x.what === 'var' && [to, cleanVarName(s.saveTo)].includes(cleanVarName(x.varName))) || has(x));   // 조건으로 확인하는 것이 먼저면 괜찮음
+        if (use && !isCond(use)) add(s, 'warn', '못 읽으면 빈 값이 그대로 들어가요', `못 읽어도 넘어가게 돼 있는데, 뒤에서 {${to}} 를 확인 없이 써요. 못 읽으면 멈추고 사람이 확인하게 바꿔요.${inRepeat ? " (사람 없이 돌릴 거면 편집 창에서 '이번 바퀴 건너뛰기'도 돼요)" : ''}`,
           () => { s.notfound = 'pause'; });
       }
       // 5-5) 📖 누른 바로 뒤 읽기 → 바뀌기 전 글자를 읽을 수 있음
@@ -168,10 +168,26 @@ function lintRun(l) {
       // 17) 📂 '안 되면 처음부터 다시' 묶음: 되돌릴 수 없는 동작 뒤에서 처음으로 돌아가면 두 번 함 · 다시 시작할 화면이 안 정해짐
       if (groupTries(s) > 1) {
         const inn = []; walkOn(s.children, x => inn.push(x));
-        const once = inn.findIndex(x => lintNoTwice(x) || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, lintNoTwice)))), after = once < 0 ? null : inn.slice(once + 1).find(x => isFindStep(x) && x.notfound !== 'continue');
+        const once = inn.findIndex(x => lintNoTwice(x) || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, lintNoTwice)))), again = x => (isFindStep(x) && x.notfound !== 'continue') || !!pageGuard(x), after = once < 0 ? null : inn.slice(once + 1).find(again);   // 자리 클릭의 '다른 웹 페이지'도 묶음을 다시 함 (듀엣 2)
         if (after) add(inn[once], 'warn', '묶음을 다시 하면 두 번 하게 돼요', `이 동작을 한 뒤 "${stepSay(after).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 이 동작을 한 번 더 해요. 이 동작부터는 묶음 밖으로 빼세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
+        // 🔒 암호를 친 뒤 안 되어 처음부터 다시 하면 같은 암호를 또 넣음 → 틀린 암호면 계정이 잠길 수 있음 (M1). 묶음 안에서 묻는 것은 다시 물으니 괜찮음
+        const asks = inn.filter(isSecAsk).map(x => cleanVarName(x.name)), secs = new Set(secretVarNames(l).filter(n => !asks.includes(n))), pw = inn.findIndex(x => textRefs(x.type === 'text' ? x.text : isSetStep(x) ? x.value : '').some(n => secs.has(n))), then = pw < 0 ? null : inn.slice(pw + 1).find(again);
+        if (then && !after) add(inn[pw], 'warn', '틀린 암호를 되풀이할 수 있어요', `암호를 넣은 뒤 "${stepSay(then).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 같은 암호를 또 넣어요. 암호가 틀렸다면 계정이 잠길 수 있어요. 로그인은 묶음 밖에 두세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
         const first = (s.children || []).find(x => !isOff(x));
-        if (!after && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
+        if (!after && !then && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
+      }
+      // 18) 🛡 되돌릴 수 없는 단추(상신·결재·저장·전송…) 바로 앞에서, 앞에서 읽은 값을 넣고 확인 없이 누름 → ✅ 값 확인을 알려 줌 (듀엣 2-b, 정보만)
+      if (lintNoTwice(s) && s.type !== 'hotkey') {
+        const src = x => (isReadStep(x) ? cleanVarName(x.readTo) : x.type === 'setvar' && ['read', 'excel', 'clip'].includes(x.from) ? cleanVarName(x.name) : x.type === 'aiask' ? cleanVarName(x.saveTo) : '');
+        const puts = (x, v) => textRefs(x.type === 'text' ? x.text : isSetStep(x) || x.type === 'excel' ? x.value : '').includes(v);
+        for (let j = i - 1; j >= 0; j--) {
+          const v = src(arr[j]); if (!v || secretVarNames(l).includes(v)) continue;
+          const mid = arr.slice(j + 1, i);
+          if (!mid.some(x => puts(x, v))) continue;
+          if (mid.some(x => isCond(x) && x.what === 'var' && cleanVarName(x.varName) === v)) break;
+          add(s, 'tip', '누르기 전에 값이 맞는지 확인해 보세요', `앞에서 읽은 {${v}} 를 넣고 바로 "${(lintPressName(s) || stepSay(s).t).slice(0, 30)}" 을(를) 눌러요. 읽은 값이 틀려도 그대로 올라가요. 이 앞에 ✅ 값이 맞는지 확인(틀리면 멈춤)을 넣으면, 틀렸을 때 거기서 멈추고 무엇이 틀렸는지 보여 줘요.`);
+          break;
+        }
       }
       // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
       if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop' || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, y => y.type === 'stop'))))) {
@@ -229,6 +245,10 @@ function lintRun(l) {
         add(s, 'tip', '변수가 비었으면 "다름"도 거짓이에요', `{${cleanVarName(s.varName)}} 가 빈 값이면 "${String(s.value ?? '')}" 와 다름이어도 이 조건은 실행하지 않아요(못 읽은 값과 같은 규칙). 빈 값도 포함하려면 "같음"으로 바꾸고 할 일을 "아니면" 칸으로 옮기세요.`,
           () => { const yes = s.children || [], no = s.elseChildren || []; s.op = 'eq'; s.children = no; s.elseChildren = yes; });
       }
+      // 19) Alt+Tab: 창이 떠 있는 차례에 따라 가는 곳이 달라짐 (녹화는 '창 앞으로'로 적지만, 직접 넣은 것·예전 녹화)
+      if (s.type === 'hotkey' && s.preset === 'alttab') {
+        add(s, 'tip', 'Alt+Tab 대신 창 이름으로', 'Alt+Tab 은 "바로 전에 쓰던 창"으로 가요. 그날 창을 연 차례가 다르면 다른 창에 글자를 치게 돼요. 🪟 창 활성화 동작에 창 제목을 적으면 늘 그 창으로 가고, 없으면 멈춰 물어요.', null);
+      }
       // 8) 반복 안에서 화면을 AI 로
       if (s.type === 'aiask' && inRepeat && s.who !== 'human' && s.see !== 'none') {
         add(s, 'tip', '돌 때마다 화면을 AI 에 보내요', '반복문 안이라 매번 요금·시간이 들고 화면이 밖으로 나가요. 꼭 필요한 영역만 보내거나, 규칙으로 되는 판단은 ❓ 조건으로 바꾸세요.', null);
@@ -278,7 +298,7 @@ function lintFix(l, items) {
   items.slice().sort((a, b) => first(a) - first(b)).forEach(it => { if (!it.fix) return; it.fix(); n++; });   // 각 고치기는 아직 살아 있는 동작 객체를 직접 고침
   walkSteps(l.steps, migrateStep);
   save(); renderAll();
-  toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); });
+  toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); }, true);
   return n;
 }
 function lintOpen() {

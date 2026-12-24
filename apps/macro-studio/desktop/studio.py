@@ -54,8 +54,14 @@ def whole(t):   # 나눠 보내다 갈라진 글자(이모지)를 다시 붙이�
 def read_text(p):
     if not os.path.isfile(p):
         return None
-    with open(p, 'rb') as f:
-        return f.read().decode('utf-8-sig', 'replace')
+    for i in range(6):
+        try:
+            with open(p, 'rb') as f:
+                return f.read().decode('utf-8-sig', 'replace')
+        except PermissionError:   # 백신·다른 프로그램이 잠깐 잡고 있음 (write_safe 와 같게)
+            if i == 5:
+                raise
+            time.sleep(0.05)
 
 
 def write_safe(p, b):   # 임시 파일에 다 쓴 뒤 바꿔치기 (중간에 꺼져도 반쪽 파일이 안 남게)
@@ -109,12 +115,13 @@ class Win:
         self.proc = None
         self.hwnd = None
         self.sure = False   # 우리가 켠 브라우저의 창을 한 번이라도 봤나
+        self.fresh = 0   # 이때까지는 브라우저가 스스로 다시 켜질 수 있음
         if not WIN:
             return
         P, D, I, W = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
         self.u, self.k, self.c = (ctypes.WinDLL(n, use_last_error=True) for n in ('user32', 'kernel32', 'crypt32'))
         for f, r, a in ((self.u.MessageBoxW, I, [P, W, W, D]), (self.u.ShowWindow, I, [P, I]), (self.u.IsWindow, I, [P]), (self.u.IsIconic, I, [P]), (self.u.IsWindowVisible, I, [P]), (self.u.SetForegroundWindow, I, [P]),
-                        (self.u.GetWindowTextW, I, [P, W, I]), (self.u.GetClassNameW, I, [P, W, I]), (self.u.GetWindowThreadProcessId, D, [P, P]), (self.u.EnumWindows, I, [P, P]),
+                        (self.u.GetWindowTextW, I, [P, W, I]), (self.u.GetClassNameW, I, [P, W, I]), (self.u.GetWindow, P, [P, D]), (self.u.GetWindowThreadProcessId, D, [P, P]), (self.u.EnumWindows, I, [P, P]),
                         (self.u.keybd_event, None, [ctypes.c_ubyte, ctypes.c_ubyte, D, P]), (self.u.AllowSetForegroundWindow, I, [D]), (self.k.CreateMutexW, P, [P, I, W]), (self.k.WaitForSingleObject, D, [P, D]), (self.k.LocalFree, P, [P])):
             f.restype, f.argtypes = r, a
 
@@ -233,6 +240,7 @@ class Win:
             self.open(url)
             return
         w, h = self.size()
+        self.fresh = time.monotonic() + 60
         self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
                                       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] + self.more())
 
@@ -254,6 +262,8 @@ class Win:
         if self.hwnd and self.u.IsWindow(self.hwnd) and self.u.IsWindowVisible(self.hwnd):
             return self.hwnd
         got = []
+        if self.proc and self.proc.poll() is not None and time.monotonic() < self.fresh:   # 처음 켜는 엣지는 스스로 다시 켜지기도 함(창의 주인 번호가 바뀜) → 번호로는 못 찾으니 다시 제목으로. 켠 지 얼마 안 됐을 때만: 나중에 끝난 것은 사람이 닫은 것
+            self.sure = False
 
         @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
         def each(h, _):
@@ -262,19 +272,28 @@ class Win:
             if c.value.startswith('Chrome_WidgetWin_') and self.u.IsWindowVisible(h) and self.u.GetWindowTextW(h, t, 300):
                 self.u.GetWindowThreadProcessId(h, ctypes.byref(pid))
                 ours = bool(self.proc) and pid.value == self.proc.pid
-                if ours or (not self.sure and t.value.startswith(TITLE) and not re.search(r'(Edge|Chrome)\W*$', t.value)):
-                    got.append((not ours, h))
+                named = t.value.startswith(TITLE) and not re.search(r'(Edge|Chrome)\W*$', t.value)
+                if (ours or (named and not self.sure)) and not self.u.GetWindow(h, 4):   # 4 = 주인 창. 있으면 창에 딸린 말풍선(번역할까요?·암호 저장)
+                    got.append((not ours, not named, h))
             return 1
         self.u.EnumWindows(ctypes.cast(each, ctypes.c_void_p), None)
-        self.hwnd = min(got)[1] if got else None
+        self.hwnd = min(got)[2] if got else None
         self.sure = self.sure or bool(got and not min(got)[0])
         return self.hwnd
 
+    low = 0   # 이때까지는 창이 도로 올라오면 다시 내림
+
     def hide(self):   # 실행·녹화 동안 창 내리기
+        self.low = time.monotonic() + 2.5
         if WIN and self.window():
             self.u.ShowWindow(self.hwnd, 6)
 
+    def stay_low(self):   # 단추를 누른 직후엔 브라우저가 창을 도로 올리기도 함 → 시작할 화면을 가리지 않게 잠깐 지켜봄
+        if WIN and time.monotonic() < self.low and self.window() and not self.u.IsIconic(self.hwnd):
+            self.u.ShowWindow(self.hwnd, 6)
+
     def back(self):
+        self.low = 0
         if WIN and self.window():
             self.front_right()
             if self.u.IsIconic(self.hwnd):
@@ -394,8 +413,10 @@ class Studio:
         self.win = win
         self.url = ''
         self.parts, self.asks = {}, {}
+        self.due = []   # 화면에 보낼 말 (poll 이 모아서 한꺼번에)
         self.late = collections.deque()   # 나중에 보낼 답 (바탕화면 아이콘)
         self.run = self.rec = None
+        self.sec, self.hours = {}, 12   # 🔒 기억한 암호 {(작업방, 이름): (잠근 글, 넣은 때)} — 메모리에만. ('', 'api') = 저장하지 않기로 한 API 키
         self.lock = threading.RLock()
 
     def loop_dir(self, f):
@@ -494,13 +515,19 @@ class Studio:
         st = {'dir': d, 'log': log, 'pos': os.path.getsize(log) if os.path.isfile(log) else 0, 'mode': mode, 't0': time.monotonic()}
         env = {k: v for k, v in os.environ.items()}
         c = self.ai_load() if m.get('ai') is True else None   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
-        if c and c.get('kind') == 'anthropic' and c.get('base') == 'https://api.anthropic.com':
-            env['ANTHROPIC_API_KEY'] = self.win.unlock(S(c, 'key'))
+        if c and self.ai_key(c):   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
+            env['MACRO_AI'] = json.dumps({'kind': S(c, 'kind'), 'url': self.ai_url(c, '/v1/messages'), 'model': S(c, 'model'), 'key': self.ai_key(c)})
+        give = self.sec_give(S(m, 'room'), m.get('sec'))
+        if give:   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
+            env['MACRO_SECRET'] = give
         if py:
             env['MACRO_STUDIO'] = '1'   # 끝나면 엔터를 기다리지 않고 닫힘 (결과는 이 프로그램이 보여 줌)
             st['proc'] = self.win.start_bat(f, RUN_ARG[mode].strip().lower().replace('-', '--'), env)
         else:
             st['proc'] = self.win.start_ps(f, RUN_ARG[mode], Win.MIN if mode in ('capture', 'editvars') else Win.SHOW, env)
+        if give and self.hours == 0:   # 기억 안 함: 한 번 넘겼으면 잊음
+            for n in m['sec']:
+                self.sec.pop((S(m, 'room'), n), None)
         self.run = st
         self.win.hide()
         return {}
@@ -525,7 +552,7 @@ class Studio:
                     continue
                 n = os.path.getsize(a[0]); nm = os.path.basename(a[0])
                 same = '|%s:%s:%d|' % (x, nm, n) in have
-                out.append({'folder': str(x), 'name': nm, 'size': n, 'text': None if same else read_new({'log': a[0], 'pos': max(0, n - 60000)})})
+                out.append({'folder': str(x), 'name': nm, 'size': n, 'at': int(os.path.getmtime(a[0])), 'text': None if same else read_new({'log': a[0], 'pos': max(0, n - 60000)})})
             except (OSError, Bad):
                 pass
         return {'list': out}
@@ -545,7 +572,7 @@ class Studio:
         os.makedirs(d, exist_ok=True)
         live = os.path.join(d, uuid.uuid4().hex + '.json')
         p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.MIN)
-        self.rec = {'proc': p, 'live': live, 'seen': '', 'ev': 'pick' if point else 'rec', 'folder': folder}
+        self.rec = {'proc': p, 'live': live, 'seen': '', 'wait': 0, 'ev': 'pick' if point else 'rec', 'folder': folder}
         self.win.hide()
         return {}
 
@@ -626,6 +653,57 @@ class Studio:
         threading.Thread(target=go, daemon=True).start()
         return None
 
+    # --- 🔒 암호 기억 (M1): 이 프로그램의 메모리에만, 이 윈도우 계정으로 잠근 채. 프로그램을 끄면 사라지고, 파일·기록에는 안 적음. 화면에 값을 다시 돌려주지 않음 ---
+    def sec_left(self, k):   # 남은 초. None = 프로그램을 끌 때까지
+        if self.hours < 0 or (self.hours == 0 and not k[0]):
+            return None
+        gone = time.time() - self.sec[k][1]
+        return 0 if gone < -60 else max(0, int((self.hours * 3600 or 600) - gone))   # 매번 묻기(0)는 넣고 바로 실행할 동안만. 시계를 되돌렸으면 잊음
+
+    def sec_tidy(self):   # 시간이 지난 것을 잊음 → 잊은 것이 있나
+        old = [k for k in self.sec if self.sec_left(k) == 0]
+        for k in old:
+            del self.sec[k]
+        return bool(old)
+
+    def sec_say(self):
+        return {'list': [{'room': k[0], 'name': k[1], 'left': -1 if self.sec_left(k) is None else self.sec_left(k)} for k in self.sec if k[0]], 'ai': self.ai_info()}
+
+    def sec_give(self, room, names):   # 이번 실행에 넘길 것: "이름=값" 줄들을 통째로 잠근 글
+        self.sec_tidy()
+        a = [(n, self.sec.get((room, n))) for n in names or [] if isinstance(n, str)] if room else []
+        t = '\n'.join('%s=%s' % (n, self.win.unlock(e[0])) for n, e in a if e)
+        return self.win.lock(t) if t else ''
+
+    def do_sec(self, m, i):
+        what, room, name = S(m, 'what'), S(m, 'room'), S(m, 'name')
+        if type(m.get('hours')) is int and m['hours'] in (-1, 0, 1, 4, 8, 12, 24):
+            self.hours = int(m['hours'])
+        if what in ('set', 'use') and not re.fullmatch(r'[^\t\r\n]{1,100}', room):
+            raise Bad('작업방을 찾지 못했어요')
+        if what == 'set':
+            new = []
+            for ln in self.text_of(m).split('\n'):
+                n, eq, v = ln.partition('=')
+                if not (0 < len(n) <= 40 and 0 < len(v) <= 1000) or re.search(r'[\x00-\x1f]', ln):
+                    raise Bad('암호가 비었거나 넣을 수 없는 글자가 있어요')   # 값은 오류 글에 안 적음
+                new.append((n, v))
+            for n, v in new:
+                self.sec[(room, n)] = (self.win.lock(v), time.time())
+        elif what == 'use':   # 다른 작업방에 넣어 둔 같은 이름의 것을 이 작업방에도 (넣은 때는 그대로)
+            self.sec_tidy()
+            e = self.sec.get((S(m, 'from'), name))
+            if not e or not S(m, 'from'):
+                raise Bad('그 암호는 이미 잊었어요. 새로 넣어 주세요.')
+            self.sec[(room, name)] = e
+        elif what == 'clear':   # 이름·작업방을 안 적으면 모두 (기억만 해 둔 API 키까지)
+            for k in [k for k in self.sec if not room or (k[0] == room and (not name or k[1] == name))]:
+                del self.sec[k]
+        elif what != 'list':
+            raise Bad('모르는 부탁이에요: ' + what)
+        self.sec_tidy()
+        return self.sec_say()
+
     # --- AI (키는 윈도우 계정으로 잠가 이 PC 에만. 주소와 한 벌이라 주소를 바꾸면 키를 다시 넣어야 함) ---
     def ai_file(self):
         return os.path.join(self.data, 'ai.json')
@@ -634,12 +712,21 @@ class Studio:
         try:
             c = json.loads(read_text(self.ai_file()) or 'null')
             return c if isinstance(c, dict) else None
-        except ValueError:
+        except (OSError, ValueError):   # 깨졌거나 잠깐 못 읽음 → 없는 셈 (여기서 멈추면 0.15초마다 부르는 poll 이 프로그램을 닫음)
             return None
 
     def ai_info(self):
-        c = self.ai_load()
-        return {'has': True, 'kind': S(c, 'kind'), 'base': S(c, 'base'), 'model': S(c, 'model')} if c else {'has': False}
+        c = self.ai_load()   # has = 키까지 있음, set = 주소·모델은 정해 둠(키는 잊었을 수 있음)
+        if not c:
+            return {'has': False}
+        left = self.sec_left(('', 'api')) if S(c, 'keep') == 'mem' and self.ai_key(c) else None
+        return {'has': bool(self.ai_key(c)), 'set': True, 'kind': S(c, 'kind'), 'base': S(c, 'base'), 'model': S(c, 'model'), 'keep': S(c, 'keep') or 'disk', 'left': -1 if left is None else left}
+
+    def ai_key(self, c):   # 잠긴 키. keep=mem 이면 파일이 아니라 이 프로그램의 메모리에
+        if S(c, 'keep') != 'mem':
+            return S(c, 'key')
+        self.sec_tidy()
+        return self.sec.get(('', 'api'), ('',))[0]
 
     def ai_base(self, t):
         t = t.strip().rstrip('/')
@@ -661,20 +748,28 @@ class Studio:
         if kind not in ('anthropic', 'openai'):
             raise Bad('모르는 AI 방식이에요: ' + kind)
         base, key, old = self.ai_base(S(m, 'base')), S(m, 'k').strip(), self.ai_load()
+        keep = S(m, 'keep') or (S(old, 'keep') if old else '') or 'disk'
+        if keep not in ('mem', 'disk'):
+            raise Bad('모르는 기억 방법이에요: ' + keep)
+        at = self.sec.get(('', 'api'), ('', 0))[1] if not key else 0   # 키를 그대로 두고 모델만 바꾸면 넣은 때도 그대로
         if not key:
-            if not (old and old.get('kind') == kind and old.get('base') == base):
+            if not (old and old.get('kind') == kind and old.get('base') == base and self.ai_key(old)):
                 raise Bad('API 키를 넣어 주세요. (주소를 바꾸면 키도 다시 넣어야 해요)')
-            sec = S(old, 'key')
+            sec = self.ai_key(old)
         else:
             if not re.fullmatch(r'[\x21-\x7e]{1,4000}', key):
                 raise Bad('API 키에 한글이나 빈칸이 섞여 있어요.')
             sec = self.win.lock(key)
-        write_safe(self.ai_file(), J({'kind': kind, 'base': base, 'model': whole(S(m, 'model')).strip(), 'key': sec}).encode('utf-8'))
+        self.sec.pop(('', 'api'), None)
+        if keep == 'mem':
+            self.sec[('', 'api')] = (sec, at or time.time())
+        write_safe(self.ai_file(), J({'kind': kind, 'base': base, 'model': whole(S(m, 'model')).strip(), 'keep': keep, 'key': '' if keep == 'mem' else sec}).encode('utf-8'))
         return {'ai': self.ai_info()}
 
     def do_ai_clear(self, m, i):
         if os.path.isfile(self.ai_file()):
             os.remove(self.ai_file())
+        self.sec.pop(('', 'api'), None)
         return {'ai': self.ai_info()}
 
     def ai_url(self, c, path):
@@ -689,9 +784,9 @@ class Studio:
 
     def do_ai_call(self, m, i):   # 보내기만 하고, 답은 poll 이 받아서 돌려줌 (창이 안 멈추게)
         c = self.ai_load()
-        if not c:
-            raise Bad('API 키를 먼저 넣어 주세요.')
-        body, url, key = self.text_of(m).encode('utf-8'), self.ai_url(c, S(m, 'path')), self.win.unlock(S(c, 'key'))
+        if not c or not self.ai_key(c):
+            raise Bad('API 키를 먼저 넣어 주세요. ([🔌 에이전트 연결])')
+        body, url, key = self.text_of(m).encode('utf-8'), self.ai_url(c, S(m, 'path')), self.win.unlock(self.ai_key(c))
         h = {}
         if c.get('kind') == 'anthropic':
             h['x-api-key'] = key
@@ -726,7 +821,7 @@ class Studio:
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
           'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'runs': do_runs, 'link': do_link,
-          'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
+          'sec': do_sec, 'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''
         i = 0
@@ -746,9 +841,11 @@ class Studio:
             return J({'id': i, 'ok': False, 'err': str(e) or type(e).__name__})
 
     def poll(self):   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말들
-        out = []
         with self.lock:
+            out = self.due   # 중간에 오류가 나도 담아 둔 말(실행 끝남 등)은 다음 번에 마저 보냄
             st = self.run
+            if st or self.rec:
+                self.win.stay_low()
             if st:
                 code = st['proc'].poll()   # 끝났는지를 먼저 보고 기록을 읽어야 마지막 줄을 안 놓침
                 try:
@@ -775,6 +872,9 @@ class Studio:
                     t = read_text(rc['live'])
                 except OSError:
                     pass
+                if code is not None and t is None and os.path.isfile(rc['live']) and rc['wait'] < 40:   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
+                    rc['wait'] += 1
+                    code = None
                 if code is None and t and t != rc['seen']:
                     rc['seen'] = t
                     out.append({'ev': rc['ev'], 'text': t})
@@ -787,6 +887,8 @@ class Studio:
                     out.append({'ev': rc['ev'] + '.end', 'text': t, 'folder': rc['folder'], 'code': code - (1 << 32) if code > 0x7fffffff else code})
             if (st and not self.run) or (rc and not self.rec):
                 self.win.back()
+            if self.sec_tidy():   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
+                out.append(dict(self.sec_say(), ev='sec'))
             while self.late:
                 out.append(self.late.popleft())
             for k in list(self.asks):
@@ -797,6 +899,7 @@ class Studio:
                 elif a['out']:
                     out.append(a['out'])
                     del self.asks[k]
+            self.due = []
         return [J(o) for o in out]
 
 
@@ -994,10 +1097,15 @@ class App:
     def serve(self):
         threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
         self.win.show(self.studio.url + '?t=' + self.ticket, os.path.join(self.studio.data, 'edge-%08x' % zlib.crc32(self.studio.root.lower().encode('utf-8', 'replace'))))   # 폴더마다 따로: 같이 쓰면 두 번째 프로그램의 창이 첫 번째 엣지에 딸려 떠서 서로 헷갈림
-        t0 = time.monotonic()
+        t0, bad = time.monotonic(), 0
         while True:
             time.sleep(0.15)
-            js = self.studio.poll()
+            try:
+                js, bad = self.studio.poll(), 0
+            except Exception:   # 잠깐의 오류로 프로그램(기억한 암호·도는 매크로 보기)을 닫지 않음. 6초 내내 안 되면 그때 알림
+                js, bad = [], bad + 1
+                if bad > 40:
+                    raise
             if js:
                 self.push(js)
             if self.pages:

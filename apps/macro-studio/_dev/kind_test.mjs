@@ -79,11 +79,11 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 
 /* ---------- 3) 녹화기 코드 모양: 뒤 창 클릭 · 스레드 DPI (윈도우 함수라 실행은 윈도우에서) ---------- */
 {
-  ok(CS.includes('IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1;') && CS.includes('r.Back = !SameTop(hp, GetForegroundWindow()); r.Pic = Snap(m.pt.X, m.pt.Y); } }'),
+  ok(CS.includes('IntPtr hp = WindowFromPoint(m.pt); if (!Mine(hp)) { r = new Raw(); r.Kind = 1;') && CS.includes('r.Back = !SameTop(hp, GetForegroundWindow()); r.Pic = Snap(m.pt.X, m.pt.Y); r.Fg = GetForegroundWindow(); r.Root = GetAncestor(hp, 2);'),
     '훅(누를 때): 누른 창이 맨 앞 창인지 그 자리에서 봄(클릭이 창을 앞으로 가져오기 전)');
   ok(/static bool SameTop\(IntPtr hp, IntPtr fg\) \{\s*if \(hp == IntPtr\.Zero \|\| fg == IntPtr\.Zero\) return false;\s*return GetAncestor\(hp, 2\) == GetAncestor\(fg, 2\) \|\| GetAncestor\(hp, 3\) == GetAncestor\(fg, 3\);/.test(CS)
     && CS.includes('[DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);'), '앞 창 = 같은 최상위 창(GA_ROOT) 또는 같은 주인(GA_ROOTOWNER: 메뉴·목록 펼침), 모르면 뒤 창(좌표)');
-  ok(CS.includes('if (downTarget != null && r.Back) downTarget.Back = true;'), '작업 스레드: 뒤 창이면 녹화 대상에 표시');
+  ok(CS.includes('if (downTarget != null && r.Back && downWin == null) downTarget.Back = true;'), '작업 스레드: 무슨 창인지 모르는 뒤 창이면 녹화 대상에 표시 (알면 \'창 앞으로\'를 앞에 적음 — recset_test)');
   ok(CS.includes('if (UseNames && known && tg.Findable && !tg.Back) { s.Type = "webclick"; s.Target = tg; }'), 'RecCore: 뒤 창 클릭은 이름 찾기로 안 만듦');
   ok(CS.includes('(t.Back ? ",\\"back\\":true" : "")'), 'RecCore JSON: rec.back');
   ok(CS.includes('public static void DpiThread() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } }'), 'DpiThread: 모니터별 DPI v2, 없는 윈도우면 그냥 지나감');
@@ -92,7 +92,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   const pump = /void Pump\(ManualResetEvent set\) \{\s*try \{\s*RecUia\.DpiThread\(\);[^\n]*\n(?:(?!SetWindowsHookEx)[\s\S]){0,240}hMouse = SetWindowsHookEx\(14, mouseFn, mod, 0\);\s*hKey = SetWindowsHookEx\(13, keyFn, mod, 0\);/;   // 훅만 받는 줄기: 걸기 전에 맞춤
   const covered = t => /^delegate \(\) \{ (RecUia\.)?DpiThread\(\);/.test(t) || (/^Work\);/.test(t) && /void Work\(\) \{\s*RecUia\.DpiThread\(\);/.test(CS)) || (/^delegate \(\) \{ Pump\(set\); \}\)/.test(t) && pump.test(CS));
   const asks = threads.filter(t => /^delegate \(\) \{ McView\.Read\(web, 2500\); \}\)/.test(t)).length;   // 시작 화면의 주소만 읽는 스레드: 자리를 안 재서 필요 없음 (창 자리는 녹화를 시작하는 스레드가 잼)
-  ok(asks === 1 && threads.length === 6 && threads.filter(covered).length === 5, '녹화기 스레드 5개(시간 제한·알림창·훅·작업·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
+  ok(asks === 1 && threads.length === 8 && threads.filter(covered).length === 7, '녹화기 스레드 7개(시간 제한·알림창·누른 이름·둘째 물음·훅·작업·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
   ok(pump.test(CS) && (CS.match(/= SetWindowsHookEx\(/g) || []).length === 2, '훅을 거는 스레드(훅 함수가 도는 곳)도 DpiThread — 훅은 거기서만 걺');
   ok(/public bool Start\(\) \{\s*if \(hookTh != null\) return true;\s*RecUia\.DpiThread\(\);/.test(CS), '녹화 창의 스레드(가리키기 미리 보기·F7 창 자리)도 DpiThread');
   const REC = G.genRecorder();

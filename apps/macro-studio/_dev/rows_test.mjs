@@ -225,7 +225,7 @@ if (pwsh) {
       'function MousePos(){ return @(5,5) }',
       '$script:finds = New-Object System.Collections.Queue',
       ...(finds || []).map(f => `$script:finds.Enqueue(${f ? `@(${f[0]},${f[1]})` : '$null'})`),
-      "function WebWhy { '' }",
+      "function WebWhy { '' }", "function WebPop { '' }",
       "function FindWeb { $script:lastErr = ''; $script:findEx = $false; if($script:finds.Count -eq 0){ RunLog 'FIND empty'; return $null }; $v = $script:finds.Dequeue(); if($null -eq $v){ $script:lastErr = 'notfound'; RunLog 'FIND none'; return $null }; RunLog ('FIND ' + $v[0] + ',' + $v[1]); return @($v[0], $v[1]) }",
       `$script:cells = Get-Content -Raw -Encoding UTF8 ${q(cf)} | ConvertFrom-Json`,
       '$script:fails = @{}',

@@ -33,7 +33,7 @@ function deskOnMessage(m) {
     if (m.ok) w.yes(m); else w.no(Object.assign(new Error(m.err || '알 수 없는 오류'), { why: m.why || '', plain: true }));
     return;
   }
-  const f = { log: deskLog, 'run.end': deskRunEnd, rec: deskRecLive, 'rec.end': deskRecEnd, 'pick.end': deskPickEnd, bye: deskBye }[m.ev];
+  const f = { log: deskLog, 'run.end': deskRunEnd, rec: deskRecLive, 'rec.end': deskRecEnd, 'pick.end': deskPickEnd, bye: deskBye, sec: x => secGot(x) }[m.ev];
   if (f) f(m);
 }
 
@@ -84,11 +84,12 @@ async function deskRun(mode = 'run') {
   if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   if (!l.steps.length) { toast('먼저 ● 녹화하거나 동작을 추가하세요'); return; }
   if (real && hasIssues(l) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
-  desk.run = { loopId: l.id, mode, text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l) }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
+  const sec = await secReady(l, l.steps, mode).catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;   // 🔒 모자란 암호만 물음 (secret.js)
+  desk.run = { loopId: l.id, mode, text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), sec }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([l]);
-    await deskCall('run', { folder: l.folder, mode, lang: state.packLang === 'py' ? 'py' : 'ps', ai: needsAi(flatCalls(l).steps) || l.aiHeal === 'ai' });
+    await deskCall('run', { folder: l.folder, mode, lang: state.packLang === 'py' ? 'py' : 'ps', ai: needsAi(flatCalls(l).steps) || l.aiHeal === 'ai', room: l.id, sec });
   } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
   deskBar();
 }
@@ -109,6 +110,15 @@ function deskNeedVars(l, steps) {   // 이 부분이 쓰는데 앞(바깥) 동�
 }
 /* 👀 어디인지 보기 (F5): 시험 실행(-Dry)으로 그 동작만 = 찾고 마우스만 그 자리로. 잠깐 멈춰 있어 어디인지 보임 */
 function deskCanLook(s) { return !!s && (['click', 'move', 'drag'].includes(s.type) || (isFindStep(s) && !['none', 'gone', 'read'].includes(s.act))); }
+/* 일부만 실행할 때 먼저 앞으로 가져올 창: 그 동작을 녹화한 웹 페이지 → 없으면 바로 앞의 시작 화면·창 앞으로. 떠 있을 때만 앞으로 가져오고, 새로 열거나 멈추지는 않음 */
+function deskLead(l, steps) {
+  const s = steps[0]; if (!s || ['scene', 'win', 'url'].includes(s.type)) return [];
+  let b = null, on = true; walkOn(l.steps, x => { if (x.id === s.id) on = false; if (on && ['scene', 'win'].includes(x.type)) b = x; });
+  const r = s.rec && typeof s.rec === 'object' ? s.rec : {}, u = urlClean(r.url), win = (title, app) => (String(title || '').trim() ? [{ id: 'partvar90', type: 'win', title, app: app || '', miss: 'go' }] : []);
+  if (u) return [{ id: 'partvar90', type: 'scene', on: 'web', url: u, diff: 'part' }];
+  if (r.title && r.app) return win(winTitle(r.title), r.app);
+  return !b ? [] : b.type === 'win' ? win(b.title, b.app) : b.on === 'app' ? win(b.win) : b.on === 'desktop' || !urlClean(b.url) ? [] : [{ id: 'partvar90', type: 'scene', on: 'web', url: b.url, diff: 'part' }];
+}
 async function deskPart(id, onward, look) {
   const l = activeLoop(); if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
@@ -119,13 +129,14 @@ async function deskPart(id, onward, look) {
     const had = (l.vars || []).find(v => cleanVarName(v.name) === n), v = prompt(`{${n}} 은(는) 앞 동작이 담는 값이에요. 이번에 쓸 값을 적으세요.`, had ? String(had.value ?? '') : '');
     if (v === null) return; pre.push({ id: 'partvar' + pre.length, type: 'setvar', name: n, from: 'value', value: v.replace(/[{}]/g, '') });
   }
-  if (look) steps.push({ id: 'partvar99', type: 'wait', sec: 1.5 });
-  desk.run = { loopId: l.id, mode: look ? 'look' : 'part', text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), what: Array.isArray(onward) ? `고른 ${steps.length}개` : onward === 'to' ? stepNo(steps[steps.length - 1].id, l.steps) + '까지' : onward ? stepNo(steps[0].id, l.steps) + '부터' : look ? stepNo(id, l.steps) + ' 자리 보기' : stepNo(id, l.steps) + '만' }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
+  if (look) steps.push({ id: 'partvar99', type: 'wait', sec: 1.5 }); else pre.push(...secPre(l, steps));
+  const sec = await secReady(l, [...pre, ...steps], look ? 'look' : 'part').catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;
+  desk.run = { loopId: l.id, mode: look ? 'look' : 'part', text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), sec, what: Array.isArray(onward) ? `고른 ${steps.length}개` : onward === 'to' ? stepNo(steps[steps.length - 1].id, l.steps) + '까지' : onward ? stepNo(steps[0].id, l.steps) + '부터' : look ? stepNo(id, l.steps) + ' 자리 보기' : stepNo(id, l.steps) + '만' }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([]);
-    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
-    await deskCall('run', { folder: l.folder, mode: look ? 'look' : 'part', ai: needsAi(flatCalls({ ...l, steps }).steps) || l.aiHeal === 'ai' });
+    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : deskLead(l, steps)), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
+    await deskCall('run', { folder: l.folder, mode: look ? 'look' : 'part', ai: needsAi(flatCalls({ ...l, steps }).steps) || l.aiHeal === 'ai', room: l.id, sec });
   } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
   deskBar();
 }
@@ -176,11 +187,12 @@ function deskRunEnd(m) {
   const l = state.loops.find(x => x.id === r.loopId), name = r.what || DESK_MODE[r.mode] || '실행';
   if (r.mode === 'capture' || r.mode === 'editvars') { desk.msg = { kind: '', text: `${name} 창을 닫았어요` }; deskMark(); deskBar(); return; }
   const p = rlParse(r.text), last = p.runs[p.runs.length - 1];
-  if (!l || !last) {
+  if (!l) { desk.msg = { kind: '', text: `${name}이(가) 끝났어요 (그 작업방은 지금 목록에 없어요)` }; deskMark(); deskBar(); return; }
+  if (!last) {
     desk.msg = { kind: 'bad', text: `${name} 창이 동작을 하나도 하기 전에 닫혔어요${m.code ? ` (코드 ${m.code})` : ''}. 백신·회사 보안 설정이 막았을 수 있어요 — [더 보기] → PC 점검으로 확인하세요.` };
     deskMark(); deskBar(); return;
   }
-  rl = { loopId: l.id, text: r.text, p, base: r.base };
+  rl = { loopId: l.id, text: r.text, p, base: r.base }; secAfter(r, last, l); secLine();
   const keep = (r.mode === 'part' || r.mode === 'look') && desk.res && desk.res.loopId === l.id ? desk.res.by : new Map(), by = new Map(keep);   // 하나만 돌렸으면 나머지 표시는 그대로
   deskTally(r.text, last, r.mode).forEach((o, id) => { if (o.k) by.set(id, { ...o, seen: r.seen.get(id) }); }); desk.res = { loopId: l.id, by };
   setTimeout(() => { const e = document.querySelector('#desk-bar .desk-msg'); if (e) e.scrollIntoView({ block: 'nearest' }); }, 0);   // 아래로 내려가 있었어도 결과가 보이게
@@ -278,42 +290,50 @@ async function deskChat(model, system, messages, schema, signal) {
   const u = o.usage || {};
   return { text, content: text, model: o.model || model, usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 } };
 }
-const DESK_KIND = { anthropic: 'Claude (Anthropic 방식)', openai: '회사 AI · GPT (OpenAI 방식)' };
+const DESK_KIND = { anthropic: 'Claude (Anthropic 방식)', openai: '회사 AI · GPT (OpenAI 방식)' }, DESK_KIND_S = { anthropic: 'Claude', openai: '회사 AI' };
+function deskHost(a) { try { return new URL(a.base).host; } catch { return a.base || ''; } }
+function deskAiLine() {   // AI 도우미 창: 상태 한 줄과 [에이전트 연결] 단추만 (M2)
+  const a = desk.ai;
+  return `<div class="ai-key desk-ai-line"><p class="${a.has ? 'desk-ai-ok' : ''}">${a.has ? `✔ <b>${escapeHtml(DESK_KIND_S[a.kind] || a.kind)}</b> 에 연결돼 있어요<br><small>${escapeHtml(deskHost(a))}${a.model ? ' · ' + escapeHtml(a.model) : ''}</small>` : a.set ? '키 기억 시간이 지났거나 프로그램을 껐다 켜서 <b>키를 잊었어요</b>. 키만 다시 넣으면 돼요.' : '아직 AI 에 연결하지 않았어요. 한 번만 연결하면 여기서 말로 부탁할 수 있어요.'}</p>
+      <div class="ai-row"><button type="button" class="mini" id="ai-agent">🔌 에이전트 연결${a.has ? ' 바꾸기' : ''}</button></div></div>`;
+}
+const deskKeepSay = a => (a.keep === 'mem' ? (a.left < 0 ? '키는 프로그램을 끌 때까지만 기억해요' : `키는 ${secTill(Date.now() + a.left * 1000)}만 기억해요`) : '키는 이 PC 에만 잠가 뒀어요');
 function deskAiHtml() {
-  const a = desk.ai, edit = desk.aiEdit || !a.has, kind = desk.aiKind || a.kind || 'anthropic', same = a.has && a.kind === kind;
-  let host = a.base || ''; try { host = new URL(a.base).host; } catch { /* */ }
-  if (!edit) return `<div class="ai-key"><p class="desk-ai-ok">✔ <b>${escapeHtml(DESK_KIND[a.kind] || a.kind)}</b> 에 연결해 뒀어요<br><small>${escapeHtml(host)}${a.model ? ' · ' + escapeHtml(a.model) : ''} · 키는 이 PC 에만 잠가 뒀어요</small></p>
+  const a = desk.ai, edit = desk.aiEdit || !a.has, kind = desk.aiKind || a.kind || 'anthropic', same = a.set && a.kind === kind, keep = desk.aiKeep || (a.set ? a.keep : 'mem');
+  if (!edit) return `<div class="ai-key"><p class="desk-ai-ok">✔ <b>${escapeHtml(DESK_KIND[a.kind] || a.kind)}</b> 에 연결해 뒀어요<br><small>${escapeHtml(deskHost(a))}${a.model ? ' · ' + escapeHtml(a.model) : ''}<br>${deskKeepSay(a)}</small></p>
       <div class="ai-row"><button type="button" class="mini" id="desk-ai-check">연결 확인</button><button type="button" class="mini" id="desk-ai-list">모델 고르기</button><button type="button" class="mini ghost" id="desk-ai-edit">바꾸기</button><button type="button" class="mini ghost danger" id="desk-ai-del">지우기</button></div>${desk.aiModels ? `<div class="ai-row desk-models"><select id="desk-ai-pick" aria-label="모델">${desk.aiModels.map(m => `<option value="${escapeHtml(m.id)}"${m.id === a.model ? ' selected' : ''}>${escapeHtml(m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id)}</option>`).join('')}${a.model && !desk.aiModels.some(m => m.id === a.model) ? `<option value="${escapeHtml(a.model)}" selected>${escapeHtml(a.model)} — 지금 것 (목록에 없음)</option>` : ''}${a.model ? '' : '<option value="" selected>안 정함 (회사가 정한 것)</option>'}</select><button type="button" class="mini" id="desk-ai-use">이 모델로</button></div>` : ''}</div>`;
   return `<div class="ai-key">
       <label class="field"><span>어떤 AI 인가요?</span><select id="desk-ai-kind">${Object.entries(DESK_KIND).map(([v, t]) => `<option value="${v}"${v === kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field"><span>주소${kind === 'anthropic' ? ' (회사가 따로 준 주소가 없으면 그대로)' : ' (회사 안내에 적힌 API 주소)'}</span><input type="url" id="desk-ai-base" autocomplete="off" spellcheck="false" placeholder="https://…/v1" value="${escapeHtml(same ? a.base : kind === 'anthropic' ? 'https://api.anthropic.com' : '')}"></label>
       <label class="field"><span>모델 이름${kind === 'openai' ? ' (안내에 없으면 비워 두기)' : ''}</span><input type="text" id="desk-ai-model" autocomplete="off" spellcheck="false" list="desk-ai-models" value="${escapeHtml(same ? a.model : kind === 'anthropic' ? aiModel() : '')}"></label>
       ${kind === 'anthropic' ? `<datalist id="desk-ai-models">${Object.entries(AI_MODELS).map(([v, t]) => `<option value="${v}">${escapeHtml(t)}</option>`).join('')}</datalist>` : ''}
-      <label class="field"><span>API 키${same ? ' (비워 두면 지금 키 그대로)' : ''}</span><input type="password" id="desk-ai-k" autocomplete="off"></label>
+      <label class="field"><span>API 키${same && a.has ? ' (비워 두면 지금 키 그대로)' : ''}</span><input type="password" id="desk-ai-k" autocomplete="one-time-code"></label>
+      <label class="field"><span>키를 언제까지 기억할까요?</span><select id="desk-ai-keep"><option value="mem"${keep === 'mem' ? ' selected' : ''}>${secHours() > 0 ? `${secHours()}시간만` : '끌 때까지만'} — 프로그램을 끄면 잊음</option><option value="disk"${keep === 'disk' ? ' selected' : ''}>이 PC 에 잠가서 저장 — 다음에 켜도 안 물음</option></select></label>
       <div class="ai-row"><button type="button" class="mini" id="desk-ai-save">저장하고 확인</button>${a.has ? '<button type="button" class="mini ghost" id="desk-ai-cancel">그만두기</button>' : ''}</div>
-      <p class="hint">키는 <b>윈도우 계정으로 잠가 이 PC 에만</b> 두고, 위 주소로만 보내요. 작업방 파일·공유 링크에는 안 들어가요. 쓴 만큼 요금이 나갈 수 있어요.</p></div>`;
+      <p class="hint">키는 <b>윈도우 계정으로 잠가 이 PC 에만</b> 두고(저장하지 않으면 메모리에만), 위 주소로만 보내요. 작업방 파일·공유 링크에는 안 들어가요. 쓴 만큼 요금이 나갈 수 있어요.</p></div>`;
 }
 function deskAiBind() {
-  const g = id => document.getElementById(id), redo = () => { aiReq(); aiRender(); };
-  const k = g('desk-ai-kind'); if (k) k.onchange = () => { desk.aiKind = k.value; redo(); };
+  const g = id => document.getElementById(id), redo = agentDraw, open = g('ai-agent'); if (open) open.onclick = agentOpen; if (!document.querySelector('.agent-box')) return;
+  const k = g('desk-ai-kind'); if (k) k.onchange = () => { desk.aiKind = k.value; redo(); g('desk-ai-kind').focus(); };
+  const kp = g('desk-ai-keep'); if (kp) kp.onchange = () => { desk.aiKeep = kp.value; };
   if (g('desk-ai-edit')) g('desk-ai-edit').onclick = () => { desk.aiEdit = true; desk.aiKind = ''; redo(); };
-  if (g('desk-ai-cancel')) g('desk-ai-cancel').onclick = () => { desk.aiEdit = false; desk.aiKind = ''; redo(); };
-  if (g('desk-ai-del')) g('desk-ai-del').onclick = async () => { if (!confirm('이 PC 에 넣어 둔 API 키를 지울까요?')) return; try { desk.ai = (await deskCall('ai.clear')).ai; redo(); aiStatus('키를 지웠어요', 'ok'); } catch (e) { aiStatus(e.message, 'err'); } };
+  if (g('desk-ai-cancel')) g('desk-ai-cancel').onclick = () => { desk.aiEdit = false; desk.aiKind = ''; desk.aiKeep = ''; redo(); };
+  if (g('desk-ai-del')) g('desk-ai-del').onclick = async () => { if (!confirm('API 키와 연결 설정을 지울까요?')) return; try { desk.ai = (await deskCall('ai.clear')).ai; redo(); agentSay('키를 지웠어요', 'ok'); } catch (e) { agentSay(e.message, 'err'); } };
   if (g('desk-ai-check')) g('desk-ai-check').onclick = deskAiCheck;
   if (g('desk-ai-list')) g('desk-ai-list').onclick = async () => {
-    aiStatus('쓸 수 있는 모델을 물어보는 중…');
-    try { desk.aiModels = await deskAiModels(); redo(); aiStatus(`모델 ${desk.aiModels.length}개를 받았어요. 골라서 [이 모델로]를 누르세요.`, 'ok'); g('desk-ai-pick').focus(); }
-    catch (e) { aiStatus(e.message, 'err'); }
+    agentSay('쓸 수 있는 모델을 물어보는 중…');
+    try { desk.aiModels = await deskAiModels(); redo(); agentSay(`모델 ${desk.aiModels.length}개를 받았어요. 골라서 [이 모델로]를 누르세요.`, 'ok'); g('desk-ai-pick').focus(); }
+    catch (e) { agentSay(e.message, 'err'); }
   };
   if (g('desk-ai-use')) g('desk-ai-use').onclick = async () => {
-    const a = desk.ai, m = g('desk-ai-pick').value; aiStatus('바꾸고 확인하는 중…');
-    try { desk.ai = (await deskCall('ai.set', { kind: a.kind, base: a.base, model: m, k: '' })).ai; desk.aiModels = null; redo(); await deskAiCheck(); } catch (e) { aiStatus(e.message, 'err'); }
+    const a = desk.ai, m = g('desk-ai-pick').value; agentSay('바꾸고 확인하는 중…');
+    try { desk.ai = (await deskCall('ai.set', { kind: a.kind, base: a.base, model: m, k: '' })).ai; desk.aiModels = null; redo(); await deskAiCheck(); } catch (e) { agentSay(e.message, 'err'); }
   };
   if (g('desk-ai-save')) g('desk-ai-save').onclick = async () => {
     try {
-      const r = await deskCall('ai.set', { kind: k.value, base: g('desk-ai-base').value, model: g('desk-ai-model').value, k: g('desk-ai-k').value });
-      desk.ai = r.ai; desk.aiEdit = false; desk.aiKind = ''; redo(); await deskAiCheck();
-    } catch (e) { aiStatus(e.message, 'err'); }
+      const r = await deskCall('ai.set', { kind: k.value, base: g('desk-ai-base').value, model: g('desk-ai-model').value, k: g('desk-ai-k').value, keep: g('desk-ai-keep').value });
+      g('desk-ai-k').value = ''; desk.ai = r.ai; desk.aiEdit = false; desk.aiKind = ''; desk.aiKeep = ''; redo(); await deskAiCheck();
+    } catch (e) { agentSay(e.message, 'err'); }
   };
 }
 /* 쓸 수 있는 모델 목록을 그 AI 회사에 물어봄 (L3): 새 모델이 나와도 프로그램을 안 고치고 고르게 */
@@ -329,12 +349,12 @@ async function deskAiModels() {
   if (!a.length) throw no('빈 목록'); return a.sort((x, y) => y.at - x.at || x.id.localeCompare(y.id)).slice(0, 200);
 }
 async function deskAiCheck() {
-  aiStatus('연결을 확인하는 중…');
+  agentSay('연결을 확인하는 중…');
   try {
     if (desk.ai.kind === 'openai') await deskChat(desk.ai.model, '짧게 답하세요.', [{ role: 'user', content: '{"ok":true} 라고만 답하세요.' }], { type: 'object' });
-    else { const m = String(desk.ai.model || ''), r = await deskAi('/v1/models?limit=100', '', { version: '2023-06-01' }); if (r.status !== 200) throw deskHttpErr(r); let o = null; try { o = JSON.parse(r.body); } catch { /* 회사 중계 */ } if (m && !deskOwnBase() && o && Array.isArray(o.data) && o.data.length && !o.has_more && !o.data.some(x => x.id === m || String(x.id).startsWith(m + '-'))) { aiStatus(`연결은 됐지만 "${m}" 모델이 목록에 없어요. [모델 고르기]로 바꾸세요.`, 'warn'); return; } }
-    aiStatus('연결됐어요 ✔ 이제 위에 하고 싶은 일을 적고 보내세요.', 'ok');
-  } catch (e) { aiStatus(e.why === 'net' ? '연결하지 못했어요 — 주소와 회사 인터넷 설정을 확인하세요: ' + e.message : e.message, 'err'); }
+    else { const m = String(desk.ai.model || ''), r = await deskAi('/v1/models?limit=100', '', { version: '2023-06-01' }); if (r.status !== 200) throw deskHttpErr(r); let o = null; try { o = JSON.parse(r.body); } catch { /* 회사 중계 */ } if (m && !deskOwnBase() && o && Array.isArray(o.data) && o.data.length && !o.has_more && !o.data.some(x => x.id === m || String(x.id).startsWith(m + '-'))) { agentSay(`연결은 됐지만 "${m}" 모델이 목록에 없어요. [모델 고르기]로 바꾸세요.`, 'warn'); return; } }
+    agentSay('연결됐어요 ✔ 이제 [🤖 AI로 고치기]에서 하고 싶은 일을 적고 보내세요.', 'ok');
+  } catch (e) { agentSay(e.why === 'net' ? '연결하지 못했어요 — 주소와 회사 인터넷 설정을 확인하세요: ' + e.message : e.message, 'err'); }
 }
 
 /* ---------- 화면: 맨 위 줄 ---------- */
@@ -355,18 +375,18 @@ function deskBar() {
   let h = `<div class="desk-main"><button type="button" class="btn desk-rec" data-desk="rec"${busy ? ' disabled' : ''}>● 녹화</button><button type="button" class="btn" data-desk="run"${busy || !activeLoop().steps.length ? ' disabled' : ''}>▶ 실행</button>`
     + (wide ? `<button type="button" class="btn secondary" data-desk="dry" title="누르지 않고 찾기만"${busy || !activeLoop().steps.length ? ' disabled' : ''}>🧪 시험 실행</button><button type="button" class="btn secondary" data-desk="step" title="동작마다 멈춤"${busy || !activeLoop().steps.length ? ' disabled' : ''}>👣 한 단계씩</button>`
       + `<label class="desk-speed"><span>빠르기</span><select id="desk-gap" title="동작 사이에 쉬는 시간">${[...DESK_GAPS, ...(DESK_GAPS.some(g => g[0] === gap) ? [] : [[gap, '지금']])].map(([v, t]) => `<option value="${v}"${v === gap ? ' selected' : ''}>${t} (${v}초)</option>`).join('')}</select></label>` : '')
-    + `<button type="button" class="btn secondary" data-desk="ai">🤖 AI로 고치기</button><button type="button" class="mini ghost" data-desk="more" aria-expanded="${desk.more}">더 보기</button></div>`;
+    + `<button type="button" class="btn secondary" data-desk="ai">🤖 AI로 고치기</button><button type="button" class="btn secondary agent" data-desk="agent">🔌 에이전트 연결</button><button type="button" class="mini ghost" data-desk="more" aria-expanded="${desk.more}">더 보기</button></div>`;
   if (desk.more) h += `<div class="desk-more">${DESK_MORE.filter(x => !wide || !['dry', 'step'].includes(x[0])).map(([k, t, d]) => `<button type="button" class="mini ghost" data-desk="${k}"${busy ? ' disabled' : ''}>${t}<small>${d}</small></button>`).join('')}</div>`;
   h += '<div class="desk-msg" role="status">';
   if (desk.err) h += `<p class="bad">⚠ ${escapeHtml(desk.err)}</p>`;
-  if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 것을 <b>읽기·기다리기·올리기</b></p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
+  if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 것을 <b>읽기·확인·기다리기·올리기</b></p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
   else if (r) { const no = r.cur ? stepNo(r.cur, activeLoop().steps) : ''; h += `<p><b>▶ ${r.what ? r.what + ' 실행' : DESK_MODE[r.mode]} 중</b>${no ? ` — ${no} 동작${r.mode === 'part' || r.mode === 'look' ? '' : ` / 모두 ${activeLoop().steps.length}개`}${r.bad ? '에서 멈춰 있어요 (검은 창을 보세요)' : ''}` : ''} · <b>F9 = 끝내기</b> <button type="button" class="mini ghost" data-desk="stop">강제로 끝내기</button></p>`; }
   else if (m) {
     const st = m.step && locate(m.step) ? locate(m.step).step : null, far = !st && m.step && stepHome(m.step);   // far = 🧩 부른 작업방 안의 동작
     h += `<p class="${m.kind || ''}">${escapeHtml(m.text)}</p>${m.say ? `<p class="what">${escapeHtml(m.say)}</p>` : ''}${m.why ? `<p class="why">${escapeHtml(m.why)}</p>` : ''}${m.kind === 'bad' ? deskPicHtml(st || (far && far.step), '📷 녹화할 때는 여기였어요') : ''}`;
     if (m.step || m.ai || m.dry || m.past) h += `<div class="ai-row">${st ? '<button type="button" class="mini" data-desk="fix">✏️ 고치기</button>' : far ? `<button type="button" class="mini" data-desk="fix">✏️ "${escapeHtml(String(far.l.name || '작업방').slice(0, 16))}" 작업방에서 고치기</button>` : ''}${st && m.err ? rlAlike({ errMsg: m.err }, st).map((x, i) => `<button type="button" class="mini" data-desk="alike" data-i="${i}">${escapeHtml(x.label)}</button>`).join('') : ''}${st && m.kind === 'bad' && deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}${st && m.onward ? '<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button>' : ''}${m.ai && !far ? '<button type="button" class="mini" data-desk="aifix">🤖 AI에게 맡기기</button>' : ''}${m.dry ? '<button type="button" class="mini" data-desk="dry">🧪 시험 실행</button>' : ''}${m.past ? '<button type="button" class="mini ghost" data-desk="log">📒 기록</button><button type="button" class="mini ghost" data-desk="pastok">닫기</button>' : ''}</div>`;
   }
-  s.innerHTML = h + '</div>'; deskPicFill(s);
+  s.innerHTML = h + '</div>'; deskPicFill(s); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘
   s.querySelectorAll('[data-desk]').forEach(b => { b.onclick = () => deskDo(b.dataset.desk, Number(b.dataset.i)); });
   const g = document.getElementById('desk-gap'); if (g) g.onchange = () => { activeLoop().gap = Number(g.value); save(); renderSettings(); deskBar(); };
 }
@@ -376,6 +396,7 @@ async function deskDo(k, i) {
     if (k === 'rec') await deskRec();
     else if (DESK_MODE[k]) await deskRun(k);
     else if (k === 'ai') { ai.mode = 'key'; aiOpen(); }
+    else if (k === 'agent') agentOpen();
     else if (k === 'more') { desk.more = !desk.more; deskBar(); }
     else if (k === 'stop') { if (confirm('검은 창에서 F9 를 눌러도 안 끝날 때만 쓰세요. 강제로 끝낼까요?')) await deskCall('run.stop'); }
     else if (k === 'alike') { const m = desk.msg, w = m && m.err && locate(m.step); if (w) rlUseAlike(m.step, rlAlike({ errMsg: m.err }, w.step)[i]); }
@@ -443,13 +464,14 @@ function deskLogUI() {
 async function deskBoot() {
   try {
     let h = await deskCall('hello'), o = null;
+    if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));   // 이 파일 뒤에 읽히는 것(pick·when·secret)까지 다 읽은 뒤에
     const read = t => { try { const x = JSON.parse(t); return x && Array.isArray(x.loops) && x.loops.length ? x : null; } catch { return null; } };
     if (h.text) { o = read(h.text); if (!o) { h = await deskCall('hello', { alt: true }); o = read(h.text || ''); desk.msg = { kind: 'bad', text: '작업방 파일이 깨져 있어 ' + (o ? '가장 최근 백업으로 열었어요' : '새로 시작해요') + ' (깨진 파일은 program 폴더에 workspace.bad.json 으로 남겼어요)' }; } }
     const web = h.web ? read(h.web) : null;
     desk.root = h.root; desk.site = h.site || ''; desk.ai = h.ai;
     restoreAll(o || web || seed());
     if (h.screen && h.screen.w) { state.screen = { w: h.screen.w, h: h.screen.h }; save(); initScreenControls(); }
-    desk.ready = true; desk.dirty = true; await deskFlush();
+    desk.ready = true; desk.dirty = true; await deskFlush(); secCall({ what: 'list' }).catch(() => {});
     if (web && o) deskOfferWeb(web); else if (web) await deskCall('web.done');
     deskBar();
     await deskPut([]);   // 공용 도구(녹화기·메뉴)
@@ -467,7 +489,7 @@ function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 �
 
 /* ---------- PC 프로그램 zip 만들기: 웹 첫 화면(index.html + site.js)의 [프로그램 받기]가 이 화면을 숨은 틀로 열어 deskZip() 을 부름 ---------- */
 const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서는 app/index.html
-const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
+const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'secret.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
 const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";

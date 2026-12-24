@@ -29,7 +29,7 @@ async function shareInflate(u8) {
 function shareDesign(l, opt = {}) {
   const d = designOf(l);
   delete d.loop.id; delete d.loop.folder;   // 받는 쪽에서 새로 정함
-  if (opt.dropVarValues !== false) d.loop.vars = (d.loop.vars || []).map(v => ({ name: v.name, value: '' }));
+  if (opt.dropVarValues !== false) d.loop.vars = (d.loop.vars || []).map(v => ({ name: v.name, value: '', ...(v.secret === true ? { secret: true } : {}) }));
   let cleared = 0;
   if (opt.dropValues) {
     const spec = aiStepSpec();

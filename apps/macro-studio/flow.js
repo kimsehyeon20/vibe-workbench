@@ -8,7 +8,7 @@
 const FLOW_MAX_STEPS = 400, FLOW_MAX_LOOP = 20;
 
 function flowNumStr(txt) {   // 파이썬 num_str 와 같게
-  let t = String(txt ?? '');
+  let t = halfNum(txt);
   t = t.replace(/[\u2212\u2013\u2014\u2012]/g, '-').replace(/-\s+(?=\d)/g, '-');
   const m = /-?\d[\d,]*(\.\d+)?/.exec(t);
   if (!m) return '';
@@ -19,7 +19,7 @@ function flowNumStr(txt) {   // 파이썬 num_str 와 같게
 }
 /* 계산(생성 파이썬 calc 와 같게): {변수} → 숫자, 쉼표 빼기, 숫자·+ - * / ( ) 만. eval 없이 직접 셈 */
 function flowCalc(expr, V) {
-  let e = String(expr ?? '').replace(/\{([^{}]+)\}/g, (m, k) => { const v = flowNumStr(V[k] ?? ''); if (v === '') throw new Error(`{${k}} 가 숫자가 아니에요: ${V[k] ?? ''}`); return '(' + v + ')'; });
+  let e = halfNum(expr).replace(/\{([^{}]+)\}/g, (m, k) => { const v = flowNumStr(V[k] ?? ''); if (v === '') throw new Error(`{${k}} 가 숫자가 아니에요: ${V[k] ?? ''}`); return '(' + v + ')'; });
   e = e.replace(/(\d),(?=\d{3})/g, '$1');
   if (!/^[0-9+\-*/(). ]+$/.test(e) || /\*\*|\/\//.test(e)) throw new Error('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + expr);
   const big = () => { throw new Error('숫자가 너무 커요(15자리까지): ' + expr); };   // 정수 부분 16자리부터·답이 1e15 이상 (PS·파이썬과 같게)
@@ -31,7 +31,13 @@ function flowCalc(expr, V) {
   const sum = () => { let v = prod(); while (t[i] === '+' || t[i] === '-') { const o = t[i++], r = prod(); v = o === '+' ? v + r : v - r; } return v; };
   const r = sum(); if (i !== t.length) bad();
   if (!(Math.abs(r) < 1e15)) big();
-  return Number.isInteger(r) ? String(r) : String(Math.round(r * 1e10) / 1e10);
+  return flowNumOut(r);
+}
+function flowNumOut(r) {   // 계산 답 적기 (PS·파이썬과 같게): 믿을 수 있는 15자리 → 소수 10자리까지 반올림, 1.2e-7 같은 꼴 없이
+  const [m, x] = Math.abs(r).toExponential(14).split('e'), sh = Number(x) - 4; let n = BigInt(m.replace('.', ''));   // |r| × 10^10 = n × 10^sh
+  if (sh >= 0) n *= 10n ** BigInt(sh); else { const k = 10n ** BigInt(-sh); n = (n * 2n + k) / (k * 2n); }
+  const s = String(n).padStart(11, '0'), out = (s.slice(0, -10) + '.' + s.slice(-10)).replace(/\.?0+$/, '');
+  return r < 0 && n ? '-' + out : out;
 }
 function flowNum(txt) { const s = flowNumStr(txt); return s ? Number(s) : null; }
 function flowTextCond(a, b, op) { a = String(a ?? '').trim().toLowerCase(); b = String(b ?? '').trim().toLowerCase(); return op === 'has' ? a.includes(b) : op === 'ne' ? a !== b : a === b; }
@@ -41,7 +47,7 @@ function flowTextOp(s, op, a, b, n) {
   s = String(s ?? ''); a = String(a ?? ''); b = String(b ?? ''); n = Math.max(1, Math.round(Number(n)) || 1);
   if (op === 'replace') return a ? s.split(a).join(b) : s;
   if (op === 'nospace') return s.replace(/[ \t\u00a0\u3000]/g, '');
-  if (op === 'digits') return s.replace(/[^0-9]/g, '');
+  if (op === 'digits') return halfNum(s).replace(/[^0-9]/g, '');
   if (op === 'trim') return s.replace(/^[ \t\r\n\u00a0\u3000]+|[ \t\r\n\u00a0\u3000]+$/g, '');
   if (op === 'between' || op === 'after' || op === 'before') {
     const i = s.indexOf(a); if (i < 0) return '';
@@ -50,8 +56,8 @@ function flowTextOp(s, op, a, b, n) {
     if (op === 'after' || !b) return s.slice(st);
     const j = s.indexOf(b, st); return j < 0 ? '' : s.slice(st, j);
   }
-  if (op === 'left') return s.slice(0, n);
-  if (op === 'right') return s.slice(Math.max(0, s.length - n));
+  if (op === 'left') return [...s].slice(0, n).join('');
+  if (op === 'right') return [...s].slice(-n).join('');
   if (op === 'line') { const ls = s.replace(/\r\n?/g, '\n').split('\n'); return n <= ls.length ? ls[n - 1] : ''; }
   return s;
 }
@@ -66,7 +72,7 @@ function flowTable(v) { const L = String(v).split('\n'); return v ? `${L.length}
 /* 따라가기. answers = 지금까지 고른 답(순서대로). 돌려줌: { trace, vars, need(더 고를 것 | null), end: done|stop|limit|need, warns } */
 function flowRun(l, answers, opts) {
   opts = opts || {}; l = flatCalls(l);   // 🧩 부른 작업방 안까지 따라감 (K5)
-  const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = String(v.value ?? ''); });
+  const V = {}; (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V[n] = v.secret === true ? '••••' : String(v.value ?? ''); });
   const trace = [], warns = []; let ai = 0, count = 0, need = null, end = 'done';
   const STOP = { stop: 1 }, BREAK = { brk: 1 }, NEXT = { next: 1 }, NEED = { need: 1 }, LIMIT = { limit: 1 };
   const fill = s => { s = String(s ?? ''); for (const [k, v] of Object.entries(V)) s = s.split('{' + k + '}').join(v); return s; };
@@ -134,7 +140,7 @@ function flowRun(l, answers, opts) {
           for (;; g.t++) { const keep = groups.length; groups.push(g); try { run(s.children, depth + 1, inLoop); break; } catch (e) { if (e !== g) throw e; put(depth + 1, null, 'round', `${g.t + 1}번째 다시`); } finally { groups.length = keep; } }
           break;
         }
-        case 'if': {
+        case 'if': case 'check': {
           const w = s.what || 'region';
           let ok, how;
           if (w === 'var') {
@@ -154,6 +160,11 @@ function flowRun(l, answers, opts) {
             const a = ask({ id: s.id, kind: 'text', label: `화면 영역에서 읽을 ${s.read === 'number' ? '숫자' : '글자'}를 적어 주세요${two ? ' (영역1)' : ''}`, placeholder: s.read === 'number' ? '예: 1,250' : '예: 승인' });
             const b = two ? ask({ id: s.id, kind: 'text', label: '영역2에서 읽을 값', placeholder: '' }) : fill(s.value);
             ok = flowCond(s, a, b, two); how = `읽은 값 "${a}"${two ? ` · 영역2 "${b}"` : ''}`;
+          }
+          if (s.type === 'check') {   // ✅ 값 확인 (듀엣 1): 틀리면 PC 에선 멈춰 묻거나(stop) 적고 계속(warn). 흐름 보기는 멈춤까지만 보여 주고 이어서 봄
+            put(depth, s, 'cond', `${base} → ${ok ? '맞음' : '틀림'}`, { how, ok });
+            if (!ok) put(depth, s, checkFail(s) === 'warn' ? 'warn' : 'pause', checkFail(s) === 'warn' ? `확인 틀림 (${how}) — 기록에 적고 계속해요` : `확인 틀림 (${how}) — PC 에선 여기서 멈추고 물어요 (F8 다시 확인 · F7 무시하고 진행 · F9 끝)`);
+            break;
           }
           put(depth, s, 'cond', `${base} → ${ok ? '맞음' : '아님'}`, { how, ok });
           const branch = ok ? s.children : s.elseChildren;
