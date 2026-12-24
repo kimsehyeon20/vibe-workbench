@@ -70,7 +70,12 @@ function aiStepSpec() {
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
     win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 단축키 말고 이것 (Alt+Tab 은 창 차례에 따라 다른 곳으로 감)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' } },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
-    wait: { sec: { t: 'num', d: 1 } },
+    wait: {
+      until: { t: 'enum', e: Object.keys(WAIT_FOR), d: 'sec', h: 'sec = 정한 초(sec 칸) · file = 매크로를 시작한 뒤에 새로 생긴 파일이 다 내려받아질 때까지(dir·pattern·max·saveTo·ifNone 칸) · clock = 정한 시각까지(time·past 칸)' },
+      sec: { t: 'num', d: 1 }, dir: { t: 'str', d: '', h: 'until=file: 볼 폴더. 내려받기면 %USERPROFILE%\\Downloads' }, pattern: { t: 'str', d: '', h: 'until=file: 이름 무늬. 예: *.xlsx' },
+      max: { t: 'int', d: 120, h: 'until=file: 많아야 몇 초' }, saveTo: { t: 'str', d: '', h: 'until=file: 그 파일의 전체 경로를 담을 변수 → 뒤에서 {변수} 로 씀' }, ifNone: { t: 'enum', e: ['pause', 'skip'], d: 'pause', h: 'until=file: 끝내 안 오면. skip = 변수는 빈 값으로 두고 계속' },
+      time: { t: 'str', d: '', h: 'until=clock: 24시간 HH:MM. 자정을 넘겨도 가까운 쪽으로 봄' }, past: { t: 'enum', e: ['go', 'next'], d: 'go', h: 'until=clock: 이미 지났으면 go = 바로 계속, next = 다음 날 그 시각' },
+    },
     imgclick: {
       img: { t: 'str', d: '', h: '미리 찍어 둔 그림 이름(사람이 PC에서 찍음)' },
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false },
@@ -344,6 +349,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
 - 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 날짜는 달력을 누르는 동작 대신 value="2026-12-22"(달력으로만 고르는 읽기 전용 칸도 달력을 펴서 고름). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
 - 브라우저 알림 창(alert·confirm: [확인]·[취소])이 떠 있는 동안에는 그 뒤 화면을 누르거나 읽을 수 없습니다. 읽기·값 넣기는 알림 창을 닫는 동작 뒤에 두고, 마지막 바퀴에만 알림 창이 뜨면 그 바퀴에서는 조건(if)으로 건너뛰세요.
+- 내려받기·엑셀 저장 단추를 누른 바로 뒤에는 고정 대기 대신 wait(until=file, dir=%USERPROFILE%\\Downloads, pattern=*.xlsx, saveTo=파일)를 두고, 그 파일은 {파일} 로 이어서 쓰세요(예전 파일을 잘못 집지 않음).
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 표·목록 전체를 엑셀로면 한 줄씩 돌지 말고 ctype=table, near=머리글 글자 하나 → excel(many=true, value="{표}", cell=A1). 여러 쪽이면 그 뒤 repeat 안에 다음 단추(notfound=continue) → 같은 readTo 로 head=false, fill=true, fresh=true, notfound=continue, saveTo=읽음 → if(읽음 eq 0) break → excel(many=true, pos=next, col=A). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.

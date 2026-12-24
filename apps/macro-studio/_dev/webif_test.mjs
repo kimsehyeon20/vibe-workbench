@@ -320,7 +320,7 @@ if (ONLY.includes('ui')) {
   }
   // AI 도우미
   const spec = J.aiStepSpec(), sys = J.aiSystemPrompt(spec);
-  ok(spec.if.what.e.includes('web') && ['yes', 'no', 'able', 'gray'].every(k => spec.if.op.e.includes(k)) && ['by', 'name', 'aid', 'near', 'side', 'match', 'ctype', 'win', 'nth'].every(k => spec.if[k]) && /gray\(없거나 회색/.test(sys) && sys.length < 20000, 'AI: 칸과 설명 (지시문 ' + sys.length + '자)');
+  ok(spec.if.what.e.includes('web') && ['yes', 'no', 'able', 'gray'].every(k => spec.if.op.e.includes(k)) && ['by', 'name', 'aid', 'near', 'side', 'match', 'ctype', 'win', 'nth'].every(k => spec.if[k]) && /gray\(없거나 회색/.test(sys) && sys.length < 22000, 'AI: 칸과 설명 (지시문 ' + sys.length + '자)');
   const F = o => Object.entries(o).map(([k, v]) => ({ k, v: String(v) })), run = (steps, ops) => { const l = LOOP(steps), m = J.aiMasker(), o = J.aiOutline(l, m); G.getState().loops[0] = l; return J.aiApplyOps(l, o, { summary: '', todo: [], ops }, m); };
   const put = f => { const r = run([say('t', 'x')], [{ op: 'insert', tmp: 'N1', ref: 'S1', where: 'after', list: 'children', step: { type: 'if', fields: F(f) } }]); return r.errs ? { errs: r.errs } : r.work.steps[1]; };
   const pickK = (s, ks) => ks.map(k => (s.errs ? 'errs' : s[k]));

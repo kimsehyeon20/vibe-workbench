@@ -12,6 +12,7 @@ function docFlags(s) {
   if (s.type === 'aiask') f.push(s.who === 'human' ? '🙋 사람에게 물음' : (s.see === 'none' ? '🤖 AI 판단(화면 안 보냄)' : '🤖 AI 판단 · 화면을 Anthropic 으로 보냄'));
   if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') { const w = s.act === 'gone' ? '안 사라지면' : isReadStep(s) ? '못 읽으면' : isSetStep(s) ? '못 넣으면' : '못 찾으면'; f.push(s.notfound === 'continue' ? w + ' 넘어감' : s.notfound === 'stop' ? w + ' 끝' : s.notfound === 'next' ? w + ' 이번 바퀴 건너뜀' : w + ' 멈춤'); if (altWays(s).length) f.push('🔁 못 찾으면 녹화 때 본 다른 방법으로도 (다르면 물음)'); }
   if (s.type === 'setvar' && s.from === 'ask' && s.secret === true) f.push('🔒 가려서 물음');
+  if (waitFor(s) === 'file') f.push(s.ifNone === 'skip' ? '안 오면 넘어감' : '안 오면 멈춰 물음');
   if (s.type === 'file') f.push(s.fileAct === 'copy' ? '📁 복사(원본 그대로)' : '📁 옮김(지우지 않음)');
   if (s.type === 'excel' && s.many === true && s.clear === true && s.pos !== 'next') f.push('🧹 넣은 표 아래의 옛 자료 지움');
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
@@ -45,6 +46,7 @@ function docBuild(l, opts = {}) {
   if (needsExcel(l.steps)) needs.push('엑셀(Excel)이 깔린 PC');
   if (needsAi(l.steps)) needs.push('AI에게 묻기: Claude API 키(없거나 회사에서 막히면 실행 창에서 사람에게 물어요)');
   if (all.some(s => s.type === 'file')) needs.push('파일 옮기기·복사: 폴더 ' + [...new Set(all.filter(s => s.type === 'file').flatMap(s => [s.from, s.to]).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 6).join(', '));
+  if (all.some(s => waitFor(s) === 'file')) needs.push('새 파일 기다리기: 폴더 ' + [...new Set(all.filter(s => waitFor(s) === 'file').map(s => String(s.dir || '').trim()).filter(Boolean))].slice(0, 6).join(', '));
   if (l.aiHeal === 'ai') needs.push('못 찾으면 F6 으로 AI 가 화면에서 자리 찾기(화면을 Anthropic 으로 보냄, 사람이 엔터로 확인)');
   const confirms = all.filter(s => s.confirm), aiScreen = all.filter(s => s.type === 'aiask' && s.who !== 'human' && s.see !== 'none');
   const vars = (l.vars || []).filter(v => cleanVarName(v.name));

@@ -264,6 +264,15 @@ function flowRun(l, answers, opts) {
           else { put(depth, s, 'pause', `${base} → 못 찾아 일시정지 (PC에선 F8 다시·F7 건너뛰기${l.aiHeal ? '·F6 자리 알려 주기' : ''})`); if (sv) setV(depth, s, sv, '0', 'F7 로 건너뛰면 0'); }
           break;
         }
+        case 'wait': {
+          if (waitFor(s) !== 'file') { put(depth, s, 'step', base); break; }
+          checkUnknown(depth, s, (s.dir || '') + ' ' + (s.pattern || ''));
+          const v = cleanVarName(s.saveTo);
+          if (ask({ id: s.id, kind: 'pick', label: `새 파일(${fill(waitPat(s))})이 올까요?`, options: ['옴', '안 옴'] }) === '옴') { put(depth, s, 'step', base); if (v) setV(depth, s, v, fill(s.dir).replace(/[\\/]+$/, '') + '\\(새 파일)', '새 파일의 자리'); break; }
+          if (s.ifNone !== 'skip') again(depth, s, base, '안 와');
+          put(depth, s, s.ifNone === 'skip' ? 'skip' : 'pause', `${base} → 안 와서 ${s.ifNone === 'skip' ? '넘어감' : '일시정지 (PC에선 F8 더 기다리기·F7 건너뛰기)'}`); if (v) setV(depth, s, v, '', '안 와서 빈 값');
+          break;
+        }
         case 'file': {
           checkUnknown(depth, s, (s.from || '') + ' ' + (s.to || ''));
           if (s.which === 'newest' || s.which === 'oldest') {

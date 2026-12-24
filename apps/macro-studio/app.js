@@ -24,7 +24,7 @@ const TYPES = {
   text:     { ico: '✏️', label: '글자 입력' },
   win:      { ico: '🪟', label: '창 활성화 (제목으로 찾기)' },
   scroll:   { ico: '🖲️', label: '스크롤' },
-  wait:     { ico: '⏱️', label: '대기 (초)' },
+  wait:     { ico: '⏱️', label: '기다리기' },
   imgclick: { ico: '🖼️', label: '이미지 찾아 클릭' },
   textclick:{ ico: '🔤', label: '글자 찾아 클릭' },
   webclick: { ico: '🧭', label: '웹 요소 찾아 클릭 (이름·옆 글자)' },
@@ -764,7 +764,7 @@ function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' 
 function isGoneStep(s) { return isFindStep(s) && s.act === 'gone'; }   // ⏳ 사라질 때까지 기다리기: 누르지 않음 → 실행 전 확인은 보통 동작처럼 기다리기 전에 물음
 function asksFirst(s) { return !isFindStep(s) || isGoneStep(s) || isReadStep(s) || isSetStep(s); }   // 실행 전 확인을 동작 전에 묻나 (누르는 찾기만 찾은 뒤에 물음)
 /* 실행 전 확인에서 건너뛸 때의 뒷정리 (찾기 결과 = 0 은 찾기 코드에서): 지난번 값이 남아 뒤의 조건이 엉뚱하게 가지 않게 */
-function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' || isGoneStep(s) || isSetStep(s) ? cleanVarName(s.saveTo) : ''; }
+function confirmSkipVar(s) { return s.type === 'aiask' ? (cleanVarName(s.saveTo) || 'AI답') : s.type === 'file' || waitFor(s) === 'file' || isGoneStep(s) || isSetStep(s) ? cleanVarName(s.saveTo) : ''; }
 /* 한 단계씩에서 F6 으로 건너뛸 때 (D12) 뒷정리할 변수·값: 확인에서 건너뛸 때와 같게 + 찾기의 결과 변수는 '못 찾음'과 같은 0 (안 찾았으니 지난 바퀴 값이 남지 않게) */
 function stepSkipVar(s) { return isFindStep(s) ? cleanVarName(s.saveTo) : confirmSkipVar(s); }
 function stepSkipVal(s) { return isFindStep(s) ? '0' : confirmSkipVal(s); }
@@ -857,7 +857,7 @@ function varNames(l, all) {
   (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) s.add(n); });
   (all ? walkSteps : walkOn)(l.steps, x => {
     if (x.type === 'setvar' && cleanVarName(x.name)) s.add(cleanVarName(x.name));
-    if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
+    if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file' || waitFor(x) === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
     if (isReadStep(x) && cleanVarName(x.readTo)) s.add(cleanVarName(x.readTo));   // 📖 웹 글자 읽기 (D13)
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
     if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}
@@ -1083,6 +1083,7 @@ function migrateStep(s) {
     if (s.type === 'textclick' && (s.act === 'read' || s.act === 'set')) s.act = 'none';
     if (s.type === 'webclick') webTidy(s);   // 🧷 찾는 방법 (D14)
   }
+  if (s.type === 'wait') waitTidy(s);   // ⏱ (Q1)
   const cl = childListsOf(s);
   if (cl) cl.forEach(c => (s[c.key] || (s[c.key] = [])).forEach(migrateStep));
 }
@@ -1294,7 +1295,7 @@ function stepDesc(s) {
     case 'text': { const t = String(s.text || ''); return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" 입력${typeHowDesc(s)}`; }
     case 'win': return `제목에 "${s.title}" 있는 창 앞으로`;
     case 'scroll': return `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸 스크롤`;
-    case 'wait': return `${s.sec}초 기다리기`;
+    case 'wait': return waitSay(s);
     case 'imgclick': return `이미지 '${cleanImgName(s.img) || '?'}' ${findDesc(s)}`;
     case 'textclick': return `글자 '${String(s.text || '').slice(0, 16)}' ${findDesc(s)}`;
     case 'webclick': return `${webShort(s)} ${findDesc(s)}${atUsable(s) ? ` · 안 되면 기록 자리 X ${num(s.atX)}, Y ${num(s.atY)} 확인` : ''}`;
@@ -1406,7 +1407,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'text': return ['글자 입력', '커서가 있는 칸', [q(s.text, 60), x.d].filter(Boolean).join(' · ')];
     case 'win': return ['창 앞으로', `'${sayCut(s.title) || '?'}'`, ''];
     case 'scroll': return ['스크롤', '', `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸`];
-    case 'wait': return ['기다리기', '', `${s.sec}초`];
+    case 'wait': return waitFor(s) === 'file' ? ['새 파일 기다리기', `${sayCut(waitPat(s), 20)} · ${sayCut(s.dir, 40)}`, cleanVarName(s.saveTo) ? `→ {${cleanVarName(s.saveTo)}}` : `${waitMax(s)}초까지`] : ['기다리기', '', waitFor(s) === 'clock' ? waitSay(s).replace(/ 기다리기/, '') : `${s.sec}초`];
     case 'imgclick': return [act, `'${cleanImgName(s.img) || '?'}' 그림`, x.d];
     case 'textclick': return [act, `글자 '${sayCut(s.text) || '?'}'`, x.d];
     case 'webclick': {
@@ -1507,7 +1508,7 @@ function stepIssue(s) {
     case 'text': return (s.text || '') === '' ? '입력할 글자가 비었어요' : null;
     case 'win': return String(s.title ?? '').trim() === '' ? '창 제목을 입력하세요' : null;
     case 'scroll': return (bad(s.amount) || Number(s.amount) < 1) ? '스크롤 칸 수를 입력하세요' : null;
-    case 'wait': return (bad(s.sec) || Number(s.sec) < 0) ? '대기 시간을 입력하세요' : null;
+    case 'wait': if (waitFor(s) === 'file') return !String(s.dir || '').trim() ? '어느 폴더를 볼지 정하세요' : null; if (waitFor(s) === 'clock') return waitAt(s) ? null : '몇 시까지 기다릴지 정하세요 (예: 18:30)'; return (bad(s.sec) || Number(s.sec) < 0) ? '대기 시간을 입력하세요' : null;
     case 'imgclick':
       if (!cleanImgName(s.img)) return '이미지 이름을 정하세요';
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
@@ -2338,7 +2339,15 @@ function fieldsFor(type) {
     case 'scroll':
       return chips('방향', 'dir', { down: '아래로', up: '위로' }) + inpN('몇 칸', 'amount', 'min="1"');
     case 'wait':
-      return inpN('기다릴 시간(초)', 'sec', 'min="0" step="0.5"');
+      if (waitFor(draft) === 'file' && draft.dir == null) Object.assign(draft, { dir: '%USERPROFILE%\\Downloads', pattern: '*.xlsx', max: 120, saveTo: '파일', ifNone: 'pause' });   // 처음 골랐을 때
+      return chips('무엇을 기다리나요?', 'until', WAIT_FOR, waitFor(draft))
+        + (waitFor(draft) === 'file' ? inpT('어느 폴더', 'dir', '예: %USERPROFILE%\\Downloads') + inpT('파일 이름 (무늬는 * ? 만 · ; 로 여러 개)', 'pattern', '예: *.xlsx; 보고서*.pdf')
+          + inpN('많아야 몇 초 (받는 중이면 더 기다려요)', 'max', 'min="1"') + inpT('그 파일의 자리를 담을 변수 (선택)', 'saveTo', '예: 파일', 'list="dl-var"')
+          + chips('끝내 안 오면', 'ifNone', { pause: '멈추고 물어요 (권장)', skip: '알리고 계속해요 (변수는 빈 값)' }, draft.ifNone === 'skip' ? 'skip' : 'pause')
+          + `<p class="hint">내려받기 단추를 누르는 동작 <b>바로 뒤에</b> 넣으세요. <b>매크로를 시작한 뒤에 새로 생긴 파일</b>만 봐서 예전 파일을 집지 않고, 다 받아져 크기가 그대로일 때 넘어가요. 그 파일은 <b>{변수}</b> 로 이어서 써요(엑셀 파일 칸·주소 열기). 여러 번 받으면 받을 때마다 하나씩 넣으세요.</p>`
+          : waitFor(draft) === 'clock' ? inpT('몇 시까지', 'time', '예: 18:30') + chips('이미 지났으면', 'past', { go: '바로 계속해요', next: '다음 날 그 시각까지 기다려요' }, draft.past === 'next' ? 'next' : 'go')
+          + '<p class="hint">24시간으로 적어요(오후 6시 반 = 18:30). <b>자정을 넘겨도 가까운 쪽</b>으로 봐요: 밤 11시에 02:00 을 기다리면 3시간 뒤예요. 기다리는 동안 F7 = 바로 계속, F9 = 종료. PC 가 잠자기에 들어가면 이어가지 못해요.</p>'
+          : inpN('기다릴 시간(초)', 'sec', 'min="0" step="0.5"') + '<p class="hint">화면이 뜨기를 기다릴 땐 이것보다 찾기 동작이 나아요 — 나타날 때까지 알아서 기다려요.</p>');
     case 'imgclick': {
       const nm = cleanImgName(draft.img) || '이름';
       return `<p class="hint" style="margin-top:0">미리 찍어 둔 <b>그림(버튼·아이콘·글자 모양)</b>을 화면에서 찾아 그 자리를 눌러요. 위치가 바뀌어도 그림으로 찾아갑니다.</p>`
@@ -2727,6 +2736,7 @@ function finalizeDraft(d) {
   if (d.type === 'check') { d.fail = checkFail(d); const n = d.what === 'var' ? 0 : checkWait({ ...d, what: 'region' }); if (n) d.wait = n; else delete d.wait; delete d.children; delete d.elseChildren; }
   if (d.img != null) d.img = cleanImgName(d.img);
   if (d.type === 'setvar') { d.name = cleanVarName(d.name); if (!isSecAsk(d)) { delete d.secret; delete d.once; } else { d.askDefault = ''; if (secOnce({ ...d, once: undefined }) === secOnce(d)) delete d.once; } }   // once 는 이름으로 짐작한 것과 다를 때만 적음
+  if (d.type === 'wait') waitTidy(d);
   if (d.saveTo != null) d.saveTo = cleanVarName(d.saveTo);
   if (d.type === 'aiask') { d.question = String(d.question || '').replace(/\r/g, '').slice(0, 1000); d.choices = aiaskChoices(d).join(', '); }
   if (d.varName != null) d.varName = cleanVarName(d.varName);
@@ -2983,7 +2993,7 @@ async function doStepPreview(s, fast) {
     case 'text': badge(`⌨ "${(s.text || '').slice(0, 18)}"`); setCap('글자 입력'); return wait(c(900));
     case 'win': badge(`🪟 ${s.title}`); setCap(`창 앞으로: "${s.title}"`); return wait(c(900));
     case 'scroll': badge(`${s.dir === 'up' ? '↑' : '↓'} 스크롤`); setCap(`${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸`); return wait(c(800));
-    case 'wait': setCap(`${s.sec}초 대기${fast && s.sec * 1000 > 1400 ? ' (빠르게 보는 중)' : ''}`); return wait(c((Number(s.sec) || 0) * 1000));
+    case 'wait': if (waitFor(s) !== 'sec') { badge(waitFor(s) === 'file' ? '📥 새 파일' : '🕘 시각'); setCap(waitSay(s)); return wait(c(900)); } setCap(`${s.sec}초 대기${fast && s.sec * 1000 > 1400 ? ' (빠르게 보는 중)' : ''}`); return wait(c((Number(s.sec) || 0) * 1000));
     case 'imgclick': case 'textclick': case 'webclick': {
       hideRegions();
       if (s.area === 'region') drawRegion('prev-region', 'screen', s.region || {}, 'r1');
@@ -3120,6 +3130,21 @@ function gapMs(l) { return Math.round((Number(l.gap) || 0) * 1000); }
 function halfNum(t) { return String(t ?? '').replace(/[\uFF08-\uFF19]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); }   // 전각 （）＋，－．／０~９ → 보통 글자 (N2: 숫자를 읽는 곳은 모두 이렇게 맞춘 뒤 0-9 만 봄 — PS 의 [double] 은 전각 숫자에서 오류로 죽음)
 function numConst(v) { const m = halfNum(v).match(/-?\d[\d,]*(\.\d+)?/); return m ? Number(m[0].replace(/,/g, '')) : 0; }
 function hhmm(startAt) { return startAt ? Number(startAt.replace(':', '')) : null; }
+/* ⏱ 기다리기 (Q1): until = sec 몇 초 · file 새 파일이 다 받아질 때까지 · clock 정한 시각까지. 예전 설계도엔 이 칸이 없어 sec */
+const WAIT_FOR = { sec: '몇 초', file: '새 파일이 다 받아질 때까지', clock: '정한 시각까지' };
+function waitFor(s) { return s && s.type === 'wait' ? (s.until === 'file' || s.until === 'clock' ? s.until : 'sec') : ''; }
+function waitTidy(s) {   // 저장할 때·불러올 때: 고르지 않은 쪽의 칸은 지움
+  const k = waitFor(s), drop = { sec: ['until', 'dir', 'pattern', 'max', 'saveTo', 'ifNone', 'time', 'past'], file: ['time', 'past'], clock: ['dir', 'pattern', 'max', 'saveTo', 'ifNone'] }[k] || [];
+  drop.forEach(x => delete s[x]); if (k !== 'sec' && !Number.isFinite(Number(s.sec))) s.sec = 1; if (k === 'file' && s.saveTo != null) s.saveTo = cleanVarName(s.saveTo); return s;
+}
+function waitMax(s) { const v = Math.round(Number(s.max)); return Number.isFinite(v) && v >= 1 ? Math.min(86400, v) : 120; }   // 새 파일을 많아야 몇 초 (받는 중이면 새로 셈)
+function waitAt(s) { const m = /^\s*(\d{1,2})\s*:\s*([0-5]\d)\s*$/.exec(String(s.time ?? '')); return m && Number(m[1]) < 24 ? [Number(m[1]), Number(m[2])] : null; }
+function waitPat(s) { return String(s.pattern ?? '').trim() || '*'; }
+function waitSay(s) {
+  const k = waitFor(s), a = waitAt(s), v = cleanVarName(s.saveTo);
+  if (k === 'clock') return `${a ? `${String(a[0]).padStart(2, '0')}:${String(a[1]).padStart(2, '0')}` : '?'} 까지 기다리기${s.past === 'next' ? ' (지났으면 다음 날)' : ''}`;
+  return k === 'file' ? `새 파일(${sayCut(waitPat(s), 24)})이 다 받아질 때까지 기다리기${v ? ` → {${v}}` : ''}` : `${s.sec}초 기다리기`;
+}
 function hhmmParts(startAt) { if (!startAt) return null; const [hh, mm] = startAt.split(':'); return { hh: String(Number(hh)), mm: String(Number(mm)), pad: `${hh}${mm}00` }; }
 
 function ahkStr(s) {   // ` ;` 는 AHK 에서 주석 시작으로 읽힐 수 있어 `; 로
@@ -3325,6 +3350,7 @@ function ahkFuncs(l) {
     '    return s',
     '}',
     ...(textNeeds(l, genSecrets).guard ? ahkTextGuardFn() : []),
+    ...(needsClock(l.steps) ? ahkClockFn() : []),
     'NumIn(s) {   ; 글자에서 첫 숫자(1,234.5 포함) 꺼내기, 없으면 ""',
     '    s := Half(s)',
     '    for c in [0x2212, 0x2013, 0x2014, 0x2012]',
@@ -3779,7 +3805,11 @@ function genAHKStep(s) {
           '    if (r = "Abort")', '        ExitApp', '    if (r = "Ignore")', '        break']), '}'];
     }
     case 'scroll': return [`Loop ${num(s.amount) || 1} {`, `    Send "{Wheel${s.dir === 'up' ? 'Up' : 'Down'}}"`, '    Sleep 40', '}'];
-    case 'wait': return [`Sleep ${Math.round((Number(s.sec) || 0) * 1000)}`];
+    case 'wait': {
+      if (waitFor(s) === 'file') return [`MsgBox(FillShow("${ahkStr(`📥 새 파일(${waitPat(s)})을 기다릴 차례예요. .ahk 는 저절로 알지 못해요.\n다 내려받아지면 [확인]을 누르세요.`)}"), "매크로")   ; "무설치(윈도우)"나 파이썬은 저절로 기다림`, ...(cleanVarName(s.saveTo) ? [`MacroVars["${ahkStr(cleanVarName(s.saveTo))}"] := ""`] : [])];
+      const a = waitAt(s); if (waitFor(s) === 'clock') return a ? [`WaitClock(${a[0]}, ${a[1]}, ${s.past === 'next' ? 1 : 0})   ; 정한 시각까지`] : [];
+      return [`Sleep ${Math.round((Number(s.sec) || 0) * 1000)}`];
+    }
     case 'readput': return ['; [영역 값 읽어 입력] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
     case 'file': return ['; [파일 옮기기·복사] 는 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요'];
     case 'excel': return ['; [엑셀 칸에 입력] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
@@ -9718,7 +9748,8 @@ function needsOcr(steps) {
     || (isCond(s) && (!s.what || s.what === 'region' || s.what === 'text')));
 }
 function needsImg(steps) { return anyStep(steps, s => s.type === 'imgclick' || (isCond(s) && s.what === 'img')); }
-function needsFile(steps) { return anyStep(steps, s => s.type === 'file'); }
+function needsFile(steps) { return anyStep(steps, s => s.type === 'file' || waitFor(s) === 'file'); }
+function needsClock(steps) { return anyStep(steps, s => waitFor(s) === 'clock'); }
 function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel' || (s.type === 'setvar' && s.from === 'excel') || isRowsLoop(s)); }
 /* 📗 엑셀 줄마다 반복 (D9) — 끝을 볼 열(col)의 칸을 첫 줄부터 한 줄씩 읽어(ExcelGet·excel_get = 칸에 보이는 글자), 빈 칸이면 그 줄은 안 돌고 끝.
    앞뒤 ' '·탭·CR·LF·U+00A0·U+3000 만 있는 칸도 빈 칸. 못 읽으면 멈춰 묻기: F8 다시 읽기 / F7 반복 끝(빈 줄로 봄 — 넘어가 엉뚱한 줄을 돌지 않게).
@@ -10057,6 +10088,7 @@ function genPS1(l, opts = {}) {
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...psAiFuncs());
   if (needsFile(l.steps)) P.push(...psFileFuncs());
+  if (needsClock(l.steps)) P.push(...psClockFuncs());
   if (healSteps) P.push(...psHealFuncs());
   const need = imgNames(l);
   P.push(`$script:ImgsNeeded = @(${need.map(psStr).join(', ')})   # 이 매크로가 찾는 이미지 이름`);
@@ -10117,6 +10149,7 @@ function genPS1(l, opts = {}) {
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
   if (genAlt) P.push('$script:altKeep = @{}');
   if (genFresh.size) P.push('$script:readOld = @{}   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음');
+  if (needsFile(l.steps)) P.push('$script:fileT0 = [DateTime]::Now.AddSeconds(-2); $script:fileGot = @{}   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)');
   const nxF = hasNextFind(l.steps);
   if (nxF) P.push('$script:SkipRounds = 0   # 못 찾아 건너뛴 바퀴 수 (F10 으로 다시 하면 새로)');
   emitPS(l.steps, P, '', { g: gapMs(l), n: 0, loops: [] });
@@ -10932,7 +10965,7 @@ function genPSStep(s) {
     case 'text': return psTextStep(s);
     case 'win': return [`ActivateWin ${psFill(s.title)}${winApp(s) || s.miss === 'go' ? ' ' + psStr(winApp(s)) : ''}${s.miss === 'go' ? ' $true' : ''}`];
     case 'scroll': return [`Scroll '${s.dir === 'up' ? 'up' : 'down'}' ${num(s.amount) || 1}`];
-    case 'wait': return [`WaitMs ${Math.round((Number(s.sec) || 0) * 1000)}`];
+    case 'wait': { const a = waitAt(s); return waitFor(s) === 'file' ? psWaitFile(s) : waitFor(s) === 'clock' ? (a ? [`WaitClock ${a[0]} ${a[1]} $${s.past === 'next'}`] : []) : [`WaitMs ${Math.round((Number(s.sec) || 0) * 1000)}`]; }
     case 'readput': return genPSReadPut(s);
     case 'excel': return psExcelStep(s);
     case 'clipsave': case 'imgpaste': return psClipImgStep(s, genClipMade.has(cleanImgName(s.img)));
@@ -11134,6 +11167,8 @@ function genPY(l, opts = {}) {
   P.push('        time.sleep(0.12)');
   P.push('        if _stop["v"]: raise SystemExit("종료")');
   P.push('        if _restart["v"] and _can_restart["v"]: _restart["v"] = False; _paused["v"] = False; raise _Restart()');
+  P.push('def wait_sec(sec):   # 기다리는 동안에도 F8·F9·F10 을 받음 (PS WaitMs 와 같게)');
+  P.push('    while sec > 0: control(); d = min(sec, 0.25); time.sleep(d); sec -= d');
   P.push('def _key_up():   # 멈춰서 물은 뒤: 누른 F6·F7·F8 을 뗄 때까지(많아야 3초) — 길게 눌러도 다음 물음의 답이 되거나 일시정지가 걸리지 않게 (PS 는 단축키 등록이 반복 입력을 걸러 줌)');
   P.push('    t = time.time()');
   P.push('    try:');
@@ -11562,6 +11597,7 @@ function genPY(l, opts = {}) {
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...pyAiFuncs());
   if (needsFile(l.steps)) P.push(...pyFileFuncs());
+  if (needsClock(l.steps)) P.push(...pyClockFuncs());
   if (healSteps) P.push(...pyHealFuncs());
   P.push('');
   if (hasNextFind(l.steps)) P.push('_skip_rounds = [0]   # 못 찾아 건너뛴 바퀴 수 (끝에 알려 줌)');
@@ -11585,7 +11621,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -12766,7 +12802,7 @@ function genPYStep(s) {
     case 'text': return pyTextStep(s);
     case 'win': return [`activate_window(${pyFill(s.title)}${winApp(s) || s.miss === 'go' ? ', ' + pyJ(winApp(s)) : ''}${s.miss === 'go' ? ', True' : ''})`];
     case 'scroll': return [`pyautogui.scroll(${(s.dir === 'up' ? 1 : -1) * (num(s.amount) || 1) * 120})   # 120 = 휠 한 칸`];
-    case 'wait': return [`time.sleep(${Number(s.sec) || 0})`];
+    case 'wait': { const a = waitAt(s); return waitFor(s) === 'file' ? pyWaitFile(s) : waitFor(s) === 'clock' ? (a ? [`wait_clock(${a[0]}, ${a[1]}, ${s.past === 'next' ? 'True' : 'False'})`] : []) : [`${Number(s.sec) >= 1 ? 'wait_sec' : 'time.sleep'}(${Number(s.sec) || 0})`]; }
     case 'readput': return genPYReadPut(s);
     case 'excel': return pyExcelStep(s);
     case 'clipsave': case 'imgpaste': return pyClipImgStep(s, genClipMade.has(cleanImgName(s.img)));
@@ -15904,6 +15940,7 @@ function ahkUnsupported(l) {
     if (s.type === 'readput') m.add('영역 값 읽어 입력');
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
     if (s.type === 'file') m.add('파일 옮기기·복사');
+    if (waitFor(s) === 'file') m.add('새 파일이 다 받아질 때까지 — 저절로 모르고 [확인]을 누를 때까지 기다려요');
     if (s.type === 'clipsave') m.add('클립보드 이미지 보관');
     if (s.type === 'imgpaste') m.add('이미지 붙여넣기');
     if (s.type === 'textclick') m.add(s.notfound === 'continue' ? '글자 찾아 클릭' : '글자 찾아 클릭 — 못 찾으면 멈춤이라 그 자리에서 매크로가 끝나요');
@@ -16582,16 +16619,36 @@ function psFileFuncs() {
   return [
     '# ===== 파일 옮기기·복사: 지우지 않고, 같은 이름이 있으면 "이름 (2)" =====',
     "$script:fileMsg = ''",
-    'function FilePath($p){ $p = [Environment]::ExpandEnvironmentVariables(([string]$p).Trim().Trim([char]34)); if($p -eq \'\'){ return \'\' }; if(-not [System.IO.Path]::IsPathRooted($p)){ $p = Join-Path $PSScriptRoot $p }; return [System.IO.Path]::GetFullPath($p) }',
+    'function FileHome($p){   # 다운로드 폴더를 다른 곳(D: 등)으로 옮긴 PC: 윈도우에 적힌 진짜 자리로',
+    "  try { $old = Join-Path $env:USERPROFILE 'Downloads'; $real = [Environment]::ExpandEnvironmentVariables([string][Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders', '{374DE290-123F-4565-9164-39C4925E467B}', '')).TrimEnd([char]92)",
+    "    if($real -ne '' -and $real -ne $old -and ($p + [char]92).ToLower().StartsWith(($old + [char]92).ToLower()) -and (Test-Path -LiteralPath $real -PathType Container)){ return ($real + $p.Substring($old.Length)) } } catch {}",
+    '  return $p',
+    '}',
+    'function FilePath($p){ $p = FileHome ([Environment]::ExpandEnvironmentVariables(([string]$p).Trim().Trim([char]34))); if($p -eq \'\'){ return \'\' }; if(-not [System.IO.Path]::IsPathRooted($p)){ $p = Join-Path $PSScriptRoot $p }; return [System.IO.Path]::GetFullPath($p) }',
+    '$script:fileT0 = [DateTime]::Now; $script:fileGot = @{}',
+    'function FileWhen($f){ if($f.CreationTime -gt $f.LastWriteTime){ return $f.CreationTime }; return $f.LastWriteTime }   # 들어온 때 = 만든 때·고친 때 중 늦은 것 (내려받은 파일은 만든 시각이 새로움)',
+    'function FileKin($n, $pat){   # 받는 중인 파일이 기다리는 종류일 수 있나: 확장자만 봄 (아직 이름이 없는 "Unconfirmed 123" 은 그럴 수 있음)',
+    "  $e = [System.IO.Path]::GetExtension(($n -replace '\\.[^.]+$', '')); if($e -eq ''){ return $true }",
+    "  $ps = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }); if($ps.Count -eq 0){ return $true }",
+    "  foreach($p in $ps){ $k = $p.LastIndexOf('.'); if($k -lt 0 -or $p.Substring($k) -match '[*?]' -or $p.Substring($k) -eq $e){ return $true } }; return $false",
+    '}',
+    'function FileBusy($src, $pat){   # 이번 실행에서 받기 시작했고 아직 덜 받은 파일들의 이름·크기 (없으면 빈 글자)',
+    "  return (@(Get-ChildItem -LiteralPath $src -File -ErrorAction Stop | Where-Object { $_.Name -match '\\.(crdownload|part|download|partial)$' -and (FileWhen $_) -ge $script:fileT0 -and (FileKin $_.Name $pat) } | ForEach-Object { $_.Refresh(); $_.Name + ':' + $(if($_.Exists){ $_.Length }) }) -join '|')",
+    '}',
+    'function FileList($src, $pat){   # 이름 무늬에 맞는 파일들 (받는 중·임시·숨김 파일은 빼고)',
+    "  $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { $_.Replace('`', '``').Replace('[', '`[').Replace(']', '`]') }); if($pats.Count -eq 0){ $pats = @('*') }   # 무늬는 * ? 만 — [ ] ` 는 글자 그대로 (-like 는 [ ] 를 글자 묶음으로 보고 닫히지 않은 [ 에선 오류)",
+    "  return @(Get-ChildItem -LiteralPath $src -File -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and ($n -notmatch '^(desktop\\.ini|thumbs\\.db)$') -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })   # 숨김·시스템 파일(desktop.ini 등)은 안 건드림",
+    '}',
+    ...psWaitFileFunc(),
     'function FileMoveStep($act, $from, $pat, $to, $which){   # 마지막으로 옮긴 파일 전체 경로, 맞는 파일이 없으면 \'\', 실패하면 $null ($script:fileMsg)',
     "  $script:fileMsg = ''",
     '  try {',
     '    $src = FilePath $from; $dst = FilePath $to',
     "    if(-not (Test-Path -LiteralPath $src -PathType Container)){ throw ('가져올 폴더가 없어요: ' + $src) }",
     "    if($src.TrimEnd([char]92).ToLower() -eq $dst.TrimEnd([char]92).ToLower()){ throw '보낼 폴더가 가져올 폴더와 같아요' }",
-    "    $pats = @(([string]$pat).Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { $_.Replace('`', '``').Replace('[', '`[').Replace(']', '`]') }); if($pats.Count -eq 0){ $pats = @('*') }   # 무늬는 * ? 만 — [ ] ` 는 글자 그대로 (-like 는 [ ] 를 글자 묶음으로 보고 닫히지 않은 [ 에선 오류)",
-    "    $files = @(Get-ChildItem -LiteralPath $src -File -ErrorAction Stop | Where-Object { $n = $_.Name; ($n -notmatch '\\.(crdownload|part|tmp|download|partial)$') -and (-not $n.StartsWith('~$')) -and ($n -notmatch '^(desktop\\.ini|thumbs\\.db)$') -and (@($pats | Where-Object { $n -like $_ }).Count -gt 0) })   # 숨김·시스템 파일(desktop.ini 등)은 안 건드림",
-    "    if($which -eq 'newest' -or $which -eq 'oldest'){ $files = @($files | Sort-Object { if($_.CreationTime -gt $_.LastWriteTime){ $_.CreationTime } else { $_.LastWriteTime } } -Descending:($which -eq 'newest') | Select-Object -First 1) }   # 들어온 때 = 만든 때·고친 때 중 늦은 것 (내려받은 파일은 만든 시각이 새로움)",
+    "    if($which -eq 'newest' -and -not (FileCalm $src $pat)){ return '' }   # 아직 받는 중 → 예전 파일을 말없이 집지 않고 물음",
+    '    $files = @(FileList $src $pat)',
+    "    if($which -eq 'newest' -or $which -eq 'oldest'){ $files = @($files | Sort-Object { FileWhen $_ } -Descending:($which -eq 'newest') | Select-Object -First 1) }",
     "    if($files.Count -eq 0){ return '' }",
     '    if(-not (Test-Path -LiteralPath $dst)){ $null = New-Item -ItemType Directory -Path $dst -Force }',
     "    $last = ''; $n = 0; $bad = @()",
@@ -16607,8 +16664,95 @@ function psFileFuncs() {
     "    RunLog ('   → 파일 ' + $n + '개 ' + $dst)",
     "    if($bad.Count -gt 0){ $m = '다른 프로그램이 쓰는 중이거나 권한이 없어 못 옮긴 파일 ' + $bad.Count + '개: ' + (($bad | Select-Object -First 3) -join ', '); Write-Host ('[주의] ' + $m) -ForegroundColor Yellow; RunLog ('[주의] ' + $m); if($n -eq 0){ throw ($m + ' — 그 파일을 닫고 F8') } }",
     '    return $last',
-    '  } catch { $script:fileMsg = $_.Exception.Message; return $null }',
+    '  } catch { if("$_" -eq "RESTART"){ throw }; $script:fileMsg = $_.Exception.Message; return $null }',
     '}',
+  ];
+}
+/* 📥 새 파일이 다 받아질 때까지 (Q1). 파이썬 wait_file 과 같은 규칙 */
+function psWaitFileFunc() {
+  return [
+    "function FileCalm($src, $pat){   # 받는 중인 파일이 있으면 끝날 때까지 기다림. 60초 동안 그대로면 $false",
+    "  $b = FileBusy $src $pat; if($b -eq ''){ return $true }; Write-Host '   내려받는 중인 파일이 있어 끝나길 기다려요…'; $sw = [System.Diagnostics.Stopwatch]::StartNew()",
+    "  while($sw.Elapsed.TotalSeconds -lt 60){ WaitMs 500; $x = FileBusy $src $pat; if($x -eq ''){ return $true }; if($x -ne $b){ $b = $x; $sw.Restart() } }",
+    '  return $false',
+    '}',
+    "function WaitFile($dir, $pat, [int]$max){   # 다 받은 새 파일 전체 경로 · 안 오면 '' · 폴더를 못 보면 $null ($script:fileMsg)",
+    "  $script:fileMsg = ''; $src = FilePath $dir; $was = @{}; $b = ''; $told = $false; $sw = [System.Diagnostics.Stopwatch]::StartNew()",
+    '  while($true){',
+    '    Pump',
+    '    try {',
+    "      if(-not (Test-Path -LiteralPath $src -PathType Container)){ throw ('기다릴 폴더가 없어요: ' + $src) }",
+    '      $new = @(FileList $src $pat | ForEach-Object { $_.Refresh(); $_ } | Where-Object { $_.Exists -and $_.Length -gt 0 -and (FileWhen $_) -ge $script:fileT0 -and $script:fileGot[$_.FullName.ToLower()] -ne $_.LastWriteTime.Ticks } | Sort-Object { FileWhen $_ } -Descending)',
+    "      $x = (FileBusy $src $pat) + '/' + (@($new | ForEach-Object { $_.Name + ':' + $_.Length }) -join '|')",
+    '      if($x -ne $b){ $b = $x; $sw.Restart() }   # 받는 중(커지는 중)이면 시간을 새로 셈',
+    '      elseif($new.Count -gt 0 -and $sw.ElapsedMilliseconds -ge 1000){   # 1초 동안 그대로 = 다 받음',
+    "        $ok = $false; try { [System.IO.File]::Open($new[0].FullName, 'Open', 'Read', 'ReadWrite, Delete').Close(); $ok = $true } catch {}   # 아직 잡고 있으면(잠김) 더 기다림",
+    '        if($ok){',
+    '          foreach($f in $new){ $script:fileGot[$f.FullName.ToLower()] = $f.LastWriteTime.Ticks }',
+    "          Write-Host ('   📥 새 파일: ' + $new[0].Name); RunLog ('   → 새 파일: ' + $new[0].Name); return $new[0].FullName",
+    '        }',
+    '      }',
+    '    } catch { $script:fileMsg = $_.Exception.Message; return $null }',
+    "    if($sw.Elapsed.TotalSeconds -ge $max){ return '' }",
+    "    if(-not $told -and $sw.Elapsed.TotalSeconds -ge 2){ $told = $true; Write-Host ('   새 파일을 기다리는 중이에요: ' + $src + ' · ' + $pat) }",
+    '    WaitMs 300',
+    '  }',
+    '}',
+  ];
+}
+const WAITF_KEYS = 'F8 = 더 기다리기 / F7 = 건너뛰기 (빈 값) / F9 = 종료';
+function waitFileMiss(s) { return `새 파일(${waitPat(s)})이 오지 않았어요 (${waitMax(s)}초) — 매크로를 시작한 뒤에 새로 생긴 파일만 봐요. 폴더와 이름 무늬를 확인하세요`; }
+function psWaitFile(s) {
+  const nm = cleanVarName(s.saveTo), clear = nm ? `SetVar ${psStr(nm)} ''; ` : '', miss = `'새 파일(' + ${psFill(waitPat(s))} + ${psStr(waitFileMiss(s).slice(`새 파일(${waitPat(s)}`.length))}`;
+  return ['while($true){',
+    `  $fr = WaitFile ${psFill(s.dir || '')} ${psFill(waitPat(s))} ${waitMax(s)}`,
+    `  if($fr){ ${nm ? `SetVar ${psStr(nm)} $fr; ` : ''}break }`,
+    `  $msg = $(if($null -eq $fr){ '새 파일을 기다릴 수 없어요: ' + $script:fileMsg } else { ${miss} })`,
+    ...(s.ifNone === 'skip' ? [`  if($null -ne $fr){ Write-Host ('[주의] ' + $msg + ' -> 넘어가요') -ForegroundColor Yellow; RunLog ('[주의] ' + $msg); ${clear}break }`] : psAgain()),
+    `  if((ErrorPause $msg $null $null ${psStr(WAITF_KEYS)}) -eq 'skip'){ ${clear}break }`,
+    '}'];
+}
+function pyWaitFile(s) {
+  const nm = cleanVarName(s.saveTo), clear = nm ? `V[${pyJ(nm)}] = ""; ` : '', miss = `"새 파일(" + ${pyFill(waitPat(s))} + ${pyJ(waitFileMiss(s).slice(`새 파일(${waitPat(s)}`.length))}`;
+  return ['while True:',
+    `    _fr = wait_file(${pyFill(s.dir || '')}, ${pyFill(waitPat(s))}, ${waitMax(s)})`,
+    `    if _fr: ${nm ? `V[${pyJ(nm)}] = _fr; ` : ''}break`,
+    `    _msg = "새 파일을 기다릴 수 없어요: " + _file_msg[0] if _fr is None else ${miss}`,
+    ...(s.ifNone === 'skip' ? [`    if _fr is not None: print("[주의] " + _msg + " -> 넘어가요"); run_log("[주의] " + _msg); ${clear}break`] : pyAgain()),
+    `    if error_pause(_msg, keys=${pyJ(WAITF_KEYS)}) == "skip": ${clear}break`];
+}
+/* 🕘 정한 시각까지 (Q1): 자정을 넘겨도 가까운 쪽으로 봄. 파이썬 wait_clock 과 같은 규칙 */
+function psClockFuncs() {
+  return [
+    'function WaitClock([int]$h, [int]$m, $next){   # $next = 지났으면 다음 날 그 시각까지',
+    '  $now = [DateTime]::Now; $t = $now.Date.AddHours($h).AddMinutes($m); $late = ($now - $t).TotalHours; $say = $t.ToString("HH:mm")',
+    '  if($next){ if($late -ge 0){ $t = $t.AddDays(1) } } elseif($late -ge 12){ $t = $t.AddDays(1) } elseif($late -lt -12){ $t = $t.AddDays(-1) }   # 23:00 에 02:00 = 3시간 뒤 · 00:30 에 23:50 = 40분 전',
+    "  if($t -le $now){ Write-Host ('   ' + $say + ' 이 이미 지나서 바로 계속해요'); RunLog ('   → ' + $say + ' 이 이미 지나서 바로 계속'); return }",
+    "  Write-Host ('   ' + $t.ToString('M월 d일 HH:mm') + ' 까지 기다려요 (F7 = 바로 계속 / F9 = 종료)'); RunLog ('   → ' + $t.ToString('M월 d일 HH:mm') + ' 까지 기다림')",
+    '  $null = TakeKey 1   # 미리 눌러 둔 F7 은 무시',
+    "  while([DateTime]::Now -lt $t){ if(TakeKey 1){ Write-Host '   F7: 바로 계속해요'; RunLog '   → F7 로 바로 계속'; return }; WaitMs 200 }",
+    '}',
+  ];
+}
+function ahkClockFn() {
+  return ['WaitClock(h, m, nxt) {   ; 정한 시각까지. 자정을 넘겨도 가까운 쪽 (PS WaitClock 과 같은 규칙)', '    t := FormatTime(, "yyyyMMdd") Format("{:02}{:02}00", h, m), late := DateDiff(A_Now, t, "Seconds")',
+    '    if (nxt ? late >= 0 : late >= 43200)', '        t := DateAdd(t, 1, "Days")', '    else if (!nxt && late < -43200)', '        t := DateAdd(t, -1, "Days")', '    while (DateDiff(t, A_Now, "Seconds") > 0)', '        Sleep 500', '}', ''];
+}
+function pyClockFuncs() {
+  return [
+    '',
+    'def wait_clock(h, m, nxt):   # nxt = 지났으면 다음 날 그 시각까지 (PS WaitClock 과 같은 규칙)',
+    '    now = datetime.datetime.now(); day = datetime.timedelta(days=1); t = now.replace(hour=h, minute=m, second=0, microsecond=0); late = (now - t).total_seconds() / 3600; say = t.strftime("%H:%M")',
+    '    if nxt: t = t + day if late >= 0 else t',
+    '    elif late >= 12: t += day',
+    '    elif late < -12: t -= day   # 23:00 에 02:00 = 3시간 뒤 · 00:30 에 23:50 = 40분 전',
+    '    if t <= now: print("   " + say + " 이 이미 지나서 바로 계속해요"); run_log("   → " + say + " 이 이미 지나서 바로 계속"); return',
+    '    when = f"{t.month}월 {t.day}일 " + say; print("   " + when + " 까지 기다려요 (F7 = 바로 계속 / F9 = 종료)"); run_log("   → " + when + " 까지 기다림")',
+    '    _ev["f7"] = False   # 미리 눌러 둔 F7 은 무시',
+    '    while datetime.datetime.now() < t:',
+    '        control()',
+    '        if _ev["f7"]: _ev["f7"] = False; print("   F7: 바로 계속해요"); run_log("   → F7 로 바로 계속"); return',
+    '        time.sleep(0.2)',
   ];
 }
 function fileWhich(s) { return s.which === 'newest' || s.which === 'oldest' ? s.which : 'all'; }
@@ -16629,26 +16773,86 @@ function pyFileFuncs() {
     '', '# ===== 파일 옮기기·복사: 지우지 않고, 같은 이름이 있으면 "이름 (2)" =====',
     'import shutil, fnmatch',
     '_file_msg = [""]',
+    '_file_t0 = [time.time()]; _file_got = {}',
+    'def _file_home(p):   # 다운로드 폴더를 다른 곳(D: 등)으로 옮긴 PC: 윈도우에 적힌 진짜 자리로 (PS FileHome 과 같은 규칙)',
+    '    try:',
+    '        import winreg',
+    '        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders") as k: real = os.path.expandvars(str(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0])).rstrip("\\\\")',
+    '        old = os.path.join(os.environ["USERPROFILE"], "Downloads")',
+    '        if real and real.lower() != old.lower() and (p + "\\\\").lower().startswith((old + "\\\\").lower()) and os.path.isdir(real): return real + p[len(old):]',
+    '    except Exception: pass',
+    '    return p',
     'def file_path(p):',
-    '    p = os.path.expanduser(os.path.expandvars(str(p or "").strip().strip(\'"\')))',
+    '    p = _file_home(os.path.expanduser(os.path.expandvars(str(p or "").strip().strip(\'"\'))))',
     '    if not p: return ""',
     '    if not os.path.isabs(p): p = os.path.join(BASE_DIR, p)',
     '    return os.path.abspath(p)',
+    'def _file_when(fp): return max(os.path.getmtime(fp), os.path.getctime(fp))   # 들어온 때 = 만든 때·고친 때 중 늦은 것(윈도우 ctime)',
+    'def _file_kin(n, pat):   # 받는 중인 파일이 기다리는 종류일 수 있나: 확장자만 봄 (PS FileKin 과 같은 규칙)',
+    '    e = os.path.splitext(os.path.splitext(n)[0])[1].lower(); ps = [x.strip().lower() for x in str(pat or "").split(";") if x.strip()]',
+    '    if not e or not ps: return True',
+    '    return any("." not in p or re.search(r"[*?]", p[p.rfind("."):]) or p[p.rfind("."):] == e for p in ps)',
+    'def _file_busy(src, pat):   # 이번 실행에서 받기 시작했고 아직 덜 받은 파일들의 이름·크기 (없으면 빈 글자)',
+    '    o = []',
+    '    for n in sorted(os.listdir(src)):',
+    '        if re.search(r"\\.(crdownload|part|download|partial)$", n, re.I) and _file_kin(n, pat):',
+    '            try:',
+    '                if _file_when(os.path.join(src, n)) >= _file_t0[0]: o.append(n + ":" + str(os.stat(os.path.join(src, n)).st_size))',
+    '            except OSError: pass   # 보는 사이에 다 받아져 이름이 바뀜',
+    '    return "|".join(o)',
+    'def _file_list(src, pat):   # 이름 무늬에 맞는 파일들 (받는 중·임시·숨김 파일은 빼고)',
+    '    pats = ["".join("[" + c + "]" if c in "[]" else c for c in x.strip().lower()) for x in str(pat or "").split(";") if x.strip()] or ["*"]   # 무늬는 * ? 만 — [ ] 는 글자 그대로(PS 와 같게)',
+    '    files = []',
+    '    for n in os.listdir(src):',
+    '        fp = os.path.join(src, n)',
+    '        if not os.path.isfile(fp): continue',
+    '        if re.search(r"\\.(crdownload|part|tmp|download|partial)$", n, re.I) or n.startswith("~$"): continue',
+    '        if n.lower() in ("desktop.ini", "thumbs.db") or (getattr(os.stat(fp), "st_file_attributes", 0) & 6): continue   # 숨김·시스템 파일은 안 건드림',
+    '        if any(fnmatch.fnmatchcase(n.lower(), x) for x in pats): files.append(fp)',
+    '    return files',
+    'def _file_calm(src, pat):   # 받는 중인 파일이 있으면 끝날 때까지 기다림. 60초 동안 그대로면 False',
+    '    b = _file_busy(src, pat); t = time.monotonic()',
+    '    if not b: return True',
+    '    print("   내려받는 중인 파일이 있어 끝나길 기다려요…")',
+    '    while time.monotonic() - t < 60:',
+    '        wait_sec(0.5); x = _file_busy(src, pat)',
+    '        if not x: return True',
+    '        if x != b: b = x; t = time.monotonic()',
+    '    return False',
+    'def wait_file(d, pat, most):   # 다 받은 새 파일 전체 경로 · 안 오면 "" · 폴더를 못 보면 None (_file_msg). PS WaitFile 과 같은 규칙',
+    '    _file_msg[0] = ""; src = file_path(d); b = ""; told = False; t = time.monotonic()',
+    '    while True:',
+    '        control()',
+    '        try:',
+    '            if not os.path.isdir(src): raise RuntimeError("기다릴 폴더가 없어요: " + src)',
+    '            new = []',
+    '            for fp in _file_list(src, pat):',
+    '                try:',
+    '                    st = os.stat(fp)',
+    '                    if st.st_size > 0 and _file_when(fp) >= _file_t0[0] and _file_got.get(fp.lower()) != st.st_mtime_ns: new.append((_file_when(fp), fp, st))',
+    '                except OSError: pass',
+    '            new.sort(key=lambda x: x[0], reverse=True)',
+    '            x = _file_busy(src, pat) + "/" + "|".join(os.path.basename(p) + ":" + str(s.st_size) for _w, p, s in new)',
+    '            if x != b: b = x; t = time.monotonic()   # 받는 중(커지는 중)이면 시간을 새로 셈',
+    '            elif new and time.monotonic() - t >= 1:   # 1초 동안 그대로 = 다 받음',
+    '                try: open(new[0][1], "rb").close(); ok = True',
+    '                except OSError: ok = False   # 아직 잡고 있으면(잠김) 더 기다림',
+    '                if ok:',
+    '                    for _w, p, s in new: _file_got[p.lower()] = s.st_mtime_ns',
+    '                    n = os.path.basename(new[0][1]); print("   📥 새 파일: " + n); run_log("   → 새 파일: " + n); return new[0][1]',
+    '        except Exception as e: _file_msg[0] = str(e); return None',
+    '        if time.monotonic() - t >= most: return ""',
+    '        if not told and time.monotonic() - t >= 2: told = True; print("   새 파일을 기다리는 중이에요: " + src + " · " + str(pat))',
+    '        time.sleep(0.3)',
     'def file_move(act, src, pat, dst, which):   # 마지막으로 옮긴 파일 전체 경로, 맞는 파일이 없으면 "", 실패하면 None (_file_msg)',
     '    _file_msg[0] = ""',
     '    try:',
     '        src = file_path(src); dst = file_path(dst)',
     '        if not os.path.isdir(src): raise RuntimeError("가져올 폴더가 없어요: " + src)',
     '        if os.path.normcase(src.rstrip("\\\\/")) == os.path.normcase(dst.rstrip("\\\\/")): raise RuntimeError("보낼 폴더가 가져올 폴더와 같아요")',
-    '        pats = ["".join("[" + c + "]" if c in "[]" else c for c in x.strip().lower()) for x in str(pat or "").split(";") if x.strip()] or ["*"]   # 무늬는 * ? 만 — [ ] 는 글자 그대로(PS 와 같게)',
-    '        files = []',
-    '        for n in os.listdir(src):',
-    '            fp = os.path.join(src, n)',
-    '            if not os.path.isfile(fp): continue',
-    '            if re.search(r"\\.(crdownload|part|tmp|download|partial)$", n, re.I) or n.startswith("~$"): continue',
-    '            if n.lower() in ("desktop.ini", "thumbs.db") or (getattr(os.stat(fp), "st_file_attributes", 0) & 6): continue   # 숨김·시스템 파일은 안 건드림',
-    '            if any(fnmatch.fnmatchcase(n.lower(), x) for x in pats): files.append(fp)',
-    '        if which in ("newest", "oldest"): files = sorted(files, key=lambda p: max(os.path.getmtime(p), os.path.getctime(p)), reverse=(which == "newest"))[:1]   # 들어온 때 = 만든 때·고친 때 중 늦은 것(윈도우 ctime)',
+    '        if which == "newest" and not _file_calm(src, pat): return ""   # 아직 받는 중 → 예전 파일을 말없이 집지 않고 물음',
+    '        files = _file_list(src, pat)',
+    '        if which in ("newest", "oldest"): files = sorted(files, key=_file_when, reverse=(which == "newest"))[:1]',
     '        if not files: return ""',
     '        os.makedirs(dst, exist_ok=True)',
     '        last = ""; n = 0; bad = []',
@@ -16667,6 +16871,7 @@ function pyFileFuncs() {
     '            print("[주의] " + m); run_log("[주의] " + m)',
     '            if n == 0: raise RuntimeError(m + " — 그 파일을 닫고 F8")',
     '        return last',
+    '    except _Restart: raise',
     '    except Exception as e:',
     '        _file_msg[0] = str(e); return None',
   ];
@@ -16707,6 +16912,8 @@ function psDryFns() {
     "  if(Get-Command ExcelPut -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelPut($f, $sh, $pos, $cell, $col, $val, $save, $clip){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 칸' } else { [string]$cell }; if($clip){ $val = '(클립보드)' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $val); return ($where + ' (시험)') } }",
     "  if(Get-Command ExcelTable -CommandType Function -ErrorAction SilentlyContinue){ function script:ExcelTable($f, $sh, $pos, $cell, $col, $val, $save, $clip, $clear){ $where = if($pos -eq 'next'){ [string]$col + '열 다음 줄' } else { [string]$cell }; $what = if($clip){ '(클립보드의 표)' } elseif(([string]$val).Trim() -eq ''){ '(빈 표 — 넣을 줄 없음)' } else { $L = XlRows $val $false; $w = 0; foreach($r in $L){ $w = [Math]::Max($w, $r.Length) }; '표 ' + $L.Count + '줄 × ' + $w + '칸' }; $fn = if([string]$f -eq ''){ '열린 파일' } else { [string]$f }; DrySay ('엑셀 ' + $fn + ' ' + $where + ' ← ' + $what); return $true } }",
     "  if(Get-Command FileMoveStep -CommandType Function -ErrorAction SilentlyContinue){ function script:FileMoveStep($act, $from, $pat, $to, $which){ $w = if($act -eq 'copy'){ '복사' } else { '옮기기' }; DrySay ('파일 ' + $pat + ' : ' + $from + ' → ' + $to + ' ' + $w); return (Join-Path ([string]$to) '(시험)') } }",
+    "  if(Get-Command WaitFile -CommandType Function -ErrorAction SilentlyContinue){ function script:WaitFile($dir, $pat, $max){ DrySay ('새 파일 기다리기 ' + $dir + ' · ' + $pat); return (Join-Path ([string]$dir) '(시험)') } }",
+    "  if(Get-Command WaitClock -CommandType Function -ErrorAction SilentlyContinue){ function script:WaitClock($h, $m, $next){ DrySay ('' + $h + '시 ' + $m + '분까지 기다리기') } }",
     "  if((Get-Command AiAsk -CommandType Function -ErrorAction SilentlyContinue) -and (Get-Command HumanAsk -CommandType Function -ErrorAction SilentlyContinue)){ function script:AiAsk($q, $kind, $opts, $who, $see, $x1, $y1, $x2, $y2, $model){ return (HumanAsk ('[시험 — AI 대신 사람에게] ' + [string]$q) $kind $opts) } }",
     '}',
   ];
@@ -16780,6 +16987,8 @@ function pyDryFns() {
     '        g["excel_table"] = lambda f, sh, pos, cell, col, val, save, clip=False, clear=False: (_dry_log("   [시험] 엑셀 " + str(f or "열린 파일") + " " + (str(col) + "열 다음 줄" if pos == "next" else str(cell)) + " ← " + ("(클립보드의 표)" if clip else (lambda L: "표 " + str(len(L)) + "줄 × " + str(max(map(len, L))) + "칸")(_xl_rows(val, False)) if str(val).strip() else "(빈 표 — 넣을 줄 없음)")), True)[1]',
     '    if "file_move" in g:',
     '        g["file_move"] = lambda act, src, pat, dst, which: (_dry_log("   [시험] 파일 " + str(pat) + " : " + str(src) + " → " + str(dst) + (" 복사" if act == "copy" else " 옮기기")), os.path.join(str(dst), "(시험)"))[1]',
+    '    if "wait_file" in g: g["wait_file"] = lambda d, pat, most: (_dry_log("   [시험] 새 파일 기다리기 " + str(d) + " · " + str(pat)), os.path.join(str(d), "(시험)"))[1]',
+    '    if "wait_clock" in g: g["wait_clock"] = lambda h, m, nxt: _dry_log("   [시험] " + str(h) + "시 " + str(m) + "분까지 기다리기")',
     '    if "ai_ask" in g and "human_ask" in g:',
     '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
   ];

@@ -139,7 +139,7 @@ for (let i = 0; i < rejects.length; i += 2) {
 // 8) 지시문·요청 모양
 {
   const sys = A.aiSystemPrompt();
-  ok(sys.includes('webclick') && sys.includes('confirm') && sys.length < 20000, '지시문에 종류·칸 설명');
+  ok(sys.includes('webclick') && sys.includes('confirm') && sys.length < 22000, '지시문에 종류·칸 설명');
   const m = A.aiMasker(), o = A.aiOutline(L(), m);
   ok(A.aiCopyText(o, '해 줘').includes('"anyOf"'), '복사용에 스키마 포함');
   const p = A.aiRequestParams('claude-opus-5-5', 'S', [{ role: 'user', content: 'x' }], A.aiSchema());

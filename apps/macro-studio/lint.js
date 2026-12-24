@@ -7,6 +7,7 @@
 
 const LINT_IRREVERSIBLE = new RegExp(IRREVERSIBLE, 'i');   // 되돌릴 수 없는 말 (app.js)
 const LINT_SECRET = /(비밀\s*번호|비번|암호|password|passwd|pin\b|인증\s*번호|otp)/i;
+const LINT_DOWN = /다운로드|내려\s*받기|엑셀\s*(저장|받기)|download|export/i;   // 누르면 파일이 내려오는 단추
 const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 
 // 그 동작이 무엇을 누르는지 말해 주는 글자. 칸 번호(id)로 찾으면 id + 녹화 때 본 이름, 옆 글자면 그 이름표(칸의 뜻)
@@ -50,7 +51,7 @@ function lintRun(l) {
           w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
-      if (s.type === 'wait' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone' && !isReadStep(next)) {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간, 글자 읽기 앞의 대기는 값이 새로 바뀔 시간일 수 있어 그대로 (예전 값이 이미 보이면 읽기는 안 기다림)
+      if (waitFor(s) === 'sec' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone' && !isReadStep(next)) {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간, 글자 읽기 앞의 대기는 값이 새로 바뀔 시간일 수 있어 그대로 (예전 값이 이미 보이면 읽기는 안 기다림)
         add(s, 'tip', '고정 대기를 "나타날 때까지 찾기"로', `${s.sec}초를 늘 기다려요. 다음 찾기 동작이 나타날 때까지 다시 찾게 하면 빠를 땐 빨리, 느릴 땐 충분히 기다려요.`,
           () => { const ev = Number(next.every) || 0.7; next.retries = Math.max(1, num(next.retries) || 8) + Math.ceil((Number(s.sec) - 0.5) / ev); s.sec = 0.5; });
       }
@@ -168,7 +169,7 @@ function lintRun(l) {
       // 17) 📂 '안 되면 처음부터 다시' 묶음: 되돌릴 수 없는 동작 뒤에서 처음으로 돌아가면 두 번 함 · 다시 시작할 화면이 안 정해짐
       if (groupTries(s) > 1) {
         const inn = []; walkOn(s.children, x => inn.push(x));
-        const once = inn.findIndex(x => lintNoTwice(x) || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, lintNoTwice)))), again = x => (isFindStep(x) && x.notfound !== 'continue') || !!pageGuard(x), after = once < 0 ? null : inn.slice(once + 1).find(again);   // 자리 클릭의 '다른 웹 페이지'도 묶음을 다시 함 (듀엣 2)
+        const once = inn.findIndex(x => lintNoTwice(x) || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, lintNoTwice)))), again = x => (isFindStep(x) && x.notfound !== 'continue') || (waitFor(x) === 'file' && x.ifNone !== 'skip') || !!pageGuard(x), after = once < 0 ? null : inn.slice(once + 1).find(again);   // 자리 클릭의 '다른 웹 페이지'도 묶음을 다시 함 (듀엣 2)
         if (after) add(inn[once], 'warn', '묶음을 다시 하면 두 번 하게 돼요', `이 동작을 한 뒤 "${stepSay(after).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 이 동작을 한 번 더 해요. 이 동작부터는 묶음 밖으로 빼세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
         // 🔒 암호를 친 뒤 안 되어 처음부터 다시 하면 같은 암호를 또 넣음 → 틀린 암호면 계정이 잠길 수 있음 (M1). 묶음 안에서 묻는 것은 다시 물으니 괜찮음
         const asks = inn.filter(isSecAsk).map(x => cleanVarName(x.name)), secs = new Set(secretVarNames(l).filter(n => !asks.includes(n))), pw = inn.findIndex(x => textRefs(x.type === 'text' ? x.text : isSetStep(x) ? x.value : '').some(n => secs.has(n))), then = pw < 0 ? null : inn.slice(pw + 1).find(again);
@@ -236,6 +237,12 @@ function lintRun(l) {
         add(s, 'warn', '폴더의 모든 파일을 옮겨요', '무늬가 비었거나 * 라서 가져올 폴더의 파일이 전부 옮겨져요(지우지는 않음). 무늬를 *.pdf 처럼 좁히거나, 원본을 그대로 두려면 복사로 바꾸세요.',
           () => { s.fileAct = 'copy'; });
       }
+      // 19) 📥 내려받기 단추 뒤에 새 파일을 기다리지 않음 → 예전 파일을 집거나 아직 없어 멈춤
+      if (LINT_DOWN.test(lintPressName(s) || '')) {
+        const j = arr.slice(i + 1).findIndex(x => (x.type === 'file' && x.which === 'newest') || waitFor(x) === 'file'), x = j < 0 ? null : arr[i + 1 + j];
+        if (x && x.type === 'file') add(s, 'warn', '다 내려받기 전에 파일을 집을 수 있어요', '이 단추를 누른 뒤 "가장 최근 파일"을 바로 집어요. 내려받기가 늦게 시작되면 예전 파일을 옮겨요. 새 파일이 다 받아질 때까지 기다리기를 넣어요.',
+          () => { all.splice(all.indexOf(s) + 1, 0, { id: uid(), type: 'wait', until: 'file', sec: 1, dir: x.from, pattern: x.pattern, max: 120, saveTo: '', ifNone: 'pause', note: '새 파일이 다 받아질 때까지' }); });
+      }
       // 13) 화면 전체를 AI 에 보냄 (반복 밖) — 회사 화면이면 필요한 곳만
       if (s.type === 'aiask' && !inRepeat && s.who !== 'human' && (s.see || 'screen') === 'screen') {
         add(s, 'tip', '화면 전체를 AI 에 보내요', '메일·메신저·다른 창까지 같이 나가요. 판단에 필요한 영역만 보내면 더 정확하고 안전해요(회사 화면이면 보안 규정 먼저). 이 동작의 "화면도 보낼까요"에서 "정한 영역만"을 고르세요.', null);
@@ -259,7 +266,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
   VAR_FIELDS.check = VAR_FIELDS.if;   // ✅ 값 확인도 조건과 같은 칸
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();

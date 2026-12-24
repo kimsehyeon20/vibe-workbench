@@ -7,7 +7,7 @@ const DAY_RE = /(?<![\d.\/-])(20\d\d)([-.\/])(\d\d)\2(\d\d)(?![.\/-]?\d)|(?<!\d)
 function dayKeys(s) {   // 날짜를 적을 만한 칸 (지금 쓰는 칸만). 🚩 시작 화면은 변수를 정하기 전에 돌아서 뺌
   const by = () => (webBy(s) === 'near' ? ['near'] : webBy(s) === 'name' ? ['name'] : []); if (s.secret === true || (s.type === 'setvar' && s.from !== 'text')) return [];
   if (s.type === 'webclick') return [...by(), 'win', ...(isSetStep(s) ? ['value'] : [])]; if (isCond(s)) return { var: ['value'], region: ['value'], text: ['text'], web: [...by(), 'win'] }[s.what] || [];
-  return { text: ['text'], url: ['url'], file: ['from', 'to', 'pattern'], excel: ['value', 'file'], setvar: ['value'], textclick: ['text'], win: ['title'] }[s.type] || [];
+  return { text: ['text'], url: ['url'], file: ['from', 'to', 'pattern'], wait: s.until === 'file' ? ['dir', 'pattern'] : [], excel: ['value', 'file'], setvar: ['value'], textclick: ['text'], win: ['title'] }[s.type] || [];
 }
 /* 글자 안의 진짜 날짜들 → [{ at, word, part, day }] */
 function daysIn(t) {
