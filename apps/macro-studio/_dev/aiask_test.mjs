@@ -98,7 +98,7 @@ try {
     if (q.url.startsWith('/away')) { r.writeHead(302, { location: '/leak' }); return r.end(); }
     r.writeHead(code, { 'content-type': 'application/json' }); r.end(q.url.startsWith('/v1/messages') ? JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"answer":"아니요","reason":"넘어요"}' }] }) : JSON.stringify({ choices: [{ message: { role: 'assistant', content: say } }] })); }); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`, KEY = 'co-KEY-한도아님'.replace(/[^\x21-\x7e]/g, ''), lock = Buffer.from(KEY, 'utf16le').toString('hex');
-  const run = (cmd, args, env) => new Promise(done => { const p = spawn(cmd, args, { env: { ...process.env, POWERSHELL_TELEMETRY_OPTOUT: '1', ANTHROPIC_API_KEY: '', APPDATA: out, ...env } }); let t = ''; p.stdout.on('data', d => { t += d; }); p.stderr.on('data', d => { t += d; }); p.on('close', () => done(t)); });
+  const run = (cmd, args, env) => new Promise(done => { const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, POWERSHELL_TELEMETRY_OPTOUT: '1', ANTHROPIC_API_KEY: '', APPDATA: out, ...env } }); let t = ''; p.stdout.on('data', d => { t += d; }); p.stderr.on('data', d => { t += d; }); p.on('close', () => done(t)); });
   const conn = (kind, url, model) => ({ MACRO_AI: JSON.stringify({ kind, url: base + url, model, key: lock }) });
   const last = t => { try { return JSON.parse(t.trim().split('\n').filter(x => x.startsWith('{"r"')).pop()); } catch { return { r: 'ERR ' + t.slice(-600) }; } };
   fs.writeFileSync(path.join(out, 'own.py'), `import sys, types, json, os, time, builtins
@@ -118,11 +118,11 @@ print(json.dumps({'r': r, 'env': 'MACRO_AI' in os.environ, 'logs': logs}, ensure
 `);
   const seg = ps.slice(ps.indexOf('$script:AiSys = '), ps.indexOf('\n}', ps.indexOf('return (HumanAsk $q $kind $opts)')) + 3);
   fs.writeFileSync(path.join(out, 'own.ps1'), '\ufeff' + `param([string]$see, [string]$model)
-$ErrorActionPreference = 'Stop'; $script:logs = @(); function RunLog($m){ $script:logs += [string]$m }; function WaitMan(){}; function FocusConsole(){}; function Read-Host(){ '2' }
+$ErrorActionPreference = 'Stop'; $script:logs = @(); function RunLog($m){ $script:logs += [string]$m }; function WaitMan(){}; function FocusConsole(){}; function Read-Host([switch]$AsSecureString){ if($AsSecureString){ return (New-Object System.Security.SecureString) }; '2' }
 ${seg}
 function AiShot(){ 'UE5H' }
 $r = AiAsk '금액이 한도 이하인가요?' 'yesno' @('예', '아니요') 'ai' $see 1 2 3 4 $model
-[Console]::Out.WriteLine((@{ r = $r; env = ("$env:MACRO_AI" -ne ''); logs = @($script:logs) } | ConvertTo-Json -Compress))
+[Console]::Out.WriteLine(([ordered]@{ r = $r; env = ("$env:MACRO_AI" -ne ''); logs = @($script:logs) } | ConvertTo-Json -Compress))
 `);
   const pwsh = process.env.PWSH || 'pwsh', can = (() => { try { execFileSync(pwsh, ['-NoProfile', '-Command', '1'], { env: { ...process.env, POWERSHELL_TELEMETRY_OPTOUT: '1' } }); return true; } catch { return false; } })();
   const ways = [['파이썬', (see, m, e) => run('python3', ['-I', path.join(out, 'own.py'), path.join(out, 'ai_seg.py'), see, m], e)], ...(can ? [['PowerShell', (see, m, e) => run(pwsh, ['-NoProfile', '-File', path.join(out, 'own.ps1'), see, m], e)]] : [])];

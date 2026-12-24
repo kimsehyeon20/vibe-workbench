@@ -512,7 +512,8 @@ const notes = [];
   ok(CS.includes(G.VIEW_CS) && (G.VIEW_CS.match(/ValuePattern\.Pattern/g) || []).length === 1 && (CS.match(/DocUrl\(/g) || []).length === 3 && CS.includes('DocUrl(McPage.In(top))') && CS.includes('if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top));'), '녹화기: 주소는 웹 페이지(Document)에서만 읽음');
   { const part = CS.replace(G.VIEW_CS, ''), own = part.slice(0, part.indexOf('public class ReadWay ')), json = own.slice(own.indexOf('public static string WaysJson('), own.indexOf('public static class RecUia'));
     ok(own.length > 1000 && !/ValuePattern|TextPattern|LegacyIAccessible/.test(own) && (own.match(/WaysIn\(/g) || []).length === 3 && own.includes('if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);') && own.includes('if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }\n      lock (gate7) if (ask7 == r.Data) Menu = o;'), '녹화기: 칸의 내용(값)은 가리키기 F8 과 녹화 중 F7 에서만 읽음 — 누르기·미리 보기는 이름·자리만');
-    ok((own.match(/\.Value\b/g) || []).length === 2 && json.length > 100 && !/\.Value\b/.test(json), '녹화기: 읽은 값은 이 창에 보여 주기만(ReadLine) — 복사하는 글(Json)에는 안 넣음'); }
+    ok((own.match(/\.Value\b/g) || []).length === 3 && json.length > 100 && !/\.Value\b/.test(json), '녹화기: 읽은 값은 이 창에 보여 주기만(ReadLine) — 복사하는 글(Json)에는 안 넣음');
+    ok((CS.match(/Expect = [^\";]+;/g) || []).length === 1 && /if \(k == 5\) s\.Expect = p\.Seen;/.test(CS) && (own.match(/\bSeen\b/g) || []).length >= 2, '녹화기: 읽은 값을 적는 곳은 사람이 F7 → 5 값 확인을 고른 때뿐'); }
 
   /* ---------- 4-1) 녹화기 C#: 진짜 훅 함수로 녹화한 것과 가리킨 것이 같은 칸 ---------- */
   const so = path.join(out, 'libfakeuser32.so');

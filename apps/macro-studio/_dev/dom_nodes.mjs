@@ -6,7 +6,7 @@ const ROLE = {
   textbox: 'Edit', searchbox: 'Edit', Date: 'Edit', DateTime: 'Edit', spinbutton: 'Spinner', combobox: 'ComboBox', checkbox: 'CheckBox', radio: 'RadioButton', button: 'Button', switch: 'Button', DisclosureTriangle: 'Button', ColorWell: 'Button', link: 'Hyperlink',
   StaticText: 'Text', heading: 'Text', strong: 'Text', emphasis: 'Text', code: 'Text', caption: 'Text', mark: 'Text', time: 'Text', subscript: 'Text', superscript: 'Text', ListMarker: 'Text', LineBreak: 'Text', alert: 'Text',
   cell: 'DataItem', gridcell: 'DataItem', rowheader: 'DataItem', columnheader: 'DataItem', row: 'DataItem', table: 'Table', grid: 'DataGrid', treegrid: 'DataGrid', listitem: 'ListItem', option: 'ListItem', term: 'ListItem', list: 'List', listbox: 'List', DescriptionList: 'List', MenuListPopup: 'List',
-  tab: 'TabItem', menuitem: 'MenuItem', treeitem: 'TreeItem', tree: 'Tree', image: 'Image', img: 'Image', status: 'StatusBar', slider: 'Slider', progressbar: 'ProgressBar', meter: 'ProgressBar', RootWebArea: 'Document', Iframe: 'Document',
+  tab: 'TabItem', tablist: 'Tab', menu: 'Menu', menubar: 'MenuBar', menuitem: 'MenuItem', treeitem: 'TreeItem', tree: 'Tree', image: 'Image', img: 'Image', status: 'StatusBar', slider: 'Slider', progressbar: 'ProgressBar', meter: 'ProgressBar', RootWebArea: 'Document', Iframe: 'Document',
 };
 const LCT = { columnheader: '열머리글', rowheader: '행머리글', cell: '칸', gridcell: '칸', row: '줄' };   // 종류 이름(LocalizedControlType): 크로미움은 머리글 칸과 보통 칸을 다르게 알려 줌
 const HOLDS = new Set(['textbox', 'searchbox', 'Date', 'DateTime', 'spinbutton', 'combobox', 'slider']);   // 값(ValuePattern)을 알려 주는 칸 — 자리는 flags 의 val=

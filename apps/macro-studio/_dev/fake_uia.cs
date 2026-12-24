@@ -144,7 +144,8 @@ namespace System.Windows.Automation {
       SplitButton = new ControlType("SplitButton"), Text = new ControlType("Text"), Document = new ControlType("Document"), Image = new ControlType("Image"),
       DataItem = new ControlType("DataItem"), Custom = new ControlType("Custom"), Pane = new ControlType("Pane"), Window = new ControlType("Window"),
       Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List"), Spinner = new ControlType("Spinner"), DataGrid = new ControlType("DataGrid"),
-      HeaderItem = new ControlType("HeaderItem"), StatusBar = new ControlType("StatusBar"), Slider = new ControlType("Slider"), ProgressBar = new ControlType("ProgressBar"), Tree = new ControlType("Tree");
+      HeaderItem = new ControlType("HeaderItem"), StatusBar = new ControlType("StatusBar"), Slider = new ControlType("Slider"), ProgressBar = new ControlType("ProgressBar"), Tree = new ControlType("Tree"),
+      Menu = new ControlType("Menu"), MenuBar = new ControlType("MenuBar"), Tab = new ControlType("Tab");
     public static ControlType FakeByName(string n) {
       foreach (System.Reflection.FieldInfo fi in typeof(ControlType).GetFields())
         if (fi.IsStatic && fi.FieldType == typeof(ControlType) && fi.Name == n) return (ControlType)fi.GetValue(null);
@@ -219,7 +220,7 @@ namespace System.Windows.Automation {
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
     public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
-    public static AutomationElement FromPoint(System.Windows.Point p) { FakeUia.Starts++; if (FakeUia.Boom) throw new InvalidOperationException("가짜: 못 물어봄"); if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Under != "") return FakeUia.At(FakeUia.Under); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; return e; }
+    public static AutomationElement FromPoint(System.Windows.Point p) { FakeUia.Starts++; if (FakeUia.Boom) throw new InvalidOperationException("가짜: 못 물어봄"); if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Under != "") return FakeUia.At(FakeUia.Under); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; if (FakeUia.Boxy) for (AutomationElement k = e; k != null; k = k.FakeParent) if (k.FakeType == ControlType.Menu || k.FakeType == ControlType.List) return k; return e; }
     public static AutomationElement FromHandle(IntPtr h) { foreach (AutomationElement k in FakeUia.Root.FakeKids) if (k.FakeHandle != 0 && k.FakeHandle == h.ToInt32()) return k; return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
@@ -414,6 +415,7 @@ public static class FakeUia {
   public static int Lag;   // 느린 PC: 그 자리의 요소를 묻는 데 걸리는 ms
   // 크로미움처럼 (D17): 그 자리를 처음 물으면 겹친 순서를 안 보고(나무에서 뒤에 오는 것) 대충 답하고, 정말 보이는 것은 20ms 쯤 뒤에 알게 됨 → 다음에 그 요소 안을 물으면 그것(그사이 화면이 바뀌었으면 옛 답)
   public static string Under = "";   // 자리로 물으면 늘 이 요소라고 답함 (엣지 알림창: 밑에 깔린 쪽이 답함, K6)
+  public static bool Boxy;   // 진짜 엣지(r42): 마우스가 메뉴·목록 상자에 닿은 뒤로는 항목을 가리켜도 상자라고만 답함
   public static bool Rough; public static volatile bool Boom; public static volatile int Asks, Starts; public static int Slow = 20;   // Asks = 답한 횟수 · Starts = 묻기 시작한 횟수 · Boom = 물으면 예외 · Slow = 바쁜 페이지(정말 보이는 것을 알기까지 ms)
   static System.Windows.Automation.AutomationElement hov; static readonly List<KeyValuePair<int, System.Windows.Automation.AutomationElement>> soon = new List<KeyValuePair<int, System.Windows.Automation.AutomationElement>>(); static readonly object gate = new object();
   public static System.Windows.Automation.AutomationElement Guess(double x, double y) {

@@ -66,6 +66,9 @@ const FAKE = [   // [이름, 글, 맞는 녹화]
   ['droptext', 'd p1;n 60;u;n 400;d t9;n 60;u;v p1 안내 글;n 450', '지점:combobox · 안내 글'],   // 보기가 목록 항목이 아니라 그냥 글자 → 값 넣기가 못 찾으므로 누른 그대로
   ['drop', 'd p1;n 60;u;n 400;list;d li2;n 60;u;v p1 부산 지점;n 450', '지점:combobox=부산 지점'], ['droppart', 'd p1;n 60;u;n 400;list;d li2;n 60;u;v p1 고른 곳: 부산 지점;n 450', '지점:combobox=부산 지점'], ['dropother', 'd p1;n 60;u;n 400;list;d li2;n 60;u;v p1 2;n 450', '지점:combobox · 부산 지점:listitem'],
   ['dropkeys', 'd p1;n 60;u;n 400;k 40;n 50;k 13;v p1 부산 지점;n 450', '지점:combobox · {Down} · {enter}'], ['typed', 'd e1;n 60;u;n 400;k 66;n 50;list;d li2;n 60;u;v e1 부산 지점;n 450', '검색:combobox · "{입력값}" · 부산 지점:listitem'], ['typedpick', 'd e1;n 60;u;n 400;list;d li2;n 60;u;v e1 부산 지점;n 450', '검색:combobox=부산 지점'],
+  // 치고 바로 엔터 (느린 PC·메모장·엑셀): 무엇을 눌렀는지 보는 사이에 엔터까지 옴 → 키를 누른 그 순간의 칸으로 앎. 모르는 창이면 전처럼 안 적음
+  ['fastnote', 'gui RichEditD2DPT 0;lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "ab" · {enter}'], ['fastexcel', 'gui EXCEL7 0;lag 200;d @230,1010;n 30;u;k 49;k 13;k 50;k 13;n 1500;lag 0;n 100', '(230,1010) · "1" · {enter} · "2" · {enter}'],
+  ['fastpass', 'gui Edit 1;lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "{비밀번호}" · {enter}'], ['fastunknown', 'lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "{입력값}" · {enter}'],
   ['off', 'names off;d c1;n 60;u;f c1 on;n 450', '(110,110)'], ['pause', 'd c1;n 60;u;f c1 on;pause;n 400;resume;n 100', '동의:checkbox=1'],
 ];
 const FAKE_CS = String.raw`
@@ -73,10 +76,11 @@ const FAKE_CS = String.raw`
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeMouse(int msg, int x, int y);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeWheel(int d, int x, int y);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeBack(int on);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeGui(string name, int pw);
   const string W = "fw=Chrome ";
   static bool hide;
   static void Tree() {
-    FakeUia.Reset(); FakeUia.Lag = 0; hide = false; FakeBack(0);
+    FakeUia.Reset(); FakeUia.Lag = 0; FakeUia.Boxy = false; hide = false; FakeBack(0); FakeGui("-", 0);
     FakeUia.Add("", "top", "Window", "회사 - Edge", 0, 0, 1900, 1300, ""); FakeUia.Add("top", "doc", "Document", "회사", 0, 80, 1900, 1200, W);
     FakeUia.Add("top", "n1", "CheckBox", "자동 저장", 1500, 20, 100, 20, "");
     Box("c1", "동의", 100, 100); Box("c2", "알림", 300, 100); Box("c4", "확인", 100, 300); Box("c5", "확인", 300, 300); Box("c7", "", 700, 500);
@@ -115,6 +119,8 @@ const FAKE_CS = String.raw`
       case "w": p = Mid(id); FakeWheel(int.Parse(a[2]) * 120, p[0], p[1]); break;
       case "n": System.Threading.Thread.Sleep(int.Parse(a[1])); break;
       case "lag": FakeUia.Lag = int.Parse(a[1]); break;
+      case "gui": FakeGui(a[1], int.Parse(a[2])); break;
+      case "box": FakeUia.Boxy = a[1] == "1"; break;
       case "back": FakeBack(int.Parse(a[1])); break;
       case "hide": hide = true; break;
       case "waits": c.RecordWaits = true; break;
@@ -188,6 +194,9 @@ const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 �
   ['hoverwheel', 'm #s1;w -2;n 600;c #k;n 200;m #b;n 1100;c #b;n 300', '<ul style="list-style:none;margin:0;padding:0"><li id=s1 style="width:120px">부서 확인</li></ul><button id=k onclick="this.remove();r.value=1">맨 아래 확인</button><br><input id=r><br><button id=b>다 했어요</button>', '<ul style="list-style:none;margin:0;padding:0"><li id=s1 style="width:120px">부서 확인</li></ul><button id=k onclick="this.remove();r.value=1">맨 아래 확인</button><br><input id=r><br><button id=b>다 했어요</button>', 'move · scroll · 맨 아래 확인:button · 다 했어요:button'],   // 휠을 굴려 마우스 밑에 온 것은 올린 것이 아님 (진짜 윈도우 r36)
   ['menuclick', 'c #o;n 300;m #m2;n 250;c #m2 60;n 400', MENU3('click'), MENU3('click', 'x'), '더 보기:button · 복사본 만들기:menuitem'], ['menudown', 'c #o;n 300;m #m2;n 250;c #m2 60;n 400', MENU3('mousedown'), MENU3('mousedown', 'x'), '더 보기:button · 복사본 만들기:menuitem'],
   ['menufast', 'c #o;n 80;c #m2 60;n 400', MENU3('click'), MENU3('click', 'x'), '더 보기:button · 복사본 만들기:menuitem'], ['menulag', 'c #o;n 300;lag 120;m #m2;n 250;c #m2 60;n 900;lag 0', MENU3('click'), MENU3('click', 'x'), '더 보기:button · 복사본 만들기:menuitem'],
+  // 진짜 엣지(r42)처럼 메뉴·목록 상자라고만 답해도 그 안의 항목으로
+  ['menubox', 'box 1;c #o;n 300;m #m2;n 250;c #m2 60;n 400;box 0', MENU3('click'), MENU3('click', 'x'), '더 보기:button · 복사본 만들기:menuitem'], ['menuboxfast', 'box 1;c #o;n 80;c #m2 60;n 400;box 0', MENU3('click'), MENU3('click', 'x'), '더 보기:button · 복사본 만들기:menuitem'],
+  ['autobox', 'box 1;c #a;n 500;m li:nth-child(2);n 250;c li:nth-child(2);n 450;box 0', AUTO(''), AUTO('박구름'), '담당:combobox=이바다'],
   // 글자가 바뀌는 단추 · 누르는 순간 다른 화면이 되는 단추 · 멈췄던 항목 바로 옆을 얼른 누름(옆 것으로 적으면 안 됨)
   ['presssay', 'c #o;n 200;lag 60;m #b;n 700;c #b 30;n 900;lag 0', PRESS("b.textContent='저장 중…'"), PRESS("b.textContent='저장 중…'", 'x'), '준비:button · 저장:button'],
   ['pressnav', 'c #o;n 200;m #b;n 300;c #b 40;n 600', PRESS("b.parentNode.innerHTML='<button>다른 화면의 단추</button>'"), PRESS("b.parentNode.innerHTML='<button>다른 화면의 단추</button>'", 'x'), '준비:button · 저장:button'],
@@ -222,6 +231,7 @@ const LIVE_CS = String.raw`for (string[] q; (q = Wire.Next()) != null; ) {
   static void Man(string one) {
     int i = one.IndexOf(' '); string op = i < 0 ? one : one.Substring(0, i), arg = one.Substring(i + 1);
     if (op == "lag") { FakeUia.Lag = int.Parse(arg); return; }
+    if (op == "box") { FakeUia.Boxy = arg == "1"; return; }
     if (op == "w") { FakeWheel(int.Parse(arg) * 120, wx, wy); return; }
     if (op == "n") { System.Threading.Thread.Sleep(int.Parse(arg)); return; }
     if (op == "m") { string[] w = FakeUia.Ask("H a " + arg).Split(' '); FakeCursor(int.Parse(w[0]), int.Parse(w[1])); wx = int.Parse(w[0]); wy = int.Parse(w[1]); FakeUia.Ask("H m " + w[0] + " " + w[1]); return; }   // 누르지 않고 마우스만 올림
