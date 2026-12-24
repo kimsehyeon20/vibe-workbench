@@ -515,8 +515,8 @@ class Studio:
         st = {'dir': d, 'log': log, 'pos': os.path.getsize(log) if os.path.isfile(log) else 0, 'mode': mode, 't0': time.monotonic()}
         env = {k: v for k, v in os.environ.items()}
         c = self.ai_load() if m.get('ai') is True else None   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
-        if c and c.get('kind') == 'anthropic' and c.get('base') == 'https://api.anthropic.com' and self.ai_key(c):
-            env['ANTHROPIC_API_KEY'] = self.win.unlock(self.ai_key(c))
+        if c and self.ai_key(c):   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
+            env['MACRO_AI'] = json.dumps({'kind': S(c, 'kind'), 'url': self.ai_url(c, '/v1/messages'), 'model': S(c, 'model'), 'key': self.ai_key(c)})
         give = self.sec_give(S(m, 'room'), m.get('sec'))
         if give:   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
             env['MACRO_SECRET'] = give

@@ -1,4 +1,4 @@
-// 개발용: 녹화 중 F7 메뉴(J5b) — 마우스 아래 것으로 [올리기 · 글자 읽어 담기 · 보일 때까지 · 사라질 때까지].  node apps/macro-studio/_dev/pick_test.mjs [출력폴더]
+// 개발용: 녹화 중 F7 메뉴(J5b) — 마우스 아래 것으로 [올리기 · 글자 읽어 담기 · 보일 때까지 · 사라질 때까지 · 지금 글자가 맞는지 확인].  node apps/macro-studio/_dev/pick_test.mjs [출력폴더]
 //   1) 녹화기 C# 을 가짜 화면 + 가짜 user32 로 진짜 훅 함수까지 실행: 무엇을 적나 · 어떤 키를 먹나 · 다른 일을 하면 닫히나 · 고민한 시간을 빼나
 //   2) 앱으로 가져오기: 읽기 동작의 칸·변수 이름 · 만들어진 매크로에 그 일이 들어가나   3) 녹화기 화면 글(PowerShell) 모양
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
@@ -13,9 +13,10 @@ const NODES = [
   ['doc', 'mn', 'MenuItem', '근태', 100, 40, 80, 30, ''], ['doc', 's1', 'Button', '저장', 100, 100, 80, 30, ''],
   ['doc', 'lb', 'Text', '접수번호', 100, 200, 80, 20, ''], ['doc', 'vl', 'Text', 'A-2026-17', 200, 200, 100, 20, ''],
   ['doc', 'busy', 'Text', '처리하는 중', 600, 400, 120, 20, ''], ['doc', 'no', 'Image', '', 900, 100, 50, 50, ''],
+  ['doc', 'l2', 'Text', '금액', 100, 300, 80, 20, ''], ['doc', 'v2', 'Text', '1,000원', 200, 300, 100, 20, ''], ['doc', 'l3', 'Text', '초기 비밀번호', 100, 500, 80, 20, ''], ['doc', 'v3', 'Text', 'hint77', 200, 500, 100, 20, ''],
 ];
 const SO = path.join(out, 'libfakeuser32.so'); let gcc = false; try { gcc = spawnSync('gcc', ['-shared', '-fPIC', '-o', SO, path.join(here, 'fake_user32.c')], { encoding: 'utf8' }).status === 0; } catch { }
-let made = null;
+let made = null, seen = null;
 if (tools().cs && gcc) {
   fs.writeFileSync(path.join(out, 'pick_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${SO}"/>`).join('')}</configuration>`);
   const body = [
@@ -41,6 +42,8 @@ if (tools().cs && gcc) {
     ['other', 'Go(); c.RecordWaits = false; string s = ""; F7(140, 55); Click(140, 115); s += h.Menu == null; F7(140, 55); FakeKey(0x10, 1); FakeKey(0x10, 0); s += h.Menu != null; Tap(0x41); s += h.Menu == null; F7(140, 55); FakeWheel(-120, 140, 55); s += h.Menu == null; F7(140, 55); FakeKey(0x76, 1); FakeKey(0x76, 0); s += h.Menu == null; return s + "~" + End();'],
     // 읽는 사이에 다른 일을 함 → 안 띄움 · 녹화기 창 위 → 까닭 · F8(멈춤)·F9(끝)는 닫고 원래 뜻 · 멈춰 있으면 F7 은 그 프로그램으로 · 가리키기 중에도
     ['race', 'Go(); FakeCursor(140, 55); FakeKey(0x76, 1); FakeKey(0x76, 0); Click(140, 115); Nap(400); string s = "" + (h.Menu == null) + h.Asking; F7(5100, 10); s += "," + h.Word; Click(140, 115); s += "," + h.Word.Length; F7(140, 55); FakeKey(0x77, 1); FakeKey(0x77, 0); s += "," + (h.Menu == null) + h.Signal; h.Active = false; s += "," + Tap(0x76); h.Active = true; F7(140, 55); FakeKey(0x78, 1); FakeKey(0x78, 0); s += "," + (h.Menu == null) + h.Signal; h.Stop(); return s;'],
+    // ✅ 5 = 지금 글자가 맞는지 확인: 값까지 적음. 비밀 같은 칸은 못 고르고(메뉴 그대로) 값이 어디에도 안 남음
+    ['see', 'Go(); c.RecordWaits = false; string s = ""; F7(250, 210); s += Tap(0x35); F7(250, 310); s += "," + Tap(0x65); RecPoint p = F7(250, 510); s += "," + p.Why(5) + "," + p.Why(2) + "," + Tap(0x35) + (h.Menu != null); Tap(0x1B); p = F7(920, 120); s += "," + p.Why(5); Tap(0x1B); s += "~" + End() + "~" + c.ToJson("r", 1920, 1080); RecPlayer y = new RecPlayer(); y.Play(c.Copy(), 10); for (int i = 0; i < 900 && y.Running; i++) Nap(10); return y.Status + "~" + s;'],
     ['point', 'Tree(); h = new RecHook(new RecCore(), false); h.StartPoint(); FakeCursor(140, 55); int k = Tap(0x76); Nap(100); string s = k + "," + (h.Menu == null); h.StopPoint(); return s;'],
     // 고민한 시간은 기다리기로 안 들어감 · 실제로 쉰 시간은 들어감 · 사라지기를 기다린 시간은 그 동작의 횟수로
     ['clock', 'Go(); Click(140, 115); Nap(100); F7(140, 55); Nap(1700); Tap(0x31); Nap(100); Click(140, 115); Nap(100); F7(140, 55); Nap(1700); Tap(0x1B); Nap(100); Click(140, 115); return End();'],
@@ -65,6 +68,9 @@ if (tools().cs && gcc) {
   { const [l, n0, n1] = (g.gone || '').split('~'); eq(l.split('|').length, 2, '사라지기를 기다린 시간은 따로 기다리기로 안 들어감 ' + l); ok(Number(n0) > 8 && Number(n0) <= 12 && n1 === '8', `그 동작이 찾아보는 횟수로 ${n0} ${n1}`); }
   eq(g.text, "1. [입력] \"ab\"|2. [읽기] '접수번호' 오른쪽 글자 → 변수에|3. [입력] \"c\"|4. [올리기] '저장' 단추에 마우스 올리기|5. [요소] '저장' 단추 클릭  · 이름으로 찾고, 안 되면 X 140, Y 115|6. [이동] X 140, Y 115", '글자 사이에 끼워도 차례대로 · 올린 뒤의 누르기는 따로');
   ok(/^아직 안 사라져서 멈췄어요: \[기다리기\] '처리하는 중'/.test(g.play || ''), '녹화기의 재생: 기다리기·올리기는 하고 읽기는 지나가고, 안 사라지면 멈춤 ' + g.play);
+  { const [play, keys, list, js2] = (g.see || '~~~{}').split(/^([^~]*)~([^~]*)~([^~]*)~/s).filter((x, i) => i); eq(keys, '11,11,비밀 같은 칸이라 값을 적지 않아요,,11True,옆에 이름표가 없어 읽는 방법을 못 찾았어요', '5 = 값 확인: 숫자 키 둘 다 · 비밀 같은 칸은 까닭을 말하고 메뉴는 그대로');
+    eq(list, "1. [확인] '접수번호' 오른쪽 글자 이(가) 'A-2026-17' 인지|2. [확인] '금액' 오른쪽 글자 이(가) '1,000원' 인지", '녹화 목록의 말'); ok(!/hint77/.test(js2 || 'hint77'), '비밀 같은 칸의 값은 녹화 파일에 없음'); ok(play && !/멈췄어요/.test(play), '녹화기의 재생은 확인을 지나감 ' + play);
+    try { seen = JSON.parse(js2); } catch { } eq(seen && seen.loop.steps.filter(s => s.type !== 'scene').map(s => [s.act, s.expect]), [['read', 'A-2026-17'], ['read', '1,000원']], '녹화 파일: 읽기 + 바라는 글자'); }
   notes.push('녹화기 훅 실행: mono + 가짜 user32');
 } else notes.push('mcs·mono·gcc 가 없어 녹화기 실행은 건너뜀');
 
@@ -87,7 +93,15 @@ if (tools().cs && gcc) {
   }
   const app = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, vars: [], steps: [] }] }), bad = o(); bad.loop.steps = [read('{이상}', 'x'), read('접수번호', 'v', { read: [] })]; app.recordedHere(bad); ok(app.activeLoop().steps.length === 2 && app.activeLoop().steps.every(s => typeof s.read === 'string'), '이상한 읽는 방법이 와도 안 깨짐');
 }
+{   // ✅ F7 → 5: 읽기 바로 뒤에 값 확인
+  const mk = v => ({ type: 'webclick', name: '', act: 'read', read: [{ by: 'near', t: v[0], side: 'right', kind: 'text', nth: 1 }], rec: { name: '', ctype: 'any', nth: 1, count: 1 }, retries: 8, every: 0.7, notfound: 'pause', expect: v[1] });
+  const run = (steps, src) => { const app = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, vars: [], steps: [] }] }); app.recordedHere(src ? JSON.parse(JSON.stringify(src)) : { kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: '녹화', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps } }); return { app, L: app.activeLoop() }; };
+  const { app, L } = run([mk(['접수번호', '0012']), mk(['금액', '1,000원']), mk(['건수', '3 건']), mk(['비밀번호', 'x9']), mk(['메모', '{이름}']), mk(['잔액', '-12,345.5']), mk(['사번', '1234'])]), ck = L.steps.filter(s => s.type === 'check');
+  eq(L.steps.map(s => s.type === 'check' ? 'c' : 'r').join(''), 'rcrcrcrrrcrc', '읽기 바로 뒤에 확인 (비밀 이름·중괄호는 읽기만)'); eq(ck.map(s => [s.what, s.varName, s.read, s.op, s.value, s.fail]), [['var', '접수번호', 'text', 'eq', '0012', 'stop'], ['var', '금액', 'number', 'eq', '1000', 'stop'], ['var', '건수', 'text', 'eq', '3 건', 'stop'], ['var', '잔액', 'number', 'eq', '-12345.5', 'stop'], ['var', '사번', 'text', 'eq', '1234', 'stop']], '금액만 숫자로, 번호는 글자 그대로');
+  ok(!/expect|x9/.test(JSON.stringify(L)) && L.steps.every(s => !app.stepIssue(s)), '바라는 글자 칸은 안 남고, 비밀 값도 없고, 빨간 표시도 없음 ' + L.steps.map(s => app.stepIssue(s)).filter(Boolean)); const ps = app.genPS1(L), py = app.genPY(L, { pack: true }); ok(/확인 틀림/.test(ps) && /확인 틀림/.test(py), '만든 매크로가 확인함');
+  if (seen) { const b = run(null, seen).L; eq(b.steps.filter(s => s.type !== 'scene').map(s => s.type === 'check' ? s.value : s.act), ['read', 'A-2026-17', 'read', '1000'], '녹화기가 만든 파일도 같음'); }
+}
 /* ---------- 3) 녹화기 화면 ---------- */
 ok(/public class RecPop : System\.Windows\.Forms\.Form \{[\s\S]{0,300}0x08000000 \| 0x80 \| 0x8/.test(CS) && !/\$pop\.TopMost/.test(REC) && !/\$pop\.(Activate|ShowDialog)/.test(REC), '메뉴 창은 앞으로 나오지 않음 (TopMost 속성은 창을 앞으로 가져와서 안 씀)');
-ok(REC.includes('PopTick') && REC.includes('$hook.Choose([int]$sender.Tag)') && REC.includes('$pop.Dispose()') && /F7 = 마우스 아래 것 읽기·기다리기·올리기/.test(REC), '타이머가 메뉴를 보이고 숨김 · 안내 글');
+ok(REC.includes('PopTick') && REC.includes('$hook.Choose([int]$sender.Tag)') && REC.includes('$pop.Dispose()') && /F7 = 마우스 아래 것 읽기·확인·기다리기·올리기/.test(REC) && /\$n -le 5;/.test(REC) && /지금 글자가 맞는지 확인/.test(REC), '타이머가 메뉴를 보이고 숨김 · 안내 글');
 console.log(`녹화 중 F7 메뉴 점검: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')})`); process.exit(fail ? 1 : 0);

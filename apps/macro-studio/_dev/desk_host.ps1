@@ -5,7 +5,7 @@ param([string]$Studio, [string]$Root, [string]$Data, [string]$Fake)
 $pw = (Get-Process -Id $PID).Path
 # 윈도우 창 대신: 무엇을 어떻게 켜려 했는지 남기고, 대역(가짜 매크로·녹화기)을 켬
 function StartPs([string]$file, [string]$extra, [string]$style){
-  [Console]::Out.WriteLine('@' + (J @{ start = $file; extra = $extra; style = $style; key = ("$env:ANTHROPIC_API_KEY" -ne ''); secret = $(if("$env:MACRO_SECRET" -ne ''){ OpenText $env:MACRO_SECRET } else { '' }) }))
+  [Console]::Out.WriteLine('@' + (J @{ start = $file; extra = $extra; style = $style; key = ("$env:ANTHROPIC_API_KEY" -ne ''); ai = "$env:MACRO_AI"; secret = $(if("$env:MACRO_SECRET" -ne ''){ OpenText $env:MACRO_SECRET } else { '' }) }))
   $i = New-Object System.Diagnostics.ProcessStartInfo $pw; $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true
   foreach($a in @('-NoProfile', '-File', $Fake, $file, ('x' + $extra))){ $i.ArgumentList.Add($a) }
   return [System.Diagnostics.Process]::Start($i)

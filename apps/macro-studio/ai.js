@@ -136,7 +136,7 @@ function aiStepSpec() {
       see: { t: 'enum', e: ['screen', 'region', 'none'], d: 'screen', h: '화면을 같이 보낼지. 회사 화면이면 region 으로 좁히는 게 좋음' },
       ...aiRegion('region', '', '', '', ''),
       saveTo: { t: 'str', d: 'AI답', h: '답을 담을 변수 → 뒤에 if what=var 로 갈 길을 나눔' },
-      model: { t: 'enum', e: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], d: 'claude-opus-5-5' },
+      model: { t: 'enum', e: ['conn', ...Object.keys(AI_MODELS)], d: 'conn', h: 'conn=사용자가 연결한 AI 에서 고른 모델(보통 이대로 둠)' },
     },
     repeat: {
       alias: { t: 'str', d: '' },
@@ -878,7 +878,7 @@ function aiRequestParams(model, system, messages, schema) {
     model, max_tokens: 32000,
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     messages,
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+    output_config: { ...(/-4-5|-3-/.test(model) ? {} : { effort: 'medium' }), format: { type: 'json_schema', schema } },   // 옛 모델은 effort 를 모름 (모델 목록에서 고를 수 있어서)
   };
   if (AI_FALLBACK_OK.has(model) && !(typeof deskOn === 'function' && deskOwnBase())) {   // 회사 중계 주소는 이 기능을 모를 수 있음
     p.betas = ['server-side-fallback-2026-07-01']; p.fallbacks = 'default'; }

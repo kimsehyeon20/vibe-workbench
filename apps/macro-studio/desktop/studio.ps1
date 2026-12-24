@@ -107,14 +107,14 @@ function DoRun($m){
   $part = ($mode -eq 'part' -or $mode -eq 'look'); $py = ([string]$m.lang -eq 'py' -and -not $part); $file = Join-Path $dir $(if($py){ 'RUN.bat' } elseif($part){ 'part.ps1' } else { 'macro.ps1' })   # part = 이 동작만·여기부터, look = 누르지 않고 자리만 (예약 실행이 쓰는 macro.ps1 은 안 건드림)
   if(-not (Test-Path -LiteralPath $file)){ throw "실행 파일이 없어요: $file" }
   $log = LogPath $dir; $st = @{ dir = $dir; log = $log; pos = (LogSize $log); mode = $mode; t0 = (Get-Date) }
-  $old = $env:ANTHROPIC_API_KEY; $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
+  $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
   try {
-    if($c -and $c.kind -eq 'anthropic' -and $c.base -eq 'https://api.anthropic.com' -and (AiKey $c)){ $env:ANTHROPIC_API_KEY = OpenText (AiKey $c) }
+    if($c -and (AiKey $c)){ $env:MACRO_AI = (@{ kind = [string]$c.kind; url = (AiUrl $c '/v1/messages'); model = [string]$c.model; key = [string](AiKey $c) } | ConvertTo-Json -Compress) }   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
     $give = SecGive ([string]$m.room) @($m.sec); if($give -ne ''){ $env:MACRO_SECRET = $give }   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
     if($py){ $env:MACRO_STUDIO = '1'; $a = $RunArg[$mode].Trim().ToLower().Replace('-', '--'); $st.proc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $file + '" ' + $a + '"') -WorkingDirectory $dir -PassThru -ErrorAction Stop }
     else { $st.proc = StartPs $file $RunArg[$mode] $(if($mode -eq 'capture' -or $mode -eq 'editvars'){ 'Minimized' } else { 'Normal' }) }
     try { [void]$st.proc.Handle } catch {}   # 이렇게 잡아 둬야 끝난 뒤 종료 코드를 읽을 수 있음
-  } finally { $env:ANTHROPIC_API_KEY = $old; $env:MACRO_STUDIO = $null; $env:MACRO_SECRET = $null }   # MACRO_STUDIO = 파이썬 매크로가 끝나면 엔터를 기다리지 않고 닫힘
+  } finally { $env:MACRO_AI = $null; $env:MACRO_STUDIO = $null; $env:MACRO_SECRET = $null }   # MACRO_STUDIO = 파이썬 매크로가 끝나면 엔터를 기다리지 않고 닫힘
   if($give -ne '' -and $script:hours -eq 0){ foreach($n in @($m.sec)){ [void]$script:sec.Remove([string]$m.room + "`t" + [string]$n) } }   # 기억 안 함: 한 번 넘겼으면 잊음
   $script:run = $st; & $script:Hide; return @{}
 }
