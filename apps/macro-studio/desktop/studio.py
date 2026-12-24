@@ -54,8 +54,14 @@ def whole(t):   # 나눠 보내다 갈라진 글자(이모지)를 다시 붙이�
 def read_text(p):
     if not os.path.isfile(p):
         return None
-    with open(p, 'rb') as f:
-        return f.read().decode('utf-8-sig', 'replace')
+    for i in range(6):
+        try:
+            with open(p, 'rb') as f:
+                return f.read().decode('utf-8-sig', 'replace')
+        except PermissionError:   # 백신·다른 프로그램이 잠깐 잡고 있음 (write_safe 와 같게)
+            if i == 5:
+                raise
+            time.sleep(0.05)
 
 
 def write_safe(p, b):   # 임시 파일에 다 쓴 뒤 바꿔치기 (중간에 꺼져도 반쪽 파일이 안 남게)
@@ -394,6 +400,7 @@ class Studio:
         self.win = win
         self.url = ''
         self.parts, self.asks = {}, {}
+        self.due = []   # 화면에 보낼 말 (poll 이 모아서 한꺼번에)
         self.late = collections.deque()   # 나중에 보낼 답 (바탕화면 아이콘)
         self.run = self.rec = None
         self.sec, self.hours = {}, 12   # 🔒 기억한 암호 {(작업방, 이름): (잠근 글, 넣은 때)} — 메모리에만. ('', 'api') = 저장하지 않기로 한 API 키
@@ -552,7 +559,7 @@ class Studio:
         os.makedirs(d, exist_ok=True)
         live = os.path.join(d, uuid.uuid4().hex + '.json')
         p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.MIN)
-        self.rec = {'proc': p, 'live': live, 'seen': '', 'ev': 'pick' if point else 'rec', 'folder': folder}
+        self.rec = {'proc': p, 'live': live, 'seen': '', 'wait': 0, 'ev': 'pick' if point else 'rec', 'folder': folder}
         self.win.hide()
         return {}
 
@@ -692,7 +699,7 @@ class Studio:
         try:
             c = json.loads(read_text(self.ai_file()) or 'null')
             return c if isinstance(c, dict) else None
-        except ValueError:
+        except (OSError, ValueError):   # 깨졌거나 잠깐 못 읽음 → 없는 셈 (여기서 멈추면 0.15초마다 부르는 poll 이 프로그램을 닫음)
             return None
 
     def ai_info(self):
@@ -821,8 +828,8 @@ class Studio:
             return J({'id': i, 'ok': False, 'err': str(e) or type(e).__name__})
 
     def poll(self):   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말들
-        out = []
         with self.lock:
+            out = self.due   # 중간에 오류가 나도 담아 둔 말(실행 끝남 등)은 다음 번에 마저 보냄
             st = self.run
             if st:
                 code = st['proc'].poll()   # 끝났는지를 먼저 보고 기록을 읽어야 마지막 줄을 안 놓침
@@ -850,6 +857,9 @@ class Studio:
                     t = read_text(rc['live'])
                 except OSError:
                     pass
+                if code is not None and t is None and os.path.isfile(rc['live']) and rc['wait'] < 40:   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
+                    rc['wait'] += 1
+                    code = None
                 if code is None and t and t != rc['seen']:
                     rc['seen'] = t
                     out.append({'ev': rc['ev'], 'text': t})
@@ -874,6 +884,7 @@ class Studio:
                 elif a['out']:
                     out.append(a['out'])
                     del self.asks[k]
+            self.due = []
         return [J(o) for o in out]
 
 
@@ -1071,10 +1082,15 @@ class App:
     def serve(self):
         threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
         self.win.show(self.studio.url + '?t=' + self.ticket, os.path.join(self.studio.data, 'edge-%08x' % zlib.crc32(self.studio.root.lower().encode('utf-8', 'replace'))))   # 폴더마다 따로: 같이 쓰면 두 번째 프로그램의 창이 첫 번째 엣지에 딸려 떠서 서로 헷갈림
-        t0 = time.monotonic()
+        t0, bad = time.monotonic(), 0
         while True:
             time.sleep(0.15)
-            js = self.studio.poll()
+            try:
+                js, bad = self.studio.poll(), 0
+            except Exception:   # 잠깐의 오류로 프로그램(기억한 암호·도는 매크로 보기)을 닫지 않음. 6초 내내 안 되면 그때 알림
+                js, bad = [], bad + 1
+                if bad > 40:
+                    raise
             if js:
                 self.push(js)
             if self.pages:

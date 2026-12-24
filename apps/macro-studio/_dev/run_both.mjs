@@ -43,7 +43,7 @@ log = ''.join(open(os.path.join(d, f), encoding='utf-8-sig').read() for f in sor
 sys.stdout.write('\\n<<<JSON>>>' + json.dumps({'calls': calls, 'log': log}, ensure_ascii=False))
 `;
 fs.writeFileSync(path.join(out, 'fakepc.py'), fake);
-const STUB = 'def find_web(*a, **k):   # 시험용: 대본대로 찾음\n    import fakefind; _r = fakefind.fw(*a); _last_err[0] = "" if _r else "notfound"; return _r\n';
+const STUB = 'def find_web(*a, **k):   # 시험용: 대본대로 찾음\n    import fakefind; _r = fakefind.fw(*a); _last_err[0] = "" if _r else "notfound"; return _r\ndef web_has(*a, **k): return 1 if find_web(*a) else 0   # 조건: 웹 요소 (한 번만 봄)\n';
 const pyRun = (l, keys, finds, dir) => {
   fs.mkdirSync(path.join(out, dir), { recursive: true });
   const py = G.genPY(l).replace("if __name__ == '__main__':", STUB + "if __name__ == '__main__':");
@@ -53,7 +53,7 @@ const pyRun = (l, keys, finds, dir) => {
   const j = JSON.parse(o.split('<<<JSON>>>').pop()); j.stdout = o.split('<<<JSON>>>')[0]; return j;
 };
 const pwsh = [process.env.PWSH, 'pwsh'].filter(Boolean).find(p => { try { return spawnSync(p, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0; } catch { return false; } });
-const psRun = (l, keys, finds, dir) => {
+const psMake = (l, keys, finds, dir) => {   // 돌릴 .ps1 만 만듦 → { sp: 파일, logf: 기록 } (diff_test 는 여러 개를 pwsh 하나로 돌림)
   const ps = G.genPS1(l);
   const fn = name => (ps.match(new RegExp('^function ' + name + '\\b[\\s\\S]*?^}', 'm')) || [''])[0];
   const line = re => (ps.match(re) || [''])[0];
@@ -78,6 +78,7 @@ const psRun = (l, keys, finds, dir) => {
     ...(finds || []).map(f => `$script:finds.Enqueue(${f ? `@(${f[0]},${f[1]})` : '$null'})`),
     "function WebWhy { '' }",
     "function FindWeb { if($script:finds.Count -eq 0){ RunLog 'FIND empty'; return $null }; $v = $script:finds.Dequeue(); if($null -eq $v){ $script:lastErr = 'notfound'; RunLog 'FIND none'; return $null }; RunLog ('FIND ' + $v[0] + ',' + $v[1]); return @($v[0], $v[1]) }",
+    'function WebHas { if($null -ne (FindWeb)){ return 1 }; return 0 }',
     "function ErrorPause($msg){ RunLog ('[오류] ' + $msg); RunLog '   → 건너뜀(F7)'; return 'skip' }",
     "Add-Type -TypeDefinition 'public static class U { public static System.IntPtr ShowCon(){ return System.IntPtr.Zero; } public static void HideCon(System.IntPtr p){} public static void HookLearn(){} public static void FreeLearn(){} }'",
     '$script:keys = New-Object System.Collections.Queue',
@@ -96,8 +97,11 @@ const psRun = (l, keys, finds, dir) => {
   ].join('\n');
   const sp = path.join(out, dir + '.ps1');
   fs.writeFileSync(sp, '\ufeff' + script);
-  const r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 30000 });
+  return { sp, logf };
+};
+const psRun = (l, keys, finds, dir) => {
+  const { sp, logf } = psMake(l, keys, finds, dir), r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 30000 });
   return { log: fs.existsSync(logf) ? fs.readFileSync(logf, 'utf8') : '', err: (r.stderr || '') + (r.error ? String(r.error) : '') };
 };
-return { pyRun, psRun, pwsh };
+return { pyRun, psRun, psMake, pwsh };
 }

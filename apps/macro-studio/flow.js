@@ -8,7 +8,7 @@
 const FLOW_MAX_STEPS = 400, FLOW_MAX_LOOP = 20;
 
 function flowNumStr(txt) {   // 파이썬 num_str 와 같게
-  let t = String(txt ?? '');
+  let t = halfNum(txt);
   t = t.replace(/[\u2212\u2013\u2014\u2012]/g, '-').replace(/-\s+(?=\d)/g, '-');
   const m = /-?\d[\d,]*(\.\d+)?/.exec(t);
   if (!m) return '';
@@ -19,7 +19,7 @@ function flowNumStr(txt) {   // 파이썬 num_str 와 같게
 }
 /* 계산(생성 파이썬 calc 와 같게): {변수} → 숫자, 쉼표 빼기, 숫자·+ - * / ( ) 만. eval 없이 직접 셈 */
 function flowCalc(expr, V) {
-  let e = String(expr ?? '').replace(/\{([^{}]+)\}/g, (m, k) => { const v = flowNumStr(V[k] ?? ''); if (v === '') throw new Error(`{${k}} 가 숫자가 아니에요: ${V[k] ?? ''}`); return '(' + v + ')'; });
+  let e = halfNum(expr).replace(/\{([^{}]+)\}/g, (m, k) => { const v = flowNumStr(V[k] ?? ''); if (v === '') throw new Error(`{${k}} 가 숫자가 아니에요: ${V[k] ?? ''}`); return '(' + v + ')'; });
   e = e.replace(/(\d),(?=\d{3})/g, '$1');
   if (!/^[0-9+\-*/(). ]+$/.test(e) || /\*\*|\/\//.test(e)) throw new Error('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + expr);
   const big = () => { throw new Error('숫자가 너무 커요(15자리까지): ' + expr); };   // 정수 부분 16자리부터·답이 1e15 이상 (PS·파이썬과 같게)
@@ -31,7 +31,13 @@ function flowCalc(expr, V) {
   const sum = () => { let v = prod(); while (t[i] === '+' || t[i] === '-') { const o = t[i++], r = prod(); v = o === '+' ? v + r : v - r; } return v; };
   const r = sum(); if (i !== t.length) bad();
   if (!(Math.abs(r) < 1e15)) big();
-  return Number.isInteger(r) ? String(r) : String(Math.round(r * 1e10) / 1e10);
+  return flowNumOut(r);
+}
+function flowNumOut(r) {   // 계산 답 적기 (PS·파이썬과 같게): 믿을 수 있는 15자리 → 소수 10자리까지 반올림, 1.2e-7 같은 꼴 없이
+  const [m, x] = Math.abs(r).toExponential(14).split('e'), sh = Number(x) - 4; let n = BigInt(m.replace('.', ''));   // |r| × 10^10 = n × 10^sh
+  if (sh >= 0) n *= 10n ** BigInt(sh); else { const k = 10n ** BigInt(-sh); n = (n * 2n + k) / (k * 2n); }
+  const s = String(n).padStart(11, '0'), out = (s.slice(0, -10) + '.' + s.slice(-10)).replace(/\.?0+$/, '');
+  return r < 0 && n ? '-' + out : out;
 }
 function flowNum(txt) { const s = flowNumStr(txt); return s ? Number(s) : null; }
 function flowTextCond(a, b, op) { a = String(a ?? '').trim().toLowerCase(); b = String(b ?? '').trim().toLowerCase(); return op === 'has' ? a.includes(b) : op === 'ne' ? a !== b : a === b; }
@@ -41,7 +47,7 @@ function flowTextOp(s, op, a, b, n) {
   s = String(s ?? ''); a = String(a ?? ''); b = String(b ?? ''); n = Math.max(1, Math.round(Number(n)) || 1);
   if (op === 'replace') return a ? s.split(a).join(b) : s;
   if (op === 'nospace') return s.replace(/[ \t\u00a0\u3000]/g, '');
-  if (op === 'digits') return s.replace(/[^0-9]/g, '');
+  if (op === 'digits') return halfNum(s).replace(/[^0-9]/g, '');
   if (op === 'trim') return s.replace(/^[ \t\r\n\u00a0\u3000]+|[ \t\r\n\u00a0\u3000]+$/g, '');
   if (op === 'between' || op === 'after' || op === 'before') {
     const i = s.indexOf(a); if (i < 0) return '';
@@ -50,8 +56,8 @@ function flowTextOp(s, op, a, b, n) {
     if (op === 'after' || !b) return s.slice(st);
     const j = s.indexOf(b, st); return j < 0 ? '' : s.slice(st, j);
   }
-  if (op === 'left') return s.slice(0, n);
-  if (op === 'right') return s.slice(Math.max(0, s.length - n));
+  if (op === 'left') return [...s].slice(0, n).join('');
+  if (op === 'right') return [...s].slice(-n).join('');
   if (op === 'line') { const ls = s.replace(/\r\n?/g, '\n').split('\n'); return n <= ls.length ? ls[n - 1] : ''; }
   return s;
 }

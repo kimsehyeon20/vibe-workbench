@@ -2999,7 +2999,8 @@ function download(name, data, mime = 'text/plain;charset=utf-8') {
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 40000);
 }
 function gapMs(l) { return Math.round((Number(l.gap) || 0) * 1000); }
-function numConst(v) { const m = String(v == null ? '' : v).match(/-?\d[\d,]*(\.\d+)?/); return m ? Number(m[0].replace(/,/g, '')) : 0; }
+function halfNum(t) { return String(t ?? '').replace(/[\uFF08-\uFF19]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); }   // 전각 （）＋，－．／０~９ → 보통 글자 (N2: 숫자를 읽는 곳은 모두 이렇게 맞춘 뒤 0-9 만 봄 — PS 의 [double] 은 전각 숫자에서 오류로 죽음)
+function numConst(v) { const m = halfNum(v).match(/-?\d[\d,]*(\.\d+)?/); return m ? Number(m[0].replace(/,/g, '')) : 0; }
 function hhmm(startAt) { return startAt ? Number(startAt.replace(':', '')) : null; }
 function hhmmParts(startAt) { if (!startAt) return null; const [hh, mm] = startAt.split(':'); return { hh: String(Number(hh)), mm: String(Number(mm)), pad: `${hh}${mm}00` }; }
 
@@ -3207,9 +3208,21 @@ function ahkFuncs(l) {
     '}',
     ...(textNeeds(l, genSecrets).guard ? ahkTextGuardFn() : []),
     'NumIn(s) {   ; 글자에서 첫 숫자(1,234.5 포함) 꺼내기, 없으면 ""',
-    '    if RegExMatch(s, "-?\\d[\\d,]*(\\.\\d+)?", &m)',
-    '        return Number(StrReplace(m[0], ","))',
-    '    return ""',
+    '    s := Half(s)',
+    '    for c in [0x2212, 0x2013, 0x2014, 0x2012]',
+    '        s := StrReplace(s, Chr(c), "-")',
+    '    s := RegExReplace(s, "-\\s+(?=\\d)", "-")',
+    '    if !(p := RegExMatch(s, "-?\\d[\\d,]*(\\.\\d+)?", &m))',
+    '        return ""',
+    '    n := Number(StrReplace(m[0], ",")), b := SubStr(s, 1, p - 1), a := SubStr(s, p + StrLen(m[0]))',
+    '    if (n > 0 && InStr(b, "(") && InStr(a, ")") && !RegExMatch(b . SubStr(a, 1, InStr(a, ")") - 1), "\\p{L}"))   ; 회계식 (1,200) = 음수. 대기 (3) 은 개수',
+    '        n := -n',
+    '    return n',
+    '}',
+    'Half(s) {   ; 전각 숫자·괄호·부호(１２)를 보통 글자(12)로',
+    '    Loop 18',
+    '        s := StrReplace(s, Chr(0xFF07 + A_Index), Chr(0x27 + A_Index))',
+    '    return s',
     '}',
     'FindImage(img, tol, x1, y1, x2, y2, retries, everyMs, &cx, &cy) {   ; 찾으면 true + 가운데 좌표',
     '    global ImgErr',
@@ -3259,7 +3272,7 @@ function ahkTextOpFns() {
     '    if (op = "nospace")',
     '        return StrReplace(StrReplace(StrReplace(StrReplace(s, " ", "", true), "`t", "", true), Chr(0xA0), "", true), Chr(0x3000), "", true)',
     '    if (op = "digits")',
-    '        return RegExReplace(s, "[^0-9]")',
+    '        return RegExReplace(Half(s), "[^0-9]")',
     '    if (op = "trim")',
     '        return Trim(s, " `t`r`n" . Chr(0xA0) . Chr(0x3000))',
     '    if (op = "between" || op = "after" || op = "before") {',
@@ -3294,7 +3307,7 @@ function psTextOpFns() {
     "  $O = [StringComparison]::Ordinal; if($n -lt 1){ $n = 1 }   # IndexOf 를 그냥 쓰면 문화권 비교라 Ordinal",
     "  if($op -eq 'replace'){ if($a -eq ''){ return $s }; return $s.Replace($a, $b) }   # .Replace = 글자 그대로·대소문자 구분 (-replace 는 정규식·대소문자 무시)",
     "  if($op -eq 'nospace'){ foreach($c in @(' ', \"`t\", [string][char]0xA0, [string][char]0x3000)){ $s = $s.Replace($c, '') }; return $s }",
-    "  if($op -eq 'digits'){ return [regex]::Replace($s, '[^0-9]', '') }   # \\d 는 다른 나라 숫자도 맞아서 0-9 만",
+    "  if($op -eq 'digits'){ return [regex]::Replace((Half $s), '[^0-9]', '') }   # \\d 는 다른 나라 숫자도 맞아서 0-9 만",
     "  if($op -eq 'trim'){ return $s.Trim([char[]]@(32, 9, 13, 10, 0xA0, 0x3000)) }",
     "  if($op -eq 'between' -or $op -eq 'after' -or $op -eq 'before'){",
     "    $i = $s.IndexOf($a, $O); if($i -lt 0){ return '' }",
@@ -3304,8 +3317,7 @@ function psTextOpFns() {
     "    $j = $s.IndexOf($b, $st, $O); if($j -lt 0){ return '' }",
     "    return $s.Substring($st, $j - $st)",
     "  }",
-    "  if($op -eq 'left'){ return $s.Substring(0, [Math]::Min($n, $s.Length)) }",
-    "  if($op -eq 'right'){ return $s.Substring($s.Length - [Math]::Min($n, $s.Length)) }",
+    "  if($op -eq 'left' -or $op -eq 'right'){ $c = @([regex]::Matches($s, '[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[\\s\\S]') | ForEach-Object { $_.Value }); $m = [Math]::Min($n, $c.Count); if($m -lt 1){ return '' }; if($op -eq 'left'){ return ($c[0..($m - 1)] -join '') }; return ($c[($c.Count - $m)..($c.Count - 1)] -join '') }   # 글자 단위 (😀 의 반쪽만 남지 않게)",
     "  if($op -eq 'line'){ $ls = @($s.Replace(\"`r`n\", \"`n\").Replace(\"`r\", \"`n\").Split([char]10)); if($n -le $ls.Count){ return $ls[$n - 1] }; return '' }",
     "  return $s",
     "}",
@@ -3317,7 +3329,7 @@ function pyTextOpFns() {
     "    s, a, b, n = str(s), str(a), str(b), max(1, int(n))",
     "    if op == 'replace': return s.replace(a, b) if a else s",
     "    if op == 'nospace': return ''.join(c for c in s if c not in ' \\t\\u00a0\\u3000')",
-    "    if op == 'digits': return ''.join(c for c in s if '0' <= c <= '9')",
+    "    if op == 'digits': return ''.join(c for c in half(s) if '0' <= c <= '9')",
     "    if op == 'trim': return s.strip(' \\t\\r\\n\\u00a0\\u3000')",
     "    if op in ('between', 'after', 'before'):",
     "        i = s.find(a)",
@@ -4137,15 +4149,15 @@ function psExcelFuncs(table) {
     "function XlVal($fmt, $s){   # 칸 서식에 맞춘 @{ V = 값; F = 새 서식 }. 숫자→숫자, 날짜→날짜, 그 밖의 글자는 엑셀이 수식·날짜로 바꾸지 않게 글자 그대로. 일반 서식 칸이면 직접 쳤을 때처럼 %·쉼표·날짜 서식도",
     "  $s = [string]$s; $gen = $fmt -eq 'General' -or $fmt -eq ''; $nf = $null",
     "  if($fmt -eq '@'){ return @{ V = $s; F = $null } }   # 텍스트 서식 칸",
-    "  $t = $s.Trim(); $pct = $t.EndsWith('%'); if($pct){ $t = $t.Substring(0, $t.Length - 1).Trim() }",
-    "  if($t -match '^[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?$'){ $t = $t.Replace(',', ''); if($gen){ $nf = $(if($t.Contains('.')){ '#,##0.00' } else { '#,##0' }) } }   # 1,234 → 1234",
-    "  if($t -match '^[+-]?(0|[1-9]\\d{0,14})(\\.\\d+)?$'){",
+    "  $t = (Half $s).Replace([string][char]0xFF05, '%').Trim(); $pct = $t.EndsWith('%'); if($pct){ $t = $t.Substring(0, $t.Length - 1).Trim() }",
+    "  if($t -match '^[+-]?[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]+)?$'){ $t = $t.Replace(',', ''); if($gen){ $nf = $(if($t.Contains('.')){ '#,##0.00' } else { '#,##0' }) } }   # 1,234 → 1234",
+    "  if($t -match '^[+-]?(0|[1-9][0-9]{0,14})(\\.[0-9]+)?$'){",
     '    $n = [double]::Parse($t, [Globalization.CultureInfo]::InvariantCulture)',
     "    if($pct){ $n = $n / 100 } elseif((($fmt -replace '\"[^\"]*\"', '') -match '%') -and [Math]::Abs($n) -ge 1){ $n = $n / 100 }   # 75% → 0.75, 퍼센트 서식 칸에 75 → 75%",
     "    if($pct -and $gen){ $nf = $(if($t.Contains('.')){ '0.00%' } else { '0%' }) }",
     '    return @{ V = $n; F = $nf }',
     '  }',
-    "  if(-not $pct -and $t -match '^(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})$'){   # 2026-10-12 → 진짜 날짜 (일반 서식 칸이면 엑셀에 직접 쳤을 때처럼 날짜 서식)",
+    "  if(-not $pct -and $t -match '^([0-9]{4})[-./]([0-9]{1,2})[-./]([0-9]{1,2})$'){   # 2026-10-12 → 진짜 날짜 (일반 서식 칸이면 엑셀에 직접 쳤을 때처럼 날짜 서식)",
     "    try { $d = New-Object DateTime ([int]$Matches[1]), ([int]$Matches[2]), ([int]$Matches[3]); if($gen){ $nf = 'yyyy-mm-dd' }; return @{ V = $d.ToOADate(); F = $nf } } catch {}",
     '  }',
     "  if($s -eq ''){ return @{ V = $s; F = $null } }",
@@ -9196,10 +9208,11 @@ function genPS1(l, opts = {}) {
   P.push("function SetVar($k, $v){ $script:MacroVars[[string]$k] = [string]$v }");
   P.push("function GetVar($k){ if($script:MacroVars.ContainsKey([string]$k)){ return $script:MacroVars[[string]$k] } else { return '' } }");
   P.push("function Fill($s){ $r = [string]$s; foreach($k in @($script:MacroVars.Keys)){ $r = $r.Replace('{' + $k + '}', [string]$script:MacroVars[$k]) }; return $r }   # 글자 속 {변수이름} 을 값으로");
+  P.push("function Half($s){ return [regex]::Replace([string]$s, '[\uFF08-\uFF19]', { param($m) [string][char]([int][char]$m.Value - 0xFEE0) }) }   # 전각 숫자·괄호·부호(１２)를 보통 글자(12)로");
   P.push("function NumStr($txt){   # 화면 글자에서 숫자만 뽑아 부호까지 맞춘 문자열 (없으면 '') — 파이썬 num_str·흐름 보기와 같게");
-  P.push("  $t = [string]$txt; foreach($c in @(0x2212, 0x2013, 0x2014, 0x2012)){ $t = $t.Replace([string][char]$c, '-') }   # 유니코드 마이너스/대시 → -");
-  P.push("  $t = [regex]::Replace($t, '-\\s+(?=\\d)', '-')   # OCR 이 '- 5' 처럼 띄워도 음수로");
-  P.push("  $m = [regex]::Match($t, '-?\\d[\\d,]*(\\.\\d+)?'); if(-not $m.Success){ return '' }");
+  P.push("  $t = Half $txt; foreach($c in @(0x2212, 0x2013, 0x2014, 0x2012)){ $t = $t.Replace([string][char]$c, '-') }   # 유니코드 마이너스/대시 → -");
+  P.push("  $t = [regex]::Replace($t, '-\\s+(?=[0-9])', '-')   # OCR 이 '- 5' 처럼 띄워도 음수로");
+  P.push("  $m = [regex]::Match($t, '-?[0-9][0-9,]*(\\.[0-9]+)?'); if(-not $m.Success){ return '' }");
   P.push("  $s = $m.Value.Replace(',', '')");
   P.push("  $b = $t.Substring(0, $m.Index); $a = $t.Substring($m.Index + $m.Length)");
   P.push("  if(-not $s.StartsWith('-') -and $b.Contains('(') -and $a.Contains(')') -and ($b + $a.Substring(0, $a.IndexOf(')'))) -notmatch '\\p{L}'){ $s = '-' + $s }   # 회계식 (1,200) = 음수. 글자가 붙은 '대기 (3)'·'(3건)' 은 개수라 그대로");
@@ -9208,7 +9221,7 @@ function genPS1(l, opts = {}) {
   P.push("function ReadNumber($txt){ $s = NumStr $txt; if($s -eq ''){ return $null } else { return [double]$s } }");
   P.push("function Calc($expr){   # 숫자·{변수}·+ - * / ( ) 만. 변수는 숫자로 바꿔 넣음");
   P.push("  $bad = @{}   # 숫자가 아닌 첫 변수 (바꾸는 함수 안에서 throw 하면 영어 'Exception calling Replace' 가 앞에 붙어서 밖에서)");
-  P.push("  $e = [regex]::Replace([string]$expr, '\\{([^{}]+)\\}', { param($m) $k = $m.Groups[1].Value; $v = NumStr (GetVar $k); if($v -eq '' -and -not $bad.ContainsKey('k')){ $bad['k'] = $k }; '(' + $v + ')' })");
+  P.push("  $e = [regex]::Replace((Half $expr), '\\{([^{}]+)\\}', { param($m) $k = $m.Groups[1].Value; $v = NumStr (GetVar $k); if($v -eq '' -and -not $bad.ContainsKey('k')){ $bad['k'] = $k }; '(' + $v + ')' })");
   P.push("  if($bad.ContainsKey('k')){ throw ('{' + $bad['k'] + '} 가 숫자가 아니에요: ' + (GetVar $bad['k'])) }");
   P.push("  $e = [regex]::Replace($e, '(?<=\\d),(?=\\d{3})', '')");
   P.push("  if($e -notmatch '^[0-9+\\-*/(). ]+$' -or $e.Contains('**') -or $e.Contains('//')){ throw ('계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: ' + $expr) }");
@@ -9218,8 +9231,7 @@ function genPS1(l, opts = {}) {
   P.push("  catch { $x = $_.Exception; while($x.InnerException){ $x = $x.InnerException }; if($x -is [System.OverflowException]){ throw ('숫자가 너무 커요(15자리까지): ' + $expr) }; if($x -is [System.DivideByZeroException]){ throw ('계산할 수 없어요(0으로 나눔): ' + $expr) }; throw ('계산식이 이상해요: ' + $expr) }");
   P.push("  if([double]::IsInfinity($r) -or [double]::IsNaN($r)){ throw ('계산할 수 없어요(0으로 나눔?): ' + $expr) }");
   P.push("  if(-not ([math]::Abs($r) -lt 1e15)){ throw ('숫자가 너무 커요(15자리까지): ' + $expr) }   # 답도 15자리까지 (그 너머는 소수 오차로 끝자리가 틀림)");
-  P.push("  if([math]::Floor($r) -eq $r){ return ([int64]$r).ToString() }");
-  P.push("  return ([math]::Round($r, 10)).ToString([cultureinfo]::InvariantCulture)");
+  P.push("  $s = [math]::Round([decimal]$r, 10, [MidpointRounding]::AwayFromZero).ToString('0.##########', [cultureinfo]::InvariantCulture); if($s -eq '-0'){ $s = '0' }; return $s   # [decimal] 은 믿을 수 있는 15자리까지만 가져감. 소수 10자리까지, 1.2E-05 같은 꼴 없이");
   P.push('}');
   if (anyStep(l.steps, isTextOpStep)) P.push(...psTextOpFns());
   P.push('function TextCmp($a,$b,$op){ $x=([string]$a).Trim().ToLower(); $y=([string]$b).Trim().ToLower(); if($op -eq "has"){ return $x.Contains($y) } elseif($op -eq "ne"){ return ($x -ne $y) } else { return ($x -eq $y) } }');
@@ -9464,7 +9476,7 @@ function genPSSetVar(s) {
   }
   if (s.from === 'read') {
     const L = psReadRegion('$txt', s.mode, s.region || {}, s.sharp);
-    if (s.read === 'number') L.push("$m = [regex]::Match([string]$txt, '-?\\d[\\d,]*(\\.\\d+)?'); $val = if($m.Success){ $m.Value -replace ',','' } else { '' }");
+    if (s.read === 'number') L.push('$val = NumStr $txt');   // 조건·웹 읽기·파이썬과 같은 규칙: (1,200)·−500 이 음수로 (N2)
     else L.push('$val = ([string]$txt).Trim()');
     L.push(`SetVar ${k} $val`);
     L.push(`if($val -eq ''){ Write-Host ${psStr('[주의] 변수 {' + cleanVarName(s.name) + '}: 화면에서 글자를 못 읽었어요 (빈 값)')} -ForegroundColor Yellow } else { Write-Host (${psStr('   {' + cleanVarName(s.name) + '} = ')} + $val) }`);
@@ -10131,7 +10143,7 @@ function genPSStep(s) {
 }
 function genPSReadPut(s) {
   const L = psReadRegion('$txt', s.mode, s.region || {}, s.sharp);
-  if (s.read === 'number') L.push("$m = [regex]::Match([string]$txt, '-?\\d[\\d,]*(\\.\\d+)?'); $val = if($m.Success){ $m.Value -replace ',','' } else { '' }");
+  if (s.read === 'number') L.push('$val = NumStr $txt');
   else L.push('$val = ([string]$txt).Trim()');
   const lines = [`if($val -ne ""){ TypeText $val${psHow(s)}`];
   if (s.after === 'enter') lines[0] += '; Keys "{ENTER}"';
@@ -10547,11 +10559,12 @@ function genPY(l, opts = {}) {
   P.push('    s = str(s)');
   P.push('    for k, v in list(V.items()): s = s.replace("{" + k + "}", str(v))');
   P.push('    return s');
+  P.push('def half(s): return re.sub("[\\uff08-\\uff19]", lambda m: chr(ord(m.group()) - 0xFEE0), str(s))   # 전각 숫자·괄호·부호(１２)를 보통 글자(12)로');
   P.push('def num_str(txt):   # 화면 글자에서 숫자만 뽑아 부호까지 맞춘 문자열 (없으면 "")');
-  P.push('    t = str(txt or "")');
+  P.push('    t = half(txt or "")');
   P.push("    for ch in ('\\u2212', '\\u2013', '\\u2014', '\\u2012'): t = t.replace(ch, '-')   # 유니코드 마이너스/대시 → -");
-  P.push("    t = re.sub(r'-\\s+(?=\\d)', '-', t)   # OCR 이 '- 5' 처럼 띄워도 음수로");
-  P.push("    m = re.search(r'-?\\d[\\d,]*(\\.\\d+)?', t)");
+  P.push("    t = re.sub(r'-\\s+(?=[0-9])', '-', t)   # OCR 이 '- 5' 처럼 띄워도 음수로");
+  P.push("    m = re.search(r'-?[0-9][0-9,]*(\\.[0-9]+)?', t)");
   P.push("    if not m: return ''");
   P.push("    s = m.group().replace(',', '')");
   P.push('    b, a = t[:m.start()], t[m.end():]');
@@ -10565,7 +10578,7 @@ function genPY(l, opts = {}) {
   P.push('        k = m.group(1); v = num_str(V.get(k, ""))');
   P.push('        if v == "": raise ValueError("{" + k + "} 가 숫자가 아니에요: " + str(V.get(k, "")))');
   P.push('        return "(" + v + ")"');
-  P.push('    e = re.sub(r"\\{([^{}]+)\\}", _v, str(expr))');
+  P.push('    e = re.sub(r"\\{([^{}]+)\\}", _v, half(expr))');
   P.push('    e = re.sub(r"(?<=\\d),(?=\\d{3})", "", e)');
   P.push('    if not re.fullmatch(r"[0-9+\\-*/(). ]+", e) or "**" in e or "//" in e: raise ValueError("계산식엔 숫자·{변수}·+ - * / ( ) 만 써요: " + str(expr))');
   P.push('    if any(len(x.lstrip("0")) > 15 for x in re.findall(r"(\\d+)(?:\\.\\d+)?", e)): raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))   # 정수 부분 16자리부터 (1e15 이상, 300자리면 inf 로 죽던 것)');
@@ -10575,8 +10588,10 @@ function genPY(l, opts = {}) {
   P.push('    except OverflowError: raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))');
   P.push('    except (SyntaxError, TypeError): raise ValueError("계산식이 이상해요: " + str(expr))');
   P.push('    if not abs(r) < 1e15: raise ValueError("숫자가 너무 커요(15자리까지): " + str(expr))   # 답도 15자리까지 (inf·nan 도)');
-  P.push('    if r == int(r): return str(int(r))');
-  P.push('    return repr(round(r, 10))');
+  P.push('    import decimal');
+  P.push('    d = decimal.Decimal("%.15g" % r).quantize(decimal.Decimal("1e-10"), rounding=decimal.ROUND_HALF_UP)   # 믿을 수 있는 15자리, 소수 10자리까지 — repr 은 3300*1.1 을 3630.0 으로, 0.000012 를 1.2e-05 로 적었음');
+  P.push('    s = format(d, "f").rstrip("0").rstrip(".")');
+  P.push('    return "0" if s in ("", "-0", "-") else s');
   if (anyStep(l.steps, isTextOpStep)) P.push(...pyTextOpFns());
   P.push('def text_cond(a, b, op):');
   P.push('    a = str(a or "").strip().lower(); b = str(b or "").strip().lower()');
@@ -11552,17 +11567,17 @@ function pyExcelFuncs(table) {
     'def _xl_val(fmt, s):   # 칸 서식에 맞춘 (값, 새 서식). 숫자→숫자, 날짜→날짜, 그 밖의 글자는 엑셀이 수식·날짜로 바꾸지 않게 글자 그대로. 일반 서식 칸이면 직접 쳤을 때처럼 %·쉼표·날짜 서식도',
     '    s = "" if s is None else str(s); gen = fmt in ("General", ""); nf = None',
     '    if fmt == "@": return s, None   # 텍스트 서식 칸',
-    '    t = s.strip(); pct = t.endswith("%")',
+    '    t = half(s).replace("\\uff05", "%").strip(); pct = t.endswith("%")',
     '    if pct: t = t[:-1].strip()',
-    '    if re.fullmatch(r"[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?", t): t = t.replace(",", ""); nf = ("#,##0.00" if "." in t else "#,##0") if gen else None   # 1,234 → 1234',
-    '    if re.fullmatch(r"[+-]?(0|[1-9]\\d{0,14})(\\.\\d+)?", t):',
+    '    if re.fullmatch(r"[+-]?[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]+)?", t): t = t.replace(",", ""); nf = ("#,##0.00" if "." in t else "#,##0") if gen else None   # 1,234 → 1234',
+    '    if re.fullmatch(r"[+-]?(0|[1-9][0-9]{0,14})(\\.[0-9]+)?", t):',
     '        n = float(t)',
     '        if pct: n = n / 100   # 75% → 0.75',
     '        elif "%" in re.sub(r\'"[^"]*"\', "", fmt) and abs(n) >= 1: n = n / 100   # 퍼센트 서식 칸에 75 → 75%',
     '        elif "." not in t and abs(n) < 2 ** 31: n = int(n)',
     '        if pct and gen: nf = "0.00%" if "." in t else "0%"',
     '        return n, nf',
-    '    m = None if pct else re.fullmatch(r"(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})", t)',
+    '    m = None if pct else re.fullmatch(r"([0-9]{4})[-./]([0-9]{1,2})[-./]([0-9]{1,2})", t)',
     '    if m:   # 2026-10-12 → 진짜 날짜 (일반 서식 칸이면 엑셀에 직접 쳤을 때처럼 날짜 서식)',
     '        try:',
     '            d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))',

@@ -23,7 +23,11 @@ function J($v){   # 값 → JSON (PS 5.1 의 변환 한도에 안 걸리게 직�
   $t = ([string]$v).Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
   return '"' + [regex]::Replace($t, '[\x00-\x1f\x7f\u2028\u2029]', { param($m) '\u' + ([int][char]$m.Value[0]).ToString('x4') }) + '"'
 }
-function ReadText([string]$p){ if(Test-Path -LiteralPath $p -PathType Leaf){ return [System.IO.File]::ReadAllText($p) }; return $null }
+function ReadText([string]$p){   # 백신·다른 프로그램이 잠깐 잡고 있으면 조금 뒤 다시
+  if(-not (Test-Path -LiteralPath $p -PathType Leaf)){ return $null }
+  for($i = 0; $i -lt 5; $i++){ try { return [System.IO.File]::ReadAllText($p) } catch { Start-Sleep -Milliseconds 50 } }
+  return [System.IO.File]::ReadAllText($p)
+}
 function NeedDir([string]$d){ if(-not (Test-Path -LiteralPath $d)){ [void][System.IO.Directory]::CreateDirectory($d) } }
 function WriteSafe([string]$p, [byte[]]$b){   # 임시 파일에 다 쓴 뒤 바꿔치기 (중간에 꺼져도 반쪽 파일이 안 남게)
   NeedDir (Split-Path -Parent $p); $tmp = $p + '.tmp'
@@ -137,7 +141,7 @@ function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림�
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
   $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
-  $script:rec = @{ proc = $p; live = $live; seen = ''; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
+  $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
   & $script:Hide; return @{}
 }
 
@@ -345,7 +349,7 @@ function DoSec($m){
 
 # ---------- AI (키는 윈도우 계정으로 잠가 이 PC 에만. 주소와 한 벌이라 주소를 바꾸면 키를 다시 넣어야 함) ----------
 function AiFile(){ return (Join-Path $Data 'ai.json') }
-function AiLoad(){ $t = ReadText (AiFile); if(-not $t){ return $null }; try { return ($t | ConvertFrom-Json) } catch { return $null } }
+function AiLoad(){ try { $t = ReadText (AiFile); if(-not $t){ return $null }; return ($t | ConvertFrom-Json) } catch { return $null } }   # 깨졌거나 잠깐 못 읽음 → 없는 셈
 function AiKey($c){ if([string]$c.keep -cne 'mem'){ return [string]$c.key }; $null = SecTidy; if($script:sec.ContainsKey("`tapi")){ return [string]$script:sec["`tapi"].v }; return '' }   # 잠긴 키. keep=mem 이면 파일이 아니라 이 프로그램의 메모리에
 function AiInfo(){   # has = 키까지 있음, set = 주소·모델은 정해 둠(키는 잊었을 수 있음)
   $c = AiLoad; if(-not $c){ return @{ has = $false } }
@@ -458,6 +462,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   }
   if($script:rec){
     $st = $script:rec; $gone = $st.proc.HasExited; $t = $null; try { $t = ReadText $st.live } catch {}
+    if($gone -and $null -eq $t -and $st.wait -lt 40 -and (Test-Path -LiteralPath $st.live)){ $st.wait++; $gone = $false }   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
     if(-not $gone -and $t -and $t -ne $st.seen){ $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
     if($gone){
       $code = 0; try { $code = [int]$st.proc.ExitCode } catch {}
