@@ -41,7 +41,7 @@ if($part -match '7'){ try {
   $u = Id (App) 'undo'; Ok (Seen $u) '[↶ 되돌리기]가 보임'; Mid $u; Same '성명←abc · 부서←2 인사팀 · 금액←2500 · (끔)긴급←1 · 비고←memo · 담기' '되돌리기'
   foreach($k in 1..3){ if((Brief) -like '*비고←memo · (끔)긴급*'){ break }; Menu "'비고' 칸" '위로'; Start-Sleep -Milliseconds 700 }; Same '성명←abc · 부서←2 인사팀 · 금액←2500 · 비고←memo · (끔)긴급←1 · 담기' '위로'
   # 번호를 잡고 끌기: 비고를 부서 위로
-  Fore; $b = Row "'비고' 칸"; $rw = [System.Windows.Automation.TreeWalker]::RawViewWalker; $q = $b; while($q -and $q.Current.BoundingRectangle.Width -lt 400){ $q = $rw.GetParent($q) }; $q0 = $q.Current.BoundingRectangle; $t0 = RowAt "'부서'"; $a = RowAt "'비고' 칸"
+  Fore; $b = Row "'비고' 칸"; $rw = [System.Windows.Automation.TreeWalker]::RawViewWalker; $up = $b; while($up -and $up.Current.BoundingRectangle.Width -lt 400){ $up = $rw.GetParent($up) }; $q0 = $up.Current.BoundingRectangle; $t0 = RowAt "'부서'"; $a = RowAt "'비고' 칸"
   Write-Host "  [줄] $q0 → 부서 줄 y $($t0[1])"; [Hand]::Drag([int]($q0.X + 24), $a[1], [int]($q0.X + 30), ($t0[1] - 14)); Shot 'edit-drag'; Same '성명←abc · 비고←memo · 부서←2 인사팀 · 금액←2500 · (끔)긴급←1 · 담기' '번호를 잡고 끌어 차례 바꾸기'
   Again '고친 것을 실행' '담은 것 abc/2 인사팀/2500//0/memo |'
   # 중간에 녹화 끼우기
@@ -128,7 +128,7 @@ if($part -match '0'){ try {
   [Hand]::Hold(0x5B, 0x44); Start-Sleep 2; Did 'Win+D'; [Hand]::Hold(0x5B, 0x44); Start-Sleep 2; Did 'Win+D 다시'; Cnt; Did '세기'
   $rw = Win '동작 녹화 — 매크로 설계소'; Ok ($rw -and $rw.Current.BoundingRectangle.Height -gt 100) "Win+D 뒤에도 녹화 창이 다시 보임: $($rw.Current.BoundingRectangle)"
   AltTo '*Notepad*'; Did 'Alt+Tab 으로 메모장'; Off; Typ 'note1'; Start-Sleep -Milliseconds 300; [Hand]::Tabs(1); Did "Alt+Tab 다시 (메모장: $(Nt))"; Cnt; Did '세기'
-  $own = Win '매크로 설계소'; if($own){ Raise $own; Start-Sleep 1; Off; Typ 'zq'; Did '우리 프로그램 창에서 zq (적히면 안 됨)'; Raise $ks; Start-Sleep 1; Cnt; Did '세기' } else { Write-Host '  (프로그램 창을 못 찾음)' }
+  $ourW = Win '매크로 설계소'; if($ourW){ Raise $ourW; Start-Sleep 1; Off; Typ 'zq'; Did '우리 프로그램 창에서 zq (적히면 안 됨)'; Raise $ks; Start-Sleep 1; Cnt; Did '세기' } else { Write-Host '  (프로그램 창을 못 찾음)' }
   [Hand]::Hold(0x5B, 0x52); Start-Sleep 2; Off; Typ 'charmap'; [Hand]::Key(0x0D); [void](Until { @(Get-Process charmap -ErrorAction SilentlyContinue).Count } 10); [void](Until { (Front) -match '문자표|Character Map' } 10); Start-Sleep 1; Did 'Win+R → charmap → Enter'
   [Hand]::Hold(0x12, 0x73); Start-Sleep 1; Did "Alt+F4 (문자표 $(@(Get-Process charmap -ErrorAction SilentlyContinue).Count)개)"; [Hand]::Hold(0x5B, 0x45); [void](Until { Win2 'CabinetWClass' } 10); Start-Sleep 2; Did 'Win+E'; [Hand]::Hold(0x12, 0x73); Start-Sleep 2; Did 'Alt+F4'; Cnt; Did '세기'
   $hw = Kp; $hn = Nt; Ok ($hw -match '이름 abc / 부서명 def / 메모 one⏎twotwo$' -and $hn -eq 'note1') "손으로 한 결과: $hw · 메모장 $hn"; Shot 'keys-hand'; RecOff '단축키'; Ready

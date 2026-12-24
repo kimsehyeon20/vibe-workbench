@@ -61,7 +61,7 @@ export async function uiaNodes(page, { dx = 0, dy = 0, scale = 1, bar = 80, titl
         if (n.backendDOMNodeId) back[id] = n.backendDOMNodeId;
         nodes.push([up, id, kind, String(n.name && n.name.value || '').replace(/\s+/g, ' '), dx + px(X), dy + bar + px(Y), Math.max(0, px(b[2])), Math.max(0, px(b[3])),
           ['fw=Chrome', role === 'RootWebArea' ? 'pane' : '', off ? 'offscreen' : '', gray ? 'disabled' : '', inCell || (kind === 'Group' && !(n.name && n.name.value) && !(live && role === 'InputTime')) ? 'raw' : '', a.type === 'password' ? 'password' : '', isOn ? 'on' : '', val ? 'val=' + encodeURIComponent(val) : '', LCT[role] ? 'lct=' + LCT[role] : '', a.class && role !== 'StaticText' && role !== 'LineBreak' ? 'cls=' + encodeURIComponent(a.class) : '', a.id && !/\s/.test(a.id) ? 'aid=' + a.id : ''].filter(Boolean).join(' ') + more]);
-        if (inner.has(ni)) {
+        if (inner.has(ni) && css.has(ni)) {   // 배치 사진을 찍은 뒤에 막 나타난 안쪽 창은 다음에 (바쁠 때 드물게)
           const [bl, bt, pl, pt] = css.get(ni), ix = X + bl + pl, iy = Y + bt + pt, w = b[2] - 2 * (bl + pl), h = b[3] - 2 * (bt + pt);
           await doc(inner.get(ni), id, ix, iy, [Math.max(clip[0], ix), Math.max(clip[1], iy), Math.min(clip[2], ix + w), Math.min(clip[3], iy + h)]);
         }

@@ -72,6 +72,8 @@ typedef struct { int32_t size, flags; intptr_t active, focus, capture, menu, mov
 int GetGUIThreadInfo(uint32_t th, GUITI *g) { if (g->size != (int)sizeof(GUITI)) return 0; g->focus = gui[0] ? FOCUS : 0; return 1; }
 int GetWindowLongW(intptr_t h, int i) { return h == FOCUS && i == -16 && guiPw ? 0x20 : 0; }
 int GetClassNameW(intptr_t h, uint16_t *s, int n) { char *f = h == FOCUS ? gui : cls[h & 255][0] ? cls[h & 255] : front; int i = 0; for (; f[i] && i < n - 1; i++) s[i] = (uint16_t)f[i]; s[i] = 0; return i; }
+int GetWindowTextW(intptr_t h, uint16_t *s, int n) { if (n > 0) s[0] = 0; return 0; }   /* 창 제목: 모두 이름 없음 (이름이 있는 창은 uia_harness 의 swapWin 으로) */
+int GetWindowText(intptr_t h, uint16_t *s, int n) { return GetWindowTextW(h, s, n); }
 int GetClassName(intptr_t h, uint16_t *s, int n) { return GetClassNameW(h, s, n); }   /* 리눅스의 .NET 은 W 를 안 붙여 봄 */
 void FakeOnKey(KEYCB k, HITCB h) { onKey = k; onHit = h; }
 void FakeFront(char *name) { int i = 0; for (; name[i] && i < 63; i++) front[i] = name[i]; front[i] = 0; }
