@@ -174,6 +174,8 @@ const LIVE = [   // [이름, 글, 처음 화면, 재생할 때 화면, 맞는 �
   ['drop', 'c #d;n 500;c li:nth-child(2);n 450', DROP('선택'), DROP('대전 지점'), '지점:combobox=부산 지점'], ['form', 'c #n;k 65;k 66;n 60;c #a;n 500;i 2 인사팀;n 450;c #c;n 400;c #r1;n 450', `<label for=n>이름</label><input id=n><p>${SEL('선택')}<p>${BR('c')}${RADS(0)}`, `<label for=n>이름</label><input id=n><p>${SEL('1 총무팀')}<p>${BR('c', 1)}${RADS(2)}`, '이름:edit=ab · 부서:combobox=2 인사팀 · 개인정보 c 동의:checkbox=1 · 긴급:radio=1'],
   // 🖱️ 올려야 펼쳐지는 메뉴 (m = 누르지 않고 올리기)
   ['hover', 'm #g;n 500;c #k2;n 100;m #b;n 1100;c #b;n 300', GNB(), GNB('x'), '전자결재 올리기 · 결재함:link · 다 했어요:button'], ['hoverfast', 'm #g;n 500;c #k2;n 60;m #b;n 60;c #b;n 400', GNB(), GNB('x'), '전자결재 올리기 · 결재함:link · 다 했어요:button'],
+  ['hoverslow', 'm #b;n 300;lag 350;m #g;n 300;c #k2 500;n 1200;m #b;n 1500;lag 0;c #b;n 300', GNB(), GNB('x'), '전자결재 올리기 · 결재함:link · 다 했어요:button'],   // 느린 PC: 메뉴가 무엇인지 답이 오기 전에 누름 → 뒤에 다시 물음
+  ['hoverwheel', 'm #s1;w -2;n 600;c #k;n 200;m #b;n 1100;c #b;n 300', '<ul style="list-style:none;margin:0;padding:0"><li id=s1 style="width:120px">부서 확인</li></ul><button id=k onclick="this.remove();r.value=1">맨 아래 확인</button><br><input id=r><br><button id=b>다 했어요</button>', '<ul style="list-style:none;margin:0;padding:0"><li id=s1 style="width:120px">부서 확인</li></ul><button id=k onclick="this.remove();r.value=1">맨 아래 확인</button><br><input id=r><br><button id=b>다 했어요</button>', 'move · scroll · 맨 아래 확인:button · 다 했어요:button'],   // 휠을 굴려 마우스 밑에 온 것은 올린 것이 아님 (진짜 윈도우 r36)
   ['hovernone', 'm #s1;n 500;c #s2;n 100;m #b;n 1100;c #b;n 300', GNB(), GNB('x'), '자료실:link · 다 했어요:button'], ['hoverbtn', 'm #b;n 500;c #s2;n 300;m #r;n 900', GNB(), GNB('x'), '자료실:link'],
   // ✍️ 글자를 친 칸 → "칸 ← 값" (R4). t 글 = 그 글자들을 키로 · m = 비우고
   ['fill', 'c #n;n 300;t ab12;n 400', TX('n'), TX('n', '옛 이름'), '성명:edit=ab12'], ['fillstop', 'c #n;n 300;t ab12', TX('n'), TX('n', '옛 이름'), '성명:edit=ab12'], ['fillsave', 'c #n;n 300;t ab;n 250;t 12;n 30;k 13;n 450', FORM(), FORM('zz'), '성명:edit=ab12 · {enter}'],
@@ -197,13 +199,16 @@ const LIVE_CS = String.raw`for (string[] q; (q = Wire.Next()) != null; ) {
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeKey(int vk, int down);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeMouse(int msg, int x, int y);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeCursor(int x, int y);
-  public delegate void MoveCb(int x, int y); static MoveCb onMove;
+  public delegate void MoveCb(int x, int y); static MoveCb onMove; static int wx, wy;
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int FakeWheel(int d, int x, int y);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void FakeOnMove(MoveCb m);
   // 윈도우와 같은 차례: 누름 → 훅 → 프로그램, 뗌 → 훅 → 프로그램
   static void Man(string one) {
     int i = one.IndexOf(' '); string op = i < 0 ? one : one.Substring(0, i), arg = one.Substring(i + 1);
+    if (op == "lag") { FakeUia.Lag = int.Parse(arg); return; }
+    if (op == "w") { FakeWheel(int.Parse(arg) * 120, wx, wy); return; }
     if (op == "n") { System.Threading.Thread.Sleep(int.Parse(arg)); return; }
-    if (op == "m") { string[] w = FakeUia.Ask("H a " + arg).Split(' '); FakeCursor(int.Parse(w[0]), int.Parse(w[1])); FakeUia.Ask("H m " + w[0] + " " + w[1]); return; }   // 누르지 않고 마우스만 올림
+    if (op == "m") { string[] w = FakeUia.Ask("H a " + arg).Split(' '); FakeCursor(int.Parse(w[0]), int.Parse(w[1])); wx = int.Parse(w[0]); wy = int.Parse(w[1]); FakeUia.Ask("H m " + w[0] + " " + w[1]); return; }   // 누르지 않고 마우스만 올림
     if (op == "t") { foreach (char ch in arg) { int k1 = char.ToUpperInvariant(ch); FakeKey(k1, 1); FakeUia.Ask("K " + k1 + " 1"); System.Threading.Thread.Sleep(15); FakeKey(k1, 0); FakeUia.Ask("K " + k1 + " 0"); System.Threading.Thread.Sleep(15); } return; }
     if (op == "a") { FakeKey(0x11, 1); FakeUia.Ask("K 17 1"); FakeKey(65, 1); FakeUia.Ask("K 65 1"); System.Threading.Thread.Sleep(20); FakeKey(65, 0); FakeUia.Ask("K 65 0"); FakeKey(0x11, 0); FakeUia.Ask("K 17 0"); return; }
     if (op == "k") { int vk = int.Parse(arg); FakeKey(vk, 1); FakeUia.Ask("K " + vk + " 1"); System.Threading.Thread.Sleep(20); FakeKey(vk, 0); FakeUia.Ask("K " + vk + " 0"); return; }

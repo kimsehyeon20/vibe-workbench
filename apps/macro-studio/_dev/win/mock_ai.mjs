@@ -29,7 +29,8 @@ export function answer(user) {
     return { summary: '되풀이되던 세 건을 반복문 하나(3번)로 묶었어요. 값은 {번}으로 바뀌어요.', todo: [], ops: [
       ...(/접수/.test(JSON.stringify(JSON.parse(m[1]).vars)) ? [] : [{ op: 'set_var', name: '접수', value: '' }]), ...drop.map(s => ({ op: 'delete', target: s.h })),
       { op: 'wrap', targets: loop, tmp: 'N1', step: step('repeat', { mode: 'count', count: 3, indexVar: '번', note: '세 건' }) },
-      ...keep.map((s, i) => ({ op: 'insert', tmp: 'N' + (i + 2), ref: loop[0], where: 'before', list: 'children', step: s })), read({ nthVar: '{번}' }, 'N9', loop[loop.length - 1])] };
+      ...keep.map((s, i) => ({ op: 'insert', tmp: 'N' + (i + 2), ref: loop[0], where: 'before', list: 'children', step: s })),
+      { op: 'insert', tmp: 'N9', ref: loop[loop.length - 1], where: 'after', list: 'children', step: step('if', { what: 'var', varName: '번', op: 'lt', value: '3', note: '마지막 건 뒤에는 알림 창이 떠서 읽을 수 없고 읽을 까닭도 없음' }) }, { ...read({ nthVar: '{번}' }, 'N10', 'N9'), where: 'first_in' }] };
   }
   return { summary: '무엇을 바꿀지 몰라 그대로 뒀어요.', todo: ['부탁을 더 자세히 적어 주세요'], ops: [] };
 }

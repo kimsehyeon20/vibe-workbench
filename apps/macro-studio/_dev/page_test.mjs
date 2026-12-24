@@ -64,6 +64,8 @@ const SPOTS = [   // 녹화한 자리: [이름, x, y, 찾을 곳, 답]
 const inWin = (z, call) => (z === 'win' ? `(InWin { ${call} })` : `(${call})`), pyWin = (z, call) => (z === 'win' ? `g['_in_win'](lambda: ${call})` : call);
 const want = { ONLYWIN: { ps: '[창에만]', py: '창 단추' }, NOPAGE: { ps: '[쪽 없음]', py: '아직 페이지 내용' } };
 
+const POP = s => /지금 알림 창이 떠 있어서/.test(s || '');
+ok((PS.match(/\(WebPop\) \}/g) || []).length >= 2 && (PY.match(/\+ _web_pop\(\)/g) || []).length >= 1, '멈출 때 하는 말에 알림창 까닭을 붙임');
 if (T.pwsh) {
   const lines = [...CASES.map((c, i) => `${psTree(c[1], c[2])}; $script:webNear = ""; $r = ${inWin(c[6], `FindWeb ${qPs(c[3])} '${c[4]}' '${c[5]}' '' ${c[7]} 2 500 0`)}; 'c${i} ' + (Fmt $r) + '|' + $script:webNear`),
     ...SPOTS.map((c, i) => `${psTree([...EDGE, ...PAGE], 'doc')}; $r = ${inWin(c[3], `WebAtPoint '닫기' 'button' '' ${c[1]} ${c[2]}`)}; 's${i} ' + (Fmt $r)`),
@@ -71,12 +73,15 @@ if (T.pwsh) {
     `${psTree([...EDGE, HOST], 'root')}; 'has3 ' + (WebHas '닫기' 'exact' 'button' '' 1 $true) + $script:webNear`,
     `${psTree([...EDGE, ...PAGE], 'doc')}; 'read ' + (ReadWeb '접수번호' 'right' 'any' '' 1 2 500 $false) + $script:webText; 'near ' + (Fmt (FindWeb '접수번호' 'right' 'any' '' 1 2 500 0))`,
     `${psTree([...EDGE, HOST], 'root')}; 'readno ' + (ReadWeb '접수번호' 'right' 'any' '' 1 2 500 $false) + $script:webNear`,
+    `${psTree(DIALOG, 'ok')}; 'pop1 ' + (ReadWeb '접수번호' 'right' 'any' '' 1 1 0 $false) + (WebPop); 'pop2 ' + (Fmt (FindWeb '저장' 'exact' 'button' '' 1 1 0 0)) + (WebPop)`,
+    `${psTree([...EDGE, ...PAGE], 'doc')}; 'pop3 ' + (Fmt (FindWeb '없는 단추' 'exact' 'button' '' 1 1 0 0)) + (WebPop)`, `${psTree(APP, 'c')}; 'pop4 ' + (Fmt (FindWeb '없는 단추' 'exact' 'button' '' 1 1 0 0)) + (WebPop)`,
   ];
   const r = runPs(out, T.pwsh, PS, lines), got = keyed(r.out); ok(!r.err.trim(), 'PS 오류: ' + r.err.slice(0, 500));
   CASES.forEach((c, i) => { const [p, why] = (got['c' + i] || '').split('|'); eq(p, c[8], `PS ${c[0]}`); if (c[8] === 'NONE') ok(c[9] ? (why || '').includes(want[c[9]].ps) : !(why || '').includes('창에만'), `PS ${c[0]} 까닭: ${why}`); });
   SPOTS.forEach((c, i) => eq(got['s' + i], c[4], `PS ${c[0]}`));
   eq([got.has1, got.has2], ['1', '0'], 'PS 조건: 페이지에 있음 · 새로 고침은 페이지에 없음'); ok(/^-1/.test(got.has3 || ''), 'PS 조건: 페이지가 안 보이면 모름: ' + got.has3);
   eq(got.read, 'TrueP-1234', 'PS 글자 읽기'); eq(got.near, '160,210,59,11', 'PS 옆 글자'); eq(got.readno, 'False[쪽 없음]', 'PS 페이지가 안 보이면 못 읽음');
+  ok(POP(got.pop1) && POP(got.pop2), 'PS 알림창이 떠 있어 못 찾으면 그 까닭을 말함: ' + got.pop1 + ' / ' + got.pop2); eq([got.pop3, got.pop4], ['NONE', 'NONE'], 'PS 알림창이 없으면 그 말이 안 붙음');
   notes.push('무설치');
 } else notes.push('무설치는 못 돌림(pwsh 없음)');
 if (T.py) {
@@ -90,12 +95,15 @@ N = {}
     `build(${JSON.stringify([...EDGE, HOST])}, 'root'); print('has3 %d' % g['web_has']('닫기', 'exact', 'button', '', 1, True)); print('readno ' + str(g['read_web']('접수번호', 'right', 'any', '', 1, 2, 0.5)) + g['_web_near'][0])`,
     `build(${JSON.stringify([...EDGE, ...PAGE])}, 'doc'); print('read ' + str(g['read_web']('접수번호', 'right', 'any', '', 1, 2, 0.5))); print('near ' + fmt(g['find_web']('접수번호', 'right', 'any', '', 1, 2, 0.5, 0)))`,
     `print('zone ' + g['_web_zone'][0])`,
+    `build(${JSON.stringify(DIALOG)}, 'ok'); print('pop1 ' + str(g['read_web']('접수번호', 'right', 'any', '', 1, 1, 0)) + g['_web_pop']()); print('pop2 ' + fmt(g['find_web']('저장', 'exact', 'button', '', 1, 1, 0, 0)) + g['_web_pop']())`,
+    `build(${JSON.stringify([...EDGE, ...PAGE])}, 'doc'); print('pop3 ' + fmt(g['find_web']('없는 단추', 'exact', 'button', '', 1, 1, 0, 0)) + g['_web_pop']()); build(${JSON.stringify(APP)}, 'c'); print('pop4 ' + fmt(g['find_web']('없는 단추', 'exact', 'button', '', 1, 1, 0, 0)) + g['_web_pop']())`,
   ].join('\n');
   const r = runPy(out, T.py, PY, code), got = keyed(r.out); ok(!r.err.trim(), '파이썬 오류: ' + r.err.slice(-500));
   CASES.forEach((c, i) => { const [p, why] = (got['c' + i] || '').split('|'); eq(p, c[8], `파이썬 ${c[0]}`); if (c[8] === 'NONE') ok(c[9] ? (why || '').includes(want[c[9]].py) : !(why || '').includes('창 단추'), `파이썬 ${c[0]} 까닭: ${why}`); });
   SPOTS.forEach((c, i) => eq(got['s' + i], c[4], `파이썬 ${c[0]}`));
   eq([got.has1, got.has2, got.has3], ['1', '0', '-1'], '파이썬 조건'); eq(got.read, 'P-1234', '파이썬 글자 읽기'); eq(got.near, '160,210,59,11', '파이썬 옆 글자');
   ok(/^None.*아직 페이지 내용/.test(got.readno || ''), '파이썬 페이지가 안 보이면 못 읽음: ' + got.readno); eq(got.zone, 'page', '창 전체 찾기가 끝나면 되돌아옴');
+  ok(POP(got.pop1) && POP(got.pop2), '파이썬 알림창이 떠 있어 못 찾으면 그 까닭을 말함: ' + got.pop1 + ' / ' + got.pop2); eq([got.pop3, got.pop4], ['NONE', 'NONE'], '파이썬 알림창이 없으면 그 말이 안 붙음');
   notes.push('파이썬');
 }
 if (T.cs) {   // 녹화기: 누른 것이 페이지의 것인지 창의 것인지 적고, 몇 번째를 그 안에서 셈

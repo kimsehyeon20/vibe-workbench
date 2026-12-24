@@ -5712,7 +5712,7 @@ public static class McType {
     return l.Find(delegate (TyPart p) { return p.Want < 10; }) ?? (l.Count > 0 ? l[l.Count - 1] : null);
   }
   static string Digits(List<TyPart> l) { StringBuilder s = new StringBuilder(); foreach (TyPart p in l) { p.Now = Val(p); s.Append(p.Now < 0 ? "-" : p.K == 'A' ? (p.Now == 1 ? "a" : "p") : p.Now.ToString(p.Max >= 1000 ? "D4" : p.Max > 99 ? "D3" : "D2")); } return s.ToString(); }
-  static bool land; public static bool Go;   // 값 넣기 다음이 키(Enter·Tab)·글자인가 → 이미 그 값이라 손대지 않아도 커서는 그 칸에 (아니면 키가 엉뚱한 곳에 감)
+  static bool land = false; public static bool Go = false;   // 값 넣기 다음이 키(Enter·Tab)·글자인가 → 이미 그 값이라 손대지 않아도 커서는 그 칸에 (아니면 키가 엉뚱한 곳에 감)
   public static string Part(TyBox b, string s) {
     List<TyPart> all = b.Parts;
     if (b.Fixed) return "읽기 전용 날짜·시간 칸이에요";
@@ -6053,6 +6053,7 @@ const UIA_WAKE = "try { [void][System.Windows.Automation.ClientSettings].GetMeth
 const NEAR_USING = 'using System; using System.Collections.Generic; using System.Text; using System.Windows.Automation;';
 /* 🌐 브라우저 창 안에서 '쪽(웹 페이지)'만 가름 (J0): 녹화기·매크로(PowerShell)가 같이 쓰는 C#. 파이썬 _web_page 는 옮겨 적은 것.
    한국어 엣지는 창의 X 단추 이름도 '닫기' → 창 전체에서 찾으면 쪽의 '닫기'가 아니라 브라우저를 꺼 버림 (진짜 윈도우 시험에서 확인) */
+const WEB_POP = ' — 지금 알림 창이 떠 있어서 그 뒤 화면은 안 보여요. 알림 창을 닫는 동작을 이 앞에 넣으세요';
 const PAGE_CS = String.raw`public static class McPage {
   static readonly Condition DOC = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document), new PropertyCondition(AutomationElement.ClassNameProperty, "Internet Explorer_Server"));
   public static bool Browser(AutomationElement top) {
@@ -6060,8 +6061,9 @@ const PAGE_CS = String.raw`public static class McPage {
     return c.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) || c == "MozillaWindowClass" || c == "IEFrame";
   }
   // 이름을 찾을 곳: 브라우저가 아니면 창 그대로 · 쪽이 있으면 그 쪽 · 알림창이 떠 있어 쪽이 안 보이면 그 알림창(쪽이 없는 작은 창이면 창 그대로). null = 쪽이 아직 안 보임(막 켰거나 여는 중)
+  public static bool Alert = false;   // 마지막으로 본 때 알림창이 쪽을 가리고 있었나 (못 찾은 까닭)
   public static AutomationElement In(AutomationElement top) {
-    if (!Browser(top)) return top;
+    Alert = false; if (!Browser(top)) return top;
     AutomationElement d = top.FindFirst(TreeScope.Descendants, DOC);
     if (d != null) {
       if (Area(d) * 2 >= Area(top)) return d;
@@ -6069,7 +6071,7 @@ const PAGE_CS = String.raw`public static class McPage {
     }
     AutomationElement f = AutomationElement.FocusedElement, w = null;
     for (int i = 0; i < 100 && f != null && !Automation.Compare(f, top); i++) { if (w == null && f.Current.ControlType == ControlType.Window) w = f; f = TreeWalker.RawViewWalker.GetParent(f); }
-    if (f != null && w != null) return w;
+    if (f != null && w != null) { Alert = true; return w; }
     return top.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "Chrome_RenderWidgetHostHWND")) != null ? null : top;
   }
   static double Area(AutomationElement e) { System.Windows.Rect r = e.Current.BoundingRectangle; return r.IsEmpty || e.Current.IsOffscreen ? 0 : r.Width * r.Height; }
@@ -6392,7 +6394,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
       '  if($ok -or $script:altSkip){ break }'] : ['  ' + put, '  if($ok){ break }']),
     `  $msg = ${setSay(s, psFill, psStr, ' + ', setLost(s))}`,
     ...psErrMsgs(null).map(x => '  ' + x),
-    `  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${xy ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
+    `  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${xy ? ' $true' : ''}) + (WebPop) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
     ...(alt ? ['  $msg += $script:altWhy'] : []),
     `  if($script:lastErr -eq 'set'){ $msg = ${setSay(s, psFill, psStr, ' + ', SET_FAIL)} + $script:setWhy }`];
   if (nf !== 'continue') L.push(...psAgain());
@@ -6417,7 +6419,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
       '    if _ok or _alt_skip[0]: break'] : ['    ' + put, '    if _ok: break']),
     `    _msg = ${setSay(s, pyFill, pyJ, ' + ', setLost(s))}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
-    `    if _last_err[0] == 'notfound': _msg += web_why(${xy ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
+    `    if _last_err[0] == 'notfound': _msg += web_why(${xy ? 'True' : ''}) + _web_pop()   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`,
     ...(alt ? ['    _msg += _alt_why[0]'] : []),
     `    if _last_err[0] == 'set': _msg = ${setSay(s, pyFill, pyJ, ' + ', SET_FAIL)} + _set_why[0]`];
   if (nf !== 'continue') L.push(...pyAgain());
@@ -7203,6 +7205,8 @@ function pyPageBoot(view) {
     '    print("(웹 요소 찾기엔  pip install uiautomation  필요. 없으면 웹 요소 동작에서 오류로 멈춰요)")',
     '# ---- 🌐 브라우저 창에서는 웹 페이지 안에서만 찾기 (녹화기·PS 의 McPage 와 같은 규칙) ----',
     "_web_zone = ['page']",
+    "_web_alert = [False]",
+    'def _web_pop(): return ' + pyJ(WEB_POP) + ' if _web_zone[0] != "win" and _web_alert[0] else ""',
     'def _web_area(c): r = c.BoundingRectangle; return 0 if c.IsOffscreen else max(0, r.width()) * max(0, r.height())',
     'def _web_docs(c, enough, depth=0):   # 맨 바깥 쪽들 (쪽 안으로는 안 들어감). 넉넉히 큰 것이 나오면 거기서 끝',
     '    out = []',
@@ -7211,7 +7215,7 @@ function pyPageBoot(view) {
     '        if out and _web_area(out[-1]) >= enough: return [out[-1]]',
     '    return out',
     'def _web_page(top):   # 이름을 찾을 곳. None = 쪽이 아직 안 보임(막 켰거나 여는 중)',
-    '    cls = top.ClassName or ""',
+    '    cls = top.ClassName or ""; _web_alert[0] = False',
     "    if _web_zone[0] == 'win' or not (cls.startswith('Chrome_WidgetWin_') or cls in ('MozillaWindowClass', 'IEFrame')): return top",
     '    docs = _web_docs(top, max(1, _web_area(top) / 2))',
     '    if docs: return max(docs, key=_web_area)',
@@ -7219,7 +7223,7 @@ function pyPageBoot(view) {
     '    while f and n < 100 and f.NativeWindowHandle != top.NativeWindowHandle:   # 알림창이 떠 있어 쪽이 안 보임',
     "        if not w and f.ControlTypeName == 'WindowControl': w = f",
     '        f = f.GetParentControl(); n += 1',
-    '    if f and w: return w',
+    '    if f and w: _web_alert[0] = True; return w',
     "    return None if any(c.ClassName == 'Chrome_RenderWidgetHostHWND' for c, _d in _uia.WalkControl(top, maxDepth=0xFFFF)) else top",
     ...(view ? pySceneFns() : []),
   ];
@@ -7427,6 +7431,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '$webZone = "page"',
     'function InWin($do){ $webZone = "win"; & $do }   # 이 안에서 부른 찾기는 브라우저 창 전체에서 (탭·주소창·새로 고침)',
     'function WebRoot($top){ if($webZone -eq "win"){ return $top }; return [McPage]::In($top) }   # $null = 쪽이 아직 안 보임',
+    'function WebPop(){ if($webZone -ne "win" -and [McPage]::Alert){ return ' + psStr(WEB_POP) + ' }; return "" }',
     `$script:NOPAGE = ${psStr(WEB_NOPAGE)}; $script:ONLYWIN = ${psStr(WEB_ONLYWIN)}`,
     ...(near || read ? psNearFuncs(read) : []),
     '# 찾을 창: 제목 일부가 있으면 그 창, 없으면 지금 맨 앞(키보드가 가 있는) 창',
@@ -9613,7 +9618,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
     ...(alt ? [`  $ok = ${psZone(s, `AltRead $alt $false ${altArgs}`)}; if($ok -or $script:altSkip){ break }`] : []),
     `  $msg = ${readSay(s, psFill, psStr, ' + ')}`,
     ...psErrMsgs(null).map(x => '  ' + x),
-    `  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear${alt ? ' + $script:altWhy' : ''} }   # 까닭`];
+    `  if($script:lastErr -eq 'notfound'){ $msg += $script:webNear${alt ? ' + $script:altWhy' : ''} + (WebPop) }   # 까닭`];
   if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 빈 값으로 두고 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
@@ -9651,7 +9656,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = "${say[0]}" + ${psFill(name)} + ${psStr(say[2] + tail)}`);
   psErrMsgs(isImg ? name : null).forEach(x => L.push('  ' + x));
-  if (isWeb) L.push(`  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${genXy.has(s.id) ? ' $true' : ''}) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
+  if (isWeb) L.push(`  if($script:lastErr -eq 'notfound'){ $msg += (WebWhy${genXy.has(s.id) ? ' $true' : ''}) + (WebPop) }   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (alt) L.push('  $msg += $script:altWhy');
   if (s.type === 'textclick') L.push("  if($script:lastErr -eq 'notfound'){ $msg += (OcrHint) }   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf !== 'continue') L.push(...psAgain());
@@ -11219,7 +11224,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = "${say[0]}" + ${pyFill(name)} + ${pyJ(say[2] + tail)}`);
   pyErrMsgs(isImg ? name : null).forEach(x => L.push('    ' + x));
-  if (isWeb) L.push(`    if _last_err[0] == 'notfound': _msg += web_why(${genXy.has(s.id) ? 'True' : ''})   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
+  if (isWeb) L.push(`    if _last_err[0] == 'notfound': _msg += web_why(${genXy.has(s.id) ? 'True' : ''}) + _web_pop()   # 까닭: 회색·화면 밖·스크롤해서 보여 줌`);
   if (alt) L.push('    _msg += _alt_why[0]');
   if (s.type === 'textclick') L.push("    if _last_err[0] == 'notfound': _msg += ocr_hint()   # 화면에서 무엇을 읽었는지 같이 보여줌");
   if (nf !== 'continue') L.push(...pyAgain());
@@ -12778,7 +12783,7 @@ public class RecPoint {
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
-public class RecPress { public AutomationElement E; public object Live; public bool Web; public System.Windows.Rect R; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
+public class RecPress { public AutomationElement E; public object Live; public bool Web; public System.Windows.Rect R; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y, Since; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
 public static class RecUia {
   static bool Actionable(ControlType ct) {
     return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
@@ -13397,7 +13402,7 @@ public class RecHook {
     PT p; if (!Active) pressed = false;   // 누른 채 잠깐 멈추면 떼는 것을 못 봄
     if (!Active || !Core.UseNames || pressed || !GetCursorPos(out p)) return;
     Dwelling(p); int now = Environment.TickCount;
-    if (p.X != restX || p.Y != restY) { restX = p.X; restY = p.Y; restAt = now; gap = 0; }
+    if (p.X != restX || p.Y != restY) { Rested(now, p.X, p.Y); restX = p.X; restY = p.Y; restAt = now; gap = 0; }
     if (now - restAt < 40 || asking || (gap > 0 && now - askAt < gap) || Mine(WindowFromPoint(p))) return;   // 앞의 물음에 답이 없으면(멈춘 프로그램) 더 안 물음
     askAt = now; gap = gap == 0 ? 250 : Math.Min(2000, gap * 2); asking = true;   // 가만히 두면 점점 뜸하게
     int n = stirs; bool one = gap == 250;
@@ -13557,7 +13562,12 @@ public class RecHook {
   // ---------- 🖱️ 마우스를 올려야 펼쳐지는 메뉴 (전자결재 → 결재함) ----------
   // 누르기 전에 0.2초 넘게 머문 것들을 알아 두었다가, 누른 것이 마우스가 떠난 뒤 사라졌으면(그 앞에 머문 것은 그대로인데) 그 메뉴는 올려야 보이는 것 → 누르기 앞에 '올리기'를 넣음. 재생할 때도 펼치고 누르게
   class Dwell { public RecPress P; public int From, To; }
-  class Hov { public RecStep S; public AutomationElement E; public System.Windows.Rect R; public RecTarget T; public List<RecPress> On; public int Due, Left = -1, X, Y; public volatile int Say = -2; public bool Busy; }
+  class Hov { public RecStep S; public AutomationElement E; public System.Windows.Rect R; public RecTarget T; public List<RecPress> On; public int Due, Left = -1, X, Y; public volatile int Say = -2; public bool Busy; public volatile int Wait; }
+  readonly List<int[]> rests = new List<int[]>(); List<int[]> downRests;   // 0.2초 넘게 멈춰 있던 자리 {x, y, 언제부터}: 느린 PC 에서 무엇인지 답을 못 받은 채 눌렀을 때 다시 물음
+  void Rested(int now, int x, int y) {   // 멈춰 있던 자리를 떠남 (지금은 x, y)
+    if (restX == int.MinValue || (restX == x && restY == y) || now - restAt < 200 || (everPressed && Math.Abs(restX - pressAt.X) <= 4 && Math.Abs(restY - pressAt.Y) <= 4)) return;
+    rests.Add(new int[] { restX, restY, restAt }); if (rests.Count > 4) rests.RemoveAt(0);
+  }
   Dwell dwell; readonly List<RecPress> dwelt = new List<RecPress>(); List<RecPress> downOn; readonly List<Hov> hovs = new List<Hov>(); PT pressAt; bool everPressed;
   static bool In(System.Windows.Rect r, int x, int y) { return !r.IsEmpty && r.Contains(new System.Windows.Point(x, y)); }
   static bool Beside(System.Windows.Rect a, System.Windows.Rect b) {   // 메뉴(a)에서 펼쳐진 것(b)이 있을 만한 자리: 아래·위 또는 바로 옆
@@ -13566,29 +13576,45 @@ public class RecHook {
   }
   void Dwelling(PT p) {   // 마우스가 지금 어디 머무나 (50ms 마다)
     int now = Environment.TickCount; RecPress o = still;
-    if (dwell != null && !In(dwell.P.R, p.X, p.Y)) { if (dwell.To - dwell.From >= 200) { dwelt.Add(dwell.P); if (dwelt.Count > 4) dwelt.RemoveAt(0); } dwell = null; }
+    if (dwell != null && !In(dwell.P.R, p.X, p.Y)) { if (dwell.To - dwell.From >= 200) { dwell.P.Since = dwell.From; dwelt.Add(dwell.P); if (dwelt.Count > 4) dwelt.RemoveAt(0); } dwell = null; }
     if (dwell != null) dwell.To = now;
     if (o == null || !o.Web || o.E == null || !In(o.R, p.X, p.Y) || o.R.Width * o.R.Height > 60000 || (everPressed && In(o.R, pressAt.X, pressAt.Y))) return;   // 방금 누른 것에 그대로 있는 것은 아님
     if (dwell == null || (dwell.P != o && !McType.SameEl(dwell.P.E, o.E) && o.R.Width * o.R.Height < dwell.P.R.Width * dwell.P.R.Height)) { dwell = new Dwell(); dwell.P = o; dwell.From = o.T0; dwell.To = now; }
   }
   List<RecPress> Dwelt() {   // 누르기 바로 전까지 머문 것들. 비우고 돌려줌
-    if (dwell != null && dwell.To - dwell.From >= 200) dwelt.Add(dwell.P); dwell = null; List<RecPress> r = new List<RecPress>(dwelt); dwelt.Clear(); return r;
+    if (dwell != null && dwell.To - dwell.From >= 200) { dwell.P.Since = dwell.From; dwelt.Add(dwell.P); } dwell = null; List<RecPress> r = new List<RecPress>(dwelt); dwelt.Clear(); return r;
   }
-  void Hover0(RecStep s, RecTarget t, List<RecPress> on) {   // 누른 뒤: 볼 것이 있으면 적어 둠
-    AutomationElement e = t == null ? null : t.El as AutomationElement; if (s == null || s.Act != "" || s.Double || e == null || on == null || on.Count == 0) return;
+  static bool Small(RecPress o) { return o.Web && o.E != null && !o.R.IsEmpty && o.R.Width * o.R.Height <= 60000; }
+  void Hover0(RecStep s, RecTarget t, List<RecPress> on, List<int[]> rs) {   // 누른 뒤: 볼 것이 있으면 적어 둠
+    AutomationElement e = t == null ? null : t.El as AutomationElement; if (s == null || s.Act != "" || s.Double || e == null || on == null || rs == null || on.Count + rs.Count == 0) return;
     Hov h = new Hov(); h.S = s; h.E = e; h.T = t; h.X = s.X; h.Y = s.Y; h.On = new List<RecPress>(); try { h.R = e.Current.BoundingRectangle; } catch { } if (h.R.IsEmpty) h.R = new System.Windows.Rect(s.X - 1, s.Y - 1, 2, 2);
-    System.Windows.Rect next = h.R;
-    for (int i = on.Count - 1; i >= 0; i--) { RecPress o = on[i]; if (In(o.R, s.X, s.Y) || McType.SameEl(o.E, e)) continue; if (!Beside(o.R, next)) break; h.On.Insert(0, o); next = o.R; }
-    if (h.On.Count > 0) { h.Due = Environment.TickCount + 700; hovs.Add(h); }
+    h.On.AddRange(on);
+    foreach (int[] q in rs) {
+      if (In(h.R, q[0], q[1]) || on.Exists(delegate (RecPress o) { return In(o.R, q[0], q[1]); })) continue;
+      int since = q[2]; h.Wait++;   // 누른 것이 아직 보일 때의 답만 믿음 (쪽이 넘어갔으면 그 자리는 다른 것)
+      RecUia.Ask(q[0], q[1], true, delegate (RecPress o) { try { if (o != null && Small(o) && RecUia.Shown(h.E) == 1) { o.Since = since; lock (h) h.On.Add(o); } } catch { } finally { lock (h) h.Wait--; } });
+    }
+    if (h.Wait == 0) Chain(h); if (h.Wait > 0 || h.On.Count > 0) { h.Due = Environment.TickCount + 700; hovs.Add(h); }
+  }
+  static void Chain(Hov h) {   // 누른 것 바로 옆에서부터 거꾸로 이어지는 것만 (전자결재 → 결재함)
+    lock (h) {
+      List<RecPress> l = new List<RecPress>(h.On); l.Sort(delegate (RecPress a, RecPress b) { return a.Since.CompareTo(b.Since); }); h.On.Clear(); System.Windows.Rect next = h.R;
+      for (int i = l.Count - 1; i >= 0; i--) { RecPress o = l[i]; if (In(o.R, h.X, h.Y) || McType.SameEl(o.E, h.E)) continue; if (!Beside(o.R, next)) break; h.On.Insert(0, o); next = o.R; }
+    }
+  }
+  static int Judge(Hov h, bool slow) {
+    for (int i = 0; i < 100 && h.Wait > 0; i++) Thread.Sleep(20);
+    Chain(h); if (h.On.Count == 0) return 0;
+    int s = Quick(h); return s == -1 && slow ? Slow(h) : s;
   }
   void Hovers(bool end, bool press) {   // press = 다른 곳을 막 누름 (이 뒤로는 화면이 바뀜)
     PT p; bool got = GetCursorPos(out p); int t0 = Environment.TickCount;
     for (int i = 0; i < hovs.Count; ) {
       Hov h = hovs[i];
       if (!h.Busy) {
-        bool away = got && !In(h.R, p.X, p.Y) && !h.On.Exists(delegate (RecPress o) { return In(o.R, p.X, p.Y); });
+        bool away; lock (h) away = got && !In(h.R, p.X, p.Y) && !h.On.Exists(delegate (RecPress o) { return In(o.R, p.X, p.Y); });
         if (!away) h.Left = -1; else if (h.Left == -1) h.Left = t0;
-        if (end || (press && away) || (h.Left != -1 && t0 - h.Left >= 700 && t0 - h.Due >= 0)) { h.Busy = true; Hov k = h; if (press) k.Say = Quick(k); if (k.Say == -2) RecUia.Within<bool>(delegate () { int s = 0; try { s = Quick(k); if (s == -1) s = Slow(k); } catch { } k.Say = s; return true; }, 0, false); else if (k.Say == -1) k.Say = 0; }
+        if (end || (press && away) || (h.Left != -1 && t0 - h.Left >= 700 && t0 - h.Due >= 0)) { h.Busy = true; Hov k = h; if (press && k.Wait == 0) k.Say = Judge(k, false); if (k.Say == -2) RecUia.Within<bool>(delegate () { int s = 0; try { s = Judge(k, !press); } catch { } k.Say = Math.Max(0, s); return true; }, 0, false); else if (k.Say == -1) k.Say = 0; }
       }
       while (end && h.Busy && h.Say == -2 && Environment.TickCount - t0 < 1500) Thread.Sleep(20);
       if (h.Say == -2 && !end) { i++; continue; }
@@ -13651,7 +13677,7 @@ public class RecHook {
     if (r.Kind == 1) {
       down = r;
       int x = r.X, y = r.Y;
-      RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; downOn = Dwelt(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
+      RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; Rested(r.Tick, x, y); downOn = Dwelt(); downRests = new List<int[]>(rests); rests.Clear(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
       Func<bool> held = delegate () { return ups == r.Ups; };
       RecPress p = Core.UseNames && a == null ? RecUia.First(x, y, 700, held) : null; if (p != null) { Pressed(); Leave(); if (p.Th.Join(40)) over = p.Over; }   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
       downTarget = !Core.UseNames ? null : over != null ? over : RecUia.CaptureIn(x, y, 1500, false, p, held);
@@ -13669,12 +13695,12 @@ public class RecHook {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
       if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y);
-      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn); } catch { Errors++; } }
-      down = null; downTarget = null; downOn = null;
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests); } catch { Errors++; } }
+      down = null; downTarget = null; downOn = null; downRests = null;
       return;
     }
     Stir();
-    if (r.Kind == 3) { Leave(); Core.MouseWheel(r.T, r.X, r.Y, r.Data / 120); return; }
+    if (r.Kind == 3) { Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120); return; }
     int vk = r.Vk;
     if (r.Up) {
       if (IsShift(vk)) shift = false;
@@ -15568,7 +15594,7 @@ function psDryFns() {
     "  function script:TypeSecret($s){ DrySay '입력 ●●●● (비밀 값)' }",
     "  function script:AskSec($k, $say){ DrySay ('{' + $k + '} 은(는) 실제 실행 때 가려서 물어요'); return '(시험)' }",
     "  function script:TextGuard($names, $secrets){ $miss = @(@($names) | Where-Object { -not $script:MacroVars.ContainsKey([string]$_) }); $empty = @(@($secrets) | Where-Object { $script:MacroVars.ContainsKey([string]$_) -and ([string]$script:MacroVars[[string]$_]) -eq '' }); if($miss.Count){ DrySay ('정하지 않은 변수 {' + ($miss -join '}, {') + '} — 실제 실행이면 멈춰 물어요') }; if($empty.Count){ DrySay ('비밀 값 {' + ($empty -join '}, {') + '} 이(가) 비었어요 — 실제 실행이면 멈춰 물어요') }; return $true }",
-    "  if(Get-Command SetWeb -CommandType Function -ErrorAction SilentlyContinue){ function script:SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide){ $p = FindWeb $name $match $ctype $win $nth $retries $everyMs $see; if($null -eq $p){ return $false }; [U]::SetCursorPos([int]$p[0], [int]$p[1]) | Out-Null; DrySay ('값 넣기 ' + $(if($hide){ '●●●● (비밀 값)' } else { [string]$v })); return $true } }   # 찾기만 — 값은 그대로",
+    "  if(Get-Command SetWeb -CommandType Function -ErrorAction SilentlyContinue){ function script:SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide, $go){ $p = FindWeb $name $match $ctype $win $nth $retries $everyMs $see; if($null -eq $p){ return $false }; [U]::SetCursorPos([int]$p[0], [int]$p[1]) | Out-Null; DrySay ('값 넣기 ' + $(if($hide){ '●●●● (비밀 값)' } else { [string]$v })); return $true } }   # 찾기만 — 값은 그대로",
     "  function script:KeyCombo($vks){ DrySay ('단축키 ' + ((@($vks) | ForEach-Object { '0x' + ([int]$_).ToString('X2') }) -join '+')) }",
     "  function script:AltTab(){ DrySay 'Alt+Tab' }",
     "  function script:Scroll($dir,$amt){ DrySay ('스크롤 ' + $dir + ' ' + $amt) }",
@@ -15629,7 +15655,7 @@ function pyDryFns() {
     '    if "type_secret" in g: g["type_secret"] = lambda s: _dry_log("   [시험] 입력 ●●●● (비밀 값)")',
     '    if "ask_sec" in g: g["ask_sec"] = lambda k, say: (_dry_log("   [시험] {" + k + "} 은(는) 실제 실행 때 가려서 물어요"), "(시험)")[1]',
     '    if "set_web" in g:',
-    '        def _sw(name, match, ctype, win, nth, retries, every, see, v, how, hide):   # 찾기만 — 값은 그대로',
+    '        def _sw(name, match, ctype, win, nth, retries, every, see, v, how, hide, go=False):   # 찾기만 — 값은 그대로',
     '            p = find_web(name, match, ctype, win, nth, retries, every, see)',
     '            if not p: return False',
     '            pyautogui.moveTo(p[0], p[1]); _dry_log("   [시험] 값 넣기 " + ("●●●● (비밀 값)" if hide else str(v))); return True',

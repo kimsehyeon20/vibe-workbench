@@ -32,6 +32,14 @@ ok(blocks.length >= 3, '매크로 속 C# 덩어리를 찾음: ' + blocks.length)
 ok(blocks.some(([, c]) => c.includes('class McPage') && c.includes('class McView')) && blocks.some(([, c]) => c.includes('class McNear')), '웹 페이지·시작 화면·옆 글자 C# 이 들어 있음');
 blocks.push(['녹화기', G.REC_CS]);
 const au = csBlocks(G.genAuto()).map((c, i) => ['저절로 실행 ' + (i + 1), c]); ok(au.some(([, c]) => c.includes('class McAuto')), '저절로 실행(auto.ps1)의 C# 도 봄'); blocks.push(...au);
+// 동작이 하나만 든 매크로도: 부품은 쓰는 것만 들어가므로, 한 부품이 빠지면 남은 쪽의 변수가 '값을 넣은 적 없음'(CS0649)이 될 수 있음 (글자만 치는 매크로가 그랬음)
+{ const had = new Set(blocks.map(b => b[1])), ONE = [
+    ['글자', { type: 'text', text: '글자' }], ['글자(붙여넣기)', { type: 'text', text: '글자', how: 'paste' }], ['클릭', { type: 'click', x: 1, y: 2, button: 'left', double: false }], ['단축키', { type: 'hotkey', key: 'copy' }], ['끌기', { type: 'drag', x: 1, y: 2, x2: 3, y2: 4 }], ['휠', { type: 'scroll', amount: -3 }], ['올리기', { type: 'move', x: 1, y: 2 }],
+    ['창', { type: 'window', title: '메모장', state: 'none' }], ['시작 화면', { type: 'scene', on: 'desktop', url: '', win: '' }], ['시작 화면(웹)', { type: 'scene', on: 'web', url: 'https://a.kr/x', win: '' }], ['암호 넣기', web({ act: 'set', value: '{암호}', ctype: 'edit' }), [{ name: '암호', secret: true, value: '' }]],
+    ...['click', 'move', 'wait', 'gone'].map(a => ['웹 ' + a, web({ act: a })]), ['웹 옆 글자', web({ by: 'near', near: '성명', side: 'right' })], ['웹 읽기', web({ act: 'read', readTo: '값' })], ['웹 표', web({ act: 'read', readTo: '값', table: true })],
+    ...['', 'type', 'date', 'check', 'radio', 'list'].map(h => ['값 넣기 ' + (h || '저절로'), web({ act: 'set', value: '1', ctype: 'edit', how: h })]), ['값 넣고 키', web({ act: 'set', value: '1', ctype: 'edit' }), null, { id: 'k', type: 'hotkey', key: 'enter' }]];
+  let n = 0; for (const [say, s, vars, more] of ONE) for (const c of csBlocks(G.genPS1({ ...LOOP([{ id: 'x', ...s }, ...(more ? [more] : [])]), vars: vars || [] }))) if (!had.has(c)) { had.add(c); n++; blocks.push([`동작 하나(${say})`, c]); }
+  ok(n >= 3, '동작 하나짜리에서 다른 모양의 C# 을 찾음: ' + n); }
 const st = csBlocks(fs.readFileSync(path.join(here, '../desktop/studio.ps1'), 'utf8')).map((c, i) => ['프로그램 ' + (i + 1), c]); ok(st.some(([, c]) => c.includes('class StudioLink')), '프로그램(studio.ps1)의 C# 도 봄: ' + st.length); blocks.push(...st);
 
 // 이름이 Main 이면 그것만으로 경고(CS0028). mcs 는 라이브러리일 때 안 알려 주므로 글자로 봄

@@ -424,7 +424,7 @@ public static class FakeUia {
     }
   }
   public static System.Windows.Automation.AutomationElement HitTest(double x, double y) { return HitTest(x, y, false); }
-  static bool Deep(System.Windows.Automation.AutomationElement e, double x, double y) { return Inside(e, x, y) || (Live && !e.FakeDead && e.FakeKids.Exists(k => Deep(k, x, y))); }   // 진짜 화면: 부모 네모 밖으로 펼쳐진 것(메뉴)도 맞음
+  static bool Deep(System.Windows.Automation.AutomationElement e, double x, double y) { return Inside(e, x, y) || (Live && !e.FakeDead && e.FakeRect.Width * e.FakeRect.Height > 0 && e.FakeKids.Exists(k => Deep(k, x, y))); }   // 진짜 화면: 부모 네모 밖으로 펼쳐진 것(메뉴)도 맞음. 크기가 0 인 것(안을 잘라 숨긴 칸)의 안은 아님
   static System.Windows.Automation.AutomationElement HitTest(double x, double y, bool flat) {
     if (Root == null) return null;
     foreach (System.Windows.Automation.AutomationElement c in byId.Values) if (c.FakeFold == 1) foreach (System.Windows.Automation.AutomationElement k in byId.Values)   // 펼친 <select> 의 보기: 칸 밖의 다른 창에 그려짐 (맨 위)

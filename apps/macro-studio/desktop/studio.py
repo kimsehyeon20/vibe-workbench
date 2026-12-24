@@ -115,6 +115,7 @@ class Win:
         self.proc = None
         self.hwnd = None
         self.sure = False   # 우리가 켠 브라우저의 창을 한 번이라도 봤나
+        self.fresh = 0   # 이때까지는 브라우저가 스스로 다시 켜질 수 있음
         if not WIN:
             return
         P, D, I, W = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
@@ -239,6 +240,7 @@ class Win:
             self.open(url)
             return
         w, h = self.size()
+        self.fresh = time.monotonic() + 60
         self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
                                       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] + self.more())
 
@@ -260,7 +262,7 @@ class Win:
         if self.hwnd and self.u.IsWindow(self.hwnd) and self.u.IsWindowVisible(self.hwnd):
             return self.hwnd
         got = []
-        if self.proc and self.proc.poll() is not None:   # 처음 켜는 엣지는 스스로 다시 켜지기도 함(창의 주인 번호가 바뀜) → 번호로는 못 찾으니 다시 제목으로
+        if self.proc and self.proc.poll() is not None and time.monotonic() < self.fresh:   # 처음 켜는 엣지는 스스로 다시 켜지기도 함(창의 주인 번호가 바뀜) → 번호로는 못 찾으니 다시 제목으로. 켠 지 얼마 안 됐을 때만: 나중에 끝난 것은 사람이 닫은 것
             self.sure = False
 
         @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
