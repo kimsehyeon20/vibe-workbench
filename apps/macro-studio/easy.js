@@ -109,10 +109,14 @@ function sheetSync() {   // 편집 칸을 연 동안 그 동작이 밖에서 바
   else for (const k of new Set([...Object.keys(origDraft), ...Object.keys(now)])) if (JSON.stringify(origDraft[k]) !== JSON.stringify(now[k])) { if (k in now) draft[k] = JSON.parse(JSON.stringify(now[k])); else delete draft[k]; }
   origDraft = now; cleanDraft = dirty ? '' : JSON.stringify(draft); sheetRedraw();
 }
+function sheetBack(keep) {   // 닫은 편집 창을 고치던 그대로 다시 열어 저장. 그사이 다른 동작을 열었으면 그것부터 저장(안 그러면 두 동작의 내용이 섞임), 저장을 취소하면 열린 채로 남음
+  if (!sheetLeave()) return; const a = keep.addTarget; openStepSheet(keep.editingId, a.parentId, a.key, a.after);
+  draft = keep.draft; origDraft = keep.origDraft; addTarget = a; kindOpen = false; cleanDraft = ''; renderSheetBody(); document.getElementById('sheet-save').click(); if (document.getElementById('sheet').hidden) editingId = null;
+}
 function sheetClose() {
   const keep = sheetDirty() ? { draft, editingId, addTarget, origDraft, loop: activeLoop().id } : null; hideSheet('#sheet', '#sheet-bg'); editingId = null;
   if (!keep) return;
-  toastAction('저장하지 않고 닫았어요', '저장하기', () => { if (activeLoop().id !== keep.loop) { toast('다른 작업방이라 저장하지 못했어요'); return; } ({ draft, editingId, addTarget, origDraft } = keep); document.getElementById('sheet-save').click(); editingId = null; });
+  toastAction('저장하지 않고 닫았어요', '저장하기', () => { if (activeLoop().id !== keep.loop) { toast('다른 작업방이라 저장하지 못했어요'); return; } sheetBack(keep); });
 }
 
 /* ---------- 줄마다 ⋯ 메뉴 (F6) ---------- */
