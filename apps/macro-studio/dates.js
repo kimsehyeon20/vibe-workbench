@@ -4,10 +4,15 @@
    맨 앞에 '변수 ← 날짜' 동작을 하나 두고 그 값을 {오늘} 처럼 씀. 저절로 바꾸지는 않음: 계약일처럼 늘 같아야 하는 날짜도 있음 */
 
 const DAY_RE = /(?<![\d.\/-])(20\d\d)([-.\/])(\d\d)\2(\d\d)(?![.\/-]?\d)|(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)|(?<!\d)(20\d\d)년 (\d{1,2})월 (\d{1,2})일/g;
-const DAY_IN = { text: ['text'], webclick: ['value'], url: ['url'], file: ['from', 'to', 'pattern'], excel: ['value', 'file'], setvar: ['value'] };   // 날짜를 적을 만한 칸
+function dayKeys(s) {   // 날짜를 적을 만한 칸 (지금 쓰는 칸만). 🚩 시작 화면은 변수를 정하기 전에 돌아서 뺌
+  const by = () => (webBy(s) === 'near' ? ['near'] : webBy(s) === 'name' ? ['name'] : []); if (s.secret === true || (s.type === 'setvar' && s.from !== 'text')) return [];
+  if (s.type === 'webclick') return [...by(), 'win', ...(isSetStep(s) ? ['value'] : [])]; if (isCond(s)) return { var: ['value'], region: ['value'], text: ['text'], web: [...by(), 'win'] }[s.what] || [];
+  return { text: ['text'], url: ['url'], file: ['from', 'to', 'pattern'], excel: ['value', 'file'], setvar: ['value'], textclick: ['text'], win: ['title'] }[s.type] || [];
+}
 /* 글자 안의 진짜 날짜들 → [{ at, word, part, day }] */
 function daysIn(t) {
   const out = []; for (const m of String(t ?? '').matchAll(DAY_RE)) {
+    if (/^\s*\(?\s*[일월화수목금토](요일|\s*\))/.test(String(t).slice(m.index + m[0].length))) continue;   // 요일이 붙은 날짜(달력의 날 이름)는 날짜만 바꾸면 요일이 틀림
     const [y, mo, d] = (m[1] ? [m[1], m[3], m[4]] : m[5] ? [m[5], m[6], m[7]] : [m[8], m[9], m[10]]).map(Number), day = new Date(y, mo - 1, d); if (day.getMonth() !== mo - 1 || day.getDate() !== d) continue;
     out.push({ at: m.index, word: m[0], part: m[1] ? { '-': 'date', '.': 'dot', '/': 'slash' }[m[2]] : m[5] ? 'num' : 'datek', day });
   }
@@ -23,8 +28,7 @@ function dayFits(day, now) {
 /* 작업방에 그대로 적힌 날짜들 (꺼 둔 동작·비밀 값 빼고) */
 function daysOf(l) {
   const out = []; walkOn(l.steps, s => {
-    if (s.type === 'webclick' && !isSetStep(s) || s.type === 'setvar' && s.from !== 'text' || s.secret === true) return;
-    (DAY_IN[s.type] || []).forEach(k => daysIn(s[k]).forEach(d => out.push({ id: s.id, step: s, k, ...d })));
+    dayKeys(s).forEach(k => daysIn(s[k]).forEach(d => out.push({ id: s.id, step: s, k, ...d })));
   }); return out;
 }
 function dayNear(d, now) { return Math.abs(d.day - new Date(now || Date.now())) < 62 * 864e5; }   // 점검·녹화 뒤 알림은 요즘 날짜만 (오래된 날짜는 늘 같은 값일 때가 많음)
@@ -56,8 +60,10 @@ function daysOpen(l = activeLoop(), only) {   // only = 이 동작의 것만
   };
   document.body.append(d); d.showModal(); tell();
 }
+/* 일부만 실행할 때: 앞에서 날짜로 정한 변수면 묻지 않고 그 동작을 앞에 붙임 */
+function dayVar(l, n) { const a = []; walkOn(l.steps, s => { if (s.type === 'setvar' && cleanVarName(s.name) === n) a.push(s); }); return a.length && a.every(s => s.from === 'date') ? a[0] : null; }
 /* 편집 창: 지금 적힌 값에 날짜가 있으면 한 줄 (누르면 저장하고 창을 엶) */
 function dayHint(s) {
-  const k = (DAY_IN[s.type] || []).find(k => daysIn(s[k]).length); if (!k || s.secret === true || (s.type === 'setvar' && s.from !== 'text')) return '';
+  const k = dayKeys(s).find(k => daysIn(s[k]).length); if (!k) return '';
   return `<div class="field rec-hint"><span>📅 늘 같은 날짜</span><p class="hint" style="margin:0 0 6px">언제 돌려도 같은 날짜(<b>${escapeHtml(daysIn(s[k])[0].word)}</b>)가 들어가요. 돌리는 날에 맞춰 바뀌어야 하면 바꾸세요.</p><button type="button" class="mini" data-act="to-day">📅 실행하는 날로 바꾸기</button></div>`;
 }

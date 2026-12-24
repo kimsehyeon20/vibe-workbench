@@ -16009,12 +16009,21 @@ public static class McAuto {
     IntPtr h = OpenInputDesktop(0, false, 1); if (h == IntPtr.Zero) return true;
     StringBuilder b = new StringBuilder(256); int need; bool ok = GetUserObjectInformation(h, 2, b, 512, out need); CloseDesktop(h); return ok && b.ToString() != "Default";
   }
-  public static bool F9() { return (GetAsyncKeyState(0x78) & 0x8001) != 0; }
+  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+  [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint a, uint b, uint rm);
+  [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public IntPtr w; public IntPtr l; public uint time; public int x; public int y; }
+  static bool held;
+  public static void Hold(bool on) {   // 알리는 동안만 F9 를 우리가 받음 → 앞에 있는 엑셀·엣지로 안 넘어감 (못 잡으면 눌림 상태로만 봄)
+    try { if (on && !held) held = RegisterHotKey(IntPtr.Zero, 0x7709, 0x4000, 0x78); else if (!on && held) { UnregisterHotKey(IntPtr.Zero, 0x7709); held = false; } } catch { held = false; }
+  }
+  public static bool F9() { MSG m; bool r = false; while (held && PeekMessage(out m, IntPtr.Zero, 0x0312, 0x0312, 1)) r = true; return r | (GetAsyncKeyState(0x78) & 0x8001) != 0; }   // | = 눌림 상태도 늘 읽어 지난 것을 비움
   public static void Show() { IntPtr h = GetConsoleWindow(); if (h == IntPtr.Zero) return; IntPtr o = GetAncestor(h, 3); ShowWindow(o == IntPtr.Zero ? h : o, 4); }   // 4 = 되살리되 앞 창의 키보드는 안 뺏음
 }
 "@
 function Locked(){ if([McAuto]::Locked()){ return $true }; $me = (Get-Process -Id $PID).SessionId; return (@(Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $me }).Count -gt 0) }
 function F9(){ return [McAuto]::F9() }
+function HoldF9([bool]$on){ [McAuto]::Hold($on) }
 function ShowMe(){ try { [McAuto]::Show() } catch {} }
 function Go(){ $env:MACRO_AUTO = '1'; return (Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $Dir 'RUN.bat') + '" --icon"') -WorkingDirectory $Dir -NoNewWindow -PassThru) }
 function Stop-Tree($p){ try { & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null } catch {}; try { [void]$p.WaitForExit(5000) } catch {} }
@@ -16051,7 +16060,8 @@ while($true){
   if((Get-Date) -ge $end){ Skip '다른 매크로가 30분 넘게 돌고 있어 시작하지 않았어요' }
 }
 Write-Host ('   ' + $SOON + '초 뒤에 시작해요. 그때부터는 마우스·키보드를 쉬어 주세요.   F9 = 이번엔 안 함')
-[void](F9); $end = (Get-Date).AddSeconds($SOON); while((Get-Date) -lt $end){ if(F9){ Log ('=== 시작: ' + $name); Log '=== 멈춤: 종료(F9) — 시작 전에'; exit 0 }; Start-Sleep -Milliseconds 100 }
+HoldF9 $true; [void](F9); $end = (Get-Date).AddSeconds($SOON); while((Get-Date) -lt $end){ if(F9){ HoldF9 $false; Log ('=== 시작: ' + $name); Log '=== 멈춤: 종료(F9) — 시작 전에'; exit 0 }; Start-Sleep -Milliseconds 100 }
+HoldF9 $false   # 매크로가 제 것으로 잡게
 if(Locked){ Skip '화면이 잠겨 있어 시작하지 않았어요' }
 $p = $null; try { $p = Go } catch { Skip ('시작하지 못했어요 (' + $_.Exception.Message + ')') }
 $seen = -1; $quiet = $t0 = Get-Date; $on = $false

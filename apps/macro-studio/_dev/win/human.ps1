@@ -33,7 +33,7 @@ function Id($w, [string]$id){ return $w.FindFirst($TS::Descendants, (New-Object 
 function Seen($e){ return ($e -and -not $e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Width -gt 2 -and $e.Current.BoundingRectangle.Height -gt 2) }
 function Typ([string]$s){ foreach($c in $s.ToUpper().ToCharArray()){ [Hand]::Key([uint16][char]$c) } }   # 영문·숫자 자판 그대로
 function NewEdge([string]$url, [string]$like){   # 새 창으로 열고 그 창을 돌려줌
-  $was = @($AE::RootElement.FindAll($TS::Children, $all) | ForEach-Object { $_.Current.NativeWindowHandle }); Start-Process msedge -ArgumentList ('--new-window "' + $url + '"')
+  $was = @(Until { @($AE::RootElement.FindAll($TS::Children, $all) | ForEach-Object { $_.Current.NativeWindowHandle }) } 5); Start-Process msedge -ArgumentList ('--new-window "' + $url + '"')
   return (Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -like $like -and $w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $was -notcontains $w.Current.NativeWindowHandle){ return $w } } } 40)
 }
 function Pop([string]$name){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -notlike 'Chrome_WidgetWin_*' -or $w.Current.Name -eq '매크로 설계소'){ continue }; foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)))){ if($e.Current.ControlType.ProgrammaticName -like '*ListItem' -and (Seen $e)){ return $e } } }; return $null }   # 펼친 목록의 보기
