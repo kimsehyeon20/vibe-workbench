@@ -534,6 +534,24 @@ function usesXy(s) {
   if (s.type === 'imgclick' || s.type === 'textclick' || (s.type === 'if' && (s.what === 'img' || s.what === 'text'))) return s.area === 'region';
   return s.type === 'aiask' && s.see === 'region';
 }
+/* 바로 다음에 키보드가 있는 칸으로 가는 동작(단축키·글자·붙여넣기)이 올 수 있는 값 넣기들의 id → 이미 그 값이라 손대지 않아도 커서는 그 칸에 둠. 기다리기·변수처럼 커서를 안 옮기는 동작은 건너봄 */
+const KEYED = ['text', 'hotkey', 'imgpaste', 'readput'], UNFOCUS = ['click', 'drag', 'textclick', 'imgclick', 'url', 'scene', 'stop', 'call', 'win'];
+function goAfterSet(steps) {
+  const out = new Set();
+  const back = (list, f) => {
+    for (let i = (list || []).length - 1; i >= 0; i--) {
+      const s = list[i]; if (isOff(s)) continue;
+      if (s.type === 'repeat') f = back(s.children, f || back(s.children, f)) || f;
+      else if (s.type === 'if') { const a = back(s.children, f), b = back(s.elseChildren, f); f = a || b; }
+      else if (s.type === 'group') f = back(s.children, f);
+      else if (KEYED.includes(s.type)) f = true;
+      else if (isSetStep(s)) { if (f) out.add(s.id); f = false; }
+      else if (UNFOCUS.includes(s.type) || (s.type === 'webclick' && !['none', 'gone', 'read', 'move'].includes(s.act))) f = false;
+    }
+    return f;
+  };
+  back(steps, false); return out;
+}
 /* 뒤에(반복 안이면 그 반복 전체) 화면 자리로 하는 동작이 올 수 있는 웹 요소 동작들의 id. 주소 열기를 지나면 새 화면이라 괜찮음. 꺼 둔 동작은 안 봄 */
 function xyAfterSet(steps) {
   const out = new Set();
@@ -1933,6 +1951,7 @@ function setType(type) {
 /* --- 시트 입력칸 만들기 도우미 --- */
 function getK(k) { if (k.includes('.')) { const [a, b] = k.split('.'); return (draft[a] || {})[b]; } return draft[k]; }
 function inpT(lbl, k, ph, extra) { return `<label class="field"><span>${lbl}</span><input type="text" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" placeholder="${escapeHtml(ph || '')}" autocomplete="off" ${extra || ''}></label>`; }
+function areaT(lbl, k, ph) { return `<label class="field"><span>${lbl}</span><textarea rows="3" data-k="${k}" placeholder="${escapeHtml(ph || '')}" autocomplete="off">${escapeHtml(String(getK(k) ?? ''))}</textarea></label>`; }   // 여러 줄 값
 function inpN(lbl, k, extra) { return `<label class="field"><span>${lbl}</span><input type="number" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" inputmode="decimal" ${extra || ''}></label>`; }
 /* 음수가 될 수 있는 좌표 칸: ± 단추로 부호 바꾸기 (아이폰 숫자 자판엔 − 키가 없어서) */
 function inpNeg(lbl, k) { return `<label class="field"><span>${lbl}</span><span class="neg-row"><input type="number" data-k="${k}" value="${escapeHtml(String(getK(k) ?? ''))}" inputmode="decimal"><button type="button" class="chip-btn pm" data-neg="${k}" aria-label="부호 바꾸기">±</button></span></label>`; }
@@ -1989,7 +2008,7 @@ function setBlock() {
   }[k];
   return chips('찾으면', 'act', WEB_ACT)
     + (k === 'checkbox' ? chips('넣을 값', 'value', [['1', '켜기'], ['0', '끄기']], on < 0 ? v : String(on)) + inpT('또는 변수로 (선택)', 'value', '예: {동의}')
-      : inpT({ combobox: '고를 보기의 이름', radio: '고를 라디오의 이름' }[k] || '넣을 값', 'value', { combobox: '예: 서울 본사', radio: '예: 긴급' }[k] || '예: {성명}, 2026-12-22, 서울 본사')) + varHint()
+      : (/\n/.test(v) ? areaT : inpT)({ combobox: '고를 보기의 이름', radio: '고를 라디오의 이름' }[k] || '넣을 값', 'value', { combobox: '예: 서울 본사', radio: '예: 긴급' }[k] || '예: {성명}, 2026-12-22, 서울 본사')) + varHint()
     + `<p class="hint">${say} <b>이미 그 값이면 아무것도 안 해요.</b> 넣은 뒤에는 정말 들어갔는지 다시 봐요.</p>`
     + (text ? `<p class="hint">날짜 칸엔 <code>2026-12-22</code>, 시간 칸엔 <code>09:30</code>처럼 적어요. ${v === '' ? '<b>지금처럼 비워 두면 그 칸을 비워요.</b>' : '값을 비워 두면 그 칸을 비워요.'}</p>` + typeHowBlock() : '');
 }
@@ -3686,7 +3705,7 @@ function batPick(fileName, suffix) {
 /* 찾기 실패 이유별 안내 (파일 없음·이미지 기능 없음·OCR 없음) → $msg 덮어쓰기 */
 let psPackMode = false;   // genPS1 이 PC로 받기(macro-studio 폴더)용을 만드는 중인지 → 안내 문구가 달라짐
 let genClipMade = new Set();   // 만드는 중인 매크로에서 클립보드로 보관하는 이미지 이름 (붙여넣기 오류 안내가 달라짐)
-let genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
+let genGo = new Set(), genXy = new Set(), genWeb = false, genRead = false, genSet = false, genAlt = false;   // 만드는 중인 매크로: 뒤에 화면 자리로 하는 동작이 있는 웹 요소들(xyAfterSet) · 웹 요소 찾기가 있나 (D16) · 웹 글자 읽기가 있나 (D13)
 let genSecrets = new Set();   // 만드는 중인 매크로의 비밀 변수 (입력할 때 클립보드 기록에 안 남기고, 비었으면 멈춤)
 /* 🖥️ 아이콘·단축키로 켰을 때 쓰던 창 돌려주기 (K7, 진짜 윈도우에서 본 것): 윈도우는 단축키를 누르면 작업 표시줄을 앞에 두고(키보드가 거기로 감),
    또 누르면 그 바로 가기로 띄운 검은 창을 앞으로 꺼냄 → 검은 창에서 단축키를 떼고 내린 뒤, 바로 전에 쓰던 창(맨 위의 보통 창)을 다시 앞으로. 바탕화면에서 아이콘을 누른 때는 그대로 둠.
@@ -5693,6 +5712,7 @@ public static class McType {
     return l.Find(delegate (TyPart p) { return p.Want < 10; }) ?? (l.Count > 0 ? l[l.Count - 1] : null);
   }
   static string Digits(List<TyPart> l) { StringBuilder s = new StringBuilder(); foreach (TyPart p in l) { p.Now = Val(p); s.Append(p.Now < 0 ? "-" : p.K == 'A' ? (p.Now == 1 ? "a" : "p") : p.Now.ToString(p.Max >= 1000 ? "D4" : p.Max > 99 ? "D3" : "D2")); } return s.ToString(); }
+  static bool land; public static bool Go;   // 값 넣기 다음이 키(Enter·Tab)·글자인가 → 이미 그 값이라 손대지 않아도 커서는 그 칸에 (아니면 키가 엉뚱한 곳에 감)
   public static string Part(TyBox b, string s) {
     List<TyPart> all = b.Parts;
     if (b.Fixed) return "읽기 전용 날짜·시간 칸이에요";
@@ -5721,7 +5741,7 @@ public static class McType {
     }
     if (last != null) { todo.Remove(last); todo.Add(last); }
     foreach (TyPart p in todo) if (!Put(p, p.Want)) return Digits(all) == was ? DEAF : GONE;
-    if (todo.Count > 0) { Focus(all[all.Count - 1].E, false); if (Nap(150)) return ""; }   // 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
+    if (todo.Count > 0 || land) { Focus(all[all.Count - 1].E, false); if (Nap(150)) return ""; }   // 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
     foreach (TyPart p in all) if (p.Want >= 0 && Val(p) != p.Want) return GONE;
     return "";
   }
@@ -5793,7 +5813,7 @@ const SET_CS = String.raw`
   const string STUCK = "눌렀는데 바뀌지 않았어요 (읽기 전용이거나 사이트가 되돌렸을 수 있어요)", COVER = "그 칸이 다른 것에 가려져 있어 누르지 않았어요", TAIL = "원래 글자가 안 지워지고 뒤에 붙었어요";
   static string Plain(string s) { s = s ?? ""; try { s = s.Normalize(NormalizationForm.FormKC); } catch { } return System.Text.RegularExpressions.Regex.Replace(s, "\\s+", " ").Trim().ToLowerInvariant(); }   // 이름끼리 견줄 때: 전각·띄어쓰기 개수·대소문자만 무시
   public static int OnOff(string v) { v = Plain(v); return Array.IndexOf(ONS, v) >= 0 ? 1 : Array.IndexOf(OFFS, v) >= 0 ? 0 : -1; }
-  public static bool Equal(string now, string s) { string a = Bare(now), b = Bare(s); return a.Length + b.Length == 0 ? Plain(now) == Plain(s) : a == b && !Lost(now, s) && !Lost(s, now); }   // 이미 그 값인가: 쉼표·날짜 구분 기호는 달라도 됨, 부호·소수점은 같아야
+  public static bool Equal(string now, string s) { string a = Bare(now), b = Bare(s); return a.Length + b.Length == 0 ? Plain(now) == Plain(s) : a == b && !Lost(now, s) && !Lost(s, now) && (now ?? "").Split('\n').Length == (s ?? "").Split('\n').Length; }   // 이미 그 값인가: 쉼표·날짜 구분 기호는 달라도 됨, 부호·소수점·줄 수는 같아야
   static bool ReadOnly(AutomationElement e) { object o; return e.TryGetCurrentPattern(ValuePattern.Pattern, out o) && ((ValuePattern)o).Current.IsReadOnly; }
   static int State(AutomationElement e) {   // 1 = 켜짐 · 0 = 꺼짐 · 2 = 일부만 · -1 = 안 알려 줌
     object o; if (e.TryGetCurrentPattern(TogglePattern.Pattern, out o)) { ToggleState s = ((TogglePattern)o).Current.ToggleState; return s == ToggleState.On ? 1 : s == ToggleState.Off ? 0 : 2; }
@@ -5821,6 +5841,11 @@ const SET_CS = String.raw`
   static AutomationElement TopOf(AutomationElement e) { AutomationElement up; while ((up = TreeWalker.RawViewWalker.GetParent(e)) != null && !Automation.Compare(up, AutomationElement.RootElement)) e = up; return e; }
 
   public static string Set(AutomationElement e, string v, int x, int y) {
+    land = Go; string why = Give(e, v, x, y); land = false;
+    if (why == "" && Go) try { if (!Held(e) && (e.Current.ControlType != ControlType.RadioButton || State(e) == 1)) { e.SetFocus(); for (int t0 = Environment.TickCount; !Held(e) && Environment.TickCount - t0 < 700; ) if (Nap(30)) break; } } catch { }
+    return why;
+  }
+  static string Give(AutomationElement e, string v, int x, int y) {
     Seen = ""; v = v ?? "";
     try {
       ControlType t = e.Current.ControlType; if (!e.Current.IsEnabled) return "회색이라 지금은 값을 넣을 수 없어요";
@@ -5993,6 +6018,32 @@ const REC_VAL_CS = String.raw`
     if (l.Count == 0 || l.Count > 12) return null;   // 너무 많으면 읽는 동안 손을 뗌
     Grip g = new Grip(); g.Label = true; g.Row = new List<Grip>(); foreach (AutomationElement k in l) { Grip one = Hold(k); if (one != null) g.Row.Add(one); }
     g.At = Environment.TickCount; return g.Row.Count > 0 ? g : null;
+  }
+  // ✍️ 지금 글자를 치는 웹 칸 (R4): 글자·숫자 칸은 그 칸, 날짜 칸은 조각들이 든 칸. 값을 못 읽거나(편집기) 골라 넣는 칸(목록)·시간 칸·읽기 전용이면 null
+  public class Fld { public AutomationElement E; public string Kind = "", Name = ""; public TyBox B; public System.Windows.Rect At; }
+  public static bool SameEl(AutomationElement a, AutomationElement b) { try { return a != null && b != null && Automation.Compare(a, b); } catch { return false; } }
+  public static Fld Grab(AutomationElement e) {
+    try {
+      ControlType t = e.Current.ControlType; if (e.Current.FrameworkId != "Chrome" || !e.Current.IsEnabled || (t != ControlType.Edit && t != ControlType.Spinner)) return null;
+      Fld f = new Fld(); f.E = e; TyBox b = new TyBox(); b.E = e;
+      if (e.Current.IsPassword) f.Kind = "pass"; else if (ReadOnly(e)) return null;
+      else if (t == ControlType.Spinner && Split(b, e.Current.ProcessId)) {
+        if (b.Parts.Exists(delegate (TyPart p) { return p.K == '?'; })) return null;
+        AutomationElement up = e; for (int i = 0; i < 5 && up != null && up.Current.ControlType != ControlType.Edit; i++) up = TreeWalker.RawViewWalker.GetParent(up);
+        if (up == null || up.Current.ControlType != ControlType.Edit || ReadOnly(up)) return null; f.E = up; f.B = b; f.Kind = "date";
+      } else { if (Text(e) == null || Inner(e)) return null; f.Kind = t == ControlType.Spinner ? "num" : "text"; }
+      f.At = f.E.Current.BoundingRectangle; f.Name = (f.E.Current.Name ?? "").Trim(); return f.At.IsEmpty || f.At.Width < 20 || f.At.Height < 10 ? null : f;
+    } catch { return null; }
+  }
+  public static string Filled(Fld f) {   // 지금 값. 날짜는 2027-01-01 꼴(다 안 찼으면 ""), 못 읽으면 null
+    try {
+      if (f.Kind != "date") { string s = Text(f.E); return s == null ? null : s.Replace("\r\n", "\n").Replace('\r', '\n'); }
+      int[] w = new int[128]; foreach (TyPart p in f.B.Parts) { int v = Val(p); if (v < 0) return ""; w[p.K] = v; }
+      if (w['f'] > 0 || (w['Y'] > 0 && w['Y'] < 1000)) return "";
+      string d = w['Y'] == 0 ? "" : w['Y'].ToString("D4") + (w['W'] > 0 ? "-W" + w['W'].ToString("D2") : "-" + w['M'].ToString("D2") + (w['D'] > 0 ? "-" + w['D'].ToString("D2") : ""));
+      if (!f.B.Parts.Exists(delegate (TyPart p) { return p.K == 'h'; })) return d;
+      int h = w['A'] > 0 ? w['h'] % 12 + (w['A'] == 2 ? 12 : 0) : w['h'] % 24; return (d.Length > 0 ? d + " " : "") + h.ToString("D2") + ":" + w['m'].ToString("D2") + (w['s'] > 0 ? ":" + w['s'].ToString("D2") : "");
+    } catch { return null; }
   }
   public static bool Alike(string now, string item, bool part) { now = Plain(now); item = Plain(item); return item.Length > 0 && (now == item || part && now.Contains(item)); }
 `;
@@ -6299,10 +6350,11 @@ function psSetFns() {
   return [
     '# ---- ✍️ 웹 칸에 값 넣기 (D19) ----',
     '# 됐으면 $true (이미 그 값이면 아무것도 안 하고 됨). 못 했으면 $false + $script:lastErr — 칸은 찾았는데 못 넣었으면 "set" + 까닭 $script:setWhy',
-    'function SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide){   # $hide = 비밀 값(클립보드 기록에 안 남게, 확인 안 함)',
+    'function SetWeb($name, $match, $ctype, $win, $nth, $retries, $everyMs, $see, $v, $how, $hide, $go){   # $hide = 비밀 값(클립보드 기록에 안 남게, 확인 안 함) · $go = 다음이 키·글자 → 이미 그 값이어도 커서는 그 칸에',
     '  $script:setWhy = ""; $v = [string]$v; $sent = 0   # $sent = 글자를 넣어 본 횟수',
     "  if(-not $script:uiaReady){ $script:lastErr = 'nouia'; return $false }",
     `  if(-not (TypeLoad)){ $script:lastErr = 'set'; $script:setWhy = "이 PC에서는 값 넣기 도구를 켤 수 없어요. '웹 요소 찾아 클릭'과 '글자 입력' 두 동작으로 나눠 주세요"; return $false }`,
+    '  [McType]::Go = [bool]$go',
     '  for($n = 0; $n -lt 3; $n++){   # 넣는 사이 화면이 다시 그려져 칸이 새것으로 바뀌면 다시 찾아서 (이미 들어갔으면 그대로 끝)',
     '    $p = FindWeb $name $match $ctype $win $nth $(if($sent){ [Math]::Min($retries, 3) } else { $retries }) $everyMs $see',
     '    if($null -eq $p){ if(-not $sent){ return $false }; $why = "+값을 넣자 화면이 바뀌어 그 칸이 없어졌어요 — 제대로 들어갔는지 한 번 확인하세요"; $script:lastErr = "" }',
@@ -6331,7 +6383,7 @@ const SET_FAIL = '에 값을 못 넣었어요 — ';
 function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k));
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000), xy = genXy.has(s.id);
-  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}`, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}${genGo.has(s.id) ? ' $true' : ''}`, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
   const put = `$ok = ${psZone(s, `SetWeb ${psFill(webText(s))} '${webMatch(s)}' '${setFind(s)}' ${psFill(s.win || '')} ${Math.max(1, num(s.nth) || 1)} ${retries} ${everyMs} ${see} ${tail}`)}`;
   const L = ['while($true){',
     ...(alt ? [`  $p = ${psZone(s, `AltStep $alt $true ${altArgs}`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
@@ -6356,7 +6408,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
 }
 function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k)), xy = genXy.has(s.id);
-  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'}`, retries = Math.max(1, num(s.retries) || 8), every = everySec(s), altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'}${genGo.has(s.id) ? ', True' : ''}`, retries = Math.max(1, num(s.retries) || 8), every = everySec(s), altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
   const put = `_ok = ${pyZone(s, `set_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(setFind(s))}, ${pyFill(s.win || '')}, ${Math.max(1, num(s.nth) || 1)}, ${retries}, ${every}, ${see}, ${tail})`)}`;
   const L = ['while True:',
     ...(alt ? [`    _p = ${pyZone(s, `alt_step(_alt, True, ${altArgs})`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
@@ -6382,7 +6434,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
 const PY_TYPE = String.raw`# ---- ⌨ 글자 넣기: 붙여넣고, 크롬·엣지의 칸이면 정말 들어갔는지 봄. 날짜·시간·목록 칸은 붙여넣기를 안 받아 키로 (D19, 무설치 판의 McType 과 같은 규칙) ----
 # 돌려주는 글: "" = 됨(또는 모름 → 그냥 지나감) · "+…" = 됐지만 알릴 것 · "?…" = 붙여넣기는 안 됐고 키보드로 쳐 볼지 물을 것 · 그 밖 = 안 들어간 까닭
 import calendar, unicodedata
-_ty_lib = [None, False]; _ty_wait = {"paste": 3.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
+_ty_lib = [None, False]; _ty_go = [False, False]; _ty_wait = {"paste": 3.0, "keys": 1.5, "part": 1.2, "box": 1.5}   # 부품(uiautomation)·찾아 봤나 · 기다리는 초
 _ty_woke = set(); _ty_ranged = set(); _ty_skip = set(); _ty_typed = set()   # 요소 정보를 켠 브라우저 · 조각의 범위까지 기다려 본 브라우저 · 사람이 "그냥 계속"을 고른 칸(더 안 봄) · "키보드로"를 고른 칸
 _TY_HOW = " — 2026-12-22, 09:30, 2026-12-22 09:30 처럼 적어 주세요"
 _TY_DEAF = "날짜·시간 칸이 숫자를 안 받아요 (읽기 전용일 수 있어요)"
@@ -6634,7 +6686,7 @@ def _ty_part(b, s):
     if last: todo = [p for p in todo if p is not last] + [last]
     for p in todo:
         if not _ty_put(p, p.want): return _TY_DEAF if _ty_digits(every) == was else _TY_GONE
-    if todo: _ty_focus(every[-1].e, False); _ty_nap(0.15)   # 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
+    if todo or _ty_go[1]: _ty_focus(every[-1].e, False); _ty_nap(0.15)   # 손으로 친 것처럼 맨 뒤 조각에서 끝냄 (다음 Tab 이 같은 곳에서 떠나게)
     return _TY_GONE if any(p.want >= 0 and _ty_val(p) != p.want for p in every) else ""
 # ---- 붙여넣은 뒤 확인 ----
 def _ty_letter(c): return unicodedata.category(c) in ("Lu", "Ll", "Lt", "Lm", "Lo", "Nd")
@@ -6735,9 +6787,9 @@ _TY_ON = ("1", "예", "네", "켜기", "켬", "체크", "선택", "참", "true",
 _TY_STUCK = "눌렀는데 바뀌지 않았어요 (읽기 전용이거나 사이트가 되돌렸을 수 있어요)"; _TY_COVER = "그 칸이 다른 것에 가려져 있어 누르지 않았어요"; _TY_TAIL = "원래 글자가 안 지워지고 뒤에 붙었어요"
 def _ty_plain(s): return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s or "")).strip().lower()   # 이름끼리 견줄 때: 전각·띄어쓰기 개수·대소문자만 무시
 def _ty_onoff(v): v = _ty_plain(v); return 1 if v in _TY_ON else 0 if v in _TY_OFF else -1
-def _ty_equal(now, s):   # 이미 그 값인가: 쉼표·날짜 구분 기호는 달라도 됨, 부호·소수점은 같아야
+def _ty_equal(now, s):   # 이미 그 값인가: 쉼표·날짜 구분 기호는 달라도 됨, 부호·소수점·줄 수는 같아야
     now = now or ""; a = _ty_bare(now); b = _ty_bare(s)
-    return a == b and not _ty_lost(now, s) and not _ty_lost(s, now) if a or b else _ty_plain(now) == _ty_plain(s)
+    return a == b and not _ty_lost(now, s) and not _ty_lost(s, now) and now.count("\n") == s.count("\n") if a or b else _ty_plain(now) == _ty_plain(s)
 def _ty_writes(e): return bool(_ty_pat(e, "TextPattern"))   # 글자를 칠 수 있는 칸인가
 def _ty_ro(e): p = _ty_pat(e, "ValuePattern"); return bool(p and p.IsReadOnly)
 def _ty_state(e):   # 1 = 켜짐 · 0 = 꺼짐 · 2 = 일부만 · -1 = 안 알려 줌
@@ -6786,6 +6838,14 @@ def _ty_until(fn, sec, gap=0.04):   # fn 이 참이 될 때까지. 끝내 아니
         _ty_nap(gap)
     return True
 def _ty_set(e, v, x, y):
+    _ty_go[1] = _ty_go[0]; why = _ty_give(e, v, x, y); _ty_go[1] = False
+    if why == "" and _ty_go[0]:
+        try:
+            if not _ty_held(e) and (e.ControlTypeName != "RadioButtonControl" or _ty_state(e) == 1): e.SetFocus(); _ty_until(lambda: _ty_held(e), 0.7, 0.03)
+        except _Restart: raise
+        except Exception: pass
+    return why
+def _ty_give(e, v, x, y):
     _ty_seen[0] = ""; v = "" if v is None else str(v)
     try:
         t = e.ControlTypeName
@@ -6960,9 +7020,10 @@ def _ty_done(e, v):   # 글자를 넣은 뒤: 원래 글자가 남아 있으면 
     except Exception: return "~"   # 넣은 뒤 칸이 새로 그려짐 → 다시 찾아 값이 남았는지 봄
     return ""
 _set_why = [""]
-def set_web(name, match, ctype, win, nth, retries, every, see, v, how, hide):   # 찾아서 넣기. 됐으면 True(이미 그 값이면 아무것도 안 하고 됨). 못 했으면 False + _last_err — 칸은 찾았는데 못 넣었으면 "set" + 까닭 _set_why
+def set_web(name, match, ctype, win, nth, retries, every, see, v, how, hide, go=False):   # 찾아서 넣기 (go = 다음이 키·글자 → 이미 그 값이어도 커서는 그 칸에). 됐으면 True(이미 그 값이면 아무것도 안 하고 됨). 못 했으면 False + _last_err — 칸은 찾았는데 못 넣었으면 "set" + 까닭 _set_why
     _set_why[0] = ""; v = str(v); sent = 0   # sent = 글자를 넣어 본 횟수
     if not _uia or not _ty_load(): _last_err[0] = "nouia"; return False
+    _ty_go[0] = go
     for n in range(3):   # 넣는 사이 화면이 다시 그려져 칸이 새것으로 바뀌면 다시 찾아서 (이미 들어갔으면 그대로 끝)
         p = find_web(name, match, ctype, win, nth, min(retries, 3) if sent else retries, every, see)
         if not p and not sent: return False
@@ -9026,7 +9087,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   genHeal = healMode(l);
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -10225,7 +10286,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -12032,6 +12093,7 @@ public class RecTarget {
   public string By = "name";   // 무엇으로 찾나: name = 이름 · id = 칸 번호 · near = 옆 글자 (웹 동작의 by 와 같은 말)
   public string Aid = "";      // 칸 번호(HTML id → AutomationId) — 쓸 만한 것만(RecUia.IdOk)
   public int AidN, AidI, AidOff;   // 그 번호(·종류)가 보이던 수 · 그중 누른 것이 몇 번째(0 = 못 셈) · 화면 밖 수. 안 세었으면 AidN = -1
+  public object El; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
   public object Live;          // 녹화하는 동안만: 누른 체크박스·라디오·목록의 값(McType.Grip) → 누른 뒤 값이 바뀌었으면 '값 넣기'로 (D19)
   public List<NearLabel> Near = new List<NearLabel>();   // 같은 규칙으로 다시 찾아 확인한 기준 글자 (가까운 것부터)
   // 이 정보로 찾기 동작을 만들 수 있나 (이름은 60자까지·몇 번째를 셌을 때만)
@@ -12052,6 +12114,7 @@ public class RecTarget {
 public class RecPic { public volatile byte[] Png; public volatile bool Done; public string Name = ""; }   // 📷 누른 곳 둘레의 작은 그림 (K4). Name = 파일 이름(폴더에 넣은 뒤)
 public class RecStep {
   public string Type = "";
+  public bool Auto;   // 저절로 넣은 '마우스 올리기' (못 찾으면 넘어감)
   public int X, Y, X2, Y2;
   public string Button = "left";
   public bool Double;
@@ -12278,6 +12341,53 @@ public class RecCore {
       s.Type = "webclick"; s.Act = "set"; s.Want = value ?? ""; return true;
     }
   }
+  // ✍️ 칸에 친 글자를 '값 넣기' 하나로 (R4: "누르기 + 글자" → 칸 ← 값). click = 그 칸을 누른 동작(없으면 Tab 으로 온 것) · from = 거기부터 접음 · first~end = 친 글자와 그 사이의 키. 그사이 목록이 바뀌었으면 그대로 두고 false
+  public bool ToFill(RecStep from, RecStep click, RecStep first, RecStep end, string value, RecTarget t, int x, int y) {
+    lock (Gate) {
+      int a = Steps.IndexOf(first), b = Steps.IndexOf(end); if (a < 0 || b < a) return false;
+      int k = textStep == null ? -1 : Steps.IndexOf(textStep); if (k >= a && k <= b) { EndTextNoLock(); a = Steps.IndexOf(first); b = Steps.IndexOf(end); if (a < 0 || b < a) return false; }
+      string sec = "", note = ""; for (int i = a; i <= b; i++) { RecStep q = Steps[i]; if (q.Type != "text" && q.Type != "hotkey" && q.Type != "wait") return false; if (q.SecretVar.Length > 0) { sec = q.SecretVar; note = q.Note; } }
+      if (click != null && click.Target != null && click.Target.Back && !(click.Lead && start != null)) click = null;   // 뒤 창을 앞으로 가져온 누르기는 남김
+      RecStep h = click ?? first; int s = a; double wait = 0;
+      if (click != null) { s = Steps.IndexOf(from ?? click); if (s < 0 || s > Steps.IndexOf(click) || Steps.IndexOf(click) > a) return false; }
+      else {   // 앞의 Tab 은 이 칸으로 오려던 것 → 값 넣기가 칸을 스스로 찾으므로 지움
+        int tab = -1; for (int i = a - 1; i >= 0 && (Steps[i].Type == "wait" || Steps[i].Preset == "tab" || EditStep(Steps[i])); i--) if (Steps[i].Preset == "tab") tab = i;
+        if (tab >= 0) { s = tab; while (s > 0 && Steps[s - 1].Type == "wait") s--; for (int i = s; i < a; i++) if (Steps[i].Type == "wait") wait += Steps[i].Sec; }
+      }
+      RecStep w = null; for (int i = b; i >= s; i--) { if (Steps[i] == h) continue; if (i < a && wait > 0 && Steps[i].Type == "wait") w = Steps[i]; RemoveStepNoLock(Steps[i]); }
+      if (click == null) {   // 앞에서 쉰 시간은 Place 와 같은 규칙으로 (짧게 기다리고, 나머지는 '다시 찾기'로)
+        if (w != null) { w.Sec = Math.Max(0.5, Math.Min(1.5, wait)); int at = Steps.IndexOf(h); Steps.Insert(at, w); if (lastIdx >= at) lastIdx++; if (InsertAt >= at) InsertAt++; h.RecWait = Math.Round(Math.Max(0, wait - w.Sec) * 2, MidpointRounding.AwayFromZero) / 2; h.Retries = Math.Min(60, Math.Max(8, (int)Math.Ceiling((h.RecWait + 3) / 0.7))); }
+      }
+      if (h.Target != null && h.Target.Title.Length > 0 && t != h.Target) { t = t.Copy(); t.Title = h.Target.Title; }   // 누른 때의 창 제목 (시작 화면을 이것으로 고름)
+      h.Type = "webclick"; h.Act = "set"; h.Button = "left"; h.Double = h.Lead = false; h.Target = t; h.X = x; h.Y = y; h.Want = value; h.Text = ""; h.SecretVar = sec; h.Note = note; return true;
+    }
+  }
+  // 칸 안에서 글자를 고치는 키 (커서 옮기기·지우기·모두 고르기·되돌리기). num = 날짜·숫자 칸(↑↓ 로 값이 바뀜)
+  public static bool EditKey(int vk, bool ctrl, bool alt, bool win, bool num) {
+    if (alt || win) return false; if (vk == 0x08 || vk == 0x2E || vk == 0x25 || vk == 0x27 || vk == 0x24 || vk == 0x23) return true;
+    return ctrl ? vk == 0x41 || vk == 0x5A || vk == 0x59 : num && (vk == 0x26 || vk == 0x28);
+  }
+  static bool EditStep(RecStep s) {
+    if (s.Type != "hotkey" || s.Chords.Count == 0) return false;
+    foreach (int[] c in s.Chords) { bool ctrl = false, other = false; for (int i = 0; i < c.Length - 1; i++) if (c[i] == 0x11) ctrl = true; else if (c[i] != 0x10) other = true; if (!EditKey(c[c.Length - 1], ctrl, other, false, true)) return false; }
+    return true;
+  }
+  // 이 글자를 치기 바로 앞에 누른 것 (사이의 기다리기·고치는 키는 건너뜀). 왼쪽 누르기가 아니면 null
+  public RecStep Before(RecStep first) {
+    lock (Gate) {
+      int i = first == null ? lastIdx : Steps.IndexOf(first) - 1; while (i >= 0 && i < Steps.Count && (Steps[i].Type == "wait" || EditStep(Steps[i]))) i--;
+      return i >= 0 && i < Steps.Count && (Steps[i].Type == "click" || Steps[i].Type == "webclick") && Steps[i].Act == "" && Steps[i].Button == "left" ? Steps[i] : null;
+    }
+  }
+  public bool Has(RecStep s) { lock (Gate) { return Steps.IndexOf(s) >= 0; } }
+  // 🖱️ 마우스를 올려야 펼쳐지는 메뉴에서 고른 것: 누르기 앞에 '올리기'를 넣음 (없으면 넘어감)
+  public void AddHover(RecStep s, RecTarget t, int x, int y) {
+    lock (Gate) {
+      int at = Steps.IndexOf(s); if (at < 0 || (at > 0 && Steps[at - 1].Act == "move" && Steps[at - 1].Target != null && Steps[at - 1].Target.Same(t))) return;
+      RecStep h = new RecStep(); h.Type = "webclick"; h.Act = "move"; h.Target = t; h.X = x; h.Y = y; h.Auto = true; h.Retries = 3; h.T0 = h.T1 = s.T0; Steps.Insert(at, h); if (lastIdx >= at) lastIdx++; if (InsertAt >= at) InsertAt++;
+    }
+  }
+  public bool Next(RecStep a, RecStep b) { lock (Gate) { int i = Steps.IndexOf(a), j = Steps.IndexOf(b); if (i < 0 || j <= i) return false; for (i++; i < j; i++) if (Steps[i].Type != "wait") return false; return true; } }   // a 바로 다음이 b 인가 (기다리기는 빼고)
   public void MouseDrag(long tDown, long tUp, int x1, int y1, int x2, int y2) {
     lock (Gate) {
       EndTextNoLock();
@@ -12439,7 +12549,8 @@ public class RecCore {
   // ---------- 목록 고치기 ----------
   public void RemoveAt(int i) { lock (Gate) { EndTextNoLock(); if (i >= 0 && i < Steps.Count) RemoveStepNoLock(Steps[i]); } }
   public void Clear() { lock (Gate) { textStep = null; han = null; Steps.Clear(); lastIdx = -1; InsertAt = -1; lastEnd = -1; pauses.Clear(); lastX = lastY = int.MinValue; NeedPasswordVar = false; pwCount = unkCount = 0; } }
-  public void SetText(int i, string v) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "text") Steps[i].Text = v ?? ""; } }
+  public void SetText(int i, string v) { lock (Gate) { if (i >= 0 && i < Steps.Count && Editable(Steps[i])) { RecStep s = Steps[i]; v = v ?? ""; if (s.Type == "text") s.Text = v; else s.Want = v; if (s.SecretVar.Length > 0 && v.IndexOf("{" + s.SecretVar + "}", StringComparison.Ordinal) < 0) s.SecretVar = s.Note = ""; } } }
+  public static bool Editable(RecStep s) { return s.Type == "text" || (s.Act == "set" && (s.Target.CType == "edit" || s.Target.CType == "combobox")); }   // [글자 고치기]가 되는 동작
   public void SetWait(int i, double sec) { lock (Gate) { if (i >= 0 && i < Steps.Count && Steps[i].Type == "wait") Steps[i].Sec = Math.Max(0, Math.Min(600, sec)); } }
   public void AppendAtEnd() { lock (Gate) { EndTextNoLock(); InsertAt = -1; lastIdx = Steps.Count - 1; lastEnd = -1; } }
   public void ContinueAfter(int i) { lock (Gate) { EndTextNoLock(); InsertAt = (i >= -1 && i < Steps.Count) ? i + 1 : -1; lastIdx = InsertAt - 1; lastEnd = -1; } }
@@ -12451,7 +12562,7 @@ public class RecCore {
         if (s.Act == "move") return "[올리기] " + What(s.Target, 24) + "에 마우스 올리기";
         if (s.Act == "read") return "[읽기] " + (s.Reads.Count > 0 ? RecPoint.WayText(s.Reads[0]) : What(s.Target, 24)) + " → 변수에";
         if (s.Act == "none" || s.Act == "gone") return "[기다리기] " + What(s.Target, 24) + (s.Act == "none" ? " 보일 때까지" : " 사라질 때까지");
-        if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "combobox" ? "'" + Short(s.Want, 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
+        if (s.Act == "set") return "[값] " + What(s.Target, 24) + " ← " + (s.Target.CType == "edit" && s.Want.Length == 0 ? "비우기" : Editable(s) ? "'" + Short(s.Want.Replace("\n", "⏎"), 24) + "'" : s.Want == "0" ? "끄기" : s.Target.CType == "radio" ? "고르기" : "켜기"); return "[요소] " + What(s.Target, 24) + " " + ClickWord(s) + (s.Target.By == "id" ? "  · 칸 번호(id)로 찾기" : s.Target.By == "near" ? "  · 옆 글자로 찾기" : "  · 이름으로 찾고, 안 되면 X " + s.X + ", Y " + s.Y);
       case "click": return "[클릭] X " + s.X + ", Y " + s.Y + " " + ClickWord(s) + (s.Target != null ? "  · " + (s.Target.By == "name" ? "'" + Short(s.Target.Name, 20) + "'" : What(s.Target, 20)) + (s.Target.Back && !s.Lead ? " (뒤 창을 눌러 좌표로)" : "") : "");
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
@@ -12538,7 +12649,7 @@ public class RecCore {
     switch (s.Type) {
       case "webclick":
         return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : s.Act == "move" ? Who(s.Target, s.X, s.Y) + ",\"act\":\"move\"" : s.Act == "read" ? Who(s.Target, "") + ",\"act\":\"read\",\"read\":" + RecPoint.WaysJson(s.Reads) : s.Act.Length > 0 ? Who(s.Target, "") + ",\"act\":" + J(s.Act) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
-          + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":\"pause\",\"saveTo\":\"\"" + note + "}";
+          + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":" + (s.Auto ? "\"continue\"" : "\"pause\"") + ",\"saveTo\":\"\"" + note + "}";
       case "click":
         return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
       case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
@@ -12667,7 +12778,7 @@ public class RecPoint {
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
-public class RecPress { public AutomationElement E; public object Live; public bool Web; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
+public class RecPress { public AutomationElement E; public object Live; public bool Web; public System.Windows.Rect R; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
 public static class RecUia {
   static bool Actionable(ControlType ct) {
     return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
@@ -12865,7 +12976,7 @@ public static class RecUia {
   public static void Ask(int x, int y, bool full, Action<RecPress> done) {
     Within<bool>(delegate () {
       RecPress p = null; AutomationElement e = null;
-      try { RecPress a = new RecPress(); a.X = x; a.Y = y; e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); a.T0 = Environment.TickCount; a.Over = Over(e, x, y, null); try { a.Web = e.Current.FrameworkId == "Chrome"; } catch { } a.Th = Thread.CurrentThread; p = a; } catch { }
+      try { RecPress a = new RecPress(); a.X = x; a.Y = y; e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); a.T0 = Environment.TickCount; a.Over = Over(e, x, y, null); try { a.Web = e.Current.FrameworkId == "Chrome"; a.E = e; a.R = e.Current.BoundingRectangle; } catch { } a.Th = Thread.CurrentThread; p = a; } catch { }
       done(p); if (full && p != null && p.Over == null && e != null) p.Full = Of(e, x, y, null, null);
       return p != null;
     }, 0, false);
@@ -12873,6 +12984,10 @@ public static class RecUia {
   // 그 요소를 찾는 방법 (이름표 글자 대신 그 체크박스를 적을 때). at = 가운데 자리. 못 하면 null
   public static RecTarget CaptureOf(AutomationElement e, int[] at, int ms) {
     return Within<RecTarget>(delegate () { int[] g = Geo(e.Current.BoundingRectangle); at[0] = g[0]; at[1] = g[1]; return Of(e, g[0], g[1], null, null); }, ms, null);
+  }
+  // 위와 같지만 기다리지 않음: 다 되면 done(찾는 방법 또는 null, 가운데 자리)
+  public static void Aim(AutomationElement e, Action<RecTarget, int[]> done) {
+    Within<bool>(delegate () { RecTarget t = null; int[] g = new int[4]; try { g = Geo(e.Current.BoundingRectangle); t = Of(e, g[0], g[1], null, null); } catch { } done(t, g); return true; }, 0, false);
   }
   // 브라우저 알림창(확인·취소)은 자리로 물으면 그 밑에 깔린 쪽이 답함 (진짜 엣지에서 확인, K6) → 알림창 안에서 그 자리의 가장 작은 것.
   // 누르자마자 뜨거나 닫혀서 나중에 물으면 늦음 → 누르기 전(마우스가 멈췄을 때, 아니면 누른 바로 그때)에 무엇인지까지 다 알아 둠 (Over)
@@ -12915,6 +13030,7 @@ public static class RecUia {
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
     top = Zone(top, e, out t.Zone);   // 여기부터 top = 찾고 셀 곳
     if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top)); if (t.Url.Length > 500) t.Url = ""; } catch { }
+    t.El = pick; try { AutomationElement k = first ?? pick; if (k != null && k.Current.ControlType == ControlType.Edit) t.Pass = k.Current.IsPassword ? 1 : 0; } catch { }
     if (pick != null) {
       Offset(t, pick, x, y);
       string raw = pick.Current.Name ?? "";
@@ -12953,7 +13069,7 @@ public static class RecUia {
   static RecTarget Other(RecTarget t, AutomationElement e, bool blank, AutomationElement top, int x, int y) {
     if (!e.Current.IsEnabled || e.Current.IsOffscreen) return t;
     RecTarget u = t;
-    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Zone = t.Zone; u.Url = t.Url; u.Live = t.Live; u.CType = KindOf(e); Offset(u, e, x, y); }
+    if (blank) { u = new RecTarget(); u.App = t.App; u.Title = t.Title; u.Zone = t.Zone; u.Url = t.Url; u.Live = t.Live; u.El = e; u.Pass = t.Pass; u.CType = KindOf(e); Offset(u, e, x, y); }
     else u = t.Copy();   // 시간이 모자라 t 가 이미 쓰이고 있을 수 있어 따로
     string id = (e.Current.AutomationId ?? "").Trim();
     if (IdOk(id)) { u.Aid = id; u.AidN = -1; }
@@ -12971,6 +13087,13 @@ public static class RecUia {
     else if (u.Near.Count > 0 && u.Near[0].Sure) u.By = "near";
     else if (u.AidI >= 1) u.By = "id";
     return u.By == "name" && blank ? t : u;
+  }
+  // 아직 보이나: 1 = 보임 · 0 = 없어졌거나 감춰짐 · -1 = 모름 (늦음)
+  public static int Shown(AutomationElement e) {
+    return Within<int>(delegate () { try { System.Windows.Rect r = e.Current.BoundingRectangle; return r.IsEmpty || r.Width < 1 || r.Height < 1 || e.Current.IsOffscreen ? 0 : 1; } catch (Exception x) { return x.GetType().Name.IndexOf("NotAvailable", StringComparison.Ordinal) >= 0 ? 0 : -1; } }, 250, -1);
+  }
+  public static bool InDialog(AutomationElement e, AutomationElement not) {   // e 는 대화창 안인데 not 은 그 밖인가
+    try { for (AutomationElement w = e; w != null; w = TreeWalker.RawViewWalker.GetParent(w)) if (w.Current.ControlType == ControlType.Window || w.Current.ControlType == ControlType.Document) { if (w.Current.ControlType == ControlType.Document) return false; for (AutomationElement k = not; k != null; k = TreeWalker.RawViewWalker.GetParent(k)) if (Automation.Compare(k, w)) return false; return true; } } catch { } return false;
   }
   public static bool FocusIsPassword() { return FocusPasswordState() == 1; }
   public static int FocusPasswordState() {   // 1 = 비밀번호 칸, 0 = 아님, -1 = 모름(포커스 없음)
@@ -13263,6 +13386,8 @@ public class RecHook {
       Raw r; bool end = quit;   // 비우기 전에 봐 둠: 비운 뒤 끝나는 사이에 들어온 마지막 사건을 잃지 않게
       while (q.TryDequeue(out r)) { try { Handle(r); } catch { Errors++; } }
       try { Later(end); } catch { Errors++; deal = null; }
+      try { Fills(end); } catch { Errors++; fill = lost = null; fills.Clear(); }
+      try { Hovers(end, false); } catch { Errors++; hovs.Clear(); }
       if (end) break;
       try { Rest(); } catch { Errors++; }
     }
@@ -13271,7 +13396,7 @@ public class RecHook {
   void Rest() {
     PT p; if (!Active) pressed = false;   // 누른 채 잠깐 멈추면 떼는 것을 못 봄
     if (!Active || !Core.UseNames || pressed || !GetCursorPos(out p)) return;
-    int now = Environment.TickCount;
+    Dwelling(p); int now = Environment.TickCount;
     if (p.X != restX || p.Y != restY) { restX = p.X; restY = p.Y; restAt = now; gap = 0; }
     if (now - restAt < 40 || asking || (gap > 0 && now - askAt < gap) || Mine(WindowFromPoint(p))) return;   // 앞의 물음에 답이 없으면(멈춘 프로그램) 더 안 물음
     askAt = now; gap = gap == 0 ? 250 : Math.Min(2000, gap * 2); asking = true;   // 가만히 두면 점점 뜸하게
@@ -13340,6 +13465,147 @@ public class RecHook {
     if (McType.Alike(now, d.Item, moved) && (moved || d.Open)) Core.ToSet(d.S, d.Item, d.End, false, null, 0, 0);   // 누른 보기의 이름이 그 칸에 보임
     else if (moved && (g.Own || (by && !d.Key && !d.Keep && !g.Writes && d.Item.Length == 0 && !McType.Alike(now, d.Name, true)))) Core.ToSet(d.S, now, d.End, d.Keep || !by, null, 0, 0);   // 뒤쪽 = 펼친 보기를 안 알려 주는 브라우저 (화면으로 만든 목록이면 누른 것의 이름이 칸에 보임 → 누른 그대로)
   }
+  // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
+  // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
+  // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
+  class Fill { public McType.Fld F; public RecStep From, S, First, End, Nl; public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Flip; public string Last, Val; public int Due, KeyAt, Seg, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip 이면 한/영 거꾸로)
+  Fill fill, lost; readonly List<Fill> fills = new List<Fill>();   // 지금 치는 칸 · 바로 앞의 다 안 채운 날짜 칸 · 찾는 방법을 아직 세고 있는 것들
+  static string Read(McType.Fld f) { return RecUia.Within<string>(delegate () { return McType.Filled(f); }, 700, null); }
+  static McType.Fld Grab() { return RecUia.Within<McType.Fld>(delegate () { return McType.Grab(AutomationElement.FocusedElement); }, 1500, null); }
+  [StructLayout(LayoutKind.Sequential)] struct GUITI { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint th, ref GUITI g);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetStyle(IntPtr h, int i);
+  [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)] static extern int ClassOf(IntPtr h, StringBuilder s, int n);
+  // 메모장·저장 창 같은 윈도우 기본 입력칸: 1 = 비밀번호 · 0 = 아님 · -1 = 다른 종류라 모름. 느린 PC 에서 프로그램에 물은 답이 늦어도 글자를 '비밀번호일지 모름'으로 두지 않게
+  static int NativePass() {
+    try {
+      GUITI g = new GUITI(); g.size = Marshal.SizeOf(typeof(GUITI)); if (!GetGUIThreadInfo(0, ref g) || g.focus == IntPtr.Zero) return -1;
+      StringBuilder b = new StringBuilder(80); ClassOf(g.focus, b, 80); string c = b.ToString(); if (c != "Edit" && !c.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase) && !c.StartsWith("WindowsForms10.EDIT", StringComparison.OrdinalIgnoreCase)) return -1;
+      return (GetStyle(g.focus, -16) & 0x20) != 0 ? 1 : 0;
+    } catch { return -1; }
+  }
+  bool Moved() { foreach (Raw r in q.ToArray()) if (r.Kind == 1 || r.Kind == 4 && !r.Up && (r.Vk == 0x09 || r.Vk == 0x0D || r.Vk == 0x1B)) return true; return false; }   // 읽는 사이에 다른 칸으로 갔을 수 있음 → 지금 키보드가 있는 칸은 이 글자의 칸이 아닐 수 있음
+  static string Spell(List<List<int[]>> keys, int from, bool flip) {   // 친 글자 (flip = 한/영을 거꾸로 봄)
+    StringBuilder b = new StringBuilder();
+    for (int i = from; i < keys.Count; i++) {
+      Hangul h = new Hangul();
+      foreach (int[] k in keys[i]) { if (k[0] == 0x0D) h.Other("\n"); else if (k[0] == 0x08) h.Backspace(); else if ((k[3] != 0) != flip && k[0] >= 0x41 && k[0] <= 0x5A) h.Jamo(Hangul.KeyJamo((char)('a' + (k[0] - 0x41)), k[1] != 0)); else h.Other(RecCore.AsciiOf(k[0], k[1] != 0, k[2] != 0).ToString()); }
+      h.End(); b.Append(h.Text);
+    }
+    return b.ToString();
+  }
+  static string Match(Fill f, string now) {   // 칸에 든 것이 친 글자면 그 글자, 아니면 null. 모두 고르고 다시 쳤으면 마지막 토막
+    if (now == null || f.F.Kind == "date") return now == "" ? null : now;
+    for (int i = 0; i < 4 && now.Length > 0; i++) { string s = Spell(f.Keys, i < 2 ? 0 : f.Keys.Count - 1, i % 2 == 1); if (s.Length > 0 && McType.Equal(now, s)) { f.Fit = true; f.Seg = i < 2 ? 0 : f.Keys.Count - 1; f.Flip = i % 2 == 1; return s; } }
+    return null;
+  }
+  bool Broke(Fill f) {   // 그 Enter 가 줄바꿈이었나 (여러 줄 칸)
+    RecStep e = f.Nl; f.Nl = null; string now = f.F.Kind == "text" ? Read(f.F) : null; if (now == null || now.Split('\n').Length != f.Lines + 2) return false;
+    f.Lines++; f.Keys[f.Keys.Count - 1].Add(new int[] { 0x0D, 0, 0, 0 }); f.End = e; f.Last = now; f.Seen = true; f.Shut = false; return true;
+  }
+  void Leave() {   // 그 칸에서 할 일이 끝남
+    Fill f = fill; if (f == null) return; if (f.Nl != null) Broke(f); fill = null; lost = null;
+    if (f.F.Kind == "pass") f.Val = "{" + f.First.SecretVar + "}"; else {
+      string now = Read(f.F); bool fit = f.Fit, flip = f.Flip; int seg = f.Seg; f.Val = Match(f, now) ?? Match(f, f.Last);
+      if (f.Val == null && fit && f.F.Kind != "date" && string.IsNullOrEmpty(now)) f.Val = Spell(f.Keys, seg, flip);   // 치자마자 Enter 로 저장해 칸이 비워졌거나 없어짐: 바로 앞까지 그대로 들어가고 있었음
+    }
+    if (f.Val == null) { if (f.F.Kind == "date") lost = f; } else if (f.Got) Fold(f); else fills.Add(f);
+  }
+  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == "edit" && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.End, f.Val, t, f.At[0], f.At[1]); }
+  void Fills(bool end) {
+    if (fill != null && end) Leave();
+    else if (fill != null && Environment.TickCount - fill.Due >= 0) {
+      if (fill.Nl != null) { if (!Broke(fill)) Leave(); }
+      else if (!fill.Shut && !fill.Seen && q.Count == 0) {
+        string now = fill.F.Kind == "pass" ? null : Read(fill.F);
+        if (fill.F.Kind == "pass" || Match(fill, now) != null) { fill.Seen = true; fill.Last = now; }
+        else if (Environment.TickCount - fill.KeyAt >= 250) { fill.Seen = true; fill.Fit = false; fill.Last = now ?? fill.Last; } else fill.Due = Environment.TickCount + 60;   // 아직 화면에 안 들어갔을 수 있음
+      }
+    }
+    for (int i = 0, t0 = Environment.TickCount; i < fills.Count; ) { Fill f = fills[i]; while (end && !f.Got && Environment.TickCount - t0 < 1500) Thread.Sleep(20); if (f.Got) Fold(f); if (f.Got || end) fills.RemoveAt(i); else i++; }
+  }
+  // 키를 적기 전: 아직 그 칸인지. first = 글자 토막을 새로 시작함, g = 지금 키보드가 있는 칸
+  void Typing(int vk, bool first, bool printable, bool plain, McType.Fld g) {
+    if (fill == null) return;
+    bool edit = !printable && RecCore.EditKey(vk, ctrl, alt, win, fill.F.Kind != "text"), leave = plain && (vk == 0x09 || vk == 0x0D);
+    if (first || (edit && fill.Shut)) {
+      if (!first) g = Grab(); if (g == null || !McType.SameEl(g.E, fill.F.E) || (fill.Nl != null && !Broke(fill))) Leave(); else fill.Shut = false;
+    } else if (leave) {
+      if (fill.Nl != null && !Broke(fill)) { Leave(); return; }
+      if (!fill.Shut && fill.F.Kind != "pass") { string now = Read(fill.F); if (Match(fill, now) != null) fill.Last = now; }
+      if (vk == 0x09 ? fill.F.Kind != "date" : fill.F.Kind != "text") Leave(); else fill.Shut = true;
+    } else if (!printable && !edit) Leave();
+  }
+  // 키를 적은 뒤
+  void TypedKey(int vk, bool first, bool printable, bool wasText, McType.Fld g) {
+    if (fill == null) {
+      RecStep s = Core.Latest; if (!first || g == null || s == null || s.Type != "text") return;
+      Fill f = new Fill(); f.F = g; f.First = s; RecStep c = Core.Before(s); RecTarget t = c == null ? null : c.Target;
+      if (c != null && (t != null && McType.SameEl(t.El as AutomationElement, g.E) || g.At.Contains(c.X, c.Y) || t != null && t.CType == "any" && t.Name.Length > 0 && t.Name == g.Name)) f.S = f.From = c;   // 그 칸(이나 이름표)을 누른 것
+      if (f.S != null && lost != null && McType.SameEl(lost.F.E, g.E) && Core.Next(lost.End, f.S)) f.From = lost.From;   // 날짜 조각마다 눌러 가며 친 것
+      if (f.S != null && f.S.Type == "webclick" && t.Findable && t.CType == "edit" && McType.SameEl(t.El as AutomationElement, g.E)) { f.T = t; f.At = new int[] { c.X, c.Y }; f.Got = true; }
+      else RecUia.Aim(g.E, delegate (RecTarget o, int[] at) { f.T = o; f.At = at; f.Got = true; });
+      if (g.Kind != "pass") { f.Last = Read(g); f.Fit = f.Last == ""; }
+      fill = f; lost = null;
+    }
+    if (fill.Shut) { if (vk == 0x0D) { fill.Nl = Core.Latest; fill.Due = Environment.TickCount + 250; } return; }
+    if (!Core.Has(fill.First)) { fill = null; return; }   // 치다가 다 지움
+    if (printable || (vk == 0x08 && wasText)) { if (first) fill.Keys.Add(new List<int[]>()); fill.Keys[fill.Keys.Count - 1].Add(new int[] { vk, shift ? 1 : 0, caps ? 1 : 0, hangul ? 1 : 0 }); }
+    else fill.Fit = false;
+    fill.End = Core.Latest; fill.Seen = false; fill.KeyAt = Environment.TickCount; fill.Due = fill.KeyAt + 60;
+  }
+  // ---------- 🖱️ 마우스를 올려야 펼쳐지는 메뉴 (전자결재 → 결재함) ----------
+  // 누르기 전에 0.2초 넘게 머문 것들을 알아 두었다가, 누른 것이 마우스가 떠난 뒤 사라졌으면(그 앞에 머문 것은 그대로인데) 그 메뉴는 올려야 보이는 것 → 누르기 앞에 '올리기'를 넣음. 재생할 때도 펼치고 누르게
+  class Dwell { public RecPress P; public int From, To; }
+  class Hov { public RecStep S; public AutomationElement E; public System.Windows.Rect R; public RecTarget T; public List<RecPress> On; public int Due, Left = -1, X, Y; public volatile int Say = -2; public bool Busy; }
+  Dwell dwell; readonly List<RecPress> dwelt = new List<RecPress>(); List<RecPress> downOn; readonly List<Hov> hovs = new List<Hov>(); PT pressAt; bool everPressed;
+  static bool In(System.Windows.Rect r, int x, int y) { return !r.IsEmpty && r.Contains(new System.Windows.Point(x, y)); }
+  static bool Beside(System.Windows.Rect a, System.Windows.Rect b) {   // 메뉴(a)에서 펼쳐진 것(b)이 있을 만한 자리: 아래·위 또는 바로 옆
+    if (a.IsEmpty || b.IsEmpty) return false;
+    double dx = Math.Max(Math.Max(b.Left - a.Right, a.Left - b.Right), 0), dy = Math.Max(Math.Max(b.Top - a.Bottom, a.Top - b.Bottom), 0); return dx <= 40 && dy <= 600;
+  }
+  void Dwelling(PT p) {   // 마우스가 지금 어디 머무나 (50ms 마다)
+    int now = Environment.TickCount; RecPress o = still;
+    if (dwell != null && !In(dwell.P.R, p.X, p.Y)) { if (dwell.To - dwell.From >= 200) { dwelt.Add(dwell.P); if (dwelt.Count > 4) dwelt.RemoveAt(0); } dwell = null; }
+    if (dwell != null) dwell.To = now;
+    if (o == null || !o.Web || o.E == null || !In(o.R, p.X, p.Y) || o.R.Width * o.R.Height > 60000 || (everPressed && In(o.R, pressAt.X, pressAt.Y))) return;   // 방금 누른 것에 그대로 있는 것은 아님
+    if (dwell == null || (dwell.P != o && !McType.SameEl(dwell.P.E, o.E) && o.R.Width * o.R.Height < dwell.P.R.Width * dwell.P.R.Height)) { dwell = new Dwell(); dwell.P = o; dwell.From = o.T0; dwell.To = now; }
+  }
+  List<RecPress> Dwelt() {   // 누르기 바로 전까지 머문 것들. 비우고 돌려줌
+    if (dwell != null && dwell.To - dwell.From >= 200) dwelt.Add(dwell.P); dwell = null; List<RecPress> r = new List<RecPress>(dwelt); dwelt.Clear(); return r;
+  }
+  void Hover0(RecStep s, RecTarget t, List<RecPress> on) {   // 누른 뒤: 볼 것이 있으면 적어 둠
+    AutomationElement e = t == null ? null : t.El as AutomationElement; if (s == null || s.Act != "" || s.Double || e == null || on == null || on.Count == 0) return;
+    Hov h = new Hov(); h.S = s; h.E = e; h.T = t; h.X = s.X; h.Y = s.Y; h.On = new List<RecPress>(); try { h.R = e.Current.BoundingRectangle; } catch { } if (h.R.IsEmpty) h.R = new System.Windows.Rect(s.X - 1, s.Y - 1, 2, 2);
+    System.Windows.Rect next = h.R;
+    for (int i = on.Count - 1; i >= 0; i--) { RecPress o = on[i]; if (In(o.R, s.X, s.Y) || McType.SameEl(o.E, e)) continue; if (!Beside(o.R, next)) break; h.On.Insert(0, o); next = o.R; }
+    if (h.On.Count > 0) { h.Due = Environment.TickCount + 700; hovs.Add(h); }
+  }
+  void Hovers(bool end, bool press) {   // press = 다른 곳을 막 누름 (이 뒤로는 화면이 바뀜)
+    PT p; bool got = GetCursorPos(out p); int t0 = Environment.TickCount;
+    for (int i = 0; i < hovs.Count; ) {
+      Hov h = hovs[i];
+      if (!h.Busy) {
+        bool away = got && !In(h.R, p.X, p.Y) && !h.On.Exists(delegate (RecPress o) { return In(o.R, p.X, p.Y); });
+        if (!away) h.Left = -1; else if (h.Left == -1) h.Left = t0;
+        if (end || (press && away) || (h.Left != -1 && t0 - h.Left >= 700 && t0 - h.Due >= 0)) { h.Busy = true; Hov k = h; if (press) k.Say = Quick(k); if (k.Say == -2) RecUia.Within<bool>(delegate () { int s = 0; try { s = Quick(k); if (s == -1) s = Slow(k); } catch { } k.Say = s; return true; }, 0, false); else if (k.Say == -1) k.Say = 0; }
+      }
+      while (end && h.Busy && h.Say == -2 && Environment.TickCount - t0 < 1500) Thread.Sleep(20);
+      if (h.Say == -2 && !end) { i++; continue; }
+      hovs.RemoveAt(i);
+      if (h.Say > 0) for (int j = h.Say - 1; j < h.On.Count; j++) { RecPress o = h.On[j]; if (o.Full == null) o.Th.Join(300); if (o.Full != null && o.Full.Findable && o.Full.Zone != "win") Core.AddHover(h.S, o.Full, o.X, o.Y); }
+    }
+  }
+  // 0 = 올리지 않아도 됨 · n = On 의 n 번째부터 올려야 함 · -1 = 다른 쪽으로 넘어가서(둘 다 없어짐) 이것만으로는 모름
+  static int Quick(Hov h) {
+    if (RecUia.Shown(h.E) != 0) return 0;
+    for (int j = h.On.Count - 1; j >= 0; j--) { int s = RecUia.Shown(h.On[j].E); if (s == 1) return RecUia.InDialog(h.E, h.On[j].E) ? 0 : j + 1; if (s == -1) return 0; }
+    return -1;
+  }
+  static int Slow(Hov h) {   // 새 쪽에도 그 메뉴는 보이는데 누른 것은 안 보이나
+    RecPress o = h.On[0]; if (o.Full == null) o.Th.Join(500); RecTarget f = o.Full; if (f == null || !f.Findable || !h.T.Findable) return 0;
+    return RecUia.FindForReplay(f, o.X, o.Y) != null && RecUia.FindForReplay(h.T, h.X, h.Y) == null ? 1 : 0;
+  }
   int PendingHangulToggles() { int n = 0; foreach (Raw r in q.ToArray()) if (r.Kind == 4 && !r.Up && r.Vk == 0x15) n++; return n; }
   // 맨 앞 창의 한/영 상태 (한국어 자판이 아니면 영문)
   bool QueryHangul(bool fallback) {
@@ -13371,7 +13637,7 @@ public class RecHook {
       return;
     }
     if (r.Kind == 7) {   // 📌 F7: 누르지 않고 읽기만. 고를 때까지 시계를 멈춰 고민한 시간이 '기다리기'로 안 들어가게
-      Core.PauseClock(r.T); at7 = r.T;
+      Core.PauseClock(r.T); at7 = r.T; Leave();
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Pic = r.Pic; int px = r.X, py = r.Y;
       o.Target = RecUia.CaptureIn(px, py, 3000); if (o.Target != null) { o.Target.Back = r.Back; if (!r.Back) o.Reads = RecUia.WaysIn(px, py, 3000); }
       lock (gate7) if (ask7 == r.Data) Menu = o;   // 읽는 사이에 다른 일을 했으면 안 띄움
@@ -13385,9 +13651,9 @@ public class RecHook {
     if (r.Kind == 1) {
       down = r;
       int x = r.X, y = r.Y;
-      RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; Stir();
+      RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; downOn = Dwelt(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
       Func<bool> held = delegate () { return ups == r.Ups; };
-      RecPress p = Core.UseNames && a == null ? RecUia.First(x, y, 700, held) : null; if (p != null) { Pressed(); if (p.Th.Join(40)) over = p.Over; }   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
+      RecPress p = Core.UseNames && a == null ? RecUia.First(x, y, 700, held) : null; if (p != null) { Pressed(); Leave(); if (p.Th.Join(40)) over = p.Over; }   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
       downTarget = !Core.UseNames ? null : over != null ? over : RecUia.CaptureIn(x, y, 1500, false, p, held);
       if (p != null && over == null && p.Th.Join(300) && p.Over != null) downTarget = p.Over;
       if (was != null && Core.UseNames && (downTarget == null || !downTarget.Findable) && Math.Abs(was.X - x) <= 8 && Math.Abs(was.Y - y) <= 8) {   // 누르자마자 화면이 바뀌어(알림창이 뜸·창이 닫힘) 못 셈 → 멈춰 있을 때 본 것으로
@@ -13395,7 +13661,7 @@ public class RecHook {
         if (f != null && f.Findable && (downTarget != null ? f.By == "name" && f.Name == downTarget.Name && f.CType == downTarget.CType : a != null && !was.Web && r.Tick - was.T0 <= 1500)) { f.DX += x - was.X; f.DY += y - was.Y; if (downTarget != null) f.Live = downTarget.Live; downTarget = f; }
       }
       if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
-      if (p == null) Pressed();
+      if (p == null) { Pressed(); Leave(); }
       soloAlt = soloWin = false;
       return;
     }
@@ -13403,12 +13669,12 @@ public class RecHook {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
       if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y);
-      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); }
-      down = null; downTarget = null;
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn); } catch { Errors++; } }
+      down = null; downTarget = null; downOn = null;
       return;
     }
     Stir();
-    if (r.Kind == 3) { Core.MouseWheel(r.T, r.X, r.Y, r.Data / 120); return; }
+    if (r.Kind == 3) { Leave(); Core.MouseWheel(r.T, r.X, r.Y, r.Data / 120); return; }
     int vk = r.Vk;
     if (r.Up) {
       if (IsShift(vk)) shift = false;
@@ -13426,16 +13692,19 @@ public class RecHook {
     if (vk == 0x15) { hangul = !hangul; return; }
     if (Ignored(vk)) return;
     bool pw = false, pwUnk = false;
-    bool printable = !ctrl && !alt && !win && RecCore.AsciiOf(vk, shift, caps) != '\0';
-    if (printable && !Core.InText) {   // 글자 구간을 새로 시작: 지금 한/영 상태(남은 한/영 키만큼 뒤집어 보정)와 비밀번호 칸인지 확인
+    bool plain = !ctrl && !alt && !win, printable = plain && RecCore.AsciiOf(vk, shift, caps) != '\0', inText = Core.InText, first = printable && !inText; McType.Fld g = null;
+    if (first) {   // 글자 구간을 새로 시작: 지금 한/영 상태(남은 한/영 키만큼 뒤집어 보정)와 비밀번호 칸인지 확인
       bool h = QueryHangul(hangul);
       if (PendingHangulToggles() % 2 == 1) h = !h;
       hangul = h;
-      int st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1);   // 오류·시간 초과 = 모름
+      int st = NativePass(); if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1); if (st < 0 && !Moved()) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 1500, -1);   // 오류·시간 초과 = 모름
+      if (Core.UseNames && st >= 0 && !Moved()) g = Grab();
+      if (Moved()) { g = null; RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
       pw = st == 1; pwUnk = st < 0;
     }
-    bool done = Keyed(vk, !ctrl && !alt && !win);
+    bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
     Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
+    TypedKey(vk, first, printable, inText, g);
     if (done && deal != null) { deal.End = Core.Latest; deal.Key = true; deal.Due = Environment.TickCount + AFTER; }
   }
 }
@@ -13504,6 +13773,8 @@ public class RecPlayer {
           case "click": Click(s.X, s.Y, s.Button, s.Double); break;
           case "webclick": {
             string set = "~"; int again = 0; sent = 0;
+            if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
+            McType.Go = false; for (int k = i + 1; k < steps.Length; k++) if (steps[k].Type != "wait") { McType.Go = steps[k].Type == "hotkey" || steps[k].Type == "text"; break; }
             if (s.Act == "read") break;   // 📖 읽어 담기: 재생에는 담을 곳이 없음 (매크로로 만들면 함)
             if (s.Act == "gone") {   // ⏳ 사라질 때까지 (느려서 답이 없으면 아직 있는 것으로 봄)
               bool left = true; RecStep g = s;
@@ -13522,6 +13793,7 @@ public class RecPlayer {
               if (stop || (p == null && !Sleep(700))) { Status = "멈췄어요"; return; }
             }
             if (p == null && sent > 0) { note = " — " + (i + 1) + "번째 값 넣기: 값을 넣자 화면이 바뀌어 그 칸이 없어졌어요. 제대로 들어갔는지 확인하세요"; break; }
+            if (p == null && s.Auto) break;   // 저절로 넣은 올리기: 없으면 넘어감
             if (p == null) { Status = "못 찾아 멈췄어요: " + RecCore.Describe(s) + (RecUia.LastGray > 0 ? " — 보이지만 회색이에요" : RecUia.LastOff > 0 ? " — 화면 밖에 " + RecUia.LastOff + "개 있어요" : RecCore.Other(s.Target) ? " — 매크로로 만들어 실행하면 녹화 때 본 다른 방법으로도 찾아요" : ""); return; }
             if (s.Act == "none") break;
             if (s.Act == "move") { SetCursorPos(p[0] + RecUia.Clamp(s.Target.DX, p[2]), p[1] + RecUia.Clamp(s.Target.DY, p[3])); Thread.Sleep(300); break; }
@@ -13688,7 +13960,7 @@ function genRecorder() {
     '$bEdit = Btn "고치기" {',
     '  $i = $lb.SelectedIndex; if($i -lt 0){ Say "고칠 동작을 목록에서 고르세요."; return }',
     '  $s = $core.Copy()[$i]',
-    '  if($s.Type -eq "text"){ $v = [Microsoft.VisualBasic.Interaction]::InputBox("입력할 글자:", "글자 고치기", $s.Text); if($v -ne ""){ $core.SetText($i, $v) } }',
+    '  if([RecCore]::Editable($s)){ $v = [Microsoft.VisualBasic.Interaction]::InputBox("입력할 글자 (⏎ = 줄바꿈):", "글자 고치기", $(if($s.Type -eq "text"){ $s.Text } else { $s.Want }).Replace("`n", "⏎")); if($v -ne ""){ $core.SetText($i, $v.Replace("⏎", "`n")) } }',
     '  elseif($s.Type -eq "wait"){ $v = [Microsoft.VisualBasic.Interaction]::InputBox("기다릴 초:", "대기 고치기", [string]$s.Sec); $d = 0.0; if([double]::TryParse($v, [ref]$d)){ $core.SetWait($i, $d) } }',
     '  else { Say "여기서는 글자 입력·대기만 고칠 수 있어요. 나머지는 웹으로 가져가서 고치세요(AI 도우미도 쓸 수 있어요)." }',
     '}',

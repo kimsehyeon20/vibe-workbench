@@ -157,7 +157,7 @@ class Book:
         if s.bad: s.bad -= 1; raise RuntimeError('저장 거절')
         s.saved += 1
 `;
-const FNS = ['XlBusy', 'XlNo', 'XlLtr', 'XlLast', 'XlAddr', 'XlConv', 'XlVal', 'XlRows', 'ExcelTable'], json = path.join(out, 'cases.json'), step = c => LOOP([X(c.s)]).steps[0];
+const FNS = ['Half', 'XlBusy', 'XlNo', 'XlLtr', 'XlLast', 'XlAddr', 'XlConv', 'XlVal', 'XlRows', 'ExcelTable'], json = path.join(out, 'cases.json'), step = c => LOOP([X(c.s)]).steps[0];
 fs.writeFileSync(json, JSON.stringify(LIST.map(c => ({ ...c, want: undefined, say: undefined }))));
 const DRY = [['', '', 'cell', 'A1', 'A', 'a\tb\nc\td\te', false, false, false], ['x.xlsx', '', 'next', 'A1', 'B', 'a', true, false, false], ['', '', 'cell', 'A1', 'A', '', false, false, true], ['', '', 'cell', 'A1', 'A', '', false, true, false]], DRYSAY = ['표 2줄 × 3칸', 'B열 다음 줄 ← 표 1줄 × 1칸', '빈 표 — 넣을 줄 없음', '클립보드의 표'];
 function ps() {
@@ -180,7 +180,7 @@ function py() {
   const PY = G.genPY(LOOP([X({})])).replace(/\r/g, ''), a = PY.indexOf('# ===== 엑셀 칸에 입력'), b = PY.indexOf('def excel_get(', a), ind = s => s.split('\n').map(x => '            ' + x).join('\n');
   fs.writeFileSync(path.join(out, 'fx_block.py'), PY.slice(a, b));
   const dry = G.genPY(LOOP([X({})]), { dry: true }).split('\n').find(x => x.includes('g["excel_table"] = lambda')).trim().replace('g["excel_table"] = ', '');
-  const f = path.join(out, 'put.py'); fs.writeFileSync(f, FAKE_PY + [`import datetime, os, time`, `sys.stdout.reconfigure(encoding='utf-8'); _out = sys.stdout; time.sleep = lambda s: None; _last_err = ['']; V = {}; LOG = []; KEYS = []`, `exec(open(${JSON.stringify(path.join(out, 'fx_block.py'))}, encoding='utf-8').read())`,
+  const f = path.join(out, 'put.py'); fs.writeFileSync(f, FAKE_PY + [`import datetime, os, re, time`, PY.match(/^def half\(.*$/m)[0], `sys.stdout.reconfigure(encoding='utf-8'); _out = sys.stdout; time.sleep = lambda s: None; _last_err = ['']; V = {}; LOG = []; KEYS = []`, `exec(open(${JSON.stringify(path.join(out, 'fx_block.py'))}, encoding='utf-8').read())`,
     `_w32 = True; APP = Obj(WorksheetFunction=Obj(CountA=lambda r: float(sum(1 for k, _, _ in r.each() if k in r.S.cells))))`, `print = lambda *a: LOG.append(' '.join(str(x) for x in a)); run_log = lambda m: LOG.append(m); fill = lambda s: s.replace('{표}', V['표'])`,
     `def error_pause(m, **k): LOG.append('[멈춤] ' + m); return KEYS.pop(0)`, `for i, c in enumerate(json.load(open(${JSON.stringify(json)}, encoding='utf-8'))):`,
     `    LOG.clear(); KEYS[:] = c.get('keys') or []; V['표'] = c.get('v') or ''; WS = Sheet(c); WB = Book(c.get('unsaved') or 0); err = ''`, `    _xl = lambda: APP; _xl_book = lambda a, f: WB; _xl_sheet = lambda w, s: WS; get_clip = lambda: c.get('clip')`, `    try:`,

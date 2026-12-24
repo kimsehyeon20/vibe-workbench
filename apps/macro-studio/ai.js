@@ -710,7 +710,7 @@ function aiInjectUI() {
   document.getElementById('ai-close').onclick = aiClose;
   const open = document.getElementById('ai-open'); if (open) open.onclick = aiOpen;
 }
-function aiOpen() { aiRender(); showSheet('#ai-sheet', '#ai-bg'); }
+function aiOpen() { aiRender(); showSheet('#ai-sheet', '#ai-bg'); document.getElementById('ai-body').scrollTop = 0; }   // 지난번에 내려 둔 자리(미리보기)가 아니라 부탁 적는 칸부터
 function aiClose() { if (ai.busy && ai.abort) ai.abort.abort(); hideSheet('#ai-sheet', '#ai-bg'); }
 
 function aiRender() {
@@ -982,7 +982,7 @@ function aiApply() {
   const before = aiSnap(l), w = p.result.work;
   l.name = w.name; l.vars = w.vars; l.steps = w.steps;
   ai.undo = { loopId: l.id, before, after: aiSnap(l) };
-  const had = !!aiLogOf(l); if (ai.lastReq === AI_LOG_REQ && had) { ai.lastReq = ''; const t = document.getElementById('ai-req'); if (t) t.value = ''; }
+  const had = !!aiLogOf(l), t = document.getElementById('ai-req'); ai.undo.req = ai.lastReq; ai.lastReq = ''; if (t) t.value = '';   // 끝난 부탁은 비움 (다음 부탁에 섞이지 않게). 되돌리면 다시 적어 둠
   ai.pending = null; if (had) ai.log = null; if (aiShotOf(l)) ai.shot = null;   // 고친 뒤엔 지난 기록 → 다음 요청에 또 딸려 가지 않게
   save(); renderAll();
   toastAction('AI 제안을 적용했어요', '되돌리기', aiUndo);
@@ -995,6 +995,7 @@ function aiUndo() {
   if (aiSnap(l) !== u.after && !confirm('AI 변경 뒤에 직접 고친 내용이 있어요. 그것까지 되돌릴까요?')) return;
   const b = JSON.parse(u.before);
   l.name = b.name; l.vars = b.vars; l.steps = b.steps;
+  const t = document.getElementById('ai-req'); if (u.req && !(t ? t.value : ai.lastReq || '').trim()) { ai.lastReq = u.req; if (t) t.value = u.req; }
   ai.undo = null; save(); renderAll(); toast('AI 변경을 되돌렸어요');
   if (!document.getElementById('ai-sheet').hidden) aiRender();
 }

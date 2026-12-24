@@ -155,8 +155,8 @@ namespace System.Windows.Automation {
     readonly AutomationElement e; readonly FakeSnap s;   // s = 한꺼번에 읽어 둔 값(Cached), 없으면 지금 값(Current)
     public AutomationElementInformation(AutomationElement e) { this.e = e; s = null; }
     public AutomationElementInformation(AutomationElement e, FakeSnap s) { this.e = e; this.s = s; }
-    void Alive() { if (e.FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
-    public string Name { get { if (s != null) { s.Need(AutomationElement.NameProperty); return s.Name; } Alive(); if (e.FakeBadName) throw new InvalidOperationException("가짜: 요소가 사라짐"); return e.FakeName; } }
+    void Alive() { if (e.FakeDead) throw new ElementNotAvailableException("가짜: 요소가 사라짐"); }
+    public string Name { get { if (s != null) { s.Need(AutomationElement.NameProperty); return s.Name; } Alive(); if (e.FakeBadName) throw new ElementNotAvailableException("가짜: 요소가 사라짐"); return e.FakeName; } }
     public string AutomationId { get { if (s != null) { s.Need(AutomationElement.AutomationIdProperty); return s.Aid; } Alive(); return e.FakeAid; } }
     public ControlType ControlType { get { if (s != null) { s.Need(AutomationElement.ControlTypeProperty); return s.Type; } Alive(); return e.FakeType; } }
     public bool IsOffscreen { get { if (s != null) { s.Need(AutomationElement.IsOffscreenProperty); return s.Off; } Alive(); return e.FakeOffscreen; } }
@@ -177,6 +177,7 @@ namespace System.Windows.Automation {
     public bool Kids { get { return (q.TreeScope & (TreeScope.Children | TreeScope.Descendants)) != 0; } } public bool Raw { get { return q.TreeFilter == Automation.RawViewCondition; } }
     public void Need(AutomationProperty p) { if (!q.FakeHas(p)) throw new InvalidOperationException("가짜: 한꺼번에 읽기에 안 적은 값"); }
   }
+  public class ElementNotAvailableException : SystemException { public ElementNotAvailableException(string m) : base(m) { } }   // 진짜와 같은 이름
   public class AutomationElementCollection : IEnumerable {
     readonly List<AutomationElement> list;
     public AutomationElementCollection(List<AutomationElement> l) { list = l; }
@@ -188,7 +189,7 @@ namespace System.Windows.Automation {
     public static readonly AutomationProperty NameProperty = new AutomationProperty(), ControlTypeProperty = new AutomationProperty(), AutomationIdProperty = new AutomationProperty(),
       BoundingRectangleProperty = new AutomationProperty(), IsOffscreenProperty = new AutomationProperty(), IsEnabledProperty = new AutomationProperty(), FrameworkIdProperty = new AutomationProperty(), IsPasswordProperty = new AutomationProperty(), ClassNameProperty = new AutomationProperty();
     static int nextRid = 1; readonly int rid = nextRid++;
-    public int[] GetRuntimeId() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
+    public int[] GetRuntimeId() { if (FakeDead) throw new ElementNotAvailableException("가짜: 요소가 사라짐"); return new int[] { 42, rid }; }
     public string FakeId = "", FakeName = "", FakeAid = "", FakeFw = "";   // FakeAid = AutomationId (웹에선 HTML id): 깃발 "aid=empNm"
     public bool FakeRaw;   // 전체 보기(RawView)에만 나옴: 깃발 "raw" (크로미움의 표 칸 안 글자)
     public string FakeVal = "", FakeLct = "", FakeCls = ""; public bool FakeOn, FakeNoVal, FakeMix, FakeTog; public int FakeFold = -1;   // 값 · 종류 이름 · 체크/고름 · 값을 알려 주지 않음(깃발 noval)
@@ -211,7 +212,7 @@ namespace System.Windows.Automation {
     public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids, FakeBadVal;   // FakeBadVal = 값·고름을 물으면 예외 · FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
     public System.Windows.Rect FakeRect;
     public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo, FakeEdit;   // 범위(D19) · 읽기 전용 · 글자를 칠 수 있음
-    public void FakeAlive() { if (FakeDead) throw new InvalidOperationException("가짜: 요소가 사라짐"); }
+    public void FakeAlive() { if (FakeDead) throw new ElementNotAvailableException("가짜: 요소가 사라짐"); }
     public void SetFocus() { FakeAlive(); FakeUia.FocusTo(this); }
     public int FakeHandle, FakeZ;   // FakeZ = 겹친 순서(z-index): 큰 것이 위 (D17)
     public AutomationElement FakeParent;
@@ -423,6 +424,7 @@ public static class FakeUia {
     }
   }
   public static System.Windows.Automation.AutomationElement HitTest(double x, double y) { return HitTest(x, y, false); }
+  static bool Deep(System.Windows.Automation.AutomationElement e, double x, double y) { return Inside(e, x, y) || (Live && !e.FakeDead && e.FakeKids.Exists(k => Deep(k, x, y))); }   // 진짜 화면: 부모 네모 밖으로 펼쳐진 것(메뉴)도 맞음
   static System.Windows.Automation.AutomationElement HitTest(double x, double y, bool flat) {
     if (Root == null) return null;
     foreach (System.Windows.Automation.AutomationElement c in byId.Values) if (c.FakeFold == 1) foreach (System.Windows.Automation.AutomationElement k in byId.Values)   // 펼친 <select> 의 보기: 칸 밖의 다른 창에 그려짐 (맨 위)
@@ -432,7 +434,7 @@ public static class FakeUia {
       System.Windows.Automation.AutomationElement cur = w;
       while (true) {
         System.Windows.Automation.AutomationElement next = null;
-        for (int i = cur.FakeKids.Count - 1; i >= 0; i--) if (Inside(cur.FakeKids[i], x, y) && (next == null || (!flat && cur.FakeKids[i].FakeZ > next.FakeZ))) next = cur.FakeKids[i];
+        for (int i = cur.FakeKids.Count - 1; i >= 0; i--) if (Deep(cur.FakeKids[i], x, y) && (next == null || (!flat && cur.FakeKids[i].FakeZ > next.FakeZ))) next = cur.FakeKids[i];
         if (next == null) return cur;
         cur = next;
       }

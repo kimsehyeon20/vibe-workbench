@@ -115,7 +115,7 @@ try {
     if($e -notlike '=== 끝까지*'){ Tail $dir 40; [Hand]::Key(0x78); Start-Sleep 3 }; Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $x = Grade $pg; Ok ($x -match $re) ("채점: $x"); Shot 'ai-run'; [void](Until { $w = App; if($w){ Part $w '*끝까지 했어요*' } } 20); Start-Sleep 1
   }
   $script:mark = '"readTo":"접수"'; if(Ask '저장할 때마다 접수번호를 읽어서 다음 건의 비고 칸에 넣어 줘' '접수번호를 읽어' 4){
-    $q1 = @(Get-ChildItem -LiteralPath $Out -Filter 'ai-ask-*.json' | Sort-Object LastWriteTime)[-1]; $body = [System.IO.File]::ReadAllText($q1.FullName, $utf8); Ok ($body -match '접수번호를 읽어서' -and $body -notmatch '연습1|0101') '녹화한 글자(연습1·날짜)는 AI 로 안 나감'
+    $q1 = @(Get-ChildItem -LiteralPath $Out -Filter 'ai-ask-*.json' | Sort-Object LastWriteTime)[-1]; $body = [System.IO.File]::ReadAllText($q1.FullName, $utf8); Ok ($body -match '접수번호를 읽어서' -and $body -notmatch '연습1|0101|2027-01-01') '녹화한 글자(연습1·날짜)는 AI 로 안 나감'
     Again '녹화 + AI 가 고친 것' '결과 9/9' }
   $script:mark = '"type":"repeat"'; if(Ask '세 번 되풀이하는 걸 반복문 하나로 묶어 줘. 성명은 연습1, 연습2, 연습3 / 희망일은 2027-01-01, 02, 03 / 금액은 1000, 2000, 3000' '반복문 하나' 1){ Again 'AI 가 반복문으로 묶은 것' '결과 9/9' }
   Ok (Push '*AI로 고치기*') '[🤖 AI로 고치기]'; Ok (Push '*마지막 AI 변경 되돌리기*') '[↩ 마지막 AI 변경 되돌리기]'; Ok (Until { ((Ws).loops[-1] | ConvertTo-Json -Depth 12 -Compress) -notmatch '"type":"repeat"' } 10) '되돌리면 반복문으로 묶기 전으로'; $x = Id (App) 'ai-close'; if($x){ Inv $x }

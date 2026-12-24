@@ -37,7 +37,9 @@ int GetSystemMetrics(int i) { return 4; }
 intptr_t SetThreadDpiAwarenessContext(intptr_t v) { return 1; }
 int GetCursorPos(PT *p) { *p = cur; return 1; }
 int16_t GetAsyncKeyState(int k) { int t = tapped[k & 255]; tapped[k & 255] = 0; return (int16_t)((held[k & 255] ? 0x8000 : 0) | t); }   /* 1 = 지난번에 본 뒤로 눌린 적 있음 */
-int SetCursorPos(int x, int y) { acted++; sx = x; sy = y; return 1; }
+static void (*onMove)(int x, int y);
+void FakeOnMove(void (*m)(int x, int y)) { onMove = m; }   /* 재생이 마우스를 옮김을 시험에 알림 */
+int SetCursorPos(int x, int y) { acted++; sx = x; sy = y; if (onMove) onMove(x, y); return 1; }
 /* 글자 입력 뒤 확인(D19): 친 키와 누른 자리를 시험에 알림 (vk 또는 유니코드 글자) · 맨 앞 창의 종류 이름 (기본은 브라우저가 아님 → 붙여넣기만) */
 typedef void (*KEYCB)(int vk, int ch, int down);
 typedef void (*HITCB)(int x, int y);

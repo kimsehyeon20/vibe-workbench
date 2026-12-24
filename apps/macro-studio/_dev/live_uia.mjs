@@ -75,6 +75,7 @@ export async function runLive(live, cmd, args, cases, { lag = 0, env = {}, timeo
         await queue; const arg = a.slice(2).join(' '), mid = n => (n ? (n[4] + n[6] / 2) + ' ' + (n[5] + n[7] / 2) : 'NONE');
         if (a[1] === 'd') { await page.mouse.move(+a[2], +a[3]); await page.mouse.down(); }
         else if (a[1] === 'u') await page.mouse.up();
+        else if (a[1] === 'm') await page.mouse.move(+a[2], +a[3]);
         else if (a[1] === 'a') return page.evaluate(q => { const e = document.querySelector(q), b = e && e.getBoundingClientRect(); return b ? Math.round(b.x + b.width / 2) + ' ' + Math.round(b.y + b.height / 2) : 'NONE'; }, arg);
         else if (a[1] === 'b') return page.evaluate(q => { const b = document.querySelector(q).getBoundingClientRect(); return Math.round(b.x) + ' ' + Math.round(b.y); }, arg);
         else if (a[1] === 'i') return mid((await uiaNodes(page, { bar: 0, live: true })).nodes.filter(n => n[2] === 'ListItem' && n[3] === arg).pop()).replace(/\.\d+/g, '');
