@@ -167,7 +167,9 @@ if($part -match '1'){ try {
   }
   # 녹화한 창이 없으면 아무 데나 끌지 않고 물음 → 창이 뜬 뒤 다시 → 이어감
   PPlace $pt 60 60 900 760; Inv (Id $pt 'reset'); foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Raise $pt; $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; $c1 = Count $dir '창이 없'; Ok (Push '▶ 실행') '[▶ 실행] — 메모장이 없는 채'
-  $a = Until { (Count $dir '창이 없') -gt $c1 } 120; Ok $a '창이 없으면 누르지 않고 물음'; Tail $dir 4; Shot 'paint-gone'; if($a){ PNote 900 100 700 500; [Hand]::Key(0x77) }; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 90
+  $a = Until { (Count $dir '창이 없') -gt $c1 } 120; Ok $a '창이 없으면 누르지 않고 물음'; Tail $dir 4
+  $bell = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'Windows.UI.Core.CoreWindow' -and $w.Current.Name -match '알림|notification'){ $s = @($w.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name }) -join ' | '; if($s -like '*검은 창*'){ return $s } } } } 8   # 🔔 윈도우 알림. 서버판 윈도우는 알림을 안 띄우기도 해서 보이는 것만 적음
+  Write-Host ('  [윈도우 알림] ' + $(if($bell){ $bell } else { '안 보임 (이 윈도우가 알림을 안 띄움)' })); Shot 'paint-gone'; if($a){ PNote 900 100 700 500; [Hand]::Key(0x77) }; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 90
   if($e -notlike '=== 끝까지*'){ Tail $dir 25; [Hand]::Key(0x78); Start-Sleep 4 }; Ok ($e -like '=== 끝까지*' -and (PText) -eq $hn) "창을 띄우고 F8 → $e · 메모장 $(PText)"
   foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; $pt.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 } catch { & $stop $_ } }

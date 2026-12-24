@@ -4038,7 +4038,7 @@ function psConfirmFn(l) {
     '  try {',
     '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     "    while($r -eq ''){",
-    '      Start-Sleep -Milliseconds 80',
+    '      Start-Sleep -Milliseconds 80; if($script:bell){ Remind }',
     "      if(TakeKey 4){ RunLog '   → 확인 창에서 끝냄(F9)'; Write-Host '[] 확인에서 매크로를 끝냈어요'; exit }",
     '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
     "      if(TakeKey 1){ $r = 'skip' } elseif($script:StepOn -and (TakeKey 16)){ $r = 'skip'; $by = 'F6' } elseif(TakeKey 2){ $r = 'yes' } elseif(TakeKey 16){ $r = 'all' }   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저",
@@ -9869,7 +9869,7 @@ function genPS1(l, opts = {}) {
   P.push('$script:kq = 0   # 눌린 제어 키 모음 (1=F7, 2=F8, 4=F9, 8=F10)');
   P.push('function KeyDown($vk){ return (([int][U]::GetAsyncKeyState($vk)) -band 0x8000) -ne 0 }');
   P.push('function TakeKey($bit){ $script:kq = $script:kq -bor [U]::Pressed(); if($script:kq -band $bit){ $script:kq = $script:kq -band (-bnot $bit); return $true }; return $false }');
-  P.push('function Pump(){');
+  P.push('function Pump(){ if($script:bell){ ManCame }');
   P.push('  if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }   # F9');
   P.push('  if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }   # F10 재실행');
   P.push('  if(TakeKey 2){ $script:paused = $true; Write-Host "|| 일시정지 (F8로 재생)" }   # F8');
@@ -9934,7 +9934,8 @@ function genPS1(l, opts = {}) {
   P.push('}');
   P.push("function Scroll($dir,$amt){ for($i=0;$i -lt $amt;$i++){ [U]::mouse_event(0x800,0,0,$(if($dir -eq 'up'){120}else{-120}),0); Start-Sleep -Milliseconds 50 } }");
   P.push('function OpenUrl($u){ Start-Process $u }');
-  P.push('function WaitMan(){ if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
+  P.push(...psBellFns(l));
+  P.push('function WaitMan(){ CallMan; if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
   P.push('function FocusConsole(){ [U]::FrontCon() }');
   P.push(...psRunLogFns(l));
   if (needsAgain(l.steps)) P.push(...psAgainFn());
@@ -9945,14 +9946,14 @@ function genPS1(l, opts = {}) {
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
   P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
-  P.push('  try { [console]::Beep(880, 250) } catch {}');
+  P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan ' + psStr(BELL_STOP));
   P.push('  $prevWin = [U]::ShowCon()');
   P.push('  if($learn){ [U]::HookLearn() }');
   P.push('  try {');
   P.push('    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 이전에 눌러 둔 F7·F8·F6 은 무시');
   P.push('    $r = ""');
   P.push('    while($r -eq ""){');
-  P.push('      Start-Sleep -Milliseconds 80');
+  P.push('      Start-Sleep -Milliseconds 80; if($script:bell){ Remind }');
   P.push('      if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
   P.push('      if((TakeKey 8) -and $script:canRestart){ [U]::HideCon($prevWin); throw "RESTART" }');
   P.push('      if(TakeKey 2){ Write-Host $(if($keys){ "> 계속해요" } else { "> 다시 찾아요" }); $r = "retry" }');
@@ -11106,6 +11107,7 @@ function genPY(l, opts = {}) {
   P.push('    print("(F8/F9 단축키는 pip install keyboard 후 사용 가능. 급할 땐 마우스를 왼쪽 위 구석으로)")');
   P.push('');
   P.push('def control():');
+  P.push('    if _bell["n"]: man_came()');
   P.push('    if _stop["v"]: raise SystemExit("종료")');
   P.push('    if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
   P.push('    while _paused["v"]:');
@@ -11295,7 +11297,9 @@ function genPY(l, opts = {}) {
   P.push('        if mn: u.ShowWindow(ctypes.c_void_p(h), 7)');
   P.push('    except Exception: pass');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push(...pyConfirmFn(l));
+  P.push(...pyBellFns(l));
   P.push('def wait_man():   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\\\auto.ps1 이 끝냄)');
+  P.push('    call_man()');
   P.push('    if os.environ.get("MACRO_AUTO") == "1": run_log("' + AUTO_WAIT + '")');
   P.push('def focus_console():   # 멈춤으로 끝날 때 실행 창을 앞으로');
   P.push('    try:');
@@ -11308,12 +11312,12 @@ function genPY(l, opts = {}) {
   P.push('    print(); print("[오류] " + msg)');
   P.push('    print("   -> " + (keys or "화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료"))');
   P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
-  P.push('    st = show_console()');
+  P.push('    call_man(' + pyJ(BELL_STOP) + '); st = show_console()');
   P.push('    try:');
   P.push('        if keyboard:');
   P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = bool(learn)   # 이전에 눌러 둔 키는 무시');
   P.push('            while True:');
-  P.push('                time.sleep(0.08)');
+  P.push('                time.sleep(0.08); remind()');
   P.push('                if _stop["v"]: raise SystemExit("종료")');
   P.push('                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
   P.push('                if _ev["f8"]: _key_up(); print("> 계속해요" if keys else "> 다시 찾아요"); return "retry"');
@@ -11862,6 +11866,7 @@ function pyConfirmFn(l) {
     '    if sid in _confirm_all: print("   (확인: 이번 실행 동안은 묻지 않고 실행)"); return True',
     '    head = "[확인] 다음 동작을 실행할까요?" + (("   (반복 %d번째" % n + (", %d줄" % row if row else "") + ")") if n else "")',
     '    body = fill_show(text) + ("\\n   메모: " + fill_show(note) if note else "")',
+    '    _ring = [globals().get(k, lambda: None) for k in ("call_man", "remind")]; _ring[0]()',
     '    if os.environ.get("MACRO_AUTO") == "1": _rl("' + AUTO_WAIT + '")',
     '    if keyboard:   # 실행 창에 묻고 키보드는 대상 창에 그대로 (열린 메뉴·목록이 안 닫히고, 다음 입력이 엉뚱한 창으로 안 감)',
     '        print(); print(head); print("   " + body)',
@@ -11871,7 +11876,7 @@ function pyConfirmFn(l) {
     '        try:',
     '            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = True   # 미리 눌러 둔 키는 무시',
     '            while not a:',
-    '                time.sleep(0.08)',
+    '                time.sleep(0.08); _ring[1]()',
     '                if _stop["v"]: _rl("   → 확인 창에서 끝냄(F9)"); raise SystemExit("[멈춤] 확인에서 매크로를 끝냈어요")',
     '                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()',
     '                a = "n" if _ev["f7"] or (_ev["f6"] and _step["v"]) else "y" if _ev["f8"] else "a" if _ev["f6"] else ""   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저',
@@ -15921,6 +15926,43 @@ function genStartBat() {
 /* ⏰ 정해진 시각에 저절로 실행 (L1): 윈도우 작업 스케줄러 → RUN.bat --auto → tools\auto.ps1. 두 방식(무설치·파이썬) 공통.
    보이는 창으로만 돎(숨기지 않음 — 무엇이 도는지 사람이 알아야 하고, 숨긴 창은 보안 프로그램이 의심함). 사람 대신 [실행]·[확인]을 눌러 주는 일은 없음 */
 const AUTO_WAIT = '   … 사람을 기다려요';
+/* 🔔 사람을 기다릴 때 윈도우 알림 (P3) — 이 PC 안에서만, 바깥으로 아무것도 안 보냄. 잠금 화면에도 뜰 수 있어 작업방 이름과 누를 키만 적음(화면 내용·값은 안 적음).
+   아무도 안 오면 1분·5분·15분에 소리 한 번씩. 답하면(다음 동작) 알림을 거둠 */
+const BELL_STOP = '멈춰서 기다려요. 검은 창을 보고 F8 = 계속 · F7 = 건너뛰기 · F9 = 끝내기', BELL_ASK = '답을 기다려요. 검은 창을 보세요 (F9 = 끝내기)';
+function bellName(l) { return '매크로 ' + sayCut(l.name || '', 40); }
+function psBellFns(l) {
+  return [`function CallMan($say = ${psStr(BELL_ASK)}){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
+    '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l).slice(0, 60))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}`,
+    '}',
+    'function Remind(){ $s = $script:bellT.Elapsed.TotalSeconds; if($script:bellN -lt 3 -and $s -ge @(60, 300, 900)[$script:bellN]){ $script:bellN++; try { [console]::Beep(880, 200); [console]::Beep(660, 200) } catch {} } }   # 아무도 안 오면 1분·5분·15분에 소리',
+    'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null } }   # 답했으니 알림을 거둠'];
+}
+function pyBellFns(l) {
+  return ['_bell = {"n": None, "t": 0.0, "k": 0}',
+    `def call_man(say=${pyJ(BELL_ASK)}):   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
+    '    man_came()',
+    '    if sys.platform != "win32": return',
+    '    try:',
+    '        import ctypes; from ctypes import wintypes as t; u = ctypes.WinDLL("user32"); s = ctypes.WinDLL("shell32")',
+    '        class N(ctypes.Structure): _fields_ = [("size", t.DWORD), ("hwnd", t.HWND), ("id", t.UINT), ("flags", t.UINT), ("msg", t.UINT), ("icon", t.HICON), ("tip", t.WCHAR * 128), ("state", t.DWORD), ("mask", t.DWORD), ("info", t.WCHAR * 256), ("ver", t.UINT), ("title", t.WCHAR * 64), ("kind", t.DWORD), ("guid", ctypes.c_byte * 16), ("big", t.HICON)]',
+    '        u.CreateWindowExW.restype = t.HWND; u.CreateWindowExW.argtypes = [t.DWORD, t.LPCWSTR, t.LPCWSTR, t.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, t.HWND, t.HMENU, t.HINSTANCE, t.LPVOID]',
+    '        u.LoadIconW.restype = t.HICON; u.LoadIconW.argtypes = [t.HINSTANCE, ctypes.c_void_p]; u.DestroyWindow.argtypes = [t.HWND]; s.Shell_NotifyIconW.argtypes = [t.DWORD, ctypes.POINTER(N)]',
+    '        n = N(); n.size = ctypes.sizeof(N); n.hwnd = u.CreateWindowExW(0, "STATIC", "", 0, 0, 0, 0, 0, None, None, None, None); n.id = 1; n.flags = 2 | 4 | 16; n.icon = u.LoadIconW(None, 32515)',
+    `        n.tip = ${pyJ(bellName(l).slice(0, 60))}; n.title = ${pyJ(bellName(l))}; n.info = str(say)[:250]; n.kind = 2`,
+    '        s.Shell_NotifyIconW(0, ctypes.byref(n)); _bell["n"] = lambda: (s.Shell_NotifyIconW(2, ctypes.byref(n)), u.DestroyWindow(n.hwnd)); _bell["t"] = time.monotonic(); _bell["k"] = 0',
+    '    except Exception: pass',
+    'def remind():   # 아무도 안 오면 1분·5분·15분에 소리',
+    '    if _bell["n"] and _bell["k"] < 3 and time.monotonic() - _bell["t"] >= (60, 300, 900)[_bell["k"]]:',
+    '        _bell["k"] += 1',
+    '        try: import winsound; winsound.Beep(880, 200); winsound.Beep(660, 200)',
+    '        except Exception: pass',
+    'def man_came():   # 답했으니 알림을 거둠',
+    '    f = _bell["n"]; _bell["n"] = None',
+    '    if f:',
+    '        try: f()',
+    '        except Exception: pass',
+    'import atexit; atexit.register(man_came)'];
+}
 function genAuto() {
   return String.raw`# -*- 매크로 설계소: 정해진 시각에 저절로 실행 -*-   (윈도우 작업 스케줄러 → 작업방의 RUN.bat --auto → 이 파일)
 # 하는 일: 화면이 잠겨 있으면 안 함 → 다른 매크로가 끝나기를 기다림 → 10초 전에 알림(F9 = 이번엔 안 함) → 실행
@@ -16783,7 +16825,7 @@ function psRunLogFns(l) {
     "    [System.IO.File]::AppendAllText($script:RunLogFile, ((Get-Date).ToString('HH:mm:ss') + \"`t\" + ([string]$msg -replace '[\\r\\n]+', ' ') + \"`r`n\"), (New-Object System.Text.UTF8Encoding $true))",
     '  } catch {}',
     '}',
-    'function RunEnd($why){ if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
+    'function RunEnd($why){ if($script:bell){ ManCame }; if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
     'function RunDie($e){   # 예상 못 한 오류로 끝날 때. 글에는 값이 섞일 수 있어 종류와 줄 번호만',
     "  RunLog ('[오류] 예상 못 한 오류 (' + $e.Exception.GetType().Name + ', ' + $e.InvocationInfo.ScriptLineNumber + '번째 줄)'); FailShot; RunEnd '예상 못 한 오류'",
     '}',
