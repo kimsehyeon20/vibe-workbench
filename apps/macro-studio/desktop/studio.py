@@ -120,7 +120,7 @@ class Win:
         P, D, I, W = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
         self.u, self.k, self.c = (ctypes.WinDLL(n, use_last_error=True) for n in ('user32', 'kernel32', 'crypt32'))
         for f, r, a in ((self.u.MessageBoxW, I, [P, W, W, D]), (self.u.ShowWindow, I, [P, I]), (self.u.IsWindow, I, [P]), (self.u.IsIconic, I, [P]), (self.u.IsWindowVisible, I, [P]), (self.u.SetForegroundWindow, I, [P]),
-                        (self.u.GetWindowTextW, I, [P, W, I]), (self.u.GetClassNameW, I, [P, W, I]), (self.u.GetWindowThreadProcessId, D, [P, P]), (self.u.EnumWindows, I, [P, P]),
+                        (self.u.GetWindowTextW, I, [P, W, I]), (self.u.GetClassNameW, I, [P, W, I]), (self.u.GetWindow, P, [P, D]), (self.u.GetWindowThreadProcessId, D, [P, P]), (self.u.EnumWindows, I, [P, P]),
                         (self.u.keybd_event, None, [ctypes.c_ubyte, ctypes.c_ubyte, D, P]), (self.u.AllowSetForegroundWindow, I, [D]), (self.k.CreateMutexW, P, [P, I, W]), (self.k.WaitForSingleObject, D, [P, D]), (self.k.LocalFree, P, [P])):
             f.restype, f.argtypes = r, a
 
@@ -270,11 +270,12 @@ class Win:
             if c.value.startswith('Chrome_WidgetWin_') and self.u.IsWindowVisible(h) and self.u.GetWindowTextW(h, t, 300):
                 self.u.GetWindowThreadProcessId(h, ctypes.byref(pid))
                 ours = bool(self.proc) and pid.value == self.proc.pid
-                if ours or (not self.sure and t.value.startswith(TITLE) and not re.search(r'(Edge|Chrome)\W*$', t.value)):
-                    got.append((not ours, h))
+                named = t.value.startswith(TITLE) and not re.search(r'(Edge|Chrome)\W*$', t.value)
+                if (ours or (named and not self.sure)) and not self.u.GetWindow(h, 4):   # 4 = 주인 창. 있으면 창에 딸린 말풍선(번역할까요?·암호 저장)
+                    got.append((not ours, not named, h))
             return 1
         self.u.EnumWindows(ctypes.cast(each, ctypes.c_void_p), None)
-        self.hwnd = min(got)[1] if got else None
+        self.hwnd = min(got)[2] if got else None
         self.sure = self.sure or bool(got and not min(got)[0])
         return self.hwnd
 

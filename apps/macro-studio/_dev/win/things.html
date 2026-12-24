@@ -9,7 +9,7 @@
   .gnb { position: relative; display: inline-block; padding: 5px 14px; background: #246; color: #fff; } .gnb ul { display: none; position: absolute; left: 0; top: 100%; background: #fff; color: #000; border: 1px solid #246; margin: 0; padding: 4px; list-style: none; width: 130px; z-index: 6; } .gnb:hover ul { display: block; } .gnb li a { display: block; padding: 5px; color: #000; }
   #body { border: 1px solid #888; min-height: 40px; width: 300px; padding: 4px; }
 </style></head><body>
-<p id="log">시작 전</p>
+<p id="log" role="status">시작 전</p>
 <div class="gnb">전자결재<ul><li><a href="#" id="gnb1">기안하기</a></li><li><a href="#" id="gnb2">결재함</a></li></ul></div>
 <table>
   <tr><td><button id="dbl">두 번 누르기</button></td><td><button id="ctx">오른쪽 단추로</button><ul id="menu" role="menu" hidden><li role="menuitem">이름 바꾸기</li><li role="menuitem">복사본 만들기</li></ul></td></tr>
