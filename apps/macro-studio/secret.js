@@ -117,7 +117,7 @@ function agentTop() {   // 맨 위 단추의 글자
 function agentOpen() {
   if (document.querySelector('.agent-box')) return;
   const d = document.createElement('dialog'); d.className = 'ask-box agent-box'; d.setAttribute('aria-labelledby', 'agent-t'); desk.aiEdit = false; desk.aiKind = ''; desk.aiModels = null; desk.aiSay = null;
-  d.innerHTML = '<h3 id="agent-t">🔌 에이전트 연결</h3><p>말로 부탁하면 매크로를 만들고 고쳐 줄 AI 예요. 녹화와 실행은 연결하지 않아도 되고, 실행에는 요금이 들지 않아요.</p><div class="agent-body"></div><p class="agent-say" id="agent-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button></div>';
+  d.innerHTML = '<h3 id="agent-t">🔌 에이전트 연결</h3><p>말로 부탁하면 매크로를 만들고 고쳐 줄 AI 예요. 녹화와 실행은 연결하지 않아도 되고, 실행에는 요금이 들지 않아요.</p><div class="agent-body"></div><p class="agent-say" id="agent-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" id="agent-close" data-a="no">닫기</button></div>';
   const end = () => { d.querySelectorAll('input[type="password"]').forEach(x => { x.value = ''; }); d.close(); d.remove(); desk.aiEdit = false; agentTop(); if (typeof aiRender === 'function' && document.getElementById('ai-body')) { aiReq(); aiRender(); } };
   d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const b = d.querySelector('#desk-ai-save'); if (b) b.click(); } });
   d.querySelector('[data-a="no"]').onclick = end; document.body.append(d); agentDraw(); d.showModal(); const f = d.querySelector('#desk-ai-k') || d.querySelector('button'); if (f) f.focus();

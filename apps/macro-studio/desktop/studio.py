@@ -260,6 +260,8 @@ class Win:
         if self.hwnd and self.u.IsWindow(self.hwnd) and self.u.IsWindowVisible(self.hwnd):
             return self.hwnd
         got = []
+        if self.proc and self.proc.poll() is not None:   # 처음 켜는 엣지는 스스로 다시 켜지기도 함(창의 주인 번호가 바뀜) → 번호로는 못 찾으니 다시 제목으로
+            self.sure = False
 
         @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
         def each(h, _):

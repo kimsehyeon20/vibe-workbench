@@ -1,6 +1,21 @@
 ﻿# 개발용: 사람처럼 — 진짜 마우스·키보드로 일하면서 녹화 → 화면을 처음으로 → 녹화한 것만 재생 → 손으로 했을 때와 결과가 같은지. run.ps1 이 불러 씀 (Ok·Until·Shot·Part·Push·Ws·RunEnd·TestRec·Hand 를 같이 씀)
 Add-Type @"
 using System; using System.Runtime.InteropServices;
+public class Tops {   // 크로미움 창들을 있는 그대로 (번호·주인·보임·접힘·제목)
+  delegate int Cb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern int EnumWindows(Cb c, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string All() {
+    System.Text.StringBuilder o = new System.Text.StringBuilder();
+    EnumWindows(delegate (IntPtr h, IntPtr l) { System.Text.StringBuilder c = new System.Text.StringBuilder(80), t = new System.Text.StringBuilder(300); GetClassNameW(h, c, 80); if (!c.ToString().StartsWith("Chrome_WidgetWin_")) return 1; GetWindowTextW(h, t, 300); uint p; GetWindowThreadProcessId(h, out p);
+      if (t.Length > 0 || IsWindowVisible(h)) o.Append("\n    창 " + h.ToInt64() + " 주인 " + p + (IsWindowVisible(h) ? " 보임" : " 숨음") + (IsIconic(h) ? " 접힘" : "") + " '" + t + "'"); return 1; }, IntPtr.Zero);
+    return o.ToString();
+  }
+}
 public class Ime {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string id, uint f);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -27,6 +42,7 @@ function Front(){ try { return $AE::FromHandle([Hand]::GetForegroundWindow()).Cu
 function Inv($e){ $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }   # 앞 창을 안 바꾸고 누르기 (녹화·재생 사이의 준비용)
 function NewRoom([string]$say){ $n = @((Ws).loops).Count; Ok (Push '+ 새 작업방') "[+ 새 작업방] $say"; Ok (Until { @((Ws).loops).Count -eq ($n + 1) } 15) '새 작업방이 저장됨'; return }
 function RecOn(){ TestRec; Ok (Push '● 녹화') '[● 녹화]'; $line = ''; foreach($k in 1..12){ $x = Win '매크로 설계소'; $o = $null; $line += $(if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ ([string]$o.Current.WindowVisualState).Substring(0, 3) } else { '-' }) + ' '; Start-Sleep -Milliseconds 200 }; Write-Host "  [창 상태] $line"; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3
+  if($line -notmatch 'Min'){ Write-Host "  [창 번호]$([Tops]::All())"; Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='pythonw.exe' OR Name='python.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $c = [string]$_.CommandLine; Write-Host "    프로그램 $($_.ProcessId) ← $($_.ParentProcessId) $($c.Substring(0, [Math]::Min(170, $c.Length)))" } }
   $x = Win '매크로 설계소'; $o = $null; $v = $(if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ [string]$o.Current.WindowVisualState }); Ok (-not $x -or $v -eq 'Minimized') "녹화를 시작하면 프로그램 창이 내려가 시작 화면이 보임: $v $(if($x){ $x.Current.BoundingRectangle }) · 맨 앞 창 '$(Front)'"; Shot 'rec-start' }
 function RecOff([string]$say){   # F9 → 들어온 동작들을 한 줄씩 적어 둠
   Start-Sleep 1; [Hand]::Key(0x78); $s = Until { $x = @((Ws).loops[-1].steps); if($x.Count -gt 0){ ,$x } } 40; Ok $s "녹화가 목록에 들어옴: $say"; $i = 0
@@ -34,7 +50,7 @@ function RecOff([string]$say){   # F9 → 들어온 동작들을 한 줄씩 적�
 }
 function Grade($w){ $x = @(Names $w '^연습장 v4'); if($x.Count){ return ($x[0] -replace ' · [\d.]+초 · 코드 .*$', '') }; return '' }
 
-if($true){
+try {
   Write-Host '④-3 사람처럼: 연습장 3건을 손으로 하며 녹화 → 재생'
   Write-Host ('  [입력기] 폴더 ' + (Test-Path "$env:WINDIR\System32\IME\IMEKR") + ' · 지금 ' + (@(Get-WinUserLanguageList | ForEach-Object { $_.LanguageTag }) -join ','))
   try { $l = New-WinUserLanguageList 'ko-KR'; $l.Add('en-US'); Set-WinUserLanguageList $l -Force -WarningAction SilentlyContinue; Write-Host ('  [입력기] ' + ((Get-WinUserLanguageList)[0].InputMethodTips -join ' ')) } catch { Write-Host ('  [입력기] ' + $_.Exception.Message) }
@@ -67,9 +83,9 @@ if($true){
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $again = Grade $pg; Ok ($again -eq $hand -and $again -ne '') ("재생한 결과가 손으로 한 것과 같음`n     손   $hand`n     재생 $again")
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
-}
+} catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 }
 
-if($true){
+try {
   Write-Host '④-4 AI 바이브코딩: 연결 → 말로 부탁 → 미리보기 → 적용 → 실행 (이 PC 안의 가짜 AI)'
   $ai = Start-Process -FilePath (Get-Command node).Source -ArgumentList ('"' + (Join-Path $PSScriptRoot 'mock_ai.mjs') + '"'), 8765, ('"' + $Out + '"') -PassThru -WindowStyle Minimized
   Ok (Until { try { (New-Object System.Net.Sockets.TcpClient '127.0.0.1', 8765).Connected } catch {} } 20) '가짜 AI 가 켜짐'
@@ -83,7 +99,7 @@ if($true){
   $u = $(if($kind -eq 'openai'){ 'http://127.0.0.1:8765/v1' } else { 'http://127.0.0.1:8765' }); Ok (Put 'desk-ai-base' $u) "주소 넣기 ($kind)"; Ok (Put 'desk-ai-model' $(if($kind -eq 'openai'){ 'mock-large' } else { 'mock-claude' })) '모델 이름'
   [void](Put 'desk-ai-k' 'wrong-key'); Ok (Push '저장하고 확인') '틀린 키로 [저장하고 확인]'; $t = Say 'agent-say' '401|맞지 않' 20; Ok $t ('틀린 키면 까닭을 말함: ' + $t); Shot 'agent-wrong'
   Ok (Push '바꾸기') '[바꾸기]'; [void](Put 'desk-ai-k' 'test-key-for-mock'); Ok (Push '저장하고 확인') '맞는 키로 [저장하고 확인]'; $t = Say 'agent-say' '연결|됐|확인' 20; [void](Until { $script:t2 = Say 'agent-say' '✔|돼요|됐어요|잘' 1; $script:t2 } 15); Ok $script:t2 ('연결됨: ' + $script:t2 + ' / ' + $t); Shot 'agent-ok'
-  $f = Join-Path $env:LOCALAPPDATA 'MacroStudio\ai.json'; $raw = $(if(Test-Path -LiteralPath $f){ [System.IO.File]::ReadAllText($f, $utf8) }); Ok ("$raw" -match 'mock' -and "$raw" -notmatch 'test-key-for-mock') '키는 파일에 그대로 안 적힘'; Ok (Push '닫기') '연결 창 [닫기]'
+  $f = Join-Path $env:LOCALAPPDATA 'MacroStudio\ai.json'; $raw = $(if(Test-Path -LiteralPath $f){ [System.IO.File]::ReadAllText($f, $utf8) }); Ok ("$raw" -match 'mock' -and "$raw" -notmatch 'test-key-for-mock') '키는 파일에 그대로 안 적힘'; $x = Id (App) 'agent-close'; Ok $x '연결 창 [닫기]'; Inv $x
   function Ask([string]$req, [string]$want, [int]$n){   # 말로 부탁 → 미리보기 → 적용
     $was = @((Ws).loops[-1].steps | ForEach-Object { $_ } ).Count
     if(-not (Seen (Id (App) 'ai-req'))){ Ok (Push '*AI로 고치기*') '[🤖 AI로 고치기]' }
@@ -91,7 +107,7 @@ if($true){
     $b = Until { $x = Id (App) 'ai-apply'; if($x){ $x } } 40; Ok $b '미리보기와 [적용]이 나옴'; if(-not $b){ Write-Host ('  [AI] ' + (Say 'ai-status' '.' 2)); return $false }
     $t = Say 'ai-preview' '.' 3; Write-Host ('  [미리보기] ' + $t.Substring(0, [Math]::Min(500, $t.Length))); Ok ($t -like "*$want*") "설명이 부탁과 맞음 ($want)"; Shot 'ai-preview'
     Ok (@((Ws).loops[-1].steps).Count -eq $was) '적용을 누르기 전에는 아무것도 안 바뀜'; Inv $b
-    Ok (Until { ((Ws).loops[-1] | ConvertTo-Json -Depth 12 -Compress) -match $script:mark } 15) '적용하면 작업방에 저장됨'; Ok (Push '닫기') 'AI 창 [닫기]'; return $true
+    Ok (Until { ((Ws).loops[-1] | ConvertTo-Json -Depth 12 -Compress) -match $script:mark } 15) '적용하면 작업방에 저장됨'; $x = Id (App) 'ai-close'; Ok $x 'AI 창 [닫기]'; if($x){ Inv $x }; return $true
   }
   function Again([string]$say, [string]$re){   # 연습장을 처음으로 → 실행 → 채점
     Inv (Id $pg 'reset'); [void](Until { (Names $pg '^아직 시작 전이에요').Count } 10); [System.IO.File]::WriteAllText((Join-Path $Out ('before-' + $script:shot + '.txt')), (LogText $dir), $utf8); $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'
@@ -102,12 +118,12 @@ if($true){
     $q1 = @(Get-ChildItem -LiteralPath $Out -Filter 'ai-ask-*.json' | Sort-Object LastWriteTime)[-1]; $body = [System.IO.File]::ReadAllText($q1.FullName, $utf8); Ok ($body -match '접수번호를 읽어서' -and $body -notmatch '연습1|0101') '녹화한 글자(연습1·날짜)는 AI 로 안 나감'
     Again '녹화 + AI 가 고친 것' '결과 9/9' }
   $script:mark = '"type":"repeat"'; if(Ask '세 번 되풀이하는 걸 반복문 하나로 묶어 줘. 성명은 연습1, 연습2, 연습3 / 희망일은 2027-01-01, 02, 03 / 금액은 1000, 2000, 3000' '반복문 하나' 1){ Again 'AI 가 반복문으로 묶은 것' '결과 9/9' }
-  Ok (Push '*AI로 고치기*') '[🤖 AI로 고치기]'; Ok (Push '*마지막 AI 변경 되돌리기*') '[↩ 마지막 AI 변경 되돌리기]'; Ok (Until { ((Ws).loops[-1] | ConvertTo-Json -Depth 12 -Compress) -notmatch '"type":"repeat"' } 10) '되돌리면 반복문으로 묶기 전으로'; [void](Push '닫기')
+  Ok (Push '*AI로 고치기*') '[🤖 AI로 고치기]'; Ok (Push '*마지막 AI 변경 되돌리기*') '[↩ 마지막 AI 변경 되돌리기]'; Ok (Until { ((Ws).loops[-1] | ConvertTo-Json -Depth 12 -Compress) -notmatch '"type":"repeat"' } 10) '되돌리면 반복문으로 묶기 전으로'; $x = Id (App) 'ai-close'; if($x){ Inv $x }
   if(-not $ai.HasExited){ $ai.Kill() }
   Write-Host ([System.IO.File]::ReadAllText((Join-Path $Out 'ai-asks.txt'), $utf8))
-}
+} catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 }
 
-if($true){
+try {
   Write-Host '④-5 여러 가지 동작: 두 번 누르기 · 우클릭 메뉴 · 끌기 · 안쪽 목록 휠 · 라디오 · 여러 줄 글 · 복사·붙이기 · 검색해서 고르기 · 펼침 메뉴 · 팝업 · 본문'
   $tg = NewEdge (([Uri](Join-Path $PSScriptRoot 'things.html')).AbsoluteUri) '동작 시험*'; Ok $tg '동작 시험 쪽을 새 창으로'; [void](Until { Seen (Id $tg 'dbl') } 30)
   function Log1(){ return [string](Id $tg 'log').Current.Name + ((@((Id $tg 'log').FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
@@ -129,9 +145,9 @@ if($true){
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $again = Log1
   foreach($k in '두번', '메뉴', '놓기', '목록', '구분', '붙임', '사유', '담당자', '고름', '결재선', '본문', '메뉴이동', '끝'){ $x = [regex]::Match($hand, "(?<=\| $k=)[^|]*").Value.Trim(); $y = [regex]::Match($again, "(?<=\| $k=)[^|]*").Value.Trim(); Ok ($x -eq $y) "재생 [$k] 손 '$x' · 재생 '$y'" }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
-}
+} catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 }
 
-if($true){
+try {
   Write-Host '④-6 일반 윈도우 프로그램: 메모장에 쓰고 Ctrl+S → 저장 창에 이름 → 저장'
   $nf = Join-Path $env:PUBLIC 'recnote.txt'; if(Test-Path -LiteralPath $nf){ Remove-Item -LiteralPath $nf }
   function Note(){ $was = @(Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }); Start-Process notepad.exe; return (Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*' -and $was -notcontains $w.Current.ProcessId){ return $w } } } 20) }
@@ -145,5 +161,5 @@ if($true){
   Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 120; Shot 'note-replay'; if($e -like '=== 끝까지*'){ Tail $dir 30 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); [void](Until { Test-Path -LiteralPath $nf } 6); $again = Txt; Ok ($again -eq $hand) ("파일이 손으로 한 것과 같음: $again"); if($np){ & taskkill /PID $np.Current.ProcessId /T /F 2>$null | Out-Null }
   [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
-}
+} catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 }
 $rooms = @((Ws).loops).Count

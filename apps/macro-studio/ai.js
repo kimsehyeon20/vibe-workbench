@@ -749,7 +749,7 @@ function aiRender() {
   }
   h += `<details class="ai-peek"><summary>보낼 내용 보기 (가린 값 ⟦가림N⟧ 확인)</summary><pre id="ai-peek-pre"></pre></details>
     <div id="ai-status" class="ai-status" role="status"></div>
-    <div id="ai-preview"></div>`;
+    <div id="ai-preview" role="region" aria-label="AI 가 바꿀 내용 미리보기"></div>`;
   if (ai.undo && ai.undo.loopId === l.id) h += `<button type="button" class="mini wide ghost" id="ai-undo">↩ 마지막 AI 변경 되돌리기</button>`;
   const hm = l.aiHeal === 'ai' || l.aiHeal === 'human' ? l.aiHeal : 'off';
   h += `<div class="ai-key ai-heal"><label class="field"><span>🩹 PC에서 실행 중 못 찾으면 (이 작업방)</span><select id="ai-heal">
