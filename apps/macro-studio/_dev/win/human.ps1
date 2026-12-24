@@ -79,6 +79,7 @@ try {
   $c = Until { $x = Id $pg 'dlgClose'; if(Seen $x){ $x } } 10; Ok $c '알림 창이 뜸'; if($c){ Start-Sleep -Milliseconds 600; Mid $c }
   $r = $pg.Current.BoundingRectangle; [void][Hand]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height * 0.6)); foreach($k in 1..60){ if(Seen (Id $pg 'bottom')){ break }; [Hand]::Wheel(-120) }; foreach($k in 1..3){ [Hand]::Wheel(-120) }; Start-Sleep 1; Shot 'human-bottom'; Mid (Id $pg 'bottom'); Start-Sleep 1
   $hand = Grade $pg; Ok ($hand -match '결과 8/9' -or (-not $ko -and $hand -match '결과 7/9')) ('손으로 한 결과: ' + $hand); Shot 'human-done'; RecOff '연습장'
+  $st = @((Ws).loops[-1].steps); $n = @($st | Where-Object { $_.act -eq 'set' -and $_.value -eq '2 인사팀' }).Count; Ok ($n -eq 3 -and -not @($st | Where-Object { $_.preset -eq 'tab' }).Count) "부서 세 번이 모두 '칸 ← 값' 으로 (Tab 뒤에 글자로 고른 것도): $n"
   Inv (Id $pg 'reset'); Ok (Until { (Names $pg '^아직 시작 전이에요').Count } 10) '화면을 처음으로 되돌림'; Start-Sleep 1
   Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 240; Shot 'human-replay'; Tail $dir 70
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $again = Grade $pg; Ok ($again -eq $hand -and $again -ne '') ("재생한 결과가 손으로 한 것과 같음`n     손   $hand`n     재생 $again")
@@ -140,11 +141,13 @@ try {
   Mid (Id $tg 'pop'); $pw = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -like '결재선 찾기*'){ return $w } } } 10; Ok $pw '팝업 창이 뜸'; if($pw){ $e = Until { Part $pw '한지민 팀장' 'Button' } 8; Start-Sleep 1; Mid $e }; Write-Host '  한 일 9. [찾기] → 팝업에서 [한지민 팀장]'
   Start-Sleep 1; Mid (Id $tg 'body'); Typ 'hello'; Write-Host '  한 일 10. 본문 편집기에 hello'
   $a = At (Part $tg '전자결재'); [void][Hand]::SetCursorPos($a[0], $a[1]); Start-Sleep -Milliseconds 700; $e = Until { $x = Id $tg 'gnb2'; if(Seen $x){ $x } } 5; Mid $e; Write-Host '  한 일 11. 메뉴 [전자결재]에 마우스를 올려 펼친 뒤 [결재함]'
-  Mid (Id $tg 'done'); Write-Host '  한 일 12. [다 했어요]'; $hand = Log1; Shot 'things-hand'; Ok ($hand -match '두번=1' -and $hand -match '끝=예') ('손으로 한 결과: ' + $hand); RecOff '여러 동작'
+  Mid (Id $tg 'sv'); Write-Host '  한 일 12. [저장] (누르면 1.2초 동안 "저장 중…")'; Start-Sleep 1
+  Mid (Id $tg 'done'); Write-Host '  한 일 13. [다 했어요]'; $hand = Log1; Shot 'things-hand'; Ok ($hand -match '두번=1' -and $hand -match '끝=예') ('손으로 한 결과: ' + $hand); RecOff '여러 동작'
+  $st = @((Ws).loops[-1].steps); foreach($k in '복사본 만들기', '김영희 대리', '저장', '사원 37'){ Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -eq $k }).Count -eq 1) "이름으로 적힘: $k" }; Ok (@($st | Where-Object { $_.type -eq 'click' }).Count -eq 0) '누른 것 가운데 좌표로만 적힌 것이 없음'
   Inv (Id $tg 'reset'); Start-Sleep 1; Write-Host ('  처음으로: ' + (Log1)); [System.Windows.Forms.Clipboard]::Clear()
   Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 200; Shot 'things-replay'; if($e -like '=== 끝까지*'){ Tail $dir 60 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $again = Log1
-  foreach($k in '두번', '메뉴', '놓기', '목록', '구분', '붙임', '사유', '담당자', '고름', '결재선', '본문', '메뉴이동', '끝'){ $x = [regex]::Match($hand, "(?<=\| $k=)[^|]*").Value.Trim(); $y = [regex]::Match($again, "(?<=\| $k=)[^|]*").Value.Trim(); Ok ($x -eq $y) "재생 [$k] 손 '$x' · 재생 '$y'" }
+  foreach($k in '두번', '저장', '메뉴', '놓기', '목록', '구분', '붙임', '사유', '담당자', '고름', '결재선', '본문', '메뉴이동', '끝'){ $x = [regex]::Match($hand, "(?<=\| $k=)[^|]*").Value.Trim(); $y = [regex]::Match($again, "(?<=\| $k=)[^|]*").Value.Trim(); Ok ($x -eq $y) "재생 [$k] 손 '$x' · 재생 '$y'" }
   Home
 } catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 }
 

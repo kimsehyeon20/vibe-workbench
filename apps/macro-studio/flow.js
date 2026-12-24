@@ -140,7 +140,7 @@ function flowRun(l, answers, opts) {
           for (;; g.t++) { const keep = groups.length; groups.push(g); try { run(s.children, depth + 1, inLoop); break; } catch (e) { if (e !== g) throw e; put(depth + 1, null, 'round', `${g.t + 1}번째 다시`); } finally { groups.length = keep; } }
           break;
         }
-        case 'if': {
+        case 'if': case 'check': {
           const w = s.what || 'region';
           let ok, how;
           if (w === 'var') {
@@ -160,6 +160,11 @@ function flowRun(l, answers, opts) {
             const a = ask({ id: s.id, kind: 'text', label: `화면 영역에서 읽을 ${s.read === 'number' ? '숫자' : '글자'}를 적어 주세요${two ? ' (영역1)' : ''}`, placeholder: s.read === 'number' ? '예: 1,250' : '예: 승인' });
             const b = two ? ask({ id: s.id, kind: 'text', label: '영역2에서 읽을 값', placeholder: '' }) : fill(s.value);
             ok = flowCond(s, a, b, two); how = `읽은 값 "${a}"${two ? ` · 영역2 "${b}"` : ''}`;
+          }
+          if (s.type === 'check') {   // ✅ 값 확인 (듀엣 1): 틀리면 PC 에선 멈춰 묻거나(stop) 적고 계속(warn). 흐름 보기는 멈춤까지만 보여 주고 이어서 봄
+            put(depth, s, 'cond', `${base} → ${ok ? '맞음' : '틀림'}`, { how, ok });
+            if (!ok) put(depth, s, checkFail(s) === 'warn' ? 'warn' : 'pause', checkFail(s) === 'warn' ? `확인 틀림 (${how}) — 기록에 적고 계속해요` : `확인 틀림 (${how}) — PC 에선 여기서 멈추고 물어요 (F8 다시 확인 · F7 무시하고 진행 · F9 끝)`);
+            break;
           }
           put(depth, s, 'cond', `${base} → ${ok ? '맞음' : '아님'}`, { how, ok });
           const branch = ok ? s.children : s.elseChildren;

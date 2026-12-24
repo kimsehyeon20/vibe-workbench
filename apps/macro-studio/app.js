@@ -37,6 +37,7 @@ const TYPES = {
   aiask:    { ico: '🤖', label: 'AI에게 묻기 (실행 중 판단 → 변수)' },
   repeat:   { ico: '🔁', label: '반복문 (동작을 묶어 반복)' },
   if:       { ico: '❓', label: '조건 (맞으면 동작 실행)' },
+  check:    { ico: '✅', label: '값이 맞는지 확인 (틀리면 멈춤)' },
   group:    { ico: '📂', label: '이름 묶음 (동작을 한 덩어리로)' },
   call:     { ico: '🧩', label: '다른 작업방 실행' },
   break:    { ico: '⏏️', label: '반복 빠져나가기' },
@@ -139,6 +140,7 @@ const AFTERS = { none: '(없음)', enter: '엔터(다음 줄)', tab: '탭(다음
 
 /* 조건 동작: 무엇을 확인 / 비교 연산자 */
 const WHAT = { region: '화면 영역 글자·숫자', var: '변수 값', web: '웹 요소가 있는지', img: '이미지가 보이는지', text: '글자가 보이는지' };
+const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '콤보 상자' };   // 녹화기 KindOf·PS WebTypes·파이썬 _WEB_TYPES 와 같은 이름
 const OPS_NUM = { gt: '보다 큼 (>)', lt: '보다 작음 (<)', ge: '크거나 같음 (≥)', le: '작거나 같음 (≤)', eq: '같음 (=)', ne: '다름 (≠)', empty: '비었음 (못 읽음)' };
 const OPS_TEXT = { has: '포함', eq: '같음 (=)', ne: '다름 (≠)', empty: '비었음 (못 읽음)' };
 const OPS_SEE = { yes: '보이면', no: '안 보이면' };
@@ -375,7 +377,12 @@ function webShort(s, n = 16) {   // 목록·안내에 쓰는 짧은 말: 웹 요
   return a + t.slice(0, n) + z + (webBy(s) === 'name' && CTYPE[k] && k !== 'any' ? `(${CTYPE[k]})` : '');
 }
 /* ❓ 조건: 웹 요소가 있나 (D21) — 찾는 칸(by·name·aid·near·side·match·ctype·win·nth)은 웹 요소 찾기(webclick)와 같음. nth 는 옆 글자의 몇 번째 칸일 때만, 이름·칸 번호는 하나라도 있으면 */
-function isWebIf(s) { return s.type === 'if' && s.what === 'web'; }
+/* ❓ 조건과 ✅ 확인(듀엣 1)은 같은 칸·같은 실행 부품(genPSCond·genPYCond·ahkCond)을 씀. 확인은 안에 담는 동작이 없고, 틀리면 멈춰 묻거나(stop) 적고 계속(warn) */
+function isCond(s) { return !!s && (s.type === 'if' || s.type === 'check'); }
+const CHECK_FAIL = { stop: '멈추고 묻기', warn: '적어 두고 계속' };
+function checkFail(s) { return s && s.fail === 'warn' ? 'warn' : 'stop'; }
+function checkWait(s) { if (!s || s.what === 'var') return 0; const n = Math.round(Number(s.wait)); return Number.isFinite(n) && n > 0 ? Math.min(n, 120) : 0; }   // 변수는 스스로 안 바뀌어 기다려도 같음
+function isWebIf(s) { return isCond(s) && s.what === 'web'; }
 function ifAble(s) { return s.op === 'able' || s.op === 'gray'; }   // 누를 수 있나까지 봄
 function ifNot(s) { return s.op === 'no' || s.op === 'gray'; }
 function ifTidy(s) {
@@ -529,9 +536,9 @@ function recNear(s) {   // 녹화할 때 확인해 둔 기준 글자들 [{ t, si
 /* 화면 자리(X·Y·네모)로 하는 동작: 앞에서 저절로 스크롤하면 엉뚱한 곳이 됨. 마우스 이동은 누르지 않아 안 셈 */
 function usesXy(s) {
   if (s.type === 'click' || s.type === 'drag') return true;
-  if (s.type === 'if' && s.src === 'region2' && s.mode2 !== 'cursor') return true;
-  if (s.type === 'readput' || (s.type === 'setvar' && s.from === 'read') || (s.type === 'if' && (!s.what || s.what === 'region'))) return s.mode !== 'cursor';
-  if (s.type === 'imgclick' || s.type === 'textclick' || (s.type === 'if' && (s.what === 'img' || s.what === 'text'))) return s.area === 'region';
+  if (isCond(s) && s.src === 'region2' && s.mode2 !== 'cursor') return true;
+  if (s.type === 'readput' || (s.type === 'setvar' && s.from === 'read') || (isCond(s) && (!s.what || s.what === 'region'))) return s.mode !== 'cursor';
+  if (s.type === 'imgclick' || s.type === 'textclick' || (isCond(s) && (s.what === 'img' || s.what === 'text'))) return s.area === 'region';
   return s.type === 'aiask' && s.see === 'region';
 }
 /* 바로 다음에 키보드가 있는 칸으로 가는 동작(단축키·글자·붙여넣기)이 올 수 있는 값 넣기들의 id → 이미 그 값이라 손대지 않아도 커서는 그 칸에 둠. 기다리기·변수처럼 커서를 안 옮기는 동작은 건너봄 */
@@ -836,7 +843,7 @@ function imgNames(l, all) {   // all: 꺼 둔 동작 것까지 (varNames 와 같
   const s = new Set(), made = new Set(clipImgNames(l, all));
   (all ? walkSteps : walkOn)(l.steps, x => {
     const n = cleanImgName(x.img);
-    if (n && (x.type === 'imgclick' || (x.type === 'if' && x.what === 'img') || (x.type === 'imgpaste' && !made.has(n)))) s.add(n);
+    if (n && (x.type === 'imgclick' || (isCond(x) && x.what === 'img') || (x.type === 'imgpaste' && !made.has(n)))) s.add(n);
   });
   return [...s];
 }
@@ -888,7 +895,13 @@ function refreshOrphans(l) {
 
 /* ===== 상태 ===== */
 let droppedN = 0;   // cleanSteps 가 뺀 망가진 동작 수 (불러올 때 알림에 씀)
-let state = normalize(store.get(null));
+let state = firstState();   // 여기서 쓰는 상수(CTYPE·WHAT …)는 이 줄보다 위에 있어야 함 → 시험 start_test
+function firstState() {
+  const raw = store.get(null);
+  try { return normalize(raw); } catch (e) {   // 저장된 것을 못 읽어도 프로그램은 켜짐. 원래 것은 옆에 남김
+    console.error(e); try { localStorage.setItem(KEY + '-broken', JSON.stringify(raw)); } catch { /* */ } return normalize(null);
+  }
+}
 ensureFolders(); save();
 let activeId = state.loops[0].id;
 
@@ -964,6 +977,12 @@ function migrateStep(s) {
     if (!Array.isArray(s.elseChildren)) s.elseChildren = [];
     delete s.onTrue; delete s.onFalse; delete s.skip; delete s.skipElse;
     if (!s.what) s.what = 'region';
+    ifTidy(s);
+  }
+  if (s.type === 'check') {   // ✅ 값 확인 (듀엣 1): 안에 담는 동작 없음. 모르는 값은 안전한 쪽(멈추고 묻기·한 번만)
+    delete s.children; delete s.elseChildren;
+    s.fail = checkFail(s);
+    const n = checkWait({ ...s, what: 'region' }); if (n) s.wait = n; else delete s.wait;
     ifTidy(s);
   }
   if (s.type === 'setvar' && s.from === 'textop') {   // ✂️ 글자 다듬기: 모르는 방식은 '앞뒤 빈칸', N 은 1 이상 정수
@@ -1268,6 +1287,7 @@ function stepDesc(s) {
     case 'call': return `작업방 '${callName(s)}' 실행${callLoop(s) ? ` (동작 ${countSteps(callLoop(s))}개)` : ''}`;
     case 'group': return s.called ? `작업방 '${groupName(s)}' 실행 (동작 ${countSteps({ steps: s.children })}개)` : al + `묶음 (동작 ${kidsText(s.children)})${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}`;
     case 'if': return al + condDesc(s);
+    case 'check': return al + '확인: ' + condDesc(s);
     case 'break': return '가장 가까운 반복문을 끝내고 그다음으로';
     case 'next': return '이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로';
     case 'stop': return '매크로를 끝내요';
@@ -1321,6 +1341,7 @@ function stepSay(s) {
     case 'clipsave': return { t: `복사한 그림을 '${cleanImgName(s.img) || '?'}'(으)로 보관`, d: '' };
     case 'imgpaste': return { t: `'${cleanImgName(s.img) || '?'}' 그림 붙여넣기`, d: '' };
     case 'aiask': return { t: `${s.who === 'human' ? '사람' : 'AI'}에게 묻기 → {${cleanVarName(s.saveTo) || '?'}}`, d: String(s.question || '').replace(/\s+/g, ' ').trim() };
+    case 'check': return { t: '확인: ' + checkHead(s).replace(/웹 요소 '/, "'"), d: checkTail(s).replace(/^ → /, '') };
     case 'repeat': case 'if': { const x = al(stepDesc(s)), i = s.type === 'if' ? x.lastIndexOf(' → ') : x.indexOf(' (동작 '); return i > 0 ? { t: x.slice(0, i).replace(/웹 요소 '/, "'"), d: x.slice(i).replace(/^ → |^ /, '').replace(/^\((동작 [^)]*)\)/, '$1') } : { t: x, d: '' }; }
     case 'call': return { t: `'${callName(s)}' 작업방 실행`, d: callLoop(s) ? `동작 ${countSteps(callLoop(s))}개` : '' };
     case 'group': return { t: '이름 묶음', d: `동작 ${kidsText(s.children)}${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}` };
@@ -1364,6 +1385,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'aiask': return [s.who === 'human' ? '사람에게 묻기' : 'AI에게 묻기', x.d, `→ {${cleanVarName(s.saveTo) || '?'}}`];
     case 'repeat': return ['반복', x.t, x.d];
     case 'if': return ['조건', x.t, x.d];
+    case 'check': return ['확인', x.t.replace(/^확인: /, ''), x.d];
     case 'call': return ['작업방 실행', s.loop ? callName(s) : '', x.d];
     case 'group': return ['묶음', s.alias ? '' : '(이름 없음)', x.d];
     default: return [x.t, '', x.d];
@@ -1403,21 +1425,25 @@ function findDesc(s) {
   return `${nth}${act} (못 찾으면 ${nf})`;
 }
 
-function condDesc(s) {
-  const tail = ` → 동작 ${kidsText(s.children)} 실행${countOf(s.elseChildren) ? ` / 아니면 ${kidsText(s.elseChildren)}` : ''}`;
+function condHead(s) {   // "…이면" 까지 (❓ 조건·✅ 확인 공통)
   const what = s.what || 'region';
-  if (what === 'img') return `이미지 '${cleanImgName(s.img) || '?'}'가 ${s.op === 'no' ? '안 보이면' : '보이면'}${tail}`;
-  if (what === 'text') return `글자 '${String(s.text || '').slice(0, 14)}'가 ${s.op === 'no' ? '안 보이면' : '보이면'}${tail}`;
-  if (what === 'web') return `${webShort(s)}${webBy(s) === 'near' && num(s.nth) > 1 ? ` ${num(s.nth)}번째` : ''} ${ifAble(s) ? '을(를) 누를 수' : '이(가)'} ${ifNot(s) ? '없으면' : '있으면'}${tail}`;
+  if (what === 'img') return `이미지 '${cleanImgName(s.img) || '?'}'가 ${s.op === 'no' ? '안 보이면' : '보이면'}`;
+  if (what === 'text') return `글자 '${String(s.text || '').slice(0, 14)}'가 ${s.op === 'no' ? '안 보이면' : '보이면'}`;
+  if (what === 'web') return `${webShort(s)}${webBy(s) === 'near' && num(s.nth) > 1 ? ` ${num(s.nth)}번째` : ''} ${ifAble(s) ? '을(를) 누를 수' : '이(가)'} ${ifNot(s) ? '없으면' : '있으면'}`;
   const kind = s.read === 'text' ? '글자' : '숫자';
   const ops = s.read === 'text' ? OPS_TEXT : OPS_NUM;
   const opL = (ops[s.op] || '').replace(/\s*\(.*\)/, '');
   const left = what === 'var' ? `변수 {${cleanVarName(s.varName) || '?'}}(${kind})` : `영역의 ${kind}`;
-  let head;
-  if (s.op === 'empty') head = `${left}가 비었으면`;
-  else if (what === 'region' && s.src === 'region2') head = `두 영역의 ${kind}가 ${opL}이면`;
-  else head = `${left}가 "${s.value ?? ''}" ${opL}이면`;
-  return head + tail;
+  if (s.op === 'empty') return `${left}가 비었으면`;
+  if (what === 'region' && s.src === 'region2') return `두 영역의 ${kind}가 ${opL}이면`;
+  return `${left}가 "${s.value ?? ''}" ${opL}이면`;
+}
+/* ✅ 확인: "…이면" → "…인지", "보이면" → "보이는지", "있으면" → "있는지" */
+function checkHead(s) { return condHead(s).replace(/보이면$/, '보이는지').replace(/이면$/, '인지').replace(/으면$/, '는지'); }
+function checkTail(s) { const w = checkWait(s); return ` → 틀리면 ${checkFail(s) === 'warn' ? '적고 계속' : '멈춤'}${w ? ` (${w}초까지 기다림)` : ''}`; }
+function condDesc(s) {
+  if (s.type === 'check') return checkHead(s) + checkTail(s);
+  return condHead(s) + ` → 동작 ${kidsText(s.children)} 실행${countOf(s.elseChildren) ? ` / 아니면 ${kidsText(s.elseChildren)}` : ''}`;
 }
 
 /* 입력이 빠졌는지 검사 (빠진 채 내보내면 엉뚱하게 동작) */
@@ -1515,7 +1541,7 @@ function stepIssue(s) {
       if (!isRowsLoop(s) && repCount(s) === 0 && s.children.every(isOff)) return '안의 동작이 모두 꺼져 있어 끝없이 헛돌아요 — 하나는 켜거나 이 반복을 끄세요';
       return null;
     }
-    case 'if': {
+    case 'if': case 'check': {
       const w = s.what || 'region';
       if (w === 'img') { if (!cleanImgName(s.img)) return '이미지 이름을 정하세요'; const a = areaIssue(s); if (a) return a; }
       else if (w === 'text') { if (!String(s.text || '').trim()) return '찾을 글자를 입력하세요'; const a = areaIssue(s); if (a) return a; }
@@ -1533,7 +1559,8 @@ function stepIssue(s) {
         if (s.src === 'region2' && s.op !== 'empty') { if (noArea(s.region2)) return '비교할 영역②를 정하세요'; }
         else if (s.op !== 'empty' && (s.value ?? '') === '') return '비교할 값을 입력하세요';
       }
-      if (!countOf(s.children) && !countOf(s.elseChildren)) return '맞으면 실행할 동작을 넣으세요';
+      if (s.type === 'if' && !countOf(s.children) && !countOf(s.elseChildren)) return '맞으면 실행할 동작을 넣으세요';
+      if (s.type === 'check' && s.wait != null && s.wait !== '' && w !== 'var' && !(Number(s.wait) >= 0 && Number(s.wait) <= 120)) return '기다릴 시간은 0~120초로 적으세요';
       return null;
     }
     case 'aiask': {
@@ -1934,6 +1961,8 @@ function setType(type) {
     call:     { type, loop: (callCan()[0] || {}).id || '', name: '' },
     if:       { type, alias: '', what: 'region', read: 'number', mode: 'screen', region: reg(100, 100, 300, 150), src: 'const', op: 'ge', value: '', mode2: 'screen', region2: reg(100, 300, 300, 350),
                 varName: '', img: '', text: '', area: 'screen', tol: 25, sim: 100, bright: false, children: [], elseChildren: [] },
+    check:    { type, alias: '', what: 'var', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), src: 'const', op: 'eq', value: '', mode2: 'screen', region2: reg(100, 300, 300, 350),
+                varName: '', img: '', text: '', area: 'screen', tol: 25, sim: 100, bright: false, fail: 'stop', wait: 0 },
     break:    { type },
     next:     { type },
     stop:     { type },
@@ -2384,9 +2413,11 @@ function fieldsFor(type) {
       }
       return h;
     }
-    case 'if': {
+    case 'if': case 'check': {
       if (!draft.what) draft.what = 'region';
-      let h = inpT('별명 (선택)', 'alias', '예: 로그인 됐는지')
+      const ck = draft.type === 'check';
+      let h = (ck ? `<p class="hint">상신·저장처럼 <b>되돌릴 수 없는 단추 앞에</b> 넣어요. 읽은 값이 틀리면 거기서 멈춰 <b>무엇이 어떻게 틀렸는지</b> 보여 줘요. (셀레니움 IDE 의 assert/verify)</p>` : '')
+        + inpT('별명 (선택)', 'alias', ck ? '예: 금액 맞는지' : '예: 로그인 됐는지')
         + chips('무엇을 확인하나요', 'what', WHAT);
       const w = draft.what;
       if (w === 'img') {
@@ -2434,6 +2465,13 @@ function fieldsFor(type) {
           : `<p class="hint">글자를 못 읽으면(빈 값) "비었음"을 뺀 모든 비교는 <b>안 맞음</b>으로 처리돼요(엉뚱하게 실행되지 않게).</p>`;
         if (w === 'region') h += `<p class="hint">START 메뉴의 [영역 선택]으로 드래그해 영역 좌표를 쉽게 구할 수 있어요. 무설치·파이썬 전용.</p>`;
         else h += varHint();
+      }
+      if (ck) {
+        if (!CHECK_FAIL[draft.fail]) draft.fail = 'stop';
+        h += chips('틀리면', 'fail', CHECK_FAIL)
+          + (draft.what === 'var' ? '' : inpN('맞을 때까지 기다리기 (초, 0 = 한 번만)', 'wait', 'min="0" max="120"'))
+          + `<p class="hint">${draft.fail === 'warn' ? '<b>적어 두고 계속</b> = 실행 기록에 "확인 틀림" 한 줄을 남기고 다음 동작으로 가요(셀레니움 verify).' : '<b>멈추고 묻기</b> = F8 다시 확인 · F7 무시하고 진행 · F9 끝내기(셀레니움 assert).'} 묶음의 "안 되면 처음부터 다시"는 부르지 않아요 — 틀린 값을 다시 넣어 결재가 두 번 될 수 있어서요.</p><p class="hint">단추가 <b>나타날 때까지 기다렸다가 누르기</b>는 찾기 동작이 이미 해요. 확인은 <b>값이 맞는지</b> 보는 것이에요.</p>`;
+        return h;
       }
       return h + `<p class="hint" style="margin-top:12px">저장한 뒤 목록에서 이 조건 아래 <b>"맞으면 실행할 동작"</b>·<b>"아니면"</b> 칸에 <b>+ 동작 넣기</b>로 담으세요. 멈추려면 그 안에 <b>🛑 멈춤</b>, 반복을 끝내려면 <b>⏏️ 반복 빠져나가기</b>를 넣어요.</p>`;
     }
@@ -2635,7 +2673,8 @@ function finalizeDraft(d) {
     if (isReadStep(d) && !cleanVarName(d.readTo)) d.readTo = readName(d);   // 📖 담을 변수를 비워 두면 이름표가 변수 이름
     delete d.wayNth; webTidy(d);   // 🧷 찾는 방법: 안 쓰는 방법의 칸은 지움
   }
-  if (d.type === 'if') ifTidy(d);
+  if (isCond(d)) ifTidy(d);
+  if (d.type === 'check') { d.fail = checkFail(d); const n = d.what === 'var' ? 0 : checkWait({ ...d, what: 'region' }); if (n) d.wait = n; else delete d.wait; delete d.children; delete d.elseChildren; }
   if (d.img != null) d.img = cleanImgName(d.img);
   if (d.type === 'setvar') { d.name = cleanVarName(d.name); if (!isSecAsk(d)) { delete d.secret; delete d.once; } else { d.askDefault = ''; if (secOnce({ ...d, once: undefined }) === secOnce(d)) delete d.once; } }   // once 는 이름으로 짐작한 것과 다를 때만 적음
   if (d.saveTo != null) d.saveTo = cleanVarName(d.saveTo);
@@ -2928,6 +2967,12 @@ async function doStepPreview(s, fast) {
       else if ((w === 'img' || w === 'text') && s.area === 'region') drawRegion('prev-region', 'screen', s.region || {}, 'r1');
       badge(w === 'var' ? '❓ 변수 확인' : w === 'web' ? '❓ 웹 요소 있나' : w === 'img' ? '❓ 이미지 보이나' : w === 'text' ? '❓ 글자 보이나' : (s.src === 'region2' ? '❓ 두 영역 비교' : '❓ 조건 확인'));
       setCap(condDesc(s) + ' (미리보기는 "맞음"으로 가정)'); const r = await wait(c(1500)); hideRegions(); return r;
+    }
+    case 'check': {
+      const w = s.what || 'region';
+      if (w === 'region') showRegions(s);
+      else if ((w === 'img' || w === 'text') && s.area === 'region') drawRegion('prev-region', 'screen', s.region || {}, 'r1');
+      badge('✅ 값 확인'); setCap(stepDesc(s) + ' (미리보기는 "맞음"으로 가정)'); const r = await wait(c(1200)); hideRegions(); return r;
     }
     case 'break': badge('⏏️ 반복 빠져나가기'); setCap('감싼 반복문을 끝내고 다음으로'); return wait(c(700));
     case 'next': badge('⏭️ 다음 바퀴로'); setCap('이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로'); return wait(c(700));
@@ -3458,6 +3503,10 @@ function emitAHK(steps, L, pad0, ctx) {
     } else if (s.type === 'group') {   // 📂 이름 묶음: 다시 하기는 .ahk 에 없음(한 번만) — 안내는 ahkUnsupported
       L.push(pad + `; ---- 묶음: ${groupName(s)}${groupTries(s) > 1 ? ' (안 되면 처음부터 다시 — .ahk 는 한 번만)' : ''} ----`);
       emitAHK(s.children, L, pad, ctx);
+    } else if (s.type === 'check') {
+      const k = ctx.n++, L2 = ahkCheck(s, k);
+      if (!L2) L.push(pad + `; [확인] ${ahkStr(checkHead(s))} — 화면·웹을 보는 확인이라 .ahk 에서 건너뜁니다(확인 없이 지나감). "무설치(윈도우)"나 파이썬으로 받으세요.`);
+      else L2.forEach(x => L.push(pad + x));
     } else if (s.type === 'if') {
       const k = ctx.n++;
       const cond = ahkCond(s, `c${k}`);
@@ -3544,6 +3593,47 @@ function ahkCond(s, c) {
   const L = [`a := NumIn(GetVar(${key})), b := NumIn(${ahkFill(s.value)})`];
   if (s.op === 'empty') L.push(`${c} := (a = "")`);
   else L.push(`${c} := (a != "" && b != "" && a ${op} b)`);
+  return L;
+}
+/* ✅ 값 확인 (듀엣 1): 조건 부품으로 보고, 틀리면 멈춰 묻기(stop) 또는 적고 계속(warn). wait 초까지는 0.5초마다 다시 봄.
+   묶음 "처음부터 다시"는 안 부름(틀린 값을 또 넣어 결재가 두 번 될 수 있음). 비밀 변수면 지금 값을 안 보임 */
+const CHECK_KEYS = 'F8 = 다시 확인 / F7 = 무시하고 진행 / F9 = 종료';
+function checkHides(s) { const w = s.what || 'region'; return (w === 'var' || w === 'region') && ((w === 'var' && genSecrets.has(cleanVarName(s.varName))) || textRefs(s.value).some(n => genSecrets.has(n))); }   // 🔒 비밀과 비교하면 지금 값은 ••••
+function checkNowShows(s) { const w = s.what || 'region'; return (w === 'var' || w === 'region') && !checkHides(s); }
+function psCheck(s, k) {
+  const c = `$ck${k}`, t = `$ckt${k}`, n = checkWait(s) * 2, head = psStr(checkHead(s));
+  const cond = genPSCond(s, c).filter(x => !(checkHides(s) && (x.startsWith('Write-Host ("   변수 값: "') || x.startsWith('Write-Host "   조건 영역'))));
+  const L = [`# ✅ 확인: ${checkHead(s).replace(/[\r\n]/g, ' ')}`, `${t} = 0`, 'while($true){', ...cond.map(x => '  ' + x),
+    `  if(${c}){ Write-Host '   ✅ 확인 맞음' -ForegroundColor Green; RunLog ('   → 확인 맞음: ' + ${head}); break }`];
+  if (n) L.push(`  if(${t} -lt ${n}){ ${t}++; WaitMs 500; continue }   # 맞을 때까지 ${checkWait(s)}초`);
+  L.push(`  $why = '[확인 틀림] ' + ${head}${checkNowShows(s) ? ` + ' · 지금: "' + ([string]$txt).Trim() + '"'` : checkHides(s) ? " + ' · 지금: ••••'" : ''}`);
+  if (checkFail(s) === 'warn') L.push("  Write-Host ('[주의] ' + $why + ' (적어 두고 계속)') -ForegroundColor Yellow; RunLog ('[주의] ' + $why); break");
+  else L.push(`  if((ErrorPause $why $null $null ${psStr(CHECK_KEYS)}) -eq 'skip'){ break }`, `  ${t} = 0`);
+  L.push('}');
+  return L;
+}
+function pyCheck(s, k) {
+  const c = `_ck${k}`, t = `_ckt${k}`, n = checkWait(s) * 2, head = pyJ(checkHead(s));
+  const cond = genPYCond(s, c).filter(x => !(checkHides(s) && (x.startsWith('print("   변수 값:"') || x.startsWith('print("   조건 영역'))));
+  const L = [`# ✅ 확인: ${checkHead(s).replace(/[\r\n]/g, ' ')}`, `${t} = 0`, 'while True:', ...cond.map(x => '    ' + x),
+    `    if ${c}: print("   ✅ 확인 맞음"); run_log("   → 확인 맞음: " + ${head}); break`];
+  if (n) L.push(`    if ${t} < ${n}: ${t} += 1; time.sleep(0.5); continue   # 맞을 때까지 ${checkWait(s)}초`);
+  L.push(`    _why = "[확인 틀림] " + ${head}${checkNowShows(s) ? ' + \' · 지금: "\' + str(_t or "").strip() + \'"\'' : checkHides(s) ? ' + " · 지금: ••••"' : ''}`);
+  if (checkFail(s) === 'warn') L.push('    print("[주의] " + _why + " (적어 두고 계속)"); run_log("[주의] " + _why); break');
+  else L.push(`    if error_pause(_why, keys=${pyJ(CHECK_KEYS)}) == 'skip': break`, `    ${t} = 0`);
+  return L;
+}
+function ahkCheck(s, k) {
+  const c = `ck${k}`, cond = ahkCond(s, c);
+  if (!cond) return null;
+  const n = checkWait(s) * 2, w = s.what || 'region';
+  const now = w === 'var' ? (checkHides(s) ? ' . "`n지금: ••••"' : ` . "\`n지금: " . GetVar("${ahkStr(cleanVarName(s.varName))}")`) : '';
+  const L = [`; ✅ 확인: ${ahkStr(checkHead(s))}`, `ckt${k} := 0`, 'Loop {', ...cond.map(x => '    ' + x), `    if ${c}`, '        break'];
+  if (n) L.push(`    if (ckt${k} < ${n}) {`, `        ckt${k} += 1`, '        Sleep 500', '        continue', '    }');
+  if (checkFail(s) === 'warn') L.push(`    TrayTip("${ahkStr('[확인 틀림] ' + checkHead(s))}", "매크로 설계소")   ; 적어 두고 계속`, '    break');
+  else L.push(`    r := MsgBox("${ahkStr('[확인 틀림] ' + checkHead(s))}"${now} . "${ahkStr('\n\n[다시 시도] 다시 확인\n[무시] 무시하고 진행\n[중단] 매크로 끝내기')}", "매크로 설계소", "AbortRetryIgnore Icon! 0x40000")`,
+    '    if (r = "Abort")', '        ExitApp', '    if (r = "Ignore")', '        break', `    ckt${k} := 0`);
+  L.push('}');
   return L;
 }
 /* 이미지 찾기 → (클릭/이동/찾기만) + 못 찾으면 일시정지·멈춤·넘어감 */
@@ -4073,7 +4163,6 @@ function psVarsFileFns(l, pack) {
 }
 /* 웹 요소 찾기: 윈도우 "접근성 정보(UI Automation)"로 브라우저 단추·링크를 이름(aria-label·글자·title)으로 찾음
    → 화면 배치·테마·크기가 달라도 이름만 같으면 찾음. 화면에 보이는 것만, 위→아래·왼→오른 순 n번째 */
-const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '콤보 상자' };   // 녹화기 KindOf·PS WebTypes·파이썬 _WEB_TYPES 와 같은 이름
 function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick' || isWebIf(s)); }
 function needsLook(steps) { return anyStep(steps, isWebIf) ? 'if' : anyStep(steps, s => s.type === 'webclick' && s.act === 'gone') ? 'gone' : ''; }   // "없다"를 믿어야 하는 동작 (D21): 브라우저가 쪽을 아직 안 보여 준 것과 가름
 /* 엑셀 칸에 입력 (실제 Excel 을 COM 으로). 범위(Range) 객체는 함수 밖으로 돌려주지 않음 → PowerShell 이 칸 단위로 풀어 버리는 일 방지 */
@@ -5920,6 +6009,7 @@ const SET_CS = String.raw`
     if (own) return ok && Plain(Text(e)) == label ? "" : STUCK;
     return ok ? "" : "+보기를 눌렀는데 칸에 그 이름이 안 보여요 — 제대로 골라졌는지 한 번 확인하세요";
   }
+  public static bool Spread(AutomationElement e) { try { object o; return e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out o) && Spread((ExpandCollapsePattern)o); } catch { return false; } }
   static bool Spread(ExpandCollapsePattern xp) { return xp != null && xp.Current.ExpandCollapseState == ExpandCollapseState.Expanded; }
   static void Shut(ExpandCollapsePattern xp) { try { if (Spread(xp)) xp.Collapse(); } catch { } }
   static AutomationElement Choose(AutomationElementCollection kids, string name, bool part, out string why) {   // 이름이 똑같은 것 → 없으면(part) 그 글자가 든 것이 하나뿐일 때 그것
@@ -6027,9 +6117,10 @@ const REC_VAL_CS = String.raw`
   public static bool SameEl(AutomationElement a, AutomationElement b) { try { return a != null && b != null && Automation.Compare(a, b); } catch { return false; } }
   public static Fld Grab(AutomationElement e) {
     try {
-      ControlType t = e.Current.ControlType; if (e.Current.FrameworkId != "Chrome" || !e.Current.IsEnabled || (t != ControlType.Edit && t != ControlType.Spinner)) return null;
+      ControlType t = e.Current.ControlType; if (e.Current.FrameworkId != "Chrome" || !e.Current.IsEnabled || (t != ControlType.Edit && t != ControlType.Spinner && t != ControlType.ComboBox)) return null;
       Fld f = new Fld(); f.E = e; TyBox b = new TyBox(); b.E = e;
-      if (e.Current.IsPassword) f.Kind = "pass"; else if (ReadOnly(e)) return null;
+      if (t == ControlType.ComboBox) { if (Writes(e) || Text(e) == null) return null; f.Kind = "combo"; }   // 고르는 칸: 글자·화살표로 고름 (글자를 쳐서 찾는 칸은 아님)
+      else if (e.Current.IsPassword) f.Kind = "pass"; else if (ReadOnly(e)) return null;
       else if (t == ControlType.Spinner && Split(b, e.Current.ProcessId)) {
         if (b.Parts.Exists(delegate (TyPart p) { return p.K == '?'; })) return null;
         AutomationElement up = e; for (int i = 0; i < 5 && up != null && up.Current.ControlType != ControlType.Edit; i++) up = TreeWalker.RawViewWalker.GetParent(up);
@@ -7117,6 +7208,7 @@ function needsAlt(steps) { return anyStep(steps, s => altWays(s).length > 0); }
 let genView = false;
 function needsView(steps) { return anyStep(steps, s => s.type === 'scene' || pageGuard(s) !== ''); }
 /* 🌐 자리(X·Y)로만 누르는 동작: 그 자리에 무엇이 있는지 모르므로, 녹화한 웹 페이지가 맞는지 먼저 봄 (J2). 돌려줌 = 봐야 할 주소 ('' = 안 봄) */
+const PAGE_AGAIN = '녹화할 때와 다른 웹 페이지예요';   // 📂 묶음 다시 하기의 까닭 (듀엣 2)
 function pageGuard(s) { const r = s.rec; return s.type === 'click' && s.anyPage !== true && r && typeof r === 'object' && r.back !== true ? urlClean(r.url) : ''; }
 const SCENE_KEYS = '화면을 맞춘 뒤 F8 = 다시 보기 / F7 = 이대로 진행 / F9 = 종료';
 const SCENE_ON = { web: '웹 페이지', app: '프로그램 창', desktop: '바탕화면' }, SCENE_DIFF = { fix: '맞춰요 (권장)', ask: '멈추고 물어요', new: '늘 새로 열어요' };
@@ -7186,7 +7278,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     '    $again = $true',
     '  }',
     '}',
-    'function PageCheck($url){   # 자리(X·Y)로 누르기 전에: 녹화한 웹 페이지가 맞나. 10초까지 기다리고, 주소를 못 읽으면 막지 않음',
+    'function PageCheck($url, $soft = $false){   # 자리(X·Y)로 누르기 전에: 녹화한 웹 페이지가 맞나. 10초까지 기다리고, 주소를 못 읽으면 막지 않음. $soft = 다시 하는 묶음 안이면 멈추지 말고 again (듀엣 2)',
     '  if(-not $script:uiaReady){ return $true }',
     '  while($true){',
     '    for($i = 0; $i -lt 20; $i++){',
@@ -7194,6 +7286,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     "      if($null -ne $w -and [McView]::IsWeb($w.App)){ $k = [McView]::Same($url, [McView]::One($w, 1200).Url) }",
     '      if($k -ne 0){ return $true }; WaitMs 500',
     '    }',
+    "    if($soft){ return 'again' }",
     `    if((ErrorPause ('녹화할 때와 다른 화면이라 자리(X·Y)를 누르지 않았어요 — 있어야 할 주소: ' + $url + ' · 지금: ' + (SceneNow)) $null $null ${psStr('화면을 맞춘 뒤 F8 = 다시 보기 / F7 = 이 클릭 건너뛰기 / F9 = 종료')}) -eq 'skip'){ return $false }`,
     '  }',
     '}',
@@ -7417,13 +7510,14 @@ function pySceneFns() {
     '        if ok: return',
     `        if error_pause('시작 화면이 달라요: ' + why + ' · 지금: ' + _scene_now(), keys=${pyJ(SCENE_KEYS)}) == 'skip': return`,
     '        again = True',
-    'def page_check(url):   # 자리(X·Y)로 누르기 전에: 녹화한 웹 페이지가 맞나. 10초까지 기다리고, 주소를 못 읽으면 막지 않음',
+    'def page_check(url, soft=False):   # 자리(X·Y)로 누르기 전에: 녹화한 웹 페이지가 맞나. 10초까지 기다리고, 주소를 못 읽으면 막지 않음. soft = 다시 하는 묶음 안이면 멈추지 말고 None (듀엣 2)',
     '    if sys.platform != "win32" or not _uia: return True',
     '    while True:',
     '        for _ in range(20):',
     '            control(); w = _view_front()',
     '            if w and _view_web(w.app) and url_same(url, _view_read(w, 1.2).url) != 0: return True',
     '            _scene_wait(0.5)',
+    '        if soft: return None',
     `        if error_pause('녹화할 때와 다른 화면이라 자리(X·Y)를 누르지 않았어요 — 있어야 할 주소: ' + url + ' · 지금: ' + _scene_now(), keys=${pyJ('화면을 맞춘 뒤 F8 = 다시 보기 / F7 = 이 클릭 건너뛰기 / F9 = 종료')}) == 'skip': return False`,
   ];
 }
@@ -9019,9 +9113,9 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
 /* 화면 글자 읽기(OCR)·이미지 찾기가 필요한 동작이 있는지 */
 function needsOcr(steps) {
   return anyStep(steps, s => s.type === 'readput' || s.type === 'textclick' || (s.type === 'setvar' && s.from === 'read')
-    || (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')));
+    || (isCond(s) && (!s.what || s.what === 'region' || s.what === 'text')));
 }
-function needsImg(steps) { return anyStep(steps, s => s.type === 'imgclick' || (s.type === 'if' && s.what === 'img')); }
+function needsImg(steps) { return anyStep(steps, s => s.type === 'imgclick' || (isCond(s) && s.what === 'img')); }
 function needsFile(steps) { return anyStep(steps, s => s.type === 'file'); }
 function needsExcel(steps) { return anyStep(steps, s => s.type === 'excel' || (s.type === 'setvar' && s.from === 'excel') || isRowsLoop(s)); }
 /* 📗 엑셀 줄마다 반복 (D9) — 끝을 볼 열(col)의 칸을 첫 줄부터 한 줄씩 읽어(ExcelGet·excel_get = 칸에 보이는 글자), 빈 칸이면 그 줄은 안 돌고 끝.
@@ -9085,7 +9179,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
 function repCount(s) { const v = s && s.count; if (v === '' || v == null || !Number.isFinite(Number(v)) || Number(v) < 0) return 1; return Number(v) === 0 ? 0 : Math.max(1, Math.round(Number(v))); }
 function everySec(s) { const v = Number(s && s.every); return Number.isFinite(v) && v > 0 ? v : 0.7; }   // 다시 찾는 간격(초): 음수로 기다리면 매크로가 오류로 멈춤
 function repStart(s) { const v = Number(s && s.indexFrom); return Number.isFinite(v) && s.indexFrom !== '' && s.indexFrom != null ? Math.max(0, Math.floor(v)) : 1; }   // 반복 번호 변수의 첫 번호
-function needsTextFind(steps) { return anyStep(steps, s => s.type === 'textclick' || (s.type === 'if' && s.what === 'text')); }   // 글자 찾기(기억한 그림으로 먼저 찾음)
+function needsTextFind(steps) { return anyStep(steps, s => s.type === 'textclick' || (isCond(s) && s.what === 'text')); }   // 글자 찾기(기억한 그림으로 먼저 찾음)
 function needsClipImg(steps) { return anyStep(steps, s => s.type === 'clipsave' || s.type === 'imgpaste'); }
 function needsAi(steps) { return anyStep(steps, s => s.type === 'aiask'); }
 
@@ -9482,6 +9576,8 @@ function emitPS(steps, P, pad0, ctx) {
         ctx.again = was; nest.pop();
         P.push(pad + `  break g${k}   # 끝까지 했으면 다시 안 함`, pad + '}');
       }
+    } else if (s.type === 'check') {
+      psCheck(s, ctx.n++).forEach(x => P.push(pad + x));
     } else if (s.type === 'if') {
       const k = ctx.n++;
       genPSCond(s, `$c${k}`).forEach(x => P.push(pad + x));
@@ -10185,7 +10281,12 @@ function genPSStep(s) {
     case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(SCENE_DIFF[s.diff] ? s.diff : 'fix')} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
     case 'url': return [`OpenUrl ${psFill(s.url)}`];
     case 'move': return [`MoveMouse ${num(s.x)} ${num(s.y)}`];
-    case 'click': { const c = `ClickAt ${num(s.x)} ${num(s.y)} '${btnOf(s)}' $${s.double ? 'true' : 'false'}`, u = pageGuard(s); return [u ? `if(PageCheck ${psStr(u)}){ ${c} }` : c]; }
+    case 'click': {
+      const c = `ClickAt ${num(s.x)} ${num(s.y)} '${btnOf(s)}' $${s.double ? 'true' : 'false'}`, u = pageGuard(s);
+      if (u && genAgain.length) return [`$pg = PageCheck ${psStr(u)} $true`, `if($pg -eq 'again'){   # 📂 다른 웹 페이지면 묶음 처음부터 다시 (남은 번이 없으면 예전처럼 멈춰 물음)`,
+        `  $msg = ${psStr(PAGE_AGAIN)}`, ...psAgain(), `  $pg = PageCheck ${psStr(u)}`, '}', `if($pg){ ${c} }`];
+      return [u ? `if(PageCheck ${psStr(u)}){ ${c} }` : c];
+    }
     case 'drag': return [`Drag ${num(s.x1)} ${num(s.y1)} ${num(s.x2)} ${num(s.y2)}`];
     case 'hotkey': {
       if (s.preset === 'alttab') return ['AltTab'];
@@ -10259,7 +10360,7 @@ function genPSCond(s, c) {
   const two = w === 'region' && s.src === 'region2';
   if (w === 'var') {
     L.push(`$txt = GetVar ${psStr(cleanVarName(s.varName))}`);
-    L.push(`Write-Host ("   변수 값: " + $txt)`);
+    L.push(genSecrets.has(cleanVarName(s.varName)) ? `Write-Host "   변수 값: ••••"   # 🔒 비밀 변수는 검은 창에도 안 보임` : `Write-Host ("   변수 값: " + $txt)`);
   } else {
     L.push(...psReadRegion('$txt', s.mode, s.region || {}, s.sharp));
     L.push('Write-Host "   조건 영역 값: $txt"');
@@ -10929,6 +11030,8 @@ function emitPY(steps, out0, ctx) {
         out.push('    except _Again as _e:', `        if _e.args[0] != ${k}: raise`);
         ['continue', 'break'].forEach(w => { if (me[w]) out.push(`if _gl${k} == "${w}": ${nestPY(ctx, w)}`); });
       }
+    } else if (s.type === 'check') {
+      pyCheck(s, ctx.n++).forEach(x => out.push(x));
     } else if (s.type === 'if') {
       const c = `_c${ctx.n++}`;
       genPYCond(s, c).forEach(x => out.push(x));
@@ -11971,7 +12074,10 @@ function genPYStep(s) {
       const a = [`*_xy(${num(s.x)}, ${num(s.y)})`];
       if (btnOf(s) !== 'left') a.push(`button=${J(btnOf(s))}`);
       if (s.double) a.push('clicks=2');
-      const u = pageGuard(s); return [(u ? `if page_check(${pyJ(u)}): ` : '') + `pyautogui.click(${a.join(', ')})`];
+      const u = pageGuard(s);
+      if (u && genAgain.length) return [`_pg = page_check(${pyJ(u)}, True)`, 'if _pg is None:   # 📂 다른 웹 페이지면 묶음 처음부터 다시 (남은 번이 없으면 예전처럼 멈춰 물음)',
+        `    _msg = ${pyJ(PAGE_AGAIN)}`, ...pyAgain(), `    _pg = page_check(${pyJ(u)})`, `if _pg: pyautogui.click(${a.join(', ')})`];
+      return [(u ? `if page_check(${pyJ(u)}): ` : '') + `pyautogui.click(${a.join(', ')})`];
     }
     case 'drag': return [`pyautogui.moveTo(*_xy(${num(s.x1)}, ${num(s.y1)}), duration=0.2)`, `pyautogui.dragTo(*_xy(${num(s.x2)}, ${num(s.y2)}), duration=0.3, button='left')`];
     case 'hotkey': {
@@ -12048,7 +12154,7 @@ function genPYCond(s, c) {
   const two = w === 'region' && s.src === 'region2';
   if (w === 'var') {
     L.push(`_t = get_var(${pyJ(cleanVarName(s.varName))})`);
-    L.push('print("   변수 값:", _t)');
+    L.push(genSecrets.has(cleanVarName(s.varName)) ? 'print("   변수 값: ••••")   # 🔒 비밀 변수는 검은 창에도 안 보임' : 'print("   변수 값:", _t)');
   } else {
     const a = pyRegionArgs(s.mode, s.region || {}); L.push(...a.pre);
     L.push(`_t = read_region(${a.args}, ${s.sharp ? 'True' : 'False'})`);
@@ -12101,7 +12207,7 @@ public class RecTarget {
   public string By = "name";   // 무엇으로 찾나: name = 이름 · id = 칸 번호 · near = 옆 글자 (웹 동작의 by 와 같은 말)
   public string Aid = "";      // 칸 번호(HTML id → AutomationId) — 쓸 만한 것만(RecUia.IdOk)
   public int AidN, AidI, AidOff;   // 그 번호(·종류)가 보이던 수 · 그중 누른 것이 몇 번째(0 = 못 셈) · 화면 밖 수. 안 세었으면 AidN = -1
-  public object El; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
+  public object El, Top; public int Pass = -1;   // 녹화하는 동안만: 그 요소 · 찾고 셀 곳(웹 페이지나 창) · 입력칸이면 비밀번호 칸인가(1·0, 모름 -1)
   public object Live;          // 녹화하는 동안만: 누른 체크박스·라디오·목록의 값(McType.Grip) → 누른 뒤 값이 바뀌었으면 '값 넣기'로 (D19)
   public List<NearLabel> Near = new List<NearLabel>();   // 같은 규칙으로 다시 찾아 확인한 기준 글자 (가까운 것부터)
   // 이 정보로 찾기 동작을 만들 수 있나 (이름은 60자까지·몇 번째를 셌을 때만)
@@ -12359,7 +12465,7 @@ public class RecCore {
       RecStep h = click ?? first; int s = a; double wait = 0;
       if (click != null) { s = Steps.IndexOf(from ?? click); if (s < 0 || s > Steps.IndexOf(click) || Steps.IndexOf(click) > a) return false; }
       else {   // 앞의 Tab 은 이 칸으로 오려던 것 → 값 넣기가 칸을 스스로 찾으므로 지움
-        int tab = -1; for (int i = a - 1; i >= 0 && (Steps[i].Type == "wait" || Steps[i].Preset == "tab" || EditStep(Steps[i])); i--) if (Steps[i].Preset == "tab") tab = i;
+        int tab = -1; for (int i = a - 1; i >= 0 && (Steps[i].Type == "wait" || Steps[i].Preset == "tab" || (tab < 0 && EditStep(Steps[i]))); i--) if (Steps[i].Preset == "tab") tab = i;   // 그 Tab 보다 앞의 화살표는 앞 칸에서 고른 일 → 남김
         if (tab >= 0) { s = tab; while (s > 0 && Steps[s - 1].Type == "wait") s--; for (int i = s; i < a; i++) if (Steps[i].Type == "wait") wait += Steps[i].Sec; }
       }
       RecStep w = null; for (int i = b; i >= s; i--) { if (Steps[i] == h) continue; if (i < a && wait > 0 && Steps[i].Type == "wait") w = Steps[i]; RemoveStepNoLock(Steps[i]); }
@@ -12786,7 +12892,7 @@ public class RecPoint {
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
-public class RecPress { public AutomationElement E; public object Live; public bool Web; public System.Windows.Rect R; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y, Since; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
+public class RecPress { public AutomationElement E, E2; public System.Windows.Rect R2; public int T2; public volatile RecTarget Full2; public Thread Th2; public bool On; public readonly RecTarget[] Box = new RecTarget[1], Box2 = new RecTarget[1];   /* 누르는 순간 닫히는 것(메뉴)용 — RecUia.Vanished. E2·R2·T2 = 40ms 뒤의 답과 그때(크로미움은 이것이 정말 보이는 것), Full2·Box2 = 그것이 E 와 다를 때 본 것, Box = 세기 전 이름까지, On = 물었을 때 아직 누르고 있었음 */ public object Live; public bool Web; public System.Windows.Rect R; public int T0; public volatile RecTarget Over, Full; public Thread Th; public int X, Y, Since; }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
 public static class RecUia {
   static bool Actionable(ControlType ct) {
     return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
@@ -12962,6 +13068,7 @@ public static class RecUia {
     return Within<RecPress>(delegate () {
       RecPress p = new RecPress(); p.T0 = Environment.TickCount; p.E = AutomationElement.FromPoint(new System.Windows.Point(x, y));
       p.Th = new Thread(delegate () { DpiThread(); p.Over = Over(p.E, x, y, held); }); p.Th.IsBackground = true; p.Th.Start();
+      p.On = held(); p.X = x; p.Y = y; if (p.On && p.E != null) { p.Th2 = new Thread(delegate () { DpiThread(); try { p.R = p.E.Current.BoundingRectangle; Of(p.E, x, y, p.Box, null, true); } catch { } }); p.Th2.IsBackground = true; p.Th2.Start(); }   // 이름만 얼른 (세기는 안 함)
       try { p.Web = p.E.Current.FrameworkId == "Chrome"; p.Live = LiveOf(p.E, x, y); } catch { }
       return p;
     }, ms, null);
@@ -12981,13 +13088,37 @@ public static class RecUia {
   static object LiveOf(AutomationElement e, int x, int y) { AutomationElement k = Clicky(e); return (k != null ? McType.Hold(k) : McType.Near(e)) ?? McType.Around(e, x, y); }
   // 마우스가 멈춘 자리를 미리 물어 둠: 기다리지 않고 바로 돌아감. 끝나면 done(답이 온 때 · 알림창의 것, 못 물었으면 null).
   // full = 그다음에 몇 번째인지까지 다 봐 둠 (Full): 누르자마자 화면이 바뀌면 나중엔 못 셈. 크로미움의 첫 답은 대충이라 누른 것과 이름·종류가 같을 때만 씀 (RecHook.Handle)
-  public static void Ask(int x, int y, bool full, Action<RecPress> done) {
+  // go = 둘째로 물어도 되나(마우스가 그대로 멈춰 있나). null 이면 둘째는 안 물음
+  public static void Ask(int x, int y, bool full, Func<bool> go, Action<RecPress> done) {
     Within<bool>(delegate () {
       RecPress p = null; AutomationElement e = null;
       try { RecPress a = new RecPress(); a.X = x; a.Y = y; e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); a.T0 = Environment.TickCount; a.Over = Over(e, x, y, null); try { a.Web = e.Current.FrameworkId == "Chrome"; a.E = e; a.R = e.Current.BoundingRectangle; } catch { } a.Th = Thread.CurrentThread; p = a; } catch { }
-      done(p); if (full && p != null && p.Over == null && e != null) p.Full = Of(e, x, y, null, null);
+      done(p); if (full && p != null && p.Over == null && e != null) { if (go != null && p.Web) Second(p, e, x, y, go); p.Full = Of(e, x, y, p.Box, null); }
       return p != null;
     }, 0, false);
+  }
+  static void Second(RecPress p, AutomationElement e, int x, int y, Func<bool> go) {   // 40ms 뒤에 한 번 더 물어 정말 보이는 것(E2)을 알아 둠
+    p.Th2 = new Thread(delegate () { DpiThread(); try { Thread.Sleep(40); if (!go()) return; AutomationElement b = AutomationElement.FromPoint(new System.Windows.Point(x, y)); if (b == null) return; p.R2 = b.Current.BoundingRectangle; p.T2 = Environment.TickCount; bool same = Automation.Compare(b, e); if (!same) p.E2 = b; if (!same) p.Full2 = Of(b, x, y, p.Box2, null); } catch { } }); p.Th2.IsBackground = true; p.Th2.Start();
+  }
+  // 누르는 순간 닫히는 것(우클릭 메뉴·⋮ 메뉴·창을 닫는 단추)이나 글자가 바뀌는 단추("저장" → "저장 중"): 누른 뒤에 물으면 없거나 그 밑의 것이 답함 → 누르기 직전에 거기 있던 것(o)으로.
+  // now = 누른 뒤에 본 것. 그대로 있으면(모르겠으면) null = now 를 씀. 세기 전에 닫혔으면 지금 그 이름이 하나도 안 보일 때만 '하나뿐이었음'
+  public static RecTarget Vanished(RecPress o, int x, int y, int tick, RecTarget now, int ms) {   // tick = 누른 때 (그 뒤에 온 둘째 답은 이미 바뀐 화면일 수 있어 안 씀)
+    return Within<RecTarget>(delegate () {
+      if (o.On && o.Th2 != null) o.Th2.Join(120);
+      bool own = o.E2 == null || o.T2 > tick; AutomationElement e = own ? o.E : o.E2; System.Windows.Rect r = own ? o.R : o.R2;
+      if (e == null || r.IsEmpty || !r.Contains(new System.Windows.Point(x, y))) return null;   // 멈춰 있던 곳과 다른 것을 누름
+      int shown = Shown(e); if (shown < 0 || (shown == 1 && (now == null || !McType.SameEl(now.El as AutomationElement, e)))) return null;
+      RecTarget f = own ? o.Full : o.Full2;
+      if (f == null && shown == 0) { Thread t = own ? o.Th : o.Th2; if (t != null) t.Join(300); f = own ? o.Full : o.Full2; }
+      if (f == null || !f.Findable) f = shown == 0 ? Alone(own ? o.Box[0] : o.Box2[0]) : null;
+      if (f == null || !f.Findable || (now != null && now.Findable && f.Same(now)) || (f.Zone != "page" && shown == 0 && Shown(f.Top as AutomationElement) != 1)) return null;   // 창째로 사라진 윈도우 메뉴는 매크로가 못 찾을 수 있어 자리로
+      f = f.Copy(); f.DX += x - o.X; f.DY += y - o.Y; f.Live = shown == 1 && now != null ? now.Live : null; return f;
+    }, ms, null);
+  }
+  static RecTarget Alone(RecTarget t) {
+    if (t == null || t.Top == null || t.Name.Length == 0 || t.Name.Length > 60 || t.Padded) return null;
+    Seen s = Look(t.Top as AutomationElement, t.Name, t.CType, false); if (s.Hits.Count + s.Off + s.Gray > 0) return null;
+    t = t.Copy(); t.Nth = t.Count = 1; return t;
   }
   // 그 요소를 찾는 방법 (이름표 글자 대신 그 체크박스를 적을 때). at = 가운데 자리. 못 하면 null
   public static RecTarget CaptureOf(AutomationElement e, int[] at, int ms) {
@@ -13021,7 +13152,8 @@ public static class RecUia {
       return best;
     } catch { return e; }
   }
-  static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live) {
+  static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live) { return Of(e, x, y, box, live, false); }
+  static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live, bool quick) {   // quick = 이름까지만
     AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
@@ -13029,14 +13161,14 @@ public static class RecUia {
       if (Actionable(cur)) { if (first == null) first = cur; if (nm.Trim().Length > 0) { pick = cur; break; } }
       cur = w.GetParent(cur);
     }
-    if (live == null) live = LiveOf(e, x, y);   // 값은 이름을 세기 전에 — 손을 떼면 바뀌므로
+    if (live == null && !quick) live = LiveOf(e, x, y);   // 값은 이름을 세기 전에 — 손을 떼면 바뀌므로
     bool blank = first != null && pick == null || pick != null && !Automation.Compare(first, pick);   // 누른 칸 자체는 이름이 없음
     if (pick == null && (e.Current.Name ?? "").Trim().Length > 0) pick = e;
     RecTarget t = new RecTarget(); t.Live = live;
     AutomationElement top = TopOf(pick ?? e);
     try { t.Title = top != null ? (top.Current.Name ?? "") : ""; } catch { }
     try { t.App = Process.GetProcessById((pick ?? e).Current.ProcessId).ProcessName; } catch { }
-    top = Zone(top, e, out t.Zone);   // 여기부터 top = 찾고 셀 곳
+    top = Zone(top, e, out t.Zone); t.Top = top;   // 여기부터 top = 찾고 셀 곳
     if (t.Zone == "page") try { t.Url = McView.Clean(McView.DocUrl(top)); if (t.Url.Length > 500) t.Url = ""; } catch { }
     t.El = pick; try { AutomationElement k = first ?? pick; if (k != null && k.Current.ControlType == ControlType.Edit) t.Pass = k.Current.IsPassword ? 1 : 0; } catch { }
     if (pick != null) {
@@ -13045,14 +13177,14 @@ public static class RecUia {
       t.Name = raw.Trim(); t.Padded = raw != t.Name;
       t.CType = KindOf(pick);
       if (t.Name.Length > 0 && t.Name.Length <= 60 && !t.Padded) {   // 아니면 몇 번째를 셀 수 없어 좌표로
-        if (box != null) Interlocked.Exchange(ref box[0], t.Copy());   // 세다가 시간이 다 되거나 화면이 바뀌어도 무엇을 눌렀는지는 남게 (RecHook 이 멈춰 있을 때 센 것과 맞춰 봄)
+        if (box != null) Interlocked.Exchange(ref box[0], t.Copy()); if (quick) return t;   // 세다가 시간이 다 되거나 화면이 바뀌어도 무엇을 눌렀는지는 남게 (RecHook 이 멈춰 있을 때 센 것과 맞춰 봄)
         Seen seen = Look(top, t.Name, t.CType, false);
         List<AutomationElement> hits = seen.Hits;
         t.Count = hits.Count; t.Off = seen.Off;
         for (int i = 0; i < hits.Count; i++) { if (Automation.Compare(hits[i], pick)) { t.Nth = i + 1; break; } }
       }
     }
-    if (first == null) return t;
+    if (first == null || quick) return t;
     if (box != null) Interlocked.Exchange(ref box[0], t);
     try { return Other(t, blank ? first : pick, blank, top, x, y); } catch { return t; }
   }
@@ -13188,7 +13320,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; public RecPic Pic; public RecTarget Over; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public int Ups, Tick = Environment.TickCount; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위
 
   public RecCore Core;
   public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
@@ -13409,7 +13541,7 @@ public class RecHook {
     if (now - restAt < 40 || asking || (gap > 0 && now - askAt < gap) || Mine(WindowFromPoint(p))) return;   // 앞의 물음에 답이 없으면(멈춘 프로그램) 더 안 물음
     askAt = now; gap = gap == 0 ? 250 : Math.Min(2000, gap * 2); asking = true;   // 가만히 두면 점점 뜸하게
     int n = stirs; bool one = gap == 250;
-    RecUia.Ask(p.X, p.Y, one, delegate (RecPress o) { if (one) still = null; if (o != null && n == stirs) { if (one) still = o; Raw a = new Raw(); a.X = p.X; a.Y = p.Y; a.Tick = o.T0; a.Over = o.Over; ready = a; } asking = false; });
+    RecUia.Ask(p.X, p.Y, one, delegate () { PT c; return Active && !pressed && n == stirs && GetCursorPos(out c) && c.X == p.X && c.Y == p.Y; }, delegate (RecPress o) { if (one) still = null; if (o != null && n == stirs) { if (one) still = o; Raw a = new Raw(); a.X = p.X; a.Y = p.Y; a.Tick = o.T0; a.Over = o.Over; a.E = o.E; ready = a; } asking = false; });
   }
   // 누른 바로 그 자리를 60ms~0.6초 전에 물어 두었나 (더 오래됐으면 그사이 다른 것이 떴을 수 있음)
   Raw Asked(Raw r) { Raw a = ready; return a != null && a.X == r.X && a.Y == r.Y && (r.Tick - a.Tick >= 60 || a.Over != null) && r.Tick - a.Tick <= 600 ? a : null; }
@@ -13476,7 +13608,8 @@ public class RecHook {
   // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
   // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
   // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
-  class Fill { public McType.Fld F; public RecStep From, S, First, End, Nl; public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Flip; public string Last, Val; public int Due, KeyAt, Seg, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip 이면 한/영 거꾸로)
+  class Fill { public McType.Fld F; public RecStep From, S, First, End, Nl; public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Flip; public string Last, Val, Was; public int Due, KeyAt, Seg, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip 이면 한/영 거꾸로)
+  McType.Fld ahead; string aheadWas; int tabDue;   // Tab 으로 막 온 고르는 칸과 그때 값 (화살표가 바꿨는지 알려고 먼저 읽어 둠)
   Fill fill, lost; readonly List<Fill> fills = new List<Fill>();   // 지금 치는 칸 · 바로 앞의 다 안 채운 날짜 칸 · 찾는 방법을 아직 세고 있는 것들
   static string Read(McType.Fld f) { return RecUia.Within<string>(delegate () { return McType.Filled(f); }, 700, null); }
   static McType.Fld Grab() { return RecUia.Within<McType.Fld>(delegate () { return McType.Grab(AutomationElement.FocusedElement); }, 1500, null); }
@@ -13504,6 +13637,11 @@ public class RecHook {
   }
   static string Match(Fill f, string now) {   // 칸에 든 것이 친 글자면 그 글자, 아니면 null. 모두 고르고 다시 쳤으면 마지막 토막
     if (now == null || f.F.Kind == "date") return now == "" ? null : now;
+    if (f.F.Kind == "combo") {   // 고르는 칸: 접힌 채로 값이 바뀌었거나(화살표), 친 글자로 시작하는 보기가 골라짐(같은 글자를 거듭 치면 다음 것)
+      now = now.Trim(); if (now.Length == 0) return null; if (f.Was != null && f.Was.Trim() != now) return RecUia.Within<bool>(delegate () { return McType.Spread(f.F.E); }, 700, true) ? null : now;
+      for (int i = 0; i < 2; i++) { string s = Spell(f.Keys, Math.Max(0, f.Keys.Count - 1), i == 1).Trim(); if (s.Length > 0 && (now.StartsWith(s, StringComparison.OrdinalIgnoreCase) || now.StartsWith(s.Substring(s.Length - 1), StringComparison.OrdinalIgnoreCase))) return now; }
+      return null;
+    }
     for (int i = 0; i < 4 && now.Length > 0; i++) { string s = Spell(f.Keys, i < 2 ? 0 : f.Keys.Count - 1, i % 2 == 1); if (s.Length > 0 && McType.Equal(now, s)) { f.Fit = true; f.Seg = i < 2 ? 0 : f.Keys.Count - 1; f.Flip = i % 2 == 1; return s; } }
     return null;
   }
@@ -13514,13 +13652,14 @@ public class RecHook {
   void Leave() {   // 그 칸에서 할 일이 끝남
     Fill f = fill; if (f == null) return; if (f.Nl != null) Broke(f); fill = null; lost = null;
     if (f.F.Kind == "pass") f.Val = "{" + f.First.SecretVar + "}"; else {
-      string now = Read(f.F); bool fit = f.Fit, flip = f.Flip; int seg = f.Seg; f.Val = Match(f, now) ?? Match(f, f.Last);
-      if (f.Val == null && fit && f.F.Kind != "date" && string.IsNullOrEmpty(now)) f.Val = Spell(f.Keys, seg, flip);   // 치자마자 Enter 로 저장해 칸이 비워졌거나 없어짐: 바로 앞까지 그대로 들어가고 있었음
+      string now = Read(f.F); bool fit = f.Fit, flip = f.Flip; int seg = f.Seg; f.Val = Match(f, now) ?? (f.F.Kind == "combo" && !string.IsNullOrEmpty(now) ? null : Match(f, f.Last));   // 고르는 칸이 처음 값으로 돌아왔으면 고른 것이 없음
+      if (f.Val == null && fit && f.F.Kind != "date" && f.F.Kind != "combo" && string.IsNullOrEmpty(now)) f.Val = Spell(f.Keys, seg, flip);   // 치자마자 Enter 로 저장해 칸이 비워졌거나 없어짐: 바로 앞까지 그대로 들어가고 있었음
     }
     if (f.Val == null) { if (f.F.Kind == "date") lost = f; } else if (f.Got) Fold(f); else fills.Add(f);
   }
-  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == "edit" && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.End, f.Val, t, f.At[0], f.At[1]); }
+  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.End, f.Val, t, f.At[0], f.At[1]); }
   void Fills(bool end) {
+    if (tabDue != 0 && !end && fill == null && deal == null && q.Count == 0 && Environment.TickCount - tabDue >= 0) { tabDue = 0; McType.Fld a = Grab(); if (a != null && a.Kind == "combo") { aheadWas = Read(a); if (aheadWas != null && !Moved()) ahead = a; } }
     if (fill != null && end) Leave();
     else if (fill != null && Environment.TickCount - fill.Due >= 0) {
       if (fill.Nl != null) { if (!Broke(fill)) Leave(); }
@@ -13547,8 +13686,8 @@ public class RecHook {
   // 키를 적은 뒤
   void TypedKey(int vk, bool first, bool printable, bool wasText, McType.Fld g) {
     if (fill == null) {
-      RecStep s = Core.Latest; if (!first || g == null || s == null || s.Type != "text") return;
-      Fill f = new Fill(); f.F = g; f.First = s; RecStep c = Core.Before(s); RecTarget t = c == null ? null : c.Target;
+      RecStep s = Core.Latest; if (g == null || s == null || (g.Kind == "combo" ? deal != null : !first || s.Type != "text")) return;
+      Fill f = new Fill(); f.F = g; f.First = s; if (ahead != null && McType.SameEl(ahead.E, g.E)) f.Was = aheadWas; RecStep c = Core.Before(s); RecTarget t = c == null ? null : c.Target;
       if (c != null && (t != null && McType.SameEl(t.El as AutomationElement, g.E) || g.At.Contains(c.X, c.Y) || t != null && t.CType == "any" && t.Name.Length > 0 && t.Name == g.Name)) f.S = f.From = c;   // 그 칸(이나 이름표)을 누른 것
       if (f.S != null && lost != null && McType.SameEl(lost.F.E, g.E) && Core.Next(lost.End, f.S)) f.From = lost.From;   // 날짜 조각마다 눌러 가며 친 것
       if (f.S != null && f.S.Type == "webclick" && t.Findable && t.CType == "edit" && McType.SameEl(t.El as AutomationElement, g.E)) { f.T = t; f.At = new int[] { c.X, c.Y }; f.Got = true; }
@@ -13595,7 +13734,7 @@ public class RecHook {
     foreach (int[] q in rs) {
       if (In(h.R, q[0], q[1]) || on.Exists(delegate (RecPress o) { return In(o.R, q[0], q[1]); })) continue;
       int since = q[2]; h.Wait++;   // 누른 것이 아직 보일 때의 답만 믿음 (쪽이 넘어갔으면 그 자리는 다른 것)
-      RecUia.Ask(q[0], q[1], true, delegate (RecPress o) { try { if (o != null && Small(o) && RecUia.Shown(h.E) == 1) { o.Since = since; lock (h) h.On.Add(o); } } catch { } finally { lock (h) h.Wait--; } });
+      RecUia.Ask(q[0], q[1], true, null, delegate (RecPress o) { try { if (o != null && Small(o) && RecUia.Shown(h.E) == 1) { o.Since = since; lock (h) h.On.Add(o); } } catch { } finally { lock (h) h.Wait--; } });
     }
     if (h.Wait == 0) Chain(h); if (h.Wait > 0 || h.On.Count > 0) { h.Due = Environment.TickCount + 700; hovs.Add(h); }
   }
@@ -13689,6 +13828,10 @@ public class RecHook {
         RecTarget f = was.Full; if (f == null && was.Th.Join(500)) f = was.Full;
         if (f != null && f.Findable && (downTarget != null ? f.By == "name" && f.Name == downTarget.Name && f.CType == downTarget.CType : a != null && !was.Web && r.Tick - was.T0 <= 1500)) { f.DX += x - was.X; f.DY += y - was.Y; if (downTarget != null) f.Live = downTarget.Live; downTarget = f; }
       }
+      if (Core.UseNames && over == null && (p == null || p.Over == null)) {   // 누르는 순간 닫혔나 — 멈춰 있을 때(0.6초 안, 또는 그 뒤에도 그대로였음)나 막 누를 때 거기 있던 것
+        RecPress o = was != null && (r.Tick - was.T0 <= 600 || (a != null && (McType.SameEl(a.E, was.E2) || McType.SameEl(a.E, was.E)))) ? was : p != null && p.On ? p : null;
+        RecTarget v = o == null ? null : RecUia.Vanished(o, x, y, r.Tick, downTarget, 900); if (v != null) downTarget = v;
+      }
       if (downTarget != null && r.Back) downTarget.Back = true;   // 뒤 창을 눌렀으면 이름은 힌트로만(좌표 클릭)
       if (p == null) { Pressed(); Leave(); }
       soloAlt = soloWin = false;
@@ -13731,9 +13874,12 @@ public class RecHook {
       if (Moved()) { g = null; RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
       pw = st == 1; pwUnk = st < 0;
     }
+    else if (plain && !shift && fill == null && deal == null && vk >= 0x23 && vk <= 0x28) g = ahead;   // Tab 으로 간 목록에서 화살표·Home·End 로 고르기
+    if (vk == 0x1B && fill != null && fill.F.Kind == "combo") fill = null;   // Esc 는 고른 것을 무름
     bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
     Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
     TypedKey(vk, first, printable, inText, g);
+    ahead = null; tabDue = vk == 0x09 && plain && !shift && Core.UseNames ? (Environment.TickCount + 60) | 1 : 0;
     if (done && deal != null) { deal.End = Core.Latest; deal.Key = true; deal.Due = Environment.TickCount + AFTER; }
   }
 }
@@ -14869,8 +15015,10 @@ function ahkUnsupported(l) {
     if (s.type === 'setvar' && s.from === 'calc') m.add('변수 ← 계산 — 빈 값이 들어가요');
     if (s.type === 'aiask' && s.who !== 'human') m.add('AI에게 묻기 — .ahk 는 AI 대신 사람에게 물어요');
     if (s.type === 'if' && (!s.what || s.what === 'region' || s.what === 'text')) m.add('조건(화면 글자 읽기) — 안에 담은 동작도 실행 안 됨');
-    if (isWebIf(s)) m.add('조건(웹 요소) — 안에 담은 동작도 실행 안 됨');
-    const img = s.type === 'imgclick' || (s.type === 'if' && s.what === 'img');
+    if (s.type === 'if' && isWebIf(s)) m.add('조건(웹 요소) — 안에 담은 동작도 실행 안 됨');
+    if (s.type === 'check' && (!s.what || s.what === 'region' || s.what === 'text' || s.what === 'web')) m.add('값 확인(화면·웹) — 확인 없이 지나가요');
+    if (s.type === 'check' && checkWait(s)) m.add('값 확인의 "맞을 때까지 기다리기" — 한 번만 봐요');
+    const img = s.type === 'imgclick' || (isCond(s) && s.what === 'img');
     if (img && num(s.nth) > 1) m.add('이미지 "몇 번째" (첫 번째만 찾음)');
     if (img && s.bright) m.add('밝기 차이 무시');
   });

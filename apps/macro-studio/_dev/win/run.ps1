@@ -156,6 +156,11 @@ try {
   $x = @(Get-ChildItem -LiteralPath $App -Recurse -File | Where-Object { $_.Length -lt 3000000 } | Where-Object { $z = [System.IO.File]::ReadAllText($_.FullName, $utf8); $z -match '.{0,50}(q7w9k2m4|z5x8j3n6).{0,30}' } | ForEach-Object { [void]([System.IO.File]::ReadAllText($_.FullName, $utf8) -match '.{0,50}(q7w9k2m4|z5x8j3n6).{0,30}'); $_.Directory.Name + '\' + $_.Name + ': ' + $Matches[0] });   # 8글자: 3글자면 동작의 임의 id(7글자)에 우연히 들어 있음
   Ok ($x.Count -eq 0) ('프로그램 폴더의 어떤 파일에도 암호가 없음 ' + ($x -join ', '))
   if((LogText 'macro-7') -notmatch '(?m)=== 끝까지'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-7') -match '(?m)=== 멈춤' } 20) }; Home
+  Write-Host '② -2d ✅ 값 확인 · 다른 웹 페이지면 묶음 처음부터'
+  Ok (Push '확인 시험*') '[확인 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $x = Until { $t = LogText 'macro-8'; if($t -match '\[확인 틀림\][^\r\n]*3000|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 90; Shot 'check'
+  Ok ($x -match '→ 확인 맞음: [^\r\n]*1000') '값이 맞으면 지나감'; Ok ([regex]::Matches($x, '→ 확인 맞음').Count -eq 2) '화면에 있는지 확인'; Ok ($x -match '\[주의\] \[확인 틀림\][^\r\n]*2000[^\r\n]*지금: "1,000"') '적어 두고 계속: 지금 값도 적음'; Ok ($x -match "\[다시\] 묶음 '쪽 찾기'") '다른 웹 페이지면 묶음 처음부터'; Ok ($x -match '\[확인 틀림\][^\r\n]*3000') '틀리면 멈추고 물음'
+  if($x -match '\[확인 틀림\][^\r\n]*3000'){ foreach($k in 1..8){ Start-Sleep -Milliseconds 1200; if((LogText 'macro-8') -match '건너뜀\(F7\)'){ break }; [Hand]::Key(0x76) } }; $e = RunEnd 'macro-8' 60; Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e); Tail 'macro-8' 24
+  if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-8') -match '(?m)=== 멈춤' } 20) }; Home
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
   $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''

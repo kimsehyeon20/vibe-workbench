@@ -56,7 +56,7 @@ function aiFindBase() {
 const AI_ZONE = { t: 'enum', e: ['', 'page', 'win'], d: '', h: '찾을 곳. 보통 비움(브라우저면 웹 페이지 안에서만). 탭·새로 고침·주소창처럼 브라우저 자체의 것을 찾을 때만 win' };
 function aiStepSpec() {
   const myIds = (state.myKeys || []).map(k => 'my:' + k.id);
-  return {
+  const sp = {
     __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
     scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면을 맞춤: web = 그 주소가 떠 있으면 앞으로, 없으면 열고 뜰 때까지 기다림 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
@@ -171,6 +171,11 @@ function aiStepSpec() {
     next: {},
     stop: {},
   };
+  // ✅ 값 확인 (듀엣 1): 조건과 같은 칸 + 틀렸을 때 할 일. 안에 담는 동작 없음
+  sp.check = { ...sp.if, what: { ...sp.if.what, d: 'var' }, read: { ...sp.if.read, d: 'text' }, op: { ...sp.if.op, d: 'eq' },
+    fail: { t: 'enum', e: Object.keys(CHECK_FAIL), d: 'stop', h: 'stop=틀리면 멈춰 사람에게 물음(되돌릴 수 없는 단추 앞) · warn=기록에 적고 계속' },
+    wait: { t: 'int', d: 0, h: '0~120초. 맞을 때까지 0.5초마다 다시 봄(예: "처리 완료"가 뜰 때까지). what=var 면 0' } };
+  return sp;
 }
 const AI_COMMON = {
   note: { t: 'str', d: '', h: '이 동작을 왜 하는지 한 줄 메모(200자)' },
@@ -352,6 +357,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
+- 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
 
 # 동작 종류와 칸
@@ -433,11 +439,11 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     return s;
   };
   function webWay(s, list, was) {   // 🧷 찾는 방법(by)을 안 적고 칸만 적었으면 그 칸의 방법으로, 방법이 바뀌었는데 몇 번째를 안 적었으면 1
-    if (s.type !== 'webclick' && s.type !== 'if') return;
+    if (s.type !== 'webclick' && !isCond(s)) return;
     const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
-    if (s.type === 'if') {   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21). 안 맞는 비교는 뒤에서 "있으면"으로 조용히 고쳐지지 않게 여기서 거절
+    if (isCond(s)) {   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21). 안 맞는 비교는 뒤에서 "있으면"으로 조용히 고쳐지지 않게 여기서 거절
       if (!g.has('what') && w.length) s.what = 'web';
       if (s.what === 'web' && !OPS_WEB[s.op]) { if (g.has('op')) errs.push(`웹 요소 조건의 op "${s.op}" 은(는) 없어요 (가능: ${Object.keys(OPS_WEB).join(', ')})`); else s.op = 'yes'; }
       return;
@@ -591,7 +597,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
   walkSteps(work.steps, s => {
     if (!mark.added.has(s.id) && !mark.changed.has(s.id)) return;
     finalizeDraft(s);
-    if (s.type === 'if') {
+    if (isCond(s)) {
       const w = s.what || 'region';
       const okOps = (w === 'img' || w === 'text') ? OPS_SEE : w === 'web' ? OPS_WEB : s.read === 'text' ? OPS_TEXT : OPS_NUM;
       if (!okOps[s.op]) errs.push(`조건 "${stepDesc(s)}": op "${s.op}" 은(는) ${w}/${s.read} 에 맞지 않아요 (가능: ${Object.keys(okOps).join(', ')})`);

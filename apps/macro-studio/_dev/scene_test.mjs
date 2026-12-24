@@ -142,7 +142,7 @@ if (T.pwsh) {
 }
 
 if (T.py) {
-  const py = G.genPY(LOOP([web(), click()])), a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url)'))) + 1;
+  const py = G.genPY(LOOP([web(), click()])), a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
   const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, `class _Top:
     def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""
 def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (0, 0, 800, 600)) for w in WINS]
