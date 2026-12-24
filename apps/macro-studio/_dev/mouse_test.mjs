@@ -109,8 +109,8 @@ const calls = async () => {   // ⑥ 다른 작업방 실행 (K5): 끌어다 넣
 /* 엣지로 새면 화면이 바뀌는 글쇠 (F9 = 읽기 화면): 프로그램에서만 막고, 단축키 받기 칸은 그대로 받음 */
 const keys = async () => {
   const p = await open(), press = async k => { await p.evaluate(() => { window.__k = null; window.addEventListener('keydown', e => { if (!['Control', 'Shift'].includes(e.key)) setTimeout(() => { window.__k = e.defaultPrevented; }); }, { capture: true }); }); await p.keyboard.press(k); await p.waitForTimeout(40); return p.evaluate(() => window.__k); }, said = () => p.locator('#toast').textContent();
-  for (const k of ['F7', 'F8', 'F9', 'F10', 'Control+s']) eq(await press(k), true, k + ' 를 엣지에 안 넘김'); for (const k of ['F1', 'Control+F9', 'Shift+Control+s']) eq(await press(k), false, k + ' 는 그대로');
-  await press('F9'); ok(/돌고 있는 매크로가 없어요/.test(await said()), 'F9 안내: ' + await said()); await press('Control+s'); ok(/저장했어요/.test(await said()), 'Ctrl+S 안내: ' + await said());
+  for (const k of ['F7', 'F8', 'F9', 'F10', 'Control+s', 'F5', 'Control+r', 'Control+F5']) eq(await press(k), true, k + ' 를 엣지에 안 넘김'); for (const k of ['F1', 'Control+F9', 'Shift+Control+s']) eq(await press(k), false, k + ' 는 그대로');
+  await press('F9'); ok(/돌고 있는 매크로가 없어요/.test(await said()), 'F9 안내: ' + await said()); await press('Control+s'); ok(/저장했어요/.test(await said()), 'Ctrl+S 안내: ' + await said()); await press('F5'); ok(/새로 고치지 않아요/.test(await said()), 'F5 안내 (되돌리기 기록을 지킴): ' + await said());
   await p.evaluate(() => daysOpen && watchOpen && watchOpen(activeId)).catch(() => {}); eq(await press('F9'), true, '대화상자가 떠 있어도'); await p.keyboard.press('Escape');
   const q = await open(1264, 820, false); await q.evaluate(() => { window.__k = null; window.addEventListener('keydown', e => setTimeout(() => { window.__k = e.defaultPrevented; }), { once: true, capture: true }); }); await q.keyboard.press('F9'); await q.waitForTimeout(40); eq(await q.evaluate(() => window.__k), false, '프로그램이 아니면 안 건드림');
 };
