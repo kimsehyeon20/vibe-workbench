@@ -6262,6 +6262,7 @@ public static class McWin {
   [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
   [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
   static readonly string[] SKIP = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "DummyDWMListenerWindow", "EdgeUiInputTopWndClass", "PseudoConsoleWindow", "Windows.UI.Core.CoreWindow" };
+  public static string Title(IntPtr h) { StringBuilder b = new StringBuilder(512); GetWindowText(h, b, 512); return b.ToString(); }
   public static IntPtr Con() { IntPtr c = GetConsoleWindow(); return c == IntPtr.Zero ? c : GetAncestor(c, 3); }   // 3 = 주인까지 (윈도우 터미널 안의 검은 창)
   // 사람이 보는 창들, 앞에 있는 것부터 (작업 표시줄·바탕화면·숨은 창·이 프로그램의 창·우리 검은 창은 뺌)
   public static List<McTop> All() {
@@ -6271,8 +6272,8 @@ public static class McWin {
         if (!IsWindowVisible(h) || h == con) return true;
         int ex = GetWindowLong(h, -20); if ((ex & 0x80) != 0 || (ex & 0x08000000) != 0) return true;   // 도구 창 · 앞으로 못 오는 창
         int cl; if (DwmGetWindowAttribute(h, 14, out cl, 4) == 0 && cl != 0) return true;   // 가려 둔 창(다른 바탕화면 등)
-        StringBuilder b = new StringBuilder(512); GetWindowText(h, b, 512); string t = b.ToString(); if (t.Trim().Length == 0) return true;
-        b = new StringBuilder(256); GetClassName(h, b, 256); if (Array.IndexOf(SKIP, b.ToString()) >= 0) return true;
+        string t = Title(h); if (t.Trim().Length == 0) return true;
+        StringBuilder b = new StringBuilder(256); GetClassName(h, b, 256); if (Array.IndexOf(SKIP, b.ToString()) >= 0) return true;
         uint pid; GetWindowThreadProcessId(h, out pid); if (pid == me) return true;
         McTop w = new McTop(); w.H = h; w.Title = t; w.Min = IsIconic(h); w.Max = IsZoomed(h); w.Up = (ex & 8) != 0;
         RC r; GetWindowRect(h, out r); w.X = r.L; w.Y = r.T; w.W = r.R - r.L; w.Ht = r.B - r.T; if (!w.Min && (w.W < 60 || w.Ht < 40)) return true;
@@ -7599,11 +7600,11 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    foreach($w in $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if(([string]$w.Current.Name).Contains([string]$win)){ return $w } }',
     '    return $null',
     '  }',
-    '  $cur = $AE::FocusedElement; if($null -eq $cur){ return $null }   # 모름 (창이 막 바뀌는 중): 짐작하지 않고 다음에 다시',
+    '  $cur = $AE::FocusedElement; if($null -ne $cur -and [System.Windows.Automation.Automation]::Compare($cur, $root)){ $cur = $null }   # 없음·화면 전체 = 모름 (창이 막 바뀌는 중 · Win+D 뒤 아무 창도 앞이 아님): 바탕화면처럼 셈',
     '  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
-    '  while($true){ $p = $walker.GetParent($cur); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ break }; $cur = $p }',
-    `  if((' ' + $cur.Current.ClassName + ' ') -notmatch '${WEB_NOWIN}'){ $script:deskAt = @(-1, -1); return $cur }`,
-    '  # 바탕화면·작업 표시줄·검은 창이 1초 넘게 앞에 있음 (Win+D 두 번 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저. 바로 짐작하면 막 뜨는 창 대신 그 밑의 창을 누름',
+    '  while($null -ne $cur){ $p = $walker.GetParent($cur); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ break }; $cur = $p }',
+    `  if($null -ne $cur -and (' ' + $cur.Current.ClassName + ' ') -notmatch '${WEB_NOWIN}'){ $script:deskAt = @(-1, -1); return $cur }`,
+    '  # 바탕화면·작업 표시줄·검은 창이 앞이거나 앞 창을 모르는 것이 1초를 넘음 (Win+D 두 번 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저. 바로 짐작하면 막 뜨는 창 대신 그 밑의 창을 누름',
     '  $t = WebNow; if($script:deskAt[0] -lt 0 -or ($t - $script:deskAt[1]) -gt 5000){ $script:deskAt[0] = $t }; $script:deskAt[1] = $t; if(($t - $script:deskAt[0]) -lt 1000){ return $cur }',
     `  $see = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { try { $c = $_.Current; -not $c.IsOffscreen -and $c.Name -ne "" -and (" " + $c.ClassName + " ") -notmatch "${WEB_NOWIN}" -and $c.Name -notmatch '^매크로 설계소|— 매크로 설계소$' } catch { $false } })`,
     '  $web = @($see | Where-Object { try { $_.Current.ClassName -match "^(Chrome_WidgetWin_|MozillaWindowClass)" } catch { $false } })',
@@ -8929,13 +8930,12 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        return None',
     '    c = _uia.GetFocusedControl(); top = c.GetTopLevelControl() if c else None',
     `    skip = lambda w: re.search('${WEB_NOWIN}', ' ' + (w.ClassName or '') + ' ')`,
-    '    if not top: return None   # 모름 (창이 막 바뀌는 중): 짐작하지 않고 다음에 다시',
-    '    if not skip(top): _desk_at[0] = -1.0; return top',
+    '    if top and not skip(top): _desk_at[0] = -1.0; return top   # top 이 없음 = 모름 (창이 막 바뀌는 중 · Win+D 뒤 아무 창도 앞이 아님): 바탕화면처럼 셈',
     '    t = time.monotonic()',
     '    if _desk_at[0] < 0 or t - _desk_at[1] > 5: _desk_at[0] = t',
     '    _desk_at[1] = t',
     '    if t - _desk_at[0] < 1: return top',
-    '    see = []   # 바탕화면·작업 표시줄·검은 창이 1초 넘게 앞에 있음 (Win+D 두 번 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저. 바로 짐작하면 막 뜨는 창 대신 그 밑의 창을 누름',
+    '    see = []   # 바탕화면·작업 표시줄·검은 창이 앞이거나 앞 창을 모르는 것이 1초를 넘음 (Win+D 두 번 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저. 바로 짐작하면 막 뜨는 창 대신 그 밑의 창을 누름',
     '    for w in _uia.GetRootControl().GetChildren():',
     '        try:',
     "            if w.Name and not w.IsOffscreen and not skip(w) and not re.search('^매크로 설계소|— 매크로 설계소$', w.Name): see.append(w)",
@@ -13681,6 +13681,7 @@ public class RecHook {
   }
   static readonly string[] BARS = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TaskListThumbnailWnd", "TaskListOverlayWnd", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame" };   // 작업 표시줄 · 그 위에 뜨는 작은 미리 보기 · 창 고르는 화면
   static bool IsBar(IntPtr h) { StringBuilder b = new StringBuilder(80); ClassOf(h, b, 80); return Array.IndexOf(BARS, b.ToString()) >= 0; }
+  static bool OursAt(IntPtr h) { return McView.Ours(McWin.Title(GetAncestor(h, 2))); }   // 녹화 중에 우리 프로그램 창을 앞으로 꺼내 누르거나 친 것은 시킬 일이 아님
   static IntPtr RootAt(int x, int y) { PT p = new PT(); p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2); }
   bool Mine(IntPtr h) { if (h == IntPtr.Zero) return false; uint pid; GetWindowThreadProcessId(h, out pid); return pid == myPid; }
 
@@ -14004,7 +14005,7 @@ public class RecHook {
   void Switched(IntPtr fg, bool last) {   // last = 더 기다리지 않음 (다음 일을 시작함)
     Sw w = sw; if (w == null || w.Held) return; McTop to = null, was = null; IntPtr[] a = { fg, GetAncestor(fg, 2), GetAncestor(fg, 3) }, b = { w.From, GetAncestor(w.From, 2), GetAncestor(w.From, 3) };
     if (!Mine(fg)) { List<McTop> all = McWin.All(); for (int i = 0; i < 3; i++) foreach (McTop t in all) { if (to == null && t.H == a[i]) to = t; if (was == null && t.H == b[i]) was = t; } }
-    if (Mine(fg) || (to != null && McView.Ours(to.Title))) { sw = null; if (w.Key) Core.ToWin(w.S, null); return; }   // 녹화를 끝내러 우리 창으로 온 것
+    if (Mine(fg) || (to != null && McView.Ours(to.Title))) { sw = null; Core.ToWin(w.S, null); return; }   // 녹화를 끝내러 우리 창으로 온 것 (작업 표시줄로 왔어도)
     if (to == null || (was != null && to.H == was.H)) { if (last) { sw = null; if (to != null && w.Key) Core.ToWin(w.S, null); } return; }   // 아직 바뀌는 중 · 바탕화면 · 제자리
     sw = null; onTop = GetAncestor(to.H, 3); if (w.Key || (w.Had != null && w.Had.Contains(to.H) && (was == null || !was.Min))) Core.ToWin(w.S, to);   // 표시줄을 눌러 그 창이 내려간 것·새로 켠 것은 누른 그대로
   }
@@ -14052,7 +14053,7 @@ public class RecHook {
     }
     if (r.Kind == 1) {
       if (sw != null && sw.Held) { down = null; return; }   // Alt+Tab 화면에서 마우스로 고름
-      if (sw != null) Switched(r.Fg, !r.Bar); if (r.Bar) barHad = Tops();
+      if (sw != null) Switched(r.Fg, !r.Bar); if (r.Bar) barHad = Tops(); else if (OursAt(r.Root)) { down = null; return; }
       down = r; downWin = null; if (!r.Bar && r.Root != IntPtr.Zero) onTop = GetAncestor(r.Root, 3);
       int x = r.X, y = r.Y;
       RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; Rested(r.Tick, x, y); downOn = Dwelt(); downRests = new List<int[]>(rests); rests.Clear(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
@@ -14068,7 +14069,7 @@ public class RecHook {
         RecPress o = was != null && (r.Tick - was.T0 <= 600 || (a != null && (McType.SameEl(a.E, was.E2) || McType.SameEl(a.E, was.E)))) ? was : p != null && p.On ? p : null;
         RecTarget v = o == null ? null : RecUia.Vanished(o, x, y, r.Tick, downTarget, 900); if (v != null) downTarget = v;
       }
-      if (r.Back && !r.Bar && !Core.Leading(downTarget)) { downWin = TopAt(r.Root); if (downWin != null && McView.Ours(downWin.Title)) downWin = null; }   // 뒤에 있던 창 → '창 앞으로'를 앞에 적으므로 이름으로 눌러도 됨
+      if (r.Back && !r.Bar && !Core.Leading(downTarget)) { downWin = TopAt(r.Root); }   // 뒤에 있던 창 → '창 앞으로'를 앞에 적으므로 이름으로 눌러도 됨
       if (downTarget != null && r.Back && downWin == null) downTarget.Back = true;   // 무슨 창인지 모르면 이름은 힌트로만(좌표 클릭)
       if (p == null) { Pressed(); Leave(); }
       soloAlt = soloWin = false;
@@ -14084,6 +14085,7 @@ public class RecHook {
     }
     Stir();
     if (r.Kind == 3 && sw != null) Switched(GetForegroundWindow(), true);
+    if (r.Kind == 3 && OursAt(RootAt(r.X, r.Y))) return;
     if (r.Kind == 3) { Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120); return; }
     int vk = r.Vk;
     if (r.Up) {
@@ -14104,6 +14106,7 @@ public class RecHook {
     if (sw != null && sw.Held) { if (alt && (vk == 0x09 || vk == 0x0D || vk == 0x1B || vk == 0x20 || (vk >= 0x25 && vk <= 0x28))) return; Released(); }   // 창 고르는 화면에서 고르는 키 (Tab 을 거듭·화살표·Esc)
     if (sw != null) Switched(r.Fg, true);
     bool tabbing = vk == 0x09 && alt && !ctrl && !win;   // 단축키는 모두 키 그대로 적고, 창 차례에 따라 가는 곳이 달라지는 Alt+Tab 만 따로 봄
+    if (!tabbing && !win && OursAt(r.Fg)) return;
     McTop newly = tabbing ? null : Newly(r.Fg); RecStep had = Core.Latest; if (newly != null) { Leave(); Core.EndText(); }
     bool pw = false, pwUnk = false;
     bool plain = !ctrl && !alt && !win, printable = plain && RecCore.AsciiOf(vk, shift, caps) != '\0', inText = Core.InText, first = printable && !inText; McType.Fld g = null;

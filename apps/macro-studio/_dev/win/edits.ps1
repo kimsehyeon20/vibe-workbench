@@ -111,7 +111,8 @@ if($part -match '0'){ try {
     foreach($x in @(Get-Process notepad, charmap -ErrorAction SilentlyContinue)){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null }; foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern($wp).Close() } }
     Start-Sleep 1; Start-Process notepad.exe; [void](Until { @(Get-Process notepad).Count } 10); Start-Sleep 1; $ks.GetCurrentPattern($wp).SetWindowVisualState('Normal'); $t = $ks.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(200, 60); $t.Resize(1400, 900); Raise $ks; Start-Sleep 1; Inv (Id $ks 'reset'); [System.Windows.Forms.Clipboard]::Clear(); Start-Sleep -Milliseconds 500 }
   function Did([string]$say){ Write-Host "  한 일: $say → $(Kp) · 앞 창 '$(Front)'" }
-  function AltTo([string]$cls){ $i = 0; foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ $c = $w.Current; if($c.Name -eq '' -or $c.ClassName -match '^(Shell_TrayWnd|Progman|WorkerW)$' -or $c.Name -like '동작 녹화*'){ continue }; if($c.ClassName -like $cls){ [Hand]::Tabs([Math]::Max(1, $i)); return }; $i++ }; Write-Host "  (Alt+Tab 으로 갈 창이 없음: $cls)" }   # Alt 를 누른 채 그 창이 골라질 때까지 Tab (사람이 그림을 보고 고르듯)
+  function AltTo([string]$cls){   # 바로 앞에 쓰던 창이 그 창이 되게 해 두고 Alt+Tab 한 번 (Alt+Tab 목록은 쓴 차례라 밖에서 셀 수 없음)
+    foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -ne '' -and $w.Current.ClassName -like $cls){ Raise $w; Raise $ks; Start-Sleep 1; [Hand]::Tabs(1); return } }; Write-Host "  (Alt+Tab 으로 갈 창이 없음: $cls)" }
   function Cnt(){ $b = Until { $x = Id $ks 'count'; if(Seen $x){ $x } } 8; if($b){ Mid $b } else { Write-Host '  (세기 단추가 안 보임)' } }
   Ready; NewRoom '단축키'; $dir = [string](Ws).loops[-1].folder; RecOn
   Mid (Id $ks 'a'); Off; Typ 'abc def'; [Hand]::Chord(0x11, 0x10, 0x25); [Hand]::Hold(0x11, 0x58); [Hand]::Key(0x09); [Hand]::Hold(0x11, 0x56); Start-Sleep -Milliseconds 300; Did 'Ctrl+Shift+← 로 골라 잘라내고 Tab, 붙여넣기'
@@ -127,9 +128,11 @@ if($part -match '0'){ try {
   [Hand]::Hold(0x5B, 0x44); Start-Sleep 2; Did 'Win+D'; [Hand]::Hold(0x5B, 0x44); Start-Sleep 2; Did 'Win+D 다시'; Cnt; Did '세기'
   $rw = Win '동작 녹화 — 매크로 설계소'; Ok ($rw -and $rw.Current.BoundingRectangle.Height -gt 100) "Win+D 뒤에도 녹화 창이 다시 보임: $($rw.Current.BoundingRectangle)"
   AltTo '*Notepad*'; Did 'Alt+Tab 으로 메모장'; Off; Typ 'note1'; Start-Sleep -Milliseconds 300; [Hand]::Tabs(1); Did "Alt+Tab 다시 (메모장: $(Nt))"; Cnt; Did '세기'
+  $own = Win '매크로 설계소'; if($own){ Raise $own; Start-Sleep 1; Off; Typ 'zq'; Did '우리 프로그램 창에서 zq (적히면 안 됨)'; Raise $ks; Start-Sleep 1; Cnt; Did '세기' } else { Write-Host '  (프로그램 창을 못 찾음)' }
   [Hand]::Hold(0x5B, 0x52); Start-Sleep 2; Off; Typ 'charmap'; [Hand]::Key(0x0D); [void](Until { @(Get-Process charmap -ErrorAction SilentlyContinue).Count } 10); [void](Until { (Front) -match '문자표|Character Map' } 10); Start-Sleep 1; Did 'Win+R → charmap → Enter'
   [Hand]::Hold(0x12, 0x73); Start-Sleep 1; Did "Alt+F4 (문자표 $(@(Get-Process charmap -ErrorAction SilentlyContinue).Count)개)"; [Hand]::Hold(0x5B, 0x45); [void](Until { Win2 'CabinetWClass' } 10); Start-Sleep 2; Did 'Win+E'; [Hand]::Hold(0x12, 0x73); Start-Sleep 2; Did 'Alt+F4'; Cnt; Did '세기'
   $hw = Kp; $hn = Nt; Ok ($hw -match '이름 abc / 부서명 def / 메모 one⏎twotwo$' -and $hn -eq 'note1') "손으로 한 결과: $hw · 메모장 $hn"; Shot 'keys-hand'; RecOff '단축키'; Ready
+  Ok (-not @(StepsOf | Where-Object { [string]$_.text -match 'zq' }).Count) '우리 프로그램 창에서 친 것은 안 적힘'
   $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 240; Shot 'keys-replay'
   if($e -notlike '=== 끝까지*'){ Tail $dir 60; try { Look '단축키' } catch {}; [Hand]::Key(0x78); Start-Sleep 4 } else { Tail $dir 80 }; Ok ($e -like '=== 끝까지*') "끝까지: $e"; $x = Kp; $n = Nt
   Ok ($x -eq $hw) "웹 쪽이 손으로 한 것과 같음: $x"; Ok ($n -eq $hn) "메모장도 같음: $n"; Ok (@(Get-Process charmap -ErrorAction SilentlyContinue).Count -eq 0 -and -not (Win2 'CabinetWClass')) '연 창(문자표·탐색기)이 다 닫힘'

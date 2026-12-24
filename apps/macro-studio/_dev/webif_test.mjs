@@ -75,7 +75,9 @@ const FIND = [
   ['옆 글자: 기호뿐', PAGE(LAB(), CELL()), qn({ name: '***' }), -1, 4200, { err: 'notfound', near: '기호뿐' }],
   ['적은 창이 떠 있음', PAGE(NEXT()), q({ win: '결재함' }), 1, 0],
   ['적은 창이 안 떠 있음 = 없음', PAGE(NEXT()), q({ win: '결재 의견' }), 0, 300],
-  ['맨 앞 창을 모름 = 모름', PAGE(NEXT()), q(), -1, 4200, { err: 'nowin', focus: '' }],
+  ['맨 앞 창을 모름: 1초 넘게 그대로면 보이는 창에서', PAGE(NEXT()), q(), 1, 1200, { focus: '' }],
+  ['맨 앞 창을 모르고 보이는 창도 없음 = 모름', [W.map((v, i) => i === 8 ? 'offscreen' : v), ...PAGE(NEXT()).slice(1)], q(), -1, 4200, { err: 'nowin', focus: '' }],
+  ['맨 앞 창을 모름 · 보이는 창에도 없음', PAGE(), q(), 0, 1500, { focus: '' }],
   ['바탕화면이 앞 (Win+D 두 번 뒤): 1초 넘게 그대로면 보이는 창에서', [DESK, ...PAGE(NEXT())], q(), 1, 1200, { focus: 'dk' }],
   ['바탕화면이 막 지나감: 짐작하지 않음', PAGE(NEXT()), q(), 1, 0, {}],
   ['바탕화면이 앞 · 보이는 창에도 없음', [DESK, ...PAGE()], q(), 0, 1500, { focus: 'dk' }],
@@ -130,7 +132,7 @@ if (ONLY.includes('find')) {
   const pyS = s => JSON.stringify(s), arg = (c, b) => [c.name, c.match, c.ctype, c.win].map(b);
   if (T.pwsh) {
     const r = runPs(out, T.pwsh, PS, [
-      "function One($k, $name, $match, $ctype, $win, $nth, $able){ $t = [FakeUia]::Now(); $r = WebHas $name $match $ctype $win $nth $able; Write-Output ($k + ' ' + (@($r, ([FakeUia]::Now() - $t), $script:lastErr, $script:webNear) -join '|')) }",
+      "function One($k, $name, $match, $ctype, $win, $nth, $able){ $script:deskAt = @(-1, -1); $t = [FakeUia]::Now(); $r = WebHas $name $match $ctype $win $nth $able; Write-Output ($k + ' ' + (@($r, ([FakeUia]::Now() - $t), $script:lastErr, $script:webNear) -join '|')) }",
       ...list.map(([k, , nodes, c, , , o = {}]) => `${psTree(nodes, o.focus ?? 'w')}; ${(o.plan || []).map(([id, p]) => `[FakeUia]::Plan(${qPs(id)}, ${qPs(p)}); `).join('')}One ${qPs(k)} ${arg(c, qPs).join(' ')} ${c.nth} $${c.able}`),
       // 창 찾기가 예외(브라우저 응답 없음) · 이 PC 에서 못 씀 · 브라우저가 막 켜졌을 때 '사라질 때까지'
       psTree(PAGE(NEXT()), 'w'), '$real = ${function:WebTopWindow}; $script:boom = 2', "function WebTopWindow($w){ if($script:boom -gt 0){ $script:boom--; throw 'busy' }; & $real $w }",
@@ -144,7 +146,7 @@ if (ONLY.includes('find')) {
   if (T.py) {
     const r = runPy(out, T.py, PY, [
       'def one(k, *a):',
-      "    t = fake_uia.clock.now; r = g['web_has'](*a); print(k + ' ' + '|'.join([str(r), str(int((fake_uia.clock.now - t) * 1000)), g['_last_err'][0], g['_web_near'][0]]))",
+      "    g['_desk_at'][0] = -1.0; t = fake_uia.clock.now; r = g['web_has'](*a); print(k + ' ' + '|'.join([str(r), str(int((fake_uia.clock.now - t) * 1000)), g['_last_err'][0], g['_web_near'][0]]))",
       ...list.map(([k, , nodes, c, , , o = {}]) => `build(json.loads(${pyS(JSON.stringify(nodes))}), ${pyS(o.focus ?? 'w')}); ${(o.plan || []).map(([id, p]) => `fake_uia.plan(${pyS(id)}, ${pyS(p)}); `).join('')}one(${pyS(k)}, ${arg(c, pyS).join(', ')}, ${c.nth}, ${c.able ? 'True' : 'False'})`),
       `build(json.loads(${pyS(JSON.stringify(PAGE(NEXT())))}), 'w'); real = g['_web_top']; boom = [2]`,
       'def top(w):', '    if boom[0] > 0: boom[0] -= 1; raise OSError("busy")', '    return real(w)', "g['_web_top'] = top",

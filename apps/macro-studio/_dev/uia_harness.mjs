@@ -138,6 +138,7 @@ const FAKE_WIN = `public static class McWin {
   public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; o.Add(v); } return o; }
   public static bool Up(IntPtr h) { McTop w = At(h); w.Min = false; Wins.Remove(w); Wins.Insert(0, w); Log.Add("up " + NAMES[h.ToInt32()]); return true; }
   public static int Place(IntPtr h, bool max, int x, int y, int w, int ht) { Log.Add("place " + (max ? 1 : 0) + " " + x + " " + y + " " + w + " " + ht); return 1; }
+  public static string Title(IntPtr h) { McTop w = At(h); return w == null ? "" : w.Title; }
   public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }
   public static Dictionary<int, string> NAMES = new Dictionary<int, string>();
 }`;
