@@ -276,11 +276,19 @@ class Win:
         self.sure = self.sure or bool(got and not min(got)[0])
         return self.hwnd
 
+    low = 0   # 이때까지는 창이 도로 올라오면 다시 내림
+
     def hide(self):   # 실행·녹화 동안 창 내리기
+        self.low = time.monotonic() + 2.5
         if WIN and self.window():
             self.u.ShowWindow(self.hwnd, 6)
 
+    def stay_low(self):   # 단추를 누른 직후엔 브라우저가 창을 도로 올리기도 함 → 시작할 화면을 가리지 않게 잠깐 지켜봄
+        if WIN and time.monotonic() < self.low and self.window() and not self.u.IsIconic(self.hwnd):
+            self.u.ShowWindow(self.hwnd, 6)
+
     def back(self):
+        self.low = 0
         if WIN and self.window():
             self.front_right()
             if self.u.IsIconic(self.hwnd):
@@ -831,6 +839,8 @@ class Studio:
         with self.lock:
             out = self.due   # 중간에 오류가 나도 담아 둔 말(실행 끝남 등)은 다음 번에 마저 보냄
             st = self.run
+            if st or self.rec:
+                self.win.stay_low()
             if st:
                 code = st['proc'].poll()   # 끝났는지를 먼저 보고 기록을 읽어야 마지막 줄을 안 놓침
                 try:
