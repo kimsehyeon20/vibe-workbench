@@ -137,3 +137,37 @@ if($part -match '0'){ try {
   if($e -notlike '=== 끝까지*'){ Tail $dir 60; try { Look '단축키' } catch {}; [Hand]::Key(0x78); Start-Sleep 4 } else { Tail $dir 80 }; Ok ($e -like '=== 끝까지*') "끝까지: $e"; $x = Kp; $n = Nt
   Ok ($x -eq $hw) "웹 쪽이 손으로 한 것과 같음: $x"; Ok ($n -eq $hn) "메모장도 같음: $n"; Ok (@(Get-Process charmap -ErrorAction SilentlyContinue).Count -eq 0 -and -not (Win2 'CabinetWClass')) '연 창(문자표·탐색기)이 다 닫힘'
 } catch { & $stop $_ } }
+
+if($part -match '1'){ try {
+  Write-Host '④-12 이름 없는 그림판에서 누르기·끌기·휠 + 달력 두 가지 → 창을 옮기고 줄여도 같은 결과 · 메모장 글 끌어서 고르기'
+  $pt = NewEdge (([Uri](Join-Path $PSScriptRoot 'paint.html')).AbsoluteUri) '그림판 시험*'; Ok $pt '시험 쪽을 새 창으로'; [void](Until { Seen (Id $pt 'reset') } 30)
+  function PPlace($w, [int]$x, [int]$y, [int]$a, [int]$b){ $o = $null; if($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ $o.SetWindowVisualState('Normal') }; $t = $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move($x, $y); $t.Resize($a, $b); Start-Sleep -Milliseconds 800 }
+  function PLog(){ $e = Until { Id $pt 'log' } 5; if(-not $e){ return '?' }; return ((@($e.Current.Name) + @($e.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
+  function PEdit($w){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return $e } } } }
+  function PText(){ $e = PEdit $script:pn; $o = $null; if($e -and $e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '/').TrimEnd('/') }; return '(메모장 없음)' }
+  $pf = Join-Path $env:PUBLIC 'pt.txt'
+  function PNote([int]$x, [int]$y, [int]$a, [int]$b){ foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Start-Sleep 1; [System.IO.File]::WriteAllText($pf, "apple banana`r`nsecond line"); Start-Process notepad.exe -ArgumentList ('"' + $pf + '"'); $script:pn = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*'){ return $w } } } 20; Start-Sleep 1; PPlace $script:pn $x $y $a $b }
+  PNote 1000 100 700 500; PPlace $pt 60 60 900 760; Raise $pt; Inv (Id $pt 'reset'); Start-Sleep -Milliseconds 400; NewRoom '그림판'; $dir = [string](Ws).loops[-1].folder; RecOn; if((Front) -notlike '그림판*'){ Raise $pt }
+  $lg = (Id $pt 'log').Current.BoundingRectangle; $cx = [int]$lg.X + 1; $rs = (Id $pt 'd1').Current.BoundingRectangle; $cy = [int]($rs.Y - 4 - 302 - 3); Write-Host "  [그림판] 왼쪽 위 어림 $cx,$cy · 창 $($pt.Current.BoundingRectangle)"
+  [Hand]::Click(($cx + 240), ($cy + 80)); Start-Sleep -Milliseconds 900; Write-Host "  한 일 1. B 누르기 → $(PLog)"
+  [Hand]::Drag(($cx + 80), ($cy + 80), ($cx + 200), ($cy + 200)); Start-Sleep -Milliseconds 900; Write-Host "  한 일 2. A 를 끌어 옮기기 → $(PLog)"
+  [Hand]::SetCursorPos(($cx + 400), ($cy + 200)); Start-Sleep -Milliseconds 300; [Hand]::Wheel(-120); [Hand]::Wheel(-120); [Hand]::Wheel(-120); Start-Sleep -Milliseconds 900; Write-Host "  한 일 3. 휠 세 칸 → $(PLog)"
+  Mid (Id $pt 'd1'); [void](Until { Seen (Id $pt 'next') } 5); Mid (Id $pt 'next'); Start-Sleep -Milliseconds 700; Mid (Id $pt 'day15'); Start-Sleep 1; Write-Host "  한 일 4. 달력에서 다음 달 15일 → $(PLog)"
+  $d2 = (Id $pt 'd2').Current.BoundingRectangle; [Hand]::Click([int]($d2.X + $d2.Width - 14), [int]($d2.Y + $d2.Height / 2)); Start-Sleep 1; Shot 'paint-datepop'; $day = $null
+  $day = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $w.Current.Name -ne '매크로 설계소'){ foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($e.Current.Name -match '(^|\D)20일|\b20, 20\d\d|20 \w+ 20\d\d' -and (Seen $e)){ return $e } } catch {} } } } } 6
+  if($day){ Write-Host "  [브라우저 달력의 날] $($day.Current.ControlType.ProgrammaticName) '$($day.Current.Name)' $($day.Current.BoundingRectangle)"; Mid $day; Start-Sleep 1 } else { Write-Host '  (브라우저 달력의 날을 못 찾음 → 닫음)'; [Hand]::Key(0x1B) }; Write-Host "  한 일 5. 브라우저가 그린 달력에서 20일 → $(PLog)"
+  $ne = (PEdit $script:pn).Current.BoundingRectangle; [Hand]::Drag([int]($ne.X + 5), [int]($ne.Y + 12), [int]($ne.X + 5), [int]($ne.Y + 34)); Start-Sleep -Milliseconds 500; Off; Typ 'x'; Start-Sleep -Milliseconds 500; Write-Host "  한 일 6. 메모장 첫 줄을 끌어서 고르고 x → $(PText)"
+  $hw = PLog; $hn = PText; Ok ($hw -like 'A5,5×0 B6,2×1 C10,2×0 휠3 2026-12-15 *' -and $hn -like 'x*second line' -and $hn -notlike '*apple*') "손으로 한 결과: $hw · 메모장 $hn"; Shot 'paint-hand'; RecOff '그림판'
+  $st = @((Ws).loops[-1].steps | Where-Object { $_.at }); foreach($s in $st){ Write-Host ('  [자리의 창] ' + $s.type + ' ' + (ConvertTo-Json $s.at -Compress -Depth 5)) }; Ok (@($st | Where-Object { $_.type -eq 'drag' }).Count -eq 2 -and @($st | Where-Object { $_.type -eq 'move' }).Count -ge 1) "끌기 둘·휠 앞의 옮기기에 창이 적힘: $(@($st | ForEach-Object { $_.type }) -join ' ')"
+  Ok (@((Ws).loops[-1].steps | Where-Object { $_.act -eq 'set' -and $_.value -eq '2026-12-15' }).Count -eq 1) '달력으로 고른 날짜는 값 한 줄로 적힘'
+  foreach($k in '녹화한 그대로', '창을 옮긴 뒤', '창을 줄이고 메모장은 키운 뒤', '두 창이 겹쳐 뒤의 것이 가려진 채'){
+    if($k -eq '녹화한 그대로'){ PNote 1000 100 700 500; PPlace $pt 60 60 900 760 } elseif($k -eq '창을 옮긴 뒤'){ PNote 60 380 700 500; PPlace $pt 900 160 900 760 } elseif($k -like '창을 줄이고*'){ PNote 1000 40 850 800; PPlace $pt 20 120 760 640 } else { PNote 200 160 700 500; PPlace $pt 120 100 900 760 }
+    Inv (Id $pt 'reset'); Raise $pt; Start-Sleep -Milliseconds 500; $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; Ok (Push '▶ 실행') "[▶ 실행] — $k"; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 150; Shot 'paint-replay'
+    if($e -notlike '=== 끝까지*'){ Tail $dir 25; try { Look $k } catch {}; [Hand]::Key(0x78); Start-Sleep 4 } else { Tail $dir 14 }; Ok ($e -like '=== 끝까지*') "$k → $e"; $x = PLog; $n = PText; Ok ($x -eq $hw) "$k → 그림판: $x"; Ok ($n -eq $hn) "$k → 메모장: $n"
+  }
+  # 녹화한 창이 없으면 아무 데나 끌지 않고 물음 → 창이 뜬 뒤 다시 → 이어감
+  PPlace $pt 60 60 900 760; Inv (Id $pt 'reset'); foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Raise $pt; $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; $c1 = Count $dir '창이 없'; Ok (Push '▶ 실행') '[▶ 실행] — 메모장이 없는 채'
+  $a = Until { (Count $dir '창이 없') -gt $c1 } 120; Ok $a '창이 없으면 누르지 않고 물음'; Tail $dir 4; Shot 'paint-gone'; if($a){ PNote 900 100 700 500; [Hand]::Key(0x77) }; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 90
+  if($e -notlike '=== 끝까지*'){ Tail $dir 25; [Hand]::Key(0x78); Start-Sleep 4 }; Ok ($e -like '=== 끝까지*' -and (PText) -eq $hn) "창을 띄우고 F8 → $e · 메모장 $(PText)"
+  foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; $pt.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+} catch { & $stop $_ } }

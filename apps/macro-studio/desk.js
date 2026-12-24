@@ -117,6 +117,7 @@ function deskLead(l, steps) {
   const r = s.rec && typeof s.rec === 'object' ? s.rec : {}, u = urlClean(r.url), win = (title, app) => (String(title || '').trim() ? [{ id: 'partvar90', type: 'win', title, app: app || '', miss: 'go' }] : []);
   if (u) return [{ id: 'partvar90', type: 'scene', on: 'web', url: u, diff: 'part' }];
   if (r.title && r.app) return win(winTitle(r.title), r.app);
+  const at = winAt(s); if (at && at.title) return win(at.title, at.app);
   return !b ? [] : b.type === 'win' ? win(b.title, b.app) : b.on === 'app' ? win(b.win) : b.on === 'desktop' || !urlClean(b.url) ? [] : [{ id: 'partvar90', type: 'scene', on: 'web', url: b.url, diff: 'part' }];
 }
 async function deskPart(id, onward, look) {

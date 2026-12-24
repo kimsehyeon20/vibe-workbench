@@ -55,7 +55,7 @@ function Grade($w){ $x = @(Names $w '^연습장 v4'); if($x.Count){ return ($x[0
 
 Write-Host ('  [입력기] 폴더 ' + (Test-Path "$env:WINDIR\System32\IME\IMEKR") + ' · 지금 ' + (@(Get-WinUserLanguageList | ForEach-Object { $_.LanguageTag }) -join ','))
 try { $l = New-WinUserLanguageList 'ko-KR'; $l.Add('en-US'); Set-WinUserLanguageList $l -Force -WarningAction SilentlyContinue; Write-Host ('  [입력기] ' + ((Get-WinUserLanguageList)[0].InputMethodTips -join ' ')) } catch { Write-Host ('  [입력기] ' + $_.Exception.Message) }
-$part = $(if(Test-Path -LiteralPath $only){ [System.IO.File]::ReadAllText($only) } elseif($Half -eq 'b'){ '7890' } else { '3456' })   # only.txt 에 적은 번호의 절만
+$part = $(if(Test-Path -LiteralPath $only){ [System.IO.File]::ReadAllText($only) } elseif($Half -eq 'b'){ '78901' } else { '3456' })   # only.txt 에 적은 번호의 절만
 if($part -match '3'){ try {
   Write-Host '④-3 사람처럼: 연습장 3건을 손으로 하며 녹화 → 재생'
   $pf = ([Uri](Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'practice.html')).AbsoluteUri + '?h'

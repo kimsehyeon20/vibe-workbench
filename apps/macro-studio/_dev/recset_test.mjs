@@ -29,8 +29,11 @@ const steps = j => JSON.parse(j).loop.steps, line = j => { try { return steps(j)
 
 /* ---------- 손으로 만든 화면 ----------
    글(script): d/u/c 요소 = 누름·뗌·누르고 뗌 · f 요소 깃발 = 상태 바꿈 · o 목록 = 펼침(보기 셋이 나타남) · x 목록 = 접음 · k 키 · n ms · w 요소 칸 = 휠 · 지움 i · 멈춤 · 끝 */
+const NOTE = ['notepad', '메모장'], AT = { atclick: [['click', ...NOTE, [1850, 1290], '']], atdrag: [['drag', ...NOTE, [1700, 700, 1800, 900], '']], atdragto: [['drag', ...NOTE, [1700, 700, 1800, 900], 'excel']], atdragdesk: [['drag', ...NOTE, [1700, 700, 1800, 900], '바탕화면']], atwheel: [['move', ...NOTE, [1700, 700], '']], atnone: [['drag']] };
 const TOPS = 'win 88 회사_-_Microsoft_Edge msedge;win 89 제목_없음_-_메모장 notepad;win 90 재고.xlsx_-_Excel excel;d c2;n 60;u;f c2 on;n 450;';   // 떠 있는 창 셋, 웹에서 하나 누름
 const FAKE = [   // [이름, 글, 맞는 녹화]
+  // 🪟 창을 따라가는 자리 (P2): 자리로만 남는 누르기 · 끌기(같은 창 · 다른 창 · 바탕화면) · 휠 앞의 마우스 옮기기
+  ['atclick', TOPS + 'at 89 89;d @1850,1290;n 60;u;n 450', /./], ['atdrag', TOPS + 'at 89 89;d @1700,700;n 60;u @1800,900;n 450', /drag$/], ['atdragto', TOPS + 'at 89 89;d @1700,700;n 60;at 90 90;u @1800,900;n 450', /drag$/], ['atdragdesk', TOPS + 'at 89 89;d @1700,700;n 60;at 91 91;u @1800,900;n 450', /drag$/], ['atwheel', TOPS + 'at 89 89;w @1700,700 -3;n 450', /./], ['atnone', TOPS + 'at 91 91;d @1700,700;n 60;u @1800,900;n 450', /drag$/],
   ['check', 'd c1;n 60;u;f c1 on;n 450', '동의:checkbox=1'], ['uncheck', 'f c1 on;d c1;n 60;u;f c1;n 450', '동의:checkbox=0'],
   ['stop', 'd c1;n 60;u;f c1 on', '동의:checkbox=1'],                                   // 뗀 뒤 바로 녹화 끝 → 남은 것까지 보고 끝냄
   ['same', 'd c1;n 60;u;n 450', '동의:checkbox'],                                       // 눌렀는데 그대로(되돌려짐·확인 창) → 누른 그대로
@@ -127,7 +130,7 @@ const FAKE_CS = String.raw`
     string id = a.Length > 1 ? (a[1] == "c7" ? "c7b" : a[1]) : "";
     switch (a[0]) {
       case "d": p = id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); at = p; FakeMouse(0x201, p[0], p[1]); break;
-      case "u": p = id != "" ? Mid(id) : at; FakeMouse(0x202, p[0], p[1]); break;
+      case "u": p = id == "" ? at : id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); FakeMouse(0x202, p[0], p[1]); break;
       case "r": p = Mid(id); FakeMouse(0x204, p[0], p[1]); System.Threading.Thread.Sleep(40); FakeMouse(0x205, p[0], p[1]); break;
       case "f": FakeUia.Flags(id, W + (a.Length > 2 ? a[2] : "")); break;
       case "v": { string keep = id == "e1" ? "edit " : FakeUia.At(id).FakeFold == 1 ? "exp " : FakeUia.At(id).FakeFold == 0 && id != "p1" ? "col " : ""; FakeUia.Flags(id, W + keep + "val=" + U(rest.Substring(a[1].Length + 1))); break; }
@@ -137,7 +140,7 @@ const FAKE_CS = String.raw`
       case "kill": FakeUia.At(id).FakeDead = true; FakeUia.At(id).FakeParent.FakeKids.Remove(FakeUia.At(id)); break;
       case "k": FakeKey(int.Parse(a[1]), 1); FakeKey(int.Parse(a[1]), 0); break;
       case "ctrl": FakeKey(0x11, 1); FakeKey(int.Parse(a[1]), 1); FakeKey(int.Parse(a[1]), 0); FakeKey(0x11, 0); break;
-      case "w": p = Mid(id); FakeWheel(int.Parse(a[2]) * 120, p[0], p[1]); break;
+      case "w": p = id[0] == '@' ? Array.ConvertAll(id.Substring(1).Split(','), int.Parse) : Mid(id); FakeWheel(int.Parse(a[2]) * 120, p[0], p[1]); break;
       case "n": System.Threading.Thread.Sleep(int.Parse(a[1])); break;
       case "lag": FakeUia.Lag = int.Parse(a[1]); break;
       case "gui": FakeGui(a[1], int.Parse(a[2])); break;
@@ -174,6 +177,7 @@ async function fake() {
     const [j = '', snap = '', errs = ''] = String(r.got[k] || '').split('\t'); if (SHOW) console.log(k, '→', line(j), '|', snap);
     if (want instanceof RegExp) ok(want.test(line(j)), `녹화 ${k}: ${line(j)}`); else eq(line(j), want, `녹화 ${k}`); ok(errs === '0', `녹화 ${k}: 훅 안에서 오류 없음 (${errs})`);
     if (k === 'check') { const s = steps(j)[0]; ok(!('button' in s || 'double' in s || 'dx' in s || 'atX' in s) && s.rec && s.rec.name === '동의' && s.notfound === 'pause', '값 넣기에는 누를 자리·단추가 없고 녹화 때 본 것(rec)은 있음 ' + JSON.stringify(s)); eq(snap, "1. [값] '동의' 체크박스 ← 켜기", '녹화기 목록 글'); }
+    if (AT[k]) eq(steps(j).filter(s => ['click', 'drag', 'move'].includes(s.type)).map(s => (s.at ? [s.type, s.at.app, s.at.title, s.at.xy, s.at.to ? s.at.to.app || '바탕화면' : ''] : [s.type])), AT[k], `녹화 ${k}: 어느 창의 자리인지`);
     if (k === 'uncheck') eq(snap, "1. [값] '동의' 체크박스 ← 끄기", '녹화기 목록 글(끄기)'); if (k === 'radio') eq(snap, "1. [값] '여' 라디오 ← 고르기", '녹화기 목록 글(라디오)'); if (k === 'pick') eq(snap, "1. [값] '부서' 콤보 상자 ← '인사팀'", '녹화기 목록 글(목록)');
   }
 }

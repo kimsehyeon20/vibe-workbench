@@ -537,6 +537,17 @@ function recNear(s) {   // 녹화할 때 확인해 둔 기준 글자들 [{ t, si
   return a.filter(x => x && typeof x === 'object' && typeof x.t === 'string' && nearKey(x.t) !== '' && Object.prototype.hasOwnProperty.call(SIDES, x.side) && Number.isInteger(x.nth) && x.nth >= 1)
     .slice(0, 4).map(x => ({ t: x.t.slice(0, 60), side: x.side, nth: x.nth, one: x.one === true, sure: x.sure === true }));
 }
+/* 🪟 창을 따라가는 자리 (P2): 녹화한 누르기·끌기·마우스 이동에 적힌 at = { app, title, r:[배율, 창 안쪽 x·y·너비·높이], in·p(그 안의 큰 칸), xy(녹화한 자리), to(끌기에서 놓은 다른 창, app 빈 것 = 바탕화면) }.
+   좌표가 녹화한 그대로일 때만 씀 — 사람이나 AI 가 고친 좌표는 지금 화면의 자리이므로. still = true 면 안 따라감 */
+const AT_TYPES = ['click', 'move', 'drag'];
+function atBaseOk(b, end) {
+  const ints = (v, n) => Array.isArray(v) && v.length === n && v.every(x => Number.isInteger(x) && Math.abs(x) < 200000), str = (v, n) => typeof v === 'string' && v.length <= n;
+  if (!b || typeof b !== 'object' || !str(b.app, 60)) return false; if (b.app === '') return end === true;
+  return (b.title === undefined || str(b.title, 90)) && ints(b.r, 5) && b.r[0] >= 48 && b.r[0] <= 960 && b.r[3] > 0 && b.r[4] > 0 && (b.in === undefined ? b.p === undefined : str(b.in, 80) && b.in !== '' && ints(b.p, 4) && b.p[2] > 0 && b.p[3] > 0);
+}
+function atXy(s) { return s.type === 'drag' ? [s.x1, s.y1, s.x2, s.y2] : [s.x, s.y]; }
+function atOk(s) { const a = s.at, xy = atXy(s); return AT_TYPES.includes(s.type) && atBaseOk(a) && Array.isArray(a.xy) && a.xy.length === xy.length && a.xy.every(Number.isInteger) && (a.to === undefined || (s.type === 'drag' && atBaseOk(a.to, true))); }
+function winAt(s) { return s.still !== true && s.at && atOk(s) && atXy(s).every((v, i) => num(v) === s.at.xy[i]) ? s.at : null; }
 /* 화면 자리(X·Y·네모)로 하는 동작: 앞에서 저절로 스크롤하면 엉뚱한 곳이 됨. 마우스 이동은 누르지 않아 안 셈 */
 function usesXy(s) {
   if (s.type === 'click' || s.type === 'drag') return true;
@@ -683,12 +694,13 @@ function parseTarget(text) {   // → { t } 또는 { error: 이유 한 줄 }
     || !r || typeof r !== 'object' || !who(r) || !int(r.count, 0, 99999) || !(r.off === undefined || int(r.off, 0, 99999)) || !str(r.app, 200) || !str(r.title, 200) || !(r.url === undefined || str(r.url, 500)) || ![undefined, 'page', 'win'].includes(r.zone) || !by || !ways(r) || !(no0(o.read) || (Array.isArray(o.read) && o.read.length <= 4 && o.read.every(readWayOk)))) return bad('가리킨 대상의 모양이 맞지 않아요 — PC 에서 다시 가리켜 복사하세요.');
   const keep = {}; ['aid', 'aidN', 'aidI', 'aidOff'].forEach(k => { if (r[k] !== undefined) keep[k] = r[k]; }); if (r.near && r.near.length) keep.near = r.near.map(q => ({ t: q.t, side: q.side, nth: q.nth, one: q.one, ...(q.sure ? { sure: true } : {}) }));
   const rec = { name: r.name, ctype: r.ctype, nth: r.nth, count: r.count, dx: r.dx, dy: r.dy, ...(r.off === undefined ? {} : { off: r.off }), ...(r.zone ? { zone: r.zone } : {}), ...keep, app: r.app, title: r.title, ...(r.url && urlClean(r.url) ? { url: urlClean(r.url) } : {}), ...(o.read ? { read: o.read.map(q => ({ by: q.by, t: q.t, ...(q.by === 'near' ? { side: q.side } : {}), kind: q.kind, ...(q.match ? { match: q.match } : {}), nth: q.nth })) } : {}) };   // 아는 칸만
-  return { t: { ...(o.by === 'id' ? { by: 'id', aid: o.aid.trim() } : o.by === 'near' ? { by: 'near', near: o.near, side: o.side } : {}), name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
+  const at = { type: 'click', x: o.atX, y: o.atY, at: o.at };   // 🪟 가리킨 자리의 창 (P2)
+  return { t: { ...(atOk(at) && winAt(at) ? { at: o.at } : {}), ...(o.by === 'id' ? { by: 'id', aid: o.aid.trim() } : o.by === 'near' ? { by: 'near', near: o.near, side: o.side } : {}), name: o.name, match: o.match, ctype: o.ctype, nth: o.nth, win: o.win, dx: o.dx, dy: o.dy, atX: o.atX, atY: o.atY, rec } };
 }
 /* 이 동작에 넣을 값 → { set: {칸: 값(undefined = 지움)} } 또는 { error }. 찾는 동작은 녹화가 '웹 요소'로 만드는 것과 같은 조건일 때만 (이름, 또는 녹화기가 고른 칸 번호·옆 글자) */
 function targetSet(s, t) {
   const named = t.name !== '' && t.name.length <= 60;
-  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named || recWays(t.rec).length ? t.rec : undefined } };
+  if (s.type === 'click') return { set: { x: t.atX, y: t.atY, rec: named || recWays(t.rec).length ? t.rec : undefined, at: t.at } };
   if (s.type !== 'webclick' && !isWebIf(s)) return { error: '이 동작엔 못 써요 — 웹 요소 찾아 클릭 또는 클릭 동작에서 붙여넣으세요.' };
   // 찾을 창: 녹화처럼 맨 앞 창(비움). 이미 적어 둔 창 제목이 가리킨 창에 들어 있으면(실행할 때와 같은 비교) 그대로 — {변수}가 있거나 제목이 잘려 못 견주면 손대지 않음
   const win = String(s.win || ''), ti = t.rec.title, keep = win.trim() !== '' && (ti === '' || ti.endsWith('…') || win.includes('{') || ti.includes(win)), zone = t.rec.zone === 'win' ? 'win' : undefined, at = { win: t.win || (keep ? win : ''), zone, dx: t.dx, dy: t.dy, atX: t.atX, atY: t.atY };
@@ -972,6 +984,8 @@ function migrateStep(s) {
   if (s.zone != null && s.zone !== 'page' && s.zone !== 'win') delete s.zone;   // 찾을 곳 (J0)
   if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
+  if (s.at !== undefined && !atOk(s)) delete s.at;   // 🪟 창을 따라가는 자리 (P2)
+  if (s.still !== true) delete s.still;
   if (s.type === 'scene') {   // 🚩 시작 화면 (J1)
     if (!['web', 'app', 'desktop'].includes(s.on)) s.on = 'web'; if (!['fix', 'ask', 'new'].includes(s.diff) || (s.diff === 'new' && s.on !== 'web')) s.diff = 'fix';
     s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; if (s.max !== true) delete s.max;
@@ -1402,7 +1416,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
   }
 }
 /* 🪟 어느 창에서 하는 동작인가: 창이 바뀌는 동작에만 적음 */
-function whereName(s) { return sayCut(winTitle(s.win || (s.rec && s.rec.title) || (s.type === 'win' ? s.title : '')), 28); }
+function whereName(s) { return sayCut(winTitle(s.win || (s.rec && s.rec.title) || (s.type === 'win' ? s.title : (winAt(s) || {}).title)), 28); }
 function winTitle(v) {   // 창 제목에서 때마다 달라지는 곳(페이지 수·프로필·브라우저 이름·저장 안 한 표시)을 뺌
   return String(v || '').replace(/[\u200b\u200e\u200f]/g, '').replace(/^\*\s*|…$/g, '').replace(/\s*(외 페이지 \d+개|및 \d+개 페이지.*|and \d+ more pages?).*$/i, '').replace(/\s[-–—]\s(프로필 \d+|개인|회사|Profile \d+|Personal|Work)(?=\s[-–—]|$)/gi, '').replace(/\s[-–—]\s(Microsoft Edge|Google Chrome|Chrome|Whale|Mozilla Firefox|Internet Explorer)$/i, '').trim();
 }
@@ -2253,15 +2267,15 @@ function fieldsFor(type) {
     case 'url':
       return inpT('열 주소', 'url', 'https://...') + `<p class="hint">기본 브라우저에서 이 주소를 열어요. 뒤에 "몇 초 대기"나 "이미지 찾기(찾기만)"로 페이지가 뜰 때까지 기다리세요. <b>파일 경로</b>(예: D:\\보고서\\양식.xlsx 또는 📁 파일 동작이 담은 {파일})를 넣으면 그 파일을 기본 프로그램으로 열어요.</p>` + varHint();
     case 'move':
-      return xy('가로 X', '세로 Y', 'x', 'y') + coordHint();
+      return xy('가로 X', '세로 Y', 'x', 'y') + coordHint() + atHtml();
     case 'click':
-      return targetHtml() + xy('가로 X', '세로 Y', 'x', 'y') + coordHint()
+      return targetHtml() + xy('가로 X', '세로 Y', 'x', 'y') + coordHint() + atHtml()
         + chips('버튼', 'button', { left: '왼쪽', right: '오른쪽', middle: '가운데' }) + toggle('double', '더블클릭')
         + (urlClean((draft.rec || {}).url) ? `<p class="hint">🌐 녹화한 웹 페이지: <b>${escapeHtml(urlSay(draft.rec.url, 60))}</b> — 누르기 전에 이 페이지가 맞는지 보고, 다르면 멈춰서 물어요.</p>` + toggle('anyPage', '어느 페이지에서나 누르기 (확인 안 함)') : '')
         + recClickHtml(draft);
     case 'drag':
       return `<p class="hint">시작 위치에서 누른 채로 끝 위치까지 끌어요.</p>`
-        + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint();
+        + xy('시작 X', '시작 Y', 'x1', 'y1') + xy('끝 X', '끝 Y', 'x2', 'y2') + coordHint() + atHtml();
     case 'hotkey': {
       // 저장된 내 단축키가 없어졌으면(지웠거나 다른 기기에서 불러옴) 이 동작에 적힌 키로 "직접 만들기"
       if (String(draft.preset).startsWith('my:') && !myKey(draft.preset.slice(3))) draft.preset = 'custom';
@@ -2540,6 +2554,12 @@ function fieldsFor(type) {
   }
 }
 
+function atHtml() {   // 🪟 녹화한 창을 따라가나 (P2)
+  if (!atOk(draft)) return '';
+  const a = draft.at, nm = b => `<b>${escapeHtml(sayCut(winTitle(b.title) || b.app, 40))}</b>`, on = atXy(draft).every((v, i) => num(v) === a.xy[i]);
+  return `<p class="hint">🪟 녹화한 창: ${nm(a)}${a.to ? ` → ${a.to.app ? nm(a.to) : '바탕화면'}` : ''} — ` + (on ? '실행할 때 그 창이 옮겨졌거나 크기가 달라도 <b>창 안의 같은 자리</b>에서 해요.</p>' + toggle('still', '창을 안 따라가고 화면 자리 그대로')
+    : `좌표를 고쳐서 이제 <b>화면 자리 그대로</b> 해요. 녹화한 자리(${a.xy.join(', ')})로 되돌리면 다시 창을 따라가요.</p>`);
+}
 function coordHint() {
   return `<p class="hint">X·Y 숫자를 모르면 START 메뉴의 [좌표 찾기]를 눌러 마우스를 원하는 곳에 올려 보세요. 숫자가 보여요.</p>`;
 }
@@ -6392,6 +6412,7 @@ function urlSame(want, got) {
 function urlSay(u, n = 60) { const c = urlClean(u); if (!c) return sayCut(u, n); const t = urlDec(/^[a-z]+:\/\/([^?]*)/.exec(c)[1]).replace(/^www\./, '').replace(/\/$/, ''); return sayCut(c.startsWith('file:') ? t.split('/').pop() : t, n); }
 
 const VIEW_CS = String.raw`public class McTop { public IntPtr H; public string Title = "", App = "", Url = ""; public bool Min, Max, Up; public int X, Y, W, Ht; }
+public class McBase { public string App = "", Title = "", In = ""; public int[] R, P; }   // 누른 자리의 창 (P2): R = 배율·안쪽 네모, In·P = 그 안의 큰 칸
 // WIN-BEGIN
 public static class McWin {
   delegate bool Each(IntPtr h, IntPtr p);
@@ -6447,6 +6468,26 @@ public static class McWin {
     }
     return !loose ? null : same == 1 ? one : any;
   }
+  // 🪟 창을 따라가는 자리 (P2): 자리(X·Y)로 하는 동작이 녹화 때 어느 창의 어디였는지. 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것
+  public static McTop Near(string title, string app) {
+    string n = Flat(title), a = Flat(app); McTop one = null; if (n.Length + a.Length == 0) return null;
+    foreach (McTop w in All()) {
+      string t = Flat(w.Title); if (t.StartsWith("매크로 설계소", StringComparison.Ordinal) || t.EndsWith("— 매크로 설계소", StringComparison.Ordinal) || (a.Length > 0 && Flat(w.App) != a)) continue;
+      if (n.Length > 0 && t.IndexOf(n, StringComparison.Ordinal) >= 0) return w; if (a.Length > 0 && (one == null || (one.Min && !w.Min))) one = w;
+    }
+    return one;
+  }
+  // r = 녹화 때 { 화면 배율(96 = 100%), 창 안쪽의 x·y·너비·높이 }, cls·p = 누른 자리가 들어 있던 큰 칸(웹 페이지·편집칸)의 종류와 네모. 돌려줌 = { 창 밖이 된 점의 수, 크기가 다르면 1, x, y, … }
+  public static int[] Spot(IntPtr h, int[] r, string cls, int[] p, int[] pts) {
+    int[] a = { r[1], r[2], r[3], r[4] }, b = Box(h), q = (cls ?? "").Length > 0 && p != null && p.Length == 4 ? Part(h, cls) : null; double k = r[0] > 0 ? Dpi(h) / (double)r[0] : 1; if (q != null) { a = p; b = q; }
+    int[] o = new int[pts.Length + 2]; o[1] = Math.Abs(b[2] - a[2] * k) > 3 || Math.Abs(b[3] - a[3] * k) > 3 ? 1 : 0;
+    for (int i = 0; i + 1 < pts.Length; i += 2) { bool x, y; o[i + 2] = Fit(pts[i], a[0], a[2], b[0], b[2], k, out x); o[i + 3] = Fit(pts[i + 1], a[1], a[3], b[1], b[3], k, out y); if (x || y) o[0]++; }
+    return o;
+  }
+  static int Fit(int v, int a, int len, int b, int now, double k, out bool lost) {   // 왼쪽·위에서 잰 만큼. 오른쪽·아래 끝(스크롤 막대)에 붙은 것은 그 끝에서 잼
+    lost = false; double d = v - a, end = len - d; if (d >= 0 && end <= 24) return b + now - (int)Math.Round(end * k, MidpointRounding.AwayFromZero);
+    d *= k; if (d >= now) { lost = true; d = now - 1; } return b + (int)Math.Round(d, MidpointRounding.AwayFromZero);
+  }
   static bool Front(IntPtr h) { IntPtr f = GetForegroundWindow(); return f == h || (f != IntPtr.Zero && GetAncestor(f, 3) == h); }   // 그 창이 띄운 작은 창(저장할까요?)이 앞이어도
   static bool Until(IntPtr h, Func<bool> f, int ms) { for (int i = 0; i < ms / 50; i++) { if (f()) return true; System.Threading.Thread.Sleep(50); } return f(); }
   // 앞으로. 윈도우가 안 바꿔 주면 내렸다 올림
@@ -6466,6 +6507,41 @@ public static class McWin {
   }
   static bool Near(IntPtr h, RC q) { RC r; return GetWindowRect(h, out r) && Math.Abs(r.L - q.L) <= 2 && Math.Abs(r.T - q.T) <= 2 && Math.Abs(r.R - q.R) <= 2 && Math.Abs(r.B - q.B) <= 2; }
   public static void Clear() { foreach (McTop w in All()) if (!w.Min) ShowWindowAsync(w.H, 6); IntPtr c = Con(); if (c != IntPtr.Zero) ShowWindowAsync(c, 6); }   // 모두 내리기 (우리 검은 창도)
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct PT { public int X, Y; }
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr p);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RC r);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref PT p);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [System.Runtime.InteropServices.DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int t, out uint x, out uint y);
+  public static int[] Box(IntPtr h) { RC r; PT p = new PT(); if (!GetClientRect(h, out r) || !ClientToScreen(h, ref p)) return new int[] { 0, 0, 0, 0 }; return new int[] { p.X, p.Y, r.R, r.B }; }   // 창 안쪽(제목 줄·테두리 뺌)
+  public static int Dpi(IntPtr h) { try { uint x, y; if (GetDpiForMonitor(MonitorFromWindow(h, 2), 0, out x, out y) == 0 && x > 0) return (int)x; } catch { } return 96; }
+  static string Cls(IntPtr h) { StringBuilder b = new StringBuilder(256); GetClassName(h, b, 256); return b.ToString(); }
+  public static int[] Part(IntPtr h, string cls) { string c = cls; return Kid(h, delegate (string n, int[] r) { return n == c; }, true, out c); }   // 창 안의 그 종류 칸 가운데 가장 큰 것
+  static int[] Kid(IntPtr h, Func<string, int[], bool> ok, bool big, out string cls) {
+    int[] best = null; string name = "";
+    EnumChildWindows(h, delegate (IntPtr c, IntPtr p) {
+      RC r; if (!IsWindowVisible(c) || !GetWindowRect(c, out r)) return true; int[] q = { r.L, r.T, r.R - r.L, r.B - r.T }; if (q[2] < 8 || q[3] < 8) return true;
+      if (best != null && (big ? (long)q[2] * q[3] <= (long)best[2] * best[3] : (long)q[2] * q[3] >= (long)best[2] * best[3])) return true;
+      string n = Cls(c); if (n.Length > 0 && n.Length <= 80 && ok(n, q)) { best = q; name = n; } return true;
+    }, IntPtr.Zero);
+    cls = name; return best;
+  }
+  static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
+  public static bool Here(IntPtr h, int x, int y) { PT p; p.X = x; p.Y = y; IntPtr t = WindowFromPoint(p); return t != IntPtr.Zero && (GetAncestor(t, 2) == h || GetAncestor(t, 3) == h || Pid(t) == Pid(h)); }   // 그 자리에 그 창(이나 그 프로그램이 띄운 것)이 보이나
+  // 녹화: 누른 곳의 창. 이름 없는 작은 창(메뉴·목록)이면 그것을 띄운 창. 바탕화면·작업 표시줄이면 null
+  public static McBase Base(IntPtr root, int x, int y) {
+    IntPtr fg = GetForegroundWindow(); IntPtr[] a = { root, GetAncestor(root, 3), fg, GetAncestor(fg, 3) };
+    if (root == IntPtr.Zero || Array.IndexOf(SKIP, Cls(root)) >= 0) return null;
+    for (int i = 0; i < 4; i++) {
+      IntPtr h = a[i]; if (h == IntPtr.Zero || (i > 1 && Pid(h) != Pid(root)) || !IsWindowVisible(h) || IsIconic(h) || (GetWindowLong(h, -20) & 0x08000080) != 0) continue;
+      string t = Title(h); if (t.Trim().Length == 0 || Array.IndexOf(SKIP, Cls(h)) >= 0) continue; int[] r = Box(h); if (r[2] < 60 || r[3] < 40) continue;
+      McBase b = new McBase(); b.Title = t; b.R = new int[] { Dpi(h), r[0], r[1], r[2], r[3] }; try { b.App = System.Diagnostics.Process.GetProcessById((int)Pid(h)).ProcessName; } catch { }
+      long all = (long)r[2] * r[3]; string c; int[] q = Kid(h, delegate (string n, int[] k) { return x >= k[0] && y >= k[1] && x < k[0] + k[2] && y < k[1] + k[3] && (long)k[2] * k[3] * 5 >= all * 2 && (k[2] < r[2] - 2 || k[3] < r[3] - 2); }, false, out c);
+      if (q != null) { b.In = c; b.P = q; } return b.App.Length > 0 ? b : null;
+    }
+    return null;
+  }
 }
 // WIN-END
 public static class McView {
@@ -7582,8 +7658,55 @@ function sceneWant(s) { return s.on === 'app' ? String(s.win || '').trim() : s.o
 function scenePlace(s) { const v = ['x', 'y', 'w', 'h'].map(k => Math.round(num(s[k]))); return s.fit === true && s.on !== 'desktop' && (s.max === true || (v[2] >= 60 && v[3] >= 40)) ? [s.max === true, ...v] : null; }
 /* 🪟 창 앞으로(win): { title, app?, miss? } — 창 목록을 보고 찾음 (내려가 있는 창·한 프로그램의 여러 창도). 없으면 멈춰 물음(miss:'go' = 알리고 계속). 옛 매크로도 같음 */
 const WIN_KEYS = '창을 띄운 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
-function needsWin(steps) { return anyStep(steps, s => s.type === 'win'); }
+function needsWin(steps) { return anyStep(steps, s => s.type === 'win' || !!winAt(s)); }
+function needsAt(steps) { return anyStep(steps, s => !!winAt(s)); }
 function winApp(s) { return String(s.app ?? '').trim().replace(/\.exe$/i, '').slice(0, 60); }
+const AT_KEYS = '창을 맞춘 뒤 F8 = 다시 보기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
+/* 🪟 자리를 지금 창에 맞춤 (P2). 창이 없으면 10초까지 기다렸다가 물음. how: 0 = 그 자리가 다른 창에 가려졌으면 앞으로 · 1 = 마우스만 옮기는 동작(안 물음) · 2 = 끌기에서 놓을 곳(앞으로 안 가져옴) */
+function psAtFns() {
+  return ['function WinAt($app, $title, $r, $cls, $p, $pts, $how = 0){   # 녹화한 창이 옮겨졌거나 크기가 달라도 창 안의 같은 자리. $null = 이 동작 건너뛰기',
+    "  if($null -eq ('McWin' -as [type])){ return ,$pts }",
+    '  while($true){',
+    "    $w = $null; $o = $null; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $nm = $(if($title){ $title } else { $app })",
+    '    while($true){ Pump; $w = [McWin]::Near($title, $app); if($null -ne $w -or $sw.ElapsedMilliseconds -ge $(if($how -eq 1 -or $script:DryRun){ 1500 } else { 10000 })){ break }; WaitMs 250 }',
+    "    $why = \"녹화할 때 있던 '\" + $nm + \"' 창이 없어 자리(X·Y)를 누르지 않았어요\"",
+    '    if($null -ne $w){',
+    '      if($w.Min -and -not $script:DryRun){ $null = [McWin]::Up($w.H); Start-Sleep -Milliseconds 300 }',
+    '      $o = [McWin]::Spot($w.H, [int[]]$r, $cls, [int[]]$p, [int[]]$pts)',
+    '      if($how -eq 0 -and -not $script:DryRun -and -not [McWin]::Here($w.H, $o[2], $o[3])){ $null = [McWin]::Up($w.H); Start-Sleep -Milliseconds 300; $o = [McWin]::Spot($w.H, [int[]]$r, $cls, [int[]]$p, [int[]]$pts) }',
+    "      if($o[1] -and -not $script:atSaid){ $script:atSaid = $true; $m = \"   → '\" + $nm + \"' 창의 크기나 화면 배율이 녹화 때와 달라요 (자리는 맞춰서 해요. 어긋나면 창 크기를 녹화 때처럼 맞추세요)\"; Write-Host $m -ForegroundColor Yellow; RunLog $m }",
+    '      if($o[0] -eq 0 -or $how -eq 1 -or $script:DryRun){ return ,@($o[2..($o.Length - 1)]) }',
+    "      $why = \"'\" + $nm + \"' 창이 녹화 때보다 작아 그 자리가 창 밖이에요\"",
+    '    } elseif($how -eq 1 -or $script:DryRun){ return ,$pts }',
+    `    if((ErrorPause $why $null $null ${psStr(AT_KEYS)}) -eq 'skip'){ return $null }`,
+    '  }',
+    '}'];
+}
+function psAt(b, pts, how) { return `WinAt ${psStr(b.app)} ${psStr(b.title || '')} @(${b.r.join(', ')}) ${b.in ? `${psStr(b.in)} @(${b.p.join(', ')})` : "'' @()"} @(${pts.join(', ')})${how ? ' ' + how : ''}`; }
+function pyAt(b, pts, how) { return `win_at(${pyJ(b.app)}, ${pyJ(b.title || '')}, (${b.r.join(', ')}), ${b.in ? `${pyJ(b.in)}, (${b.p.join(', ')})` : '"", ()'}, (${pts.join(', ')})${how ? ', ' + how : ''})`; }
+function pyAtFns() {
+  return ['', 'def win_at(app, title, r, cls, p, pts, how=0):   # 🪟 녹화한 창이 옮겨졌거나 크기가 달라도 창 안의 같은 자리. None = 이 동작 건너뛰기. how: 1 = 마우스만 옮김(안 물음) · 2 = 끌기에서 놓을 곳',
+    '    if sys.platform != "win32": return pts',
+    '    nm = title or app; dry = "_dry" in globals() and _dry["v"]',
+    '    while True:',
+    '        t0 = time.monotonic()',
+    '        while True:',
+    '            control(); w = _win_near(title, app)',
+    '            if w or time.monotonic() - t0 >= (1.5 if how == 1 or dry else 10): break',
+    '            time.sleep(0.25)',
+    '        why = "녹화할 때 있던 \'" + nm + "\' 창이 없어 자리(X·Y)를 누르지 않았어요"',
+    '        if w:',
+    '            if w.min and not dry: _win_up(w.h); time.sleep(0.3)',
+    '            o = _win_spot(w.h, r, cls, p, pts)',
+    '            if how == 0 and not dry and not _win_here(w.h, o[2], o[3]): _win_up(w.h); time.sleep(0.3); o = _win_spot(w.h, r, cls, p, pts)',
+    '            if o[1] and not _at_said[0]:',
+    '                _at_said[0] = True; m = "   → \'" + nm + "\' 창의 크기나 화면 배율이 녹화 때와 달라요 (자리는 맞춰서 해요. 어긋나면 창 크기를 녹화 때처럼 맞추세요)"; print(m); run_log(m)',
+    '            if not o[0] or how == 1 or dry: return tuple(o[2:])',
+    '            why = "\'" + nm + "\' 창이 녹화 때보다 작아 그 자리가 창 밖이에요"',
+    '        elif how == 1 or dry: return pts',
+    `        if error_pause(why, keys=${pyJ(AT_KEYS)}) == "skip": return None`,
+    '_at_said = [False]'];
+}
 function psWinBoot() {   // 시작 화면 부품(VIEW_CS)이 안 들어갈 때 창 다루는 것만
   return ["$winCs = @'", 'using System; using System.Collections.Generic; using System.Text;', ...VIEW_CS.slice(0, VIEW_CS.indexOf('// WIN-END')).trimEnd().split('\n'), "'@",
     "if($null -eq ('McWin' -as [type])){ try { Add-Type -TypeDefinition $winCs } catch { Write-Host ('[주의] 창 목록을 읽는 부품을 못 켜서 예전 방법으로 찾아요: ' + $_.Exception.Message) -ForegroundColor Yellow } }"];
@@ -7796,6 +7919,56 @@ function pySceneFns() {
     '        if a and mine: same.append(w)',
     '        if has and not other: other = w',
     '    return None if not loose else same[0] if len(same) == 1 else other',
+    'def _win_near(title, app):   # 🪟 창을 따라가는 자리 (P2): 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것',
+    '    n = _win_flat(title); a = _win_flat(app); one = None',
+    '    if not n and not a: return None',
+    '    for w in _win_all():',
+    '        t = _win_flat(w.title)',
+    '        if t.startswith("매크로 설계소") or t.endswith("— 매크로 설계소") or (a and _win_flat(w.app) != a): continue',
+    '        if n and n in t: return w',
+    '        if a and (one is None or (one.min and not w.min)): one = w',
+    '    return one',
+    'def _win_fit(v, a, size, b, now, k):   # 왼쪽·위에서 잰 만큼. 오른쪽·아래 끝(스크롤 막대)에 붙은 것은 그 끝에서 잼 → (자리, 창 밖인가)',
+    '    d = v - a; end = size - d; r = lambda x: int(abs(x) + 0.5) * (1 if x >= 0 else -1)',
+    '    if d >= 0 and end <= 24: return b + now - r(end * k), False',
+    '    d *= k',
+    '    return (b + r(now - 1), True) if d >= now else (b + r(d), False)',
+    'def _win_spot(h, r, cls, p, pts):   # [창 밖이 된 점의 수, 크기가 다른가, x, y, …] — 무설치 판의 McWin.Spot 과 같은 규칙',
+    '    a = r[1:]; b = _win_box(h); q = _win_part(h, cls) if cls and len(p) == 4 else None; k = _win_dpi(h) / float(r[0]) if r[0] else 1.0',
+    '    if q: a, b = p, q',
+    '    o = [0, abs(b[2] - a[2] * k) > 3 or abs(b[3] - a[3] * k) > 3]',
+    '    for i in range(0, len(pts), 2):',
+    '        x, l1 = _win_fit(pts[i], a[0], a[2], b[0], b[2], k); y, l2 = _win_fit(pts[i + 1], a[1], a[3], b[1], b[3], k); o += [x, y]; o[0] += 1 if l1 or l2 else 0',
+    '    return o',
+    'def _win_box(h):   # 창 안쪽(제목 줄·테두리 뺌)의 x·y·너비·높이',
+    '    ctypes, t, u, _k = _w32(); r = t.RECT(); p = t.POINT(0, 0); H = t.HWND',
+    '    u.GetClientRect.argtypes = [H, ctypes.POINTER(t.RECT)]; u.ClientToScreen.argtypes = [H, ctypes.POINTER(t.POINT)]',
+    '    return (p.x, p.y, r.right, r.bottom) if u.GetClientRect(h, ctypes.byref(r)) and u.ClientToScreen(h, ctypes.byref(p)) else (0, 0, 0, 0)',
+    'def _win_dpi(h):',
+    '    ctypes, t, u, _k = _w32()',
+    '    try:',
+    '        s = ctypes.WinDLL("shcore"); u.MonitorFromWindow.argtypes = [t.HWND, t.DWORD]; u.MonitorFromWindow.restype = t.HANDLE; s.GetDpiForMonitor.argtypes = [t.HANDLE, ctypes.c_int, ctypes.POINTER(t.UINT), ctypes.POINTER(t.UINT)]',
+    '        x = t.UINT(0); y = t.UINT(0)',
+    '        if s.GetDpiForMonitor(u.MonitorFromWindow(h, 2), 0, ctypes.byref(x), ctypes.byref(y)) == 0 and x.value: return x.value',
+    '    except Exception: pass',
+    '    return 96',
+    'def _win_part(h, cls):   # 창 안의 그 종류 칸 가운데 가장 큰 것',
+    '    ctypes, t, u, _k = _w32(); best = [None]',
+    '    def one(c, _p):',
+    '        try:',
+    '            r = t.RECT(); b = ctypes.create_unicode_buffer(256)',
+    '            if u.IsWindowVisible(c) and u.GetWindowRect(c, ctypes.byref(r)):',
+    '                q = (r.left, r.top, r.right - r.left, r.bottom - r.top); u.GetClassNameW(c, b, 256)',
+    '                if q[2] >= 8 and q[3] >= 8 and b.value == cls and (best[0] is None or q[2] * q[3] > best[0][2] * best[0][3]): best[0] = q',
+    '        except Exception: pass',
+    '        return True',
+    '    u.EnumChildWindows(t.HWND(h), ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(one), 0); return best[0]',
+    'def _win_here(h, x, y):   # 그 자리에 그 창(이나 그 프로그램이 띄운 것)이 보이나',
+    '    ctypes, t, u, _k = _w32(); u.WindowFromPoint.argtypes = [t.POINT]; u.WindowFromPoint.restype = t.HWND',
+    '    c = u.WindowFromPoint(t.POINT(int(x), int(y)))',
+    '    if not c: return False',
+    '    a = t.DWORD(); b = t.DWORD(); u.GetWindowThreadProcessId(c, ctypes.byref(a)); u.GetWindowThreadProcessId(h, ctypes.byref(b))',
+    '    return u.GetAncestor(c, 2) == h or u.GetAncestor(c, 3) == h or a.value == b.value',
     'def _win_until(f, sec):',
     '    t0 = time.monotonic()',
     '    while not f():',
@@ -9723,7 +9896,7 @@ function genPS1(l, opts = {}) {
   P.push('function Drag($x1,$y1,$x2,$y2){');
   P.push('  [U]::SetCursorPos($x1,$y1) | Out-Null; Start-Sleep -Milliseconds 70');
   P.push('  [U]::mouse_event(0x02,0,0,0,0); Start-Sleep -Milliseconds 80');
-  P.push('  [U]::SetCursorPos($x2,$y2) | Out-Null; Start-Sleep -Milliseconds 150');
+  P.push('  for($k = 1; $k -le 12; $k++){ [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $k / 12), [int]($y1 + ($y2 - $y1) * $k / 12)) | Out-Null; Start-Sleep -Milliseconds 15 }; Start-Sleep -Milliseconds 150   # 사람처럼 지나가며 (한 번에 건너뛰면 끌기로 안 보는 화면이 있음)');
   P.push('  [U]::mouse_event(0x04,0,0,0,0)');
   P.push('}');
   P.push('function Keys($s){ [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 90 }');
@@ -9857,6 +10030,7 @@ function genPS1(l, opts = {}) {
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
   if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps))); else if (genView) P.push(...psPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...psWinBoot());
+  if (needsAt(l.steps)) P.push(...psAtFns());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs(needsTable(l.steps)));
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -10709,14 +10883,18 @@ function genPSStep(s) {
   switch (s.type) {
     case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix')} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
     case 'url': return [`OpenUrl ${psFill(s.url)}`];
-    case 'move': return [`MoveMouse ${num(s.x)} ${num(s.y)}`];
+    case 'move': { const a = winAt(s); return [a ? `$at = ${psAt(a, a.xy, 1)}; MoveMouse $at[0] $at[1]` : `MoveMouse ${num(s.x)} ${num(s.y)}`]; }
     case 'click': {
-      const c = `ClickAt ${num(s.x)} ${num(s.y)} '${btnOf(s)}' $${s.double ? 'true' : 'false'}`, u = pageGuard(s);
+      const a = winAt(s), how = `'${btnOf(s)}' $${s.double ? 'true' : 'false'}`, c = a ? `$at = ${psAt(a, a.xy)}; if($at){ ClickAt $at[0] $at[1] ${how} }` : `ClickAt ${num(s.x)} ${num(s.y)} ${how}`, u = pageGuard(s);
       if (u && genAgain.length) return [`$pg = PageCheck ${psStr(u)} $true`, `if($pg -eq 'again'){   # 📂 다른 웹 페이지면 묶음 처음부터 다시 (남은 번이 없으면 예전처럼 멈춰 물음)`,
         `  $msg = ${psStr(PAGE_AGAIN)}`, ...psAgain(), `  $pg = PageCheck ${psStr(u)}`, '}', `if($pg){ ${c} }`];
       return [u ? `if(PageCheck ${psStr(u)}){ ${c} }` : c];
     }
-    case 'drag': return [`Drag ${num(s.x1)} ${num(s.y1)} ${num(s.x2)} ${num(s.y2)}`];
+    case 'drag': {
+      const a = winAt(s); if (!a) return [`Drag ${num(s.x1)} ${num(s.y1)} ${num(s.x2)} ${num(s.y2)}`];
+      if (!a.to) return [`$at = ${psAt(a, a.xy)}; if($at){ Drag $at[0] $at[1] $at[2] $at[3] }`];
+      return a.to.app ? [`$to = ${psAt(a.to, a.xy.slice(2), 2)}`, `if($to){ $at = ${psAt(a, a.xy.slice(0, 2))}; if($at){ Drag $at[0] $at[1] $to[0] $to[1] } }`] : [`$at = ${psAt(a, a.xy.slice(0, 2))}; if($at){ Drag $at[0] $at[1] ${num(s.x2)} ${num(s.y2)} }`];
+    }
     case 'hotkey': {
       if (s.preset === 'alttab') return ['AltTab'];
       const hex = v => '0x' + v.toString(16).toUpperCase();
@@ -11352,6 +11530,7 @@ function genPY(l, opts = {}) {
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
   if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps))); else if (genView) P.push('', ...pyPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...pyWinBoot());
+  if (needsAt(l.steps)) P.push(...pyAtFns());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs(needsTable(l.steps)));
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
@@ -12527,17 +12706,21 @@ function genPYStep(s) {
   switch (s.type) {
     case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix')}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
     case 'url': return [`webbrowser.open(${pyFill(s.url)})`];
-    case 'move': return [`pyautogui.moveTo(*_xy(${num(s.x)}, ${num(s.y)}), duration=0.2)`];
+    case 'move': { const a = winAt(s); return [`pyautogui.moveTo(*_xy(${a ? '*' + pyAt(a, a.xy, 1) : `${num(s.x)}, ${num(s.y)}`}), duration=0.2)`]; }
     case 'click': {
-      const a = [`*_xy(${num(s.x)}, ${num(s.y)})`];
+      const w = winAt(s), a = [w ? '*_xy(*_at)' : `*_xy(${num(s.x)}, ${num(s.y)})`];
       if (btnOf(s) !== 'left') a.push(`button=${J(btnOf(s))}`);
       if (s.double) a.push('clicks=2');
-      const u = pageGuard(s);
+      const u = pageGuard(s), go = k => (w ? [`_at = ${k ? `${k} and ` : ''}${pyAt(w, w.xy)}`, `if _at: pyautogui.click(${a.join(', ')})`] : [(k ? `if ${k}: ` : '') + `pyautogui.click(${a.join(', ')})`]);
       if (u && genAgain.length) return [`_pg = page_check(${pyJ(u)}, True)`, 'if _pg is None:   # 📂 다른 웹 페이지면 묶음 처음부터 다시 (남은 번이 없으면 예전처럼 멈춰 물음)',
-        `    _msg = ${pyJ(PAGE_AGAIN)}`, ...pyAgain(), `    _pg = page_check(${pyJ(u)})`, `if _pg: pyautogui.click(${a.join(', ')})`];
-      return [(u ? `if page_check(${pyJ(u)}): ` : '') + `pyautogui.click(${a.join(', ')})`];
+        `    _msg = ${pyJ(PAGE_AGAIN)}`, ...pyAgain(), `    _pg = page_check(${pyJ(u)})`, ...go('_pg')];
+      return go(u ? `page_check(${pyJ(u)})` : '');
     }
-    case 'drag': return [`pyautogui.moveTo(*_xy(${num(s.x1)}, ${num(s.y1)}), duration=0.2)`, `pyautogui.dragTo(*_xy(${num(s.x2)}, ${num(s.y2)}), duration=0.3, button='left')`];
+    case 'drag': {
+      const a = winAt(s), go = (p, q, k) => [`${k}pyautogui.moveTo(*_xy(${p}), duration=0.2)`, `${k}pyautogui.dragTo(*_xy(${q}), duration=0.3, button='left')`]; if (!a) return go(`${num(s.x1)}, ${num(s.y1)}`, `${num(s.x2)}, ${num(s.y2)}`, '');
+      if (!a.to) return [`_at = ${pyAt(a, a.xy)}`, 'if _at:', ...go('*_at[:2]', '*_at[2:]', '    ')];
+      return a.to.app ? [`_to = ${pyAt(a.to, a.xy.slice(2), 2)}`, `_at = _to and ${pyAt(a, a.xy.slice(0, 2))}`, 'if _at:', ...go('*_at', '*_to', '    ')] : [`_at = ${pyAt(a, a.xy.slice(0, 2))}`, 'if _at:', ...go('*_at', `${num(s.x2)}, ${num(s.y2)}`, '    ')];
+    }
     case 'hotkey': {
       const rk = resolveHotkey(s);
       if (!rk) { const h = buildHotkey(s); return h.singlePy ? [`pyautogui.press(${J(h.py[0])})`] : [`pyautogui.hotkey(${h.py.map(J).join(', ')})`]; }
@@ -12691,6 +12874,7 @@ public class RecStep {
   public string Button = "left";
   public bool Double;
   public RecTarget Target;
+  public McBase At, At2;               // 자리로 하는 동작의 창 (P2) · 끌기에서 놓은 곳의 창(null = 누른 창과 같음, App 빈 것 = 바탕화면)
   public string Title = "", App = "";  // 창 앞으로(win, T2): 다음에 찾을 제목의 일부 · 그 프로그램
   public string Act = "", Want = "";   // 요소 동작: "" = 누르기 · "set" = 값 넣기(Want = 넣을 값, D19) · F7 로 넣은 것(J5b): "move" 올리기 · "read" 글자 읽기 · "none" 보일 때까지 · "gone" 사라질 때까지
   public List<ReadWay> Reads;          // 글자 읽기: 읽는 방법들 (가리키기 F8 과 같은 것)
@@ -12995,7 +13179,8 @@ public class RecCore {
       Place(s, tDown, tUp); lastX = x2; lastY = y2;
     }
   }
-  public void MouseWheel(long t, int x, int y, int notches) {
+  public void MouseWheel(long t, int x, int y, int notches) { MouseWheel(t, x, y, notches, null); }
+  public void MouseWheel(long t, int x, int y, int notches, Func<McBase> at) {   // at = 굴린 곳의 창 (마우스를 옮긴 때만 물음)
     if (notches == 0) return;
     lock (Gate) {
       EndTextNoLock();
@@ -13006,7 +13191,7 @@ public class RecCore {
         L.Amount = Math.Min(50, L.Amount + n); L.T1 = t; lastEnd = t; return;
       }
       if (lastX == int.MinValue || Math.Abs(lastX - x) > 20 || Math.Abs(lastY - y) > 20) {
-        RecStep m = new RecStep(); m.Type = "move"; m.X = x; m.Y = y; Place(m, t, t);
+        RecStep m = new RecStep(); m.Type = "move"; m.X = x; m.Y = y; m.At = at == null ? null : at(); Place(m, t, t);
       }
       RecStep s = new RecStep(); s.Type = "scroll"; s.Dir = dir; s.Amount = Math.Min(50, n); s.X = x; s.Y = y;
       Place(s, t, t); lastX = x; lastY = y;
@@ -13245,6 +13430,12 @@ public class RecCore {
     for (int j = i + 1; j < steps.Length; j++) if (steps[j].Type == "click" || steps[j].Type == "drag") return false;
     return true;
   }
+  static string Ints(int[] a) { string o = ""; foreach (int v in a) o += (o.Length > 0 ? "," : "") + v; return "[" + o + "]"; }
+  static string Base(McBase b) { return "{\"app\":" + J(b.App) + (b.App.Length == 0 ? "" : ",\"title\":" + J(Short(Key(b.Title, McView.IsWeb(b.App)), 80)) + ",\"r\":" + Ints(b.R) + (b.In.Length > 0 ? ",\"in\":" + J(b.In) + ",\"p\":" + Ints(b.P) : "")); }
+  public static string AtJson(McBase b, int x, int y) { RecStep s = new RecStep(); s.Type = "click"; s.X = x; s.Y = y; s.At = b; return AtJson(s); }
+  static string AtJson(RecStep s) {   // 🪟 자리의 창 (P2). xy = 녹화한 자리: 사람이 좌표를 고치면 안 맞게 되어 화면 자리 그대로 씀
+    if (s.At == null || s.At.App.Length == 0) return ""; return ",\"at\":" + Base(s.At) + ",\"xy\":" + Ints(s.Type == "drag" ? new int[] { s.X, s.Y, s.X2, s.Y2 } : new int[] { s.X, s.Y }) + (s.Type == "drag" && s.At2 != null ? ",\"to\":" + Base(s.At2) + "}" : "") + "}";
+  }
   public static string StepJson(RecStep s) {
     string id = "\"id\":" + J(NewId()) + ",";
     string note = (s.Note.Length > 0 ? ",\"note\":" + J(s.Note) : "") + (s.Pic != null && s.Pic.Name.Length > 0 ? ",\"pic\":" + J(s.Pic.Name) : "");
@@ -13253,10 +13444,10 @@ public class RecCore {
         return "{" + id + "\"type\":\"webclick\"," + (s.Act == "set" ? Who(s.Target, "") + ",\"act\":\"set\",\"value\":" + J(s.Want) : s.Act == "move" ? Who(s.Target, s.X, s.Y) + ",\"act\":\"move\"" : s.Act == "read" ? Who(s.Target, "") + ",\"act\":\"read\",\"read\":" + RecPoint.WaysJson(s.Reads) + (s.Expect != null ? ",\"expect\":" + J(s.Expect) : "") : s.Act.Length > 0 ? Who(s.Target, "") + ",\"act\":" + J(s.Act) : Who(s.Target, s.X, s.Y) + ",\"act\":\"click\",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false"))
           + ",\"retries\":" + s.Retries + (s.RecWait > 0 ? ",\"recWait\":" + N(s.RecWait) : "") + ",\"every\":0.7,\"notfound\":" + (s.Auto ? "\"continue\"" : "\"pause\"") + ",\"saveTo\":\"\"" + note + "}";
       case "click":
-        return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + note + "}";
-      case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + note + "}";
+        return "{" + id + "\"type\":\"click\",\"x\":" + s.X + ",\"y\":" + s.Y + ",\"button\":" + J(s.Button) + ",\"double\":" + (s.Double ? "true" : "false") + (s.Target != null ? ",\"rec\":" + Rec(s.Target) : "") + AtJson(s) + note + "}";
+      case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + AtJson(s) + note + "}";
       case "scroll": return "{" + id + "\"type\":\"scroll\",\"dir\":" + J(s.Dir) + ",\"amount\":" + s.Amount + note + "}";
-      case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + note + "}";
+      case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + AtJson(s) + note + "}";
       case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + note + "}";
       case "hotkey": return "{" + id + "\"type\":\"hotkey\",\"preset\":" + J(s.Preset) + (s.Preset == "custom" ? ",\"combo\":" + J(s.Combo) : "") + note + "}";
       case "win": return "{" + id + "\"type\":\"win\",\"title\":" + J(s.Title) + (s.App.Length > 0 ? ",\"app\":" + J(s.App) : "") + note + "}";
@@ -13384,7 +13575,8 @@ public class RecPoint {
     foreach (ReadWay w in ways) r += (r.Length > 0 ? "," : "") + "{\"by\":" + RecCore.J(w.By) + ",\"t\":" + RecCore.J(w.Text) + (w.By == "near" ? ",\"side\":" + RecCore.J(w.Side) : "") + ",\"kind\":" + RecCore.J(w.Kind) + (w.Match == "has" ? ",\"match\":\"has\"" : "") + ",\"nth\":" + w.Nth + "}";
     return "[" + r + "]";
   }
-  public string Json() { return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + ",\"read\":" + WaysJson(Reads) + "}"; }
+  public McBase At;   // 🪟 가리킨 자리의 창 (P2)
+  public string Json() { return "{\"kind\":\"macro-studio-target\",\"v\":1," + RecCore.Who(Target, X, Y) + RecCore.AtJson(At, X, Y) + ",\"read\":" + WaysJson(Reads) + "}"; }
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
@@ -14401,7 +14593,8 @@ public class RecHook {
   // ---------- 🪟 창 바꾸기 (T2) ----------
   // Alt+Tab·작업 표시줄로 창을 바꾸면, 바뀐 뒤 맨 앞에 온 창을 보고 '창 앞으로'로 바꿔 적음. 모르겠으면(새로 켠 프로그램·바탕화면) 누른 그대로
   class Sw { public readonly List<RecStep> S = new List<RecStep>(); public IntPtr From; public List<IntPtr> Had; public bool Key, Held; public int At, Due, End; }   // From = 바꾸기 전의 창 · Had = 그때 떠 있던 창들 · Key = Alt+Tab · Held = Alt 를 아직 누르고 고르는 중
-  Sw sw; List<IntPtr> barHad; McTop downWin; IntPtr onTop;   // onTop = 마지막 동작을 한 창 (주인까지)
+  static McBase BaseAt(IntPtr root, int x, int y) { try { return McWin.Base(root, x, y); } catch { return null; } }   // 🪟 (P2)
+  McBase downAt; Sw sw; List<IntPtr> barHad; McTop downWin; IntPtr onTop;   // onTop = 마지막 동작을 한 창 (주인까지)
   // 자판은 맨 앞 창으로 감: 누르지 않았는데 앞 창이 바뀌었으면(프로그램이 켜짐·팝업·닫고 돌아옴) 그 창. 재생이 더 빨라도 뜰 때까지 기다리게. 처음·바탕화면·작업 표시줄·우리 창이면 null
   McTop Newly(IntPtr fg) { IntPtr o = GetAncestor(fg, 3); if (o == IntPtr.Zero || onTop == IntPtr.Zero || o == onTop) { if (onTop == IntPtr.Zero) onTop = o; return null; } McTop w = TopAt(fg) ?? TopAt(GetAncestor(fg, 2)) ?? TopAt(o); return w == null || McView.Ours(w.Title) ? null : w; }
   static List<IntPtr> Tops() { List<IntPtr> l = new List<IntPtr>(); foreach (McTop w in McWin.All()) l.Add(w.H); return l; }
@@ -14443,12 +14636,17 @@ public class RecHook {
     return vk == 0x15 || vk == 0x17 || vk == 0x18 || vk == 0x19 || (vk >= 0x1C && vk <= 0x1F) || vk == 0xE5 || vk == 0x90 || vk == 0x91 || vk == 0x13
       || (vk >= 0xA6 && vk <= 0xB7) || vk == 0xFF || vk == 0x00 || (vk >= 0x01 && vk <= 0x06);
   }
+  void Dragged(Raw up) {   // 끌기: 누른 창과, 놓은 곳이 다른 창이면 그 창도 (제목 줄을 끌면 창이 따라 움직임 → 누를 때의 창으로 잼)
+    RecStep s = Core.Latest; if (s == null || s.Type != "drag" || downAt == null) return; s.At = downAt; IntPtr r = RootAt(up.X, up.Y); if (r == down.Root) return;
+    McBase b = OursAt(r) ? null : BaseAt(r, up.X, up.Y); if (b == null) b = new McBase(); else if (b.App == downAt.App && b.Title == downAt.Title) return; s.At2 = b;
+  }
   void Handle(Raw r) {
     if (r.Kind == 5 || r.Kind == 6) {   // 🎯 가리키기 (F8 이면 더 오래 기다려 줌 — 뒤따르는 클릭이 없으니까)
       RecPoint o = new RecPoint(); o.X = r.X; o.Y = r.Y; o.Mine = r.Mine;
       int px = r.X, py = r.Y;
       if (!o.Mine) o.Target = RecUia.CaptureIn(px, py, r.Kind == 6 ? 4000 : 1500);
       if (r.Kind == 6 && o.Target != null) o.Reads = RecUia.WaysIn(px, py, 4000);
+      if (r.Kind == 6 && !o.Mine) o.At = BaseAt(RootAt(px, py), px, py);
       if (r.Kind == 5) { Hover = o; hovBusy = false; } else { Pointed = o; asked = false; }
       return;
     }
@@ -14467,7 +14665,7 @@ public class RecHook {
     if (r.Kind == 1) {
       if (sw != null && sw.Held) { down = null; return; }   // Alt+Tab 화면에서 마우스로 고름
       if (sw != null) Switched(r.Fg, !r.Bar); if (r.Bar) barHad = Tops(); else if (OursAt(r.Root)) { down = null; return; }
-      down = r; downWin = null; if (!r.Bar && r.Root != IntPtr.Zero) onTop = GetAncestor(r.Root, 3);
+      down = r; downWin = null; if (!r.Bar && r.Root != IntPtr.Zero) onTop = GetAncestor(r.Root, 3); downAt = r.Bar ? null : BaseAt(r.Root, r.X, r.Y);
       int x = r.X, y = r.Y;
       RecPress was = still; Raw a = Asked(r); RecTarget over = a != null ? a.Over : null; Rested(r.Tick, x, y); downOn = Dwelt(); downRests = new List<int[]>(rests); rests.Clear(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
       Func<bool> held = delegate () { return ups == r.Ups; };
@@ -14491,15 +14689,15 @@ public class RecHook {
     if (r.Kind == 2) {
       Stir(); if (down == null || down.Data != r.Data) return;
       string btn = r.Data == 0 ? "left" : r.Data == 1 ? "right" : "middle";
-      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) { DayOff(); Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y); if (downWin != null) Core.PutWin(Core.Latest, downWin); }
-      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); Tapped(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests, down.Root); } catch { Errors++; } if (downWin != null) Core.PutWin(s, downWin); else if (down.Bar && r.Data == 0) Switching(s, false, down.Fg, barHad); }
+      if (r.Data == 0 && (Math.Abs(r.X - down.X) > dragPx || Math.Abs(r.Y - down.Y) > dragPx)) { DayOff(); Core.MouseDrag(down.T, r.T, down.X, down.Y, r.X, r.Y); Dragged(r); if (downWin != null) Core.PutWin(Core.Latest, downWin); }
+      else { RecStep s = Core.MouseClick(down.T, r.T, down.X, down.Y, btn, downTarget); if (s != null && s.At == null) s.At = downAt; Core.Attach(s, down.Pic, down.T); Clicked(s, downTarget, r); Tapped(s, downTarget, r); if (r.Data == 0) try { Hover0(s, downTarget, downOn, downRests, down.Root); } catch { Errors++; } if (downWin != null) Core.PutWin(s, downWin); else if (down.Bar && r.Data == 0) Switching(s, false, down.Fg, barHad); }
       down = null; downTarget = null; downWin = null; downOn = null; downRests = null;
       return;
     }
     Stir();
     if (r.Kind == 3 && sw != null) Switched(GetForegroundWindow(), true);
     if (r.Kind == 3 && OursAt(RootAt(r.X, r.Y))) return;
-    if (r.Kind == 3) { DayOff(); Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120); return; }
+    if (r.Kind == 3) { DayOff(); Dwelt(); rests.Clear(); pressAt.X = r.X; pressAt.Y = r.Y; everPressed = true; Leave(); Core.MouseWheel(   /* 굴려서 마우스 밑에 온 것은 올린 것이 아님 */ r.T, r.X, r.Y, r.Data / 120, delegate () { return BaseAt(RootAt(r.X, r.Y), r.X, r.Y); }); return; }
     int vk = r.Vk;
     if (r.Up) {
       if (IsShift(vk)) shift = false;
@@ -14601,6 +14799,10 @@ public class RecPlayer {
     if (why == "#") { if (sent >= 2) return "값을 넣으면 칸이 새로 그려지면서 값이 지워져요"; why = Put(v, e); if (why == "" || why.StartsWith("+")) { sent++; string d = McType.Done(e, v); if (d != "") why = d; } }
     return why;
   }
+  static int[] Moved(McBase a, int x, int y) {   // 🪟 창을 옮겼으면 그 창 안의 같은 자리로 (P2)
+    try { McTop w = a == null || a.App.Length == 0 ? null : McWin.Near(RecCore.Key(a.Title, McView.IsWeb(a.App)), a.App); if (w != null && !w.Min) { int[] o = McWin.Spot(w.H, a.R, a.In, a.P, new int[] { x, y }); return new int[] { o[2], o[3] }; } } catch { }
+    return new int[] { x, y };
+  }
   void Run(RecStep[] steps, int gapMs) {
     string note = "";   // 끝에 보여 줄 알림 (입력한 글자가 칸에 든 것과 다름 등)
     int movedAt = Environment.TickCount - 100000;   // 마지막으로 화면을 굴린 때(휠·스크롤 막대·PageDown 등) — 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름
@@ -14610,7 +14812,7 @@ public class RecPlayer {
         if (stop || F9()) { Status = "멈췄어요 (" + i + "/" + steps.Length + ")"; return; }
         Status = "재생 " + (i + 1) + "/" + steps.Length + ": " + RecCore.Describe(s);
         switch (s.Type) {
-          case "click": Click(s.X, s.Y, s.Button, s.Double); break;
+          case "click": { int[] q = Moved(s.At, s.X, s.Y); Click(q[0], q[1], s.Button, s.Double); break; }
           case "webclick": {
             string set = "~"; int again = 0; sent = 0;
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
@@ -14646,9 +14848,10 @@ public class RecPlayer {
             break;
           }
           case "drag":
-            SetCursorPos(s.X, s.Y); Thread.Sleep(70); mouse_event(0x02, 0, 0, 0, 0); Thread.Sleep(80);
-            SetCursorPos(s.X2, s.Y2); Thread.Sleep(150); mouse_event(0x04, 0, 0, 0, 0); movedAt = Environment.TickCount; break;
-          case "move": SetCursorPos(s.X, s.Y); Thread.Sleep(60); break;
+            int[] d1 = Moved(s.At, s.X, s.Y), d2 = Moved(s.At2 ?? s.At, s.X2, s.Y2);
+            SetCursorPos(d1[0], d1[1]); Thread.Sleep(70); mouse_event(0x02, 0, 0, 0, 0); Thread.Sleep(80);
+            for (int k = 1; k <= 12; k++) { SetCursorPos(d1[0] + (d2[0] - d1[0]) * k / 12, d1[1] + (d2[1] - d1[1]) * k / 12); Thread.Sleep(15); } Thread.Sleep(150); mouse_event(0x04, 0, 0, 0, 0); movedAt = Environment.TickCount; break;
+          case "move": { int[] q = Moved(s.At, s.X, s.Y); SetCursorPos(q[0], q[1]); Thread.Sleep(60); break; }
           case "scroll": for (int k = 0; k < s.Amount; k++) { mouse_event(0x800, 0, 0, s.Dir == "up" ? 120 : -120, 0); Thread.Sleep(50); } movedAt = Environment.TickCount; break;
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }

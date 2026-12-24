@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>그림판 시험</title>
+<!-- 개발용: 창을 따라가는 자리(P2)·달력(P1) 시험(edits.ps1 ④-12)의 쪽. 그림판(canvas) 안의 카드는 이름이 없어 자리(X·Y)로만 누르고 끌 수 있음 -->
+<style>body { font: 15px "Malgun Gothic", sans-serif; margin: 8px 12px; } button, input { font: inherit; } canvas { display: block; border: 1px solid #999; } p { margin: 4px 0; } .cal { position: absolute; background: #fff; border: 1px solid; padding: 4px; z-index: 9; } .cal td, .cal th { width: 32px; height: 24px; text-align: center; } .cal td button { width: 32px; border: 0; background: none; }</style></head><body>
+<p id="log" role="status">-</p>
+<canvas id="c" width="600" height="300"></canvas>
+<p><label for="d1">휴가일</label> <input id="d1" size="12" readonly> <label for="d2" style="margin-left:40px">예정일</label> <input id="d2" type="date"> <button id="reset" style="margin-left:40px">처음으로</button></p>
+<script>
+  const $ = i => document.getElementById(i), g = $('c').getContext('2d'), pad = n => String(n).padStart(2, '0'); let K, wheel, drag = null, box = null, Y, M;
+  const cell = v => Math.round(v / 40), draw = () => { g.clearRect(0, 0, 600, 300); K.forEach(k => { g.fillStyle = ['#cde', '#8c8', '#e99', '#fc6'][k.n % 4]; g.fillRect(k.x - 40, k.y - 25, 80, 50); g.strokeRect(k.x - 40, k.y - 25, 80, 50); }); $('log').textContent = K.map((k, i) => 'ABC'[i] + cell(k.x) + ',' + cell(k.y) + '×' + k.n).join(' ') + ' 휠' + Math.round(wheel / 100) + ' ' + ($('d1').value || '없음') + ' ' + ($('d2').value || '없음'); };
+  const first = () => { K = [80, 240, 400].map(x => ({ x, y: 80, n: 0 })); wheel = 0; $('d1').value = ''; $('d2').value = ''; close(); draw(); }, at = e => { const r = $('c').getBoundingClientRect(); return [e.clientX - r.left - 1, e.clientY - r.top - 1]; };
+  $('c').addEventListener('mousedown', e => { const [x, y] = at(e), k = K.find(k => Math.abs(k.x - x) < 40 && Math.abs(k.y - y) < 25); drag = k && { k, x, y, go: false, seen: 0 }; });
+  addEventListener('mousemove', e => { if (!drag) return; const [x, y] = at(e); drag.seen++; if (Math.hypot(x - drag.x, y - drag.y) > 5) drag.go = true; });
+  addEventListener('mouseup', e => { if (!drag) return; const [x, y] = at(e); if (!drag.go) drag.k.n++; else if (drag.seen > 2) { drag.k.x += x - drag.x; drag.k.y += y - drag.y; } drag = null; draw(); });   // 지나가는 자리가 없으면(한 번에 건너뜀) 안 옮겨짐 — 사이트들의 끌기처럼
+  $('c').addEventListener('wheel', e => { e.preventDefault(); wheel += e.deltaY; draw(); }, { passive: false });
+  function close() { if (box) box.remove(); box = null; }
+  function cal() { const N = new Date(Y, M, 0).getDate(), w = new Date(Y, M - 1, 1).getDay(); let t = ''; for (let i = 0; i < w; i++) t += '<td></td>'; for (let d = 1; d <= N; d++) t += `<td><button type="button" id="day${d}" data-d="${d}">${d}</button></td>` + ((w + d) % 7 ? '' : '</tr><tr>'); box.innerHTML = `<div><button type="button" data-go="-1">이전달</button> <b>${Y}년 ${M}월</b> <button type="button" id="next" data-go="1">다음달</button></div><table><tr>${[...'일월화수목금토'].map(x => `<th>${x}</th>`).join('')}</tr><tr>${t}</tr></table>`; }
+  $('d1').onclick = () => { if (box) return; Y = 2026; M = 11; box = document.createElement('div'); box.className = 'cal'; const r = $('d1').getBoundingClientRect(); box.style.left = r.left + 'px'; box.style.top = r.top - 235 + 'px'; document.body.append(box); cal();
+    box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go) { M += +b.dataset.go; if (M > 12) { M = 1; Y++; } if (M < 1) { M = 12; Y--; } return cal(); } $('d1').value = `${Y}-${pad(M)}-${pad(b.dataset.d)}`; close(); draw(); }; };
+  $('d2').addEventListener('change', draw); $('reset').onclick = first; first();
+</script></body></html>

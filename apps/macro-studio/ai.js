@@ -338,6 +338,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 # 지켜야 할 것
 - 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
+- 녹화한 좌표 동작(click·drag·move)은 녹화한 창을 따라가며 실행됩니다. 좌표 숫자를 바꾸면 화면 자리 고정으로 바뀌니, 부탁받지 않은 좌표는 그대로 두세요.
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
 - 이름이 없는 입력칸은 Tab 으로 옮겨 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. HTML id 를 알 때만 by=id(지어내지 마세요). "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
@@ -517,6 +518,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const given = new Set((o.step.fields || []).map(p => p && p.k));
         ['note', 'confirm', 'off'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인·꺼 둠은 유지
         if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
+        if (s.type === old.type && old.at) s.at = old.at;   // 🪟 좌표가 그대로일 때만 창을 따라감 (winAt)
         const p = where(work.steps, old); p.arr[p.idx] = s;
         H.forEach((v, k) => { if (v === old) H.set(k, s); });
         mark.changed.add(s.id);
