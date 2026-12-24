@@ -55,7 +55,7 @@ function histRevive(id) {
   if (state.loops.some(l => l.id === id)) return null;
   const arr = histLoad()[id]; if (!arr || !arr.length) return null;
   const e = arr[arr.length - 1], o = JSON.parse(e.data);
-  let cfg = {}; try { cfg = JSON.parse(e.cfg || '{}') || {}; } catch { cfg = {}; }
+  let cfg = {}; try { cfg = JSON.parse(e.cfg || '{}') || {}; } catch { cfg = {}; } delete cfg.watch;   // 🚦 는 다시 켜야 함
   let name = String(o.name || '되살린 작업방'); while (state.loops.some(l => l.name === name)) name += ' (되살림)';
   const l = Object.assign({ delay: 3, gap: 0.5, startAt: '', imgDir: 'images' }, cfg, { id, name, vars: o.vars || [], steps: o.steps || [] });
   state.loops.push(l); if (typeof ensureFolders === 'function') ensureFolders(); activeId = id;

@@ -100,6 +100,13 @@ function ReadNew($st){   # 실행기록에 새로 붙은 줄 (끝까지 쓰인 �
   $st.pos += $e + 1; return $Enc.GetString($buf, 0, $e + 1).TrimStart([char]0xFEFF)
 }
 $RunArg = @{ run = ''; part = ''; look = ' -Dry'; dry = ' -Dry'; step = ' -Step'; capture = ' -Capture'; editvars = ' -EditVars' }
+function RunEnv($m){   # 매크로에 넘길 것을 환경에 (부른 쪽이 켠 뒤 지움) → 넘긴 암호
+  $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
+  if($c -and (AiKey $c)){ $env:MACRO_AI = (@{ kind = [string]$c.kind; url = (AiUrl $c '/v1/messages'); model = [string]$c.model; key = [string](AiKey $c) } | ConvertTo-Json -Compress) }   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
+  $give = SecGive ([string]$m.room) @($m.sec); if($give -ne ''){ $env:MACRO_SECRET = $give }   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
+  return $give
+}
+function SecUsed($m, $give){ if($give -ne '' -and $script:hours -eq 0){ foreach($n in @($m.sec)){ [void]$script:sec.Remove([string]$m.room + "`t" + [string]$n) } } }   # 기억 안 함: 한 번 넘겼으면 잊음
 function DoRun($m){
   if($script:run){ throw '지금 돌고 있는 매크로가 있어요. 끝난 뒤에 다시 하세요.' }
   if($script:rec){ throw '녹화를 먼저 끝내세요.' }
@@ -107,15 +114,13 @@ function DoRun($m){
   $part = ($mode -eq 'part' -or $mode -eq 'look'); $py = ([string]$m.lang -eq 'py' -and -not $part); $file = Join-Path $dir $(if($py){ 'RUN.bat' } elseif($part){ 'part.ps1' } else { 'macro.ps1' })   # part = 이 동작만·여기부터, look = 누르지 않고 자리만 (예약 실행이 쓰는 macro.ps1 은 안 건드림)
   if(-not (Test-Path -LiteralPath $file)){ throw "실행 파일이 없어요: $file" }
   $log = LogPath $dir; $st = @{ dir = $dir; log = $log; pos = (LogSize $log); mode = $mode; t0 = (Get-Date) }
-  $c = $null; if($m.ai -eq $true){ $c = AiLoad }   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
   try {
-    if($c -and (AiKey $c)){ $env:MACRO_AI = (@{ kind = [string]$c.kind; url = (AiUrl $c '/v1/messages'); model = [string]$c.model; key = [string](AiKey $c) } | ConvertTo-Json -Compress) }   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
-    $give = SecGive ([string]$m.room) @($m.sec); if($give -ne ''){ $env:MACRO_SECRET = $give }   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
+    $give = RunEnv $m
     if($py){ $env:MACRO_STUDIO = '1'; $a = $RunArg[$mode].Trim().ToLower().Replace('-', '--'); $st.proc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $file + '" ' + $a + '"') -WorkingDirectory $dir -PassThru -ErrorAction Stop }
     else { $st.proc = StartPs $file $RunArg[$mode] $(if($mode -eq 'capture' -or $mode -eq 'editvars'){ 'Minimized' } else { 'Normal' }) }
     try { [void]$st.proc.Handle } catch {}   # 이렇게 잡아 둬야 끝난 뒤 종료 코드를 읽을 수 있음
   } finally { $env:MACRO_AI = $null; $env:MACRO_STUDIO = $null; $env:MACRO_SECRET = $null }   # MACRO_STUDIO = 파이썬 매크로가 끝나면 엔터를 기다리지 않고 닫힘
-  if($give -ne '' -and $script:hours -eq 0){ foreach($n in @($m.sec)){ [void]$script:sec.Remove([string]$m.room + "`t" + [string]$n) } }   # 기억 안 함: 한 번 넘겼으면 잊음
+  SecUsed $m $give
   $script:run = $st; & $script:Hide; return @{}
 }
 function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
@@ -137,6 +142,7 @@ function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
 function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
   if($script:rec){ throw '이미 녹화 창이 열려 있어요.' }
   if($script:run){ throw '매크로가 돌고 있어요. 끝난 뒤에 다시 하세요.' }
+  if($script:wrun -and -not $script:wrun.proc.HasExited){ throw '🚦 저절로 시작한 매크로가 돌고 있어요. 끝난 뒤에 다시 하세요 (F9 = 끝내기).' }
   $f = Join-Path (Join-Path $Root 'tools') 'record.ps1'; if(-not (Test-Path -LiteralPath $f)){ throw "녹화 도구가 없어요: $f" }
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
@@ -412,6 +418,139 @@ function AiReply([int]$id, $a){
   $o = @{ id = $id; ok = $true; status = [int]$r.StatusCode; type = $ty; body = $Enc.GetString($b) }; $r.Dispose(); return $o
 }
 
+# ---------- 🚦 파일이 생기거나 창이 뜨면 실행 (P4): 이 프로그램이 켜져 있는 동안만 봄. 무엇을 볼지는 화면이 켤 때·바꿀 때 통째로 보냄 (studio.py 와 같은 규칙) ----------
+$script:watch = New-Object 'System.Collections.Generic.Dictionary[string,object]'; $script:wq = New-Object System.Collections.ArrayList; $script:wrun = $null; $script:wjob = $null; $script:wnext = [DateTime]::MinValue; $script:wsaid = ''; $script:every = 3.0; $script:wps = $null
+$WatchLook = @'
+param($jobs)
+$out = @{}
+foreach($j in $jobs){   # 폴더 바로 안의 맞는 파일 → 이름 = 크기:고친 때, 다 됐나, 고친 때. 폴더를 못 보면 $null
+  $r = @{}
+  try {
+    foreach($e in (New-Object System.IO.DirectoryInfo $j.dir).EnumerateFiles()){
+      $n = $e.Name; if($n -notmatch $j.rx -or $n -match '\A~\$|\.(crdownload|partial|part|tmp|download|opdownload)\z'){ continue }
+      try {
+        $s = [string]$e.Length + ':' + $e.LastWriteTimeUtc.Ticks; $ok = $true
+        if([string]$j.seen[$n] -cne $s){
+          $e.Refresh(); $s = [string]$e.Length + ':' + $e.LastWriteTimeUtc.Ticks; $ok = $e.Length -gt 0
+          try { (New-Object System.IO.FileStream $e.FullName, 'Open', 'Read', 'ReadWrite, Delete').Dispose() } catch { $ok = $false }
+        }
+        $r[$n] = @($s, $ok, $e.LastWriteTimeUtc.Ticks)
+      } catch {}
+    }
+  } catch { $r = $null }
+  $out[$j.folder] = $r
+}
+$out
+'@
+function Titles(){ return @() }   # 창 부분이 채움: 지금 보이는 창들의 제목
+function StartAuto([string]$file){ return (Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + $file + '" --auto"') -WorkingDirectory (Split-Path -Parent $file) -PassThru -ErrorAction Stop) }
+$script:Shown = { $false }
+function Places(){   # 다운로드 폴더와 바탕화면이 진짜로 있는 곳 (원드라이브나 D: 로 옮겨 두었을 수 있음)
+  $h = [Environment]::GetFolderPath('UserProfile'); $o = @{ down = (Join-Path $h 'Downloads'); desk = (Join-Path $h 'Desktop') }
+  try { $r = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop; foreach($k in @(@('down', '{374DE290-123F-4565-9164-39C4925E467B}'), @('desk', 'Desktop'))){ $v = [Environment]::ExpandEnvironmentVariables([string]$r.($k[1])); if($v -ne ''){ $o[$k[0]] = $v } } } catch {}
+  return $o
+}
+function WatchSpec($x){
+  if([string]$x.kind -eq 'win'){ $t = ([string]$x.title -replace '\s+', ' ').Trim(); if($t.Length -gt 120){ $t = $t.Substring(0, 120) }; if($t.Length -lt 2){ throw '창 제목에 든 글자를 두 글자 이상 적으세요.' }; return @{ kind = 'win'; title = $t; dir = ''; pat = ''; same = $false; rx = '' } }
+  $d = [Environment]::ExpandEnvironmentVariables(([string]$x.dir).Trim().Trim('"')); $p = ([string]$x.pat).Trim(); if($p.Length -gt 200){ $p = $p.Substring(0, 200) }
+  $root = $false; try { $root = [System.IO.Path]::IsPathRooted($d) } catch {}; if([string]$x.kind -ne 'file' -or -not $root){ throw '폴더를 C:\… 처럼 처음부터 적으세요.' }
+  if($p.Replace(';', '').Trim() -eq ''){ throw '파일 이름을 *.xlsx 처럼 적으세요.' }
+  $rx = '\A(?:' + ((@($p -split ';') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { [regex]::Escape($_).Replace('\*', '.*').Replace('\?', '.') }) -join '|') + ')\z'
+  return @{ kind = 'file'; title = ''; dir = $d; pat = $p; same = ($x.same -eq $true); rx = $rx }
+}
+function WatchSay(){ $a = New-Object System.Collections.ArrayList; foreach($f in $script:watch.Keys){ $w = $script:watch[$f]; [void]$a.Add(@{ folder = $f; err = $w.err; say = $w.say; wait = @($script:wq | Where-Object { $_.folder -eq $f }).Count; on = [bool]($script:wrun -and $script:wrun.folder -eq $f) }) }; return ,$a.ToArray() }
+function WatchNote($w, [string]$t){ $w.say = (Get-Date).ToString('HH:mm ') + $t }
+function DoWatch($m){
+  $what = [string]$m.what
+  if($what -eq 'places'){ return (Places) }
+  if($what -eq 'look'){   # 켜기 전에 미리 보기
+    $w = WatchSpec $m; if($w.kind -eq 'win'){ return @{ titles = @(@(Titles) | Select-Object -First 60); n = 0; last = '' } }
+    $r = (& ([scriptblock]::Create($WatchLook)) @(@{ folder = 'x'; dir = $w.dir; rx = $w.rx; seen = @{} }))['x']; if($null -eq $r){ throw ('그 폴더를 열 수 없어요: ' + $w.dir) }
+    return @{ titles = @(); n = $r.Count; last = [string](@($r.Keys | Sort-Object { $r[$_][2] } -Descending)[0]) }
+  }
+  if($what -ne 'set'){ throw "모르는 부탁이에요: watch $what" }
+  $new = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+  foreach($x in @(@($m.list) | Where-Object { $_ } | Select-Object -First 100)){
+    $f = [string]$x.folder; [void](LoopDir $f); $w = WatchSpec $x; $old = $null; if($script:watch.ContainsKey($f)){ $old = $script:watch[$f] }
+    if($old -and @('kind', 'title', 'dir', 'pat', 'same' | Where-Object { [string]$old[$_] -cne [string]$w[$_] }).Count -eq 0){ $w = $old }   # 그대로면 이미 본 것을 잊지 않음
+    else { $w.seen = $null; $w.fresh = @{}; $w.miss = @{}; $w.on = $null; $w.off = 0; $w.err = ''; $w.say = ''; $w.cool = [DateTime]::MinValue }
+    $w.m = @{ room = [string]$x.room; sec = @($x.sec | Where-Object { $_ }); ai = ($x.ai -eq $true) }; $new[$f] = $w
+  }
+  $script:watch = $new; $script:wnext = [DateTime]::MinValue
+  foreach($q in @($script:wq)){ if(-not ($new.ContainsKey($q.folder) -and [object]::ReferenceEquals($new[$q.folder], $q.w))){ $script:wq.Remove($q) } }
+  return @{ list = (WatchSay) }
+}
+function WatchHit([string]$f, $w, [string]$file, [string]$why){
+  if(@($script:wq | Where-Object { $_.folder -eq $f }).Count -ge 20){ WatchNote $w '한꺼번에 너무 많이 생겨 20개까지만 해요'; return }
+  [void]$script:wq.Add(@{ folder = $f; w = $w; file = $file; why = $why })
+}
+function WatchSee([string]$f, $w, $r){   # 살펴본 것 하나 → 시작할 것이 있나
+  $run = $null; if($script:wrun -and $script:wrun.folder -eq $f -and $script:wrun.began){ $run = $script:wrun }
+  $own = [bool]$run -or (Get-Date) -lt $w.cool   # 제 매크로가 도는 동안(끝난 직후까지) 생긴 것은 매크로가 만든 것으로 봄 → 저를 되풀이해 부르지 않게
+  if($w.kind -eq 'win'){
+    $r = [string]$r
+    if($r -ne '' -and $null -ne $w.on -and -not $w.on -and -not $own){ $t = ($r -replace '\s+', ' ').Trim(); WatchHit $f $w '' ('창이 뜸: ' + $t.Substring(0, [Math]::Min(80, $t.Length))) }
+    if($r -ne '' -or $null -eq $w.on){ $w.on = ($r -ne ''); $w.off = 0 } elseif($w.on){ $w.off++; $w.on = ($w.off -lt 2) }   # 두 번 이어서 안 보여야 닫힌 것 (제목이 잠깐 바뀌기도 함)
+    return
+  }
+  $w.err = $(if($null -eq $r){ '그 폴더를 열 수 없어요: ' + $w.dir } else { '' }); if($null -eq $r){ return }
+  if($null -eq $w.seen){ $w.seen = @{}; foreach($n in $r.Keys){ $w.seen[$n] = $r[$n][0] }; return }   # 켤 때 이미 있던 것은 안 함
+  foreach($n in @($w.seen.Keys)){ if($r.ContainsKey($n)){ $w.miss.Remove($n) } else { $w.miss[$n] = 1 + [int]$w.miss[$n]; if($w.miss[$n] -ge 2){ $w.miss.Remove($n); $w.seen.Remove($n) } } }   # 없어진 것은 잊음 (저장할 때 잠깐 없어졌다 생기기도 해서 두 번 볼 것)
+  foreach($n in @($w.fresh.Keys)){ if(-not $r.ContainsKey($n)){ $w.fresh.Remove($n) } }
+  $made = @()
+  foreach($n in @($r.Keys | Sort-Object { $r[$_][2] }, { $_ })){
+    $now = $r[$n][0]; $had = $w.seen.ContainsKey($n)
+    if($had -and ($w.seen[$n] -ceq $now -or -not $w.same)){ $w.seen[$n] = $now }
+    elseif($own -and -not $w.fresh.ContainsKey($n)){ if(-not $had -and -not ($run -and $n -eq $run.file)){ $made += $n }; $w.seen[$n] = $now }
+    elseif(-not $r[$n][1] -or [string]$w.fresh[$n] -cne $now){ $w.fresh[$n] = $now }   # 아직 쓰는 중: 크기·시각이 두 번 이어서 같아야 다 된 것
+    else { $w.fresh.Remove($n); $w.seen[$n] = $now; WatchHit $f $w $n ('새 파일이 생김: ' + $n) }
+  }
+  if($made.Count){ WatchNote $w ('매크로가 도는 동안 생긴 파일이라 안 했어요: ' + (@($made | Select-Object -First 3) -join ', ') + $(if($made.Count -gt 3){ ' 외 ' + ($made.Count - 3) + '개' } else { '' })) }
+}
+function WatchGo($out){
+  $r = $script:wrun
+  if($r){
+    $gone = $r.proc.HasExited
+    try { $r.text += (ReadNew $r); $now = LogPath $r.dir; if($now -ne $r.log -and (Test-Path -LiteralPath $now)){ $r.log = $now; $r.pos = 0; $r.text += (ReadNew $r) } } catch {}
+    $a = $r.text.LastIndexOf("`t=== 시작", [StringComparison]::Ordinal); $r.began = $a -ge 0; $e = $null; if($a -ge 0){ $e = [regex]::Match($r.text.Substring($a), '\t=== (끝까지|멈춤:?\s*([^\r\n]*))'); if(-not $e.Success){ $e = $null } }
+    if(-not $e -and -not $gone){ return }
+    $w = $r.w; $script:wrun = $null; $w.cool = (Get-Date).AddSeconds($script:every * 2); $left = @($script:wq | Where-Object { $_.folder -eq $r.folder })
+    if($e -and $e.Groups[1].Value -eq '끝까지'){ WatchNote $w ($r.why + ' → 끝까지 했어요') }
+    else {   # 멈췄으면 기다리던 것까지 이어서 하지 않음 (같은 데서 또 멈추거나, 어질러진 화면에서 돌지 않게)
+      foreach($q in $left){ $script:wq.Remove($q) }; $why = '시작하지 못했어요'; if($e){ $t = $e.Groups[2].Value.Trim(); $why = '멈췄어요: ' + $t.Substring(0, [Math]::Min(80, $t.Length)) }
+      WatchNote $w ($r.why + ' → ' + $why + $(if($left.Count){ '. 기다리던 ' + $left.Count + '개도 안 했어요' } else { '' }))
+    }
+    if($r.shown -and -not $script:run -and -not $script:rec){ & $script:Back }
+    [void]$out.Add((J @{ ev = 'watch.end'; folder = $r.folder })); return
+  }
+  if($script:run -or $script:rec -or -not $script:wq.Count){ return }
+  $q = $script:wq[0]; $script:wq.RemoveAt(0); $w = $q.w; $dir = LoopDir $q.folder; $bat = Join-Path $dir 'RUN.bat'; $log = LogPath $dir
+  if(-not (Test-Path -LiteralPath $bat)){ WatchNote $w '실행 파일이 없어요. 이 작업방을 한 번 실행하세요'; return }
+  $r = @{ folder = $q.folder; w = $w; file = $q.file; why = $q.why; dir = $dir; log = $log; pos = (LogSize $log); text = ''; began = $false; shown = [bool](& $script:Shown); proc = $null }
+  try {
+    $give = RunEnv $w.m; $env:MACRO_WHY = $q.why; if($q.file -ne ''){ $env:MACRO_FILE = Join-Path $w.dir $q.file }
+    $r.proc = StartAuto $bat; try { [void]$r.proc.Handle } catch {}
+  } catch { WatchNote $w ('시작하지 못했어요: ' + $_.Exception.Message); return }
+  finally { $env:MACRO_AI = $null; $env:MACRO_SECRET = $null; $env:MACRO_WHY = $null; $env:MACRO_FILE = $null }
+  SecUsed $w.m $give; $script:wrun = $r; WatchNote $w ($q.why + ' → 시작했어요'); & $script:Hide
+}
+function WatchTick($out){
+  $j = $script:wjob
+  if($j -and $j.h.IsCompleted){
+    $script:wjob = $null; $got = @{}; try { $x = $script:wps.EndInvoke($j.h); if($x.Count){ $got = $x[0] } } catch {}; $t = @(); if($j.wins.Count){ try { $t = @(Titles) } catch {} }
+    foreach($p in $j.all){ if(-not ($script:watch.ContainsKey($p.f) -and [object]::ReferenceEquals($script:watch[$p.f], $p.w))){ continue }   # 그 사이에 끄거나 바꿨으면 버림
+      if($p.w.kind -eq 'file'){ WatchSee $p.f $p.w $got[$p.f] } else { $hit = ''; foreach($x in $t){ if(([string]$x -replace '\s+', ' ').IndexOf($p.w.title, [StringComparison]::OrdinalIgnoreCase) -ge 0){ $hit = [string]$x; break } }; WatchSee $p.f $p.w $hit } }
+  }
+  if($script:watch.Count -and -not $script:wjob -and (Get-Date) -ge $script:wnext){   # 폴더는 따로 도는 곳에서 살펴봄 (느린 네트워크 폴더라도 창이 안 멈추게)
+    $script:wnext = (Get-Date).AddSeconds($script:every); $all = @(); $jobs = @(); $wins = @()
+    foreach($f in $script:watch.Keys){ $w = $script:watch[$f]; $all += @{ f = $f; w = $w }; if($w.kind -eq 'file'){ $jobs += @{ folder = $f; dir = $w.dir; rx = $w.rx; seen = $(if($w.seen){ $w.seen.Clone() } else { @{} }) } } else { $wins += $w } }
+    if(-not $script:wps){ $script:wps = [powershell]::Create() }; $script:wps.Commands.Clear(); $script:wps.Streams.ClearStreams(); [void]$script:wps.AddScript($WatchLook).AddArgument($jobs)
+    $script:wjob = @{ h = $script:wps.BeginInvoke(); all = $all; wins = $wins }
+  }
+  WatchGo $out
+  $s = J @{ ev = 'watch'; list = (WatchSay) }; if($s -cne $script:wsaid){ $script:wsaid = $s; [void]$out.Add($s) }
+}
+
 # ---------- 화면의 말 받기 ----------
 function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
   $id = 0
@@ -433,6 +572,7 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'open'     { $r = DoOpen $m }
       'icon'     { $r = DoIcon $m }
       'when'     { $r = DoWhen $m }
+      'watch'    { $r = DoWatch $m }
       'runs'     { $r = DoRuns $m }
       'sec'      { $r = DoSec $m }
       'ai.set'   { $r = DoAiSet $m }
@@ -470,6 +610,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
       $script:rec = $null; & $script:Back; [void]$out.Add((J @{ ev = ($st.ev + '.end'); text = $t; code = $code; folder = $st.folder }))
     }
   }
+  WatchTick $out
   if(SecTidy){ $o = SecSay; $o.ev = 'sec'; [void]$out.Add((J $o)) }   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()
@@ -503,8 +644,29 @@ using System; using System.Runtime.InteropServices;
 public class StudioWin {
   [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  delegate bool Each(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder b, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder b, int n);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  public static string[] Titles() {   // 지금 보이는 창들의 제목 (우리 창·검은 창·숨은 앱은 빼고)
+    System.Collections.Generic.List<string> o = new System.Collections.Generic.List<string>();
+    EnumWindows(delegate(IntPtr h, IntPtr p) {
+      System.Text.StringBuilder t = new System.Text.StringBuilder(300), c = new System.Text.StringBuilder(80); int hid = 0;
+      if (IsWindowVisible(h) && GetWindowText(h, t, 300) > 0) {
+        GetClassName(h, c, 80); try { DwmGetWindowAttribute(h, 14, out hid, 4); } catch { }
+        string k = c.ToString();
+        if (hid == 0 && k != "ConsoleWindowClass" && k != "CASCADIA_HOSTING_WINDOW_CLASS" && k != "Progman" && !t.ToString().StartsWith("매크로 설계소", StringComparison.Ordinal)) o.Add(t.ToString());
+      }
+      return true;
+    }, IntPtr.Zero);
+    return o.ToArray();
+  }
 }
 "@
+function Titles(){ return @([StudioWin]::Titles()) }
+$script:Shown = { [string]$form.WindowState -ne 'Minimized' }
 [System.Windows.Forms.Application]::EnableVisualStyles()
 function Say([string]$t){ [void][System.Windows.Forms.MessageBox]::Show($t, '매크로 설계소') }
 function Ask([string]$t){ return ([string][System.Windows.Forms.MessageBox]::Show($t, '매크로 설계소', [System.Windows.Forms.MessageBoxButtons]::YesNo)) -eq 'Yes' }

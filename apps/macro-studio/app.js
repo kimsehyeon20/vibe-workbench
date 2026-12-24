@@ -857,6 +857,13 @@ function varNames(l, all) {
   });
   return [...s];
 }
+/* 🚦 무엇을 볼지 (P4): {kind:'file', dir, pat, same?} | {kind:'win', title}. 이상하면 null */
+function watchClean(w) {
+  const t = (v, n) => (typeof v === 'string' ? v.replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n) : ''); if (!w || typeof w !== 'object') return null;
+  if (w.kind === 'win') { const title = t(w.title, 120).replace(/\s+/g, ' '); return title.length >= 2 ? { kind: 'win', title } : null; }
+  const dir = t(w.dir, 300), pat = t(w.pat, 200); return w.kind === 'file' && dir && pat ? { kind: 'file', dir, pat, ...(w.same === true ? { same: true } : {}) } : null;
+}
+function hasNewFile(l) { return (l.vars || []).some(v => cleanVarName(v.name) === '새파일' && !v.secret); }
 function noCalls(steps) { return (steps || []).filter(s => s.type !== 'call').map(s => { const o = { ...s }; (childListsOf(s) || []).forEach(c => { o[c.key] = noCalls(s[c.key]); }); return o; }); }
 /* 아직 안 쓴 기본 이미지 이름 (이미지1, 이미지2 …) */
 function freeImgName(l, base = '이미지') { const used = new Set([...imgNames(l, true), ...clipImgNames(l, true)]); let n = 1; while (used.has(`${base}${n}`)) n++; return `${base}${n}`; }
@@ -963,6 +970,7 @@ function normalize(s) {
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
     if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     if ('when' in l && !(/^([01]\d|2[0-3]):[0-5]\d(,([01]\d|2[0-3]):[0-5]\d){0,5}\/[1-9]\d{0,2}$/.test(l.when) && Number(l.when.split('/')[1]) < 128)) delete l.when;   // ⏰ 정해진 시각에 저절로 ('08:50,13:00/62' = 시각들/요일 비트, L1)
+    if ('watch' in l) { const w = watchClean(l.watch); if (w) l.watch = w; else delete l.watch; }   // 🚦 파일이 생기거나 창이 뜨면 저절로 (P4)
     l.vars = (Array.isArray(l.vars) ? l.vars : []).filter(v => v && typeof v === 'object'); l.vars.forEach(v => { v.name = String(v.name ?? ''); v.value = String(v.value ?? ''); if (v.secret === true) v.value = ''; else delete v.secret; });   // 🔒 암호 변수는 값을 저장하지 않음 (M1)
     l.steps = cleanSteps(l.steps);
     l.steps.forEach(migrateStep);
@@ -3128,7 +3136,7 @@ function b64decodeUtf8(b64) {
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
 function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
-  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when;
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when; delete loop.watch;
   const used = [];
   walkSteps(loop.steps, s => {
     delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
@@ -10014,6 +10022,7 @@ function genPS1(l, opts = {}) {
   P.push('      if($i -gt 0){ SetVar ($t.Substring(0, $i).Trim()) ($t.Substring($i + 1).Trim()) }');
   P.push('    }');
   P.push('  }');
+  if (hasNewFile(l)) P.push(`  if("$env:MACRO_FILE" -ne ''){ $script:NewFile = [string]$env:MACRO_FILE; $env:MACRO_FILE = $null }; if($script:NewFile){ SetVar ${psStr('새파일')} $script:NewFile }   # 🚦 저절로 돌 때: 새로 생긴 파일의 자리`);
   secAll.forEach(n => P.push(secUsed.includes(n) ? `  SetVar ${psStr(n)} (AskSec ${psStr(n)} ${psStr(secSay(n))})   # 🔒 암호: 파일에 없음` : `  SetVar ${psStr(n)} ''   # 🔒 이 실행에서는 안 씀`));
   P.push('}');
   P.push(`$IMGDIR = ${psStr(imgDirOf(l))}   # 이미지 폴더 (상대 경로면 이 파일이 있는 폴더 기준)`);
@@ -11343,6 +11352,7 @@ function genPY(l, opts = {}) {
   const secAll = secVarAll(l), secUsed = secVarUsed(l);   // 🔒 (M1)
   P.push(`INIT_VARS = {${(l.vars || []).filter(v => cleanVarName(v.name) && !secAll.includes(cleanVarName(v.name))).map(v => `${pyJ(cleanVarName(v.name))}: ${pyJ(v.value ?? '')}`).join(', ')}}`);
   if (needsClipImg(l.steps)) P.push('_clip_stale = set()   # 이번 실행에서 보관을 건너뛴 이미지 이름 (뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게)');
+  if (hasNewFile(l)) P.push('NEW_FILE = os.environ.pop("MACRO_FILE", "")   # 🚦 저절로 돌 때: 새로 생긴 파일의 자리');
   P.push('def init_vars():');
   P.push('    V.clear(); V.update(INIT_VARS)');
   if (needsClipImg(l.steps)) P.push('    _clip_stale.clear()');
@@ -11362,6 +11372,7 @@ function genPY(l, opts = {}) {
   P.push("            if '=' in ln:");
   P.push("                k, v = ln.split('=', 1)");
   P.push('                if k.strip(): V[k.strip()] = v.strip()');
+  if (hasNewFile(l)) P.push(`    if NEW_FILE: V[${pyJ('새파일')}] = NEW_FILE`);
   secAll.forEach(n => P.push(secUsed.includes(n) ? `    V[${pyJ(n)}] = ask_sec(${pyJ(n)}, ${pyJ(secSay(n))})   # 🔒 암호: 파일에 없음` : `    V[${pyJ(n)}] = ""   # 🔒 이 실행에서는 안 씀`));
   P.push('def get_var(k): return str(V.get(k, ""))');
   P.push('def fill(s):   # 글자 속 {변수이름} 을 값으로');
@@ -15964,7 +15975,7 @@ function pyBellFns(l) {
     'import atexit; atexit.register(man_came)'];
 }
 function genAuto() {
-  return String.raw`# -*- 매크로 설계소: 정해진 시각에 저절로 실행 -*-   (윈도우 작업 스케줄러 → 작업방의 RUN.bat --auto → 이 파일)
+  return String.raw`# -*- 매크로 설계소: 저절로 실행 -*-   (정해진 시각 = 윈도우 작업 스케줄러 · 파일이나 창이 생기면 = 매크로 설계소 → 작업방의 RUN.bat --auto → 이 파일)
 # 하는 일: 화면이 잠겨 있으면 안 함 → 다른 매크로가 끝나기를 기다림 → 10초 전에 알림(F9 = 이번엔 안 함) → 실행
 #          → 멈춤 창·확인 창에서 10분 동안 아무도 없으면 끝냄 → 끝까지 못 했으면 까닭을 적은 창을 남김. 결과는 작업방의 실행기록에
 param([string]$Dir)
@@ -16017,7 +16028,8 @@ function Stay([string]$why){
 }
 function Skip([string]$why){ Log ('=== 시작: ' + $name); Log ('=== 멈춤: ' + $why); Stay $why }
 $name = MacroName; try { $Host.UI.RawUI.WindowTitle = '⏰ ' + $name } catch {}
-Write-Host ("⏰ 저절로 실행 — '" + $name + "'") -ForegroundColor Cyan; Log '[저절로] 정한 시각이 됨'
+$why = ([string]$env:MACRO_WHY -replace '[\x00-\x1f]+', ' ').Trim(); $env:MACRO_WHY = $null; if($why.Length -gt 160){ $why = $why.Substring(0, 160) }; if($why -eq ''){ $why = '정한 시각이 됨' }   # 🚦 파일·창이 생겨서 켜졌으면 프로그램이 까닭을 넘김
+Write-Host ("⏰ 저절로 실행 — '" + $name + "'  (" + $why + ')') -ForegroundColor Cyan; Log ('[저절로] ' + $why)
 if(-not (Test-Path -LiteralPath (Join-Path $Dir 'RUN.bat'))){ Skip '실행 파일이 없어요 — 매크로 설계소에서 이 작업방을 한 번 실행하세요' }
 if(Locked){ Skip '화면이 잠겨 있어 시작하지 않았어요' }
 $one = New-Object System.Threading.Mutex $false, ('Local' + [char]92 + '${ONE_NAME}'); $end = (Get-Date).AddSeconds($BUSY); $said = $false
@@ -16402,14 +16414,15 @@ document.querySelectorAll('[data-export]').forEach(b => b.onclick = () => doExpo
 
 /* ===== 불러오기: 전체 백업 / 설계도(json) / 받은 코드 파일(.ps1·.py·.ahk) → 그대로 복원 ===== */
 /* 전체 백업으로 바꾸기 (묻는 건 부르는 쪽) */
-function restoreAll(o) {
+function restoreAll(o, outside) {   // outside = 밖에서 들여온 백업 (프로그램이 제 작업 내용을 읽을 때는 아님)
   // 폴더 번호: 백업에 없으면 같은 작업방(아이디)이 쓰던 번호를 이어 쓰고, 이 기기에서 이미 쓴 번호는 다시 쓰지 않음
   const prevSeq = state.folderSeq || 0, prevById = new Map(state.loops.map(x => [x.id, x.folder]));
-  state = normalize(o);
+  state = normalize(o); const eye = outside ? state.loops.filter(x => x.watch) : []; eye.forEach(x => { delete x.watch; });   // 🚦 는 꺼 둔 채로 들여옴 (다른 PC 의 폴더일 수 있고, 불러온 매크로가 저절로 돌지 않게)
   state.loops.forEach(x => { if (!x.folder && prevById.has(x.id)) x.folder = prevById.get(x.id); });
   state.folderSeq = Math.max(Number.isInteger(state.folderSeq) ? state.folderSeq : 0, prevSeq);
   ensureFolders(); activeId = state.loops[0].id;
   save(); renderAll();
+  return eye.length;
 }
 function recCount(steps) { return steps.filter(x => x && x.type !== 'scene').length; }   // 사람이 한 동작 수 (녹화기가 적은 🚩 시작 화면은 빼고)
 /* 녹화를 지금 작업방에: 📌 자리(정해 뒀으면)나 끝에. 되돌리기 알림까지 */
@@ -16440,7 +16453,7 @@ function importDesignText(text) {
   if (Array.isArray(o.loops)) {
     if (!o.loops.some(l => l && Array.isArray(l.steps))) { toast('이 백업에는 작업방이 없어요 — 지금 것을 그대로 뒀어요'); return false; }
     if (!confirm('전체 백업 파일이에요. 지금 작업방들을 모두 이 백업으로 바꿀까요?')) return false;
-    restoreAll(o); toast('백업을 불러왔어요' + more());
+    const eye = restoreAll(o, true); toast('백업을 불러왔어요' + more() + (eye ? ` — 🚦 파일·창이 생기면 저절로 도는 것 ${eye}개는 꺼 두었어요` : ''));
     return true;
   }
   if (o.kind === 'macro-studio-design') {
@@ -16466,7 +16479,7 @@ function importDesignText(text) {
       else if (have.combo !== k.combo) walkSteps(l.steps || [], s => { if (s.type === 'hotkey' && s.preset === 'my:' + k.id) s.preset = 'custom'; });
     });
     // 아이디·PC 폴더 번호는 되도록 그대로 (기기 데이터를 잃고 복원해도 같은 PC 폴더로 이어지게)
-    const srcId = o.loop.id;
+    const srcId = o.loop.id; delete l.watch;
     if (!l.id || state.loops.some(x => x.id === l.id)) l.id = uid();
     walkSteps(l.steps || [], s => { s.id = uid(); });
     const want = /^macro-\d{1,4}$/.test(l.folder || '') ? l.folder : '';

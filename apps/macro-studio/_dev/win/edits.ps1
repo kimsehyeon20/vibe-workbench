@@ -168,8 +168,37 @@ if($part -match '1'){ try {
   # 녹화한 창이 없으면 아무 데나 끌지 않고 물음 → 창이 뜬 뒤 다시 → 이어감
   PPlace $pt 60 60 900 760; Inv (Id $pt 'reset'); foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Raise $pt; $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; $c1 = Count $dir '창이 없'; Ok (Push '▶ 실행') '[▶ 실행] — 메모장이 없는 채'
   $a = Until { (Count $dir '창이 없') -gt $c1 } 120; Ok $a '창이 없으면 누르지 않고 물음'; Tail $dir 4
-  $bell = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'Windows.UI.Core.CoreWindow' -and $w.Current.Name -match '알림|notification'){ $s = @($w.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name }) -join ' | '; if($s -like '*검은 창*'){ return $s } } } } 8   # 🔔 윈도우 알림. 서버판 윈도우는 알림을 안 띄우기도 해서 보이는 것만 적음
-  Write-Host ('  [윈도우 알림] ' + $(if($bell){ $bell } else { '안 보임 (이 윈도우가 알림을 안 띄움)' })); Shot 'paint-gone'; if($a){ PNote 900 100 700 500; [Hand]::Key(0x77) }; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 90
+  # 🔔 윈도우 알림: 뜬 창 / 작업 표시줄 옆 아이콘. 견줌 = 로봇이 똑같은 방법으로 직접 띄운 것 (이것도 안 보이면 이 윈도우가 안 띄우는 것)
+  function Toast([string]$has){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'Windows.UI.Core.CoreWindow' -and $w.Current.Name -match '알림|notification'){ $s = @($w.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name }) -join ' | '; if($s -like $has){ return $s } } } }
+  function Tray([string]$has){ foreach($c in 'Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland'){ $w = $AE::RootElement.FindFirst($TS::Children, (New-Object System.Windows.Automation.PropertyCondition $AE::ClassNameProperty, $c)); if($w){ foreach($e in $w.FindAll($TS::Descendants, $all)){ if($e.Current.Name -like $has){ return "$c '$($e.Current.Name)'" } } } } }
+  $bell = Until { Toast '*검은 창*' } 6; Write-Host ('  [윈도우 알림] 뜬 창: ' + $(if($bell){ $bell } else { '안 보임' }) + ' · 아이콘: ' + (Tray '매크로 그림판*'))
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; $n.Text = '견줌아이콘'; $n.Visible = $true; $n.ShowBalloonTip(30000, '견줌', '견줌글', 'Warning')
+  $bell = Until { [System.Windows.Forms.Application]::DoEvents(); Toast '*견줌글*' } 6; Write-Host ('  [윈도우 알림 견줌] 뜬 창: ' + $(if($bell){ $bell } else { '안 보임' }) + ' · 아이콘: ' + (Tray '견줌아이콘*') + ' · 알림 설정: ' + (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ErrorAction SilentlyContinue).ToastEnabled + ' · ' + (@(Get-Service 'Wpn*' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ' ')); $n.Dispose(); Shot 'paint-gone'; if($a){ PNote 900 100 700 500; [Hand]::Key(0x77) }; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 90
   if($e -notlike '=== 끝까지*'){ Tail $dir 25; [Hand]::Key(0x78); Start-Sleep 4 }; Ok ($e -like '=== 끝까지*' -and (PText) -eq $hn) "창을 띄우고 F8 → $e · 메모장 $(PText)"
   foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; $pt.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+} catch { & $stop $_ } }
+
+if($part -match '2'){ try {
+  Write-Host '④-13 🚦 파일이 생기면 저절로: 새 파일을 열어 글자를 넣고 저장 → 저를 다시 안 부름 · 쓰는 중이면 기다림 · F9 로 건너뜀 · 창이 뜨면 · 끄기'
+  $wd = Join-Path $env:PUBLIC 'watch box'; [void](New-Item -ItemType Directory -Force -Path $wd); $f0 = Join-Path $env:PUBLIC 'w0.txt'; [System.IO.File]::WriteAllText($f0, 'zero'); [System.IO.File]::WriteAllText((Join-Path $wd 'old.txt'), 'old')
+  function Note2([string]$f){ $n = [System.IO.Path]::GetFileNameWithoutExtension($f); Start-Process -FilePath notepad.exe -ArgumentList ('"' + $f + '"'); return (Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*' -and $w.Current.Name.Contains($n)){ return $w } } } 20) }
+  function Put2([string]$id, [string]$t){ $e = Until { $x = Id (App) $id; if(Seen $x){ $x } } 10; Set-Clipboard -Value $t; Mid $e; [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x56); Start-Sleep 1 }
+  function Say2(){ $e = Id (App) 'when-say'; return ((@($e.Current.Name) + @($e.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
+  function Auto2(){ return (Count $dir '\[저절로\]') }
+  function Open2(){ Fore; $r = (Part (App) '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); $i = Until { Part (App) '*파일·창이 생기면*' 'MenuItem' } 8; Ok $i '[▶ 실행] 우클릭 → 🚦 파일·창이 생기면'; Mid $i; Ok (Until { Id (App) 'when-say' } 10) '대화상자' }
+  $n0 = Note2 $f0; Ok $n0 '메모장'; NewRoom '지켜보기'; $dir = [string](Ws).loops[-1].folder; RecOn; if((Front) -notlike 'w0*'){ Raise $n0 }; Start-Sleep 3; Off; Typ 'ok'; Start-Sleep 1; [Hand]::Hold(0x11, 0x53); Start-Sleep 1; RecOff '지켜보기'
+  Open2; Start-Sleep 1; Write-Host ('  [처음 폴더] ' + (Id (App) 'watch-dir').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value); Put2 'watch-dir' $wd; Put2 'watch-pat' '*.txt'; $s = Until { $x = Say2; if($x -like '*old.txt*'){ $x } } 10; Ok $s "적은 대로 살펴봄: $(Say2)"
+  $b = Until { Part (App) '맨 앞에*' 'Button' } 6; Mid $b; Start-Sleep 1; Ok (Push '켜기') '[켜기]'; $w = Until { (Ws).loops[-1].watch } 40; Ok ($w -and $w.dir -eq $wd -and $w.pat -eq '*.txt') ('켜짐: ' + (ConvertTo-Json $w -Compress)); Write-Host ('  [동작] ' + (@((Ws).loops[-1].steps | ForEach-Object { $_.type + $(if($_.url){ '=' + $_.url }) }) -join ' · ')); Start-Sleep 7; Ok ((Auto2) -eq 0) '이미 있던 파일은 안 함'
+  # 새 파일 → 열고, 글자를 넣고, 저장
+  $f1 = Join-Path $wd '새것 [1].txt'; $c0 = Count $dir '=== (끝까지|멈춤)'; [System.IO.File]::WriteAllText($f1, 'abc'); $e = Until { if((Count $dir '=== (끝까지|멈춤)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤)[^\r\n]*'))[-1].Value } } $(if($Lang -eq 'py'){ 300 } else { 120 }); Shot 'watch-run'
+  Tail $dir 14; Ok ($e -like '=== 끝까지*') "새 파일이 생기니 저절로 → $e"; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); Start-Sleep 4 }; Ok ((LogText $dir) -match '\[저절로\] 새 파일이 생김: 새것 \[1\]\.txt') '까닭이 기록에 남음'; Ok ([System.IO.File]::ReadAllText($f1) -eq 'okabc') "그 파일에 글자가 들어감: $([System.IO.File]::ReadAllText($f1))"
+  Start-Sleep 14; Ok ((Auto2) -eq 1) "매크로가 고쳐 저장한 것으로 저를 다시 부르지 않음 ($(Auto2)번)"
+  # 천천히 쓰는 파일: 다 쓴 뒤에 시작. 시작 전에 F9 = 이번엔 안 함
+  $f2 = Join-Path $wd 'slow.txt'; $fs = New-Object System.IO.FileStream $f2, 'Create', 'Write', 'ReadWrite'; foreach($k in 1..6){ $x = [System.Text.Encoding]::ASCII.GetBytes('x' * 2000); $fs.Write($x, 0, $x.Length); $fs.Flush(); Start-Sleep 2 }; $n = Auto2; $fs.Dispose(); $t1 = Get-Date; Ok ($n -eq 1) '쓰는 12초 동안은 기다림'
+  Ok (Until { (Auto2) -eq 2 } 20) '다 쓰니 시작'; Start-Sleep 2; Shot 'watch-count'; [Hand]::Key(0x78); Ok (Until { (LogText $dir) -match '종료\(F9\) — 시작 전에' } 8) '10초 안에 F9 = 이번엔 안 함'; Start-Sleep 9; Ok ((Auto2) -eq 2) '건너뛴 파일은 다시 안 함'
+  # 창이 뜨면
+  Open2; Mid (Until { Part (App) '*창이 뜨면' 'Button' } 6); Put2 'watch-title' 'gyeoljae'; $s = Until { $x = Say2; if($x -like '*그런 창이 없어요*'){ $x } } 10; Ok $s "창: $(Say2)"; Ok (Push '바꾸기') '[바꾸기]'; Ok (Until { (Ws).loops[-1].watch.kind -eq 'win' } 20) '창으로 바뀜'; Start-Sleep 5
+  $f3 = Join-Path $env:PUBLIC 'gyeoljae 1.txt'; [System.IO.File]::WriteAllText($f3, 'x'); [void](Note2 $f3); Ok (Until { (LogText $dir) -match '\[저절로\] 창이 뜸: .*gyeoljae' } 20) '창이 뜨니 시작'; Start-Sleep 2; [Hand]::Key(0x78); Start-Sleep 4; Ok ((Auto2) -eq 3) "모두 세 번: $(Auto2)"
+  Open2; Ok (Push '끄기') '[끄기]'; Ok (Until { -not (Ws).loops[-1].watch } 20) '꺼짐'; Shot 'watch-off'
+  foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }
 } catch { & $stop $_ } }

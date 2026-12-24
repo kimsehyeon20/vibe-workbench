@@ -26,7 +26,7 @@ function rlParse(text) {
       if (msg.startsWith('[시험 실행]')) { if (cur && cur.result === 'cut' && cur.count === 0) cur.dry = true; else pendDry = true; }
       return;
     }
-    if (msg.startsWith('[저절로]')) { pend.auto = true; return; }   // ⏰ 정한 시각에 저절로 돈 것 (L1)
+    if (msg.startsWith('[저절로]')) { pend.auto = true; const y = msg.slice(5).trim(); if (y && y !== '정한 시각이 됨') pend.why = y; return; }   // ⏰ 정한 시각에 저절로 돈 것 (L1)
     if (msg.startsWith('[골라서 실행]')) { pend.part = true; return; }   // 고른 동작만 해 본 것
     if (msg.startsWith('=== 시작')) { newRun(msg.replace(/^=== 시작:?\s*/, ''), t); pendDry = false; pend = {}; return; }
     if (!cur) newRun('', t);

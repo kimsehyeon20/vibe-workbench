@@ -105,6 +105,33 @@ def read_new(st):   # 실행기록에 새로 붙은 줄 (끝까지 쓰인 줄만
     return b[:e + 1].decode('utf-8', 'replace').lstrip('\ufeff')
 
 
+def watch_files(d, pat, seen):   # 🚦 폴더 바로 안의 맞는 파일 {이름: (크기, 고친 때, 다 됐나)}. 폴더를 못 보면 None
+    rx = re.compile(r'(?is)\A(?:%s)\Z' % '|'.join(re.escape(p.strip()).replace(r'\*', '.*').replace(r'\?', '.') for p in pat.split(';') if p.strip()))
+    out = {}
+    try:
+        with os.scandir(d) as it:
+            for e in it:
+                if not rx.match(e.name) or re.search(r'(?i)(\A~\$|\.(crdownload|partial|part|tmp|download|opdownload)\Z)', e.name):   # 받는 중인 파일·엑셀이 잠깐 만드는 파일
+                    continue
+                try:
+                    if not e.is_file():
+                        continue
+                    s, ok = e.stat(), True
+                    if seen.get(e.name) != (s.st_size, s.st_mtime_ns):   # 처음 보거나 바뀐 것만 진짜 크기를 다시 재고, 열리는지 봄 (목록에 적힌 크기는 늦게 바뀜)
+                        s = os.stat(e.path)
+                        try:
+                            with open(e.path, 'rb'):
+                                ok = s.st_size > 0
+                        except OSError:
+                            ok = False
+                    out[e.name] = (s.st_size, s.st_mtime_ns, ok)
+                except OSError:   # 그 사이에 없어짐
+                    pass
+    except (OSError, ValueError):
+        return None
+    return out
+
+
 # ---------- 윈도우 ----------
 class Win:
     """윈도우에 부탁하는 일. 시험에서는 이 자리를 대역으로 바꿈."""
@@ -173,6 +200,45 @@ class Win:
 
     def start_bat(self, file, arg, env=None):
         return self.start('"%s" /c ""%s" %s"' % (os.environ.get('ComSpec', 'cmd.exe'), file, arg), os.path.dirname(file), self.SHOW, env)
+
+    def start_auto(self, file, env):   # 🚦 저절로 시작 (P4). 다른 일을 하던 사람의 키보드를 안 뺏게 앞으로 나서지 않음
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 4
+        return subprocess.Popen('"%s" /c ""%s" --auto"' % (os.environ.get('ComSpec', 'cmd.exe'), file), cwd=os.path.dirname(file), env=env, startupinfo=si, creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+    def titles(self):   # 🚦 지금 보이는 창들의 제목 (우리 창·검은 창·숨은 앱은 빼고)
+        out = []
+        if not WIN:
+            return out
+        dwm = ctypes.WinDLL('dwmapi')
+
+        @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+        def each(h, _):
+            t, c, hid = ctypes.create_unicode_buffer(300), ctypes.create_unicode_buffer(80), ctypes.c_int()
+            if self.u.IsWindowVisible(h) and self.u.GetWindowTextW(h, t, 300):
+                self.u.GetClassNameW(h, c, 80)
+                dwm.DwmGetWindowAttribute(ctypes.c_void_p(h), 14, ctypes.byref(hid), 4)
+                if not hid.value and c.value not in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS', 'Progman') and not t.value.startswith(TITLE):
+                    out.append(t.value)
+            return 1
+        self.u.EnumWindows(ctypes.cast(each, ctypes.c_void_p), None)
+        return out
+
+    def places(self):   # 다운로드 폴더와 바탕화면이 진짜로 있는 곳 (원드라이브나 D: 로 옮겨 두었을 수 있음)
+        home, out = os.path.expanduser('~'), {}
+        for k, name, d in (('down', '{374DE290-123F-4565-9164-39C4925E467B}', 'Downloads'), ('desk', 'Desktop', 'Desktop')):
+            out[k] = os.path.join(home, d)
+            try:
+                import winreg
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as r:
+                    out[k] = os.path.expandvars(str(winreg.QueryValueEx(r, name)[0])) or out[k]
+            except (ImportError, OSError):
+                pass
+        return out
+
+    def shown(self):
+        return bool(WIN and self.window() and not self.u.IsIconic(self.hwnd))
 
     def stop(self, proc):   # 강제로 끝내기: 검은 창만 끄면 그 안의 파이썬이 계속 돌므로 같이 끔. 매크로가 연 프로그램(엑셀·브라우저)은 그대로 둠
         try:
@@ -417,6 +483,8 @@ class Studio:
         self.late = collections.deque()   # 나중에 보낼 답 (바탕화면 아이콘)
         self.run = self.rec = None
         self.sec, self.hours = {}, 12   # 🔒 기억한 암호 {(작업방, 이름): (잠근 글, 넣은 때)} — 메모리에만. ('', 'api') = 저장하지 않기로 한 API 키
+        self.watch, self.wq, self.wrun = {}, [], None   # 🚦 지켜볼 것 {작업방 폴더: …} · 시작을 기다리는 것 · 지금 저절로 도는 것 (P4). 메모리에만
+        self.wgot, self.wbusy, self.wnext, self.wsaid, self.every = None, False, 0, '', 3.0
         self.lock = threading.RLock()
 
     def loop_dir(self, f):
@@ -498,6 +566,21 @@ class Studio:
     def log_path(self, d):
         return os.path.join(d, '실행기록', datetime.date.today().strftime('%Y-%m-%d') + '.log')
 
+    def run_env(self, m):   # 매크로에 넘길 환경 → (환경, 넘긴 암호)
+        env = {k: v for k, v in os.environ.items()}
+        c = self.ai_load() if m.get('ai') is True else None   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
+        if c and self.ai_key(c):   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
+            env['MACRO_AI'] = json.dumps({'kind': S(c, 'kind'), 'url': self.ai_url(c, '/v1/messages'), 'model': S(c, 'model'), 'key': self.ai_key(c)})
+        give = self.sec_give(S(m, 'room'), m.get('sec'))
+        if give:   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
+            env['MACRO_SECRET'] = give
+        return env, give
+
+    def sec_used(self, m, give):
+        if give and self.hours == 0:   # 기억 안 함: 한 번 넘겼으면 잊음
+            for n in m['sec']:
+                self.sec.pop((S(m, 'room'), n), None)
+
     def do_run(self, m, i):
         if self.run:
             raise Bad('지금 돌고 있는 매크로가 있어요. 끝난 뒤에 다시 하세요.')
@@ -513,21 +596,13 @@ class Studio:
             raise Bad('실행 파일이 없어요: ' + f)
         log = self.log_path(d)
         st = {'dir': d, 'log': log, 'pos': os.path.getsize(log) if os.path.isfile(log) else 0, 'mode': mode, 't0': time.monotonic()}
-        env = {k: v for k, v in os.environ.items()}
-        c = self.ai_load() if m.get('ai') is True else None   # AI 판단 단계가 있는 매크로에만, 이 실행에만 키를 넘김
-        if c and self.ai_key(c):   # 🔌 연결 그대로(회사 AI 도), 키는 잠근 채로. 매크로는 읽자마자 환경에서 지움
-            env['MACRO_AI'] = json.dumps({'kind': S(c, 'kind'), 'url': self.ai_url(c, '/v1/messages'), 'model': S(c, 'model'), 'key': self.ai_key(c)})
-        give = self.sec_give(S(m, 'room'), m.get('sec'))
-        if give:   # 🔒 이 실행이 쓰는 암호만, 잠근 채로. 매크로는 읽자마자 환경에서 지움
-            env['MACRO_SECRET'] = give
+        env, give = self.run_env(m)
         if py:
             env['MACRO_STUDIO'] = '1'   # 끝나면 엔터를 기다리지 않고 닫힘 (결과는 이 프로그램이 보여 줌)
             st['proc'] = self.win.start_bat(f, RUN_ARG[mode].strip().lower().replace('-', '--'), env)
         else:
             st['proc'] = self.win.start_ps(f, RUN_ARG[mode], Win.MIN if mode in ('capture', 'editvars') else Win.SHOW, env)
-        if give and self.hours == 0:   # 기억 안 함: 한 번 넘겼으면 잊음
-            for n in m['sec']:
-                self.sec.pop((S(m, 'room'), n), None)
+        self.sec_used(m, give)
         self.run = st
         self.win.hide()
         return {}
@@ -563,6 +638,8 @@ class Studio:
             raise Bad('이미 녹화 창이 열려 있어요.')
         if self.run:
             raise Bad('매크로가 돌고 있어요. 끝난 뒤에 다시 하세요.')
+        if self.wrun and self.wrun['proc'].poll() is None:
+            raise Bad('🚦 저절로 시작한 매크로가 돌고 있어요. 끝난 뒤에 다시 하세요 (F9 = 끝내기).')
         f = os.path.join(self.root, 'tools', 'record.ps1')
         if not os.path.isfile(f):
             raise Bad('녹화 도구가 없어요: ' + f)
@@ -818,9 +895,201 @@ class Studio:
             a['stop'].set()
         return {}
 
+    # --- 🚦 파일이 생기거나 창이 뜨면 실행 (P4): 이 프로그램이 켜져 있는 동안만 봄. 무엇을 볼지는 화면이 켤 때·바꿀 때 통째로 보냄 ---
+    def do_watch(self, m, i):
+        what = S(m, 'what')
+        if what == 'places':
+            return self.win.places()
+        if what == 'look':   # 켜기 전에 미리 보기. 네트워크 폴더는 오래 걸릴 수 있어 답은 나중에
+            w = self.watch_spec(m)
+
+            def go():
+                r = {'id': i, 'ok': True, 'titles': [], 'n': 0, 'last': ''}
+                try:
+                    if w['kind'] == 'win':
+                        r['titles'] = self.win.titles()[:60]
+                    else:
+                        a = watch_files(w['dir'], w['pat'], {})
+                        if a is None:
+                            r = {'id': i, 'ok': False, 'err': '그 폴더를 열 수 없어요: ' + w['dir']}
+                        else:
+                            r['n'], r['last'] = len(a), max(a, key=lambda n: a[n][1]) if a else ''
+                except Exception as e:
+                    r = {'id': i, 'ok': False, 'err': str(e) or type(e).__name__}
+                self.late.append(r)
+            threading.Thread(target=go, daemon=True).start()
+            return None
+        if what != 'set':
+            raise Bad('모르는 부탁이에요: watch ' + what)
+        new = {}
+        for x in (m.get('list') if isinstance(m.get('list'), list) else [])[:100]:
+            f = S(x, 'folder')
+            self.loop_dir(f)
+            w, old = self.watch_spec(x), self.watch.get(f)
+            if old and all(old[k] == w[k] for k in w):   # 그대로면 이미 본 것을 잊지 않음
+                w = old
+            else:
+                w.update(seen=None, fresh={}, miss={}, on=None, off=0, err='', say='', cool=0)
+            w['m'] = {'room': S(x, 'room'), 'sec': x.get('sec'), 'ai': x.get('ai') is True}
+            new[f] = w
+        self.watch, self.wnext = new, 0
+        self.wq = [q for q in self.wq if new.get(q['folder']) is q['w']]
+        return {'list': self.watch_say()}
+
+    def watch_spec(self, x):
+        kind = S(x, 'kind')
+        if kind == 'win':
+            t = ' '.join(S(x, 'title').split())[:120]
+            if len(t) < 2:
+                raise Bad('창 제목에 든 글자를 두 글자 이상 적으세요.')
+            return {'kind': kind, 'title': t}
+        d = os.path.expandvars(S(x, 'dir').strip().strip('"'))
+        pat = S(x, 'pat').strip()
+        if kind != 'file' or not os.path.isabs(d):
+            raise Bad('폴더를 C:\\… 처럼 처음부터 적으세요.')
+        if not pat.replace(';', '').strip():
+            raise Bad('파일 이름을 *.xlsx 처럼 적으세요.')
+        return {'kind': kind, 'dir': d, 'pat': pat[:200], 'same': x.get('same') is True}
+
+    def watch_say(self):
+        r = self.wrun
+        return [{'folder': f, 'err': w['err'], 'say': w['say'], 'wait': sum(q['folder'] == f for q in self.wq), 'on': bool(r and r['folder'] == f)} for f, w in self.watch.items()]
+
+    def watch_note(self, w, t):
+        w['say'] = datetime.datetime.now().strftime('%H:%M ') + t
+
+    def watch_look(self, jobs, wins):   # 따로 도는 실: 폴더와 창을 살펴 봄
+        got = [(w, watch_files(w['dir'], w['pat'], seen)) for w, seen in jobs]
+        try:
+            t = self.win.titles() if wins else []
+        except (AttributeError, OSError):
+            t = []
+        got += [(w, next((x for x in t if w['title'].lower() in ' '.join(x.split()).lower()), '')) for w in wins]
+        self.wgot = got
+
+    def watch_hit(self, f, w, file, why):
+        if sum(q['folder'] == f for q in self.wq) >= 20:
+            self.watch_note(w, '한꺼번에 너무 많이 생겨 20개까지만 해요')
+            return
+        self.wq.append({'folder': f, 'w': w, 'file': file, 'why': why})
+
+    def watch_see(self, f, w, r):   # 살펴본 것 하나 → 시작할 것이 있나
+        run = self.wrun if self.wrun and self.wrun['folder'] == f and self.wrun['began'] else None
+        own = run or time.monotonic() < w['cool']   # 제 매크로가 도는 동안(끝난 직후까지) 생긴 것은 매크로가 만든 것으로 봄 → 저를 되풀이해 부르지 않게
+        if w['kind'] == 'win':
+            if r and not w['on'] and w['on'] is not None and not own:
+                self.watch_hit(f, w, '', '창이 뜸: ' + ' '.join(r.split())[:80])
+            if r or w['on'] is None:
+                w['on'], w['off'] = bool(r), 0
+            elif w['on']:
+                w['off'] += 1   # 두 번 이어서 안 보여야 닫힌 것 (제목이 잠깐 바뀌기도 함)
+                w['on'] = w['off'] < 2
+            return
+        w['err'] = '' if r is not None else '그 폴더를 열 수 없어요: ' + w['dir']
+        if r is None:
+            return
+        if w['seen'] is None:   # 켤 때 이미 있던 것은 안 함
+            w['seen'] = {n: x[:2] for n, x in r.items()}
+            return
+        for n in list(w['seen']):   # 없어진 것은 잊음 (저장할 때 잠깐 없어졌다 생기기도 해서 두 번 볼 것)
+            w['miss'][n] = 0 if n in r else w['miss'].get(n, 0) + 1
+            if w['miss'][n] != 1:
+                del w['miss'][n]
+                if n not in r:
+                    del w['seen'][n]
+        w['fresh'] = {n: x for n, x in w['fresh'].items() if n in r}
+        made = []
+        for n in sorted(r, key=lambda n: r[n][1]):
+            now = r[n][:2]
+            if n in w['seen'] and (w['seen'][n] == now or not w['same']):
+                w['seen'][n] = now
+            elif own and n not in w['fresh']:
+                if n not in w['seen'] and not (run and n == run['file']):
+                    made.append(n)
+                w['seen'][n] = now
+            elif not r[n][2] or w['fresh'].get(n) != now:   # 아직 쓰는 중: 크기·시각이 두 번 이어서 같아야 다 된 것
+                w['fresh'][n] = now
+            else:
+                del w['fresh'][n]
+                w['seen'][n] = now
+                self.watch_hit(f, w, n, '새 파일이 생김: ' + n)
+        if made:
+            self.watch_note(w, '매크로가 도는 동안 생긴 파일이라 안 했어요: ' + ', '.join(made[:3]) + (' 외 %d개' % (len(made) - 3) if len(made) > 3 else ''))
+
+    def watch_go(self):
+        r = self.wrun
+        if r:
+            code = r['proc'].poll()
+            try:
+                now = self.log_path(r['dir'])
+                r['text'] += read_new(r)
+                if now != r['log'] and os.path.isfile(now):
+                    r['log'], r['pos'] = now, 0
+                    r['text'] += read_new(r)
+            except OSError:
+                pass
+            a = r['text'].rfind('\t=== 시작')
+            r['began'] = a >= 0
+            e = re.search(r'\t=== (끝까지|멈춤:?\s*(.*))', r['text'][a:]) if a >= 0 else None
+            if not e and code is None:
+                return
+            w, self.wrun = r['w'], None
+            w['cool'] = time.monotonic() + self.every * 2
+            left = [q for q in self.wq if q['folder'] == r['folder']]
+            if e and e.group(1) == '끝까지':
+                self.watch_note(w, r['why'] + ' → 끝까지 했어요')
+            else:   # 멈췄으면 기다리던 것까지 이어서 하지 않음 (같은 데서 또 멈추거나, 어질러진 화면에서 돌지 않게)
+                self.wq = [q for q in self.wq if q['folder'] != r['folder']]
+                self.watch_note(w, r['why'] + ' → ' + ('멈췄어요: ' + e.group(2).strip()[:80] if e else '시작하지 못했어요') + ('. 기다리던 %d개도 안 했어요' % len(left) if left else ''))
+            if r['shown'] and not self.run and not self.rec:
+                self.win.back()
+            self.due.append({'ev': 'watch.end', 'folder': r['folder']})
+            return
+        if self.run or self.rec or not self.wq:
+            return
+        q = self.wq.pop(0)
+        f, w = q['folder'], q['w']
+        d = self.loop_dir(f)
+        bat, log = os.path.join(d, 'RUN.bat'), self.log_path(d)
+        if not os.path.isfile(bat):
+            self.watch_note(w, '실행 파일이 없어요. 이 작업방을 한 번 실행하세요')
+            return
+        env, give = self.run_env(w['m'])
+        env['MACRO_WHY'] = q['why']
+        if q['file']:
+            env['MACRO_FILE'] = os.path.join(w['dir'], q['file'])
+        r = {'folder': f, 'w': w, 'file': q['file'], 'why': q['why'], 'dir': d, 'log': log, 'pos': os.path.getsize(log) if os.path.isfile(log) else 0, 'text': '', 'began': False, 'shown': self.win.shown()}
+        try:
+            r['proc'] = self.win.start_auto(bat, env)
+        except OSError as e:
+            self.watch_note(w, '시작하지 못했어요: ' + str(e))
+            return
+        self.sec_used(w['m'], give)
+        self.wrun = r
+        self.watch_note(w, q['why'] + ' → 시작했어요')
+        self.win.hide()
+
+    def watch_tick(self):
+        now = time.monotonic()
+        if self.wgot is not None:
+            got, self.wgot, self.wbusy = self.wgot, None, False
+            for w, r in got:
+                f = next((f for f, x in self.watch.items() if x is w), None)
+                if f:   # 그 사이에 끄거나 바꿨으면 버림
+                    self.watch_see(f, w, r)
+        if self.watch and not self.wbusy and now >= self.wnext:
+            self.wnext, self.wbusy = now + self.every, True
+            a = list(self.watch.values())
+            threading.Thread(target=self.watch_look, args=([(w, dict(w['seen'] or {})) for w in a if w['kind'] == 'file'], [w for w in a if w['kind'] == 'win']), daemon=True).start()
+        self.watch_go()
+        s = J(self.watch_say())
+        if s != self.wsaid:
+            self.wsaid = s
+            self.due.append({'ev': 'watch', 'list': self.watch_say()})
+
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'runs': do_runs, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'watch': do_watch, 'runs': do_runs, 'link': do_link,
           'sec': do_sec, 'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''
@@ -887,6 +1156,7 @@ class Studio:
                     out.append({'ev': rc['ev'] + '.end', 'text': t, 'folder': rc['folder'], 'code': code - (1 << 32) if code > 0x7fffffff else code})
             if (st and not self.run) or (rc and not self.rec):
                 self.win.back()
+            self.watch_tick()
             if self.sec_tidy():   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
                 out.append(dict(self.sec_say(), ev='sec'))
             while self.late:

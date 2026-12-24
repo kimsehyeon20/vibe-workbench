@@ -33,7 +33,7 @@ function deskOnMessage(m) {
     if (m.ok) w.yes(m); else w.no(Object.assign(new Error(m.err || '알 수 없는 오류'), { why: m.why || '', plain: true }));
     return;
   }
-  const f = { log: deskLog, 'run.end': deskRunEnd, rec: deskRecLive, 'rec.end': deskRecEnd, 'pick.end': deskPickEnd, bye: deskBye, sec: x => secGot(x) }[m.ev];
+  const f = { log: deskLog, 'run.end': deskRunEnd, rec: deskRecLive, 'rec.end': deskRecEnd, 'pick.end': deskPickEnd, bye: deskBye, sec: x => secGot(x), watch: x => watchGot(x), 'watch.end': () => setTimeout(deskLasts, 300) }[m.ev];
   if (f) f(m);
 }
 
@@ -64,12 +64,12 @@ async function deskPut(loops) {
 
 /* 🖥️ 바탕화면 아이콘이 있거나 ⏰ 저절로 도는 작업방 (K7·L1): 고치면 1초 뒤 실행 파일도 새로 — 고쳤는데 아이콘은 옛 매크로를 돌리는 일이 없게. 빨간 ⚠ 가 있는 동안은 마지막으로 멀쩡하던 모습 그대로 */
 const deskIconWas = new Map();
-function deskIconSoon() { clearTimeout(desk.iconT); if (desk.ready && state.loops.some(l => l.icon || l.when)) desk.iconT = setTimeout(deskIcons, 1000); }
+function deskIconSoon() { clearTimeout(desk.iconT); if (desk.ready && state.loops.some(l => l.icon || l.when || l.watch)) desk.iconT = setTimeout(deskIcons, 1000); }
 async function deskIcons() {
   if (desk.run || desk.rec || desk.iconBusy) { deskIconSoon(); return; }
   desk.iconBusy = true;
   try {
-    for (const l of state.loops.filter(x => (x.icon || x.when) && x.steps.length && !hasIssues(x))) {
+    for (const l of state.loops.filter(x => (x.icon || x.when || x.watch) && x.steps.length && !hasIssues(x))) {
       const k = JSON.stringify([flatCalls(l), state.myKeys, state.screen, state.packLang, APP_VERSION]); if (deskIconWas.get(l.id) === k) continue;
       await deskPut([l]); deskIconWas.set(l.id, k);
     }
@@ -490,7 +490,7 @@ function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 �
 
 /* ---------- PC 프로그램 zip 만들기: 웹 첫 화면(index.html + site.js)의 [프로그램 받기]가 이 화면을 숨은 틀로 열어 deskZip() 을 부름 ---------- */
 const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서는 app/index.html
-const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'secret.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
+const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'watch.js', 'secret.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
 const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";

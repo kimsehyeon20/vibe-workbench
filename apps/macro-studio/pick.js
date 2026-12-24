@@ -164,7 +164,7 @@ const roomBusy = id => (typeof desk === 'object' && desk.run && desk.run.loopId 
 function roomGo(id) { if (id !== activeId && loopBy(id)) { activeId = id; renderAll(); } }
 function roomDup(id) {
   const src = loopBy(id); if (!src) return; const copy = JSON.parse(JSON.stringify(src));
-  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; delete copy.when; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
+  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; delete copy.when; delete copy.watch; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
   state.loops.splice(state.loops.indexOf(src) + 1, 0, copy); ensureFolders(); activeId = copy.id; save(); renderAll(); toast('작업방을 복제했어요');
 }
 async function roomDel(id) {
@@ -174,14 +174,14 @@ async function roomDel(id) {
   const ok = await askBox({ title: `"${name}" 작업방을 지울까요?`, yes: '지우기', danger: true, lines: [
     n || v ? `안의 ${[n ? `동작 ${n}개` : '', v ? `변수 ${v}개` : ''].filter(Boolean).join('와 ')}도 함께 지워져요.` : '비어 있는 작업방이에요.',
     ...(by.length ? [`⚠ 이 작업방을 불러 쓰는 작업방이 있어요: ${by.slice(0, 5).map(x => `"${x.name || '이름 없음'}"`).join(', ')}${by.length > 5 ? ` 외 ${by.length - 5}개` : ''}. 지우면 그쪽 실행이 그 자리에서 멈춰요.`] : []),
-    ...(l.icon ? ['🖥️ 바탕화면 아이콘(단축키)도 함께 지워요.'] : []), ...(l.when ? [`⏰ 저절로 실행(${whenSay(whenOf(l))})도 함께 꺼요.`] : []),
+    ...(l.icon ? ['🖥️ 바탕화면 아이콘(단축키)도 함께 지워요.'] : []), ...(l.when ? [`⏰ 저절로 실행(${whenSay(whenOf(l))})도 함께 꺼요.`] : []), ...(l.watch ? [`🚦 저절로 실행(${watchSay(l.watch)})도 함께 꺼요.`] : []),
     `PC의 macro-studio\\${l.folder} 폴더(찍은 그림·실행 기록)는 그대로 남아요. 필요 없으면 직접 지우세요.`, ...(n && typeof histRevive === 'function' ? ['잘못 지웠으면 바로 [되돌리기]를 누르거나, 한 달 안에 [🕘 바꾼 기록]에서 되살리세요.'] : [])] });
   const i = state.loops.indexOf(l); if (!ok || i < 0 || state.loops.length <= 1 || roomBusy(id)) return;
   if (activeId === id && !q1('#sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
   if (typeof histCapture === 'function') histCapture(); const was = activeId;   // 마지막 모습을 기록에 남기고 지움
   if (l.icon) { deskCall('icon', { what: 'del', folder: l.folder }).catch(e => toast('바탕화면 아이콘은 못 지웠어요 — 직접 지우세요: ' + e.message)); delete l.icon; }
   if ((desk.sec || []).some(x => x.room === id)) secCall({ what: 'clear', room: id }).catch(() => {});   // 🔒 (M1)
-  if (l.when) { deskCall('when', { what: 'del', folder: l.folder }).catch(e => toast('저절로 실행을 끄지 못했어요 — ' + e.message)); delete l.when; }
+  if (l.when) { deskCall('when', { what: 'del', folder: l.folder }).catch(e => toast('저절로 실행을 끄지 못했어요 — ' + e.message)); delete l.when; } delete l.watch;
   state.loops.splice(i, 1); if (activeId === id) activeId = state.loops[Math.min(i, state.loops.length - 1)].id; save(); renderAll();
   toastAction(`"${name.slice(0, 30)}" 작업방을 지웠어요`, '되돌리기', () => { if (loopBy(id)) return; state.loops.splice(Math.min(i, state.loops.length), 0, l); if (was === id) activeId = id; save(); renderAll(); });
 }
@@ -219,9 +219,9 @@ function roomRename(id) {
 function roomMenu(id, el, at) {
   const l = loopBy(id); if (!l) return; const i = state.loops.indexOf(l), on = inDesk(), clip = pickClipN(), run = on && l.steps.length, can = id !== activeId && callCan().includes(l);
   popMenu([...(run ? [['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], null] : []), ['name', '✎', '이름 바꾸기', 'F2'], ['dup', '⧉', '복제'], ...(i > 0 ? [['up', '↑', '위로']] : []), ...(i < state.loops.length - 1 ? [['down', '↓', '아래로']] : []), null,
-    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '정해진 시각에 저절로 …'], ['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
+    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '정해진 시각에 저절로 …'], ['watch', '🚦', '파일·창이 생기면 저절로 …'], ['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
     if (k === 'run' || k === 'dry') { roomGo(id); deskRun(k); } else if (k === 'name') roomRename(id); else if (k === 'dup') roomDup(id); else if (k === 'up' || k === 'down') roomMove(id, k === 'up' ? -1 : 1);
-    else if (k === 'call') callPut(id); else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'icon') roomIcon(id); else if (k === 'when') roomWhen(id); else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
+    else if (k === 'call') callPut(id); else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'icon') roomIcon(id); else if (k === 'when') roomWhen(id); else if (k === 'watch') roomWatch(id); else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
   });
 }
 function railMenu(el, at) {   // 작업방 줄의 빈 곳
@@ -356,7 +356,7 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
   }
   const b = t.closest('[data-desk="run"], [data-desk="rec"], #add-step'); if (b && !b.disabled) {
     if (b.id === 'add-step') popMenu([['url', '🌐', '웹 주소 열기'], ['webclick', '🧭', '웹 요소 누르기'], ['webset', '✍️', '웹 칸에 값 넣기'], ['text', '⌨️', '글자 입력'], ['hotkey', '🎹', '키 누르기'], ['wait', '⏱', '기다리기'], ['repeat', '🔁', '반복'], ['if', '❓', '조건'], null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
-    else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '정해진 시각에 저절로 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : k === 'when' ? roomWhen(activeLoop().id) : deskRun(k)));
+    else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '정해진 시각에 저절로 …'], ['watch', '🚦', '파일·창이 생기면 저절로 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : k === 'when' ? roomWhen(activeLoop().id) : k === 'watch' ? roomWatch(activeLoop().id) : deskRun(k)));
     else { const a = pickNow().pop(), l = activeLoop(); popMenu([['end', '●', l.steps.length ? '맨 끝에 이어서 녹화' : '녹화'], ...(a ? [['after', '📌', `${stepNo(a, l.steps)} 동작 뒤에 녹화해 넣기`]] : []), ['new', '＋', '새 작업방에 녹화']], b, at, '녹화하는 법', k => { if (k === 'new') q1('#add-loop').click(); recAt = k === 'after' ? { loopId: l.id, id: a, before: false } : null; renderSteps(); deskRec(); }); }
     return true;
   }

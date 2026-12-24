@@ -14,6 +14,10 @@ class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 �
         t = open(file, encoding='utf-8-sig').read(); cut = "if($Icon -ne ''){"; assert t.count(cut) == 1; f = os.path.join(tempfile.mkdtemp(prefix='icon-'), 'studio.ps1')
         with open(f, 'w', encoding='utf-8-sig') as w: w.write(t.replace(cut, ". '%s'\n%s" % (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'desk_icon.ps1'), cut)))
         r = subprocess.run([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', f] + shlex.split(extra), capture_output=True, text=True, timeout=60, env={**os.environ, 'LOCALAPPDATA': data}); out('@' + json.dumps({'start': 'icon', 'extra': extra, 'said': (r.stdout + r.stderr).strip()}))
+    def start_auto(self, file, env):   # 🚦 (P4) 대역: 진짜 auto.ps1 처럼 실행기록에 적는 node 한 장
+        out('@' + json.dumps({'auto': file, 'why': env.get('MACRO_WHY', ''), 'file': env.get('MACRO_FILE', ''), 'secret': self.unlock(env.get('MACRO_SECRET', '')), 'ai': bool(env.get('MACRO_AI'))}))
+        return subprocess.Popen(['node', os.environ['FAKE_AUTO'], os.path.dirname(file)], env=env)
+    def titles(self): return [x for x in open(os.environ['FAKE_TITLES'], encoding='utf-8').read().split('\n') if x]
     def open(self, u): out('@' + json.dumps({'win': u}))
     def hide(self): out('@{"win":"hide"}')
     def back(self): out('@{"win":"back"}')
@@ -28,6 +32,7 @@ threading.Thread(target=poll, daemon=True).start(); out('@{"ready":true}')
 for l in sys.stdin.buffer:
     l = l.decode('utf-8').rstrip('\n')
     if l[:2] == '!~': S.sec = {k: (v[0], v[1] - float(l[2:])) for k, v in S.sec.items()}; continue   # 암호를 넣은 지 몇 초 더 지난 셈
+    if l[:2] == '!w': S.every = float(l[2:]); continue   # 🚦 몇 초마다 볼지
     if l[:1] == '!': S.link_out(l[1:]); out('@{"win":"--"}'); continue
     r = S.handle(l)
     if r: out(r)
