@@ -23,8 +23,11 @@ function NewEdge([string]$url, [string]$like){   # 새 창으로 열고 그 창�
 }
 function Pop([string]$name){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -notlike 'Chrome_WidgetWin_*' -or $w.Current.Name -eq '매크로 설계소'){ continue }; foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)))){ if($e.Current.ControlType.ProgrammaticName -like '*ListItem' -and (Seen $e)){ return $e } } }; return $null }   # 펼친 목록의 보기
 function Names($w, [string]$re){ return @($w.FindAll($TS::Descendants, $all) | ForEach-Object { try { $_.Current.Name } catch {} } | Where-Object { $_ -match $re }) }
+function Front(){ try { return $AE::FromHandle([Hand]::GetForegroundWindow()).Current.Name } catch { return '?' } }
+function Inv($e){ $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }   # 앞 창을 안 바꾸고 누르기 (녹화·재생 사이의 준비용)
 function NewRoom([string]$say){ $n = @((Ws).loops).Count; Ok (Push '+ 새 작업방') "[+ 새 작업방] $say"; Ok (Until { @((Ws).loops).Count -eq ($n + 1) } 15) '새 작업방이 저장됨'; return }
-function RecOn(){ TestRec; Ok (Push '● 녹화') '[● 녹화]'; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3 }
+function RecOn(){ TestRec; Ok (Push '● 녹화') '[● 녹화]'; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3
+  $x = Win '매크로 설계소'; $o = $null; $v = $(if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ [string]$o.Current.WindowVisualState }); Ok (-not $x -or $v -eq 'Minimized') "녹화를 시작하면 프로그램 창이 내려가 시작 화면이 보임: $v $(if($x){ $x.Current.BoundingRectangle }) · 맨 앞 창 '$(Front)'"; Shot 'rec-start' }
 function RecOff([string]$say){   # F9 → 들어온 동작들을 한 줄씩 적어 둠
   Start-Sleep 1; [Hand]::Key(0x78); $s = Until { $x = @((Ws).loops[-1].steps); if($x.Count -gt 0){ ,$x } } 40; Ok $s "녹화가 목록에 들어옴: $say"; $i = 0
   foreach($x in @($s)){ $i++; $t = "  녹화 $i. " + $x.type; foreach($k in 'act', 'by', 'name', 'near', 'side', 'aid', 'ctype', 'nth', 'value', 'text', 'preset', 'combo', 'dir', 'amount', 'sec', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'double', 'button', 'win', 'url', 'readTo', 'note'){ $v = $x.$k; if($null -ne $v -and "$v" -ne '' -and "$v" -ne 'False' -and -not ($k -eq 'button' -and $v -eq 'left')){ $t += " $k=" + ("$v" -replace '\s+', ' ') } }; Write-Host $t.Substring(0, [Math]::Min(300, $t.Length)) }
@@ -38,6 +41,7 @@ if($true){
   $pf = ([Uri](Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'practice.html')).AbsoluteUri + '?h'
   $pg = NewEdge $pf '매크로 연습장*'; Ok $pg '연습장을 새 창으로'; Ok (Until { Seen (Id $pg 'start') } 30) '[연습 시작]이 보임'
   NewRoom '연습장'; $dir = [string](Ws).loops[-1].folder; RecOn
+  $r = (Id $pg 'start').Current.BoundingRectangle; $at = $AE::FromPoint((New-Object System.Windows.Point(($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)))); Write-Host "  [연습 시작] $r · 그 자리에 보이는 것 '$($at.Current.Name)' (pid $($at.Current.ProcessId), 연습장 pid $($pg.Current.ProcessId))"
   Mid (Id $pg 'start'); Ok (Until { Seen (Id $pg 'nm') } 15) '신청 양식이 나타남'
   $ko = $false; Mid (Id $pg 'nm'); Write-Host ('  [입력기] ' + [Ime]::Korean())
   foreach($i in 1..3){
@@ -55,10 +59,10 @@ if($true){
     Ok (Until { (Names $pg '^P-\d{4}$').Count -ge $i } 15) "$i 번째 저장"
     $c = Until { $x = Part $pg '확인 완료' 'Button'; if($x -and $x.Current.IsEnabled){ $x } } 10; Mid $c; [void](Until { (Names $pg '^확인됨$').Count -ge $i } 8)
   }
-  $c = Until { $x = Part $pg '닫기' 'Button'; if(Seen $x){ $x } } 10; Ok $c '알림 창이 뜸'; if($c){ Start-Sleep -Milliseconds 600; Mid $c }
+  $c = Until { $x = Id $pg 'dlgClose'; if(Seen $x){ $x } } 10; Ok $c '알림 창이 뜸'; if($c){ Start-Sleep -Milliseconds 600; Mid $c }
   $r = $pg.Current.BoundingRectangle; [void][Hand]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height * 0.6)); foreach($k in 1..60){ if(Seen (Id $pg 'bottom')){ break }; [Hand]::Wheel(-120) }; Start-Sleep 1; Shot 'human-bottom'; Mid (Id $pg 'bottom'); Start-Sleep 1
   $hand = Grade $pg; Ok ($hand -match '결과 8/9' -or (-not $ko -and $hand -match '결과 7/9')) ('손으로 한 결과: ' + $hand); Shot 'human-done'; RecOff '연습장'
-  Mid (Id $pg 'reset'); Ok (Until { (Names $pg '^아직 시작 전이에요').Count } 10) '화면을 처음으로 되돌림'; Start-Sleep 1
+  Inv (Id $pg 'reset'); Ok (Until { (Names $pg '^아직 시작 전이에요').Count } 10) '화면을 처음으로 되돌림'; Start-Sleep 1
   Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 240; Shot 'human-replay'; Tail $dir 70
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $again = Grade $pg; Ok ($again -eq $hand -and $again -ne '') ("재생한 결과가 손으로 한 것과 같음`n     손   $hand`n     재생 $again")
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
