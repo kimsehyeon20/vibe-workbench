@@ -142,6 +142,18 @@ function lintRun(l) {
         add(s, 'warn', '브라우저 창이 닫힐 수 있어요', `창을 닫는 X 단추의 이름도 '${webText(s).trim()}'일 수 있어요. 페이지 안의 단추를 누르려던 것이면 "찾을 곳"을 웹 페이지 안으로 바꿔요.`,
           () => { s.zone = 'page'; s.nth = 1; });
       }
+      // 21) 🧹 뜰 때도 있고 안 뜰 때도 있는 창 (Q2): 늘 누르게 녹화됨 · 너무 뒤에 켬 · 같은 단추를 누르는 동작이 따로 있음
+      if (s.type === 'webclick' && s.notfound !== 'continue' && webBy(s) === 'name') {
+        const g = guardFrom(s), shut = next && next.type === 'webclick' && /^(닫기|close|×|x)$/i.test(webText(next).trim()) && typeof guardFrom(next) === 'object' ? next : null;
+        if (typeof g === 'object' && guardSafe(g)) add(s, 'tip', '뜰 때만 누르게 하세요', `'${webText(s).trim().slice(0, 20)}'은(는) 안 뜨는 날도 있어요. 안 뜨면 찾다가 멈춰요. [고치기]는 🧹 갑자기 뜨는 창 치우기로 바꿔 맨 앞에 둬요 — 뜰 때만 닫아요.`,
+          () => { if (locateIn(l.steps, s.id)) guardMake(l, shut && locateIn(l.steps, shut.id) ? shut.id : s.id); });
+      }
+      if (isGuard(s) && !guardIssue(s)) {
+        const at = l.steps.indexOf(s), before = at < 0 ? true : l.steps.slice(0, at).some(x => !isOff(x) && !['guard', 'scene', 'setvar'].includes(x.type));
+        if (before) add(s, 'tip', '맨 앞으로 옮기세요', '이 줄을 지나야 켜져요. 그 전에 창이 뜨면 못 치워요. [고치기]는 시작 화면 바로 뒤로 옮겨요.',
+          () => { const k = all.indexOf(s); if (k < 0) return; all.splice(k, 1); l.steps.splice(guardPlace(l), 0, s); });
+        if (s.by !== 'id' && anyStep(l.steps, x => x.type === 'webclick' && !isReadStep(x) && !isSetStep(x) && x.act !== 'gone' && webBy(x) === 'name' && webText(x).trim().toLowerCase() === guardText(s).toLowerCase())) add(s, 'tip', '같은 단추를 누르는 동작이 따로 있어요', `'${guardText(s)}'을(를) 직접 누르는 동작도 있어요. 🧹 가 먼저 눌러 버리면 그 동작이 못 찾아요. "이 글자가 보일 때만"이 그 창에만 있는 글자인지 보세요.`, null);
+      }
       // 5-8) ☑ 체크박스를 누르기 → 켜져 있으면 꺼짐
       if (s.type === 'webclick' && s.act === 'click' && s.ctype === 'checkbox') {
         add(s, 'tip', '체크박스는 누를 때마다 뒤집혀요', '이미 켜져 있으면 눌러서 꺼져요. "켜기"로 바꾸면 꺼져 있을 때만 눌러요. (끄려던 것이면 바꾼 뒤 열어서 끄기를 고르세요)',
@@ -322,6 +334,7 @@ function lintFix(l, items) {
   toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); }, true);
   return n;
 }
+function locateIn(list, id) { let hit = null; walkSteps(list, x => { if (x.id === id) hit = x; }); return hit; }
 function lintOpen() {
   const l = activeLoop(), items = lintRun(l), body = document.getElementById('lint-body');
   const fixable = items.filter(x => x.fix);

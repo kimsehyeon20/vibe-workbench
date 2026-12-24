@@ -23,6 +23,7 @@ const TYPES = {
   hotkey:   { ico: '⌨️', label: '단축키 (복사·창 닫기 등)' },
   text:     { ico: '✏️', label: '글자 입력' },
   win:      { ico: '🪟', label: '창 활성화 (제목으로 찾기)' },
+  guard:    { ico: '🧹', label: '갑자기 뜨는 창 치우기 (팝업·공지)' },
   scroll:   { ico: '🖲️', label: '스크롤' },
   wait:     { ico: '⏱️', label: '기다리기' },
   imgclick: { ico: '🖼️', label: '이미지 찾아 클릭' },
@@ -761,6 +762,162 @@ function refreshStat(body) {   // 편집 화면의 "지금" 안내만 다시 (�
 }
 function confirmText(s) { const n = cleanNote(s.note); return '▶ ' + stepDesc(s) + (n ? '\n메모: ' + n : ''); }
 function isFindStep(s) { return s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick'; }   // 찾기 동작: 실행 전 확인은 "찾은 뒤, 누르기 전"에 물음
+/* 🧹 갑자기 뜨는 창 치우기 (Q2) — Playwright 의 addLocatorHandler, UiPath 의 Trigger Scope 와 같은 생각. 이 줄을 지나면 켜지고, 뒤의 동작이 웹에서 못 찾을 때와
+   화면을 만지는 동작 바로 앞에서 그 단추가 보이면 누름. 웹 페이지 안(과 브라우저 알림 창)만 봄 — 창의 X(이름이 '닫기')나 다른 프로그램은 안 누름.
+   저절로 누르므로: 되돌릴 수 없는 이름은 못 씀 · '오늘 하루 보지 않기'처럼 뜨는 창에만 있는 이름이 아니면(닫기·확인·칸 번호) "이 글자가 보일 때만"을 꼭 적음 —
+   회사 화면은 신청서 창에도 '닫기'가 있어서 하던 창을 닫을 수 있음 · {변수} 못 씀 · 같은 자리를 GUARD_SAME 번(겹쳐 뜬 창), 모두 GUARD_MAX 번 누르면 끔 */
+const GUARD_MAX = 20, GUARD_SAME = 5, GUARD_GAP = 700, GUARD_SAFE = /(보|열|띄우|나타나|보이)지\s*(않|말)|(^|\s)(안|그만)\s*(보기|볼|열기)|(오늘|하루|일주일|\d+일).*닫기|나중에|\b(later|no thanks|not now)\b|(don'?t|not) show/i;
+function isGuard(s) { return s.type === 'guard'; }
+function needsGuard(steps) { return anyStep(steps, isGuard); }
+function guardText(s) { return String((s.by === 'id' ? s.aid : s.name) ?? '').trim(); }
+function guardSay(s) { return s.by === 'id' ? `칸 번호 '${sayCut(guardText(s)) || '?'}'` : `'${sayCut(guardText(s)) || '?'}'`; }
+function guardSafe(s) { return GUARD_SAFE.test(s.by === 'id' ? String((s.rec || {}).name || '') : guardText(s)); }
+function guardIssue(s) {
+  const t = guardText(s); if (!t) return s.by === 'id' ? '칸 번호(id)를 입력하세요' : '누를 단추의 이름을 입력하세요 (예: 닫기)';
+  if (/[{}]/.test(t + String(s.only ?? ''))) return '저절로 누르는 단추라 이름에 {변수}를 쓸 수 없어요';
+  if (new RegExp(IRREVERSIBLE, 'i').test(t + '\n' + String((s.rec || {}).name || ''))) return '되돌릴 수 없는 단추(상신·저장·삭제 …)는 저절로 누르게 할 수 없어요';
+  const only = String(s.only ?? '').trim();
+  if (!guardSafe(s) && !only) return "이 단추는 다른 창에도 있을 수 있어요 — 하던 창을 닫지 않게 '이 글자가 보일 때만'을 적으세요 (예: 오늘 하루, 공지사항)";
+  if (only && s.by !== 'id' && t.toLowerCase().includes(only.toLowerCase())) return "'이 글자가 보일 때만'에는 누를 단추 말고, 그 창에 같이 보이는 다른 글자를 적으세요";
+  return null;
+}
+function guardFrom(s, only) {   // 녹화한 누르기 → 🧹 (못 바꾸면 까닭 글). only = 같이 보일 글자
+  if (s.type !== 'webclick' || (s.act && s.act !== 'click') || btnOf(s) !== 'left' || s.double || webBy(s) === 'near') return '이름이나 칸 번호(id)로 찾는 누르기만 바꿀 수 있어요';
+  const id = webBy(s) === 'id', g = { id: s.id, type: 'guard', by: id ? 'id' : 'name', name: String(s.name || '').trim(), aid: String(s.aid || '').trim(), ctype: CTYPE[s.ctype] ? s.ctype : 'any', win: '', only: String(only || ''), ...(id && s.rec ? { rec: s.rec } : {}), ...(s.note ? { note: s.note } : {}), ...(isOff(s) ? { off: true } : {}) }, why = guardIssue(g);
+  return why && !/보일 때만/.test(why) ? why : g;
+}
+function guardPlace(l) { let i = 0; while (i < l.steps.length && (isOff(l.steps[i]) || ['guard', 'scene', 'setvar'].includes(l.steps[i].type))) i++; return i; }   // 🧹 를 둘 자리: 시작 화면·변수 바로 뒤
+/* 누르기 동작을 🧹 로 바꿔 앞으로 옮김. 바로 앞이 '오늘 하루 보지 않기'면 그 글자를 "보일 때만"으로 → 바꾼 동작 또는 까닭 글 */
+function guardMake(l, id) {
+  let arr = null, i = -1; const find = list => list.forEach((x, k) => { if (x.id === id) { arr = list; i = k; } (childListsOf(x) || []).forEach(c => find(x[c.key] || [])); }); find(l.steps); if (!arr) return '동작을 찾지 못했어요';
+  const p = arr[i - 1], tick = p && !isOff(p) && p.type === 'webclick' && typeof guardFrom(p) === 'object' && guardSafe(guardFrom(p)) && webBy(p) === 'name' && !guardSafe({ by: webBy(arr[i]), name: arr[i].name, rec: arr[i].rec }) ? p : null;
+  const g = guardFrom(arr[i], tick ? tick.name.trim() : ''); if (typeof g === 'string') return g;
+  arr.splice(tick ? i - 1 : i, tick ? 2 : 1); l.steps.splice(guardPlace(l), 0, g); return g;
+}
+/* 이 동작 바로 앞에서 치울 창이 떠 있나 봄: 자리·키보드로 하는 동작, 화면을 읽는 동작. 웹 요소 누르기·넣기는 못 찾았을 때 봄(FindWeb 안) — 늘 두 번 찾지 않게 */
+function guardFirst(s) {
+  if (KEYED.includes(s.type) || ['click', 'drag', 'move', 'scroll', 'imgclick', 'textclick'].includes(s.type) || isReadStep(s) || (s.type === 'setvar' && s.from === 'read')) return true;
+  return isCond(s) && ['', 'region', 'text', 'img'].includes(s.what || '');
+}
+let genGuard = false;
+function psGuardFns() {
+  return [
+    "$script:Guards = @(); $script:guardIn = $false; $script:guardT = -100000; $script:guardGap = " + GUARD_GAP + "; $script:guardN = 0   # 🧹 갑자기 뜨는 창 치우기",
+    'function AddGuard($id, $say, $name, $match, $ctype, $win, $only){   # 켜기. 반복 안에서 다시 지나가도 하나',
+    '  foreach($g in $script:Guards){ if($g.Id -eq $id){ return } }',
+    "  $script:Guards = @($script:Guards) + @{ Id = $id; Say = $say; Name = $name; Match = $match; Type = $ctype; Win = $win; Only = $only; N = 0; Same = 0; At = ''; T = 0; Off = $false }",
+    '}',
+    'function GuardOver($e, $p){   # 그 자리에 다른 것이 덮여 있나: 0 = 아님(그 요소가 맨 위) · 1 = 모름(바깥 틀만 답함) · 2 = 다른 것이 위에 있음',
+    '  if(-not $script:guardIn -and @($script:Guards | Where-Object { -not $_.Off }).Count -eq 0){ return 0 }',
+    '  try {',
+    '    $A = [System.Windows.Automation.Automation]; $w = [System.Windows.Automation.TreeWalker]::RawViewWalker; $h = [System.Windows.Automation.AutomationElement]::FromPoint((New-Object System.Windows.Point($p[0], $p[1])))',
+    '    $c = $h; for($i = 0; $i -lt 8 -and $null -ne $c; $i++){ if($A::Compare($c, $e)){ return 0 }; $c = $w.GetParent($c) }',
+    '    if([McPage]::Alert -or $null -eq $h){ return 1 }   # 엣지 알림 창: 자리로 물으면 밑에 깔린 쪽이 답함',
+    '    $c = $w.GetParent($e); for($i = 0; $i -lt 60 -and $null -ne $c; $i++){ if($A::Compare($c, $h)){ return 1 }; $c = $w.GetParent($c) }',
+    '    return 2',
+    '  } catch { return 1 }',
+    '}',
+    'function GuardLook(){   # 떠 있으면 눌러 치우고 $true',
+    `  if($script:guardIn -or @($script:Guards).Count -eq 0 -or ((WebNow) - $script:guardT) -lt $script:guardGap){ return $false }`,
+    "  $names = @('lastErr', 'findEx', 'webAsk', 'webNear', 'webShown', 'webOff', 'webGray', 'webOn', 'webFar', 'webEl', 'webMany'); $keep = @{}; foreach($v in $names){ $keep[$v] = (Get-Variable -Name $v -Scope Script -ValueOnly -ErrorAction SilentlyContinue) }",
+    "  $script:guardIn = $true; $did = $false; $t0 = WebNow; $webZone = 'page'   # 쪽 안만 (창의 X 도 이름이 닫기)",
+    '  try {',
+    '    for($round = 0; $round -lt 3; $round++){',
+    '      $hit = $false',
+    '      foreach($g in @($script:Guards)){',
+    '        if($g.Off){ continue }',
+    '        $w = WebTopWindow $g.Win; if($null -eq $w){ continue }; $r = WebRoot $w; if($null -eq $r -or [System.Windows.Automation.Automation]::Compare($r, $w)){ continue }   # 웹 쪽이 아니면 안 함',
+    '        if($null -eq (FindWeb $g.Name $g.Match $g.Type $g.Win 1 1 0 -1)){ continue }',
+    "        if($g.Only -ne '' -and $null -eq (FindWeb $g.Only 'has' 'any' $g.Win 1 1 0 -1)){ continue }",
+    '        $p = $null; $sure = 2   # 겹쳐 떠 있으면 맨 위 것. 다른 것에 덮인 단추는 안 누름',
+    '        for($n = 1; $n -le 6 -and $sure -gt 0; $n++){ $q = FindWeb $g.Name $g.Match $g.Type $g.Win $n 1 0 0; if($null -eq $q){ break }; $o = GuardOver $script:webEl $q; if($o -lt $sure){ $p = $q; $sure = $o } }; if($null -eq $p){ continue }',
+    "        ClickAt $p[0] $p[1] 'left' $false; $script:movedAt = WebNow; $script:guardN++; $g.N++; $did = $true; $hit = $true",
+    "        $x = '   [치움] ' + $g.Say + ' 눌러 창을 치웠어요'; Write-Host $x -ForegroundColor Cyan; RunLog $x",
+    "        $at = [string]$p[0] + ',' + [string]$p[1]; if($at -eq $g.At -and ((WebNow) - $g.T) -lt 5000){ $g.Same++ } else { $g.Same = 1 }; $g.At = $at; $g.T = WebNow",
+    `        if($script:DryRun -or $g.Same -ge ${GUARD_SAME} -or $g.N -ge ${GUARD_MAX}){ $g.Off = $true; if(-not $script:DryRun){ $x = '   → [주의] ' + $g.Say + ' 을(를) 여러 번 눌러도 계속 보여서 이제 안 눌러요'; Write-Host $x -ForegroundColor Yellow; RunLog $x } }`,
+    '        WaitMs 400',
+    '      }',
+    '      if(-not $hit){ break }',
+    '    }',
+    '  } catch { if("$_" -eq "RESTART"){ throw } } finally {',
+    "    $script:guardIn = $false; foreach($v in $names){ Set-Variable -Name $v -Scope Script -Value $keep[$v] }",
+    `    $script:guardT = WebNow; $script:guardGap = $(if($did){ 0 } else { [Math]::Max(${GUARD_GAP}, 3 * ($script:guardT - $t0)) })   # 보는 데 오래 걸리는 화면이면 덜 자주`,
+    '  }',
+    '  return $did',
+    '}',
+    'function GuardStep($keyed){   # 화면을 만지는 동작 바로 앞. 키보드로 하는 동작이면 치운 뒤 쓰던 칸으로 돌아감',
+    '  $f = $null; if($keyed -and @($script:Guards).Count -gt 0){ try { $f = [System.Windows.Automation.AutomationElement]::FocusedElement } catch {} }',
+    '  if((GuardLook) -and $null -ne $f -and -not $script:DryRun){ try { $f.SetFocus(); Start-Sleep -Milliseconds 150 } catch {} }   # 떠 있던 창의 칸이었으면 이미 없어져서 그냥 넘어감',
+    '}',
+  ];
+}
+function pyGuardFns() {
+  return [
+    `_guards = []; _guard = {"in": False, "t": -1e9, "gap": ${GUARD_GAP / 1000}, "n": 0}   # 🧹 갑자기 뜨는 창 치우기 — PS 와 같은 규칙`,
+    'def add_guard(gid, say, name, match, ctype, win, only):   # 켜기. 반복 안에서 다시 지나가도 하나',
+    '    if not any(g["id"] == gid for g in _guards): _guards.append({"id": gid, "say": say, "name": name, "match": match, "type": ctype, "win": win, "only": only, "n": 0, "same": 0, "at": None, "t": 0, "off": False})',
+    'def guard_over(e, p):   # 그 자리에 다른 것이 덮여 있나: 0 = 아님(그 요소가 맨 위) · 1 = 모름(바깥 틀만 답함) · 2 = 다른 것이 위에 있음',
+    '    if not _guard["in"] and not any(not g["off"] for g in _guards): return 0',
+    '    try:',
+    '        c = h = _uia.ControlFromPoint(p[0], p[1])',
+    '        for _ in range(8):',
+    '            if not c: break',
+    '            if _uia.ControlsAreSame(c, e): return 0',
+    '            c = c.GetParentControl()',
+    '        if _web_alert[0] or not h: return 1   # 엣지 알림 창: 자리로 물으면 밑에 깔린 쪽이 답함',
+    '        c = e.GetParentControl()',
+    '        for _ in range(60):',
+    '            if not c: break',
+    '            if _uia.ControlsAreSame(c, h): return 1',
+    '            c = c.GetParentControl()',
+    '        return 2',
+    '    except Exception: return 1',
+    'def guard_look():   # 떠 있으면 눌러 치우고 True',
+    '    if not _uia or _guard["in"] or not _guards or time.monotonic() - _guard["t"] < _guard["gap"]: return False',
+    '    cells = [c for c in (globals().get(k) for k in ("_last_err", "_find_ex", "_web_ask", "_web_near", "_web_shown", "_web_off", "_web_gray", "_web_on", "_web_far", "_web_el", "_web_many", "_web_zone", "_web_alert")) if c is not None]; keep = [list(c) for c in cells]',
+    '    _guard["in"] = True; did = False; t0 = time.monotonic(); _web_zone[0] = "page"   # 쪽 안만 (창의 X 도 이름이 닫기)',
+    '    try:',
+    '        for _round in range(3):',
+    '            hit = False',
+    '            for g in _guards:',
+    '                if g["off"]: continue',
+    '                w = _web_top(g["win"]); r = _web_page(w) if w else None',
+    '                if not r or r is w: continue   # 웹 쪽이 아니면 안 함',
+    '                a = (g["name"], g["match"], g["type"], g["win"])',
+    '                if not find_web(*a, 1, 1, 0) or (g["only"] and not find_web(g["only"], "has", "any", g["win"], 1, 1, 0)): continue',
+    '                p = None; sure = 2   # 겹쳐 떠 있으면 맨 위 것. 다른 것에 덮인 단추는 안 누름',
+    '                for n in range(1, 7):',
+    '                    q = find_web(*a, n, 1, 0, 0) if sure else None',
+    '                    if not q: break',
+    '                    o = guard_over(_web_el[0], q)',
+    '                    if o < sure: p, sure = q, o',
+    '                if not p: continue',
+    '                pyautogui.click(p[0], p[1]); _moved_at[0] = now = time.monotonic(); _guard["n"] += 1; g["n"] += 1; did = hit = True',
+    '                x = "   [치움] " + g["say"] + " 눌러 창을 치웠어요"; print(x); run_log(x)',
+    '                g["same"] = g["same"] + 1 if g["at"] == p[:2] and now - g["t"] < 5 else 1; g["at"] = p[:2]; g["t"] = now',
+    `                if _dry["v"] or g["same"] >= ${GUARD_SAME} or g["n"] >= ${GUARD_MAX}:`,
+    '                    g["off"] = True',
+    '                    if not _dry["v"]: x = "   → [주의] " + g["say"] + " 을(를) 여러 번 눌러도 계속 보여서 이제 안 눌러요"; print(x); run_log(x)',
+    '                control(); time.sleep(0.4)',
+    '            if not hit: break',
+    '    except _Restart: raise',
+    '    except pyautogui.FailSafeException: raise',
+    '    except Exception: pass',
+    '    finally:',
+    '        _guard["in"] = False; _guard["t"] = time.monotonic()',
+    '        for c, k in zip(cells, keep): c[:] = k',
+    `        _guard["gap"] = 0 if did else max(${GUARD_GAP / 1000}, 3 * (_guard["t"] - t0))   # 보는 데 오래 걸리는 화면이면 덜 자주`,
+    '    return did',
+    'def guard_step(keyed):   # 화면을 만지는 동작 바로 앞. 키보드로 하는 동작이면 치운 뒤 쓰던 칸으로 돌아감',
+    '    f = None',
+    '    if keyed and _uia and _guards:',
+    '        try: f = _uia.GetFocusedControl()',
+    '        except Exception: pass',
+    '    if guard_look() and f and not _dry["v"]:',
+    '        try: f.SetFocus(); time.sleep(0.15)   # 떠 있던 창의 칸이었으면 이미 없어져서 그냥 넘어감',
+    '        except Exception: pass',
+  ];
+}
 function isGoneStep(s) { return isFindStep(s) && s.act === 'gone'; }   // ⏳ 사라질 때까지 기다리기: 누르지 않음 → 실행 전 확인은 보통 동작처럼 기다리기 전에 물음
 function asksFirst(s) { return !isFindStep(s) || isGoneStep(s) || isReadStep(s) || isSetStep(s); }   // 실행 전 확인을 동작 전에 묻나 (누르는 찾기만 찾은 뒤에 물음)
 /* 실행 전 확인에서 건너뛸 때의 뒷정리 (찾기 결과 = 0 은 찾기 코드에서): 지난번 값이 남아 뒤의 조건이 엉뚱하게 가지 않게 */
@@ -1002,6 +1159,9 @@ function migrateStep(s) {
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
   if (s.at !== undefined && !atOk(s)) delete s.at;   // 🪟 창을 따라가는 자리 (P2)
   if (s.still !== true) delete s.still;
+  if (s.type === 'guard') {   // 🧹 갑자기 뜨는 창 치우기 (Q2)
+    s.by = s.by === 'id' ? 'id' : 'name'; ['name', 'aid', 'win', 'only'].forEach(k => { s[k] = String(s[k] ?? ''); }); if (!CTYPE[s.ctype]) s.ctype = 'any'; delete s.confirm;
+  }
   if (s.type === 'scene') {   // 🚩 시작 화면 (J1)
     if (!['web', 'app', 'desktop'].includes(s.on)) s.on = 'web'; if (!['fix', 'ask', 'new'].includes(s.diff) || (s.diff === 'new' && s.on !== 'web')) s.diff = 'fix';
     s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; if (s.max !== true) delete s.max;
@@ -1300,6 +1460,7 @@ function stepDesc(s) {
     case 'imgclick': return `이미지 '${cleanImgName(s.img) || '?'}' ${findDesc(s)}`;
     case 'textclick': return `글자 '${String(s.text || '').slice(0, 16)}' ${findDesc(s)}`;
     case 'webclick': return `${webShort(s)} ${findDesc(s)}${atUsable(s) ? ` · 안 되면 기록 자리 X ${num(s.atX)}, Y ${num(s.atY)} 확인` : ''}`;
+    case 'guard': return `갑자기 뜨는 창 치우기: ${guardSay(s)} 이(가) 보이면 누르기${String(s.only || '').trim() ? ` ('${sayCut(s.only, 20)}' 이(가) 보일 때만)` : ''}`;
     case 'readput': return `영역의 ${s.read === 'number' ? '숫자' : '글자'}를 읽어 붙여넣기${typeHowDesc(s)}${s.after && s.after !== 'none' ? ` → ${s.after === 'enter' ? '엔터' : '탭'}` : ''}`;
     case 'excel': {
       const f = String(s.file || '').trim(), fn = f ? f.split(/[\\/]/).pop() : '열린 파일';
@@ -1377,6 +1538,7 @@ function stepSay(s) {
       }
       return { t: sayAct(s, w), d: nf };
     }
+    case 'guard': return { t: `갑자기 뜨는 창은 ${guardSay(s)} 눌러 치우기`, d: String(s.only || '').trim() ? `'${sayCut(s.only, 24)}' 이(가) 보일 때만` : '여기부터 끝까지' };
     case 'readput': return { t: `화면 영역의 ${s.read === 'number' ? '숫자' : '글자'} 읽어 넣기`, d: '' };
     case 'excel': { const w = s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 ${s.many === true ? '줄' : '칸'}` : `${String(s.cell || '?').toUpperCase()} 칸`; return { t: `엑셀 ${w}에 ${s.src === 'clip' ? '복사한 값' : s.many === true ? '표' : `"${sayCut(s.value, 20)}"`} 넣기`, d: stepDesc(s) }; }
     case 'file': return { t: `${sayCut(s.pattern, 20) || '*'} 파일 ${s.fileAct === 'copy' ? '복사하기' : '옮기기'}`, d: stepDesc(s) };
@@ -1418,6 +1580,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
       return k === 'checkbox' && on >= 0 ? [on ? '켜기' : '끄기', w, x.d] : k === 'radio' && v.trim() === '1' ? ['고르기', w, x.d] : v === '' ? ['비우기', w, x.d]
         : [k === 'combobox' || k === 'radio' ? '고르기' : '값 넣기', w, (setMasked(s) ? '●●●●' : q(v, 60)) + d];
     }
+    case 'guard': return ['🧹 뜨면 치우기', guardSay(s), String(s.only || '').trim() ? `'${sayCut(s.only, 24)}' 보일 때만` : ''];
     case 'readput': return ['읽어 넣기', '화면 영역', s.read === 'number' ? '숫자' : '글자'];
     case 'excel': return ['엑셀에 넣기', s.pos === 'next' ? `${String(s.col || '?').toUpperCase()}열 다음 빈 ${s.many === true ? '줄' : '칸'}` : `${String(s.cell || '?').toUpperCase()} 칸`, s.src === 'clip' ? '복사한 값' : (s.many === true ? '표 ' : '') + q(s.value, 40)];
     case 'file': return [s.fileAct === 'copy' ? '파일 복사' : '파일 옮기기', `${sayCut(s.pattern, 20) || '*'} · ${sayCut(s.from, 40)}`, `→ ${sayCut(s.to, 40)}`];
@@ -1539,6 +1702,7 @@ function stepIssue(s) {
       if (bad(s.nth) || Number(s.nth) < 1) return '몇 번째인지 1 이상으로 정하세요';
       if (bad(s.retries) || Number(s.retries) < 1) return '찾는 횟수를 1 이상으로 정하세요';
       return areaIssue(s) || nextOut(s);
+    case 'guard': return guardIssue(s);
     case 'readput': return noArea(s.region) ? '읽을 영역을 정하세요' : null;
     case 'excel': {
       if (s.pos === 'next') {
@@ -1947,7 +2111,7 @@ function renderSheetBody() {
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
   html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm || draft.off ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인 · ⏸ 끄기</summary>`
     + inpT('메모 (무엇을·왜 — 실행 창과 AI 도우미가 읽어요)', 'note', '예: 결재 올리기 단추 누르기', 'maxlength="200"')
-    + toggle('confirm', '실행 전에 확인 묻기 (보내기·삭제·결재처럼 되돌릴 수 없는 동작)')
+    + (draft.type === 'guard' ? '' : toggle('confirm', '실행 전에 확인 묻기 (보내기·삭제·결재처럼 되돌릴 수 없는 동작)'))
     + `<p class="hint">켜면 이 동작 직전에 검은 실행 창에서 물어요: <b>F8</b> 실행 · <b>F7</b> 건너뛰기 · <b>F6</b> 이번 실행 동안 다시 안 묻기 · <b>F9</b> 끝내기 (엔터로는 실행 안 됨). 쓰던 창의 키보드는 그대로라 열린 메뉴가 안 닫혀요. 찾기 동작은 찾은 자리에 마우스를 먼저 옮겨 보여 주고 물어요. {변수}는 그때 값으로 보여 줘요(비밀번호는 ●●●●). .ahk 는 [예]/[아니요]/[취소] 창(기본 = 취소).</p>`
     + toggle('off', '⏸ 이 동작 끄기 (지우지 않고 건너뜀)')
     + `<p class="hint">잠깐 빼 두고 싶을 때. 받은 매크로에는 <code># (꺼 둠) …</code> 주석 한 줄만 남고 실행하지 않아요${isContainer(draft) ? ' — <b>묶음이라 안의 동작까지 통째로</b> 안 해요' : ''}. 점검·"없는 변수" 경고도 이 동작은 안 봐요. 다시 켜면 그대로 돌아와요.</p></details>`;
@@ -1993,6 +2157,7 @@ function setType(type) {
     webclick: { type, name: '', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
     webset:   { type: 'webclick', name: '', by: 'near', near: '', side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'set', value: draft && draft.type === 'text' ? String(draft.text ?? '') : '', ...(draft && draft.type === 'text' && typeHow(draft) ? { how: draft.how } : {}), retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },   // ⌨ ↔ ✍️: 적어 둔 글자는 그대로
     webread:  { type: 'webclick', name: '', by: 'near', near: '', side: 'right', match: 'exact', ctype: 'any', win: '', nth: 1, act: 'read', readTo: '', read: 'text', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '' },
+    guard:    { type, by: 'name', name: '닫기', aid: '', ctype: 'any', win: '', only: '오늘 하루' },
     readput:  { type, read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), after: 'tab' },
     excel:    { type, file: '', sheet: '', pos: 'cell', cell: 'A1', col: 'A', src: 'text', value: '', save: false },
     file:     { type, fileAct: 'move', from: '', pattern: '*.pdf', which: 'all', ifNone: 'pause', to: '', saveTo: '' },
@@ -2374,6 +2539,15 @@ function fieldsFor(type) {
         + `<p class="hint">켜면 처음부터 <b>진하게</b>(더 크게 키우고 대비를 올려) 읽어요 — 연한 회색·얇은·작은 글씨용(흰 배경에 가장 효과적). 꺼 둬도 못 읽으면 자동으로 진하게·굵게·색 반전으로 다시 읽어요.</p>`
         + actBlock() + retryBlock();
     case 'webclick': return webFieldsHtml();
+    case 'guard':
+      return '<p class="hint" style="margin-top:0">공지·광고·만족도 조사처럼 <b>뜰 때도 있고 안 뜰 때도 있는 창</b>을 알아서 닫아요. <b>맨 앞에 하나</b> 두면 이 줄부터 매크로가 끝날 때까지, 단추를 못 찾거나 글자를 치기 직전에 떠 있으면 눌러 치우고 하던 일을 이어서 해요. 웹 페이지 안에 뜨는 창과 브라우저 알림 창만 봐요. <b>무설치(윈도우)·파이썬</b> 전용.</p>'
+        + chips('무엇으로 찾나요', 'by', { name: '이름', id: '칸 번호(id)' }, draft.by === 'id' ? 'id' : 'name')
+        + (draft.by === 'id' ? inpT('칸 번호 (id)', 'aid', '예: popClose') : inpT('누를 단추의 이름 (똑같이)', 'name', '예: 닫기, 오늘 하루 보지 않기'))
+        + inpT('이 글자가 보일 때만', 'only', '예: 오늘 하루, 공지사항, 만족도 조사')
+        + `<p class="hint"><b>그 창에만 있는 글자</b>를 적으세요. 신청서 창에도 '닫기'가 있어서, 안 적으면 하던 창을 닫을 수 있어요. 단추 이름이 '오늘 하루 보지 않기'처럼 뜨는 창에만 있는 말이면 비워도 돼요. 상신·저장·삭제 같은 단추는 저절로 누르게 할 수 없어요.</p>`
+        + `<p class="hint">눌러도 계속 보이면 ${GUARD_SAME}번 만에 그만두고 기록에 남겨요. '오늘 하루 보지 않기'가 체크만 되고 안 닫히는 창이면, 이름을 <b>닫기</b>로 · 보일 때만을 <b>오늘 하루</b>로 하세요.</p>`
+        + chips('요소 종류', 'ctype', CTYPE, CTYPE[draft.ctype] ? draft.ctype : 'any')
+        + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창');
     case 'readput':
       return `<p class="hint" style="margin-top:0">화면 영역의 글자/숫자를 읽어 <b>지금 커서가 있는 칸에 붙여넣어요</b>(자료수집용). <b>무설치(윈도우)·파이썬</b>에서 동작(베타). .ahk 는 건너뜁니다.</p>`
         + chips('무엇을 읽나요', 'read', { text: '글자', number: '숫자만' })
@@ -2985,6 +3159,7 @@ async function doStepPreview(s, fast) {
   if (isOff(s)) { badge('⏸ 꺼 둠'); setCap(`꺼 둔 동작이라 건너뛰어요: ${stepDesc(s)}${isContainer(s) ? ' (안의 동작까지)' : ''}`); return wait(c(600)); }
   switch (s.type) {
     case 'scene': badge(`🚩 ${sceneSay(s)}`); setCap('시작 화면 맞추기'); return wait(c(900));
+    case 'guard': badge(`🧹 ${guardSay(s)}`); setCap(stepDesc(s)); return wait(c(500));
     case 'url': badge(`🌐 ${s.url || ''}`); setCap('주소 열기'); return wait(c(900));
     case 'move': setCap(`마우스 이동 → X${s.x}, Y${s.y}`); moveCursor(s.x, s.y, 400); return wait(c(500));
     case 'click': {
@@ -3551,7 +3726,7 @@ function ahkTextStep(s) {
 }
 
 /* .ahk 에서 못 하고 건너뛰는 동작 (genAHKStep·emitAHK 의 "건너뜁니다") */
-const AHK_SKIPS = new Set(['textclick', 'webclick', 'readput', 'file', 'excel', 'clipsave', 'imgpaste']);
+const AHK_SKIPS = new Set(['textclick', 'webclick', 'readput', 'file', 'excel', 'clipsave', 'imgpaste', 'guard']);
 /* 묶음(반복문·조건)까지 재귀로 AHK 코드 생성 */
 function emitAHK(steps, L, pad0, ctx) {
   const g = ctx.g;
@@ -3818,6 +3993,7 @@ function genAHKStep(s) {
       const a = waitAt(s); if (waitFor(s) === 'clock') return a ? [`WaitClock(${a[0]}, ${a[1]}, ${s.past === 'next' ? 1 : 0})   ; 정한 시각까지`] : [];
       return [`Sleep ${Math.round((Number(s.sec) || 0) * 1000)}`];
     }
+    case 'guard': return ['; [갑자기 뜨는 창 치우기] 는 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
     case 'readput': return ['; [영역 값 읽어 입력] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
     case 'file': return ['; [파일 옮기기·복사] 는 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요'];
     case 'excel': return ['; [엑셀 칸에 입력] 은 .ahk 에서 지원되지 않아 건너뜁니다 — "무설치(윈도우)" 또는 파이썬으로 내보내세요.'];
@@ -4263,7 +4439,7 @@ function psVarsFileFns(l, pack) {
 }
 /* 웹 요소 찾기: 윈도우 "접근성 정보(UI Automation)"로 브라우저 단추·링크를 이름(aria-label·글자·title)으로 찾음
    → 화면 배치·테마·크기가 달라도 이름만 같으면 찾음. 화면에 보이는 것만, 위→아래·왼→오른 순 n번째 */
-function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick' || isWebIf(s)); }
+function needsWeb(steps) { return anyStep(steps, s => s.type === 'webclick' || isGuard(s) || isWebIf(s)); }
 function needsLook(steps) { return anyStep(steps, isWebIf) ? 'if' : anyStep(steps, s => s.type === 'webclick' && s.act === 'gone') ? 'gone' : ''; }   // "없다"를 믿어야 하는 동작 (D21): 브라우저가 쪽을 아직 안 보여 준 것과 가름
 /* 엑셀 칸에 입력 (실제 Excel 을 COM 으로). 범위(Range) 객체는 함수 밖으로 돌려주지 않음 → PowerShell 이 칸 단위로 풀어 버리는 일 방지 */
 function needsTable(steps) { return anyStep(steps, s => s.type === 'excel' && s.many === true); }   // 📊 표로 나눠 넣기 (D18)
@@ -8386,15 +8562,16 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        if($sorted.Count -ge $nth){',
     '          $h = $sorted[$nth - 1]; if($see -lt 0){ return $h.G }',
     '          $gone = $false; if($k -gt 0 -or ((WebNow) - $script:movedAt) -lt 1500){ $gone = (WebSettle $h.E).Off }   # 방금 나타났거나 방금 스크롤했으면 자리가 멈춘 뒤에',
-    `          if(-not $gone){ ${set || alt ? '$script:webEl = $h.E; ' : ''}$g = WebSpot $h.E $w0; if($null -ne $g){ return $g } }`,
+    `          if(-not $gone){ ${set || alt || genGuard ? '$script:webEl = $h.E; ' : ''}$g = WebSpot $h.E $w0; if($null -ne $g){ ${genGuard ? 'if((GuardOver $h.E $g) -and (GuardLook)){ $k--; continue }; ' : ''}return $g } }`,
     '        } elseif($see -gt 0 -and $nth -eq 1 -and $sc -lt 2 -and $script:webOff -eq 1 -and $null -ne $one -and $script:webGray -eq 0 -and ($see -eq 1 -or $k -eq $retries - 1)){',
     '          $sc++; $did = WebScroll $one',
     '          if($near -and $did -gt 0){ $one = [McNear]::Look($top, $key, [string]$match, [string]$ctype, $cell).Hit; if($null -eq $one){ $did = 0 } }   # 굴린 뒤 같은 규칙으로 다시 봐서 나온 칸만',
     '          if($did -eq 2 -and $see -eq 2){ $script:webShown = $true }',
-    `          elseif($did -gt 0){ ${set || alt ? '$script:webEl = $one; ' : ''}$g = WebSpot $one $w0; if($null -ne $g){ return $g } }`,
+    `          elseif($did -gt 0){ ${set || alt || genGuard ? '$script:webEl = $one; ' : ''}$g = WebSpot $one $w0; if($null -ne $g){ return $g } }`,
     '        }',
     '      }',
     '    } catch { if("$_" -eq "RESTART"){ throw }; $script:findEx = $true; $werr = ([string]$_) -replace "\\s+", " "; if($werr.Length -gt 160){ $werr = $werr.Substring(0, 160) } }   # 자리가 멈추길 기다리는 동안의 F10(다시 시작)은 넘겨주고, 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
+    ...(genGuard ? ['    if(GuardLook){ $k--; continue }   # 🧹 떠 있던 창을 치웠으면 바로 다시 (횟수에 안 셈)'] : []),
     '    if($k -lt $retries - 1){ WaitMs $everyMs }',
     '  }',
     ...(look ? ['  if($see -lt 0 -and -not $noWin -and -not $script:findEx -and (WebBlind $w0)){ $script:findEx = $true; $script:webNear = "" }   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
@@ -9480,7 +9657,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
   return [
     '', '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) — pip install uiautomation =====',
     ...pyPageBoot(genView),
-    ...(set || alt ? ['_web_el = [None]   # 방금 찾은 요소'] : []), ...(alt ? ['_web_many = [False]   # 다른 방법으로 찾을 때: 지금 둘 이상인가'] : []),
+    ...(set || alt || genGuard ? ['_web_el = [None]   # 방금 찾은 요소'] : []), ...(alt ? ['_web_many = [False]   # 다른 방법으로 찾을 때: 지금 둘 이상인가'] : []),
     '_desk_at = [-1.0, -1.0]   # 창이 아닌 것(바탕화면·작업 표시줄)이 앞에 있는 것을 처음 본 때 · 마지막으로 본 때',
     'def _web_top(win):',
     '    if win:',
@@ -9687,7 +9864,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     ] : []),
     "    want = _WEB_TYPES.get(ctype)",
     '    no_win = False; sc = 0; top = w0 = None; hits = []; err = ""',
-    '    for k in range(retries):',
+    ...(genGuard ? ['    k = -1', '    while k < retries - 1:', '        k += 1'] : ['    for k in range(retries):']),
     `        control(); _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0${look === 'if' ? '; _web_on[0] = False; _web_far[0] = 0' : ''}`,
     '        try:',
     '            w0 = _web_top(win); no_win = w0 is None; top = _web_page(w0) if w0 else None; _web_near[0] = ""',
@@ -9723,7 +9900,8 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '                    if see < 0: return h[5]',
     '                    gone = _web_settle(h[6])[1] if k > 0 or time.monotonic() - _moved_at[0] < 1.5 else False   # 방금 나타났거나 방금 스크롤했으면 자리가 멈춘 뒤에',
     '                    g = None if gone else _web_spot(h[6], w0)',
-    ...(set || alt ? ['                    if g: _web_el[0] = h[6]'] : []),
+    ...(set || alt || genGuard ? ['                    if g: _web_el[0] = h[6]'] : []),
+    ...(genGuard ? ['                    if g and guard_over(h[6], g) and guard_look(): k -= 1; continue   # 🧹 다른 창에 덮여 있었음 → 치우고 다시'] : []),
     '                    if g: return g',
     '                elif see > 0 and nth == 1 and sc < 2 and _web_off[0] == 1 and one and not _web_gray[0] and (see == 1 or k == retries - 1):',
     '                    sc += 1; did = _web_scroll(one)',
@@ -9731,12 +9909,13 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '                    if did == 2 and see == 2: _web_shown[0] = True',
     '                    elif did:',
     '                        g = _web_spot(one, w0)',
-    ...(set || alt ? ['                        if g: _web_el[0] = one'] : []),
+    ...(set || alt || genGuard ? ['                        if g: _web_el[0] = one'] : []),
     '                        if g: return g',
     '        except _Restart: raise',
     '        except Exception as e:',
     '            err = type(e).__name__ + " " + " ".join(str(e).split())[:160]',
     '            _find_ex[0] = True   # 브라우저가 응답 없음(바쁨) 등 = 못 찾음과 다름: 사라질 때까지 기다리기가 "사라짐"으로 보지 않게',
+    ...(genGuard ? ['        if guard_look(): k -= 1; continue   # 🧹 떠 있던 창을 치웠으면 바로 다시 (횟수에 안 셈)'] : []),
     '        if k < retries - 1: time.sleep(every)',
     ...(look ? ['    if see < 0 and not no_win and not _find_ex[0] and _web_blind(w0): _find_ex[0] = True; _web_near[0] = ""   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
     `    if ${near ? 'not near and ' : ''}not no_win and see >= 0 and top and top is not w0 and match != 'has' and not hits and not _web_off[0] and not _web_gray[0]:   # 쪽 밖(창의 X·탭)에만 있나`,
@@ -9996,7 +10175,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   genHeal = healMode(l);
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -10257,7 +10436,7 @@ function genPS1(l, opts = {}) {
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps))); else if (genView) P.push(...psPageBoot(true));
+  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps)), ...(genGuard ? psGuardFns() : [])); else if (genView) P.push(...psPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...psWinBoot());
   if (needsAt(l.steps)) P.push(...psAtFns());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs(needsTable(l.steps)));
@@ -10324,6 +10503,7 @@ function genPS1(l, opts = {}) {
   P.push('while($true){   # F10 재실행 바깥 루프');
   P.push('try {');
   P.push('InitVars');
+  if (genGuard) P.push('$script:Guards = @()   # F10 으로 다시 하면 치우기도 처음부터');
   if (genBack) P.push('$script:rowRec = $null; $script:rowOut = $false   # F10 으로 다시 하면 지난 엑셀 줄은 잊음');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
   if (genAlt) P.push('$script:altKeep = @{}');
@@ -10387,6 +10567,7 @@ function emitPS(steps, P, pad0, ctx) {
     if (risk) P.push(pad + `MarkSure $mk${ru.k} ${psFill(risk)}   # 되돌릴 수 없는 단추 → 누르기 전에 먼저 적어 둠`);
     if (rn && s.notfound === 'next') genNext = `MarkFail $mk${rn.k} $msg $true; ${genNext}`;
     if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = padG + '  '; }
+    if (genGuard && guardFirst(s)) P.push(pad + `GuardStep $${KEYED.includes(s.type)}`);
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9)
       const k = ctx.n++;
       const rec = rowsRec(s), next = rowsNext(s), was = ctx.again;
@@ -11155,6 +11336,7 @@ function genPSStep(s) {
     case 'win': return [`ActivateWin ${psFill(s.title)}${winApp(s) || s.miss === 'go' ? ' ' + psStr(winApp(s)) : ''}${s.miss === 'go' ? ' $true' : ''}`];
     case 'scroll': return [`Scroll '${s.dir === 'up' ? 'up' : 'down'}' ${num(s.amount) || 1}`];
     case 'wait': { const a = waitAt(s); return waitFor(s) === 'file' ? psWaitFile(s) : waitFor(s) === 'clock' ? (a ? [`WaitClock ${a[0]} ${a[1]} $${s.past === 'next'}`] : []) : [`WaitMs ${Math.round((Number(s.sec) || 0) * 1000)}`]; }
+    case 'guard': return [`AddGuard ${psStr(s.id)} ${psStr(guardSay(s))} ${psStr(guardText(s))} '${s.by === 'id' ? 'id' : 'exact'}' '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${psStr(String(s.only ?? '').trim())}`];
     case 'readput': return genPSReadPut(s);
     case 'excel': return psExcelStep(s);
     case 'clipsave': case 'imgpaste': return psClipImgStep(s, genClipMade.has(cleanImgName(s.img)));
@@ -11245,7 +11427,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -11781,7 +11963,7 @@ function genPY(l, opts = {}) {
   if (!pack && needsTextFind(l.steps)) P.push(...pyDragBoxFn());   // 글자를 그림으로 기억할 때 씀
   if (needsOcr(l.steps)) P.push(...pyOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps))); else if (genView) P.push('', ...pyPageBoot(true));
+  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps)), ...(genGuard ? pyGuardFns() : [])); else if (genView) P.push('', ...pyPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...pyWinBoot());
   if (needsAt(l.steps)) P.push(...pyAtFns());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs(needsTable(l.steps)));
@@ -11814,7 +11996,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(genBack ? ['_row_rec[0] = None   # F10 으로 다시 하면 지난 엑셀 줄은 잊음'] : []), ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(genGuard ? ['_guards.clear()   # F10 으로 다시 하면 치우기도 처음부터'] : []), ...(genBack ? ['_row_rec[0] = None   # F10 으로 다시 하면 지난 엑셀 줄은 잊음'] : []), ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -11889,6 +12071,7 @@ function emitPY(steps, out0, ctx) {
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
     const ru = rowUp(ctx), risk = ru ? pressRisk(s) : '', rn = rowIn(ctx);
     if (risk) body.push(`mark_sure(_mk${ru.k}, ${pyFill(risk)})   # 되돌릴 수 없는 단추 → 누르기 전에 먼저 적어 둠`);
+    if (genGuard && guardFirst(s)) out.push(`guard_step(${KEYED.includes(s.type) ? 'True' : 'False'})`);
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): PS 와 같은 규칙
       const k = ctx.n++;
       const rec = rowsRec(s), next = rowsNext(s), was = ctx.again;
@@ -13006,6 +13189,7 @@ function genPYStep(s) {
     case 'win': return [`activate_window(${pyFill(s.title)}${winApp(s) || s.miss === 'go' ? ', ' + pyJ(winApp(s)) : ''}${s.miss === 'go' ? ', True' : ''})`];
     case 'scroll': return [`pyautogui.scroll(${(s.dir === 'up' ? 1 : -1) * (num(s.amount) || 1) * 120})   # 120 = 휠 한 칸`];
     case 'wait': { const a = waitAt(s); return waitFor(s) === 'file' ? pyWaitFile(s) : waitFor(s) === 'clock' ? (a ? [`wait_clock(${a[0]}, ${a[1]}, ${s.past === 'next' ? 'True' : 'False'})`] : []) : [`${Number(s.sec) >= 1 ? 'wait_sec' : 'time.sleep'}(${Number(s.sec) || 0})`]; }
+    case 'guard': return [`add_guard(${pyJ(s.id)}, ${pyJ(guardSay(s))}, ${pyJ(guardText(s))}, ${pyJ(s.by === 'id' ? 'id' : 'exact')}, ${pyJ(CTYPE[s.ctype] ? s.ctype : 'any')}, ${pyFill(s.win || '')}, ${pyJ(String(s.only ?? '').trim())})`];
     case 'readput': return genPYReadPut(s);
     case 'excel': return pyExcelStep(s);
     case 'clipsave': case 'imgpaste': return pyClipImgStep(s, genClipMade.has(cleanImgName(s.img)));
@@ -16141,6 +16325,7 @@ function ahkUnsupported(l) {
   const m = new Set(); l = flatCalls(l);
   walkOn(l.steps, s => {   // 꺼 둔 동작은 어차피 안 돎
     if (s.type === 'readput') m.add('영역 값 읽어 입력');
+    if (isGuard(s)) m.add('갑자기 뜨는 창 치우기');
     if (s.type === 'excel') m.add('엑셀 칸에 입력');
     if (s.type === 'file') m.add('파일 옮기기·복사');
     if (waitFor(s) === 'file') m.add('새 파일이 다 받아질 때까지 — 저절로 모르고 [확인]을 누를 때까지 기다려요');

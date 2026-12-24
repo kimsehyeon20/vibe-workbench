@@ -120,6 +120,8 @@ function deskLead(l, steps) {
   const at = winAt(s); if (at && at.title) return win(at.title, at.app);
   return !b ? [] : b.type === 'win' ? win(b.title, b.app) : b.on === 'app' ? win(b.win) : b.on === 'desktop' || !urlClean(b.url) ? [] : [{ id: 'partvar90', type: 'scene', on: 'web', url: b.url, diff: 'part' }];
 }
+/* 일부만 실행할 때도 앞에 켜 둔 🧹 는 같이 (안 그러면 [이 동작만]이 공지 창에 막힘) */
+function deskGuards(l, steps) { const has = new Set(), out = []; walkSteps(steps, x => has.add(x.id)); let on = true; walkOn(l.steps, x => { if (x.id === steps[0].id) on = false; if (on && isGuard(x) && !has.has(x.id) && !guardIssue(x)) out.push({ ...JSON.parse(JSON.stringify(x)), id: 'partvar8' + out.length }); }); return out; }
 async function deskPart(id, onward, look) {
   const l = activeLoop(); if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
@@ -137,7 +139,7 @@ async function deskPart(id, onward, look) {
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([]);
-    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : deskLead(l, steps)), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
+    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : [...deskGuards(l, steps), ...deskLead(l, steps)]), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
     await deskCall('run', { folder: l.folder, mode: look ? 'look' : 'part', ai: needsAi(flatCalls({ ...l, steps }).steps) || l.aiHeal === 'ai', room: l.id, sec });
   } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
   deskBar();
@@ -179,7 +181,7 @@ function deskTally(text, run, mode) {   // 실행 기록 → 동작 id 별 { k, 
 }
 function deskEndMsg(l, last, name, took) {   // 끝난 실행 하나 → 맨 위 줄의 말 (방금 돌린 것과 지난 실행(when.js)이 같이 씀)
   const s = rlSummary({ runs: [last], bad: 0 }, l), a = s.problems[0], at = last.last && last.last.id ? last.last.id : '', t = took ? ` · ${took}` : '';
-  if (last.result === 'done') return { kind: 'ok', text: `✔ ${name}: 끝까지 했어요 · ${last.rows || `동작 ${last.count}개`}${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a };
+  if (last.result === 'done') return { kind: 'ok', text: `✔ ${name}: 끝까지 했어요 · ${last.rows || `동작 ${last.count}개`}${last.guard ? ` · 🧹 뜬 창 ${last.guard}번 치움` : ''}${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a };
   const id = a && a.step ? a.at : at, no = id ? stepNo(id, l.steps) : '', meant = last.result === 'stopped' && RL_MEANT.test(last.stopReason);
   return { kind: meant ? '' : 'bad', text: `■ ${name}: ${no ? no + ' 동작에서 ' : ''}${last.result === 'stopped' ? '멈췄어요' : '끝났어요'}${last.stopReason ? ` (${last.stopReason})` : ''}${last.rows ? ' · ' + last.rows : ''}${t}`, step: id, say: a && a.step ? stepSay(a.step).t : '', onward: !meant, why: a ? a.advice[0] || '' : '', ai: !!a, err: a && a.step && !last.dry ? a.errMsg : '' };
 }

@@ -9,11 +9,12 @@ const KINDS = [
   ['자주 쓰는 것', [['webclick', '단추·링크 누르기', '웹 화면에서 이름으로 찾아요'], ['webset', '칸에 값 넣기', '글자·날짜·목록·체크박스'], ['text', '글자 입력하기', '지금 커서가 있는 곳에'],
     ['hotkey', '단축키 누르기', '복사·붙여넣기·창 닫기'], ['url', '웹 주소 열기', '파일도 열 수 있어요'], ['wait', '기다리기', '몇 초 · 내려받기 끝날 때까지 · 몇 시까지']]],
   ['화면에서 찾기·읽기', [['webread', '웹 글자 읽기', '접수번호·건수·표 → 변수'], ['imgclick', '그림 찾아 누르기', '이름이 없는 단추에'], ['textclick', '보이는 글자 찾아 누르기', '브라우저가 아닌 프로그램에'],
-    ['readput', '영역 글자 읽어 넣기', '네모 안의 글자·숫자'], ['win', '창을 앞으로', '제목으로 찾아요'], ['scene', '시작 화면 맞추기', '맨 앞에 — 웹 페이지·창·바탕화면'], ['scroll', '스크롤하기', '위·아래로'], ['click', '화면 자리 누르기', '좌표 — 이름·그림이 안 될 때'], ['drag', '끌어서 놓기', '시작 자리 → 끝 자리'], ['move', '마우스 옮기기', '누르지 않고 올려 두기']]],
+    ['readput', '영역 글자 읽어 넣기', '네모 안의 글자·숫자'], ['win', '창을 앞으로', '제목으로 찾아요'], ['guard', '뜨는 창 치우기', '공지·광고가 뜰 때만 닫아요 — 맨 앞에 하나'], ['scene', '시작 화면 맞추기', '맨 앞에 — 웹 페이지·창·바탕화면'], ['scroll', '스크롤하기', '위·아래로'], ['click', '화면 자리 누르기', '좌표 — 이름·그림이 안 될 때'], ['drag', '끌어서 놓기', '시작 자리 → 끝 자리'], ['move', '마우스 옮기기', '누르지 않고 올려 두기']]],
   ['엑셀·파일·값', [['excel', '엑셀에 넣기', '파일·시트·칸'], ['setvar', '값 담아 두기 (변수)', '날짜·엑셀 값·계산·물어보기'], ['file', '파일 옮기기·복사', '폴더 정리'], ['clipsave', '복사한 그림 보관', '이름 붙여 두기'], ['imgpaste', '보관한 그림 붙여넣기', '메일·문서에']]],
   ['반복·판단', [['repeat', '반복하기', '엑셀 줄마다(결과도 적어 줌)·정한 횟수만큼'], ['if', '조건으로 나누기', '보이면 이것, 아니면 저것'], ['check', '값이 맞는지 확인', '상신 전에 금액·이름 확인 — 틀리면 멈춤'], ['group', '동작 묶기', '이름 붙이고 접기 · 안 되면 처음부터 다시'], ['call', '다른 작업방 실행', '로그인처럼 함께 쓰는 부분을 불러 써요'], ['aiask', 'AI에게 묻기', '정해 둘 수 없는 판단 한 곳만'], ['next', '다음 바퀴로', '이번 줄만 건너뛰기'], ['break', '반복 끝내기', '다 했으면 빠져나오기'], ['stop', '매크로 끝내기', '더 할 일이 없을 때']]],
 ];
 const KIND_WORDS = {   // 찾을 때 쓸 만한 다른 말
+  guard: '팝업 공지 광고 닫기 오늘 하루 보지 않기 알림 만족도 갑자기 방해 레이어 popup',
   check: '확인 검증 검사 맞는지 틀리면 assert verify 금액 대조 상신 전',
   webclick: '클릭 버튼 웹 요소 메뉴 탭 기다리기 로딩 사라질 때까지', webset: '입력 양식 신청서 날짜 콤보 드롭다운 체크 라디오 선택', text: '타이핑 치기 쓰기 키보드', hotkey: '키보드 엔터 탭 ctrl alt 복사 붙여넣기 저장 닫기', url: '사이트 홈페이지 인터넷 브라우저 링크 파일 프로그램 실행',
   wait: '대기 쉬기 초 로딩 시간 다운로드 내려받기 파일 새 파일 시각 몇 시 예약', webread: '복사 추출 표 긁기 스크래핑 번호 가져오기', imgclick: '이미지 사진 아이콘 단추 버튼 클릭', textclick: '텍스트 ocr 버튼 클릭', readput: 'ocr 숫자 복사', win: '창 활성화 프로그램 전환', scene: '처음 시작 화면 주소 로그인 바탕화면 창 크기 확인', scroll: '휠 내리기 올리기', click: '클릭 좌표 마우스', drag: '드래그', move: '이동 커서 호버',
@@ -141,7 +142,7 @@ function stepMenu(btn, id, at) {
     ['after', '＋', '이 뒤에 동작 넣기'], ['rec', '●', on ? '이 뒤에 녹화해 넣기' : '이 뒤를 녹화 자리로'], null,
     ['copy', '📋', '복사', 'Ctrl+C'], ['cut', '✂', '잘라내기', 'Ctrl+X'], ...(clip ? [['paste', '📥', `이 뒤에 붙여넣기 (${clip}개)`, 'Ctrl+V']] : []), ['dup', '⧉', '복제', 'Ctrl+D'], null,
     ...(top ? [['off', isOff(s) ? '▶' : '⏸', isOff(s) ? '다시 켜기' : '잠깐 끄기', 'Ctrl+/']] : []), ...(r.idx > 0 ? [['up', '↑', '위로', 'Alt+↑']] : []), ...(r.idx < r.arr.length - 1 ? [['down', '↓', '아래로', 'Alt+↓']] : []), null,
-    ...(s.type === 'call' && callLoop(s) ? [['open', '🧩', '그 작업방 열기'], ['inline', '📤', '그 동작들을 여기에 펼치기']] : []), ['wrap', '📂', '묶기'], ['out', '🧩', '새 작업방으로 빼기'], ...(box && canUnwrap(s) ? [['unwrap', '📤', '묶음 풀기']] : []), ...(box ? [['fold', isFold(id) ? '▸' : '▾', isFold(id) ? '펴기' : '접기']] : []), ['pick', '☑', '여러 개 고르기'], null,
+    ...(s.type === 'call' && callLoop(s) ? [['open', '🧩', '그 작업방 열기'], ['inline', '📤', '그 동작들을 여기에 펼치기']] : []), ...(s.type === 'webclick' && typeof guardFrom(s) === 'object' ? [['guard', '🧹', '뜰 때만 치우기로 바꾸기']] : []), ['wrap', '📂', '묶기'], ['out', '🧩', '새 작업방으로 빼기'], ...(box && canUnwrap(s) ? [['unwrap', '📤', '묶음 풀기']] : []), ...(box ? [['fold', isFold(id) ? '▸' : '▾', isFold(id) ? '펴기' : '접기']] : []), ['pick', '☑', '여러 개 고르기'], null,
     ['del', '🗑', '지우기', 'Del']], btn, at, '이 동작으로 할 일', k => stepMenuDo(k, id), id);
 }
 function stepMenuDo(k, id) {
@@ -149,6 +150,11 @@ function stepMenuDo(k, id) {
   if (k === 'one') deskPart(id, false); else if (k === 'on') deskPart(id, true); else if (k === 'to') deskPart(id, 'to'); else if (k === 'look') deskPart(id, false, true);
   else if (k === 'after') openStepSheet(null, null, null, id);
   else if (k === 'rec') { setRecAt({ loopId: activeLoop().id, id, before: false }); if (typeof deskOn === 'function' && deskOn()) deskRec(); else toast('📌 다음에 가져오는 녹화가 이 뒤에 들어가요'); }
+  else if (k === 'guard') {
+    const l = activeLoop(), before = JSON.stringify(l.steps), g = guardMake(l, id); if (typeof g === 'string') { toast(g); return; }
+    save(); renderAll(); toastAction('🧹 맨 앞으로 옮겼어요 — 뜰 때만 눌러요', '되돌리기', () => { l.steps = JSON.parse(before); save(); renderAll(); });
+    if (guardIssue(g)) openStepSheet(g.id);   // 닫기·확인이면 "이 글자가 보일 때만"을 적어야 함
+  }
   else if (k === 'open') roomGo(r.step.loop);
   else if (['copy', 'cut', 'paste', 'wrap', 'unwrap', 'fold', 'pick', 'out', 'inline'].includes(k)) pickDo(k, [id]);   // pick.js (K2)
   else stepAction(k, id);

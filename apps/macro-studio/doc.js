@@ -9,6 +9,7 @@ function docFlags(s) {
   const f = [];
   if (isOff(s)) { f.push(isContainer(s) ? '⏸ 꺼 둠 — 안의 동작까지 실행 안 함' : '⏸ 꺼 둠 — 실행 안 함'); return f; }   // D12: 꺼 둔 동작은 다른 표시 없이
   if (s.confirm) f.push('🙋 실행 전 확인');
+  if (isGuard(s)) f.push('🧹 이 줄부터 끝까지, 보일 때만 저절로 누름');
   if (s.type === 'aiask') f.push(s.who === 'human' ? '🙋 사람에게 물음' : (s.see === 'none' ? '🤖 AI 판단(화면 안 보냄)' : '🤖 AI 판단 · 화면을 Anthropic 으로 보냄'));
   if ((s.type === 'imgclick' || s.type === 'textclick' || s.type === 'webclick') && s.act !== 'none') { const w = s.act === 'gone' ? '안 사라지면' : isReadStep(s) ? '못 읽으면' : isSetStep(s) ? '못 넣으면' : '못 찾으면'; f.push(s.notfound === 'continue' ? w + ' 넘어감' : s.notfound === 'stop' ? w + ' 끝' : s.notfound === 'next' ? w + ' 이번 바퀴 건너뜀' : w + ' 멈춤'); if (altWays(s).length) f.push('🔁 못 찾으면 녹화 때 본 다른 방법으로도 (다르면 물음)'); }
   if (s.type === 'setvar' && s.from === 'ask' && s.secret === true) f.push('🔒 가려서 물음');

@@ -300,6 +300,7 @@ function flowRun(l, answers, opts) {
           if (cleanVarName(s.saveTo)) setV(depth, s, s.saveTo, fill(s.to).replace(/[\\/]+$/, '') + '\\(옮긴 파일)', '옮긴 파일 경로');
           break;
         }
+        case 'guard': put(depth, s, 'step', `${base} — 여기부터 켜 둠`); break;
         case 'text': checkUnknown(depth, s, s.text); put(depth, s, 'step', `"${fill(s.text)}" 입력`); break;
         case 'scene': checkUnknown(depth, s, sceneWant(s)); put(depth, s, 'step', `${s.on === 'desktop' ? '창을 모두 내리고 바탕화면' : s.on === 'app' ? `'${fill(s.win)}' 창` : fill(s.url)}에서 시작${s.diff === 'ask' ? ' (다르면 멈춤)' : ''}`); break;
         case 'url': checkUnknown(depth, s, s.url); put(depth, s, 'step', `${fill(s.url)} 열기`); break;

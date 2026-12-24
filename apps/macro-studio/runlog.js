@@ -35,6 +35,7 @@ function rlParse(text) {
     if (msg.startsWith('=== 멈춤')) { cur.result = 'stopped'; cur.end = t; cur.stopReason = msg.replace(/^=== 멈춤:?\s*/, ''); return; }
     cur.end = t;
     if (msg.startsWith('[요약] 📗 ')) { cur.rows = msg.slice(5).slice(0, 120); return; }   // 줄마다 결과 (Q3): 완료 12 · 실패 2
+    if (msg.startsWith('[치움]')) { cur.guard = (cur.guard || 0) + 1; return; }   // 🧹 갑자기 뜬 창을 눌러 치움 (Q2)
     if (msg.startsWith('▶')) {
       const body = msg.replace(/^▶\s*/, ''), im = /\s+#([0-9A-Za-z_-]+)$/.exec(body);
       const id = im ? im[1] : '', desc = im ? body.slice(0, im.index) : body;
@@ -87,7 +88,7 @@ function rlSummary(parsed, l) {
   return {
     runs: runs.length, done: runs.filter(r => r.result === 'done').length, stopped: runs.filter(r => r.result === 'stopped').length, cut: runs.filter(r => r.result === 'cut').length,
     names: [...new Set(runs.map(r => r.name).filter(Boolean))], problems: list.filter(a => score(a) > 0), all: list, bad: parsed.bad,
-    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, auto: r.auto, part: r.part, count: r.count, rows: r.rows || '', last: r.last ? r.last.desc : '' })),
+    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, auto: r.auto, part: r.part, count: r.count, guard: r.guard, rows: r.rows || '', last: r.last ? r.last.desc : '' })),
   };
 }
 
@@ -295,7 +296,7 @@ function rlShow(p) {
   let h = `<div class="rl-sum"><b>${s.runs}번 실행</b> · 끝까지 ${s.done} · 멈춤 ${s.stopped} · 중간에 끝남 ${s.cut}</div>`;
   const other = s.names.filter(n => n !== String(l.name || '작업방'));
   if (other.length) h += `<p class="hint">기록 속 작업방: ${other.map(escapeHtml).join(', ')} — 지금 작업방(${escapeHtml(l.name || '')})과 다르면 동작을 못 찾을 수 있어요.</p>`;
-  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.auto ? ' ⏰ 저절로' : ''}${r.part ? ' ▶ 골라서' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.rows ? ' · ' + escapeHtml(r.rows) : ''}${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
+  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.auto ? ' ⏰ 저절로' : ''}${r.part ? ' ▶ 골라서' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.rows ? ' · ' + escapeHtml(r.rows) : ''}${r.guard ? ` · 🧹 ${r.guard}번` : ''}${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
   const chg = a => rlChanged(rl, a.id || (a.step && a.step.id), now), CHG = { own: '✏️ 고침', prev: '✏️ 바로 앞을 고침', gone: '🗑 지움' }, top = s.problems.slice(0, 12), fixed = top.filter(chg).length;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<button type="button" class="btn rl-ai" id="rl-ai">🤖 이 기록으로 고쳐 달라기</button><p class="hint">AI 에게는 <b>횟수와 정해 둔 까닭 말</b>만 보내요. 기록에 적힌 글(이름·값)은 안 보내고, 보내기 전에 볼 수 있어요.</p>`
