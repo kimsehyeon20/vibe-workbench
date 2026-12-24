@@ -117,9 +117,9 @@ function aiStepSpec() {
     clipsave: { img: { t: 'str', d: '복사이미지1', h: '보관할 이름' } },
     imgpaste: { img: { t: 'str', d: '', h: '붙여넣을 이미지 이름' } },
     setvar: {
-      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=오늘 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell), calc=계산(value 에 식), textop=글자 다듬기(value=다듬을 글자, op·a·b·n)' },
+      name: { t: 'str', d: '변수1' }, from: { t: 'enum', e: Object.keys(SETFROM), d: 'text', h: 'text=직접, date=실행하는 날의 날짜, ask=실행 때 묻기, read=화면 읽기, clip=클립보드, excel=엑셀 칸 값(file·sheet·cell), calc=계산(value 에 식), textop=글자 다듬기(value=다듬을 글자, op·a·b·n)' },
       value: { t: 'str', d: '', sec: true }, read: { t: 'enum', e: ['text', 'number'], d: 'text' }, mode: { t: 'enum', e: ['screen', 'cursor'], d: 'screen' },
-      ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0 },
+      ...aiRegion('region', '', '', '', ''), datePart: { t: 'enum', e: Object.keys(DATE_PARTS), d: 'yyyy' }, dateOffset: { t: 'int', d: 0, h: 'dateBase 에서 며칠 뒤/전' }, dateBase: { t: 'enum', e: Object.keys(DATE_BASE), d: 'today', h: 'first=이번 달 1일, last=이번 달 말일, pfirst=지난달 1일, plast=지난달 말일' },
       askText: { t: 'str', d: '' }, askDefault: { t: 'str', d: '', sec: true }, sharp: { t: 'bool', d: false },
       secret: { t: 'bool', d: false, h: 'from=ask 일 때 입력 글자 가리기(비밀번호·인증번호)' },
       file: { t: 'str', d: '', h: 'from=excel: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '' }, cell: { t: 'str', d: 'A2', h: 'from=excel: 읽을 칸. 반복 번호 변수로 A{줄} 가능' },

@@ -43,12 +43,15 @@ keyboard = None
 _ev = {"f6": False, "f7": False, "f8": False}; _in_err = {"v": False}; _ign = {"v": False}; _learn_on = {"v": False}
 def show_console(): return None
 def hide_console(st): pass
+BELL = []
+def call_man(say=''): BELL.append('온')
+def man_came(): BELL.append('감')
 exec(open(sys.argv[1], encoding='utf-8').read())
 D = json.loads(sys.argv[2])
 ans = iter(['s', '', 'q'])
 builtins.input = lambda p='': next(ans)
 run_log("=== 시작: 결재 올리기")
-run_log(D["u1"]); run_log(D["w1"]); error_pause("'상신' 단추를 못 찾았어요")
+run_log(D["u1"]); run_log(D["w1"]); error_pause("'상신' 단추를 못 찾았어요"); assert BELL and BELL[0] == '온', BELL   # 멈추면 사람을 부름
 run_log(D["a1"]); run_log("[AI 실패] 연결 안 됨"); run_log("[사람] 승인할까? → 예")
 run_log(D["t1"]); run_log(D["t1"])
 run_log("=== 끝까지 실행했어요")

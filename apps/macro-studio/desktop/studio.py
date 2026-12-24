@@ -484,7 +484,7 @@ class Studio:
         self.run = self.rec = None
         self.sec, self.hours = {}, 12   # 🔒 기억한 암호 {(작업방, 이름): (잠근 글, 넣은 때)} — 메모리에만. ('', 'api') = 저장하지 않기로 한 API 키
         self.watch, self.wq, self.wrun = {}, [], None   # 🚦 지켜볼 것 {작업방 폴더: …} · 시작을 기다리는 것 · 지금 저절로 도는 것 (P4). 메모리에만
-        self.wgot, self.wbusy, self.wnext, self.wsaid, self.every = None, False, 0, '', 3.0
+        self.wgot, self.wbusy, self.wnext, self.wsaid, self.every = None, False, 0, '[]', 3.0
         self.lock = threading.RLock()
 
     def loop_dir(self, f):
@@ -586,6 +586,7 @@ class Studio:
             raise Bad('지금 돌고 있는 매크로가 있어요. 끝난 뒤에 다시 하세요.')
         if self.rec:
             raise Bad('녹화를 먼저 끝내세요.')
+        self.auto_off()
         d, mode = self.loop_dir(S(m, 'folder')), S(m, 'mode')
         if mode not in RUN_ARG:
             raise Bad('모르는 실행 방법이에요: ' + mode)
@@ -633,13 +634,16 @@ class Studio:
         return {'list': out}
 
     # --- 녹화·가리키기 ---
+    def auto_off(self):   # 두 매크로가 마우스를 같이 움직이지 않게
+        if self.wrun and self.wrun['proc'].poll() is None:
+            raise Bad('🚦 저절로 시작한 매크로가 돌고 있어요. 끝난 뒤에 다시 하세요 (F9 = 끝내기).')
+
     def record(self, point, m=None):   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
         if self.rec:
             raise Bad('이미 녹화 창이 열려 있어요.')
         if self.run:
             raise Bad('매크로가 돌고 있어요. 끝난 뒤에 다시 하세요.')
-        if self.wrun and self.wrun['proc'].poll() is None:
-            raise Bad('🚦 저절로 시작한 매크로가 돌고 있어요. 끝난 뒤에 다시 하세요 (F9 = 끝내기).')
+        self.auto_off()
         f = os.path.join(self.root, 'tools', 'record.ps1')
         if not os.path.isfile(f):
             raise Bad('녹화 도구가 없어요: ' + f)
@@ -959,11 +963,13 @@ class Studio:
         w['say'] = datetime.datetime.now().strftime('%H:%M ') + t
 
     def watch_look(self, jobs, wins):   # 따로 도는 실: 폴더와 창을 살펴 봄
-        got = [(w, watch_files(w['dir'], w['pat'], seen)) for w, seen in jobs]
+        got = []
         try:
+            got = [(w, watch_files(w['dir'], w['pat'], seen)) for w, seen in jobs]
             t = self.win.titles() if wins else []
-        except (AttributeError, OSError):
-            t = []
+        except Exception:   # 뜻밖의 오류여도 다음 번에 다시 봄 (여기서 끝나면 말없이 안 보게 됨)
+            self.wgot = got
+            return
         got += [(w, next((x for x in t if w['title'].lower() in ' '.join(x.split()).lower()), '')) for w in wins]
         self.wgot = got
 
@@ -1156,7 +1162,10 @@ class Studio:
                     out.append({'ev': rc['ev'] + '.end', 'text': t, 'folder': rc['folder'], 'code': code - (1 << 32) if code > 0x7fffffff else code})
             if (st and not self.run) or (rc and not self.rec):
                 self.win.back()
-            self.watch_tick()
+            try:
+                self.watch_tick()
+            except Exception:   # 🚦 때문에 실행 끝남 같은 말이 막히지 않게
+                pass
             if self.sec_tidy():   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
                 out.append(dict(self.sec_say(), ev='sec'))
             while self.late:

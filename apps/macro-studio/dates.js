@@ -1,0 +1,63 @@
+'use strict';
+/* ===== 📅 녹화한 날짜 → 실행하는 날 (P5) =====
+   녹화는 그날 넣은 날짜(2026-12-24)를 그대로 적으므로 다음 날 돌리면 틀린 날이 들어감. 날짜마다 오늘·어제·이번 달 1일 … 중에서 고르게 하고,
+   맨 앞에 '변수 ← 날짜' 동작을 하나 두고 그 값을 {오늘} 처럼 씀. 저절로 바꾸지는 않음: 계약일처럼 늘 같아야 하는 날짜도 있음 */
+
+const DAY_RE = /(?<![\d.\/-])(20\d\d)([-.\/])(\d\d)\2(\d\d)(?![.\/-]?\d)|(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)|(?<!\d)(20\d\d)년 (\d{1,2})월 (\d{1,2})일/g;
+const DAY_IN = { text: ['text'], webclick: ['value'], url: ['url'], file: ['from', 'to', 'pattern'], excel: ['value', 'file'], setvar: ['value'] };   // 날짜를 적을 만한 칸
+/* 글자 안의 진짜 날짜들 → [{ at, word, part, day }] */
+function daysIn(t) {
+  const out = []; for (const m of String(t ?? '').matchAll(DAY_RE)) {
+    const [y, mo, d] = (m[1] ? [m[1], m[3], m[4]] : m[5] ? [m[5], m[6], m[7]] : [m[8], m[9], m[10]]).map(Number), day = new Date(y, mo - 1, d); if (day.getMonth() !== mo - 1 || day.getDate() !== d) continue;
+    out.push({ at: m.index, word: m[0], part: m[1] ? { '-': 'date', '.': 'dot', '/': 'slash' }[m[2]] : m[5] ? 'num' : 'datek', day });
+  }
+  return out;
+}
+/* 이 날짜가 실행하는 날로 치면 무엇인가 → 고를 것들. 맨 앞이 가장 그럴듯한 것(지금 셈해서 같은 날). 변수 이름은 name */
+function dayFits(day, now) {
+  const t = new Date(now || Date.now()), n = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5), dd = day.getDate(), all = [['today', 0], ['today', -1], ['today', 1], ['first', 0], ['last', 0], ['pfirst', 0], ['plast', 0]];
+  if (n && Math.abs(n) > 1 && Math.abs(n) <= 60) all.push(['today', n]); if (dd > 1 && dd < 28) all.push(['first', dd - 1]);
+  const o = all.map(([base, off]) => { const w = dayWord(base, off), x = flowDay(base, off, t); return { base, off, label: w, name: w.replace(/ /g, ''), same: x.getFullYear() === day.getFullYear() && x.getMonth() === day.getMonth() && x.getDate() === dd }; });
+  return [...o.filter(x => x.same), ...o.filter(x => !x.same)];
+}
+/* 작업방에 그대로 적힌 날짜들 (꺼 둔 동작·비밀 값 빼고) */
+function daysOf(l) {
+  const out = []; walkOn(l.steps, s => {
+    if (s.type === 'webclick' && !isSetStep(s) || s.type === 'setvar' && s.from !== 'text' || s.secret === true) return;
+    (DAY_IN[s.type] || []).forEach(k => daysIn(s[k]).forEach(d => out.push({ id: s.id, step: s, k, ...d })));
+  }); return out;
+}
+function dayNear(d, now) { return Math.abs(d.day - new Date(now || Date.now())) < 62 * 864e5; }   // 점검·녹화 뒤 알림은 요즘 날짜만 (오래된 날짜는 늘 같은 값일 때가 많음)
+/* 고른 대로 바꾸기: picks = [{ …daysOf 의 하나, fit }] */
+function daysApply(l, picks) {
+  const lead = () => { let i = 0; while (i < l.steps.length && (l.steps[i].type === 'scene' || (l.steps[i].type === 'setvar' && l.steps[i].from === 'date' && !isOff(l.steps[i])))) i++; return i; };
+  const same = (s, p) => s.type === 'setvar' && s.from === 'date' && dateBaseOf(s) === p.fit.base && num(s.dateOffset) === p.fit.off && s.datePart === p.part;
+  const names = new Map(); picks.forEach(p => {   // 변수는 나온 차례대로
+    let v = l.steps.slice(0, lead()).find(s => same(s, p));
+    if (!v) { const used = new Set(varNames(l, true)); let name = p.fit.name, i = 2; while (used.has(name)) name = p.fit.name + i++; v = { id: uid(), type: 'setvar', name, from: 'date', value: '', datePart: p.part, dateOffset: p.fit.off, ...(p.fit.base === 'today' ? {} : { dateBase: p.fit.base }) }; l.steps.splice(lead(), 0, v); } names.set(p, cleanVarName(v.name));
+  });
+  picks.slice().sort((a, b) => b.at - a.at).forEach(p => {   // 한 칸에 둘이면 뒤엣것부터 (앞에서 바꾸면 자리가 밀림)
+    const t = String(p.step[p.k]); p.step[p.k] = t.slice(0, p.at) + `{${names.get(p)}}` + t.slice(p.at + p.word.length);
+  });
+}
+function daysOpen(l = activeLoop(), only) {   // only = 이 동작의 것만
+  const list = daysOf(l).filter(x => !only || x.id === only).slice(0, 40); if (!list.length) { toast('그대로 적힌 날짜가 없어요'); return; }
+  const d = document.createElement('dialog'); d.className = 'ask-box when-box day-box'; d.setAttribute('aria-labelledby', 'day-t'); list.forEach(x => { x.fits = dayFits(x.day); });
+  d.innerHTML = `<h3 id="day-t">📅 날짜를 실행하는 날로</h3><p>지금은 언제 돌려도 <b>녹화한 그 날짜</b>가 들어가요. 돌리는 날에 맞춰 바뀌어야 하는 것만 고르세요.</p>
+    ${list.map((x, i) => `<label class="field"><span><b>${escapeHtml(x.word)}</b> <em>— ${escapeHtml(stepDesc(x.step).replace(/ \((못|안)[^()]*\)$/, '').slice(0, 60))}</em></span><select data-day="${i}"><option value="">그대로 ${escapeHtml(x.word)}</option>${x.fits.map((f, k) => `<option value="${k}"${k === 0 && f.same && dayNear(x) ? ' selected' : ''}>${escapeHtml(f.label)}${f.same ? ' (지금 같은 날)' : ''}</option>`).join('')}</select></label>`).join('')}
+    <p id="when-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn" data-a="yes">바꾸기</button></div>`;
+  const picks = () => list.map((x, i) => { const v = d.querySelector(`[data-day="${i}"]`).value; return v === '' ? null : { ...x, fit: x.fits[Number(v)] }; }).filter(Boolean), end = () => { d.close(); d.remove(); };
+  const tell = () => { const p = picks(), at = [new Date(), new Date(Date.now() + 864e5)]; d.querySelector('[data-a="yes"]').disabled = !p.length; d.querySelector('#when-say').textContent = p.length ? `오늘 돌리면 ${[...new Set(p.map(x => flowDate(x.part, x.fit.off, at[0], x.fit.base)))].join(', ')} · 내일 돌리면 ${[...new Set(p.map(x => flowDate(x.part, x.fit.off, at[1], x.fit.base)))].join(', ')}` : '바꿀 것을 고르세요.'; };
+  d.addEventListener('change', tell); d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.querySelector('[data-a="no"]').onclick = end;
+  d.querySelector('[data-a="yes"]').onclick = () => {
+    const p = picks().filter(x => { let ok = false; walkSteps(l.steps, s => { if (s === x.step) ok = true; }); return ok; }), before = JSON.stringify({ steps: l.steps, vars: l.vars }); end(); if (!p.length) return;
+    daysApply(l, p); save(); renderAll();
+    toastAction(`📅 날짜 ${p.length}곳을 실행하는 날로 바꿨어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('되돌렸어요'); }, true);
+  };
+  document.body.append(d); d.showModal(); tell();
+}
+/* 편집 창: 지금 적힌 값에 날짜가 있으면 한 줄 (누르면 저장하고 창을 엶) */
+function dayHint(s) {
+  const k = (DAY_IN[s.type] || []).find(k => daysIn(s[k]).length); if (!k || s.secret === true || (s.type === 'setvar' && s.from !== 'text')) return '';
+  return `<div class="field rec-hint"><span>📅 늘 같은 날짜</span><p class="hint" style="margin:0 0 6px">언제 돌려도 같은 날짜(<b>${escapeHtml(daysIn(s[k])[0].word)}</b>)가 들어가요. 돌리는 날에 맞춰 바뀌어야 하면 바꾸세요.</p><button type="button" class="mini" data-act="to-day">📅 실행하는 날로 바꾸기</button></div>`;
+}

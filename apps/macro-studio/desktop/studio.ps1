@@ -107,9 +107,10 @@ function RunEnv($m){   # 매크로에 넘길 것을 환경에 (부른 쪽이 켠
   return $give
 }
 function SecUsed($m, $give){ if($give -ne '' -and $script:hours -eq 0){ foreach($n in @($m.sec)){ [void]$script:sec.Remove([string]$m.room + "`t" + [string]$n) } } }   # 기억 안 함: 한 번 넘겼으면 잊음
+function AutoOff(){ if($script:wrun -and -not $script:wrun.proc.HasExited){ throw '🚦 저절로 시작한 매크로가 돌고 있어요. 끝난 뒤에 다시 하세요 (F9 = 끝내기).' } }   # 두 매크로가 마우스를 같이 움직이지 않게
 function DoRun($m){
   if($script:run){ throw '지금 돌고 있는 매크로가 있어요. 끝난 뒤에 다시 하세요.' }
-  if($script:rec){ throw '녹화를 먼저 끝내세요.' }
+  if($script:rec){ throw '녹화를 먼저 끝내세요.' }; AutoOff
   $dir = LoopDir ([string]$m.folder); $mode = [string]$m.mode; if(-not $RunArg.ContainsKey($mode)){ throw "모르는 실행 방법이에요: $mode" }
   $part = ($mode -eq 'part' -or $mode -eq 'look'); $py = ([string]$m.lang -eq 'py' -and -not $part); $file = Join-Path $dir $(if($py){ 'RUN.bat' } elseif($part){ 'part.ps1' } else { 'macro.ps1' })   # part = 이 동작만·여기부터, look = 누르지 않고 자리만 (예약 실행이 쓰는 macro.ps1 은 안 건드림)
   if(-not (Test-Path -LiteralPath $file)){ throw "실행 파일이 없어요: $file" }
@@ -142,7 +143,7 @@ function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
 function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림을 그 작업방 폴더\녹화그림 에 (이 PC 에만)
   if($script:rec){ throw '이미 녹화 창이 열려 있어요.' }
   if($script:run){ throw '매크로가 돌고 있어요. 끝난 뒤에 다시 하세요.' }
-  if($script:wrun -and -not $script:wrun.proc.HasExited){ throw '🚦 저절로 시작한 매크로가 돌고 있어요. 끝난 뒤에 다시 하세요 (F9 = 끝내기).' }
+  AutoOff
   $f = Join-Path (Join-Path $Root 'tools') 'record.ps1'; if(-not (Test-Path -LiteralPath $f)){ throw "녹화 도구가 없어요: $f" }
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
@@ -548,7 +549,7 @@ function WatchTick($out){
     $script:wjob = @{ h = $script:wps.BeginInvoke(); all = $all; wins = $wins }
   }
   WatchGo $out
-  $s = J @{ ev = 'watch'; list = (WatchSay) }; if($s -cne $script:wsaid){ $script:wsaid = $s; [void]$out.Add($s) }
+  $s = J @{ ev = 'watch'; list = (WatchSay) }; if($s -cne $script:wsaid -and ($script:wsaid -ne '' -or $script:watch.Count)){ $script:wsaid = $s; [void]$out.Add($s) }
 }
 
 # ---------- 화면의 말 받기 ----------
@@ -610,7 +611,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
       $script:rec = $null; & $script:Back; [void]$out.Add((J @{ ev = ($st.ev + '.end'); text = $t; code = $code; folder = $st.folder }))
     }
   }
-  WatchTick $out
+  try { WatchTick $out } catch {}   # 🚦 때문에 실행 끝남 같은 말이 막히지 않게
   if(SecTidy){ $o = SecSay; $o.ev = 'sec'; [void]$out.Add((J $o)) }   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()

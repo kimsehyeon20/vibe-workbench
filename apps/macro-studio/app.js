@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.24-2';
+const APP_VERSION = '2026.12.24-3';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -191,11 +191,19 @@ function textOpDesc(s) {
   }
 }
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
-const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
+const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', dot: '날짜 (2026.10.07)', slash: '날짜 (2026/10/07)', num: '날짜 (20261007)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
+/* 어느 날부터 셀지 (P5): 비우면 오늘. 며칠 뒤/전(dateOffset)은 거기서 셈 → [이번 달 1일 + 24일] = 이번 달 25일 */
+const DATE_BASE = { today: '오늘', first: '이번 달 1일', last: '이번 달 말일', pfirst: '지난달 1일', plast: '지난달 말일' };
+function dateBaseOf(s) { return Object.hasOwn(DATE_BASE, s.dateBase) ? s.dateBase : 'today'; }
+function dayWord(base, off) { const n = num(off), k = Object.hasOwn(DATE_BASE, base) ? base : 'today'; return k === 'today' && Math.abs(n) === 1 ? (n > 0 ? '내일' : '어제') : k === 'first' && n > 0 && n < 28 ? `이번 달 ${n + 1}일` : DATE_BASE[k] + (n ? ` ${Math.abs(n)}일 ${n > 0 ? '뒤' : '전'}` : ''); }
+/* 그 날을 만드는 식. now = 지금을 뜻하는 식 */
+function psDay(s, now = '(Get-Date)') { const n = num(s.dateOffset) || 0, one = `${now}.AddDays(1 - ${now}.Day)`; return { today: `${now}.AddDays(${n})`, first: `${one}.AddDays(${n})`, last: `${one}.AddMonths(1).AddDays(${n - 1})`, pfirst: `${one}.AddMonths(-1).AddDays(${n})`, plast: `${one}.AddDays(${n - 1})` }[dateBaseOf(s)]; }
+function pyDay(s, now = 'datetime.datetime.now()') { const n = num(s.dateOffset) || 0, day = k => `datetime.timedelta(days=${k})`, one = `${now}.replace(day=1)`; return { today: `${now} + ${day(n)}`, first: `${one} + ${day(n)}`, last: `(${one} + ${day(31)}).replace(day=1) + ${day(n - 1)}`, pfirst: `(${one} - ${day(1)}).replace(day=1) + ${day(n)}`, plast: `${one} + ${day(n - 1)}` }[dateBaseOf(s)]; }
+function ahkDay(s) { const n = num(s.dateOffset) || 0, one = 'FormatTime(A_Now, "yyyyMM") "01" FormatTime(A_Now, "HHmmss")', first = (x, k) => `FormatTime(DateAdd(${x}, ${k}, "Days"), "yyyyMM") "01" FormatTime(A_Now, "HHmmss")`; return { today: `DateAdd(A_Now, ${n}, "Days")`, first: `DateAdd(${one}, ${n}, "Days")`, last: `DateAdd(${first(one, 31)}, ${n - 1}, "Days")`, pfirst: `DateAdd(${first(one, -1)}, ${n}, "Days")`, plast: `DateAdd(${one}, ${n - 1}, "Days")` }[dateBaseOf(s)]; }
 /* 각 언어로 "그 조각" 값을 만드는 식 (PS: $dte, PY: _dte, AHK: dte 라는 날짜값을 미리 둠) */
-function psDatePart(part) { return ({ yyyy: '$dte.Year.ToString()', M: '$dte.Month.ToString()', MM: "$dte.ToString('MM')", d: '$dte.Day.ToString()', dd: "$dte.ToString('dd')", date: "$dte.ToString('yyyy-MM-dd')", datek: '("{0}년 {1}월 {2}일" -f $dte.Year, $dte.Month, $dte.Day)', HH: "$dte.ToString('HH')", mm: "$dte.ToString('mm')", time: "$dte.ToString('HH:mm')" })[part] || '$dte.Year.ToString()'; }
-function pyDatePart(part) { return ({ yyyy: 'str(_dte.year)', M: 'str(_dte.month)', MM: 'f"{_dte.month:02d}"', d: 'str(_dte.day)', dd: 'f"{_dte.day:02d}"', date: '_dte.strftime("%Y-%m-%d")', datek: 'f"{_dte.year}년 {_dte.month}월 {_dte.day}일"', HH: 'f"{_dte.hour:02d}"', mm: 'f"{_dte.minute:02d}"', time: '_dte.strftime("%H:%M")' })[part] || 'str(_dte.year)'; }
-function ahkDatePart(part) { return ({ yyyy: 'FormatTime(dte, "yyyy")', M: '(FormatTime(dte, "MM") + 0)', MM: 'FormatTime(dte, "MM")', d: '(FormatTime(dte, "dd") + 0)', dd: 'FormatTime(dte, "dd")', date: 'FormatTime(dte, "yyyy-MM-dd")', datek: '(FormatTime(dte, "yyyy") "년 " (FormatTime(dte, "MM") + 0) "월 " (FormatTime(dte, "dd") + 0) "일")', HH: 'FormatTime(dte, "HH")', mm: 'FormatTime(dte, "mm")', time: 'FormatTime(dte, "HH:mm")' })[part] || 'FormatTime(dte, "yyyy")'; }
+function psDatePart(part) { return ({ yyyy: '$dte.Year.ToString()', M: '$dte.Month.ToString()', MM: "$dte.ToString('MM')", d: '$dte.Day.ToString()', dd: "$dte.ToString('dd')", date: "$dte.ToString('yyyy-MM-dd')", datek: '("{0}년 {1}월 {2}일" -f $dte.Year, $dte.Month, $dte.Day)', dot: "$dte.ToString('yyyy.MM.dd')", slash: "($dte.ToString('yyyy') + '/' + $dte.ToString('MM') + '/' + $dte.ToString('dd'))", num: "$dte.ToString('yyyyMMdd')", HH: "$dte.ToString('HH')", mm: "$dte.ToString('mm')", time: "$dte.ToString('HH:mm')" })[part] || '$dte.Year.ToString()'; }
+function pyDatePart(part) { return ({ yyyy: 'str(_dte.year)', M: 'str(_dte.month)', MM: 'f"{_dte.month:02d}"', d: 'str(_dte.day)', dd: 'f"{_dte.day:02d}"', date: '_dte.strftime("%Y-%m-%d")', datek: 'f"{_dte.year}년 {_dte.month}월 {_dte.day}일"', dot: '_dte.strftime("%Y.%m.%d")', slash: '_dte.strftime("%Y/%m/%d")', num: '_dte.strftime("%Y%m%d")', HH: 'f"{_dte.hour:02d}"', mm: 'f"{_dte.minute:02d}"', time: '_dte.strftime("%H:%M")' })[part] || 'str(_dte.year)'; }
+function ahkDatePart(part) { return ({ yyyy: 'FormatTime(dte, "yyyy")', M: '(FormatTime(dte, "MM") + 0)', MM: 'FormatTime(dte, "MM")', d: '(FormatTime(dte, "dd") + 0)', dd: 'FormatTime(dte, "dd")', date: 'FormatTime(dte, "yyyy-MM-dd")', datek: '(FormatTime(dte, "yyyy") "년 " (FormatTime(dte, "MM") + 0) "월 " (FormatTime(dte, "dd") + 0) "일")', dot: 'FormatTime(dte, "yyyy.MM.dd")', slash: '(FormatTime(dte, "yyyy") "/" FormatTime(dte, "MM") "/" FormatTime(dte, "dd"))', num: 'FormatTime(dte, "yyyyMMdd")', HH: 'FormatTime(dte, "HH")', mm: 'FormatTime(dte, "mm")', time: 'FormatTime(dte, "HH:mm")' })[part] || 'FormatTime(dte, "yyyy")'; }
 
 const HOTKEYS = {
   copy:     { label: '복사 (Ctrl+C)',         ahk: '^c',      py: ['ctrl', 'c'],  sk: '^c' },
@@ -1304,7 +1312,7 @@ function stepDesc(s) {
       const n = cleanVarName(s.name) || '?';
       if (s.from === 'read') return `{${n}} ← 화면 영역의 ${s.read === 'number' ? '숫자' : '글자'}`;
       if (s.from === 'clip') return `{${n}} ← 클립보드(복사한 값)`;
-      if (s.from === 'date') { const off = num(s.dateOffset); return `{${n}} ← 오늘 ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}${off ? ` (${off > 0 ? '+' : ''}${off}일)` : ''}`; }
+      if (s.from === 'date') return `{${n}} ← ${dayWord(s.dateBase, s.dateOffset)} ${(DATE_PARTS[s.datePart] || '날짜').replace(/ .*/, '')}`;
       if (s.from === 'ask') return `{${n}} ← 실행할 때 물어보기${s.secret === true ? ' (가림)' : ''}`;
       if (s.from === 'calc') return `{${n}} ← 계산 ${String(s.value ?? '').slice(0, 30)}`;
       if (s.from === 'textop') return SECRET_NAME.test(n) ? `{${n}} ← 글자 다듬기 (가림)` : `{${n}} ← 다듬기: ${textOpDesc(s)}`;
@@ -1931,7 +1939,7 @@ function renderSheetBody() {
   const l = activeLoop();
   $('#sheet').classList.toggle('choosing', kindOpen);
   if (kindOpen) { kindRender(body); return; }   // 종류 고르는 화면 (F3, easy.js)
-  let html = kindNowHtml() + fieldsFor(draft.type);
+  let html = kindNowHtml() + fieldsFor(draft.type) + (editingId != null && typeof dayHint === 'function' ? dayHint(draft) : '');   // 📅 늘 같은 날짜 (dates.js)
   // 모든 동작 공통: 메모(무엇을·왜) · 실행 전 확인
   html += `<details class="step-extra"${cleanNote(draft.note) || draft.confirm || draft.off ? ' open' : ''}><summary>📝 메모 · 🙋 실행 전 확인 · ⏸ 끄기</summary>`
     + inpT('메모 (무엇을·왜 — 실행 창과 AI 도우미가 읽어요)', 'note', '예: 결재 올리기 단추 누르기', 'maxlength="200"')
@@ -2418,8 +2426,8 @@ function fieldsFor(type) {
         h += `<p class="hint">바로 앞에 <b>단축키 "복사"</b>를 넣으세요. 복사된 글자가 변수에 담겨요(엑셀 칸 값 등).</p>` + toReadHtml('끌어서 고르고 복사하지 않아도 이름표 옆 글자를 바로 담아요.');
       } else if (draft.from === 'date') {
         if (!DATE_PARTS[draft.datePart]) draft.datePart = 'yyyy';
-        h += selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('며칠 뒤/전 (0=오늘, 1=내일, -1=어제)', 'dateOffset')
-          + `<p class="hint">PC 시계의 <b>오늘 날짜·시각</b>을 넣어요. 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
+        h += selF('어느 날', 'dateBase', DATE_BASE) + selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('거기서 며칠 뒤/전 (0=그날, 1=다음 날, -1=전날)', 'dateOffset')
+          + `<p class="hint">PC 시계의 <b>실행하는 날</b>로 계산해 넣어요(이번 달 1일 + 24일 = 이번 달 25일). 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
       } else if (draft.from === 'ask') {
         h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
           + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
@@ -2630,6 +2638,8 @@ function bindFields() {
   };
   const toSet = body.querySelector('[data-act="to-set"]');
   if (toSet) toSet.onclick = () => { setType('webset'); toast('✍️ 웹 칸에 값 넣기로 바꿨어요 — 칸 옆의 이름표를 적고 [저장]. 앞에 그 칸을 누르는 동작이 있으면 지워도 돼요'); };
+  const toDay = body.querySelector('[data-act="to-day"]');
+  if (toDay) toDay.onclick = () => { const id = editingId; if (!sheetCommit()) return; hideSheet('#sheet', '#sheet-bg'); daysOpen(activeLoop(), id); };
   const toRead = body.querySelector('[data-act="to-read"]');
   if (toRead) toRead.onclick = () => {   // 변수 ← 화면 영역·클립보드 → 📖 웹 글자 읽기 (담을 변수·숫자만은 그대로)
     const was = draft; setType('webread');
@@ -2737,6 +2747,7 @@ function finalizeDraft(d) {
   if (d.type === 'group') { d.tries = groupTries(d); if (d.tries < 2) delete d.tries; }   // 📂 (K3)
   if (d.type === 'excel') { if (d.many !== true) delete d.many; if (d.clear !== true || !d.many || d.pos === 'next') delete d.clear; }   // 📊 표로 나눠 넣기 (D18)
   if (d.type === 'setvar' && d.from !== 'excel') { delete d.file; delete d.sheet; delete d.cell; }
+  if (d.type === 'setvar' && (d.from !== 'date' || dateBaseOf(d) === 'today')) delete d.dateBase;
   if (d.type === 'hotkey') {
     if (String(d.preset).startsWith('my:')) {
       const mk = myKey(d.preset.slice(3));
@@ -3576,7 +3587,7 @@ function emitAHK(steps, L, pad0, ctx) {
       const n = `"${ahkStr(cleanVarName(s.name))}"`;
       if (s.from === 'clip') L.push(pad + `MacroVars[${n}] := A_Clipboard`);
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
-      else if (s.from === 'date') { L.push(pad + `dte := DateAdd(A_Now, ${num(s.dateOffset) || 0}, "Days")`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
+      else if (s.from === 'date') { L.push(pad + `dte := ${ahkDay(s)}`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
       else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
       else if (s.from === 'textop') L.push(pad + `MacroVars[${n}] := TextOp(${ahkFill(s.value)}, "${textOpOf(s)}", ${ahkFill(s.a)}, ${ahkFill(s.b)}, ${textOpN(s)})   ; [변수 ← 글자 다듬기]`);
       else if (s.from === 'calc') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 계산] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
@@ -10246,7 +10257,7 @@ function genPSSetVar(s) {
     `  if($null -ne $xv){ SetVar ${k} $xv; Write-Host (${psStr('   {' + nm + '} = ')} + $xv); break }`,
     `  if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg)) -eq 'skip'){ SetVar ${k} ''; break }`, '}'];
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
-  if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`$dte = (Get-Date).AddDays(${off})`, `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
+  if (s.from === 'date') { return [...(dateBaseOf(s) === 'today' ? [`$dte = ${psDay(s)}`] : ['$dt0 = Get-Date', `$dte = ${psDay(s, '$dt0')}`]), `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
     if (s.secret === true) return [`SetVar ${k} (AskSec ${k} ${psStr(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
     const def = String(s.askDefault || ''); const label = String(s.askText || '값을 입력하세요') + (def ? ` (기본값 ${def} — 그냥 엔터)` : '');
@@ -11748,7 +11759,7 @@ function genPYSetVar(s) {
     `    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]`, "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
     `    if error_pause(_msg) == 'skip': V[${k}] = ''; break`];
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
-  if (s.from === 'date') { const off = num(s.dateOffset) || 0; return [`_dte = datetime.datetime.now() + datetime.timedelta(days=${off})`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
+  if (s.from === 'date') { return [`_dte = ${pyDay(s)}`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
   if (isSecAsk(s)) return [`V[${k}] = ask_sec(${k}, ${pyJ(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
   if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['wait_man(); focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
   if (s.from === 'read') {
@@ -15940,10 +15951,10 @@ const AUTO_WAIT = '   … 사람을 기다려요';
 /* 🔔 사람을 기다릴 때 윈도우 알림 (P3) — 이 PC 안에서만, 바깥으로 아무것도 안 보냄. 잠금 화면에도 뜰 수 있어 작업방 이름과 누를 키만 적음(화면 내용·값은 안 적음).
    아무도 안 오면 1분·5분·15분에 소리 한 번씩. 답하면(다음 동작) 알림을 거둠 */
 const BELL_STOP = '멈춰서 기다려요. 검은 창을 보고 F8 = 계속 · F7 = 건너뛰기 · F9 = 끝내기', BELL_ASK = '답을 기다려요. 검은 창을 보세요 (F9 = 끝내기)';
-function bellName(l) { return '매크로 ' + sayCut(l.name || '', 40); }
+function bellName(l) { return ('매크로 ' + sayCut(String(l.name || '').replace(/[\x00-\x1f]+/g, ' '), 40)).slice(0, 60).replace(/[\ud800-\udbff]$/, ''); }   // 윈도우 한도: 제목 63글자, 넘치면 알림이 안 뜸
 function psBellFns(l) {
   return [`function CallMan($say = ${psStr(BELL_ASK)}){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
-    '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l).slice(0, 60))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}`,
+    '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}`,
     '}',
     'function Remind(){ $s = $script:bellT.Elapsed.TotalSeconds; if($script:bellN -lt 3 -and $s -ge @(60, 300, 900)[$script:bellN]){ $script:bellN++; try { [console]::Beep(880, 200); [console]::Beep(660, 200) } catch {} } }   # 아무도 안 오면 1분·5분·15분에 소리',
     'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null } }   # 답했으니 알림을 거둠'];
@@ -15959,7 +15970,7 @@ function pyBellFns(l) {
     '        u.CreateWindowExW.restype = t.HWND; u.CreateWindowExW.argtypes = [t.DWORD, t.LPCWSTR, t.LPCWSTR, t.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, t.HWND, t.HMENU, t.HINSTANCE, t.LPVOID]',
     '        u.LoadIconW.restype = t.HICON; u.LoadIconW.argtypes = [t.HINSTANCE, ctypes.c_void_p]; u.DestroyWindow.argtypes = [t.HWND]; s.Shell_NotifyIconW.argtypes = [t.DWORD, ctypes.POINTER(N)]',
     '        n = N(); n.size = ctypes.sizeof(N); n.hwnd = u.CreateWindowExW(0, "STATIC", "", 0, 0, 0, 0, 0, None, None, None, None); n.id = 1; n.flags = 2 | 4 | 16; n.icon = u.LoadIconW(None, 32515)',
-    `        n.tip = ${pyJ(bellName(l).slice(0, 60))}; n.title = ${pyJ(bellName(l))}; n.info = str(say)[:250]; n.kind = 2`,
+    `        n.tip = ${pyJ(bellName(l))}; n.title = ${pyJ(bellName(l))}; n.info = str(say)[:250]; n.kind = 2`,
     '        s.Shell_NotifyIconW(0, ctypes.byref(n)); _bell["n"] = lambda: (s.Shell_NotifyIconW(2, ctypes.byref(n)), u.DestroyWindow(n.hwnd)); _bell["t"] = time.monotonic(); _bell["k"] = 0',
     '    except Exception: pass',
     'def remind():   # 아무도 안 오면 1분·5분·15분에 소리',
