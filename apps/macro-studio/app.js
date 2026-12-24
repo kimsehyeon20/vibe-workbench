@@ -1043,6 +1043,7 @@ function migrateStep(s) {
   if (s.type === 'repeat') {
     if (!Array.isArray(s.children)) s.children = [];
     if (s.count == null) s.count = 1;
+    if (s.rowFail !== 'next' || s.mode !== 'rows') delete s.rowFail; if (s.mode !== 'rows' || !String(s.mark ?? '').trim()) delete s.mark; else s.mark = String(s.mark).trim().toUpperCase();   // 📗 줄마다 결과 (Q3)
     if ('mode' in s && s.mode !== 'rows') delete s.mode;   // 방식: 없음 = 횟수(멈출 때까지 = count 0), 'rows' = 📗 엑셀 줄마다 (D9). 모르는 값은 횟수 방식으로
   }
   if (s.type === 'group') {   // 📂 이름 묶음 (K3)
@@ -1323,7 +1324,7 @@ function stepDesc(s) {
     case 'aiask': return aiaskDesc(s);
     case 'repeat': { const n = kidsText(s.children), iv = cleanVarName(s.indexVar);
       if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
-        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}`; }
+        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}${rowsMark(s) ? ` · 결과는 ${rowsMark(s)}열에` : ''}${rowsNext(s) ? ' · 안 되면 다음 줄로' : ''}`; }
       return al + `${repCount(s) > 0 ? `${repCount(s)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'call': return `작업방 '${callName(s)}' 실행${callLoop(s) ? ` (동작 ${countSteps(callLoop(s))}개)` : ''}`;
     case 'group': return s.called ? `작업방 '${groupName(s)}' 실행 (동작 ${countSteps({ steps: s.children })}개)` : al + `묶음 (동작 ${kidsText(s.children)})${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}`;
@@ -1576,6 +1577,8 @@ function stepIssue(s) {
         if (c && (!/^[A-Za-z]{1,3}$/.test(c) || [...c.toUpperCase()].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) > 16384)) return '끝을 볼 열 이름이 이상해요 (예: A — 엑셀은 XFD 까지)';
         if (s.indexFrom !== '' && s.indexFrom != null && !(Number.isInteger(Number(s.indexFrom)) && Number(s.indexFrom) >= 1 && Number(s.indexFrom) <= 1048576)) return '첫 줄은 1 이상의 정수로 적으세요 (예: 2)';
         if (!cleanVarName(s.indexVar)) return '줄 번호를 담을 변수 이름을 정하세요 (예: 줄)';
+        const mk = String(s.mark ?? '').trim(); if (mk && (!/^[A-Za-z]{1,3}$/.test(mk) || [...mk.toUpperCase()].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) > 16384)) return '결과를 적을 열 이름이 이상해요 (예: H)';
+        if (mk && mk.toUpperCase() === rowsCol(s)) return `결과를 적을 열이 끝을 볼 열(${rowsCol(s)})과 같아요 — 비어 있는 다른 열로 정하세요`;
         if (cleanVarName(s.rowVar) && cleanVarName(s.rowVar).toLowerCase() === cleanVarName(s.indexVar).toLowerCase()) return '줄 번호 변수와 값 변수 이름이 같아요';
       } else if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)';
       if (!countOf(s.children)) return '반복할 동작을 넣으세요';
@@ -2544,7 +2547,11 @@ function fieldsFor(type) {
           + inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
           + inpT('끝을 볼 열 (이 열이 빈 칸이면 끝)', 'col', '예: A') + inpN('첫 줄', 'indexFrom', 'min="1" placeholder="2"')
           + inpT('줄 번호를 담을 변수', 'indexVar', '예: 줄', 'list="dl-var"') + inpT('그 열의 값을 담을 변수 (비우면 안 씀)', 'rowVar', '예: 값', 'list="dl-var"')
-          + `<p class="hint">1번째 줄이 머리글이면 첫 줄 2. 다른 열은 안에 📦 변수 → <b>엑셀 칸 값</b>(칸 <b>B{${iv}}</b>)으로 읽고, 결과는 📗 <b>엑셀 칸에 입력</b>(칸 <b>C{${iv}}</b>)으로 옆 칸에 적어요. 칸에 <b>보이는 그대로</b> 읽고, 빈칸·줄바꿈만 있는 칸도 빈 칸으로 봐요. 엑셀을 못 읽으면 멈춰 물어요(F8 다시 읽기 · F7 이 반복 끝내기). 안전장치: ${ROWS_MAX}줄에서 끝. 무설치·파이썬 전용(.ahk 는 이 반복을 건너뛰어요).</p>`;
+          + inpT('✅ 줄마다 결과를 적을 열 (비우면 안 적음)', 'mark', '예: H — 비어 있는 열')
+          + `<p class="hint">줄이 끝날 때마다 이 열에 <b>완료 · 실패(까닭) · 건너뜀</b>을 적고 저장해요. 다시 실행하면 <b>완료가 아닌 줄만</b> 해요. 상신·전송·저장처럼 되돌릴 수 없는 단추는 누르기 직전에 <b>확인 필요</b>를 먼저 적어 둬서, 도중에 멈춰도 두 번 누르지 않아요. 그 열에 다른 글이 있으면 덮어쓰지 않고 물어요.</p>`
+          + chips('한 줄이 안 되면', 'rowFail', { stop: '✋ 멈춰서 묻기', next: '⏭ 그 줄만 넘기고 다음 줄' }, draft.rowFail === 'next' ? 'next' : 'stop')
+          + (draft.rowFail === 'next' ? `<p class="hint">안에서 못 찾거나 못 넣어 멈출 일이 생기면 묻지 않고 다음 줄로 가요('매크로 멈추기'로 정한 동작은 그대로 멈춤). 다음 줄이 엉뚱한 화면에서 시작하지 않게 안의 <b>맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기</b>를 두세요. 잇따라 ${ROWS_RUN}줄이 안 되면 그때는 멈춰 물어요.</p>` : '')
+          + `<p class="hint">1번째 줄이 머리글이면 첫 줄 2. 다른 열은 안에 📦 변수 → <b>엑셀 칸 값</b>(칸 <b>B{${iv}}</b>)으로 읽고, 읽어 온 값은 📗 <b>엑셀 칸에 입력</b>(칸 <b>C{${iv}}</b>)으로 옆 칸에 적어요. 칸에 <b>보이는 그대로</b> 읽고, 빈칸·줄바꿈만 있는 칸도 빈 칸으로 봐요. 엑셀을 못 읽으면 멈춰 물어요(F8 다시 읽기 · F7 이 반복 끝내기). 안전장치: ${ROWS_MAX}줄에서 끝. 무설치·파이썬 전용(.ahk 는 이 반복을 건너뛰어요).</p>`;
       }
       if (draft.loopMode === 'forever') h += `<p class="hint"><b>계속 반복</b>해요. 끝내려면 ${CTRL_KEYS.stopLabel}(종료), 또는 안에 <b>조건 + ⏏️ 반복 빠져나가기</b>를 넣어 "이럴 때 끝" 을 정하세요. 전체를 계속 돌리려면 모든 동작을 이 반복문 하나에 담으세요.</p>`;
       else h += inpN('반복 횟수', 'count', 'min="1"');
@@ -2747,9 +2754,10 @@ function finalizeDraft(d) {
     delete d.loopMode;
     if (rows) {
       d.mode = 'rows'; d.col = String(d.col ?? '').trim().toUpperCase() || 'A'; d.indexVar = cleanVarName(d.indexVar) || '줄'; d.indexFrom = rowsFrom(d);
+      d.mark = String(d.mark ?? '').trim().toUpperCase(); if (!d.mark) delete d.mark; if (d.rowFail !== 'next') delete d.rowFail;
       d.rowVar = d.rowVar == null ? '값' : cleanVarName(d.rowVar); d.file = String(d.file ?? ''); d.sheet = String(d.sheet ?? '');
     } else {
-      delete d.mode; delete d.col; delete d.rowVar; delete d.file; delete d.sheet;
+      delete d.mark; delete d.rowFail; delete d.mode; delete d.col; delete d.rowVar; delete d.file; delete d.sheet;
       d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d);
     }
   }
@@ -4088,8 +4096,8 @@ function psConfirmFn(l) {
     '    $null = TakeKey 0; $script:kq = $script:kq -band (-bnot 19)   # 미리 눌러 둔 F7·F8·F6 은 무시',
     "    while($r -eq ''){",
     '      Start-Sleep -Milliseconds 80; if($script:bell){ Remind }',
-    "      if(TakeKey 4){ RunLog '   → 확인 창에서 끝냄(F9)'; Write-Host '[] 확인에서 매크로를 끝냈어요'; exit }",
-    '      if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }',
+    `      if(TakeKey 4){ ${needsRowRec(l.steps) ? 'MarkBack; ' : ''}RunLog '   → 확인 창에서 끝냄(F9)'; Write-Host '[] 확인에서 매크로를 끝냈어요'; exit }`,
+    `      if((TakeKey 8) -and $script:canRestart){ ${needsRowRec(l.steps) ? 'MarkBack; ' : ''}throw "RESTART" }`,
     "      if(TakeKey 1){ $r = 'skip' } elseif($script:StepOn -and (TakeKey 16)){ $r = 'skip'; $by = 'F6' } elseif(TakeKey 2){ $r = 'yes' } elseif(TakeKey 16){ $r = 'all' }   # 옆 키가 같이 눌렸으면 건너뛰기가 먼저",
     '    }',
     '  } finally { [U]::FreeLearn(); [U]::HideCon($prevWin) }',
@@ -6807,7 +6815,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
   if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; ' + genBack + 'RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(SET_KEYS)}) -eq 'skip'){ break }`);
   L.push('}');
   const out = [(alt ? psAltData(s) + '; ' : '') + '$ok = $false' + (nf === 'next' ? '; $nx = $false' : ''), ...(refs.length ? [`if(TextGuard @(${refs.map(psStr).join(', ')}) @(${sec.map(psStr).join(', ')})){`, ...L.map(x => '  ' + x), '}'] : L)];
@@ -6832,7 +6840,7 @@ function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
   if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 넣기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); ' + genBack + 'print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(SET_KEYS)}) == 'skip': break`);
   const out = [(alt ? pyAltData(s) + '; ' : '') + '_ok = False' + (nf === 'next' ? '; _nx = False' : ''), ...(refs.length ? [`if text_guard([${refs.map(pyJ).join(', ')}], [${sec.map(pyJ).join(', ')}]):`, ...L.map(x => '    ' + x)] : L)];
   if (cleanVarName(s.saveTo)) out.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _ok else "0"`);
@@ -9459,7 +9467,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
   if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 빈 값으로 두고 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); ' + genBack + 'print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys=${pyJ(READ_KEYS)}) == 'skip': break`);
   if (genFresh.has(to)) L.push(`if _t is not None: _read_old[${pyJ(to)}] = _rd_body[0]   # '지난번과 달라질 때까지'가 견줄 것`);
   L.push(`read_put(${pyJ(to)}, _t, ${s.read === 'number' ? 'True' : 'False'}, ${genSecrets.has(to) ? 'True' : 'False'}${isTableRead(s) ? ', True' : ''})`);
@@ -9760,6 +9768,168 @@ function isRowsLoop(s) { return !!s && s.type === 'repeat' && s.mode === 'rows';
 function rowsCol(s) { const c = String((s && s.col) ?? '').trim().toUpperCase(); return /^[A-Z]{1,3}$/.test(c) ? c : 'A'; }   // 이상한 열은 편집 검사가 빨갛게, 생성은 A
 function rowsFrom(s) { const v = Number(s && s.indexFrom); return s && s.indexFrom !== '' && s.indexFrom != null && Number.isFinite(v) ? Math.min(1048576, Math.max(1, Math.floor(v))) : 2; }   // 첫 줄 (비우면 2 — 1번째 줄은 머리글)
 function rowsVar(s) { return cleanVarName(s && s.indexVar) || '줄'; }   // 줄 번호 변수 (비우면 편집 검사가 빨갛게, 생성은 '줄')
+/* 📗 줄마다 결과 적기 · 한 줄이 안 되면 다음 줄로 (Q3) — UiPath 의 거래 상태, Robocorp 의 일감 됨/안 됨과 같은 생각.
+   mark = 결과를 적을 열: '완료 12-24 09:10' · '실패 …: 까닭' · '건너뜀 …' · '확인 필요 …'. 완료·확인 필요로 시작하는 줄은 다시 돌릴 때 안 함(→ 못 한 줄만 다시), 모르는 글은 덮어쓰지 않고 물음.
+   되돌릴 수 없는 단추(상신·전송·저장…)는 누르기 직전에 '확인 필요'를 먼저 적음 → 그 뒤 멈추거나 PC 가 꺼져도 다시 돌릴 때 두 번 누르지 않음.
+   rowFail = 'next': 그 줄에서 사람에게 물을 일이 생기면 묻지 않고 실패로 적고 다음 줄. 잇따라 ROWS_RUN 줄이 안 되면(로그인 풀림 등) 멈춰 물음. */
+const ROWS_RUN = 5, ROW_RISK = new RegExp(IRREVERSIBLE, 'i');
+function rowsMark(s) { const c = String((s && s.mark) ?? '').trim().toUpperCase(); return isRowsLoop(s) && /^[A-Z]{1,3}$/.test(c) && c !== rowsCol(s) ? c : ''; }
+function rowsNext(s) { return isRowsLoop(s) && s.rowFail === 'next'; }
+function rowsRec(s) { return !!rowsMark(s) || rowsNext(s); }
+function needsRowRec(steps) { return anyStep(steps, rowsRec); }
+function pressRisk(s) {   // 누르면 되돌릴 수 없는 단추면 그 이름 (아니면 '')
+  const note = cleanNote(s.note), short = note.split(' — ')[0].slice(0, 40);
+  if (['click', 'hotkey'].includes(s.type)) return ROW_RISK.test(note) ? short : '';
+  if (!isFindStep(s) || ['none', 'gone', 'move'].includes(s.act) || isReadStep(s) || isSetStep(s)) return '';
+  const nm = String((s.type === 'imgclick' ? cleanImgName(s.img) : s.type === 'textclick' ? s.text : webText(s)) || ''), rn = String((s.rec || {}).name || '');
+  return ROW_RISK.test([nm, rn, note].join('\n')) ? ((ROW_RISK.test(rn) ? rn : nm) || rn || short).slice(0, 40) : '';   // 메모에만 있으면 화면에 보이는 이름으로
+}
+function rowIn(ctx) { const n = (ctx.nest || []).filter(x => x.t === 'r'), x = n[n.length - 1]; return x && x.rec ? x : null; }   // 가장 가까운 반복이 결과를 적는 엑셀 줄마다면
+function rowUp(ctx) { return (ctx.nest || []).filter(x => x.t === 'r' && x.rec).pop() || null; }   // 감싼 것 중 가장 안쪽의 결과 적는 반복 (사이에 다른 반복이 있어도)
+function psRowRec() {
+  return [
+    "$script:rowRec = $null; $script:rowOut = $false; $script:rowWhy = ''   # 📗 지금 하는 엑셀 줄 (결과 적기 · 안 되면 다음 줄로)",
+    "function MarkAt(){ return [DateTime]::Now.ToString('MM-dd HH:mm') }",
+    'function MarkReady($m, [int]$from){   # 적을 수 있는 파일인지 + 머리글이 비었으면 결과 라고 적음 + 파일·시트를 못 박음(도중에 다른 엑셀이 앞에 와도 그 파일에)',
+    '  $wb = XlBook (XlApp) $m.F; $ws = XlSheet $wb $m.Sh; $m.Save = ([string]$wb.Path -ne \'\')',
+    "  if($m.Save){ $fn = [string]$wb.FullName; $m.F = $(if($fn -match '^https?:'){ [string]$wb.Name } else { $fn }); $m.Sh = [string]$ws.Name }",
+    "  if($from -gt 1){ $c = $ws.Range($m.Col + [string]($from - 1)); if(([string]$c.Text).Trim() -eq ''){ $c.Value2 = '결과' } }",
+    '}',
+    'function MarkOpen($f, $sh, $col, [int]$from, $next, $say){   # 첫 줄 앞에서 한 번. $next = 안 되면 다음 줄로',
+    "  $m = @{ F = $f; Sh = $sh; Col = $col; Next = [bool]$next; Say = $say; Up = $script:rowRec; Save = $false; Row = 0; N = 0; Sure = $false; Sent = $false; Miss = ''; F7 = 0; Run = 0; Ok = 0; Bad = 0; Pass = 0; Old = 0; Chk = 0 }",
+    '  $script:rowRec = $null',
+    "  while($m.Col -ne '' -and -not $script:DryRun){",
+    "    $script:lastErr = ''; try { MarkReady $m $from; break } catch { $script:xlMsg = $_.Exception.Message }",
+    "    RunLog $say; if((ErrorPause ('결과를 적을 수 없어요: ' + $script:xlMsg) $null $null 'F8 = 다시 해 보기 / F7 = 결과를 안 적고 처음 줄부터 / F9 = 종료') -eq 'skip'){ $m.Col = '' }",
+    '  }',
+    '  return $m',
+    '}',
+    'function MarkPut($m, $t){   # 결과 칸에 적고 저장 (시험 실행은 안 적음). 못 적으면 멈춰 물음',
+    "  if($m.Col -eq '' -or $script:DryRun){ return }",
+    '  $was = $script:rowRec; $e = $script:lastErr; $script:rowRec = $null; $script:xlPend = $null; $c = $m.Col + [string]$m.Row',
+    "  while($null -eq (ExcelPut $m.F $m.Sh 'cell' $c '' $t $m.Save $false)){",
+    "    RunLog $m.Say; if((ErrorPause ('엑셀 ' + $c + ' 칸에 결과를 못 적었어요: ' + $script:xlMsg) $null $null 'F8 = 다시 적기 / F7 = 안 적고 계속 / F9 = 종료') -eq 'skip'){ $script:xlPend = $null; break }",
+    '  }',
+    '  $script:rowRec = $was; $script:lastErr = $e',
+    '}',
+    "function MarkSay($m, $t, $c = 'Gray'){ $x = '   📗 ' + $m.Row + '줄: ' + $t; Write-Host $x -ForegroundColor $c; RunLog $x }",
+    "function MarkRow($m, [int]$row, [int]$n){   # 'do' = 이 줄을 함 · 'skip' = 안 함(이미 완료 · 확인 필요 · 다른 글) · 'end' = 반복 끝",
+    "  $script:rowRec = $null; $m.Row = $row; $m.N = $n; $m.Sure = $false; $m.Sent = $false; $m.Miss = ''; $m.F7 = 0",
+    `  if($m.Run -ge ${ROWS_RUN}){`,
+    "    RunLog $m.Say; if((ErrorPause ([string]$m.Run + '줄이 잇따라 안 됐어요 — 로그인이 풀렸거나 화면이 달라졌을 수 있어요. 화면을 보고 맞춰 주세요. 마지막 까닭: ' + $script:rowWhy) $null $null 'F8 = 다음 줄부터 계속 / F7 = 이 반복 끝내기 / F9 = 종료') -eq 'skip'){ return 'end' }",
+    '    $m.Run = 0',
+    '  }',
+    "  while($m.Col -ne ''){",
+    '    $c = $m.Col + [string]$row; $t = ExcelGet $m.F $m.Sh $c',
+    "    if($null -eq $t){ RunLog $m.Say; if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null 'F8 = 다시 읽기 / F7 = 이 줄 건너뛰기 / F9 = 종료') -eq 'skip'){ return 'skip' }; continue }",
+    '    $t = $t.Trim([char[]](32, 9, 13, 10, 160, 12288))',
+    "    if($t.StartsWith('완료', [StringComparison]::Ordinal)){ $m.Old++; MarkSay $m '이미 완료라 안 해요'; return 'skip' }",
+    "    if($t.StartsWith('확인 필요', [StringComparison]::Ordinal)){ $m.Chk++; MarkSay $m '확인 필요라 안 해요 — 됐는지 보고, 됐으면 완료로 고치고 안 됐으면 그 칸을 지우세요' 'Yellow'; return 'skip' }",
+    "    if($t -eq '' -or $t.StartsWith('실패', [StringComparison]::Ordinal) -or $t.StartsWith('건너뜀', [StringComparison]::Ordinal)){ break }",
+    "    RunLog $m.Say; if((ErrorPause ('엑셀 ' + $c + ' 칸에 다른 글이 있어 덮어쓰지 않았어요: ' + $t.Substring(0, [Math]::Min(40, $t.Length)) + ' — 결과 적을 열이 맞나요?') $null $null 'F8 = 다시 보기 / F7 = 이 줄 건너뛰기 / F9 = 종료') -eq 'skip'){ return 'skip' }",
+    '  }',
+    "  $script:rowRec = $m; return 'do'",
+    '}',
+    `function MarkSure($m, $what){ $m.Miss = '"' + $what + '" 안 누름'; MarkPut $m ('확인 필요 ' + (MarkAt) + ' — "' + $what + '" 누르기 직전까지 함'); $m.Sure = $true }   # 되돌릴 수 없는 단추 바로 앞`,
+    "function MarkSent($m){ $m.Sent = $true; $m.Miss = '' }   # 정말 눌렀음",
+    "function MarkBack(){ $m = $script:rowRec; if($null -ne $m -and $m.Sure -and -not $m.Sent){ MarkPut $m ('건너뜀 ' + (MarkAt) + ' — ' + $m.Miss) } }   # 묻는 동안 F9·F10: 아직 안 눌렀으니 다시 할 줄로",
+    'function MarkFail($m, $why, $quiet = $false){',
+    "  $script:rowRec = $m.Up; $m.Run++; $why = ([string]$why -replace '\\s+', ' ').Trim(); $script:rowWhy = $why; $w = $why.Substring(0, [Math]::Min(120, $why.Length))",
+    "  if($m.Sent){ $m.Chk++; MarkPut $m ('확인 필요 ' + (MarkAt) + ' — 누른 뒤에 안 됨: ' + $w); MarkSay $m '되돌릴 수 없는 단추를 누른 뒤에 안 됐어요 → 확인 필요' 'Yellow' }",
+    "  else { $m.Bad++; MarkPut $m ('실패 ' + (MarkAt) + ' — ' + $w); MarkSay $m '실패 → 다음 줄로' 'Yellow' }",
+    "  if(-not $quiet){ RunLog ('   → 건너뜀: 이번 바퀴(' + $m.N + '번째, ' + $m.Row + '줄) — 다음 바퀴로') }",
+    '}',
+    'function MarkDone($m){   # 줄 끝까지 감',
+    '  $script:rowRec = $m.Up; $m.Run = 0',
+    "  if($m.Miss -ne '' -and $m.Sent){ $m.Chk++; MarkPut $m ('확인 필요 ' + (MarkAt) + ' — ' + $m.Miss) }",
+    "  elseif($m.Miss -ne ''){ $m.Pass++; MarkPut $m ('건너뜀 ' + (MarkAt) + ' — ' + $m.Miss) }",
+    "  else { $m.Ok++; MarkPut $m ('완료 ' + (MarkAt) + $(if($m.F7 -gt 0){ ' (사람이 넘긴 동작 ' + $m.F7 + '개)' } else { '' })) }",
+    '}',
+    "function MarkSkip($m){ $script:rowRec = $m.Up; if($m.Sent){ $m.Chk++ } else { $m.Pass++; MarkPut $m ('건너뜀 ' + (MarkAt)) } }   # 다음 바퀴로(⏭). 되돌릴 수 없는 단추를 누른 줄은 확인 필요 그대로",
+    'function MarkEnd($m){',
+    '  $script:rowRec = $m.Up',
+    "  $x = '[요약] 📗 완료 ' + $m.Ok + $(if($m.Bad -gt 0){ ' · 실패 ' + $m.Bad }) + $(if($m.Chk -gt 0){ ' · 확인 필요 ' + $m.Chk }) + $(if($m.Pass -gt 0){ ' · 건너뜀 ' + $m.Pass }) + $(if($m.Old -gt 0){ ' · 이미 된 줄 ' + $m.Old })",
+    "  Write-Host $x -ForegroundColor $(if($m.Bad + $m.Chk -gt 0){ 'Yellow' } else { 'Green' }); RunLog $x",
+    "  if($m.Col -ne '' -and $m.Bad + $m.Pass -gt 0){ Write-Host '   다시 실행하면 완료가 아닌 줄만 해요.' }",
+    '}',
+  ];
+}
+function pyRowRec(confirm) {
+  return [
+    ...(confirm ? ['_confirm0 = confirm_step', 'def confirm_step(*a, **k):   # 묻는 동안 끝내면(F9·F10) 이 줄은 아직 안 눌렀음', '    try: return _confirm0(*a, **k)', '    except (SystemExit, _Restart): mark_back(); raise'] : []),
+    '_row_rec = [None]; _row_why = [""]   # 📗 지금 하는 엑셀 줄 (결과 적기 · 안 되면 다음 줄로) — PS 와 같은 규칙',
+    'class _RowFail(_Restart): pass   # 이 줄은 실패 → 다음 줄로 (F10 처럼 중간의 except 를 그대로 지나감)',
+    'def mark_at(): return time.strftime("%m-%d %H:%M")',
+    'def mark_ready(m, frm):   # PS MarkReady',
+    '    if not _w32: raise RuntimeError("엑셀에 적으려면 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)")',
+    '    wb = _xl_book(_xl(), m["f"]); ws = _xl_sheet(wb, m["sh"]); m["save"] = str(wb.Path or "") != ""',
+    '    if m["save"]: fn = str(wb.FullName); m["f"] = str(wb.Name) if re.match(r"https?:", fn) else fn; m["sh"] = str(ws.Name)',
+    '    if frm > 1:',
+    '        c = ws.Range(m["col"] + str(frm - 1))',
+    '        if not str(c.Text or "").strip(): c.Value2 = "결과"',
+    'def mark_open(f, sh, col, frm, nxt, say):   # 첫 줄 앞에서 한 번. nxt = 안 되면 다음 줄로',
+    '    m = {"f": f, "sh": sh, "col": col, "next": nxt, "say": say, "up": _row_rec[0], "save": False, "row": 0, "n": 0, "sure": False, "sent": False, "miss": "", "f7": 0, "run": 0, "ok": 0, "bad": 0, "pass": 0, "old": 0, "chk": 0}',
+    '    _row_rec[0] = None',
+    '    while m["col"] and not _dry["v"]:',
+    '        try: mark_ready(m, frm); break',
+    '        except _Restart: raise',
+    '        except Exception as e: why = _xl_err(e)',
+    '        run_log(say)',
+    '        if error_pause("결과를 적을 수 없어요: " + why, keys="F8 = 다시 해 보기 / F7 = 결과를 안 적고 처음 줄부터 / F9 = 종료") == "skip": m["col"] = ""',
+    '    return m',
+    'def mark_put(m, t):   # 결과 칸에 적고 저장 (시험 실행은 안 적음). 못 적으면 멈춰 물음',
+    '    if not m["col"] or _dry["v"]: return',
+    '    was = _row_rec[0]; e = _last_err[0]; _row_rec[0] = None; _xl_pend[0] = None; c = m["col"] + str(m["row"])',
+    '    while excel_put(m["f"], m["sh"], "cell", c, "", t, m["save"], False) is None:',
+    '        run_log(m["say"])',
+    '        if error_pause("엑셀 " + c + " 칸에 결과를 못 적었어요: " + _xl_msg[0], keys="F8 = 다시 적기 / F7 = 안 적고 계속 / F9 = 종료") == "skip": _xl_pend[0] = None; break',
+    '    _row_rec[0] = was; _last_err[0] = e',
+    'def mark_say(m, t): x = "   📗 " + str(m["row"]) + "줄: " + t; print(x); run_log(x)',
+    'def mark_row(m, row, n):   # "do" = 이 줄을 함 · "skip" = 안 함(이미 완료 · 확인 필요 · 다른 글) · "end" = 반복 끝',
+    '    _row_rec[0] = None; m.update(row=row, n=n, sure=False, sent=False, miss="", f7=0)',
+    `    if m["run"] >= ${ROWS_RUN}:`,
+    '        run_log(m["say"])',
+    '        if error_pause(str(m["run"]) + "줄이 잇따라 안 됐어요 — 로그인이 풀렸거나 화면이 달라졌을 수 있어요. 화면을 보고 맞춰 주세요. 마지막 까닭: " + _row_why[0], keys="F8 = 다음 줄부터 계속 / F7 = 이 반복 끝내기 / F9 = 종료") == "skip": return "end"',
+    '        m["run"] = 0',
+    '    while m["col"]:',
+    '        c = m["col"] + str(row); t = excel_get(m["f"], m["sh"], c)',
+    '        if t is None:',
+    '            run_log(m["say"])',
+    '            if error_pause("엑셀 칸을 읽지 못했어요: " + _xl_msg[0], keys="F8 = 다시 읽기 / F7 = 이 줄 건너뛰기 / F9 = 종료") == "skip": return "skip"',
+    '            continue',
+    '        t = t.strip(" \\t\\r\\n\\u00a0\\u3000")',
+    '        if t.startswith("완료"): m["old"] += 1; mark_say(m, "이미 완료라 안 해요"); return "skip"',
+    '        if t.startswith("확인 필요"): m["chk"] += 1; mark_say(m, "확인 필요라 안 해요 — 됐는지 보고, 됐으면 완료로 고치고 안 됐으면 그 칸을 지우세요"); return "skip"',
+    '        if t == "" or t.startswith(("실패", "건너뜀")): break',
+    '        run_log(m["say"])',
+    '        if error_pause("엑셀 " + c + " 칸에 다른 글이 있어 덮어쓰지 않았어요: " + t[:40] + " — 결과 적을 열이 맞나요?", keys="F8 = 다시 보기 / F7 = 이 줄 건너뛰기 / F9 = 종료") == "skip": return "skip"',
+    '    _row_rec[0] = m; return "do"',
+    `def mark_sure(m, what): m["miss"] = '"' + what + '" 안 누름'; mark_put(m, "확인 필요 " + mark_at() + ' — "' + what + '" 누르기 직전까지 함'); m["sure"] = True   # 되돌릴 수 없는 단추 바로 앞`,
+    'def mark_sent(m): m["sent"] = True; m["miss"] = ""   # 정말 눌렀음',
+    'def mark_back():   # 묻는 동안 F9·F10: 아직 안 눌렀으니 다시 할 줄로',
+    '    m = _row_rec[0]',
+    '    if m and m["sure"] and not m["sent"]: mark_put(m, "건너뜀 " + mark_at() + " — " + m["miss"])',
+    'def mark_fail(m, why, quiet=False):',
+    '    _row_rec[0] = m["up"]; m["run"] += 1; why = re.sub(r"\\s+", " ", str(why)).strip(); _row_why[0] = why',
+    '    if m["sent"]: m["chk"] += 1; mark_put(m, "확인 필요 " + mark_at() + " — 누른 뒤에 안 됨: " + why[:120]); mark_say(m, "되돌릴 수 없는 단추를 누른 뒤에 안 됐어요 → 확인 필요")',
+    '    else: m["bad"] += 1; mark_put(m, "실패 " + mark_at() + " — " + why[:120]); mark_say(m, "실패 → 다음 줄로")',
+    '    if not quiet: run_log("   → 건너뜀: 이번 바퀴(" + str(m["n"]) + "번째, " + str(m["row"]) + "줄) — 다음 바퀴로")',
+    'def mark_done(m):   # 줄 끝까지 감',
+    '    _row_rec[0] = m["up"]; m["run"] = 0',
+    '    if m["miss"] and m["sent"]: m["chk"] += 1; mark_put(m, "확인 필요 " + mark_at() + " — " + m["miss"])',
+    '    elif m["miss"]: m["pass"] += 1; mark_put(m, "건너뜀 " + mark_at() + " — " + m["miss"])',
+    '    else: m["ok"] += 1; mark_put(m, "완료 " + mark_at() + (" (사람이 넘긴 동작 " + str(m["f7"]) + "개)" if m["f7"] else ""))',
+    'def mark_skip(m):   # 다음 바퀴로(⏭). 되돌릴 수 없는 단추를 누른 줄은 확인 필요 그대로',
+    '    _row_rec[0] = m["up"]',
+    '    if m["sent"]: m["chk"] += 1',
+    '    else: m["pass"] += 1; mark_put(m, "건너뜀 " + mark_at())',
+    'def mark_end(m):',
+    '    _row_rec[0] = m["up"]',
+    '    x = "[요약] 📗 완료 " + str(m["ok"]) + "".join(" · " + w + " " + str(m[k]) for w, k in (("실패", "bad"), ("확인 필요", "chk"), ("건너뜀", "pass"), ("이미 된 줄", "old")) if m[k])',
+    '    print(x); run_log(x)',
+    '    if m["col"] and m["bad"] + m["pass"]: print("   다시 실행하면 완료가 아닌 줄만 해요.")',
+  ];
+}
 function rowsHide(s) { const rv = cleanVarName(s.rowVar); return !!rv && (genSecrets.has(rv) || SECRET_NAME.test(rv)); }   // 값 변수가 비밀번호 같은 이름이면 실행 창에 값 대신 (가림)
 /* 실행 기록 "이번 바퀴(N번째)" — 감싼 반복이 엑셀 줄마다면 줄 번호도 "(N번째, R줄)". r = 바퀴 식(글자) 또는 { n: 바퀴 식, row: 줄 식 } */
 function psRndText(r) { return r && typeof r === 'object' ? `${r.n} + '번째, ' + ${r.row} + '줄` : `${r} + '번째`; }
@@ -9770,6 +9940,7 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
   return [
     `for($ri${k} = 0; $true; $ri${k}++){   # 📗 엑셀 줄마다 — for 라서 다음 바퀴로(continue)도 줄을 올림`,
     '  Pump',
+    ...(rowsRec(s) ? [`  $script:rowRec = $mk${k}.Up`] : []),
     `  $rr${k} = $ri${k} + ${rowsFrom(s)}   # 이번 줄 번호 (바퀴 수 $ri${k} 와 따로)`,
     `  if($ri${k} -ge ${ROWS_MAX}){ Write-Host ${psStr(cap)} -ForegroundColor Yellow; RunLog ${psStr(cap)}; break }   # 안전장치`,
     '  while($true){   # 칸 읽기 — 못 읽으면 멈춰 묻기',
@@ -9782,6 +9953,7 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
     `  if(([string]$rv${k}).Trim([char[]](32, 9, 13, 10, 160, 12288)) -eq ''){ $rm = '   📗 ' + ${psStr(col)} + $rr${k} + ' 칸이 비어 반복을 끝내요 (' + $ri${k} + '줄 했어요)'; Write-Host $rm; RunLog $rm; break }   # 빈칸·탭·줄바꿈·NBSP·전각 빈칸만 = 빈 칸`,
     `  SetVar ${psStr(iv)} ([string]$rr${k})`,
     ...(rv ? [`  SetVar ${psStr(rv)} $rv${k}`] : []),
+    ...(rowsRec(s) ? [`  $mr = MarkRow $mk${k} $rr${k} ($ri${k} + 1); if($mr -eq 'end'){ break }; if($mr -ne 'do'){ continue }   # 결과 열을 보고 이 줄을 할지`] : []),
     `  Write-Host ('   📗 ' + $rr${k} + '줄'${rv ? ` + ${rowsHide(s) ? psStr(`  {${rv}} = (가림)`) : `${psStr(`  {${rv}} = `)} + $rv${k}`}` : ''})`,
     `  RunLog ('   📗 ' + $rr${k} + '줄')`,
   ];
@@ -9791,6 +9963,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
   const cap = `[주의] 📗 엑셀 줄마다: ${ROWS_MAX}줄을 넘어 반복을 끝내요 — 끝을 볼 열(${col})에 빈 칸이 없나요?`;
   return [
     'control()',
+    ...(rowsRec(s) ? [`_row_rec[0] = _mk${k}["up"]`] : []),
     `_rr${k} = _ri${k} + ${rowsFrom(s)}   # 이번 줄 번호 (바퀴 수 _ri${k} 와 따로)`,
     `if _ri${k} >= ${ROWS_MAX}: print(${pyJ(cap)}); run_log(${pyJ(cap)}); break   # 안전장치`,
     'while True:   # 칸 읽기 — 못 읽으면 멈춰 묻기',
@@ -9804,6 +9977,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
     `if _rv${k}.strip(" \\t\\r\\n\\u00a0\\u3000") == "": _rm = "   📗 " + ${pyJ(col)} + str(_rr${k}) + " 칸이 비어 반복을 끝내요 (" + str(_ri${k}) + "줄 했어요)"; print(_rm); run_log(_rm); break   # 빈칸·탭·줄바꿈·NBSP·전각 빈칸만 = 빈 칸`,
     `V[${pyJ(iv)}] = str(_rr${k})`,
     ...(rv ? [`V[${pyJ(rv)}] = _rv${k}`] : []),
+    ...(rowsRec(s) ? [`_mr = mark_row(_mk${k}, _rr${k}, _ri${k} + 1)   # 결과 열을 보고 이 줄을 할지`, 'if _mr == "end": break', 'if _mr != "do": continue'] : []),
     `print("   📗 " + str(_rr${k}) + "줄"${rv ? ` + ${rowsHide(s) ? pyJ(`  {${rv}} = (가림)`) : `${pyJ(`  {${rv}} = `)} + _rv${k}`}` : ''})`,
     `run_log("   📗 " + str(_rr${k}) + "줄")`,
   ];
@@ -9994,6 +10168,8 @@ function genPS1(l, opts = {}) {
   P.push('  RunLog ("[오류] " + $msg); FailShot   # 검은 창을 앞으로 띄우기 전에 찍음');
   P.push('  Write-Host ""');
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
+  const rowRec = needsRowRec(l.steps);
+  if (rowRec) P.push("  if($null -ne $script:rowRec -and $script:rowRec.Next){ $script:rowOut = $true; $script:rowWhy = $msg; throw 'RESTART' }   # 📗 안 되면 다음 줄로: 묻지 않고 줄 끝의 catch 로");
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
   P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
   P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan ' + psStr(BELL_STOP));
@@ -10004,8 +10180,8 @@ function genPS1(l, opts = {}) {
   P.push('    $r = ""');
   P.push('    while($r -eq ""){');
   P.push('      Start-Sleep -Milliseconds 80; if($script:bell){ Remind }');
-  P.push('      if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
-  P.push('      if((TakeKey 8) -and $script:canRestart){ [U]::HideCon($prevWin); throw "RESTART" }');
+  P.push('      if(TakeKey 4){ ' + (rowRec ? 'MarkBack; ' : '') + 'RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
+  P.push('      if((TakeKey 8) -and $script:canRestart){ ' + (rowRec ? 'MarkBack; ' : '') + '[U]::HideCon($prevWin); throw "RESTART" }');
   P.push('      if(TakeKey 2){ Write-Host $(if($keys){ "> 계속해요" } else { "> 다시 찾아요" }); $r = "retry" }');
   P.push('      elseif(TakeKey 1){ Write-Host "> 이 동작은 건너뛰어요"; $r = "skip" }');
   P.push('      elseif($learn -and (TakeKey 16)){');
@@ -10015,6 +10191,7 @@ function genPS1(l, opts = {}) {
   P.push('    }');
   P.push('  } finally { [U]::FreeLearn() }');
   P.push('  [U]::HideCon($prevWin)');
+  if (rowRec) P.push('  if($r -eq "skip" -and $null -ne $script:rowRec){ $script:rowRec.F7++ }');
   P.push('  RunLog ("   → " + $(if($r -eq "skip"){ "건너뜀(F7)" } elseif($keys){ "계속(F8)" } else { "다시 시도(F8)" }))');
   P.push('  return $r');
   P.push('}');
@@ -10084,6 +10261,7 @@ function genPS1(l, opts = {}) {
   if (!genView && needsWin(l.steps)) P.push(...psWinBoot());
   if (needsAt(l.steps)) P.push(...psAtFns());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs(needsTable(l.steps)));
+  genBack = needsRowRec(l.steps) ? 'MarkBack; ' : ''; if (genBack) P.push(...psRowRec());
   if (needsClipImg(l.steps)) P.push(...psClipImgFuncs());
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...psAiFuncs());
@@ -10146,6 +10324,7 @@ function genPS1(l, opts = {}) {
   P.push('while($true){   # F10 재실행 바깥 루프');
   P.push('try {');
   P.push('InitVars');
+  if (genBack) P.push('$script:rowRec = $null; $script:rowOut = $false   # F10 으로 다시 하면 지난 엑셀 줄은 잊음');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
   if (genAlt) P.push('$script:altKeep = @{}');
   if (genFresh.size) P.push('$script:readOld = @{}   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음');
@@ -10165,7 +10344,7 @@ function genPS1(l, opts = {}) {
 }
 /* 📂 '안 되면 처음부터 다시' 묶음 (K3). 다시 하기도 for 라서, 그 안에서 바깥 반복의 다음 바퀴·빠져나가기는 이름표(PS `continue r3`)나 쪽지 변수(파이썬 `_gl5`)로 묶음을 지나감.
    ctx.nest = 지금 동작을 감싼 반복 {t:'r',k}·다시 하는 묶음 {t:'g',k}, 안쪽이 뒤. genAgain = 지금 찾기를 감싼 다시 하는 묶음 {k,n,name}, 안쪽이 앞 */
-let genAgain = [], genNext = 'continue';
+let genAgain = [], genNext = 'continue', genBack = '';   // genBack = 못 찾아 매크로를 끝낼 때, 안 누른 되돌릴 수 없는 줄을 '다시 할 줄'로 (Q3)
 function nestPS(ctx, word) { const n = ctx.nest || [], i = n.map(x => x.t).lastIndexOf('r'); return i >= 0 && i < n.length - 1 ? `${word} r${n[i].k}` : word; }
 function nestPY(ctx, word) { const n = ctx.nest || [], x = n[n.length - 1]; if (!x || x.t === 'r') return word; x[word] = true; return `_gl${x.k} = "${word}"; break`; }
 function psAgain() { return genAgain.map(a => `  if(GroupAgain ${psStr(a.name)} $gt${a.k} ${a.n} $msg){ continue g${a.k} }   # 📂 묶음의 처음부터 다시`); }
@@ -10204,14 +10383,23 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + (isContainer(s) ? 'if(StepGate 1){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 묶음 통째로 건너뛰기)' : 'if(StepGate){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 동작 건너뛰기)'));
     const padG = pad0 + '  '; pad = padG;
     const cf = s.confirm && asksFirst(s);   // 찾기 동작은 찾은 뒤에 묻기(psFindStep) — 사라질 때까지 기다리기·글자 읽기는 누르지 않아 보통 동작처럼 먼저 물음
+    const ru = rowUp(ctx), risk = ru ? pressRisk(s) : '', rn = rowIn(ctx);
+    if (risk) P.push(pad + `MarkSure $mk${ru.k} ${psFill(risk)}   # 되돌릴 수 없는 단추 → 누르기 전에 먼저 적어 둠`);
+    if (rn && s.notfound === 'next') genNext = `MarkFail $mk${rn.k} $msg $true; ${genNext}`;
     if (cf) { P.push(pad + `if(${psConfirmCall(s, ctx)}){   # 실행 전 확인`); pad = padG + '  '; }
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9)
       const k = ctx.n++;
+      const rec = rowsRec(s), next = rowsNext(s), was = ctx.again;
+      if (rec) P.push(pad + `$mk${k} = MarkOpen ${psFill(s.file || '')} ${psFill(s.sheet || '')} ${psStr(rowsMark(s))} ${rowsFrom(s)} $${next} ${psStr('▶ ' + stepDesc(s) + logTag(s))}   # 📗 줄마다 결과${next ? ' · 안 되면 다음 줄로' : ''}`);
       psRowsHead(s, k).forEach((x, i) => P.push(pad + (i ? '' : lab(s, k)) + x));
-      loops.push({ n: `($ri${k} + 1)`, row: `$rr${k}` }); nest.push({ t: 'r', k });
-      emitPS(s.children, P, pad + '  ', ctx);
-      loops.pop(); nest.pop();
+      loops.push({ n: `($ri${k} + 1)`, row: `$rr${k}` }); nest.push({ t: 'r', k, rec });
+      if (next) { P.push(pad + '  try {'); ctx.again = null; }   // 한 줄이 안 되면 바깥 묶음이 아니라 다음 줄로
+      emitPS(s.children, P, pad + (next ? '    ' : '  '), ctx);
+      ctx.again = was; loops.pop(); nest.pop();
+      if (rec) P.push(pad + (next ? '    ' : '  ') + `MarkDone $mk${k}`);
+      if (next) P.push(pad + `  } catch { if(-not $script:rowOut){ throw }; $script:rowOut = $false; MarkFail $mk${k} $script:rowWhy }   # 이 줄은 실패 → 다음 줄로`);
       P.push(pad + '}');
+      if (rec) P.push(pad + `MarkEnd $mk${k}`);
     } else if (s.type === 'repeat') {
       const k = ctx.n++;
       P.push(pad + `$rc${k} = ${repCount(s)}   # 0 = 무한`);
@@ -10249,7 +10437,7 @@ function emitPS(steps, P, pad0, ctx) {
     } else if (s.type === 'break') {
       P.push(pad + (ORPHAN.has(s.id) ? '# (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : nestPS(ctx, 'break') + '   # 반복 빠져나가기'));
     } else if (s.type === 'next') {   // 반복문 밖 continue 는 F10 재실행 루프를 다시 돌려 처음부터 시작함 → 생성할 때의 실제 깊이로 판단
-      P.push(pad + (loops.length ? `Start-Sleep -Milliseconds 10; ${genNext}   ` + '# 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
+      P.push(pad + (loops.length ? `Start-Sleep -Milliseconds 10; ${rn ? `MarkSkip $mk${rn.k}; ` : ''}${genNext}   ` + '# 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : '# (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)'));
     } else if (s.type === 'stop') {
       P.push(pad + 'RunEnd "[멈춤] 매크로 종료"; Write-Host "[] 멈춤"; exit');
     } else if (!TYPES[s.type]) {
@@ -10272,6 +10460,7 @@ function emitPS(steps, P, pad0, ctx) {
       genPSStep(s).forEach(x => P.push(pad + x));
       if (genWeb && movesPage(s)) P.push(pad + '$script:movedAt = WebNow   # 방금 화면을 굴림 → 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름');
     }
+    if (risk) P.push(pad + (isFindStep(s) ? `if($null -ne $p){ MarkSent $mk${ru.k} }${s.notfound === 'continue' ? ` else { $mk${ru.k}.Miss = '' }` : ''}` : `MarkSent $mk${ru.k}`));
     if (genRead && actsPage(s)) P.push(pad + '$script:actAt = WebNow   # 방금 화면을 바꿀 수 있는 동작 → 바로 뒤의 글자 읽기는 한 번 더 봄');
     if (cf) { const sk = psConfirmSkip(s); P.push(padG + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
     { const sk = psStepSkip(s); P.push(pad0 + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
@@ -10349,7 +10538,7 @@ function psGoneStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; ' + genBack + 'RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push("  if((ErrorPause $msg $null $null $(if($null -ne $p){ 'F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료' } else { $null })) -eq 'skip'){ break }   # F8 = 처음부터 다시 기다리기");
   L.push('}');
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($gone){'1'}else{'0'})`);
@@ -10378,7 +10567,7 @@ function psReadStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식),
   if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 빈 값으로 두고 넘어가요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; ' + genBack + 'RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else L.push(`  if((ErrorPause $msg $null $null ${psStr(READ_KEYS)}) -eq 'skip'){ break }`);
   L.push('}', ...(genFresh.has(to) ? [`if($ok){ $script:readOld[${psStr(to)}] = $script:webSame }   # '지난번과 달라질 때까지'가 견줄 것`] : []), `ReadPut ${psStr(to)} $ok $${s.read === 'number' ? 'true' : 'false'} $${genSecrets.has(to) ? 'true' : 'false'}${isTableRead(s) ? ' $true' : ''}`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($ok){'1'}else{'0'})`);
@@ -10418,7 +10607,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   if (nf !== 'continue') L.push(...psAgain());
   if (nf === 'continue') L.push('  Write-Host ("[주의] " + $msg + " -> 건너뛰어요") -ForegroundColor Yellow; break');
   else if (nf === 'next') L.push('  Write-Host ("[주의] " + $msg + " -> 이번 바퀴를 건너뛰어요") -ForegroundColor Yellow; RunLog ("[오류] " + $msg); WaitMs 300; $nx = $true; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
+  else if (nf === 'stop') L.push('  RunLog ("[오류] " + $msg); FailShot; ' + genBack + 'RunEnd "멈춤"; Write-Host ("[오류] " + $msg + " -> 매크로를 멈춰요") -ForegroundColor Red; FocusConsole; exit');
   else if (s.type === 'textclick' && nth === 1) L.push(`  if((ErrorPause $msg $(if($script:imgReady){ { TextRemember ${psFill(name)} } } else { $null })) -eq 'skip'){ break }   # F6 = 이 글자를 그림으로 기억 (그림 찾기를 쓸 수 있을 때)`);
   else if (healOn(s)) L.push(`  if((ErrorPause $msg { HealAsk ${psStr(s.id)} (Fill ${psStr(healDesc(s))})${dx || dy ? ` ${dx} ${dy}` : ''} } ${psStr(HEAL_LABEL)}) -eq 'skip'){ break }   # F6 = 누를 자리 알려 주기`);
   else L.push("  if((ErrorPause $msg) -eq 'skip'){ break }");
@@ -11388,7 +11577,10 @@ function genPY(l, opts = {}) {
   P.push('    finally:');
   P.push('        _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
   P.push('def error_pause(msg, learn=None, learn_label=None, keys=None):   # 고른 것도 실행 기록에 (웹 [실행 기록 보기]가 셈)');
-  P.push('    r = _error_pause(msg, learn, learn_label, keys)');
+  if (needsRowRec(l.steps)) {
+    P.push('    if _row_rec[0] and _row_rec[0]["next"]: run_log("[오류] " + msg); fail_shot(); print("[오류] " + msg); raise _RowFail(msg)   # 📗 안 되면 다음 줄로: 묻지 않음');
+    P.push('    try: r = _error_pause(msg, learn, learn_label, keys)', '    except (SystemExit, _Restart): mark_back(); raise', '    if r == "skip" and _row_rec[0]: _row_rec[0]["f7"] += 1');
+  } else P.push('    r = _error_pause(msg, learn, learn_label, keys)');
   P.push('    run_log("   → " + ("건너뜀(F7)" if r == "skip" else "계속(F8)" if keys else "다시 시도(F8)"))');
   P.push('    return r');
   if (needsAgain(l.steps)) P.push(...pyAgainFn());
@@ -11593,6 +11785,7 @@ function genPY(l, opts = {}) {
   if (!genView && needsWin(l.steps)) P.push(...pyWinBoot());
   if (needsAt(l.steps)) P.push(...pyAtFns());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs(needsTable(l.steps)));
+  genBack = needsRowRec(l.steps) ? 'mark_back(); ' : ''; if (genBack) P.push(...pyRowRec(genAlt || anyStep(l.steps, s => s.confirm)));
   if (needsClipImg(l.steps)) P.push(...pyClipImgFuncs());
   const healSteps = hasHealSteps(l);
   if (needsAi(l.steps) || (healSteps && genHeal === 'ai')) P.push(...pyAiFuncs());
@@ -11621,7 +11814,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(genBack ? ['_row_rec[0] = None   # F10 으로 다시 하면 지난 엑셀 줄은 잊음'] : []), ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -11694,15 +11887,23 @@ function emitPY(steps, out0, ctx) {
     const cf = s.confirm && asksFirst(s);   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
     const out = cf ? [] : body;
     const push = (pad, arr) => arr.forEach(x => out.push(pad + x));
+    const ru = rowUp(ctx), risk = ru ? pressRisk(s) : '', rn = rowIn(ctx);
+    if (risk) body.push(`mark_sure(_mk${ru.k}, ${pyFill(risk)})   # 되돌릴 수 없는 단추 → 누르기 전에 먼저 적어 둠`);
     if (isRowsLoop(s)) {   // 📗 엑셀 줄마다 (D9): PS 와 같은 규칙
       const k = ctx.n++;
+      const rec = rowsRec(s), next = rowsNext(s), was = ctx.again;
+      if (rec) out.push(`_mk${k} = mark_open(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(rowsMark(s))}, ${rowsFrom(s)}, ${next ? 'True' : 'False'}, ${pyJ('▶ ' + stepDesc(s) + logTag(s))})   # 📗 줄마다 결과${next ? ' · 안 되면 다음 줄로' : ''}`);
       out.push(`for _ri${k} in range(${ROWS_MAX + 1}):   # 📗 엑셀 줄마다 — 줄 = 첫 줄 + 바퀴 수 (다음 바퀴로(continue)도 줄을 올림)`);
       const inner = pyRowsHead(s, k);
-      loops.push({ n: `_ri${k} + 1`, row: `_rr${k}` }); nest.push({ t: 'r', k });
-      emitPY(s.children, inner, ctx);
-      loops.pop(); nest.pop();
+      const body2 = [], me = { t: 'r', k, rec };
+      loops.push({ n: `_ri${k} + 1`, row: `_rr${k}` }); nest.push(me); if (next) ctx.again = null;   // 한 줄이 안 되면 바깥 묶음이 아니라 다음 줄로
+      emitPY(s.children, body2, ctx);
+      ctx.again = was; loops.pop(); nest.pop();
+      if (rec) body2.push(`mark_done(_mk${k})`);
+      if (next) inner.push('try:', ...body2.map(x => '    ' + x), 'except _RowFail as _e:   # 이 줄은 실패 → 다음 줄로', `    mark_fail(_mk${k}, _e)`); else inner.push(...body2);
       if (!(g > 0)) inner.push('time.sleep(0.01)   # 쉬는 틈 없는 반복이 CPU 를 잡아먹지 않게');
       push('    ', inner);
+      if (rec) out.push(`mark_end(_mk${k})`);
     } else if (s.type === 'repeat') {
       const iv = cleanVarName(s.indexVar), k = ctx.n++, rk = `_ri${k}`, inf = repCount(s) === 0;
       if (inf) out.push(`${rk} = 0`);
@@ -11745,7 +11946,7 @@ function emitPY(steps, out0, ctx) {
     } else if (s.type === 'break') {
       out.push(ORPHAN.has(s.id) ? 'pass   # (반복문 밖의 "반복 빠져나가기"는 할 일이 없어 건너뜀)' : nestPY(ctx, 'break') + '   # 반복 빠져나가기');
     } else if (s.type === 'next') {   // PS 와 같게: 반복문 밖 continue 는 F10 재실행 루프를 다시 돌림 → 생성할 때의 실제 깊이로
-      out.push(loops.length ? `time.sleep(0.01); ${nestPY(ctx, 'continue')}   ` + '# 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : 'pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
+      out.push(loops.length ? `time.sleep(0.01); ${rn ? `mark_skip(_mk${rn.k}); ` : ''}${nestPY(ctx, 'continue')}   ` + '# 다음 바퀴로 (빈 바퀴가 CPU 를 잡아먹지 않게 잠깐 쉼)' : 'pass   # (반복문 밖의 "다음 바퀴로"는 할 일이 없어 건너뜀)');
     } else if (s.type === 'stop') {
       out.push('raise SystemExit("[멈춤] 매크로 종료")');
     } else if (!TYPES[s.type]) {
@@ -11756,7 +11957,7 @@ function emitPY(steps, out0, ctx) {
       pyFileStep(s).forEach(x => out.push(x));
     } else if (s.type === 'aiask') {
       genPYAiAsk(s).forEach(x => out.push(x));
-    } else if (isFindStep(s) && (genNext = s.notfound === 'next' && loops.length ? nestPY(ctx, 'continue') : 'continue') && isGoneStep(s)) {
+    } else if (isFindStep(s) && (genNext = s.notfound === 'next' && loops.length ? (rn ? `mark_fail(_mk${rn.k}, _msg, True); ` : '') + nestPY(ctx, 'continue') : 'continue') && isGoneStep(s)) {
       pyGoneStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
     } else if (isReadStep(s)) {
       pyReadStep(s, loops.length ? loops[loops.length - 1] : null).forEach(x => out.push(x));
@@ -11768,6 +11969,8 @@ function emitPY(steps, out0, ctx) {
       genPYStep(s).forEach(x => out.push(x));
       if (genWeb && movesPage(s)) out.push('_moved_at[0] = time.monotonic()   # 방금 화면을 굴림 → 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름');
     }
+    if (risk) out.push(isFindStep(s) ? `if _p: mark_sent(_mk${ru.k})` : `mark_sent(_mk${ru.k})`);
+    if (risk && isFindStep(s) && s.notfound === 'continue') out.push(`else: _mk${ru.k}["miss"] = ""`);
     if (genRead && actsPage(s)) out.push('_act_at[0] = time.monotonic()   # 방금 화면을 바꿀 수 있는 동작 → 바로 뒤의 글자 읽기는 한 번 더 봄');
     if (cf) {
       body.push(`if ${pyConfirmCall(s, ctx)}:   # 실행 전 확인`);
@@ -11993,7 +12196,7 @@ function pyGoneStep(s, rnd) {
   if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 기다리기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); ' + genBack + 'print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else L.push(`    if error_pause(_msg, keys="F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료" if _p else None) == 'skip': break   # F8 = 처음부터 다시 기다리기`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _gone else "0"`);
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); ${genNext}   # 결과 변수는 위에서 0`);
@@ -12036,7 +12239,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
   if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 건너뛰어요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 찾기 while 만 끝 → 아래에서 다음 바퀴로');
-  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
+  else if (nf === 'stop') L.push('    run_log("[오류] " + _msg); fail_shot(); ' + genBack + 'print("[오류] " + _msg + " -> 매크로를 멈춰요"); focus_console(); raise SystemExit("멈춤")');
   else if (s.type === 'textclick' && nth === 1) L.push(`    if error_pause(_msg, (lambda: text_remember(${pyFill(name)})) if globals().get("_imgcv") else None) == 'skip': break   # F6 = 이 글자를 그림으로 기억 (opencv 있을 때)`);
   else if (healOn(s)) L.push(`    if error_pause(_msg, lambda: heal_ask(${pyJ(s.id)}, fill(${pyJ(healDesc(s))})${dx || dy ? `, ${dx}, ${dy}` : ''}), ${pyJ(HEAL_LABEL)}) == 'skip': break   # F6 = 누를 자리 알려 주기`);
   else L.push("    if error_pause(_msg) == 'skip': break");

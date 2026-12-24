@@ -214,6 +214,16 @@ function lintRun(l) {
           (childListsOf(x) || []).forEach(c => scan(x[c.key]));
         });
         scan(s.children);
+        // 20) 📗 줄마다 결과 (Q3): 되돌릴 수 없는 단추가 있는데 결과를 안 적음 → 멈췄다 다시 하면 처음 줄부터 또 누름 · 결과 열에 다른 것을 적음 · 다음 줄로 갈 때 시작 화면
+        const inn = []; walkOn(s.children, x => inn.push(x)); const press = inn.find(x => pressRisk(x)), mk = rowsMark(s), first = (s.children || []).find(x => !isOff(x));
+        const colsOf = x => [...String(x.type === 'excel' && x.pos === 'next' ? x.col : x.cell || '').toUpperCase().matchAll(/^\s*\$?([A-Z]{1,3})/g)].map(m => m[1]), inBook = inn.filter(x => (x.type === 'excel' || (x.type === 'setvar' && x.from === 'excel')) && sameBook(x));
+        if (press && !mk && !inn.some(x => (x.type === 'excel' && /완료|실패|성공|OK/i.test(String(x.value || ''))) || (x.type === 'setvar' && x.from === 'excel'))) {
+          const no = c => [...c].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0), used = Math.max(...[col, ...inBook.flatMap(colsOf)].map(no)); let free = '', n = used + 1; while (n > 0) { free = String.fromCharCode(65 + (n - 1) % 26) + free; n = Math.floor((n - 1) / 26); }
+          add(s, 'tip', '줄마다 결과를 적어 두세요', `줄마다 "${pressRisk(press)}" 을(를) 눌러요. 도중에 멈췄다가 다시 실행하면 첫 줄부터 또 눌러요. '줄마다 결과를 적을 열'을 정하면 끝난 줄은 다시 안 해요. [고치기]는 이 매크로가 안 쓰는 ${free}열로 정해요 — 엑셀에서 그 열이 비어 있는지 보세요(글이 있으면 덮어쓰지 않고 물어요).`, () => { s.mark = free; });
+        }
+        const over = mk && inBook.find(x => x.type === 'excel' && colsOf(x).includes(mk));
+        if (over) add(over, 'warn', '결과를 적는 열과 같아요', `감싼 📗 엑셀 줄마다가 ${mk}열에 완료·실패를 적는데 이 동작도 ${mk}열에 적어요. 그러면 다시 실행할 때 끝난 줄을 못 알아봐요. 다른 열에 적으세요.`);
+        if (rowsNext(s) && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '줄마다 같은 화면에서 시작하게 하세요', '한 줄이 안 되면 다음 줄로 넘어가는데, 그때 화면이 그 줄의 도중이면 다음 줄도 안 돼요. 안의 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 줄마다 같은 화면에서 시작해요.', null);
       }
       // 16) 예전 모양 "멈출 때까지 + 번호 변수 + 엑셀 칸 읽기 + 비었으면 빠져나가기" → 📗 엑셀 줄마다 한 동작으로 (같은 뜻: F7 로 못 읽은 칸도 빈 칸 → 끝)
       if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && cleanVarName(s.indexVar)) {

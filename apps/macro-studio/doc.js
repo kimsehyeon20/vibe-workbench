@@ -18,6 +18,8 @@ function docFlags(s) {
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
   if (isReadStep(s) && s.fresh === true) f.push('🔄 지난번과 달라질 때까지 기다림');
   if (groupTries(s) > 1) f.push(`🔄 안 되면 묶음의 처음부터 다시 (모두 ${groupTries(s)}번까지)`);
+  if (rowsMark(s)) f.push(`✅ 줄마다 결과를 ${rowsMark(s)}열에 적음 · 완료한 줄은 다시 안 함`);
+  if (rowsNext(s)) f.push('⏭ 한 줄이 안 되면 그 줄만 넘기고 다음 줄');
   if (isRowsLoop(s)) f.push('📗 빈 칸에서 끝 · 못 읽으면 멈춰 물음(F7 = 반복 끝)');
   return f;
 }

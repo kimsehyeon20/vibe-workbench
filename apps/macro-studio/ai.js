@@ -152,6 +152,8 @@ function aiStepSpec() {
       file: { t: 'str', d: '', sec: true, h: 'mode=rows: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '', h: 'mode=rows: 시트(비우면 앞 시트)' },
       col: { t: 'str', d: 'A', h: 'mode=rows: 끝을 볼 열(이 열이 빈 칸이면 끝)' },
       rowVar: { t: 'str', d: '값', h: 'mode=rows: 그 열 값을 담을 변수(비우면 안 씀)' },
+      mark: { t: 'str', d: '', h: 'mode=rows: 줄마다 결과(완료·실패·건너뜀·확인 필요)를 저절로 적을 빈 열(예: H, col 과 다르게). 다시 실행하면 완료가 아닌 줄만 함' },
+      rowFail: { t: 'enum', e: ['stop', 'next'], d: 'stop', h: 'mode=rows: 한 줄이 안 되면. next=묻지 않고 그 줄만 실패로 적고 다음 줄(맨 앞에 scene 이나 url 을 두기)' },
     },
     group: {
       alias: { t: 'str', d: '', h: '묶음 이름(예: 로그인). 동작이 많으면 일의 단계마다 하나씩' },
@@ -361,7 +363,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
 - 엑셀 목록을 한 줄씩이면 repeat mode=rows: 클립보드·창 전환 대신 repeat(mode=rows, col=A, indexFrom=2, indexVar=줄, rowVar=값) 하나로 — A열 칸이 비면 알아서 끝나요(빈칸 검사 if·break 를 따로 넣지 마세요). 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
-- 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).
+- 오래 걸리는 목록·상신처럼 두 번 하면 안 되는 목록은 repeat 의 mark(결과를 적을 빈 열)를 정하세요: 끝난 줄은 다시 안 하고, 되돌릴 수 없는 단추는 누르기 직전에 저절로 표시해요. 상태를 읽고 쓰는 setvar·if·excel 을 따로 만들지 마세요. 한 줄이 실패해도 계속하려면 rowFail=next.
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
 - 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.

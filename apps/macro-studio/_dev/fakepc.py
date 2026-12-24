@@ -52,7 +52,7 @@ class _Sheet:
     def __init__(s): s.Name = AnyStr('Sheet1'); s.cells = json.loads(os.environ.get('FAKE_CELLS') or '{"A1": "이름", "A2": "가", "A3": "나", "A4": "다"}')   # FAKE_CELLS 로 바꿀 수 있음
     def Range(s, a): return _Cell(s, a)
 class _Book:
-    def __init__(s): s.FullName = AnyStr('D:/x.xlsx'); s.Name = AnyStr('x.xlsx'); s.ReadOnly = False; s.sheets = [_Sheet()]; s.ActiveSheet = s.sheets[0]
+    def __init__(s): s.Path = ''; s.FullName = AnyStr('D:/x.xlsx'); s.Name = AnyStr('x.xlsx'); s.ReadOnly = False; s.sheets = [_Sheet()]; s.ActiveSheet = s.sheets[0]
     @property
     def Worksheets(s): return s.sheets
     def Save(s): pass
