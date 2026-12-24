@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.24-3';
+const APP_VERSION = '2026.12.24-4';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -15207,7 +15207,17 @@ public class RecPlayer {
   public volatile string Status = "";
   volatile bool stop;
   public void Stop() { stop = true; }
-  bool F9() { return (GetAsyncKeyState(0x78) & 0x8001) != 0; }   // 1 = 지난번에 본 뒤로 눌린 적 있음 — 느린 화면을 읽는 사이 짧게 눌러도 놓치지 않게
+  // 재생하는 동안만 F9 를 우리가 받음 → 맨 앞의 엣지(읽기 화면)·엑셀(다시 계산)로 안 넘어감 (Q4). 다른 매크로가 이미 받고 있으면 눌림 상태로만 봄
+  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+  [DllImport("user32.dll")] static extern bool PeekMessage(out HotMsg m, IntPtr h, uint a, uint b, uint rm);
+  [StructLayout(LayoutKind.Sequential)] struct HotMsg { public IntPtr hwnd; public uint message; public IntPtr w; public IntPtr l; public uint time; public int x; public int y; public uint more; }
+  volatile int holder;   // 단축키를 잡은 줄기 (그 줄기에서만 읽힘)
+  void HoldF9(bool on) { try { if (on) { if (RegisterHotKey(IntPtr.Zero, 0x7711, 0x4000, 0x78)) holder = Thread.CurrentThread.ManagedThreadId; } else if (holder != 0) { holder = 0; UnregisterHotKey(IntPtr.Zero, 0x7711); } } catch { holder = 0; } }
+  bool F9() {
+    HotMsg m; bool hit = false; if (holder == Thread.CurrentThread.ManagedThreadId) while (PeekMessage(out m, IntPtr.Zero, 0x0312, 0x0312, 1)) hit = true;
+    return hit | (GetAsyncKeyState(0x78) & 0x8001) != 0;   // 1 = 지난번에 본 뒤로 눌린 적 있음 — 느린 화면을 읽는 사이 짧게 눌러도 놓치지 않게
+  }
   bool Quit() { if (F9()) stop = true; return stop; }
   bool Sleep(int ms) {
     int end = Environment.TickCount + ms;
@@ -15217,7 +15227,7 @@ public class RecPlayer {
   public void Play(RecStep[] steps, int gapMs) {
     if (Running) return;
     Running = true; stop = false; Status = "재생 준비"; F9();   // 재생 전에 누른 것은 잊음
-    Thread th = new Thread(delegate () { RecUia.DpiThread(); Run(steps, gapMs); });
+    Thread th = new Thread(delegate () { RecUia.DpiThread(); HoldF9(true); try { Run(steps, gapMs); } finally { HoldF9(false); Running = false; } });
     th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
   }
   void Click(int x, int y, string btn, bool dbl) {
@@ -15321,7 +15331,6 @@ public class RecPlayer {
       }
       Status = "재생이 끝났어요 (" + steps.Length + "개)" + note;
     } catch (Exception e) { Status = "재생 오류: " + e.Message; }
-    finally { Running = false; }
   }
 }
 // 🧷 옆 글자로 찾기 — 매크로(PowerShell)에 들어가는 것과 글자 그대로 같음 (D14)

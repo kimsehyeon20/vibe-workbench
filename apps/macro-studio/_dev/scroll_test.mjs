@@ -313,7 +313,7 @@ if (T.cs) {
     fs.writeFileSync(path.join(out, 'play_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
     const far = csTree([W, D, B('b', 700, 2000, 'offscreen')], 'D') + ' FakeUia.Real = true; FakeUia.OnScroll("b", "0:700,500");';
     const body2 = [
-      ...['void FakeHold(int vk, int down)', 'int FakeClicks()', 'int FakeClickX()', 'int FakeClickY()'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+      ...['void FakeHold(int vk, int down)', 'int FakeClicks()', 'int FakeClickX()', 'int FakeClickY()', 'int FakeHot(int press)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
       '  static RecStep Web(int off, int count) { RecStep s = new RecStep(); s.Type = "webclick"; s.Retries = 1; s.X = -5; s.Y = -5; s.Target = new RecTarget(); s.Target.Name = "상신"; s.Target.CType = "button"; s.Target.Nth = 1; s.Target.Count = count; s.Target.Off = off; return s; }',
       '  static RecStep Of(string type) { RecStep s = new RecStep(); s.Type = type; s.Amount = 1; s.Dir = "down"; s.X = 20; s.Y = 700; s.X2 = 20; s.Y2 = 800; return s; }',
       '  static RecStep Key(params int[] vks) { RecStep s = new RecStep(); s.Type = "hotkey"; s.Chords.Add(vks); return s; }',
@@ -330,6 +330,7 @@ if (T.cs) {
       ['p_off', `${far} return Play(0, Web(1, 1));`],
       ['p_xy', `${far} return Play(0, Web(0, 1), Of("click"));`],
       ['p_f9', `${far} return Play(300, Web(0, 1));`],
+      ['p_hot', 'string s = ""; RecStep w = new RecStep(); w.Type = "wait"; w.Sec = 5; RecPlayer p = new RecPlayer(); int t0 = Environment.TickCount; p.Play(new RecStep[] { w }, 0); System.Threading.Thread.Sleep(250); s += FakeHot(0) + "|"; FakeHot(1); while (p.Running) System.Threading.Thread.Sleep(5); s += p.Status + "|" + (Environment.TickCount - t0 < 1500) + "|" + FakeHot(0); w.Sec = 0.1; p.Play(new RecStep[] { w }, 0); while (p.Running) System.Threading.Thread.Sleep(5); return s + "|" + p.Status + "|" + FakeHot(0);'],
       ['p_wheel', `${move} return Play(0, Of("scroll"), Web(0, 1));`],
       ['p_drag', `${move} return Play(0, Of("drag"), Web(0, 1));`],
       ['p_page', `${move} return Play(0, Key(0x22), Web(0, 1));`],
@@ -359,6 +360,7 @@ if (T.cs) {
     ok(st('p_off')[0] === '0' && st('p_off')[2] === '' && /못 찾아 멈췄어요.*화면 밖에 1개 있어요/.test(st('p_off')[1]), '재생: 녹화 때 화면 밖에 더 있었으면 스크롤 안 함 + 까닭 ' + g.p_off);
     ok(st('p_xy')[0] === '0' && st('p_xy')[2] === '', '재생: 뒤에 X·Y 클릭이 있으면 스크롤 안 함 ' + g.p_xy);
     ok(st('p_f9')[0] === '0' && /멈췄어요/.test(st('p_f9')[1]) && Number(st('p_f9')[3]) < 1000, '재생: 자리가 멈추길 기다리는 동안 F9 를 짧게 눌러도 바로 멈추고 안 누름 ' + g.p_f9);
+    eq(g.p_hot, '120|멈췄어요|True|0|재생이 끝났어요 (1개)|0', '재생하는 동안만 F9 를 단축키로 잡아 앞 창에 안 넘김, 끝나면 놓음 (Q4)');
     eq([st('p_wheel')[0], st('p_drag')[0], st('p_page')[0]], ['1@740,395', '2@740,395', '1@740,395'], '재생: 휠·스크롤 막대 끌기·PageDown 바로 뒤엔 자리가 멈춘 뒤에 누름 (끌기의 누름도 한 번으로 셈)');
     eq(st('p_alt')[0], '1@740,515', '재생: Alt+PageDown 은 굴리는 키가 아니라 바로 누름');
     ok(st('p_gray')[0] === '0' && /보이지만 회색/.test(st('p_gray')[1]), '재생: 회색이면 까닭 ' + g.p_gray);

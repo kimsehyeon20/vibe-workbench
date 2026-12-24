@@ -428,12 +428,12 @@ const rlOpen0 = rlOpen;
 
 /* ---------- 넓은 창 = 셀레니움 IDE 같은 배치 (J4) ----------
    왼쪽 작업방 · 위 단추 줄 · 가운데 표(번호·명령·대상·값) · 오른쪽 고치는 칸(고른 동작이 없으면 이 작업방의 변수·설정) · 아래 실행 기록. 좁으면 지금까지의 한 줄 배치로 돌아감 */
-/* 창이 엣지라서 매크로 키가 엣지로 새면 화면이 바뀜: F9 = 읽기 화면(몰입형 리더), F7 = 키보드 커서 묻기, F10 = 메뉴, Ctrl+S = 페이지 저장.
+/* 창이 엣지라서 매크로 키가 엣지로 새면 화면이 바뀜: F9 = 읽기 화면(몰입형 리더), F7 = 키보드 커서 묻기, F10 = 메뉴, Ctrl+S = 페이지 저장, F5·Ctrl+R = 새로고침(되돌리기 기록이 날아감, Q4).
    매크로가 막 끝난 뒤 F9 를 누르면 이 창이 맨 앞이라 여기로 옴. 받는 쪽(단축키 받기 칸)은 그대로 받게 넘기지 않고 엣지 것만 막음 */
 document.addEventListener('keydown', e => {
-  if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f) return;
+  if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', n = desk.ready && (e.key === 'F5' || (e.ctrlKey || e.metaKey) && e.code === 'KeyR'), f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f && !n) return;
   e.preventDefault(); if (e.repeat || (typeof captureTarget !== 'undefined' && captureTarget)) return;
-  if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
+  if (n) toast('이 창은 새로고침이 필요 없어요 (고칠 때마다 저절로 저장돼요)'); else if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
 }, true);
 const DESK_WIDE = '(min-width: 1100px)';
 function deskIsWide() { return document.documentElement.classList.contains('wide'); }

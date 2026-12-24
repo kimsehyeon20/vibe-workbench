@@ -318,13 +318,16 @@ function aiSchema(spec = aiStepSpec()) {
 
 /* ---------- 시스템 지시문 ---------- */
 function aiSpecText(spec = aiStepSpec()) {
-  const fmt = f => {
+  const told = new Map();   // 앞의 종류에서 이미 풀어 쓴 긴 설명(고를 값까지 같은 것)은 "○○ 의 칸과 같음"으로 — 보낼 때마다 드는 글자를 아낌
+  const fmt = (f, t = '', k = '') => {
     const d = f.d === '' ? '(비움)' : JSON.stringify(f.d);
     const kind = f.t === 'enum' || f.t === 'nenum' ? `${f.e.join('|')}` : f.t;
+    const same = f.h && f.h.length >= 40 ? `${kind}|${f.h}` : '', at = same && told.get(same);
+    if (at) return `기본 ${d} — ${at} 와 값·뜻이 같음${f.sec ? ' [가림 대상]' : ''}`; if (same && t) told.set(same, `${t} 의 ${k}`);
     return `${kind}, 기본 ${d}${f.h ? ` — ${f.h}` : ''}${f.sec ? ' [가림 대상]' : ''}`;
   };
   return Object.entries(spec).map(([t, fields]) => {
-    const lines = Object.entries(fields).map(([k, f]) => `    ${k}: ${fmt(f)}`);
+    const lines = Object.entries(fields).map(([k, f]) => `    ${k}: ${fmt(f, t, k)}`);
     const cl = CONTAINERS[t] ? `  (묶음: ${CONTAINERS[t].map(c => `${c.key}=${c.label}`).join(', ')})` : '';
     return `- ${t} — ${TYPES[t].label}${cl}${lines.length ? '\n' + lines.join('\n') : ''}`;
   }).join('\n') + `\n- 모든 동작 공통:\n${Object.entries(AI_COMMON).map(([k, f]) => `    ${k}: ${fmt(f)}`).join('\n')}`;
@@ -367,7 +370,7 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 에 있는 변수는 이미 실행할 때 사람이 넣는 암호이니 다시 묻거나 값을 정하지 말고 {이름} 으로 쓰기만 하세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
-- 엑셀 목록을 한 줄씩이면 repeat mode=rows: 클립보드·창 전환 대신 repeat(mode=rows, col=A, indexFrom=2, indexVar=줄, rowVar=값) 하나로 — A열 칸이 비면 알아서 끝나요(빈칸 검사 if·break 를 따로 넣지 마세요). 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
+- 엑셀 목록을 한 줄씩이면 repeat mode=rows 하나로(col=A, indexFrom=2, indexVar=줄, rowVar=값) — 클립보드·창 전환·빈칸 검사(if·break)를 넣지 마세요. 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
 - 오래 걸리는 목록·상신처럼 두 번 하면 안 되는 목록은 repeat 의 mark(결과를 적을 빈 열)를 정하세요: 끝난 줄은 다시 안 하고, 되돌릴 수 없는 단추는 누르기 직전에 저절로 표시해요. 상태를 읽고 쓰는 setvar·if·excel 을 따로 만들지 마세요. 한 줄이 실패해도 계속하려면 rowFail=next.
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).

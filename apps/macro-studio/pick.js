@@ -148,14 +148,14 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- 확인 팝업 (프로그램 안) ---------- */
-function askBox({ title, lines = [], yes = '확인', danger = false }) {   // → Promise<boolean>. [취소]에 초점 = 엔터를 눌러도 안 지워짐
+function askBox({ title, lines = [], yes = '확인', danger = false, mid = '' }) {   // → Promise<boolean>. mid = 가운데 단추(누르면 'mid', 초점도 여기). [취소]에 초점 = 엔터를 눌러도 안 지워짐
   return new Promise(done => {
     const d = document.createElement('dialog'); d.className = 'ask-box'; d.setAttribute('aria-labelledby', 'ask-t');
-    d.innerHTML = `<h3 id="ask-t">${escapeHtml(title)}</h3>${lines.map(x => `<p>${escapeHtml(x)}</p>`).join('')}<div class="ask-row"><button type="button" class="btn secondary" data-a="no">취소</button><button type="button" class="btn${danger ? ' danger' : ''}" data-a="yes">${escapeHtml(yes)}</button></div>`;
+    d.innerHTML = `<h3 id="ask-t">${escapeHtml(title)}</h3>${lines.map(x => `<p>${escapeHtml(x)}</p>`).join('')}<div class="ask-row"><button type="button" class="btn secondary" data-a="no">취소</button>${mid ? `<button type="button" class="btn secondary" data-a="mid">${escapeHtml(mid)}</button>` : ''}<button type="button" class="btn${danger ? ' danger' : ''}" data-a="yes">${escapeHtml(yes)}</button></div>`;
     const end = v => { if (!d.isConnected) return; d.close(); d.remove(); done(v); };
     d.addEventListener('cancel', e => { e.preventDefault(); end(false); }); d.addEventListener('keydown', e => e.stopPropagation());
-    d.onclick = e => { const b = e.target.closest('[data-a]'); if (b) end(b.dataset.a === 'yes'); else if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(false); } };
-    document.body.append(d); d.showModal(); q1('[data-a="no"]', d).focus();
+    d.onclick = e => { const b = e.target.closest('[data-a]'); if (b) end(b.dataset.a === 'mid' ? 'mid' : b.dataset.a === 'yes'); else if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(false); } };
+    document.body.append(d); d.showModal(); q1(mid ? '[data-a="mid"]' : '[data-a="no"]', d).focus();
   });
 }
 
