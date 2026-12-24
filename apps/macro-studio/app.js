@@ -7455,7 +7455,7 @@ function pySceneFns() {
     '        except Exception: pass',
     '        return True',
     '    u.EnumWindows(ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(one), 0); return out',
-    'def _win_flat(s): return re.sub("[\\s\\u00a0]+", " ", re.sub("[\\u200b\\u200e\\u200f]", "", s or "")).strip().lower()',
+    'def _win_flat(s): return " ".join(re.sub("[\\u200b\\u200e\\u200f]", "", s or "").split()).lower()',
     'def _win_find(title, app, loose):   # 제목에 title 이 든 창. app(프로그램 이름)을 알면 그 프로그램의 창만. loose = 끝내 없으면: 그 프로그램의 창이 하나뿐이면 그것, 아니면 다른 프로그램의 것',
     '    n = _win_flat(title); a = _win_flat(app); same = []; other = None',
     '    for w in _win_all():',
@@ -7591,6 +7591,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     `$script:NOPAGE = ${psStr(WEB_NOPAGE)}; $script:ONLYWIN = ${psStr(WEB_ONLYWIN)}`,
     ...(near || read ? psNearFuncs(read) : []),
     '# 찾을 창: 제목 일부가 있으면 그 창, 없으면 지금 맨 앞(키보드가 가 있는) 창',
+    '$script:deskAt = @(-1, -1)   # 창이 아닌 것(바탕화면·작업 표시줄)이 앞에 있는 것을 처음 본 때 · 마지막으로 본 때',
     'function WebTopWindow($win){',
     '  $AE = [System.Windows.Automation.AutomationElement]',
     '  $root = $AE::RootElement',
@@ -7598,12 +7599,12 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    foreach($w in $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if(([string]$w.Current.Name).Contains([string]$win)){ return $w } }',
     '    return $null',
     '  }',
-    '  $cur = $AE::FocusedElement; if($null -ne $cur){',
-    '    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
-    '    while($true){ $p = $walker.GetParent($cur); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ break }; $cur = $p }',
-    `    if((' ' + $cur.Current.ClassName + ' ') -notmatch '${WEB_NOWIN}'){ return $cur }`,
-    '  }',
-    '  # 바탕화면·작업 표시줄이 앞이거나 모름 (Win+D 두 번·창을 막 닫은 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저',
+    '  $cur = $AE::FocusedElement; if($null -eq $cur){ return $null }   # 모름 (창이 막 바뀌는 중): 짐작하지 않고 다음에 다시',
+    '  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker',
+    '  while($true){ $p = $walker.GetParent($cur); if($null -eq $p -or [System.Windows.Automation.Automation]::Compare($p, $root)){ break }; $cur = $p }',
+    `  if((' ' + $cur.Current.ClassName + ' ') -notmatch '${WEB_NOWIN}'){ $script:deskAt = @(-1, -1); return $cur }`,
+    '  # 바탕화면·작업 표시줄·검은 창이 1초 넘게 앞에 있음 (Win+D 두 번 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저. 바로 짐작하면 막 뜨는 창 대신 그 밑의 창을 누름',
+    '  $t = WebNow; if($script:deskAt[0] -lt 0 -or ($t - $script:deskAt[1]) -gt 5000){ $script:deskAt[0] = $t }; $script:deskAt[1] = $t; if(($t - $script:deskAt[0]) -lt 1000){ return $cur }',
     `  $see = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { try { $c = $_.Current; -not $c.IsOffscreen -and $c.Name -ne "" -and (" " + $c.ClassName + " ") -notmatch "${WEB_NOWIN}" -and $c.Name -notmatch '^매크로 설계소|— 매크로 설계소$' } catch { $false } })`,
     '  $web = @($see | Where-Object { try { $_.Current.ClassName -match "^(Chrome_WidgetWin_|MozillaWindowClass)" } catch { $false } })',
     '  if($web.Count){ return $web[0] }; if($see.Count){ return $see[0] }; return $cur',
@@ -7969,6 +7970,7 @@ function psLookFns(look, near) {
       '      elseif($(if($able){ $script:webOn } else { ($far + $script:webGray) -gt 0 })){ return 1 }'] : ['      if($(if($able){ $script:webOn } else { ($far + $script:webGray) -gt 0 })){ return 1 }']),
     '      else { $no = $true }',
     '    }',
+    "    if($no -and ([string]$win).Trim() -eq '' -and $script:deskAt -and $script:deskAt[0] -ge 0 -and ($script:deskAt[1] - $script:deskAt[0]) -lt 1000){ $no = $false }   # 바탕화면·작업 표시줄이 막 앞에 옴 = 아직 모름",
     "    if($no){ $none++; if($none -ge 2){ $script:lastErr = ''; return 0 } } else { $none = 0 }",
     '    if(((WebNow) - $t0) -ge 4000){ return -1 }',
     '    WaitMs 300',
@@ -7991,6 +7993,7 @@ function pyLookFns(near) {   // PS WebHas 와 같은 규칙
       `            if _web_far[0] > 1: _web_near[0] = ${pyJ(FAR_MANY[0])} + str(far) + ${pyJ(FAR_MANY[1])}   # 어느 칸인지 모름`,
       '            elif _web_on[0] if able else far + _web_gray[0] > 0: return 1'] : ['            if _web_on[0] if able else _web_off[0] + _web_gray[0] > 0: return 1']),
     '            else: no = True',
+    '        if no and not str(win).strip() and _desk_at[0] >= 0 and _desk_at[1] - _desk_at[0] < 1: no = False   # 바탕화면·작업 표시줄이 막 앞에 옴 = 아직 모름',
     '        none = none + 1 if no else 0',
     "        if none >= 2: _last_err[0] = ''; return 0",
     '        if time.monotonic() - t0 >= 4: return -1',
@@ -8918,6 +8921,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '', '# ===== 웹 요소 찾기 (UI Automation: 단추·링크의 이름으로, 위치와 상관없이) — pip install uiautomation =====',
     ...pyPageBoot(genView),
     ...(set || alt ? ['_web_el = [None]   # 방금 찾은 요소'] : []), ...(alt ? ['_web_many = [False]   # 다른 방법으로 찾을 때: 지금 둘 이상인가'] : []),
+    '_desk_at = [-1.0, -1.0]   # 창이 아닌 것(바탕화면·작업 표시줄)이 앞에 있는 것을 처음 본 때 · 마지막으로 본 때',
     'def _web_top(win):',
     '    if win:',
     '        for w in _uia.GetRootControl().GetChildren():',
@@ -8925,8 +8929,13 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        return None',
     '    c = _uia.GetFocusedControl(); top = c.GetTopLevelControl() if c else None',
     `    skip = lambda w: re.search('${WEB_NOWIN}', ' ' + (w.ClassName or '') + ' ')`,
-    '    if top and not skip(top): return top',
-    '    see = []   # 바탕화면·작업 표시줄이 앞이거나 모름 (Win+D 두 번·창을 막 닫은 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저',
+    '    if not top: return None   # 모름 (창이 막 바뀌는 중): 짐작하지 않고 다음에 다시',
+    '    if not skip(top): _desk_at[0] = -1.0; return top',
+    '    t = time.monotonic()',
+    '    if _desk_at[0] < 0 or t - _desk_at[1] > 5: _desk_at[0] = t',
+    '    _desk_at[1] = t',
+    '    if t - _desk_at[0] < 1: return top',
+    '    see = []   # 바탕화면·작업 표시줄·검은 창이 1초 넘게 앞에 있음 (Win+D 두 번 뒤): 사람 눈에 맨 위로 보이는 창 — 브라우저를 먼저. 바로 짐작하면 막 뜨는 창 대신 그 밑의 창을 누름',
     '    for w in _uia.GetRootControl().GetChildren():',
     '        try:',
     "            if w.Name and not w.IsOffscreen and not skip(w) and not re.search('^매크로 설계소|— 매크로 설계소$', w.Name): see.append(w)",
@@ -13476,6 +13485,15 @@ public class RecPop : System.Windows.Forms.Form {
 // 녹화 창: Alt+Tab 목록·작업 표시줄에 안 나옴 (늘 위에 떠 있음). 나오면 녹화 중의 첫 Alt+Tab 이 쓰던 창이 아니라 이 창으로 감
 public class RecForm : System.Windows.Forms.Form {
   protected override System.Windows.Forms.CreateParams CreateParams { get { System.Windows.Forms.CreateParams c = base.CreateParams; c.ExStyle = (c.ExStyle | 0x80) & ~0x40000; return c; } }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  // Win+D 로 같이 내려가면 작업 표시줄에 없어서 작은 막대로만 남음 → 다른 창으로 가면 다시 폄 (앞으로 나오지는 않음). 바탕화면을 보는 동안 펴면 다음 Win+D 가 창들을 되돌리지 못함
+  public void Again() {
+    if (WindowState != System.Windows.Forms.FormWindowState.Minimized) return; IntPtr f = GetForegroundWindow(); if (f == IntPtr.Zero || f == Handle) return;
+    System.Text.StringBuilder s = new System.Text.StringBuilder(64); GetClassName(f, s, 64); string c = s.ToString();
+    if (c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd") ShowWindow(Handle, 4);
+  }
 }
 
 // 저수준 훅으로 사람의 클릭·키를 받아 RecCore 로 (훅 안에서는 대기열에만 넣고, 무거운 일은 작업 스레드에서)
@@ -14404,7 +14422,7 @@ function genRecorder() {
     '  try {',
     '    $sig = $hook.Signal',
     '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요."; if($fromApp){ $form.Close(); return } } elseif($sig -eq 2 -and $script:rec){ if($fromApp){ LiveEnd; return }; StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
-    '    PopTick',
+    '    PopTick; if(-not $script:playing){ $form.Again() }',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',
     '      $sel = $lb.SelectedIndex; $lb.BeginUpdate(); $lb.Items.Clear(); foreach($x in $snap){ [void]$lb.Items.Add($x) }; $lb.EndUpdate()',

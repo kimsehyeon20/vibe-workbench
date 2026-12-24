@@ -246,6 +246,12 @@ async function screen() {
   await until(async () => /1번 동작에서/.test(await msg(pg)) && !/중 —/.test(await msg(pg))); const t1 = await msg(pg);
   ok(/■ 실행: 1번 동작에서 멈췄어요/.test(t1) && /못 찾았어요/.test(t1) && await pg.locator('[data-desk="fix"]').count() === 1, '멈춘 곳과 까닭: ' + t1.replace(/\n/g, ' / '));
   await pg.click('[data-desk="fix"]'); ok(await pg.locator('#sheet').isVisible(), '[그 동작 고치기]');
+  // 일부만 실행할 때 먼저 앞으로 가져올 창: 녹화한 쪽 → 녹화한 창 → 앞의 시작 화면·창 앞으로 (떠 있을 때만, 새로 열지 않음)
+  { const lead = await pg.evaluate(() => { const c = (id, o = {}) => ({ id, type: 'webclick', name: id, ...o }), sc = { id: 's', type: 'scene', on: 'web', url: 'https://a.example/x', diff: 'open' }, wn = { id: 'w', type: 'win', title: '문서', app: 'notepad', miss: 'ask' }, go = (steps, id) => { const x = steps.find(s => s.id === id); return deskLead({ steps }, [x]).map(({ id: _, ...o }) => o); };
+      return [go([sc, c('p', { rec: { url: 'https://b.example/y', title: '나 - Edge', app: 'msedge' } })], 'p'), go([sc, c('p', { rec: { title: '제목 없음 - 메모장', app: 'notepad' } })], 'p'), go([sc, c('q')], 'q'), go([sc, wn, c('q')], 'q'), go([sc, c('q'), wn], 'q'), go([c('q')], 'q'), go([sc, wn], 'w')]; });
+    const J = JSON.stringify, part = u => J([{ type: 'scene', on: 'web', url: u, diff: 'part' }]);
+    ok(J(lead[0]) === part('https://b.example/y'), '녹화한 쪽 먼저: ' + J(lead[0])); ok(lead[1].length === 1 && lead[1][0].type === 'win' && lead[1][0].app === 'notepad' && lead[1][0].miss === 'go' && lead[1][0].title.includes('메모장'), '웹이 아니면 녹화한 창: ' + J(lead[1]));
+    ok(J(lead[2]) === part('https://a.example/x') && J(lead[4]) === part('https://a.example/x'), '적힌 것이 없으면 앞의 시작 화면: ' + J([lead[2], lead[4]])); ok(J(lead[3]) === J([{ type: 'win', title: '문서', app: 'notepad', miss: 'go' }]), '더 가까운 창 앞으로: ' + J(lead[3])); ok(!lead[5].length && !lead[6].length, '모르거나 스스로 창을 찾는 동작이면 안 넣음'); }
   // ▶ 이 동작만 · ⏩ 여기부터: part.ps1 로 따로, macro.ps1·예약은 그대로
   { const m2 = path.join(root, 'macro-2/macro.ps1'), was = fs.statSync(m2).mtimeMs, pt = path.join(root, 'macro-2/part.ps1'), ps = () => fs.readFileSync(pt, 'utf8'), body = () => ps().split('MACRO-STUDIO-DESIGN-BEGIN')[0], S = ws().loops[1].steps.map(s => s.id);
     if (await pg.locator('#sheet').isVisible()) await pg.click('#sheet-close');

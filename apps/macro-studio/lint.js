@@ -245,6 +245,10 @@ function lintRun(l) {
         add(s, 'tip', '변수가 비었으면 "다름"도 거짓이에요', `{${cleanVarName(s.varName)}} 가 빈 값이면 "${String(s.value ?? '')}" 와 다름이어도 이 조건은 실행하지 않아요(못 읽은 값과 같은 규칙). 빈 값도 포함하려면 "같음"으로 바꾸고 할 일을 "아니면" 칸으로 옮기세요.`,
           () => { const yes = s.children || [], no = s.elseChildren || []; s.op = 'eq'; s.children = no; s.elseChildren = yes; });
       }
+      // 19) Alt+Tab: 창이 떠 있는 차례에 따라 가는 곳이 달라짐 (녹화는 '창 앞으로'로 적지만, 직접 넣은 것·예전 녹화)
+      if (s.type === 'hotkey' && s.preset === 'alttab') {
+        add(s, 'tip', 'Alt+Tab 대신 창 이름으로', 'Alt+Tab 은 "바로 전에 쓰던 창"으로 가요. 그날 창을 연 차례가 다르면 다른 창에 글자를 치게 돼요. 🪟 창 활성화 동작에 창 제목을 적으면 늘 그 창으로 가고, 없으면 멈춰 물어요.', null);
+      }
       // 8) 반복 안에서 화면을 AI 로
       if (s.type === 'aiask' && inRepeat && s.who !== 'human' && s.see !== 'none') {
         add(s, 'tip', '돌 때마다 화면을 AI 에 보내요', '반복문 안이라 매번 요금·시간이 들고 화면이 밖으로 나가요. 꼭 필요한 영역만 보내거나, 규칙으로 되는 판단은 ❓ 조건으로 바꾸세요.', null);

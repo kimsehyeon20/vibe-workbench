@@ -34,7 +34,7 @@ T.TEMPLATES.forEach(t => {
     fs.writeFileSync(path.join(out, `tpl-${t.id}.ps1`), '\ufeff' + ps);
     ok(!psBalance(ps).length, `견본 ${t.id}: PS 괄호·따옴표 짝 ` + psBalance(ps).slice(0, 2).join(' / '));
     fs.writeFileSync(path.join(out, `tpl-${t.id}.py`), py);
-    execFileSync('python3', ['-m', 'py_compile', path.join(out, `tpl-${t.id}.py`)]);
+    execFileSync('python3', ['-W', 'error', '-m', 'py_compile', path.join(out, `tpl-${t.id}.py`)]);
     ok(ps.length > 1000 && ahk.length > 100, `견본 ${t.id}: PS·파이썬·AHK 만들어짐 + py_compile`);
   } catch (e) { ok(false, `견본 ${t.id}: 생성 실패 ${e.message}`); }
   const m = T.aiMasker(), o = T.aiOutline(l, m), r = T.aiApplyOps(l, o, { summary: '', todo: [], ops: [] }, m);
@@ -81,6 +81,7 @@ const has = t => f1.some(x => x.title.includes(t));
 ok(has('이름으로 찾게'), '점검: 좌표 클릭 → 이름 (' + titles + ')');
 ok(has('고정 대기'), '점검: 고정 대기');
 ok(T.lintRun({ steps: [W({ type: 'url', url: 'https://b' }), W({ type: 'text', text: 'x' })] }).some(x => x.title.includes('페이지가 뜨기 전')), '점검: 주소 뒤 바로 입력');
+ok(T.lintRun({ steps: [W({ id: 'at', type: 'hotkey', preset: 'alttab' }), W({ type: 'hotkey', preset: 'copy' })] }).filter(x => x.title.includes('Alt+Tab')).map(x => x.id).join() === 'at', '점검: Alt+Tab 이면 창 이름으로 권함');
 { const fs1 = (o) => T.lintRun({ steps: [W(Object.assign({ type: 'file', fileAct: 'move', from: 'C:\\in', pattern: '*', which: 'all', to: 'C:\\out' }, o))] }).filter(x => x.title.includes('모든 파일을 옮겨'));
   const hit = fs1({}); ok(hit.length === 1 && fs1({ pattern: '' }).length === 1 && fs1({ pattern: '*.*' }).length === 1, '점검 12: 모든 파일 옮김');
   ok(fs1({ pattern: '*.pdf' }).length === 0 && fs1({ fileAct: 'copy' }).length === 0 && fs1({ which: 'newest' }).length === 0, '점검 12: 좁힌 무늬·복사·가장 최근은 괜찮음');

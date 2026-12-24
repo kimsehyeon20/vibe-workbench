@@ -34,6 +34,7 @@ const NEAR = { by: 'near', near: '의견', side: 'right', ctype: 'edit', nth: 1 
 const W = ['', 'w', 'Window', '결재함 - Edge', 0, 0, 1000, 800, ''], HOST = ['w', 'h', 'Pane', '', 0, 80, 1000, 720, 'cls=Chrome_RenderWidgetHostHWND'], DOC = (fl = 'fw=Chrome', id = 'd') => ['h', id, 'Document', '결재함', 0, 80, 1000, 720, fl];
 const el = (id, kind, name, x, y, fl = '', p = 'd') => [p, id, kind, name, x, y, 80, 24, ('fw=Chrome ' + fl).trim()];
 const PAGE = (...kids) => [W, HOST, DOC(), el('t0', 'Text', '결재 목록', 20, 100), ...kids];
+const DESK = ['', 'dk', 'Pane', 'Program Manager', 0, 0, 1000, 800, 'cls=Progman'];
 const NEXT = (fl, id = 'b', x = 300) => el(id, 'Button', '다음', x, 400, fl);
 const LAB = (fl = '', id = 'l', y = 200) => el(id, 'Text', '의견', 40, y, fl), CELL = (fl = '', id = 'e', y = 200, x = 140) => el(id, 'Edit', '', x, y, fl);
 const q = (o = {}) => ({ name: '다음', match: 'exact', ctype: 'button', win: '', nth: 1, able: false, ...o }), qn = o => q({ name: '의견', match: 'right', ctype: 'edit', ...o }), able = { able: true };
@@ -75,6 +76,9 @@ const FIND = [
   ['적은 창이 떠 있음', PAGE(NEXT()), q({ win: '결재함' }), 1, 0],
   ['적은 창이 안 떠 있음 = 없음', PAGE(NEXT()), q({ win: '결재 의견' }), 0, 300],
   ['맨 앞 창을 모름 = 모름', PAGE(NEXT()), q(), -1, 4200, { err: 'nowin', focus: '' }],
+  ['바탕화면이 앞 (Win+D 두 번 뒤): 1초 넘게 그대로면 보이는 창에서', [DESK, ...PAGE(NEXT())], q(), 1, 1200, { focus: 'dk' }],
+  ['바탕화면이 막 지나감: 짐작하지 않음', PAGE(NEXT()), q(), 1, 0, {}],
+  ['바탕화면이 앞 · 보이는 창에도 없음', [DESK, ...PAGE()], q(), 0, 1500, { focus: 'dk' }],
   ['적은 창은 맨 앞 창을 몰라도', PAGE(NEXT()), q({ win: '결재함' }), 1, 0, { focus: '' }],
   ['찾을 이름이 빔', PAGE(NEXT()), q({ name: '  ' }), -1, 0, { err: 'noname' }],
   ['쪽이 끝내 안 보임', [W, HOST, DOC()], q(), -1, 4200, { err: 'notfound', near: '' }],
