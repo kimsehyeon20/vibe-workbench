@@ -148,12 +148,13 @@ try {
   Home
   Write-Host '② -2c 🔒 암호: 처음에만 묻고, 프로그램이 기억'
   Ok (Push '암호 시험*') '[암호 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $x = Until { Part (Win '매크로 설계소') '*암호를 넣어 주세요*' } 15; Ok $x '모자란 암호를 창에서 물음'; Shot 'secret-ask'
-  foreach($k in @(@('{아이디}*', @(0x51, 0x37, 0x57)), @('{비밀번호}*', @(0x5A, 0x35, 0x58)))){ $x = Until { Part (Win '매크로 설계소') $k[0] 'Edit' } 8; Ok ($x -and $x.Current.IsPassword) ('가려진 칸: ' + $k[0]); if($x){ $r = $x.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); foreach($v in $k[1]){ [Hand]::Key($v) } } }
+  foreach($k in @(@('{아이디}*', @(0x51, 0x37, 0x57, 0x39, 0x4B, 0x32, 0x4D, 0x34)), @('{비밀번호}*', @(0x5A, 0x35, 0x58, 0x38, 0x4A, 0x33, 0x4E, 0x36)))){ $x = Until { Part (Win '매크로 설계소') $k[0] 'Edit' } 8; Ok ($x -and $x.Current.IsPassword) ('가려진 칸: ' + $k[0]); if($x){ $r = $x.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); foreach($v in $k[1]){ [Hand]::Key($v) } } }
   [Hand]::Key(0x0D); $e = RunEnd 'macro-7' 120; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '암호 시험 |*'){ $tt = $w.Current.Name } }; Shot 'secret-end'
-  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt.Contains('암호 시험 | q7w | z5x')) ('넣은 암호가 웹 칸에 정말 들어감: ' + $tt); Home
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt.Contains('암호 시험 | q7w9k2m4 | z5x8j3n6')) ('넣은 암호가 웹 칸에 정말 들어감: ' + $tt); Home
   $x = $null; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*'){ foreach($n in '*암호*저장*', '*비밀번호*저장*', 'Save password*', '*save your password*'){ $z = Part $w $n; if($z -and $z.Current.Name -notlike '*저장 안 해요*' -and $z.Current.Name -notlike '*저장하지 않*'){ $x = $z.Current.Name } } } }; Ok (-not $x) ('브라우저가 암호를 저장하겠다고 안 물음 ' + $x)
   Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행] 한 번 더'; $x = Until { if([regex]::Matches((LogText 'macro-7'), '(?m)=== 끝까지').Count -ge 2){ 'ok' } elseif(Part (Win '매크로 설계소') '*암호를 넣어 주세요*'){ '또 물음' } } 120; Ok ($x -eq 'ok') ('두 번째는 안 묻고 끝까지: ' + $x); Tail 'macro-7' 16
-  $x = @(Get-ChildItem -LiteralPath $App -Recurse -File | Where-Object { $_.Length -lt 3000000 } | Where-Object { $z = [System.IO.File]::ReadAllText($_.FullName, $utf8); $z.Contains('z5x') -or $z.Contains('q7w') } | ForEach-Object { $_.Name }); Ok ($x.Count -eq 0) ('프로그램 폴더의 어떤 파일에도 암호가 없음 ' + ($x -join ', '))
+  $x = @(Get-ChildItem -LiteralPath $App -Recurse -File | Where-Object { $_.Length -lt 3000000 } | Where-Object { $z = [System.IO.File]::ReadAllText($_.FullName, $utf8); $z -match '.{0,50}(q7w9k2m4|z5x8j3n6).{0,30}' } | ForEach-Object { [void]([System.IO.File]::ReadAllText($_.FullName, $utf8) -match '.{0,50}(q7w9k2m4|z5x8j3n6).{0,30}'); $_.Directory.Name + '\' + $_.Name + ': ' + $Matches[0] });   # 8글자: 3글자면 동작의 임의 id(7글자)에 우연히 들어 있음
+  Ok ($x.Count -eq 0) ('프로그램 폴더의 어떤 파일에도 암호가 없음 ' + ($x -join ', '))
   if((LogText 'macro-7') -notmatch '(?m)=== 끝까지'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-7') -match '(?m)=== 멈춤' } 20) }; Home
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
