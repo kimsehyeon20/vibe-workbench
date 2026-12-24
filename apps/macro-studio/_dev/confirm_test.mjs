@@ -161,7 +161,7 @@ if (pwsh) {
       'function MousePos(){ return @(5,5) }',
       '$script:finds = New-Object System.Collections.Queue',
       ...(finds || []).map(f => `$script:finds.Enqueue(${f ? `@(${f[0]},${f[1]})` : '$null'})`),
-      "function WebWhy { '' }",
+      "function WebWhy { '' }", "function WebPop { '' }",
       "function FindWeb { if($script:finds.Count -eq 0){ RunLog 'FIND empty'; return $null }; $v = $script:finds.Dequeue(); if($null -eq $v){ RunLog 'FIND none'; return $null }; RunLog ('FIND ' + $v[0] + ',' + $v[1]); return @($v[0], $v[1]) }",
       "function ErrorPause($msg){ RunLog ('ERRORPAUSE ' + $msg); return 'skip' }",
       "Add-Type -TypeDefinition 'public static class U { public static System.IntPtr ShowCon(){ return System.IntPtr.Zero; } public static void HideCon(System.IntPtr p){} public static void HookLearn(){} public static void FreeLearn(){} }'",

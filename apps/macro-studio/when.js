@@ -69,9 +69,10 @@ function lastKind(run, at, now = Date.now()) {
   if (run.result === 'done') return 'ok'; if (run.result === 'cut') return now - at < 18e5 ? 'on' : 'bad';   // 끝 줄이 없음: 30분 안이면 아직 도는 중일 수 있음
   const err = run.last && (run.last.err || run.last.die); return RL_MEANT.test(run.stopReason) || (LAST_OFF.test(run.stopReason) && !err) ? 'stop' : 'bad';
 }
-function lastRead(x) {   // 다리의 답 한 줄 { folder, name: '2026-12-23.log', size, text }
-  const day = /^(\d{4})-(\d\d)-(\d\d)/.exec(x.name), runs = rlParse(x.text).runs.filter(r => !r.dry && !r.part), run = runs[runs.length - 1]; if (!day || !run) return null;
-  const T = t => { const p = (t || '0:0:0').split(':').map(Number); return new Date(+day[1], day[2] - 1, +day[3], p[0], p[1], p[2]); }, at = T(run.start), seen = T(run.end || run.start);
+function lastRead(x) {   // 다리의 답 한 줄 { folder, name: '2026-12-23.log', size, text, at: 마지막으로 쓴 때(초) }. 기록 파일은 시작한 날 하나 → 밤 12시를 넘겨 돌면 줄의 시각이 0시로 돌아감
+  const day = /^(\d{4})-(\d\d)-(\d\d)/.exec(x.name), all = rlParse(x.text).runs, runs = all.filter(r => !r.dry && !r.part), run = runs[runs.length - 1]; if (!day || !run) return null;
+  const T = t => { const p = (t || '0:0:0').split(':').map(Number); return new Date(+day[1], day[2] - 1, +day[3], p[0], p[1], p[2]); }, at = T(run.start), end = T(run.end || run.start); if (end < at) end.setDate(end.getDate() + 1);
+  const seen = x.at && run === all[all.length - 1] ? new Date(x.at * 1000) : end;
   return { key: `${x.folder}|${x.name}|${run.start}|${run.result}`, kind: lastKind(run, seen), run, at, text: x.text, seen };
 }
 const LAST_SAY = { ok: ['✔', '끝까지 했어요'], bad: ['⚠', '멈췄어요'], stop: ['■', '도중에 끝냈어요'], on: ['…', '지금 돌고 있거나 도중에 닫혔어요'] };

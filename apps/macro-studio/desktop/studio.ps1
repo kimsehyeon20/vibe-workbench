@@ -276,7 +276,7 @@ function DoRuns($m){
   $l = New-Object System.Collections.ArrayList
   foreach($x in @($m.folders | Select-Object -First 200)){
     try { $d = Join-Path (LoopDir ([string]$x)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ continue }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ continue }
-      $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 60000) }; [void]$l.Add(@{ folder = [string]$x; name = $f.Name; size = $f.Length; text = $(if([string]$m.have -ne '' -and ([string]$m.have).Contains('|' + [string]$x + ':' + $f.Name + ':' + $f.Length + '|')){ $null } else { ReadNew $st }) }) } catch {}
+      $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 60000) }; [void]$l.Add(@{ folder = [string]$x; name = $f.Name; size = $f.Length; at = [int64][Math]::Floor(($f.LastWriteTimeUtc - [datetime]'1970-01-01').TotalSeconds); text = $(if([string]$m.have -ne '' -and ([string]$m.have).Contains('|' + [string]$x + ':' + $f.Name + ':' + $f.Length + '|')){ $null } else { ReadNew $st }) }) } catch {}
   }
   return @{ list = $l.ToArray() }
 }

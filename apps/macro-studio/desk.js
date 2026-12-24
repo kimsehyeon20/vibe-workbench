@@ -178,7 +178,8 @@ function deskRunEnd(m) {
   const l = state.loops.find(x => x.id === r.loopId), name = r.what || DESK_MODE[r.mode] || '실행';
   if (r.mode === 'capture' || r.mode === 'editvars') { desk.msg = { kind: '', text: `${name} 창을 닫았어요` }; deskMark(); deskBar(); return; }
   const p = rlParse(r.text), last = p.runs[p.runs.length - 1];
-  if (!l || !last) {
+  if (!l) { desk.msg = { kind: '', text: `${name}이(가) 끝났어요 (그 작업방은 지금 목록에 없어요)` }; deskMark(); deskBar(); return; }
+  if (!last) {
     desk.msg = { kind: 'bad', text: `${name} 창이 동작을 하나도 하기 전에 닫혔어요${m.code ? ` (코드 ${m.code})` : ''}. 백신·회사 보안 설정이 막았을 수 있어요 — [더 보기] → PC 점검으로 확인하세요.` };
     deskMark(); deskBar(); return;
   }

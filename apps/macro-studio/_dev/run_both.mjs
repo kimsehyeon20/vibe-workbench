@@ -76,7 +76,7 @@ const psMake = (l, keys, finds, dir) => {   // 돌릴 .ps1 만 만듦 → { sp: 
     'function MousePos(){ return @(5,5) }',
     '$script:finds = New-Object System.Collections.Queue',
     ...(finds || []).map(f => `$script:finds.Enqueue(${f ? `@(${f[0]},${f[1]})` : '$null'})`),
-    "function WebWhy { '' }",
+    "function WebWhy { '' }", "function WebPop { '' }",
     "function FindWeb { if($script:finds.Count -eq 0){ RunLog 'FIND empty'; return $null }; $v = $script:finds.Dequeue(); if($null -eq $v){ $script:lastErr = 'notfound'; RunLog 'FIND none'; return $null }; RunLog ('FIND ' + $v[0] + ',' + $v[1]); return @($v[0], $v[1]) }",
     'function WebHas { if($null -ne (FindWeb)){ return 1 }; return 0 }',
     "function ErrorPause($msg){ RunLog ('[오류] ' + $msg); RunLog '   → 건너뜀(F7)'; return 'skip' }",

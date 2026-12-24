@@ -142,7 +142,7 @@ function histOpen() {
     btn.onclick = () => {
       const before = histRestore(l.id, Number(btn.dataset.hist)); if (!before) return;
       histClose();
-      toastAction('예전 모습으로 되돌렸어요', '다시 앞으로', () => { const o = JSON.parse(before), cur = state.loops.find(x => x.id === l.id); if (!cur) return; cur.name = o.name; cur.steps = o.steps; cur.vars = o.vars; save(); renderAll(); toast('되돌리기 전으로 왔어요'); });
+      toastAction('예전 모습으로 되돌렸어요', '다시 앞으로', () => { const o = JSON.parse(before), cur = state.loops.find(x => x.id === l.id); if (!cur) return; cur.name = o.name; cur.steps = o.steps; cur.vars = o.vars; save(); renderAll(); toast('되돌리기 전으로 왔어요'); }, true);
     };
   });
   showSheet('#hist-sheet', '#hist-bg');

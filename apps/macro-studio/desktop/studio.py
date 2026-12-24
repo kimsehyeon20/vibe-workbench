@@ -552,7 +552,7 @@ class Studio:
                     continue
                 n = os.path.getsize(a[0]); nm = os.path.basename(a[0])
                 same = '|%s:%s:%d|' % (x, nm, n) in have
-                out.append({'folder': str(x), 'name': nm, 'size': n, 'text': None if same else read_new({'log': a[0], 'pos': max(0, n - 60000)})})
+                out.append({'folder': str(x), 'name': nm, 'size': n, 'at': int(os.path.getmtime(a[0])), 'text': None if same else read_new({'log': a[0], 'pos': max(0, n - 60000)})})
             except (OSError, Bad):
                 pass
         return {'list': out}
@@ -677,7 +677,7 @@ class Studio:
 
     def do_sec(self, m, i):
         what, room, name = S(m, 'what'), S(m, 'room'), S(m, 'name')
-        if m.get('hours') in (-1, 0, 1, 4, 8, 12, 24):
+        if type(m.get('hours')) is int and m['hours'] in (-1, 0, 1, 4, 8, 12, 24):
             self.hours = int(m['hours'])
         if what in ('set', 'use') and not re.fullmatch(r'[^\t\r\n]{1,100}', room):
             raise Bad('작업방을 찾지 못했어요')

@@ -281,7 +281,7 @@ function lintFix(l, items) {
   items.slice().sort((a, b) => first(a) - first(b)).forEach(it => { if (!it.fix) return; it.fix(); n++; });   // 각 고치기는 아직 살아 있는 동작 객체를 직접 고침
   walkSteps(l.steps, migrateStep);
   save(); renderAll();
-  toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); });
+  toastAction(`${n}곳을 고쳤어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('점검 고치기를 되돌렸어요'); }, true);
   return n;
 }
 function lintOpen() {

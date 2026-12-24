@@ -1106,7 +1106,7 @@ function insertRecorded(l, at, add, asked) {
 function flatChildren(s) { const out = []; const cl = childListsOf(s); if (cl) cl.forEach(c => walkSteps(s[c.key] || [], x => out.push(x))); return out; }
 
 function uid() { return Math.random().toString(36).slice(2, 9); }
-function save() { store.set(state); }
+function save() { store.set(state); toastStale(); }
 function activeLoop() { return state.loops.find(l => l.id === activeId) || state.loops[0]; }
 
 /* ===== 공통 ===== */
@@ -1114,16 +1114,19 @@ const $ = s => document.querySelector(s);
 const toastMs = (msg, min) => Math.min(9000, Math.max(min, 1000 + String(msg).length * 70));   // 읽을 시간: 글이 길면 더 오래
 function toast(msg) {
   const t = $('#toast');
-  t.textContent = msg; t.hidden = false; t.onclick = () => { t.hidden = true; };   // 가리면 눌러서 닫기
+  t.textContent = msg; t.hidden = false; t._snap = ''; t.onclick = () => { t.hidden = true; };   // 가리면 눌러서 닫기
   clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, toastMs(msg, 1800));
 }
-function toastAction(msg, label, cb) {
+/* snap = 누르면 동작·변수를 통째로 예전 모습으로 바꾸는 단추. 그 뒤에 무엇이든 고치면 알림을 닫음 — 늦게 눌러 그사이 고친 것까지 없애지 않게 (위의 ↶ 로 하나씩은 그대로 됨) */
+const stepsNow = () => JSON.stringify(state.loops.map(l => [l.id, l.steps, l.vars || []]));
+function toastStale() { const t = document.getElementById('toast'); if (t && t._snap && !t.hidden && t._snap !== stepsNow()) { t.hidden = true; t._snap = ''; } }
+function toastAction(msg, label, cb, snap) {
   const t = $('#toast');
   t.textContent = '';
   const span = document.createElement('span'); span.textContent = msg;
   const btn = document.createElement('button'); btn.className = 'toast-btn'; btn.textContent = label;
   btn.onclick = () => { t.hidden = true; clearTimeout(t._t); cb(); };
-  t.append(span, btn); t.hidden = false; t.onclick = null;
+  t.append(span, btn); t.hidden = false; t.onclick = null; t._snap = snap ? stepsNow() : '';
   clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, toastMs(msg, 4500));
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -8738,7 +8741,7 @@ function pyReadStep(s, rnd) {   // PS psReadStep 과 같은 규칙. rnd = 감싼
     ...(alt ? [`    _t = ${pyZone(s, `alt_read(_alt, False, ${altArgs})`)}`, '    if _t is not None or _alt_skip[0]: break'] : []),
     `    _msg = ${readSay(s, pyFill, pyJ, ' + ')}`,
     ...pyErrMsgs(null).map(x => '    ' + x),
-    `    if _last_err[0] == 'notfound': _msg += _web_near[0]${alt ? ' + _alt_why[0]' : ''}   # 까닭`];
+    `    if _last_err[0] == 'notfound': _msg += _web_near[0]${alt ? ' + _alt_why[0]' : ''} + _web_pop()   # 까닭`];
   if (nf !== 'continue') L.push(...pyAgain());
   if (nf === 'continue') L.push('    print("[주의] " + _msg + " -> 빈 값으로 두고 넘어가요"); break');
   else if (nf === 'next') L.push('    print("[주의] " + _msg + " -> 이번 바퀴를 건너뛰어요"); run_log("[오류] " + _msg); time.sleep(0.3); _nx = True; break   # 읽기 while 만 끝 → 아래에서 다음 바퀴로');
@@ -15364,7 +15367,7 @@ function recordedHere(o) {
   });
   save(); renderAll();
   if (at) { unfoldTo(first.id); const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
-  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); });
+  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
 }
 function importDesignText(text) {
   const o = parseDesignText(text);

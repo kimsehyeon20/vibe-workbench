@@ -43,7 +43,7 @@ renderSteps = function () { pickRender0(); pickDraw(); };
 
 /* ---------- 고른 것으로 할 일 ---------- */
 const shot = l => JSON.stringify({ steps: l.steps, vars: l.vars || [] });
-function undoTo(msg, list) { toastAction(msg, '되돌리기', () => { list.forEach(([l, s]) => { const o = JSON.parse(s); l.steps = o.steps; l.vars = o.vars; }); save(); renderAll(); }); }   // list = [[작업방, 전 모습]] — 작업방 둘을 한꺼번에
+function undoTo(msg, list) { toastAction(msg, '되돌리기', () => { list.forEach(([l, s]) => { const o = JSON.parse(s); l.steps = o.steps; l.vars = o.vars; }); save(); renderAll(); }, true); }   // list = [[작업방, 전 모습]] — 작업방 둘을 한꺼번에
 function freshSteps(steps) { const c = JSON.parse(JSON.stringify(steps)); walkSteps(c, x => { const old = x.id; x.id = uid(); if (isFold(old)) state.fold[x.id] = 1; }); return c; }   // 새 번호로 베끼기 (접은 모습은 그대로)
 function carryVars(vars, steps) { const t = JSON.stringify(steps); return (vars || []).filter(v => { const n = cleanVarName(v.name); return n && (t.includes(`{${n}}`) || t.includes(JSON.stringify(n))); }).map(v => ({ name: v.name, value: v.value })); }   // 이 동작들이 쓰는 변수의 처음 값
 function addVars(l, vars) { l.vars = l.vars || []; vars.forEach(v => { if (!l.vars.some(x => cleanVarName(x.name) === cleanVarName(v.name))) l.vars.push({ ...v }); }); }
@@ -97,7 +97,7 @@ function pickOut(ids) {
   const was = shot(l), box = steps.length === 1 && steps[0].type === 'group' && steps[0].alias ? steps[0] : null, base = String(box ? box.alias : `${l.name || '작업방'} 부분`).slice(0, 60); let name = base, k = 2; while (state.loops.some(x => x.name === name)) name = `${base} ${k++}`;
   const n = { id: uid(), name, delay: l.delay, gap: l.gap, startAt: '', imgDir: l.imgDir || 'images', vars: carryVars(l.vars, steps), steps: freshSteps(steps) };   // 새 번호로 (빼낸 뒤 Ctrl+Z 를 하면 원래 자리에도 되살아나므로 번호가 겹치면 안 됨)
   state.loops.splice(state.loops.indexOf(l) + 1, 0, n); ensureFolders(); g.arr.splice(g.a, g.b - g.a + 1, newStep('call', { loop: n.id, name })); pick.ids.clear(); pick.mode = false; save(); renderAll();
-  toastAction(`동작 ${steps.length}개를 새 작업방 "${name.slice(0, 24)}"(으)로 뺐어요 — 이름을 정하세요`, '되돌리기', () => { const o = JSON.parse(was); l.steps = o.steps; l.vars = o.vars; const i = state.loops.indexOf(n); if (i >= 0 && !callsTo(n.id).length) { state.loops.splice(i, 1); if (activeId === n.id) activeId = l.id; } save(); renderAll(); });
+  toastAction(`동작 ${steps.length}개를 새 작업방 "${name.slice(0, 24)}"(으)로 뺐어요 — 이름을 정하세요`, '되돌리기', () => { const o = JSON.parse(was); l.steps = o.steps; l.vars = o.vars; const i = state.loops.indexOf(n); if (i >= 0 && !callsTo(n.id).length) { state.loops.splice(i, 1); if (activeId === n.id) activeId = l.id; } save(); renderAll(); }, true);
   roomRename(n.id);
 }
 function pickInline(id) {
