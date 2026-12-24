@@ -3,6 +3,12 @@ function App(){ return (Win '매크로 설계소') }
 function Fore(){   # 프로그램 창을 맨 앞으로 (사람이 작업 표시줄에서 누르듯)
   if((Front) -eq '매크로 설계소'){ return }; try { (App).SetFocus() } catch {}; Start-Sleep -Milliseconds 500; if((Front) -eq '매크로 설계소'){ return }
   $o = $null; if((App).TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ $was = [string]$o.Current.WindowVisualState; $o.SetWindowVisualState('Minimized'); Start-Sleep -Milliseconds 600; $o.SetWindowVisualState($(if($was -eq 'Maximized'){ $was } else { 'Normal' })); Start-Sleep 1 }; if((Front) -ne '매크로 설계소'){ Write-Host ("  [앞 창] " + (Front)) } }
+function Raise($w){   # 그 창을 맨 앞으로 (SetFocus 를 안 받는 때가 있어, 안 되면 내렸다 올림)
+  $h = [int64]$w.Current.NativeWindowHandle; foreach($k in 1..3){
+    if([int64][Hand]::GetForegroundWindow() -eq $h){ return }; $o = $null
+    if($k -eq 1){ try { $w.SetFocus() } catch {} } elseif($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ $was = [string]$o.Current.WindowVisualState; $o.SetWindowVisualState('Minimized'); Start-Sleep -Milliseconds 600; $o.SetWindowVisualState($(if($was -eq 'Maximized'){ $was } else { 'Normal' })) }
+    Start-Sleep -Milliseconds 700 }
+  if([int64][Hand]::GetForegroundWindow() -ne $h){ Write-Host ("  [앞으로 못 옴] " + $w.Current.Name + " · 앞 창 '" + (Front) + "'") } }
 function StepsOf(){ return @((Ws).loops[-1].steps | Where-Object { $_.type -ne 'wait' -and $_.type -ne 'scene' }) }
 function Brief(){ return (@(StepsOf | ForEach-Object { $(if($_.off){ '(끔)' }) + $(if($_.act -eq 'set'){ $(if($_.name){ $_.name } else { '#' + $_.aid }) + '←' + $_.value } elseif($_.type -eq 'webclick'){ $_.name } elseif($_.type -eq 'text'){ '"' + $_.text + '"' } elseif($_.type -eq 'hotkey'){ $_.preset + $_.combo } else { $_.type }) }) -join ' · ') }
 function Row([string]$like){ return (Until { $b = Part (App) "*$like*할 일 더 보기" 'Button'; if($b){ if($b.Current.IsOffscreen){ $o = $null; if($b.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$o)){ $o.ScrollIntoView(); Start-Sleep -Milliseconds 400 } }; if(-not $b.Current.IsOffscreen){ $b } } } 10) }
@@ -52,8 +58,8 @@ if($part -match '7'){ try {
   Write-Host '④-8 녹화 때와 다른 형편에서 재생: 창 자리·크기 · 배율 125% · 화면 개편 · 다른 창에 가려짐'
   $want = '2건 | 담은 것 abc/2 인사팀/2500/x1/0/memo ; ///'; $tr = $ed.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $o = $null; if($ed.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ $o.SetWindowVisualState('Normal') }
   $w0 = $ed.Current.BoundingRectangle; $tr.Move(700, 260); $tr.Resize(760, 620); Start-Sleep 1; Write-Host "  [창] $w0 → $($ed.Current.BoundingRectangle)"; Again '창을 옮기고 줄인 뒤' $want
-  $ed.SetFocus(); Start-Sleep -Milliseconds 400; [Hand]::Hold(0x11, 0xBB); [Hand]::Hold(0x11, 0xBB); Start-Sleep 1; Shot 'zoom'; Write-Host "  [배율] 담기 단추 $((Id $ed 'add').Current.BoundingRectangle)"; Again '배율을 키운 뒤' $want
-  $ed.SetFocus(); Start-Sleep -Milliseconds 400; [Hand]::Hold(0x11, 0x30); $tr.Move(40, 40); $tr.Resize(1100, 860); Start-Sleep 1; Inv (Id $ed 'mode'); Start-Sleep -Milliseconds 500; Shot 'relayout'; Again '회사 화면이 개편된 뒤 (칸 차례·자리가 바뀜)' $want
+  Raise $ed; Start-Sleep -Milliseconds 400; [Hand]::Hold(0x11, 0xBB); [Hand]::Hold(0x11, 0xBB); Start-Sleep 1; Shot 'zoom'; Write-Host "  [배율] 담기 단추 $((Id $ed 'add').Current.BoundingRectangle)"; Again '배율을 키운 뒤' $want
+  Raise $ed; Start-Sleep -Milliseconds 400; [Hand]::Hold(0x11, 0x30); $tr.Move(40, 40); $tr.Resize(1100, 860); Start-Sleep 1; Inv (Id $ed 'mode'); Start-Sleep -Milliseconds 500; Shot 'relayout'; Again '회사 화면이 개편된 뒤 (칸 차례·자리가 바뀜)' $want
   $cv = Start-Process notepad.exe -PassThru; $nw = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*'){ return $w } } } 20; if($nw){ $t2 = $nw.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t2.Move(0, 0); $t2.Resize(1300, 950); Start-Sleep 1 }; Shot 'covered'; Again '다른 창이 앞을 덮고 있을 때' $want
   if($nw){ & taskkill /PID $nw.Current.ProcessId /T /F 2>$null | Out-Null }
 } catch { & $stop $_ } }
@@ -79,7 +85,7 @@ if($part -match '8'){ try {
 
 if($part -match '9'){ try {
   Write-Host '④-10 두 프로그램 오가기: 웹에서 복사 → 메모장에 붙이기 → 다시 웹에 치기 → 담기'
-  if(-not $ed){ $ed = NewEdge (([Uri](Join-Path $PSScriptRoot 'edit.html')).AbsoluteUri) '고치기 시험*' }; if($ed.Current.IsOffscreen){ $ed.SetFocus() }; Inv (Id $ed 'reset')
+  if(-not $ed){ $ed = NewEdge (([Uri](Join-Path $PSScriptRoot 'edit.html')).AbsoluteUri) '고치기 시험*' }; if($ed.Current.IsOffscreen){ Raise $ed }; Inv (Id $ed 'reset')
   function Place($w, [int]$x, [int]$y, [int]$a, [int]$b){ $o = $null; if($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ $o.SetWindowVisualState('Normal') }; $t = $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move($x, $y); $t.Resize($a, $b) }
   function Note2(){ $was = @(Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }); Start-Process notepad.exe; return (Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*' -and $was -notcontains $w.Current.ProcessId){ return $w } } } 20) }
   function NoteText($w){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '⏎').TrimEnd('⏎') } } }; return '?' }
@@ -87,7 +93,7 @@ if($part -match '9'){ try {
   Mid (Id $ed 'nm'); Off; Typ 'copyme'; [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x43); Start-Sleep -Milliseconds 300; Mid $np; [Hand]::Hold(0x11, 0x56); [Hand]::Key(0x0D); Off; Typ 'line2'; Start-Sleep -Milliseconds 300; Mid (Id $ed 'mm'); Off; Typ 'back'; Mid (Id $ed 'add')
   $hw = Pg; $hn = NoteText $np; Ok ($hw -like '*담은 것 copyme////0/back |*' -and $hn -eq 'copyme⏎line2') "손으로 한 결과: 웹 $hw · 메모장 $hn"; Shot 'two-hand'; RecOff '두 프로그램'
   foreach($k in '나란히', '메모장이 웹 뒤에 가려진 채'){
-    & taskkill /PID $np.Current.ProcessId /T /F 2>$null | Out-Null; Start-Sleep 1; $np = Note2; Place $np 1000 60 800 700; Inv (Id $ed 'reset'); [System.Windows.Forms.Clipboard]::Clear(); if($k -ne '나란히'){ Place $ed 0 0 1850 1000; $ed.SetFocus(); Start-Sleep 1 }
+    & taskkill /PID $np.Current.ProcessId /T /F 2>$null | Out-Null; Start-Sleep 1; $np = Note2; Place $np 1000 60 800 700; Inv (Id $ed 'reset'); [System.Windows.Forms.Clipboard]::Clear(); if($k -ne '나란히'){ Place $ed 0 0 1850 1000; Raise $ed; Start-Sleep 1 }
     $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; Ok (Push '▶ 실행') "[▶ 실행] — $k"; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 120; Shot 'two-replay'
     if($e -notlike '=== 끝까지*'){ Tail $dir 25; try { Look $k } catch {}; [Hand]::Key(0x78); Start-Sleep 4 }; Ok ($e -like '=== 끝까지*') "$k → $e"; $w2 = Pg; $n2 = NoteText $np; Ok ($w2 -eq $hw) "$k → 웹: $w2"; Ok ($n2 -eq $hn) "$k → 메모장: $n2"
   }
@@ -103,7 +109,7 @@ if($part -match '0'){ try {
   function Nt(){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*'){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '⏎').TrimEnd('⏎') } } } } }; return '(메모장 없음)' }
   function Ready(){   # 녹화 앞과 재생 앞을 같게: 메모장은 새로, 웹 쪽은 처음으로·원래 크기로·맨 앞으로
     foreach($x in @(Get-Process notepad, charmap -ErrorAction SilentlyContinue)){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null }; foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern($wp).Close() } }
-    Start-Sleep 1; Start-Process notepad.exe; [void](Until { @(Get-Process notepad).Count } 10); Start-Sleep 1; $ks.GetCurrentPattern($wp).SetWindowVisualState('Normal'); $t = $ks.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(200, 60); $t.Resize(1400, 900); $ks.SetFocus(); Start-Sleep 1; Inv (Id $ks 'reset'); [System.Windows.Forms.Clipboard]::Clear(); Start-Sleep -Milliseconds 500 }
+    Start-Sleep 1; Start-Process notepad.exe; [void](Until { @(Get-Process notepad).Count } 10); Start-Sleep 1; $ks.GetCurrentPattern($wp).SetWindowVisualState('Normal'); $t = $ks.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(200, 60); $t.Resize(1400, 900); Raise $ks; Start-Sleep 1; Inv (Id $ks 'reset'); [System.Windows.Forms.Clipboard]::Clear(); Start-Sleep -Milliseconds 500 }
   function Did([string]$say){ Write-Host "  한 일: $say → $(Kp) · 앞 창 '$(Front)'" }
   function Cnt(){ $b = Until { $x = Id $ks 'count'; if(Seen $x){ $x } } 8; if($b){ Mid $b } else { Write-Host '  (세기 단추가 안 보임)' } }
   Ready; NewRoom '단축키'; $dir = [string](Ws).loops[-1].folder; RecOn

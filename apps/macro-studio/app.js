@@ -225,6 +225,9 @@ const VK_MOD = { ctrl: 0x11, shift: 0x10, alt: 0x12, win: 0x5B };
 const VK_NAMED = { enter: 0x0D, tab: 0x09, esc: 0x1B, escape: 0x1B, space: 0x20, up: 0x26, down: 0x28, left: 0x25, right: 0x27, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, delete: 0x2E, del: 0x2E, backspace: 0x08, insert: 0x2D,
   printscreen: 0x2C, apps: 0x5D, capslock: 0x14, comma: 0xBC };
 const VK_SYM = { ';': 0xBA, '=': 0xBB, ',': 0xBC, '-': 0xBD, '.': 0xBE, '/': 0xBF, '`': 0xC0, '[': 0xDB, '\\': 0xDC, ']': 0xDD, "'": 0xDE };
+/* 화살표·Home·End·PageUp·Insert·Delete·Win: 진짜 자판은 '확장 키'로 보냄. 표시 없이 보내면 숫자 자판의 키로 알아, NumLock 이 켜진 PC 에서 Shift+화살표로 글자가 안 골라짐.
+   스캔 코드도 같이(PrintScreen 은 옛 뜻이 있어 빼고) — 원격 화면·일부 웹 편집기는 그것만 봄 */
+const EXT_CS = 'uint KeyF(int v) { return (v >= 0x21 && v <= 0x28) || v == 0x2D || v == 0x2E || (v >= 0x5B && v <= 0x5D) ? 1u : 0u; }', SCAN_CS = 'byte KeyS(int v) { return v == 0x2C ? (byte)0 : (byte)MapVirtualKey((uint)v, 0); }';
 function vkForKey(key) {
   key = String(key || '').trim().toLowerCase();
   if (!key) return null;
@@ -322,6 +325,7 @@ function chordAHK(c) {
   return c.mods.map(m => sym[m]).join('') + k;
 }
 const PY_KEYNAME = { comma: ',' };
+const PY_NAV = ['left', 'up', 'right', 'down', 'home', 'end', 'pageup', 'pagedown', 'insert', 'delete'];   // key_combo 의 _NAV 와 같게
 function chordPY(c) { return [...c.mods, ...(c.key ? [PY_KEYNAME[c.key] || c.key] : [])]; }
 
 /* 실행 중 제어 단축키 (사람이 외우기 쉬운 키로 고정) */
@@ -9227,6 +9231,10 @@ function genPS1(l, opts = {}) {
   P.push('  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);');
   P.push('  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);');
   P.push('  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, int extra);');
+  P.push('  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);');
+  P.push('  static ' + EXT_CS);
+  P.push('  static ' + SCAN_CS);
+  P.push('  public static void Key(int v, bool up) { keybd_event((byte)v, KeyS(v), KeyF(v) | (up ? 2u : 0u), 0); }   // 진짜 자판처럼 (화살표·Home·End 는 확장 키로: NumLock 이 켜져 있어도 Shift+화살표가 됨)');
   P.push('  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();');
   P.push('  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);');
   P.push('  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);');
@@ -9336,7 +9344,7 @@ function genPS1(l, opts = {}) {
   P.push('function KeyCombo($vks){');
   P.push('  $own = @($vks | Where-Object { $_ -ge 0x76 -and $_ -le 0x79 }).Count -gt 0   # F7~F10 을 보낼 땐 잠깐 단축키 등록을 풀어 매크로가 자기 키에 걸리지 않게');
   P.push('  if($own){ [U]::FreeKeys() }');
-  P.push('  foreach($v in $vks){ [U]::keybd_event([byte]$v,0,0,0); Start-Sleep -Milliseconds 30 }; for($i=$vks.Length-1;$i -ge 0;$i--){ [U]::keybd_event([byte]$vks[$i],0,2,0); Start-Sleep -Milliseconds 30 }; Start-Sleep -Milliseconds 80');
+  P.push('  foreach($v in $vks){ [U]::Key($v, $false); Start-Sleep -Milliseconds 30 }; for($i=$vks.Length-1;$i -ge 0;$i--){ [U]::Key($vks[$i], $true); Start-Sleep -Milliseconds 30 }; Start-Sleep -Milliseconds 80');
   P.push('  if($own){ [U]::HookKeys() }');
   P.push('}   # Win 등 조합키 직접 전송');
   P.push('function ActivateWin($title){');
@@ -10557,6 +10565,21 @@ function genPY(l, opts = {}) {
   P.push('    if k == "f7": _step["v"] = False; print("   이제부터 멈추지 않고 진행해요.")');
   P.push('    if k == "f6": print("   > [건너뜀] 한 단계씩 — " + ("이 묶음은 통째로 안 해요" if box else "이 동작은 안 해요")); run_log("   → [건너뜀] 한 단계씩(F6)")');
   P.push('    return k != "f6"');
+  P.push('');
+  P.push('_NAV = {"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "insert": 0x2D, "delete": 0x2E}');
+  P.push('def key_combo(*ks):   # Shift+화살표·Home·End 같은 것: 진짜 자판처럼 확장 키로 보냄 (pyautogui 는 숫자 자판의 키로 보내서, NumLock 이 켜져 있으면 글자가 안 골라짐)');
+  P.push('    if not sys.platform.startswith("win"): pyautogui.hotkey(*ks); return');
+  P.push('    import ctypes; u = ctypes.WinDLL("user32"); on = []');
+  P.push('    def go(k, up):');
+  P.push('        if k in _NAV: u.keybd_event(_NAV[k], u.MapVirtualKeyW(_NAV[k], 0), 3 if up else 1, None)');
+  P.push('        elif up: pyautogui.keyUp(k, _pause=False)');
+  P.push('        else: pyautogui.keyDown(k, _pause=False)');
+  P.push('        time.sleep(0.03)');
+  P.push('    try:');
+  P.push('        for k in ks: on.append(k); go(k, False)');
+  P.push('    finally:');
+  P.push('        for k in reversed(on): go(k, True)');
+  P.push('    time.sleep(0.1)');
   P.push('');
   P.push('def activate_window(title):');
   P.push('    if not gw: return');
@@ -12102,7 +12125,7 @@ function genPYStep(s) {
       chords.forEach((c, i) => {
         if (i) L.push('time.sleep(0.12)');
         const k = chordPY(c);
-        L.push(k.length === 1 ? `pyautogui.press(${J(k[0])})` : `pyautogui.hotkey(${k.map(J).join(', ')})`);
+        L.push(k.length === 1 ? `pyautogui.press(${J(k[0])})` : `${PY_NAV.includes(c.key) ? 'key_combo' : 'pyautogui.hotkey'}(${k.map(J).join(', ')})`);
       });
       if (own) L.push('time.sleep(0.15); _ign["v"] = False');
       return L;
@@ -13923,6 +13946,10 @@ public class RecHook {
 // 녹화한 동작 바로 재생 (확인용): STA 스레드에서, F9 로 멈춤
 public class RecPlayer {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);
+  // 진짜 자판처럼: 화살표·Home·End 는 확장 키 (매크로의 [U]::Key 와 같게 — EXT_CS·SCAN_CS)
+  static uint KeyF(int v) { return (v >= 0x21 && v <= 0x28) || v == 0x2D || v == 0x2E || (v >= 0x5B && v <= 0x5D) ? 1u : 0u; }
+  static byte KeyS(int v) { return v == 0x2C ? (byte)0 : (byte)MapVirtualKey((uint)v, 0); }
   [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, int d, int e);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, int extra);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
@@ -13949,8 +13976,8 @@ public class RecPlayer {
     for (int i = 0; i < (dbl ? 2 : 1); i++) { mouse_event(d, 0, 0, 0, 0); mouse_event(u, 0, 0, 0, 0); Thread.Sleep(70); }
   }
   void Chord(int[] vks) {
-    foreach (int v in vks) { keybd_event((byte)v, 0, 0, 0); Thread.Sleep(30); }
-    for (int i = vks.Length - 1; i >= 0; i--) { keybd_event((byte)vks[i], 0, 2, 0); Thread.Sleep(30); }
+    foreach (int v in vks) { keybd_event((byte)v, KeyS(v), KeyF(v), 0); Thread.Sleep(30); }
+    for (int i = vks.Length - 1; i >= 0; i--) { keybd_event((byte)vks[i], KeyS(vks[i]), KeyF(vks[i]) | 2, 0); Thread.Sleep(30); }
     Thread.Sleep(80);
   }
   bool SetClip(string s) { for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); return true; } catch { Thread.Sleep(150); } } return false; }
@@ -15831,7 +15858,7 @@ function pyDryFns() {
     '    try: run_log(t.strip())',
     '    except Exception: pass',
     'def dry_on():',
-    '    global type_text',
+    '    global type_text, key_combo',
     '    _dry["v"] = True',
     '    print("🧪 시험 실행이에요: 찾고 마우스를 옮기기만 하고, 누르기·입력·단축키·엑셀 쓰기·파일 옮기기는 하지 않아요.")',
     '    run_log("[시험 실행] 누르기·입력·쓰기는 하지 않음")',
@@ -15844,6 +15871,7 @@ function pyDryFns() {
     '    for _n, _w in (("click", "클릭"), ("doubleClick", "두 번 클릭"), ("rightClick", "오른쪽 클릭"), ("mouseDown", "누르기"), ("mouseUp", "떼기"), ("dragTo", "끌어 놓기"), ("drag", "끌기"), ("scroll", "스크롤"), ("press", "키"), ("hotkey", "단축키"), ("write", "입력"), ("keyDown", "키 누름"), ("keyUp", "키 뗌"), ("typewrite", "입력")):',
     '        if hasattr(pyautogui, _n): setattr(pyautogui, _n, _say(_w))',
     '    type_text = lambda s, how="": _dry_log("   [시험] 입력 " + str(s))',
+    '    if hasattr(pyautogui, "hotkey"): key_combo = pyautogui.hotkey   # 이것만 자판을 직접 부름 → 시험에서는 안 누르게',
     '    g = globals()',
     '    if "type_secret" in g: g["type_secret"] = lambda s: _dry_log("   [시험] 입력 ●●●● (비밀 값)")',
     '    if "ask_sec" in g: g["ask_sec"] = lambda k, say: (_dry_log("   [시험] {" + k + "} 은(는) 실제 실행 때 가려서 물어요"), "(시험)")[1]',

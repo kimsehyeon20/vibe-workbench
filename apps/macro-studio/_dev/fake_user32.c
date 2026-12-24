@@ -48,7 +48,10 @@ static HITCB onHit;
 static char front[64] = "Notepad";
 typedef struct { uint32_t type, pad; union { struct { int32_t x, y; uint32_t data, flags, time, pad; intptr_t extra; } m; struct { uint16_t vk, scan; uint32_t flags, time, pad; intptr_t extra; } k; } u; } INP;
 void mouse_event(uint32_t f, uint32_t dx, uint32_t dy, int d, int e) { acted++; if (f & 0x2A) { clicks++; cx = sx; cy = sy; if (onHit) onHit(sx, sy); } }   /* 왼·오른·가운데 단추를 누름 */
-void keybd_event(uint8_t vk, uint8_t sc, uint32_t f, int e) { acted++; if (onKey) onKey(vk, 0, !(f & 2)); }
+static int ext[256];   /* 마지막에 그 키를 눌렀을 때 확장 키(1) 표시가 있었나 · 스캔 코드가 있었나(2) */
+int FakeExt(int vk) { return ext[vk & 255]; }
+uint32_t MapVirtualKey(uint32_t c, uint32_t t) { return c ? (c & 0x7f) | 1 : 0; }
+void keybd_event(uint8_t vk, uint8_t sc, uint32_t f, int e) { acted++; if (!(f & 2)) ext[vk] = (f & 1) | (sc ? 2 : 0); if (onKey) onKey(vk, 0, !(f & 2)); }
 static int mute;
 uint32_t SendInput(uint32_t n, INP *a, int size) {
   if (mute) return 0;
