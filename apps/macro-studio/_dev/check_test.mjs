@@ -102,7 +102,7 @@ C.forEach(([nm, l, keys, want, has, hasnt], i) => {
   ok(/_ckt\d+ = 0\r?\n\s*while True:/.test(py) && /if error_pause\(_why, keys="F8 = 다시 확인/.test(py), '파이썬: 확인 고리 + 멈춤');
   ok(/r := MsgBox\("\[확인 틀림\] 변수 \{금액\}\(숫자\)가 .{1,3}990.{1,3} 같음인지" \. "`n지금: " \. GetVar\("금액"\)/.test(ahk) && /AbortRetryIgnore/.test(ahk), 'AHK: 변수 확인 = 다시/무시/중단 창\n' + (ahk.match(/.*MsgBox\("\[확인.*/) || [''])[0]);
   const wp = G.genPS1(WS([ck('c', { value: '990', fail: 'warn' })])), wy = G.genPY(WS([ck('c', { value: '990', fail: 'warn' })]));
-  ok(/RunLog \('\[주의\] ' \+ \$why\); break/.test(wp) && !/ErrorPause \$why/.test(wp) && /run_log\("\[주의\] " \+ _why\); break/.test(wy), 'warn: 멈추지 않고 적음');
+  ok(/RunLog \('\[주의\] ' \+ \$why\); break/.test(wp) && !/ErrorPause \$why/.test(wp.replace(/function ActivateWin[\s\S]*?\n\}/, '')) && /run_log\("\[주의\] " \+ _why\); break/.test(wy), 'warn: 멈추지 않고 적음');
   const rg = { what: 'region', read: 'text', op: 'has', value: '완료', mode: 'screen', region: { x1: 10, y1: 10, x2: 200, y2: 40 }, wait: 3 };
   const rp = G.genPS1(WS([ck('c', rg)])), ry = G.genPY(WS([ck('c', rg)]));
   ok(/if\(\$ckt\d+ -lt 6\)\{ \$ckt\d+\+\+; WaitMs 500; continue \}/.test(rp) && /ReadRegion 10 10 200 40/.test(rp), 'PS: 화면 영역 + 3초까지 기다림');

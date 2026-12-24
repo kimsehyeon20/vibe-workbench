@@ -68,7 +68,7 @@ function aiStepSpec() {
       combo: { t: 'str', d: '', h: 'preset=custom 일 때 "Ctrl+Shift+N" 처럼. 차례로 누르면 "Ctrl+K, Ctrl+C"' },
     },
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
-    win: { title: { t: 'str', d: '', h: '창 제목의 일부' } },
+    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 단축키 말고 이것 (Alt+Tab 은 창 차례에 따라 다른 곳으로 감)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' } },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
     wait: { sec: { t: 'num', d: 1 } },
     imgclick: {
@@ -720,7 +720,13 @@ function aiInjectUI() {
 function aiOpen() { aiRender(); showSheet('#ai-sheet', '#ai-bg'); document.getElementById('ai-body').scrollTop = 0; }   // 지난번에 내려 둔 자리(미리보기)가 아니라 부탁 적는 칸부터
 function aiClose() { if (ai.busy && ai.abort) ai.abort.abort(); hideSheet('#ai-sheet', '#ai-bg'); }
 
+/* 다시 그려도 쓰던 칸의 커서는 그대로 (모델 목록을 다 불러왔을 때·연결 창을 닫았을 때 부탁을 적던 중이면 글자가 딴 데로 갔음) */
 function aiRender() {
+  const a = document.activeElement, id = a && a.id && a.closest('#ai-body') ? a.id : '', sel = id && a.tagName === 'TEXTAREA' ? [a.selectionStart, a.selectionEnd, a.scrollTop] : null; aiDraw();
+  const b = id && document.getElementById(id); if (!b || b === document.activeElement) return;
+  b.focus({ preventScroll: true }); if (sel) { b.setSelectionRange(sel[0], sel[1]); b.scrollTop = sel[2]; }
+}
+function aiDraw() {
   const body = document.getElementById('ai-body'); if (!body) return;
   const l = activeLoop();
   const req = (document.getElementById('ai-req') || {}).value ?? ai.lastReq ?? '';

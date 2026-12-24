@@ -125,7 +125,7 @@ if($part -match '0'){ try {
   [Hand]::Hold(0x5B, 0x26); Start-Sleep 1; [Hand]::Hold(0x5B, 0x26); Start-Sleep 1; Cnt; Did 'Win+↑ 두 번 → 세기'
   [Hand]::Hold(0x5B, 0x44); Start-Sleep 2; Did 'Win+D'; [Hand]::Hold(0x5B, 0x44); Start-Sleep 2; Did 'Win+D 다시'; Cnt; Did '세기'
   [Hand]::Tabs(1); Did 'Alt+Tab'; Off; Typ 'note1'; Start-Sleep -Milliseconds 300; [Hand]::Tabs(1); Did "Alt+Tab 다시 (메모장: $(Nt))"; Cnt; Did '세기'
-  [Hand]::Hold(0x5B, 0x52); Start-Sleep 2; Off; Typ 'charmap'; [Hand]::Key(0x0D); [void](Until { @(Get-Process charmap -ErrorAction SilentlyContinue).Count } 10); Start-Sleep 1; Did 'Win+R → charmap → Enter'
+  [Hand]::Hold(0x5B, 0x52); Start-Sleep 2; Off; Typ 'charmap'; [Hand]::Key(0x0D); [void](Until { @(Get-Process charmap -ErrorAction SilentlyContinue).Count } 10); [void](Until { (Front) -match '문자표|Character Map' } 10); Start-Sleep 1; Did 'Win+R → charmap → Enter'
   [Hand]::Hold(0x12, 0x73); Start-Sleep 1; Did "Alt+F4 (문자표 $(@(Get-Process charmap -ErrorAction SilentlyContinue).Count)개)"; [Hand]::Hold(0x5B, 0x45); [void](Until { Win2 'CabinetWClass' } 10); Start-Sleep 2; Did 'Win+E'; [Hand]::Hold(0x12, 0x73); Start-Sleep 2; Did 'Alt+F4'; Cnt; Did '세기'
   $hw = Kp; $hn = Nt; Ok ($hw -match '이름 abc / 부서명 def / 메모 one⏎twotwo$' -and $hn -eq 'note1') "손으로 한 결과: $hw · 메모장 $hn"; Shot 'keys-hand'; RecOff '단축키'; Ready
   $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 240; Shot 'keys-replay'

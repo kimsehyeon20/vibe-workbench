@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadApp } from './harness.mjs';
-import { tools, runCs, psFn, psFakeCs, psTree, qPs, qCs, here } from './uia_harness.mjs';
+import { tools, runCs, psFn, psFakeCs, psTree, qPs, qCs, here, swapWin } from './uia_harness.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'scene-test-'));
 fs.mkdirSync(out, { recursive: true });
@@ -68,6 +68,7 @@ eq([click({ anyPage: true }), click({ rec: { ...click().rec, back: true } }), cl
 // 창 = [손잡이(1001~), 제목, 프로그램, 내려짐, 늘 위, 주소]. 앞에 있는 것부터
 const W = (n, title, app, o = {}) => ({ n, title, app, min: !!o.min, up: !!o.up, url: o.url || '' });
 const EP = 'https://ep.example.com/list?m=1', LOGIN = 'https://sso.example.com/login';
+const win = (title, app = '', o = {}) => ({ id: 'w', type: 'win', title, app, ...o });
 const CASES = {
   // 이름: [창들, 동작, 주소를 열면 생기는 일, 멈췄을 때 답들, 기대하는 일들]
   open_here: [[W(1, '메모장', 'notepad'), W(2, '목록 - Edge', 'msedge', { url: EP })], web(), null, [], ['up 2']],
@@ -89,6 +90,19 @@ const CASES = {
   desk_ask_ok: [[W(1, '메모장', 'notepad', { min: true })], web({ on: 'desktop', diff: 'ask' }), null, [], []],
   place: [[W(2, '목록', 'msedge', { url: EP })], web({ fit: true, max: false, x: 5, y: 6, w: 700, h: 500 }), null, [], ['up 2', 'place 0 5 6 700 500']],
   place_max: [[W(2, '목록', 'msedge', { url: EP })], web({ fit: true, max: true, x: 5, y: 6, w: 700, h: 500 }), null, [], ['up 2', 'place 1 5 6 700 500']],
+  // 일부만 실행할 때 앞에 붙는 것: 떠 있으면 앞으로만 (열지도 묻지도 않음)
+  part_here: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: EP, min: false })], web({ diff: 'part' }), null, [], ['up 2']],
+  part_near: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: 'https://ep.example.com/list?m=2' })], web({ diff: 'part' }), null, [], ['up 2']],
+  part_none: [[W(1, '로그인', 'msedge', { url: LOGIN })], web({ diff: 'part' }), EP, [], []],
+  // 🪟 창 앞으로 (T2)
+  win_up: [[W(1, '목록', 'msedge'), W(2, '제목 없음 - 메모장', 'notepad', { min: true })], win('메모장', 'notepad'), null, [], ['up 2']],
+  win_app: [[W(1, '메모장 사용법 - Edge', 'msedge'), W(2, '제목 없음 - 메모장', 'notepad')], win('메모장', 'notepad'), null, [], ['up 2']],   // 제목이 같아도 그 프로그램의 창
+  win_two: [[W(1, 'b.txt - 메모장', 'notepad'), W(2, 'a.txt - 메모장', 'notepad')], win('A.txt', 'notepad'), null, [], ['up 2']],   // 한 프로그램의 창이 여럿
+  win_ghost: [[W(1, '목록 및 2개 페이지 - Microsoft\u200b Edge', 'msedge'), W(2, 'x', 'notepad')], win('목록 및 2개 페이지 - microsoft edge'), null, [], ['up 1']],   // 안 보이는 글자·대소문자
+  win_renamed: [[W(1, '목록', 'msedge'), W(2, '*바뀐 이름 - 메모장', 'notepad')], win('a.txt - 메모장', 'notepad'), null, [], ['up 2']],   // 이름은 달라졌는데 그 프로그램의 창이 하나뿐
+  win_unsure: [[W(1, 'b.txt - 메모장', 'notepad'), W(2, 'c.txt - 메모장', 'notepad')], win('a.txt', 'notepad'), null, ['skip'], ["ask 제목에 'a.txt' 이(가) 든 창이 없어요"]],   // 둘 중 무엇인지 모름 → 물음
+  win_go: [[W(1, 'b.txt - 메모장', 'notepad')], win('Excel', '', { miss: 'go' }), null, [], []],
+  win_ours: [[W(1, '매크로 설계소', 'msedge'), W(2, '매크로 목록', 'msedge')], win('매크로'), null, [], ['up 2']],
   // 자리로 누르는 동작
   click_ok: [[W(2, '목록', 'msedge', { url: EP + '&p=3' })], click(), null, [], ['click']],
   click_other: [[W(2, '로그인', 'msedge', { url: LOGIN })], click(), null, ['skip'], ['ask 녹화할 때와 다른 화면이라|' + LOGIN]],
@@ -97,24 +111,13 @@ const CASES = {
   click_blind: [[W(2, '목록', 'msedge')], click(), null, [], ['click']],   // 주소를 못 읽으면 막지 않음
 };
 const same = (name, got, lang) => {
-  const want = CASES[name][4], g = got.map(x => { const m = /^ask (.*) · 지금: (.*)$/.exec(x); if (!m) return x; const w = want.find(y => y.startsWith('ask ')) || '|', [a, b] = w.slice(4).split('|'); return m[1].includes(a) && m[2].startsWith(b) ? w : x; });
+  const want = CASES[name][4], g = got.map(x => { if (want.includes(x)) return x; const m = /^ask (.*) · 지금: (.*)$/.exec(x); if (!m) return x; const w = want.find(y => y.startsWith('ask ')) || '|', [a, b] = w.slice(4).split('|'); return m[1].includes(a) && m[2].startsWith(b) ? w : x; });
   eq(g, want, `${lang} ${name}`);
 };
 const tree = l => l.flatMap(w => [['', 'w' + w.n, 'Window', w.title, 0, 0, 800, 600, 'cls=' + (/msedge|chrome|firefox/.test(w.app) ? 'Chrome_WidgetWin_1' : 'Notepad')], ...(/msedge|chrome|firefox/.test(w.app) ? [['w' + w.n, 'd' + w.n, 'Document', w.title, 0, 80, 800, 520, 'fw=Chrome ' + (w.url ? 'val=' + encodeURIComponent(w.url) : 'noval')]] : [])]);
 const psList = a => (a.length === 1 ? `@(,${a[0]})` : `@(${a.join(', ')})`);   // PowerShell 은 하나짜리 목록을 풀어 버림
-const fast = s => s.replace(/ -lt 20000/g, ' -lt 2200').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
-const all = G.genPS1(LOOP([web(), click()])), FN = ['SceneNow', 'SceneUp', 'SceneWeb', 'Scene', 'PageCheck'];
-const FAKE_WIN = `public static class McWin {
-  public static List<McTop> Wins = new List<McTop>(); public static List<string> Log = new List<string>();
-  public static void Set(int h, string t, string a, bool min, bool up) { McTop w = new McTop(); w.H = new IntPtr(h); w.Title = t; w.App = a; w.Min = min; w.Up = up; w.W = 800; w.Ht = 600; Wins.Add(w); }
-  static McTop At(IntPtr h) { return Wins.Find(delegate (McTop w) { return w.H == h; }); }
-  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; o.Add(v); } return o; }
-  public static bool Up(IntPtr h) { McTop w = At(h); w.Min = false; Wins.Remove(w); Wins.Insert(0, w); Log.Add("up " + NAMES[h.ToInt32()]); return true; }
-  public static int Place(IntPtr h, bool max, int x, int y, int w, int ht) { Log.Add("place " + (max ? 1 : 0) + " " + x + " " + y + " " + w + " " + ht); return 1; }
-  public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }
-  public static Dictionary<int, string> NAMES = new Dictionary<int, string>();
-}`;
-const swapWin = cs => cs.replace(/\/\/ WIN-BEGIN[\s\S]*?\/\/ WIN-END/, () => FAKE_WIN);
+const fast = s => s.replace('$(if($go){ 3000 } else { 10000 })', '400').replace(/ -lt 20000/g, ' -lt 2200').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
+const all = G.genPS1(LOOP([web(), click()])), FN = ['SceneNow', 'SceneUp', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
 ok(/\/\/ WIN-BEGIN[\s\S]*DllImport[\s\S]*\/\/ WIN-END/.test(G.REC_CS) && /WIN-BEGIN/.test(all), '창 다루기 부분을 가짜로 바꿀 수 있음');
 
 if (T.pwsh) {
@@ -129,7 +132,7 @@ if (T.pwsh) {
     `foreach($t in @(${SAME.map(([a, b, w]) => `@(${qPs(a)}, ${qPs(b)}, ${w})`).join(', ')})){ $g = [McView]::Same($t[0], $t[1]); if($g -ne $t[2]){ "BADSAME " + $t[0] + " " + $t[1] + " => " + $g } else { "GOOD" } }`];
   for (const [name, [wins, step, land, ans]] of Object.entries(CASES)) {
     L.push(`Tree ${psList(tree(wins).map(n => `@(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`))} ${psList(wins.map(w => `@(${w.n}, ${qPs(w.title)}, ${qPs(w.app)}, $${w.min}, $${w.up})`))}; [McWin]::Log.Clear(); $script:land = ${qPs(land || '')}; $script:ans = @(${ans.map(qPs).join(', ')})`);
-    const call = G.genPS1(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(Scene '|if\(PageCheck)/.test(x)).replace(/ClickAt[^}]*/, '[McWin]::Log.Add("click") ');
+    const call = G.genPS1(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(Scene '|if\(PageCheck|ActivateWin )/.test(x)).replace(/ClickAt[^}]*/, '[McWin]::Log.Add("click") ');
     L.push(`${call}; "CASE ${name} " + (([McWin]::Log | ForEach-Object { $_ }) -join "¦")`);
   }
   const sp = path.join(out, 'scene.ps1'); fs.writeFileSync(sp, '\ufeff' + L.join('\n'));
@@ -142,19 +145,20 @@ if (T.pwsh) {
 }
 
 if (T.py) {
-  const py = G.genPY(LOOP([web(), click()])), a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
-  const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, `class _Top:
+  const py = G.genPY(LOOP([web(), click()])), real = (from, to) => { const i = py.indexOf(from); return py.slice(i, py.indexOf(to, i)); }, a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
+  const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, () => `class _Top:
     def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""
-def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (0, 0, 800, 600)) for w in WINS]
+${real('def _win_flat(', 'def _win_until(')}def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (0, 0, 800, 600)) for w in WINS]
 def _win_up(h):
     w = next(x for x in WINS if x['h'] == h); w['min'] = False; WINS.remove(w); WINS.insert(0, w); LOG.append('up ' + str(w['n'])); return True
 def _win_place(h, big, x, y, w, ht): LOG.append('place %d %d %d %d %d' % (1 if big else 0, x, y, w, ht)); return 1
 def _win_clear():
     for w in WINS: w['min'] = True
     LOG.append('clear')
+${real('def activate_window(', '# ===== 클립보드').replace('>= (3 if go else 10);', '>= 0.4;')}
 `).replace('< 20:', '< 2.2:').replace('still >= 10)', 'still >= 0.9)').replace('still >= 10:', 'still >= 0.9:').replace('still >= 3)', 'still >= 0.7)').replace('_view_webs(2.5, 8)', '_view_webs(0.3, 8)').replace('range(20)', 'range(2)').replace(/_view_read\(w, 1\.[25]\)/g, '_view_read(w, 0.2)').replace(/_scene_wait\(0\.[357]\)/g, '_scene_wait(0.1)');
   fs.writeFileSync(path.join(out, 'block.py'), block);
-  const calls = {}; for (const [n, [, step]] of Object.entries(CASES)) calls[n] = G.genPY(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(scene\(|if page_check)/.test(x)).replace(/pyautogui\.click.*$/, "LOG.append('click')");
+  const calls = {}; for (const [n, [, step]] of Object.entries(CASES)) calls[n] = G.genPY(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(scene\(|if page_check|activate_window\()/.test(x)).replace(/pyautogui\.click.*$/, "LOG.append('click')");
   const data = { clean: CLEAN, same: SAME, cases: Object.entries(CASES).map(([n, [wins, , land, ans]]) => ({ n, wins, land, ans, tree: tree(wins), call: calls[n] })) };
   fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
   fs.writeFileSync(path.join(out, 'run.py'), `import sys, json, re, time, os
@@ -183,7 +187,7 @@ def ask(m, keys=None):
     if a.startswith('retry:'): land(a[6:]); return 'retry'
     return a
 g = {'_uia': fake_uia, 're': re, 'time': time, 'os': os, 'sys': _Sys, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, 'webbrowser': WB, 'WINS': WINS, 'LOG': LOG, 'fill': lambda s: s}
-exec(open(sys.argv[2] + '/block.py', encoding='utf-8').read(), g)
+g['BASE_DIR'] = ''; exec(open(sys.argv[2] + '/block.py', encoding='utf-8').read(), g)
 sys.stdout.reconfigure(encoding='utf-8')
 for u, w in D['clean']:
     x = g['url_clean'](u); print('GOOD' if x == w else 'BADCLEAN ' + u + ' => ' + x)

@@ -110,6 +110,15 @@ function deskNeedVars(l, steps) {   // 이 부분이 쓰는데 앞(바깥) 동�
 }
 /* 👀 어디인지 보기 (F5): 시험 실행(-Dry)으로 그 동작만 = 찾고 마우스만 그 자리로. 잠깐 멈춰 있어 어디인지 보임 */
 function deskCanLook(s) { return !!s && (['click', 'move', 'drag'].includes(s.type) || (isFindStep(s) && !['none', 'gone', 'read'].includes(s.act))); }
+/* 일부만 실행할 때 먼저 앞으로 가져올 창: 그 동작을 녹화한 웹 페이지 → 없으면 바로 앞의 시작 화면·창 앞으로. 떠 있을 때만 앞으로 가져오고, 새로 열거나 멈추지는 않음 */
+function deskLead(l, steps) {
+  const s = steps[0]; if (!s || ['scene', 'win', 'url'].includes(s.type)) return [];
+  let b = null, on = true; walkOn(l.steps, x => { if (x.id === s.id) on = false; if (on && ['scene', 'win'].includes(x.type)) b = x; });
+  const r = s.rec && typeof s.rec === 'object' ? s.rec : {}, u = urlClean(r.url), win = (title, app) => (String(title || '').trim() ? [{ id: 'partvar90', type: 'win', title, app: app || '', miss: 'go' }] : []);
+  if (u) return [{ id: 'partvar90', type: 'scene', on: 'web', url: u, diff: 'part' }];
+  if (r.title && r.app) return win(winTitle(r.title), r.app);
+  return !b ? [] : b.type === 'win' ? win(b.title, b.app) : b.on === 'app' ? win(b.win) : b.on === 'desktop' || !urlClean(b.url) ? [] : [{ id: 'partvar90', type: 'scene', on: 'web', url: b.url, diff: 'part' }];
+}
 async function deskPart(id, onward, look) {
   const l = activeLoop(); if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
@@ -126,7 +135,7 @@ async function deskPart(id, onward, look) {
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([]);
-    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
+    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : deskLead(l, steps)), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
     await deskCall('run', { folder: l.folder, mode: look ? 'look' : 'part', ai: needsAi(flatCalls({ ...l, steps }).steps) || l.aiHeal === 'ai', room: l.id, sec });
   } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
   deskBar();

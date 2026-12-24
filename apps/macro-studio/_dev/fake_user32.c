@@ -24,10 +24,12 @@ int FakeApart(void) { return hookBy && hookBy != GetCurrentThreadId(); }   /* �
 intptr_t CallNextHookEx(intptr_t h, int code, intptr_t w, intptr_t l) { passed++; return 0; }
 intptr_t GetModuleHandle(void *name) { return 1; }
 intptr_t GetModuleHandleW(void *name) { return 1; }
-intptr_t WindowFromPoint(PT p) { return p.x >= 5000 ? MINE : OTHER; }
-static int back;
-intptr_t GetForegroundWindow(void) { return back ? OTHER + 1 : OTHER; }
-intptr_t GetAncestor(intptr_t h, uint32_t f) { return h; }
+static int back, under, fg, owner[256]; static char cls[256][40];   /* under = 마우스 밑의 창 · fg = 맨 앞 창 (0 = 늘 하던 대로) · owner = 그 창을 띄운 창 · cls = 창 종류 */
+intptr_t WindowFromPoint(PT p) { return p.x >= 5000 ? MINE : under ? under : OTHER; }
+intptr_t GetForegroundWindow(void) { return fg ? fg : back ? OTHER + 1 : OTHER; }
+intptr_t GetAncestor(intptr_t h, uint32_t f) { return f == 3 && owner[h & 255] ? owner[h & 255] : h; }
+void FakeWin(int u, int f) { under = u; fg = f; }
+void FakeTop(int h, int own, char *c) { int i = 0; owner[h & 255] = own; for (; c[i] && c[i] != '-' && i < 39; i++) cls[h & 255][i] = c[i]; cls[h & 255][i] = 0; }
 uint32_t GetWindowThreadProcessId(intptr_t h, uint32_t *pid) { *pid = h == MINE ? (uint32_t)getpid() : 1; return 1; }
 intptr_t GetKeyboardLayout(uint32_t th) { return 0x0409; }
 intptr_t ImmGetDefaultIMEWnd(intptr_t h) { return 0; }
@@ -69,7 +71,7 @@ void FakeGui(char *name, int pw) { int i = 0; for (; name[i] && name[i] != '-' &
 typedef struct { int32_t size, flags; intptr_t active, focus, capture, menu, move, caret; int32_t l, t, r, b; } GUITI;
 int GetGUIThreadInfo(uint32_t th, GUITI *g) { if (g->size != (int)sizeof(GUITI)) return 0; g->focus = gui[0] ? FOCUS : 0; return 1; }
 int GetWindowLongW(intptr_t h, int i) { return h == FOCUS && i == -16 && guiPw ? 0x20 : 0; }
-int GetClassNameW(intptr_t h, uint16_t *s, int n) { char *f = h == FOCUS ? gui : front; int i = 0; for (; f[i] && i < n - 1; i++) s[i] = (uint16_t)f[i]; s[i] = 0; return i; }
+int GetClassNameW(intptr_t h, uint16_t *s, int n) { char *f = h == FOCUS ? gui : cls[h & 255][0] ? cls[h & 255] : front; int i = 0; for (; f[i] && i < n - 1; i++) s[i] = (uint16_t)f[i]; s[i] = 0; return i; }
 int GetClassName(intptr_t h, uint16_t *s, int n) { return GetClassNameW(h, s, n); }   /* 리눅스의 .NET 은 W 를 안 붙여 봄 */
 void FakeOnKey(KEYCB k, HITCB h) { onKey = k; onHit = h; }
 void FakeFront(char *name) { int i = 0; for (; name[i] && i < 63; i++) front[i] = name[i]; front[i] = 0; }

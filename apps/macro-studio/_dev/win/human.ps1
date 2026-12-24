@@ -95,7 +95,12 @@ if($part -match '4'){ try {
   $ai = Start-Process -FilePath (Get-Command node).Source -ArgumentList ('"' + (Join-Path $PSScriptRoot 'mock_ai.mjs') + '"'), 8765, ('"' + $Out + '"') -PassThru -WindowStyle Minimized
   Ok (Until { try { (New-Object System.Net.Sockets.TcpClient '127.0.0.1', 8765).Connected } catch {} } 20) '가짜 AI 가 켜짐'
   function App(){ return (Win '매크로 설계소') }
-  function Put([string]$id, [string]$v){ $e = Until { $x = Id (App) $id; if(Seen $x){ $x } } 10; if(-not $e){ return $false }; Mid $e; [System.Windows.Forms.Clipboard]::SetText($v); [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x56); $says = $v; $ok = Until { $x = Id (App) $id; if($x.Current.IsPassword -or (Val $x) -eq $says){ 'ok' } } 4; if(-not $ok){ Write-Host ('  [칸] ' + $id + ' = ' + (Val (Id (App) $id)) + ' · 맨 앞 ' + (Front)) }; return [bool]$ok }   # 누르고 Ctrl+A → 붙이기
+  function Put([string]$id, [string]$v){   # 누르고 Ctrl+A → 붙이기. 서랍이 미끄러져 나오는 동안 누르면 빗나가므로 자리가 멈춘 뒤에, 안 들어갔으면 한 번 더
+    foreach($k in 1..2){
+      $e = Until { $x = Id (App) $id; if(Seen $x){ $x } } 10; if(-not $e){ return $false }; $was = ''; foreach($n in 1..15){ $r = [string](Id (App) $id).Current.BoundingRectangle; if($r -eq $was){ break }; $was = $r; Start-Sleep -Milliseconds 250 }
+      Mid (Id (App) $id); Start-Sleep -Milliseconds 150; [System.Windows.Forms.Clipboard]::SetText($v); [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x56); $says = $v; $ok = Until { $x = Id (App) $id; if($x.Current.IsPassword -or (Val $x) -eq $says){ 'ok' } } 4
+      if($ok){ return $true }; Write-Host ('  [칸] ' + $id + ' = ' + (Val (Id (App) $id)) + ' · 맨 앞 ' + (Front) + ' · ' + $k + '번째')
+    }; return $false }
   function Say([string]$id, [string]$re, [double]$sec){ return (Until { $x = Id (App) $id; if($x){ $t = (@($x.Current.Name) + @($x.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join ' '; if($t -match $re){ $t.Trim() } } } $sec) }
   $kind = $(if($How -eq 'bat'){ 'anthropic' } else { 'openai' })   # 한 대는 Claude 방식, 두 대는 회사 AI 방식
   $w = App; $g = $w.Current.BoundingRectangle; [Hand]::Click([int]($g.X + $g.Width / 2), [int]($g.Y + 12)); Ok (Push '*에이전트 연결*') '[🔌 에이전트 연결]'
