@@ -47,6 +47,11 @@ function Look([string]$why){   # 사진은 밖에서 못 볼 수 있어, 떠 있
   Write-Host ('  프로그램: ' + $(if($p){ if($p.HasExited){ '끝남 ' + $p.ExitCode } else { '돌고 있음' } } else { '없음' }))
 }
 function Part($w, [string]$like, [string]$type = ''){ foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { if($e.Current.Name -like $like -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -eq "ControlType.$type")){ return $e } } catch {} }; return $null }
+function Home(){   # 매크로가 끝나면 내려가 있던 프로그램 창이 다시 맨 앞으로 — 그 뒤에 만짐(사람도 안 보이는 창은 못 누름). 안 돌아오면 그것도 잘못
+  $w = Until { $x = Win '매크로 설계소'; $o = $null; if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o) -and [string]$o.Current.WindowVisualState -ne 'Minimized' -and (Part $x '*끝까지 했어요*')){ $x } } 20
+  [void](Until { $AE::FromHandle([Hand]::GetForegroundWindow()).Current.Name -eq '매크로 설계소' } 5); $f = try { $AE::FromHandle([Hand]::GetForegroundWindow()).Current.Name } catch { '(없음)' }
+  Ok ($w -and $f -eq '매크로 설계소') "끝나면 프로그램 창이 다시 맨 앞으로 (맨 앞: '$f')"; Start-Sleep -Milliseconds 500
+}
 function Push([string]$like){ $b = Until { $w = Win '매크로 설계소'; if($w){ $p = Part $w $like 'Button'; if($p -and $p.Current.IsEnabled){ $p } } } 25; if(-not $b){ return $false }; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
 function Ws(){ return ([System.IO.File]::ReadAllText((Join-Path $App 'program\workspace.json'), $utf8) | ConvertFrom-Json) }
 function LogText([string]$dir){ $d = Join-Path (Join-Path $App $dir) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return '' }; $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name)[-1]; $s = New-Object System.IO.FileStream $f.FullName, 'Open', 'Read', 'ReadWrite'; $r = New-Object System.IO.StreamReader $s, $utf8; try { return $r.ReadToEnd() } finally { $r.Dispose() } }
@@ -136,20 +141,20 @@ try {
   $want = '09:30 | 14:05 | 2026-12-22 | 2027-01-04T18:20 | 2026-11 | 2026-W07 | 42 | 회계팀 | 켜짐'; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '칸 시험 |*'){ $tt = $w.Current.Name } }
   Ok ($tt.Contains($want)) ('값이 정말 들어감: ' + $tt)
   if($e -notlike '=== 끝까지*'){ try { Dates } catch { Write-Host $_.Exception.Message }; [Hand]::Key(0x78); [void](Until { (LogText 'macro-2') -match '(?m)=== 멈춤' } 20) }
-  [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Home
   Write-Host '② -2b 안 되면 처음부터 다시 · 다른 작업방 실행'
   Ok (Push '부르기 시험*') '[부르기 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-4' 90; $x = LogText 'macro-4'
   Ok ($e -like '=== 끝까지*') ('부른 작업방이 읽은 값을 부른 쪽에서 봄: ' + $e); Ok ([regex]::Matches($x, '→ \[다시\] 묶음').Count -eq 1) '첫 번에 못 찾으면 묶음의 처음부터 한 번 더'; Ok ($x -match '\[다시\] 묶음[^\r\n]*비슷한 이름이 보여요: 「부서」') ('비슷한 이름을 알려 줌: ' + [regex]::Match($x, '\[다시\] 묶음[^\r\n]*').Value); Ok ($x -match '#cl\d+--cl\d+') '기록에 부른 작업방의 동작'; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-4') -match '(?m)=== 멈춤' } 20) }
-  [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Home
   Write-Host '② -2c 🔒 암호: 처음에만 묻고, 프로그램이 기억'
   Ok (Push '암호 시험*') '[암호 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $x = Until { Part (Win '매크로 설계소') '*암호를 넣어 주세요*' } 15; Ok $x '모자란 암호를 창에서 물음'; Shot 'secret-ask'
   foreach($k in @(@('{아이디}*', @(0x51, 0x37, 0x57)), @('{비밀번호}*', @(0x5A, 0x35, 0x58)))){ $x = Until { Part (Win '매크로 설계소') $k[0] 'Edit' } 8; Ok ($x -and $x.Current.IsPassword) ('가려진 칸: ' + $k[0]); if($x){ $r = $x.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); foreach($v in $k[1]){ [Hand]::Key($v) } } }
   [Hand]::Key(0x0D); $e = RunEnd 'macro-7' 120; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '암호 시험 |*'){ $tt = $w.Current.Name } }; Shot 'secret-end'
-  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt.Contains('암호 시험 | q7w | z5x')) ('넣은 암호가 웹 칸에 정말 들어감: ' + $tt); [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt.Contains('암호 시험 | q7w | z5x')) ('넣은 암호가 웹 칸에 정말 들어감: ' + $tt); Home
   $x = $null; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*'){ foreach($n in '*암호*저장*', '*비밀번호*저장*', 'Save password*', '*save your password*'){ $z = Part $w $n; if($z -and $z.Current.Name -notlike '*저장 안 해요*' -and $z.Current.Name -notlike '*저장하지 않*'){ $x = $z.Current.Name } } } }; Ok (-not $x) ('브라우저가 암호를 저장하겠다고 안 물음 ' + $x)
   Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행] 한 번 더'; $x = Until { if([regex]::Matches((LogText 'macro-7'), '(?m)=== 끝까지').Count -ge 2){ 'ok' } elseif(Part (Win '매크로 설계소') '*암호를 넣어 주세요*'){ '또 물음' } } 120; Ok ($x -eq 'ok') ('두 번째는 안 묻고 끝까지: ' + $x); Tail 'macro-7' 16
   $x = @(Get-ChildItem -LiteralPath $App -Recurse -File | Where-Object { $_.Length -lt 3000000 } | Where-Object { $z = [System.IO.File]::ReadAllText($_.FullName, $utf8); $z.Contains('z5x') -or $z.Contains('q7w') } | ForEach-Object { $_.Name }); Ok ($x.Count -eq 0) ('프로그램 폴더의 어떤 파일에도 암호가 없음 ' + ($x -join ', '))
-  if((LogText 'macro-7') -notmatch '(?m)=== 끝까지'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-7') -match '(?m)=== 멈춤' } 20) }; [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  if((LogText 'macro-7') -notmatch '(?m)=== 끝까지'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-7') -match '(?m)=== 멈춤' } 20) }; Home
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
   $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''
@@ -159,7 +164,7 @@ try {
    Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e)
   $x = LogText 'macro-3'; $sc = @([regex]::Matches($x, '→ 시작 화면: ([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value }); Ok (($sc -join ' | ') -match '^(주소를 열었어요|이미 떠 있는 웹 페이지) \| 바탕화면 \| (주소를 열었어요|이미 떠 있는 웹 페이지) \| 떠 있는 창을 앞으로$') ('시작 화면 기록: ' + ($sc -join ' | ')); Tail 'macro-3' 24
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-3') -match '(?m)=== 멈춤' } 20) }
-  [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Home
   Write-Host '③ 녹화'
   $flag = Join-Path $Out 'target.txt'; $tp = Join-Path $Out 'target.ps1'
   [System.IO.File]::WriteAllText($tp, @'
@@ -217,7 +222,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[8].folder; $e = RunEnd $dir 90; Shot 'alert-replay'; Tail $dir 16
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok (Until { Part (EdgeWin) '*저장 2 · 알림 2 · 취소 0*' } 10) '재생해도 저장·알림이 한 번씩 더'
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
-  [void](Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20)
+  Home
   . (Join-Path $PSScriptRoot 'human.ps1')
   Write-Host '⑤ 바탕화면 아이콘 · 단축키'
   $desk = [Environment]::GetFolderPath('DesktopDirectory'); $lnk = Join-Path $desk '아이콘 시험.lnk'; function Lnk(){ $k = (New-Object -ComObject Shell.Application).NameSpace($desk).ParseName((Split-Path -Leaf $lnk)).GetLink; $s = ''; $n = $k.GetIconLocation([ref]$s); return @{ TargetPath = $k.Path; Arguments = $k.Arguments; Hotkey = $k.Hotkey; WindowStyle = $k.ShowCommand; IconLocation = "$s,$n"; WorkingDirectory = $k.WorkingDirectory } }   # WScript.Shell 은 한글 윈도우가 아니면 한글 이름의 바로 가기를 못 읽음
