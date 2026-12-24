@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>고치기 시험</title>
+<!-- 개발용: 녹화한 것을 손으로 고친 뒤 실행하는 시험(human.ps1 ④-7)의 쪽. [배치 바꾸기] = 회사 사이트 화면이 개편된 것처럼 칸 차례·자리를 바꿈 -->
+<style>
+  body { font: 15px "Malgun Gothic", sans-serif; margin: 10px 14px; } button, input, select { font: inherit; } label { display: block; margin: 7px 0; } label span { display: inline-block; width: 60px; }
+  #form { display: flex; flex-direction: column; align-items: flex-start; } body.new #form { flex-direction: column-reverse; margin: 40px 0 0 320px; } #top { display: none; background: #def; padding: 14px; } body.new #top { display: block; } #tools { margin-top: 26px; }
+</style></head><body>
+<p id="log" role="status">0건</p><div id="top">화면이 새로워졌어요</div>
+<div id="form">
+  <label for="nm"><span>성명</span><input id="nm" autocomplete="off"></label>
+  <label for="dp"><span>부서</span><select id="dp"><option>선택</option><option>1 총무팀</option><option>2 인사팀</option><option>3 재무팀</option></select></label>
+  <label for="am"><span>금액</span><input id="am" inputmode="numeric" autocomplete="off"></label>
+  <label for="rf"><span>참조</span><input id="rf" autocomplete="off"></label>
+  <label for="ur"><input id="ur" type="checkbox"> 긴급</label>
+  <label for="mm"><span>비고</span><input id="mm" autocomplete="off"></label>
+  <button id="add">담기</button>
+</div>
+<div id="tools"><button id="mode">배치 바꾸기</button> <button id="reset">처음으로</button></div>
+<script>
+  const $ = i => document.getElementById(i), F = ['nm', 'dp', 'am', 'rf', 'ur', 'mm'], val = i => i === 'ur' ? ($(i).checked ? '1' : '0') : i === 'dp' ? $(i).value.replace('선택', '') : $(i).value; let L = [];
+  const say = () => { $('log').textContent = L.length + '건 | 담은 것 ' + (L.join(' ; ') || '없음') + ' | 지금 ' + F.map(val).join('/'); };
+  const blank = () => { F.forEach(i => { if (i === 'ur') $(i).checked = false; else if (i === 'dp') $(i).selectedIndex = 0; else $(i).value = ''; }); };
+  $('add').onclick = () => { L.push(F.map(val).join('/')); blank(); say(); }; $('reset').onclick = () => { L = []; blank(); say(); }; $('mode').onclick = () => { document.body.classList.toggle('new'); say(); };
+  F.forEach(i => { $(i).addEventListener('input', say); $(i).addEventListener('change', say); }); say();
+</script></body></html>

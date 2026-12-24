@@ -1,7 +1,7 @@
 ﻿# 개발용(E4): 진짜 윈도우에서 사람처럼 써 보는 시험 (Windows PowerShell 5.1).  powershell -STA -File _dev\win\run.ps1 -App <...\macro-studio> -Out <결과 폴더>
 # - ① MacroStudio.pyw(또는 STUDIO.bat) → 창이 뜨고 화면과 PC 쪽이 이어짐 ② [▶ 실행] → 연습장 9/9, 칸 값 넣기, 시작 화면 맞추기 ③ 새 작업방에서 [● 녹화] → 단추·글자 → F9 → 목록에 들어옴 ④ 녹화한 것을 [▶ 실행] → 그대로 됨 ④-2 엣지 알림창(confirm·alert)의 [확인]을 녹화 → 재생 ⑤ 바탕화면 아이콘 만들기 ⑥ 닫으면 저장 ⑦ 닫은 채 Ctrl+Alt+1 두 번 → 한 번만 돎 ⑧ 작업 스케줄러: 정한 시각에 저절로 돎 · 사람 없으면 끝냄 · F9 = 이번엔 안 함 · 잠긴 화면이면 안 함
 # - 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것 (GitHub 의 빌린 윈도우용)
-param([string]$App, [string]$Out, [string]$How = 'py', [string]$Lang = 'ps')   # How: py = MacroStudio.pyw(파이썬), bat = STUDIO.bat · Lang = 매크로 종류(ps 무설치 · py 파이썬)
+param([string]$App, [string]$Out, [string]$How = 'py', [string]$Lang = 'ps', [string]$Half = 'a')   # How: py = MacroStudio.pyw(파이썬), bat = STUDIO.bat · Lang = 매크로 종류(ps 무설치 · py 파이썬) · Half = a: 프로그램 전체 + 녹화→재생, b: 녹화→고치기→실행(edits.ps1). 나란히 돌리려고 나눔
 $ErrorActionPreference = 'Stop'; $script:pass = 0; $script:fail = 0
 [void][System.IO.Directory]::CreateDirectory($Out); [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
@@ -26,9 +26,11 @@ public class Hand {
   public static void Twice(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); for (int i = 0; i < 2; i++) { M(2); System.Threading.Thread.Sleep(40); M(4); System.Threading.Thread.Sleep(70); } System.Threading.Thread.Sleep(500); }
   public static void Drag(int x, int y, int x2, int y2) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); M(2); for (int i = 1; i <= 12; i++) { System.Threading.Thread.Sleep(30); SetCursorPos(x + (x2 - x) * i / 12, y + (y2 - y) * i / 12); M(1); } System.Threading.Thread.Sleep(120); M(4); System.Threading.Thread.Sleep(500); }
   public static void Hold(ushort a, ushort c) { K(a, 0); K(c, 0); K(c, 2); K(a, 2); System.Threading.Thread.Sleep(150); }
-  static void K(ushort vk, uint f) { var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; a[0].u.k.scan = (ushort)MapVirtualKey(vk, 0); a[0].u.k.flags = f; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); }
+  static uint Ex(ushort v) { return (v >= 0x21 && v <= 0x28) || v == 0x2D || v == 0x2E || (v >= 0x5B && v <= 0x5D) || v == 0x90 ? 1u : 0u; }   // 진짜 자판의 화살표·Home·End·Win 키는 '확장 키'로 옴
+  public static void Tabs(int n) { K(0x12, 0); for (int i = 0; i < n; i++) { K(9, 0); K(9, 2); System.Threading.Thread.Sleep(300); } K(0x12, 2); System.Threading.Thread.Sleep(700); }   // Alt 를 누른 채 Tab n 번
+  static void K(ushort vk, uint f) { f |= Ex(vk); var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; a[0].u.k.scan = (ushort)MapVirtualKey(vk, 0); a[0].u.k.flags = f; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); }
   public static void Chord(ushort a, ushort b, ushort c) { K(a, 0); K(b, 0); K(c, 0); K(c, 2); K(b, 2); K(a, 2); }
-  public static void Key(ushort vk) { var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; a[0].u.k.scan = (ushort)MapVirtualKey(vk, 0); SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); a[0].u.k.flags = 2; SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(90); }
+  public static void Key(ushort vk) { var a = new IN[1]; a[0].type = 1; a[0].u.k.vk = vk; a[0].u.k.scan = (ushort)MapVirtualKey(vk, 0); a[0].u.k.flags = Ex(vk); SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(40); a[0].u.k.flags = 2 | Ex(vk); SendInput(1, a, Marshal.SizeOf(typeof(IN))); System.Threading.Thread.Sleep(90); }
 }
 "@
 [void][Hand]::SetProcessDPIAware()
@@ -135,7 +137,8 @@ try {
   Ok (Until { Test-Path -LiteralPath (Join-Path $App 'tools\macros.json') } 60) '화면이 뜨고 PC 쪽과 이어짐 (도구 파일을 씀)'; Shot 'boot'
   Ok ((Ws).loops[0].name -eq '연습장') '웹에서 만든 작업방이 들어옴'
   if(-not (Until { $x = Win '매크로 설계소'; if($x){ Part $x '▶ 실행' 'Button' } } 30)){ Ok $false '창 안의 단추가 보임'; throw '창 안을 볼 수 없어 여기서 멈춤' }
-  $only = Join-Path $PSScriptRoot 'only.txt'; if(Test-Path -LiteralPath $only){ . (Join-Path $PSScriptRoot 'human.ps1'); throw '(only.txt: 사람처럼 하는 시험만 하고 끝냄)' }
+  $only = Join-Path $PSScriptRoot 'only.txt'; $few = Test-Path -LiteralPath $only; $end = '(뒤쪽 절반을 마침)'
+  if($few -or $Half -eq 'b'){ . (Join-Path $PSScriptRoot 'human.ps1'); if($Half -eq 'b'){ . (Join-Path $PSScriptRoot 'edits.ps1') }; if($few){ throw '(only.txt: 사람처럼 하는 시험만 하고 끝냄)' }; throw $end }
   Write-Host '② 연습장 끝까지'
   try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
   Ok (Push '▶ 실행') '[▶ 실행]'; Start-Sleep 12; Shot 'practice'
@@ -216,7 +219,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Ok (@($s | Where-Object { $_.type -eq 'webclick' })[0].name -eq '시험 단추') ('첫 클릭부터 단추를 이름으로 녹화: ' + $j); Ok ($j -match '(?i)"abc"') '친 글자를 녹화'; Ok ((@($s | Where-Object { $_.type -eq 'webclick' } | ForEach-Object { $_.act }) -join ',') -eq 'click,click,move,read,none,read' -and $j -match '"readTo":"접수번호"' -and (@($s | Where-Object { $_.type -ne 'check' }) | ConvertTo-Json -Depth 8 -Compress) -notmatch 'A-2026-17') 'F7 로 고른 것을 녹화 (읽기에는 읽힌 값이 안 적힘)'; $ck = @($s)[-1]; Ok ($ck.type -eq 'check' -and $ck.varName -eq '접수번호2' -and $ck.value -eq 'A-2026-17' -and $ck.fail -eq 'stop') ('F7 → 5: 지금 글자가 맞는지 확인이 읽기 뒤에 — ' + ($ck | ConvertTo-Json -Compress -Depth 4)); Ok (@($s)[0].type -eq 'scene' -and @($s)[0].on -eq 'app' -and @($s)[0].win -eq '시험 창') '맨 앞에 시작 화면(누른 창)을 적음'; Shot 'recorded-end'
   # 📷 누른 곳의 그림 (K4): 작업방 폴더\녹화그림 에 360×200(배율만큼), 누른 자리에 빨간 동그라미
   $pn = @($s | Where-Object { $_.pic } | ForEach-Object { [string]$_.pic }); $bad = @(); foreach($n in $pn){ $pf = Join-Path $App ($n.Replace('/', '\녹화그림\') + '.png'); if(-not (Test-Path -LiteralPath $pf)){ $bad += "없음 $n"; continue }; $i = New-Object System.Drawing.Bitmap $pf; $red = 0; for($a = 0; $a -lt $i.Width; $a += 2){ for($z = 0; $z -lt $i.Height; $z += 2){ $c = $i.GetPixel($a, $z); if($c.R -gt 190 -and $c.G -lt 90 -and $c.B -lt 120){ $red++ } } }; if($i.Width -lt 360 -or $i.Height -lt 200 -or $red -lt 15){ $bad += ("$n " + $i.Width + 'x' + $i.Height + ' 빨강 ' + $red) }; $i.Dispose() }
-  Ok ($pn.Count -eq 5 -and $bad.Count -eq 0) ('누른 곳의 그림 ' + $pn.Count + '장 ' + ($bad -join ' · '))
+  Ok ($pn.Count -eq 6 -and $bad.Count -eq 0) ('누른 곳의 그림 ' + $pn.Count + '장 ' + ($bad -join ' · '))
   Write-Host '④ 녹화한 것을 실행'
   [System.IO.File]::WriteAllText($flag, ''); Ok (Push '▶ 실행') '[▶ 실행]'; $dir = [string](Ws).loops[-1].folder; $e = RunEnd $dir 90; if($e -notlike '=== 끝까지*' -and $Lang -eq 'py'){ PyLook '시험 창'; [Hand]::Click(400, 110); PyLook '시험 창' }; Shot 'replay'
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); $got = [System.IO.File]::ReadAllText($flag, $utf8); Ok ($got -match 'click' -and $got -match '(?i)text=abc') ('단추가 눌리고 글자가 들어감: ' + ($got -replace '\r?\n', ' / '))
@@ -285,7 +288,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $x = Until { (LogText 'macro-6') -match '=== 멈춤: 화면이 잠겨 있어' } 45; if($lk){ Ok $x '잠긴 화면이면 시작하지 않고 까닭을 적음' } else { Write-Host '  (이 윈도우는 잠기지 않아 못 봄)' }; Tail 'macro-6' 4
   $o = When '{"do":"when","what":"del","folder":"macro-6"}'; Ok ($o -match '"list":\[\]') ('모두 끔: ' + $o)
   foreach($x in (Left '*auto.ps1*macro-*')){ & taskkill /PID $x.ProcessId /T /F 2>$null | Out-Null }
-} catch { $script:fail++; Write-Host ('✗ 시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stopped'; try { Look '멈춘 때' } catch {} }
+} catch { if($end -and $_.Exception.Message -eq $end){ Write-Host "  $end" } else { $script:fail++; Write-Host ('✗ 시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stopped'; try { Look '멈춘 때' } catch {} } }
 finally {
   foreach($x in @($q, $p)){ if($x -and -not $x.HasExited){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null } }   # 이 시험이 켠 것만
   $f = Join-Path $App 'program\workspace.json'; if(Test-Path -LiteralPath $f){ Copy-Item -LiteralPath $f -Destination $Out }

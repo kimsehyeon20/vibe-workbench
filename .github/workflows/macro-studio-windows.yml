@@ -20,10 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:   # how = 프로그램 종류 · lang = 매크로 종류 · ui = 엣지와 지역 설정의 말
-          - { how: py, lang: ps, ui: en }
-          - { how: bat, lang: ps, ui: ko }
-          - { how: py, lang: py, ui: ko }
+        include:   # how = 프로그램 종류 · lang = 매크로 종류 · ui = 엣지와 지역 설정의 말 · half = a 전체 / b 녹화한 것 고치기 (나란히)
+          - { how: py, lang: ps, ui: en, half: a }
+          - { how: py, lang: ps, ui: en, half: b }
+          - { how: bat, lang: ps, ui: ko, half: a }
+          - { how: bat, lang: ps, ui: ko, half: b }
+          - { how: py, lang: py, ui: ko, half: a }
+          - { how: py, lang: py, ui: ko, half: b }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -47,11 +50,11 @@ jobs:
           if($LASTEXITCODE){ exit 1 }
       - name: 써 보기
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -STA -File apps\macro-studio\_dev\win\run.ps1 -App "$env:RUNNER_TEMP\pc\macro-studio" -Out "$env:RUNNER_TEMP\result" -How ${{ matrix.how }} -Lang ${{ matrix.lang }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -STA -File apps\macro-studio\_dev\win\run.ps1 -App "$env:RUNNER_TEMP\pc\macro-studio" -Out "$env:RUNNER_TEMP\result" -How ${{ matrix.how }} -Lang ${{ matrix.lang }} -Half ${{ matrix.half }}
       - name: 화면 사진·기록 남기기
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-result-${{ matrix.how }}-${{ matrix.lang }}-${{ matrix.ui }}
+          name: windows-result-${{ matrix.how }}-${{ matrix.lang }}-${{ matrix.ui }}-${{ matrix.half }}
           path: ${{ runner.temp }}/result
           retention-days: 7
