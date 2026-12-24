@@ -91,6 +91,12 @@ try {
   scene(`${L}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 조회  #${id(0)}'; ${hold}; L '▶ 대기  #${id(2)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /1번 동작/.test(await msg(pg))); ok(await pg.locator('.desk-now').count() === 1, '도는 동작 표시');
   // 도는 중에 새로 고침해도 프로그램은 살아 있고 작업방은 그대로
   await pg.reload(); ok(pg.dlg.some(d => d.startsWith('beforeunload')), '도는 중에 떠나려 하면 한 번 물음'); await until(() => pg.evaluate(() => desk.ready)); go(); await sleep(2600); ok(!H.dead && await pg.locator('#loop-tabs, #steps').count() && ws().loops.length === 2, '새로 고침해도 안 꺼짐');
+  // 닫을 때 묻는 것은 저장 중일 때만: 지난 결과를 읽는 중(60초마다·창을 누를 때마다)이면 그냥 닫힘 (진짜 윈도우 r57)
+  await until(async () => H.has('win').at(-1) === 'back'); await until(() => pg.evaluate(() => !desk.run && !desk.dirty));
+  for (const [m, say, want] of [["deskCall('runs', { folders: [], have: '' })", '지난 결과를 읽는 중', false], ["deskCall('when', { what: 'list' })", '예약을 읽는 중', false], ["deskCall('ws.save', {}, JSON.stringify(state))", '저장하는 중', true], ["deskCall('runs', { folders: [], have: '' }); activeLoop().gap = 0.7; save()", '읽는 중에 고침', true]]) {
+    await until(() => pg.evaluate(() => desk.ready && !desk.dirty && !desk.wait.size)); pg.dlg.length = 0; await pg.click('#loop-name'); await pg.evaluate(x => { const f = window.fetch; window.fetch = (u, o) => (o && o.body && /"do":"(runs|when|ws\.save)"/.test(o.body) ? new Promise(r => setTimeout(() => r(f(u, o)), 1500)) : f(u, o)); (0, eval)(x); }, m); await sleep(40);
+    await pg.reload(); ok(pg.dlg.some(d => d.startsWith('beforeunload')) === want, `창을 닫을 때 ${say}: ${want ? '한 번 물음' : '안 묻고 닫힘'} ${JSON.stringify(pg.dlg)}`); await until(() => pg.evaluate(() => desk.ready));
+  }
   // 녹화 중에 새로 고침해도 녹화한 것을 안 버림
   await until(async () => H.has('win').at(-1) === 'back'); await pg.evaluate(() => { activeId = state.loops[1].id; renderAll(); }); scene(`${live}; [IO.File]::WriteAllText($live, '{"kind":"macro-studio-live","lines":["클릭: 조회"]}'); ${hold}; [IO.File]::WriteAllText($live, '${JSON.stringify(design)}')`); await pg.click('[data-desk="rec"]'); await until(async () => /클릭: 조회/.test(await msg(pg)));
   await pg.reload(); await until(() => pg.evaluate(() => desk.ready)); await pg.evaluate(() => { activeId = state.loops[1].id; renderAll(); }); go(); await until(() => ws().loops[1]?.steps.length === 6); ok(ws().loops[1].steps.length === 6 && /녹화한 동작 3개/.test(await msg(pg)), '녹화 중에 새로 고침해도 녹화한 것이 들어옴 ' + await msg(pg)); await pg.evaluate(() => { activeLoop().steps.splice(3); save(); renderAll(); });

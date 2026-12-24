@@ -120,6 +120,8 @@ function deskLead(l, steps) {
   const at = winAt(s); if (at && at.title) return win(at.title, at.app);
   return !b ? [] : b.type === 'win' ? win(b.title, b.app) : b.on === 'app' ? win(b.win) : b.on === 'desktop' || !urlClean(b.url) ? [] : [{ id: 'partvar90', type: 'scene', on: 'web', url: b.url, diff: 'part' }];
 }
+/* 일부만 실행할 때도 앞에 켜 둔 🧹 는 같이 (안 그러면 [이 동작만]이 공지 창에 막힘) */
+function deskGuards(l, steps) { const has = new Set(), out = []; walkSteps(steps, x => has.add(x.id)); let on = true; walkOn(l.steps, x => { if (x.id === steps[0].id) on = false; if (on && isGuard(x) && !has.has(x.id) && !guardIssue(x)) out.push({ ...JSON.parse(JSON.stringify(x)), id: 'partvar8' + out.length }); }); return out; }
 async function deskPart(id, onward, look) {
   const l = activeLoop(); if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
@@ -137,7 +139,7 @@ async function deskPart(id, onward, look) {
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([]);
-    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : deskLead(l, steps)), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
+    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : [...deskGuards(l, steps), ...deskLead(l, steps)]), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
     await deskCall('run', { folder: l.folder, mode: look ? 'look' : 'part', ai: needsAi(flatCalls({ ...l, steps }).steps) || l.aiHeal === 'ai', room: l.id, sec });
   } catch (e) { desk.run = null; desk.msg = { kind: 'bad', text: '실행하지 못했어요: ' + e.message }; }
   deskBar();
@@ -179,9 +181,9 @@ function deskTally(text, run, mode) {   // 실행 기록 → 동작 id 별 { k, 
 }
 function deskEndMsg(l, last, name, took) {   // 끝난 실행 하나 → 맨 위 줄의 말 (방금 돌린 것과 지난 실행(when.js)이 같이 씀)
   const s = rlSummary({ runs: [last], bad: 0 }, l), a = s.problems[0], at = last.last && last.last.id ? last.last.id : '', t = took ? ` · ${took}` : '';
-  if (last.result === 'done') return { kind: 'ok', text: `✔ ${name}: 끝까지 했어요 · 동작 ${last.count}개${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a };
+  if (last.result === 'done') return { kind: 'ok', text: `✔ ${name}: 끝까지 했어요 · ${last.rows || `동작 ${last.count}개`}${last.guard ? ` · 🧹 뜬 창 ${last.guard}번 치움` : ''}${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a };
   const id = a && a.step ? a.at : at, no = id ? stepNo(id, l.steps) : '', meant = last.result === 'stopped' && RL_MEANT.test(last.stopReason);
-  return { kind: meant ? '' : 'bad', text: `■ ${name}: ${no ? no + ' 동작에서 ' : ''}${last.result === 'stopped' ? '멈췄어요' : '끝났어요'}${last.stopReason ? ` (${last.stopReason})` : ''}${t}`, step: id, say: a && a.step ? stepSay(a.step).t : '', onward: !meant, why: a ? a.advice[0] || '' : '', ai: !!a, err: a && a.step && !last.dry ? a.errMsg : '' };
+  return { kind: meant ? '' : 'bad', text: `■ ${name}: ${no ? no + ' 동작에서 ' : ''}${last.result === 'stopped' ? '멈췄어요' : '끝났어요'}${last.stopReason ? ` (${last.stopReason})` : ''}${last.rows ? ' · ' + last.rows : ''}${t}`, step: id, say: a && a.step ? stepSay(a.step).t : '', onward: !meant, why: a ? a.advice[0] || '' : '', ai: !!a, err: a && a.step && !last.dry ? a.errMsg : '' };
 }
 const DESK_RES = { ok: ['✔', '했어요'], skip: ['⏭', '건너뛰었어요'], bad: ['✖', '여기서 멈췄어요'], look: ['👀', '그 자리를 찾았어요'] };
 function deskRunEnd(m) {
@@ -426,12 +428,12 @@ const rlOpen0 = rlOpen;
 
 /* ---------- 넓은 창 = 셀레니움 IDE 같은 배치 (J4) ----------
    왼쪽 작업방 · 위 단추 줄 · 가운데 표(번호·명령·대상·값) · 오른쪽 고치는 칸(고른 동작이 없으면 이 작업방의 변수·설정) · 아래 실행 기록. 좁으면 지금까지의 한 줄 배치로 돌아감 */
-/* 창이 엣지라서 매크로 키가 엣지로 새면 화면이 바뀜: F9 = 읽기 화면(몰입형 리더), F7 = 키보드 커서 묻기, F10 = 메뉴, Ctrl+S = 페이지 저장.
+/* 창이 엣지라서 매크로 키가 엣지로 새면 화면이 바뀜: F9 = 읽기 화면(몰입형 리더), F7 = 키보드 커서 묻기, F10 = 메뉴, Ctrl+S = 페이지 저장, F5·Ctrl+R = 새로고침(되돌리기 기록이 날아감, Q4).
    매크로가 막 끝난 뒤 F9 를 누르면 이 창이 맨 앞이라 여기로 옴. 받는 쪽(단축키 받기 칸)은 그대로 받게 넘기지 않고 엣지 것만 막음 */
 document.addEventListener('keydown', e => {
-  if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f) return;
+  if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', n = desk.ready && (e.key === 'F5' || (e.ctrlKey || e.metaKey) && e.code === 'KeyR'), f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f && !n) return;
   e.preventDefault(); if (e.repeat || (typeof captureTarget !== 'undefined' && captureTarget)) return;
-  if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
+  if (n) toast('이 창은 새로고침이 필요 없어요 (고칠 때마다 저절로 저장돼요)'); else if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
 }, true);
 const DESK_WIDE = '(min-width: 1100px)';
 function deskIsWide() { return document.documentElement.classList.contains('wide'); }

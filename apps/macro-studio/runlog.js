@@ -34,6 +34,8 @@ function rlParse(text) {
     if (msg.startsWith('=== 끝까지')) { cur.result = 'done'; cur.end = t; return; }
     if (msg.startsWith('=== 멈춤')) { cur.result = 'stopped'; cur.end = t; cur.stopReason = msg.replace(/^=== 멈춤:?\s*/, ''); return; }
     cur.end = t;
+    if (msg.startsWith('[요약] 📗 ')) { cur.rows = msg.slice(5).slice(0, 120); return; }   // 줄마다 결과 (Q3): 완료 12 · 실패 2
+    if (msg.startsWith('[치움]')) { cur.guard = (cur.guard || 0) + 1; return; }   // 🧹 갑자기 뜬 창을 눌러 치움 (Q2)
     if (msg.startsWith('▶')) {
       const body = msg.replace(/^▶\s*/, ''), im = /\s+#([0-9A-Za-z_-]+)$/.exec(body);
       const id = im ? im[1] : '', desc = im ? body.slice(0, im.index) : body;
@@ -86,7 +88,7 @@ function rlSummary(parsed, l) {
   return {
     runs: runs.length, done: runs.filter(r => r.result === 'done').length, stopped: runs.filter(r => r.result === 'stopped').length, cut: runs.filter(r => r.result === 'cut').length,
     names: [...new Set(runs.map(r => r.name).filter(Boolean))], problems: list.filter(a => score(a) > 0), all: list, bad: parsed.bad,
-    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, auto: r.auto, part: r.part, count: r.count, last: r.last ? r.last.desc : '' })),
+    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, auto: r.auto, part: r.part, count: r.count, guard: r.guard, rows: r.rows || '', last: r.last ? r.last.desc : '' })),
   };
 }
 
@@ -158,7 +160,7 @@ function rlAdvice(a, step, l) {
       }[why] || "화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 이름·그림이 바뀌었으면 다시 지정하세요."));
       if (step.type === 'webclick' && !why) out.push(`${webBy(step) === 'id' ? '칸 번호(id)가' : '단추 이름이'} 바뀌었으면: ${PICK}.`);
       if (!why && l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
-    } else if (rows) { const m = msg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
+    } else if (rows && /^엑셀 칸을 읽지 못했어요/.test(msg)) { const m = msg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
     else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${msg ? ': ' + msg : ''}.`);
   }
   if (a.die) out.push(`매크로가 여기서 예상 못 한 오류로 ${a.die}번 끝났어요(${a.dieMsg}). ` + ((step && (step.type === 'excel' || rows)) ? '엑셀이 떠 있는지, 칸을 고치는 중이거나 알림 창이 떠 있지 않은지 보세요. ' : '') + '한 번 더 실행해 보고, 또 그러면 위의 [🤖 이 기록으로 고쳐 달라기]로 물어보세요.');
@@ -173,7 +175,8 @@ function rlAdvice(a, step, l) {
     out.push(`실행 ${a.alt.length}번에서 원래 방법(${h.from})으로 못 찾아, 녹화 때 본 다른 방법(${h.to})으로 찾았어요. ` + (rlAltWay(a, step) ? '사이트가 바뀐 것 같으니 이 방법으로 바꾸면 헛찾느라 기다리지 않아요.' : '그 뒤에 동작을 고쳤으면 그대로 두세요.'));
   }
   if (a.skipRound) out.push(`${gone ? '안 사라져' : read ? '못 읽어' : put2 ? '못 넣어' : '못 찾아'} ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
-  if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
+  if (a.skip && rows && a.errMsg && !/^엑셀 칸을 읽지 못했어요/.test(a.errMsg)) out.push(`F7로 ${a.skip}번 넘어갔어요. 결과를 적는 열에서 완료가 아닌 줄을 보세요 — 다시 실행하면 그 줄만 해요.`);
+  else if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
   else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, ${read ? "'끝내 못 읽으면'을 '그냥 넘어가기(빈 값)'로" : put2 ? "'끝내 못 넣으면'을 '그냥 넘어가기'로" : "'못 찾으면'을 '넘어감'으로"} 바꾸는 것도 방법이에요.`);
   if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9 로 끝냄). 이 동작부터 살펴보세요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
@@ -293,7 +296,7 @@ function rlShow(p) {
   let h = `<div class="rl-sum"><b>${s.runs}번 실행</b> · 끝까지 ${s.done} · 멈춤 ${s.stopped} · 중간에 끝남 ${s.cut}</div>`;
   const other = s.names.filter(n => n !== String(l.name || '작업방'));
   if (other.length) h += `<p class="hint">기록 속 작업방: ${other.map(escapeHtml).join(', ')} — 지금 작업방(${escapeHtml(l.name || '')})과 다르면 동작을 못 찾을 수 있어요.</p>`;
-  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.auto ? ' ⏰ 저절로' : ''}${r.part ? ' ▶ 골라서' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
+  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.auto ? ' ⏰ 저절로' : ''}${r.part ? ' ▶ 골라서' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.rows ? ' · ' + escapeHtml(r.rows) : ''}${r.guard ? ` · 🧹 ${r.guard}번` : ''}${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
   const chg = a => rlChanged(rl, a.id || (a.step && a.step.id), now), CHG = { own: '✏️ 고침', prev: '✏️ 바로 앞을 고침', gone: '🗑 지움' }, top = s.problems.slice(0, 12), fixed = top.filter(chg).length;
   if (!s.problems.length) h += `<p class="lint-ok">✔ 멈추거나 건너뛴 동작이 없어요.</p>`;
   else h += `<button type="button" class="btn rl-ai" id="rl-ai">🤖 이 기록으로 고쳐 달라기</button><p class="hint">AI 에게는 <b>횟수와 정해 둔 까닭 말</b>만 보내요. 기록에 적힌 글(이름·값)은 안 보내고, 보내기 전에 볼 수 있어요.</p>`

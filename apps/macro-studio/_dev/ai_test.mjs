@@ -140,6 +140,7 @@ for (let i = 0; i < rejects.length; i += 2) {
 {
   const sys = A.aiSystemPrompt();
   ok(sys.includes('webclick') && sys.includes('confirm') && sys.length < 20000, '지시문에 종류·칸 설명');
+  ok(/check[\s\S]*op: 기본 "eq" — if 의 op 와 값·뜻이 같음/.test(sys) && (sys.match(/gray\(없거나 회색/g) || []).length === 1, '같은 긴 설명은 한 번만');
   const m = A.aiMasker(), o = A.aiOutline(L(), m);
   ok(A.aiCopyText(o, '해 줘').includes('"anyOf"'), '복사용에 스키마 포함');
   const p = A.aiRequestParams('claude-opus-5-5', 'S', [{ role: 'user', content: 'x' }], A.aiSchema());

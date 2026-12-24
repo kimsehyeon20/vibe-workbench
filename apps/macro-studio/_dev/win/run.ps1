@@ -174,6 +174,11 @@ try {
   Ok ($x -match '→ 확인 맞음: [^\r\n]*1000') '값이 맞으면 지나감'; Ok ([regex]::Matches($x, '→ 확인 맞음').Count -eq 2) '화면에 있는지 확인'; Ok ($x -match '\[주의\] \[확인 틀림\][^\r\n]*2000[^\r\n]*지금: "1,000"') '적어 두고 계속: 지금 값도 적음'; Ok ($x -match "\[다시\] 묶음 '쪽 찾기'") '다른 웹 페이지면 묶음 처음부터'; Ok ($x -match '\[확인 틀림\][^\r\n]*3000') '틀리면 멈추고 물음'
   if($x -match '\[확인 틀림\][^\r\n]*3000'){ foreach($k in 1..8){ Start-Sleep -Milliseconds 1200; if((LogText 'macro-8') -match '건너뜀\(F7\)'){ break }; [Hand]::Key(0x76) } }; $e = RunEnd 'macro-8' 60; Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e); Tail 'macro-8' 24
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-8') -match '(?m)=== 멈춤' } 20) }; Home
+
+  Write-Host '② -2e 🧹 갑자기 뜨는 창 치우기: 겹친 공지 · 글자 치기 직전의 공지 · 브라우저 알림 창 · 신청서의 닫기는 그대로'
+  Ok (Push '뜨는 창 시험*') '[뜨는 창 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-9' 150; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '뜨는 창 시험 |*'){ $tt = $w.Current.Name } }; Shot 'popup'
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt -like '뜨는 창 시험 | 조회 1 | 가나다 | 라마바 | 공지 3 | 신청서 닫기 0 | 완료 1*') ('화면: ' + $tt); $n9 = [regex]::Matches((LogText 'macro-9'), '\[치움\]').Count; Ok ($n9 -eq 4) ("치운 횟수 $n9 (공지 3 · 알림 1)"); Tail 'macro-9' 40
+  if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-9') -match '(?m)=== 멈춤' } 20) }; Home
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
   $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''
@@ -256,7 +261,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $k = $null; try { $k = Get-ScheduledTask -TaskPath '\MacroStudio\' -TaskName 'macro-6' } catch { Write-Host ('  ' + $_.Exception.Message) }; if($k){ Write-Host ('  [작업] ' + $k.Actions[0].Execute + ' ' + $k.Actions[0].Arguments + ' · ' + $k.Principal.LogonType + ' · ' + $k.Principal.RunLevel + ' · 요일 ' + $k.Triggers[0].DaysOfWeek + ' · ' + $k.Triggers[0].StartBoundary + ' · ' + $k.Settings.DisallowStartIfOnBatteries + $k.Settings.StopIfGoingOnBatteries + ' · ' + $k.Settings.ExecutionTimeLimit + ' · ' + $k.Description) }
   Ok ($k -and $k.Actions[0].Arguments -eq ('/c ""' + (Join-Path $App 'macro-6\RUN.bat') + '" --auto"') -and [string]$k.Principal.LogonType -eq 'Interactive' -and [string]$k.Principal.RunLevel -eq 'Limited' -and $k.Triggers[0].DaysOfWeek -eq 62 -and $k.Triggers[0].StartBoundary -like '*T08:50:00*' -and -not $k.Settings.DisallowStartIfOnBatteries) '작업 스케줄러에 등록됨 (내 계정 · 로그인해 있을 때 · 관리자 아님)'
   Write-Host '⑥ 닫기'
-  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Ok ($p.WaitForExit(20000)) '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq $rooms) "작업방이 남아 있음 ($rooms)"
+  $w = Win '매크로 설계소'; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); $gone = $p.WaitForExit(20000); if(-not $gone){ foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { if([string]$e.Current.Name -match '나가|머무|떠나|저장되지|Leave|Stay|Cancel|취소|saved'){ Write-Host ('  [닫기 물음] ' + $e.Current.ControlType.ProgrammaticName + ' ' + $e.Current.Name) } } catch {} } }; Ok $gone '프로그램이 닫힘'; Ok (@((Ws).loops).Count -eq $rooms) "작업방이 남아 있음 ($rooms)"
   Write-Host '⑦ 프로그램을 닫은 채 Ctrl+Alt+1'
   function Logs(){ $n = 0; $d = Join-Path $App 'macro-6\실행기록'; if(Test-Path -LiteralPath $d){ foreach($f in Get-ChildItem -LiteralPath $d -Filter '*.log'){ $n += [regex]::Matches([System.IO.File]::ReadAllText($f.FullName, $utf8), '(?m)=== 시작').Count } }; return $n }
   $ew = EdgeWin; $r = $ew.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height - 60)); $fg = [Hand]::GetForegroundWindow()

@@ -85,6 +85,12 @@ int FakeWheel(int d, int x, int y) { MSLL m = { { x, y }, (uint32_t)d << 16, 0, 
 void FakeBack(int on) { back = on; }   /* 누르는 곳이 맨 앞 창이 아님 */
 int FakePassed(void) { return passed; }
 int FakeActed(void) { return acted; }
+/* 단축키 잡기(Q4 녹화 창의 재생): 잡은 줄기만 WM_HOTKEY 를 받음 */
+static int hotVk, hotHits; static uint32_t hotBy;
+int RegisterHotKey(intptr_t h, int id, uint32_t mods, uint32_t vk) { if (hotVk) return 0; hotVk = (int)vk; hotHits = 0; hotBy = GetCurrentThreadId(); return 1; }
+int UnregisterHotKey(intptr_t h, int id) { if (hotBy != GetCurrentThreadId()) return 0; hotVk = 0; return 1; }
+int PeekMessage(void *m, intptr_t h, uint32_t a, uint32_t b, uint32_t rm) { if (hotBy != GetCurrentThreadId() || !hotHits) return 0; hotHits--; return 1; }
+int FakeHot(int press) { if (press && hotVk) hotHits++; return hotVk; }
 void FakeHold(int vk, int down) { if (down && !held[vk & 255]) tapped[vk & 255] = 1; held[vk & 255] = down; }   /* 누르고 있는 키 (GetAsyncKeyState) */
 int FakeClicks(void) { int n = clicks; clicks = 0; return n; }   /* 녹화기 재생이 누른 횟수 (읽으면 0으로) · 마지막으로 누른 자리 */
 int FakeClickX(void) { return cx; }

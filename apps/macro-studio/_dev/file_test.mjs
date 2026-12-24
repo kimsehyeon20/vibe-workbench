@@ -112,7 +112,7 @@ try {
   const wpy = W.genPY(WL).replace(/\\\\처리중/g, '/처리중').replace(/\\\\완료/g, '/완료');   // 리눅스에서 돌리려고 경로 구분자만 바꿈
   const wp = path.join(inbox, '..', 'watch-macro.py'); fs.writeFileSync(wp, wpy);
   const wfake = fs.readFileSync(path.join(out, 'fakefile.py'), 'utf8')
-    .replace("time.sleep = lambda s: None", "_n = [0]\ndef _sl(s):\n    if s >= 30:\n        _n[0] += 1\n        if _n[0] >= 3: raise SystemExit('그만')\ntime.sleep = _sl\nimport webbrowser; webbrowser.open = lambda u, *a, **k: calls.append(['open', u]) or True")
+    .replace("time.sleep = lambda s: None", "_n = [0]\ndef _sl(s):\n    _n[0] += s\n    if _n[0] >= 80: raise SystemExit('그만')\ntime.sleep = _sl\nimport webbrowser; webbrowser.open = lambda u, *a, **k: calls.append(['open', u]) or True")
     .replace("answers = iter(['s', ''])", "answers = iter(['y', ''])");
   fs.writeFileSync(path.join(out, 'fakewatch.py'), wfake);
   const r = JSON.parse(execFileSync('python3', ['-I', path.join(out, 'fakewatch.py'), wp], { encoding: 'utf8', timeout: 60000 }).split('<<<JSON>>>').pop());
@@ -192,7 +192,7 @@ try {
   if (pwsh) {
     fs.writeFileSync(path.join(out, 'pat_cases.json'), JSON.stringify(PATS.map(p => p[0])));
     fs.writeFileSync(path.join(out, 'pat.ps1'), '\ufeff' + [
-      "$ErrorActionPreference = 'Stop'", 'function RunLog($m){}', "$script:fileMsg = ''", psFn(pf, 'FilePath'), psFn(pf, 'FileMoveStep'),
+      "$ErrorActionPreference = 'Stop'", 'function RunLog($m){}', "$script:fileMsg = ''", 'function Pump(){}', ...['WaitMs', 'FileHome', 'FilePath', 'FileWhen', 'FileKin', 'FileBusy', 'FileList', 'FileCalm', 'FileMoveStep'].map(n => psFn(pf, n)),
       `$src = ${qPs(psrc)}; $root = ${qPs(pdst)}`,
       `$cases = @(Get-Content -Raw -Encoding UTF8 ${qPs(path.join(out, 'pat_cases.json'))} | ConvertFrom-Json)`,
       '$i = 0',

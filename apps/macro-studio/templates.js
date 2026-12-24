@@ -29,21 +29,14 @@ const TEMPLATES = [
   },
   {
     id: 'excel-to-web-resume', ico: '📗→🌐✔', name: '엑셀 목록 입력 — 한 줄은 건너뛰고, 실패는 표시하고 계속',
-    desc: '엑셀 A열을 한 줄씩 웹 양식에 넣어요. B열이 "완료"인 줄은 건너뛰고(다시 돌려도 이어서), 값을 못 넣은 줄은 B열에 "실패"를 적고 다음 줄로 가요. 밤새 돌려도 한 줄 때문에 멈추지 않아요.',
+    desc: '엑셀 A열을 한 줄씩 웹 양식에 넣고, B열에 결과(완료·실패·확인 필요)를 저절로 적어요. 안 되는 줄은 그 줄만 넘기고 계속하니 밤새 돌려도 한 줄 때문에 멈추지 않아요. 다시 돌리면 완료가 아닌 줄만 해요.',
     vars: [],
     steps: () => [
-      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝 — 파일을 적거나 엑셀에 열어 두세요', children: [
-        { type: 'setvar', name: '상태', from: 'excel', file: '', sheet: '', cell: 'B{줄}', note: '이 줄을 이미 했는지 (B열)' },
-        { type: 'if', alias: '이미 한 줄', what: 'var', varName: '상태', read: 'text', op: 'eq', value: '완료', src: 'const', children: [], elseChildren: [   // 아니면(빈칸·실패) = 아직 안 한 줄
-          { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },
-          tplSet('', '{값}', { notfound: 'continue', saveTo: '넣음', note: '값을 넣을 칸 옆의 이름표 (예: 성명) — 못 넣으면 멈추지 않고 {넣음} = 0' }),
-          { type: 'if', alias: '값을 넣음', what: 'var', varName: '넣음', read: 'text', op: 'eq', value: '1', src: 'const', children: [
-            tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
-            { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '완료', save: false, note: '완료 표시' },
-          ], elseChildren: [
-            { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '실패', save: false, note: '못 한 줄 표시 — 나중에 이 줄만 다시' },
-          ] },
-        ] },
+      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', mark: 'B', rowFail: 'next', note: 'A열 값을 한 줄씩. 결과는 B열에 저절로 — B열을 비워 두세요. 파일을 적거나 엑셀에 열어 두세요', children: [
+        { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },
+        { type: 'url', url: 'https://', note: '줄마다 새로 시작할 입력 화면의 주소 (앞 줄이 도중에 안 됐어도 처음 화면부터)' },
+        tplSet('', '{값}', { note: '값을 넣을 칸 옆의 이름표 (예: 성명) — 못 넣으면 이 줄은 실패로 적고 다음 줄' }),
+        tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
       ] },
     ],
   },

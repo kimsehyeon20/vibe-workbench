@@ -69,8 +69,17 @@ function aiStepSpec() {
     },
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
     win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 단축키 말고 이것 (Alt+Tab 은 창 차례에 따라 다른 곳으로 감)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' } },
+    guard: {
+      by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '뜰 때도 있고 안 뜰 때도 있는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번만' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
+      only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '' },
+    },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
-    wait: { sec: { t: 'num', d: 1 } },
+    wait: {
+      until: { t: 'enum', e: Object.keys(WAIT_FOR), d: 'sec', h: 'sec = 정한 초(sec 칸) · file = 매크로를 시작한 뒤에 새로 생긴 파일이 다 내려받아질 때까지(dir·pattern·max·saveTo·ifNone 칸) · clock = 정한 시각까지(time·past 칸)' },
+      sec: { t: 'num', d: 1 }, dir: { t: 'str', d: '', h: 'until=file: 볼 폴더. 내려받기면 %USERPROFILE%\\Downloads' }, pattern: { t: 'str', d: '', h: 'until=file: 이름 무늬. 예: *.xlsx' },
+      max: { t: 'int', d: 120, h: 'until=file: 많아야 몇 초' }, saveTo: { t: 'str', d: '', h: 'until=file: 그 파일의 전체 경로를 담을 변수 → 뒤에서 {변수} 로 씀' }, ifNone: { t: 'enum', e: ['pause', 'skip'], d: 'pause', h: 'until=file: 끝내 안 오면. skip = 변수는 빈 값으로 두고 계속' },
+      time: { t: 'str', d: '', h: 'until=clock: 24시간 HH:MM. 자정을 넘겨도 가까운 쪽으로 봄' }, past: { t: 'enum', e: ['go', 'next'], d: 'go', h: 'until=clock: 이미 지났으면 go = 바로 계속, next = 다음 날 그 시각' },
+    },
     imgclick: {
       img: { t: 'str', d: '', h: '미리 찍어 둔 그림 이름(사람이 PC에서 찍음)' },
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false },
@@ -147,6 +156,8 @@ function aiStepSpec() {
       file: { t: 'str', d: '', sec: true, h: 'mode=rows: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '', h: 'mode=rows: 시트(비우면 앞 시트)' },
       col: { t: 'str', d: 'A', h: 'mode=rows: 끝을 볼 열(이 열이 빈 칸이면 끝)' },
       rowVar: { t: 'str', d: '값', h: 'mode=rows: 그 열 값을 담을 변수(비우면 안 씀)' },
+      mark: { t: 'str', d: '', h: 'mode=rows: 줄마다 결과(완료·실패·건너뜀·확인 필요)를 저절로 적을 빈 열(예: H, col 과 다르게). 다시 실행하면 완료가 아닌 줄만 함' },
+      rowFail: { t: 'enum', e: ['stop', 'next'], d: 'stop', h: 'mode=rows: 한 줄이 안 되면. next=묻지 않고 그 줄만 실패로 적고 다음 줄(맨 앞에 scene 이나 url 을 두기)' },
     },
     group: {
       alias: { t: 'str', d: '', h: '묶음 이름(예: 로그인). 동작이 많으면 일의 단계마다 하나씩' },
@@ -307,13 +318,16 @@ function aiSchema(spec = aiStepSpec()) {
 
 /* ---------- 시스템 지시문 ---------- */
 function aiSpecText(spec = aiStepSpec()) {
-  const fmt = f => {
+  const told = new Map();   // 앞의 종류에서 이미 풀어 쓴 긴 설명(고를 값까지 같은 것)은 "○○ 의 칸과 같음"으로 — 보낼 때마다 드는 글자를 아낌
+  const fmt = (f, t = '', k = '') => {
     const d = f.d === '' ? '(비움)' : JSON.stringify(f.d);
     const kind = f.t === 'enum' || f.t === 'nenum' ? `${f.e.join('|')}` : f.t;
+    const same = f.h && f.h.length >= 40 ? `${kind}|${f.h}` : '', at = same && told.get(same);
+    if (at) return `기본 ${d} — ${at} 와 값·뜻이 같음${f.sec ? ' [가림 대상]' : ''}`; if (same && t) told.set(same, `${t} 의 ${k}`);
     return `${kind}, 기본 ${d}${f.h ? ` — ${f.h}` : ''}${f.sec ? ' [가림 대상]' : ''}`;
   };
   return Object.entries(spec).map(([t, fields]) => {
-    const lines = Object.entries(fields).map(([k, f]) => `    ${k}: ${fmt(f)}`);
+    const lines = Object.entries(fields).map(([k, f]) => `    ${k}: ${fmt(f, t, k)}`);
     const cl = CONTAINERS[t] ? `  (묶음: ${CONTAINERS[t].map(c => `${c.key}=${c.label}`).join(', ')})` : '';
     return `- ${t} — ${TYPES[t].label}${cl}${lines.length ? '\n' + lines.join('\n') : ''}`;
   }).join('\n') + `\n- 모든 동작 공통:\n${Object.entries(AI_COMMON).map(([k, f]) => `    ${k}: ${fmt(f)}`).join('\n')}`;
@@ -344,6 +358,8 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
 - 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 날짜는 달력을 누르는 동작 대신 value="2026-12-22"(달력으로만 고르는 읽기 전용 칸도 달력을 펴서 고름). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
 - 브라우저 알림 창(alert·confirm: [확인]·[취소])이 떠 있는 동안에는 그 뒤 화면을 누르거나 읽을 수 없습니다. 읽기·값 넣기는 알림 창을 닫는 동작 뒤에 두고, 마지막 바퀴에만 알림 창이 뜨면 그 바퀴에서는 조건(if)으로 건너뛰세요.
+- 내려받기·엑셀 저장 단추를 누른 바로 뒤에는 고정 대기 대신 wait(until=file, dir=%USERPROFILE%\\Downloads, pattern=*.xlsx, saveTo=파일)를 두고, 그 파일은 {파일} 로 이어서 쓰세요(예전 파일을 잘못 집지 않음).
+- 공지·광고처럼 뜰 때도 있는 창은 if 로 나누지 말고 맨 앞에 guard 하나(name=닫기, only=그 창에만 있는 글자).
 - 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 표·목록 전체를 엑셀로면 한 줄씩 돌지 말고 ctype=table, near=머리글 글자 하나 → excel(many=true, value="{표}", cell=A1). 여러 쪽이면 그 뒤 repeat 안에 다음 단추(notfound=continue) → 같은 readTo 로 head=false, fill=true, fresh=true, notfound=continue, saveTo=읽음 → if(읽음 eq 0) break → excel(many=true, pos=next, col=A). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.
@@ -354,8 +370,8 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 에 있는 변수는 이미 실행할 때 사람이 넣는 암호이니 다시 묻거나 값을 정하지 말고 {이름} 으로 쓰기만 하세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
-- 엑셀 목록을 한 줄씩이면 repeat mode=rows: 클립보드·창 전환 대신 repeat(mode=rows, col=A, indexFrom=2, indexVar=줄, rowVar=값) 하나로 — A열 칸이 비면 알아서 끝나요(빈칸 검사 if·break 를 따로 넣지 마세요). 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
-- 오래 걸리는 목록은 이어서 할 수 있게: setvar(from=excel, cell=B{줄}) 로 상태를 읽어 if(op=eq, value=완료) 의 **아니면(elseChildren)** 칸에 할 일을 두세요(변수가 빈 값이면 eq·ne 모두 거짓이라 op=ne 로 쓰면 빈칸 줄을 놓쳐요). 한 줄이 실패해도 계속하려면 찾기 동작에 notfound=continue, saveTo=찾음(찾으면 1, 못 찾으면 0) → if(what=var, varName=찾음, op=eq, value=1) 아니면 칸에 excel(B{줄}←실패).
+- 엑셀 목록을 한 줄씩이면 repeat mode=rows 하나로(col=A, indexFrom=2, indexVar=줄, rowVar=값) — 클립보드·창 전환·빈칸 검사(if·break)를 넣지 마세요. 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
+- 오래 걸리는 목록·상신처럼 두 번 하면 안 되는 목록은 repeat 의 mark(결과를 적을 빈 열)를 정하세요: 끝난 줄은 다시 안 하고, 되돌릴 수 없는 단추는 누르기 직전에 저절로 표시해요. 상태를 읽고 쓰는 setvar·if·excel 을 따로 만들지 마세요. 한 줄이 실패해도 계속하려면 rowFail=next.
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
 - 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.

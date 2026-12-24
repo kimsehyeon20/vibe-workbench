@@ -22,7 +22,9 @@ const work = async ([part, parts]) => {
   for (let i = part; i < ks.length; i += parts) {
     const k = ks[i]; document.getElementById('add-step').click(); document.querySelector(`[data-type="${k}"]`).click(); await tick(); document.getElementById('sheet-save').click(); await tick();
     const base = JSON.parse(JSON.stringify(activeLoop().steps.at(-1))); if (base.type === 'repeat' || base.type === 'if') base.children = [{ id: 'c1', type: 'wait', sec: 1 }]; base.id = 's1'; const all = [];
-    const vary = [base]; if (k === 'repeat') vary.push({ ...base, mode: 'rows', file: 'C:\\a.xlsx', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄' });
+    const vary = [base]; if (k === 'repeat') vary.push({ ...base, mode: 'rows', file: 'C:\\a.xlsx', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄' }, { ...base, mode: 'rows', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', mark: 'H', rowFail: 'next' });
+    if (k === 'wait') vary.push({ ...base, until: 'file', dir: '%USERPROFILE%\\Downloads', pattern: '*.xlsx', max: 30, saveTo: '파일', ifNone: 'skip' }, { ...base, until: 'clock', time: '18:30', past: 'next' });
+    if (k === 'guard') vary.push({ ...base, by: 'id', aid: 'popClose', rec: { name: '오늘 하루 보지 않기' }, win: '전자결재' });
     if (k === 'setvar') for (const [f] of [['excel'], ['textop'], ['calc'], ['now'], ['clip'], ['ask'], ['url'], ['region']]) vary.push({ ...base, from: f });
     for (const v0 of vary) for (const p of paths(v0)) for (const v of VAL) {
       const s = JSON.parse(JSON.stringify(v0)); let o = s; for (const x of p.slice(0, -1)) o = o[x]; if (typeof o[p.at(-1)] === 'boolean' && typeof v !== 'boolean' && v !== '') continue; o[p.at(-1)] = v; const row = { k: k + (v0.from ? ':' + v0.from : v0.mode ? ':' + v0.mode : ''), p: p.join('.'), v, bad: [] };

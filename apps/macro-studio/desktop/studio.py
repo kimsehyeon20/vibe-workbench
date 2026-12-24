@@ -1212,10 +1212,11 @@ HOST_JS = r'''"use strict";
     if (a.target === "_blank" || a.origin !== location.origin || a.pathname !== location.pathname) { e.preventDefault(); out(a.href); }
   }, true);
   /* 닫기 직전에 고친 것까지 저장. 크거나 아직 보내는 중이면, 또는 매크로가 도는 중이면 한 번 물음 */
+  const look = s => { if (s.length > 20000) return false; const m = JSON.parse(s); return ["runs", "log.read", "pic"].includes(m.do) || (["when", "watch", "sec"].includes(m.do) && ["list", "look", "places"].includes(m.what)); };   // 읽기만 하는 부탁: 끊겨도 잃는 것이 없음
   addEventListener("beforeunload", e => {
     if (typeof desk !== "object") return;
-    const had = q.length; leaving = true; if (desk.dirty) deskFlush(); setTimeout(() => { leaving = false; }, 1000);
-    if (had || (q.length && new Blob([q[0]]).size >= 60000) || q.length > 1 || desk.run || desk.rec) { e.preventDefault(); e.returnValue = ""; }
+    const had = q.length, busy = q.some(s => !look(s)); leaving = true; if (desk.dirty) deskFlush(); setTimeout(() => { leaving = false; }, 1000);
+    if (busy || (q.length > had && (had || q.length > 1 || new Blob([q[0]]).size >= 60000)) || desk.run || desk.rec) { e.preventDefault(); e.returnValue = ""; }
   });
 })();
 '''
