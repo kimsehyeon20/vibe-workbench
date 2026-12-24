@@ -1,0 +1,13 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>뜨는 창 시험</title>
+<!-- 개발용(Q2): 🧹 갑자기 뜨는 창 치우기 — 공지 두 장이 겹쳐 떠 [조회]를 덮고, 메모 칸을 누른 뒤에 한 장 더 뜨고, [알림]을 누르면 브라우저 알림 창이 뜸. 신청서에도 '닫기'가 있음(누르면 안 됨). 결과는 창 제목으로 -->
+<style>body { font: 16px "Malgun Gothic", sans-serif; padding: 20px; } td { padding: 6px 12px; } .pop { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); } .pop > div { position: absolute; left: 60px; top: 60px; width: 620px; height: 420px; background: #fff; border: 2px solid #555; padding: 16px; } .pop button { position: absolute; right: 16px; bottom: 16px; }</style></head><body>
+<h3>신청서</h3><table><tr><td>제목</td><td><input id="t" aria-label="제목" autocomplete="off"></td></tr><tr><td>메모</td><td><input id="m" aria-label="메모" autocomplete="off"></td></tr></table>
+<p><button id="q">조회</button> <button id="a">알림</button> <button id="d">완료</button> <button id="x">닫기</button></p>
+<script>
+  const $ = i => document.getElementById(i), n = { q: 0, d: 0, x: 0, pop: 0 };
+  const pop = t => { const e = document.createElement('div'); e.className = 'pop'; e.innerHTML = '<div role="dialog" aria-label="공지"><h3>' + t + '</h3><p>서비스 점검이 있어요.</p><label><input type="checkbox"> 오늘 하루 보지 않기</label><button>닫기</button></div>'; e.querySelector('button').onclick = () => { e.remove(); n.pop++; }; document.body.append(e); };
+  setTimeout(() => pop('공지사항 하나'), 1200); setTimeout(() => pop('공지사항 둘'), 1500);
+  $('q').onclick = () => n.q++; $('d').onclick = () => n.d++; $('x').onclick = () => n.x++; $('a').onclick = () => setTimeout(() => alert('접속 시간이 곧 끝나요'), 300);
+  $('m').addEventListener('click', () => setTimeout(() => pop('공지사항 셋'), 400), { once: true });
+  setInterval(() => { document.title = '뜨는 창 시험 | 조회 ' + n.q + ' | ' + ($('t').value || '-') + ' | ' + ($('m').value || '-') + ' | 공지 ' + n.pop + ' | 신청서 닫기 ' + n.x + ' | 완료 ' + n.d; }, 200);
+</script></body></html>
