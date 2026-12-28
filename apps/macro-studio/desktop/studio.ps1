@@ -303,7 +303,7 @@ function LinkOut([string]$u){   # 새 창으로 열리는 링크: 이 창은 그
 function DoOpen($m){
   if([string]$m.what -eq 'site'){   # 🔄 새 판 확인: 받은 곳(zip 에 적힌 주소)을 평소 쓰는 브라우저로 — 화면이 주소를 정하지 못함
     $u = Site; $v = [string]$m.ver; if($u -eq '' -or $v -notmatch '\A[0-9.\-]{1,20}\z'){ throw '받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.' }
-    OpenUrl ($u + '?have=' + $v); return @{}
+    $own = ([string](ReadText (Join-Path $Prog 'python\pack.txt'))).Trim(); OpenUrl ($u + '?have=' + $v + $(if($own -match '\A[0-9.\-]{1,20}\z'){ '&py=' + $own } else { '' })); return @{}   # 같이 든 파이썬 묶음의 번호 (V2)
   }
   $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } }
   if(-not (Test-Path -LiteralPath $p)){ throw '아직 폴더가 없어요. 한 번 실행하면 생겨요.' }

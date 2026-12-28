@@ -137,8 +137,20 @@ $r = AiAsk '금액이 한도 이하인가요?' 'yesno' @('예', '아니요') 'ai
     code = 401; o = last(await go('none', '', conn('openai', '/v1/chat/completions', 'm'))); code = 200; ok(o.r === '아니요' && !JSON.stringify(o).includes(KEY), `${n}: 키가 틀리면 사람에게(키는 안 보임) ${JSON.stringify(o)}`);
     reqs.length = 0; o = last(await go('none', '', conn('openai', '/away/chat/completions', 'm'))); ok(o.r === '아니요' && reqs.length === 1, `${n}: 다른 주소로 넘겨도 안 따라감 ${reqs.map(x => x.url)}`);
     o = last(await go('none', '', { MACRO_AI: '{깨짐' })); ok(o.r === '아니요', `${n}: 깨진 연결 → 사람에게 ${JSON.stringify(o)}`);
-    if (n === 'PowerShell') { reqs.length = 0; o = last(await go('none', '', conn('anthropic', '/v1/messages', 'some-model'))); q = reqs[0] || { h: {}, b: {} }; ok(o.r === '아니요' && o.logs.some(x => /넘어요/.test(x)) && q.h['x-api-key'] === KEY && q.b.model === 'some-model' && !q.b.fallbacks && !q.h['anthropic-beta'], `${n}: Anthropic 방식의 회사 중계 주소 ${JSON.stringify([o, q.b.model])}`); }
+    { reqs.length = 0; o = last(await go('none', '', conn('anthropic', '/v1/messages', 'some-model'))); q = reqs[0] || { h: {}, b: {} }; ok(o.r === '아니요' && o.logs.some(x => /넘어요/.test(x)) && q.h['x-api-key'] === KEY && q.b.model === 'some-model' && !q.b.fallbacks && !q.h['anthropic-beta'], `${n}: Anthropic 방식의 회사 중계 주소 ${JSON.stringify([o, q.b.model])}`); }
   }
+  // 파이썬에 anthropic 부품이 없을 때(같이 든 파이썬): 진짜 주소로는 거절 대비(fallbacks)까지 같은 요청
+  fs.writeFileSync(path.join(out, 'bare.py'), `import sys, json, os
+sys.modules['anthropic'] = None; src = open(sys.argv[1], encoding='utf-8').read(); got = []
+exec(src)
+def ai_web(url, h, body): got.append([url, h, body]); return {'stop_reason': stop, 'content': [{'type': 'thinking', 'thinking': ''}, {'type': 'text', 'text': '{"answer":"예"}'}]}
+stop = 'end_turn'; r = ai_post('K', '', [{'type': 'text', 'text': 'q'}], {'type': 'object'}); stop = 'refusal'
+try: ai_post('K', '', [], {}); e = ''
+except RuntimeError as x: e = str(x)
+print(json.dumps({'r': r, 'e': e, 'got': got[0]}, ensure_ascii=False))
+`);
+  const o = JSON.parse((await run('python3', ['-I', path.join(out, 'bare.py'), path.join(out, 'ai_seg.py')], {})).trim().split('\n').pop()), [url, h, b] = o.got;
+  ok(o.r.answer === '예' && /refusal/.test(o.e) && url === 'https://api.anthropic.com/v1/messages' && h['x-api-key'] === 'K' && h['anthropic-version'] === '2026-10-21' && h['anthropic-beta'] === 'server-side-fallback-2026-07-01' && b.fallbacks === 'default' && b.model && b.max_tokens === 4000 && b.output_config.format.type === 'json_schema' && b.system, '부품 없는 파이썬: 같은 요청 ' + JSON.stringify(o).slice(0, 300));
   srv.close();
 }
 try { execFileSync('python3', ['-m', 'py_compile', path.join(out, 'aiask.py')]); ok(true); } catch (e) { ok(false, 'py_compile: ' + e.message); }

@@ -1,0 +1,7 @@
+{
+ "name": "macro-studio",
+ "private": true,
+ "description": "scripts/build-site.mjs 가 부르는 조립: 앱 파일 + 파이썬 묶음 → dist/ (pyrt/build.mjs)",
+ "type": "module",
+ "scripts": { "build": "node pyrt/build.mjs" }
+}

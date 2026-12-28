@@ -1,4 +1,4 @@
-// 개발용(E4): 진짜 윈도우 시험에 쓸 프로그램 폴더를 만듦.  node _dev/win/pack.mjs <출력폴더> <연습장 주소> [ps|py = 매크로 종류]
+// 개발용(E4): 진짜 윈도우 시험에 쓸 프로그램 폴더를 만듦.  node _dev/win/pack.mjs <출력폴더> <연습장 주소> [ps|py = 매크로 종류] [own = 파이썬까지 든 zip 으로]
 // - 사용자가 받는 zip 과 같은 파일(deskZipFiles) + 작업방 1개 = 견본 '연습장 끝까지'. 사람이 없으므로 '실행 전 확인'만 끔.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ const strip = f => fs.readFileSync(path.join(app, f), 'utf8').replace(/^'use str
 fs.mkdirSync(out, { recursive: true });
 const joined = path.join(out, 'joined.js');
 fs.writeFileSync(joined, fs.readFileSync(path.join(app, 'app.js'), 'utf8') + '\n;var window = {}; const rlOpen = () => {};' + strip('ai.js') + '\n;' + strip('templates.js').replace(/\ntplInjectUI\(\);[\s\S]*$/, '')
-  + '\n;' + strip('desk.js').replace(/\n\/\* 이어 붙이기 \*\/[\s\S]*$/, '') + '\n;globalThis.__w = { TEMPLATES, tplBuild, deskZipFiles };');
+  + '\n;' + strip('desk.js').replace(/\n\/\* 이어 붙이기 \*\/[\s\S]*$/, '') + '\n;globalThis.__w = { TEMPLATES, tplBuild, deskZipFiles, zipBytes, deskZipJoin };');
 const loop = (id, name, steps, vars) => ({ id, name, delay: 2, gap: 0.3, startAt: '', imgDir: 'images', vars, folder: 'macro-1', steps });
 const T = loadApp({ screen: { w: 1920, h: 1080 }, loops: [loop('x', 'x', [{ id: 'a', type: 'wait', sec: 1 }], [])] }, joined).__w;
 const t = T.TEMPLATES.find(x => x.id === 'practice'), steps = JSON.parse(JSON.stringify(T.tplBuild(t)));
@@ -36,6 +36,12 @@ const wc = (name, o) => ({ type: 'webclick', by: 'name', name, match: 'exact', c
 const pops = [gd('닫기', '오늘 하루'), gd('확인', '곧 끝나요'), gd('OK', '곧 끝나요'), { type: 'url', url: page.replace(/[^/]*$/, '_dev/win/popup.html') }, { type: 'wait', sec: 5 }, wc('조회', { ctype: 'button' }), wc('제목', { ctype: 'edit', act: 'set', value: '가나다' }), wc('메모', { ctype: 'edit' }), { type: 'wait', sec: 1.5 }, { type: 'text', text: '라마바' }, wc('알림', { ctype: 'button' }), { type: 'wait', sec: 1.5 }, wc('완료', { ctype: 'button' }), { type: 'wait', sec: 1 }]; k = 200; ids(pops);
 const web = { screen: { w: 1920, h: 1080 }, folderSeq: 9, packLang: process.argv[4] === 'py' ? 'py' : 'ps', loops: [loop('win1', '연습장', steps, t.vars.map(v => ({ ...v }))), { ...loop('win2', '칸 시험', times, []), folder: 'macro-2' }, { ...loop('win3', '시작 시험', start, []), folder: 'macro-3' }, { ...loop('win4', '부르기 시험', call, [{ name: '횟수', value: '0' }, { name: '이름표', value: '부서 이름' }, { name: '부서', value: '' }]), folder: 'macro-4' }, { ...loop('win5', '읽기', part, []), folder: 'macro-5' }, { ...loop('win6', '아이콘 시험', [{ id: 'ic0', type: 'wait', sec: 6 }], []), folder: 'macro-6' }, { ...loop('win7', '암호 시험', login, [{ name: '아이디', value: '', secret: true }]), folder: 'macro-7' }, { ...loop('win8', '확인 시험', sure, [{ name: '금액', value: '' }, { name: '횟수', value: '0' }]), folder: 'macro-8' }, { ...loop('win9', '뜨는 창 시험', pops, []), folder: 'macro-9' }] };
 const files = await T.deskZipFiles(async p => new Uint8Array(fs.readFileSync(path.join(app, p))));
+if (process.argv[5] === 'own') {   // V: 사용자가 받는 것과 똑같은 한 zip (프로그램 + 파이썬). 푸는 것은 own.ps1 이 탐색기로
+  const { pack } = await import('../../pyrt/build.mjs');
+  for (const f of files) if (/from-web\.json$/.test(f.name)) f.data = new TextEncoder().encode(JSON.stringify(web));
+  const fd = fs.openSync(path.join(out, 'macro-studio-app.zip'), 'w'); for (const b of T.deskZipJoin(new Uint8Array(pack('python')), T.zipBytes(files))) fs.writeSync(fd, b); fs.closeSync(fd); fs.writeFileSync(path.join(out, 'macro-studio-ai.zip'), pack('ai'));
+  fs.rmSync(joined); console.log('한 번에 받는 zip 을 만듦'); process.exit(0);
+}
 let n = 0; for (const f of files) {
   const p = path.join(out, f.name); if (!f.data) { fs.mkdirSync(p, { recursive: true }); continue; }
   fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, /from-web\.json$/.test(f.name) ? JSON.stringify(web) : Buffer.from(f.data)); n++;
