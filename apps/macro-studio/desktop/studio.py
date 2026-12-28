@@ -149,7 +149,7 @@ class Win:
         self.u, self.k, self.c = (ctypes.WinDLL(n, use_last_error=True) for n in ('user32', 'kernel32', 'crypt32'))
         for f, r, a in ((self.u.MessageBoxW, I, [P, W, W, D]), (self.u.ShowWindow, I, [P, I]), (self.u.IsWindow, I, [P]), (self.u.IsIconic, I, [P]), (self.u.IsWindowVisible, I, [P]), (self.u.SetForegroundWindow, I, [P]),
                         (self.u.GetWindowTextW, I, [P, W, I]), (self.u.GetClassNameW, I, [P, W, I]), (self.u.GetWindow, P, [P, D]), (self.u.GetWindowThreadProcessId, D, [P, P]), (self.u.EnumWindows, I, [P, P]),
-                        (self.u.keybd_event, None, [ctypes.c_ubyte, ctypes.c_ubyte, D, P]), (self.u.AllowSetForegroundWindow, I, [D]), (self.k.CreateMutexW, P, [P, I, W]), (self.k.WaitForSingleObject, D, [P, D]), (self.k.LocalFree, P, [P])):
+                        (self.u.keybd_event, None, [ctypes.c_ubyte, ctypes.c_ubyte, D, P]), (self.u.AllowSetForegroundWindow, I, [D]), (self.k.CreateMutexW, P, [P, I, W]), (self.k.ReleaseMutex, I, [P]), (self.k.WaitForSingleObject, D, [P, D]), (self.k.LocalFree, P, [P])):
             f.restype, f.argtypes = r, a
 
     def dpi(self):
@@ -174,6 +174,10 @@ class Win:
             return True
         self.mutex = getattr(self, 'mutex', None) or self.k.CreateMutexW(None, 0, name)
         return self.k.WaitForSingleObject(self.mutex, 0) in (0, 0x80)
+
+    def free(self):   # 다른 창이 이어받게 자물쇠를 놓음
+        if getattr(self, 'mutex', None):
+            self.k.ReleaseMutex(self.mutex)
 
     # --- 프로그램·주소 켜기 ---
     def ps_exe(self):
@@ -511,6 +515,13 @@ class Studio:
             raise Bad('내용이 너무 커요')
         return {}
 
+    def is_own(self):   # 지금 도는 파이썬이 같이 든 것인가
+        return os.path.normcase(os.path.dirname(os.path.abspath(sys.executable or ''))) == os.path.normcase(os.path.join(self.prog, 'python'))
+
+    def own_py(self, head=''):   # 같이 든 파이썬 묶음(V2)의 번호. 없으면 빈 글
+        v = (read_text(os.path.join(self.prog, 'python', 'pack.txt')) or '').strip()
+        return head + v if re.fullmatch(r'[0-9.\-]{1,20}', v) else ''
+
     # --- 작업방 ---
     def do_hello(self, m, i):
         ws, frm, bd = os.path.join(self.prog, 'workspace.json'), 'workspace', os.path.join(self.prog, 'backup')
@@ -698,7 +709,7 @@ class Studio:
             u, v = self.site(), S(m, 'ver')
             if not u or not re.fullmatch(r'[0-9.\-]{1,20}', v):
                 raise Bad('받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.')
-            self.win.open(u + '?have=' + v)
+            self.win.open(u + '?have=' + v + self.own_py('&py='))
             return {}
         p = self.root
         if S(m, 'folder'):
@@ -1341,7 +1352,7 @@ class App:
         self.key, self.ticket = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         self.cond = threading.Condition()
         self.out, self.seq, self.page_from = collections.deque(maxlen=5000), 0, 0
-        self.pages, self.seen, self.done, self.left = 0, False, False, time.monotonic()
+        self.pages, self.seen, self.done, self.left, self.other = 0, False, False, time.monotonic(), False
         top = os.path.join(studio.prog, 'app')
         self.files = {os.path.relpath(os.path.join(d, f), top).replace(os.sep, '/'): os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs}
         p = 42000 + zlib.crc32(studio.root.lower().encode('utf-8', 'replace')) % 2000   # 폴더마다 늘 같은 번호 (견본·이력이 주소별로 저장되므로)
@@ -1394,7 +1405,9 @@ class App:
             if self.seen and idle > (2 if self.win.proc else 10) and not self.win.window():   # 창이 닫힘 (새로 고침이면 곧 다시 이어짐. 평소 브라우저의 탭으로 열었으면 조금 더 기다림)
                 break
             if not self.seen and time.monotonic() - t0 > 90:
-                self.win.say('프로그램 창이 열리지 않았어요.\n회사 보안 설정이 막았을 수 있어요. 압축을 푼 폴더의 STUDIO.bat 으로도 열 수 있어요.')
+                self.other = self.studio.is_own()   # 같이 든 파이썬으로 열었으면 STUDIO.bat 도 같은 길 → 파이썬 없이 여는 쪽으로 넘김 (main)
+                if not self.other:
+                    self.win.say('프로그램 창이 열리지 않았어요.\n회사 보안 설정이 막았을 수 있어요. 압축을 푼 폴더의 STUDIO.bat 으로도 열 수 있어요.')
                 break
         with self.cond:
             self.done = True
@@ -1434,7 +1447,11 @@ def main(root, data=None, win=None):
         else:
             win.say('매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.')
             return 0
-        App(Studio(root, data, win)).serve()
+        app = App(Studio(root, data, win))
+        app.serve()
+        if app.other:
+            win.free()
+            win.start_ps(os.path.join(root, 'program', 'studio.ps1'), '', win.MIN)
         return 0
     except Exception:
         t = traceback.format_exc()

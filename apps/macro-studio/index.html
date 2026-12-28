@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="site.css?v=2026.12.24-4">
+<link rel="stylesheet" href="site.css?v=2026.12.28">
 </head>
 <body>
 <header class="top"><a href="../../" aria-label="갤러리로">←</a><b>매크로 설계소</b><nav><a href="#install">설치</a><a href="#use">쓰는 법</a><a href="#help">도움말</a></nav></header>
@@ -20,10 +20,11 @@
     <h1>한 번 해 보이면,<br>다음부터는 PC가 대신해요</h1>
     <p>클릭과 타자를 녹화하면 한 단계씩 목록이 돼요. 손으로 고치거나 AI에게 말로 부탁하고, 바로 실행해요. 모두 프로그램 하나에서요.</p>
     <div class="get">
-      <button type="button" class="main" id="get">프로그램 받기</button>
       <button type="button" class="sub" id="send" hidden>PC로 주소 보내기</button>
+      <div><button type="button" class="main" id="get">프로그램 받기</button><p class="small" id="get-note">프로그램, 파이썬, 매크로 부품까지 전부. 따로 깔 것이 없어요. 약 60MB</p></div>
+      <div><button type="button" class="sub" id="get-ai">AI 연결 부품 받기</button><p class="small">파이썬 매크로가 AI에게 물을 때 쓰는 공식 부품. 필요할 때 받아 더하면 돼요. 약 7MB</p></div>
     </div>
-    <p class="small" id="get-note">윈도우 10·11 · 설치 과정 없음 · 관리자 권한 필요 없음 · 약 3MB</p>
+    <p class="small">윈도우 10·11 · 관리자 권한 필요 없음</p>
     <p class="mine" id="mine" hidden></p>
   </section>
 
@@ -32,11 +33,19 @@
   <section id="install">
     <h2>설치하기</h2>
     <ol class="steps">
-      <li><b>받기</b><p>윈도우 PC에서 위의 [프로그램 받기]를 눌러요. <code>macro-studio-app.zip</code>이 받아져요.</p></li>
-      <li><b>압축 풀기</b><p>받은 파일을 우클릭 → [압축 풀기]. 나온 <code>macro-studio</code> 폴더를 바탕화면에 두세요. 압축을 풀지 않고 안에서 바로 열면 안 돼요.</p></li>
-      <li><b>열기</b><p>폴더 안의 <code>MacroStudio.pyw</code>를 두 번 눌러요. "어떤 앱으로 열까요?"가 나오면 파이썬이 없는 PC예요. 옆의 <code>STUDIO.bat</code>을 쓰세요. 같은 화면이고 작업방도 같이 써요.</p></li>
+      <li><b>받기</b><p>윈도우 PC에서 위의 [프로그램 받기]를 눌러요. <code>macro-studio-app.zip</code> 하나에 프로그램, 파이썬, 매크로 부품이 다 들어 있어요. 따로 깔 것은 없어요.</p></li>
+      <li><b>압축 풀기</b><p>받은 파일을 우클릭 → [압축 풀기]. 나온 <code>macro-studio</code> 폴더를 바탕화면에 두세요. 푸는 데 1~2분 걸릴 수 있어요. 압축을 풀지 않고 안에서 바로 열면 안 돼요.</p></li>
+      <li><b>열기</b><p>폴더 안의 <code>STUDIO.bat</code>을 두 번 눌러요. 파이썬이 깔린 PC라면 옆의 <code>MacroStudio.pyw</code>로 열어도 똑같아요.</p></li>
     </ol>
     <p class="small">지울 때는 폴더만 지우면 돼요. 새 판은 받은 폴더를 쓰던 폴더 위에 덮으면 작업방과 설정이 그대로예요.</p>
+    <p class="mine" id="light">프로그램만 새로 받으려면 <button type="button" id="get-light">가볍게 받기 (약 3MB)</button> 파이썬이 이미 있거나 무설치 매크로만 쓰면 이것으로 충분해요.</p>
+    <h3>AI 연결 부품은 이렇게 더해요</h3>
+    <ol class="steps">
+      <li><b>프로그램부터</b><p>[프로그램 받기]로 받은 폴더가 있어야 해요.</p></li>
+      <li><b>받아서 덮기</b><p>[AI 연결 부품 받기]로 받은 <code>macro-studio-ai.zip</code>을 풀고, 나온 <code>macro-studio</code> 폴더를 쓰던 폴더 위에 끌어다 놓아요. 빼고 싶으면 <code>program\python\ai</code> 폴더만 지우세요.</p></li>
+      <li><b>키 넣기</b><p>프로그램의 [🔌 에이전트 연결]에서 API 키와 모델을 정해요.</p></li>
+    </ol>
+    <p class="small">이 부품이 없어도 [🤖 AI로 고치기]와 매크로의 AI 단계는 돼요. 그때는 프로그램이 같은 요청을 직접 보내요.</p>
   </section>
 
   <section id="use">
@@ -56,13 +65,14 @@
     <details><summary>파란 "Windows의 PC 보호" 창이 떠요</summary><p>개인이 만들어 회사 서명이 없는 프로그램이라 처음에 한 번 물어요. 내 PC라면 [추가 정보] → [실행]. 회사 PC에서 [실행]이 안 보이면 회사가 막아 둔 것이니 아래 글로 전산 담당자에게 물어보세요.</p></details>
     <details><summary>회사 PC에서 막혀요 (백신·보안 정책)</summary><p>막힌 것을 돌아가는 방법은 만들지 않았어요. 전산 담당자에게 이 글을 보내 허용할 수 있는지 물어보세요.</p>
       <blockquote id="it">업무용 매크로 프로그램 "매크로 설계소" 사용을 문의드립니다.
-- 설치·관리자 권한 없이 폴더째 실행합니다. (파이썬 표준 기능과 Edge 화면, 또는 PowerShell과 WebView2)
+- 설치·관리자 권한 없이 폴더째 실행합니다. (파이썬과 Edge 화면, 또는 PowerShell과 WebView2)
+- 파이썬은 PC에 설치하지 않고 폴더 안에만 있습니다. 파이썬 재단이 서명한 정식판이고, 부품 목록과 받은 곳은 program\python\README.txt 에 있습니다.
 - 화면은 이 PC 안(127.0.0.1)에서만 열리고 다른 PC에서는 들어올 수 없습니다.
 - 마우스·키보드 입력은 [녹화]를 누른 동안만 읽고, 비밀번호 칸의 글자는 적지 않습니다.
 - 외부 전송은 사용자가 AI에게 부탁할 때 정해 둔 AI 주소로만 합니다. (동작 목록과 적은 말, 입력값은 가림)
 - 소스 공개: <span id="it-url"></span></blockquote>
       <button type="button" class="sub" id="it-copy">글 복사</button></details>
-    <details><summary>창이 비어 있거나 바로 닫혀요</summary><p>압축을 풀지 않고 열었을 때 가장 흔해요. 폴더째 푼 다음 다시 여세요. 그래도 안 되면 다른 쪽(<code>MacroStudio.pyw</code> ↔ <code>STUDIO.bat</code>)으로 열어 보세요. 까닭은 <code>%LOCALAPPDATA%\MacroStudio\error.txt</code>에 남아요.</p></details>
+    <details><summary>창이 비어 있거나 바로 닫혀요</summary><p>압축을 풀지 않고 열었을 때 가장 흔해요. 폴더째 푼 다음 다시 여세요. 그래도 안 되면 <code>program</code> 폴더 안의 <code>python</code> 폴더 이름을 <code>python-off</code>로 바꾸고 <code>STUDIO.bat</code>을 다시 여세요. 파이썬 없이 여는 방식으로 바뀌어요. 까닭은 <code>%LOCALAPPDATA%\MacroStudio\error.txt</code>에 남아요.</p></details>
     <details><summary>프로그램을 아예 못 쓰는 PC예요</summary><p>예전 웹 화면에서 만들어 START.bat으로 돌리는 방식이 남아 있어요. 녹화한 것을 옮기는 일이 번거로워 권하지는 않아요. <a href="studio.html">예전 웹 화면 열기</a></p></details>
 
     <h2>도움말</h2>
@@ -77,6 +87,6 @@
   <p class="foot small">판 <span id="ver"></span></p>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="site.js?v=2026.12.24-4"></script>
+<script src="site.js?v=2026.12.28"></script>
 </body>
 </html>

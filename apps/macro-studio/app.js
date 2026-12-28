@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.24-4';
+const APP_VERSION = '2026.12.28';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -11929,11 +11929,8 @@ function genPY(l, opts = {}) {
     P.push(...pyDragBoxFn());
     P.push('def capture_images():   # 이미지 찍기: 이 매크로가 쓰는 이미지를 하나씩 드래그해서 저장');
     P.push('    if not IMG_NAMES: print("이 작업방은 이미지 찾기를 쓰지 않아요."); return');
-    P.push('    try:');
-    P.push('        import tkinter as tk');
-    P.push('        from tkinter import messagebox');
-    P.push('        from PIL import ImageGrab');
-    P.push('    except Exception as _e: print("이미지 찍기에 필요한 부품이 없어요(Pillow/tkinter):", _e); return');
+    P.push('    try: from PIL import ImageGrab');
+    P.push('    except Exception as _e: print("이미지 찍기에 필요한 부품이 없어요(Pillow):", _e); return');
     P.push('    os.makedirs(IMGDIRS[0], exist_ok=True)   # 새로 저장할 공용 폴더 보장');
     P.push('    h = None');
     P.push('    try:   # 검은 창은 작업 표시줄로 내려 찍을 화면을 가리지 않게');
@@ -11942,9 +11939,7 @@ function genPY(l, opts = {}) {
     P.push('    except Exception: h = None');
     P.push('    try:');
     P.push('        for _nm in IMG_NAMES:');
-    P.push('            r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)');
-    P.push('            ok = messagebox.askokcancel("이미지 찍기", "찍을 이미지: " + str(_nm) + "\\n\\n찾을 버튼·그림이 화면에 보이게 띄운 뒤 [확인]을 누르세요.\\n화면이 어두워지면 그 부분을 드래그하세요. (Esc = 이 이미지 건너뛰기)\\n\\n[취소] = 그만 찍기", parent=r)');
-    P.push('            r.destroy()');
+    P.push('            ok = _ask_ok("이미지 찍기", "찍을 이미지: " + str(_nm) + "\\n\\n찾을 버튼·그림이 화면에 보이게 띄운 뒤 [확인]을 누르세요.\\n화면이 어두워지면 그 부분을 드래그하세요. (Esc = 이 이미지 건너뛰기)\\n\\n[취소] = 그만 찍기")');
     P.push('            if not ok: print("그만 찍었어요."); break');
     P.push('            box = _drag_box("찾을 \'" + str(_nm) + "\' 을(를) 마우스로 드래그  (ESC = 이 이미지 건너뛰기)")');
     P.push('            if not box: print("건너뜀:", _nm); continue');
@@ -13075,8 +13070,60 @@ function pyClipImgStep(s, made) {
 /* 화면을 드래그해 네모를 고르는 덮개 (파이썬 묶음의 이미지 찍기 · 글자를 그림으로 기억) */
 function pyDragBoxFn() {
   return [
+    'def _ask_ok(title, text):   # [확인]·[취소] 묻기 (맨 위에)',
+    '    try:',
+    '        import tkinter as tk; from tkinter import messagebox',
+    '    except ImportError:',
+    '        import ctypes; return ctypes.WinDLL("user32").MessageBoxW(None, text, title, 0x50041) == 1',
+    '    r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)',
+    '    try: return bool(messagebox.askokcancel(title, text))',
+    '    finally: r.destroy()',
+    'def _drag_win(prompt):   # tkinter 가 없는 파이썬(프로그램에 같이 든 것)의 덮개: pywin32 창 하나로 아래와 같은 일',
+    '    import win32api, win32con as W, win32gui',
+    '    vx, vy, vw, vh = [win32api.GetSystemMetrics(i) for i in (76, 77, 78, 79)]; pw = win32api.GetSystemMetrics(0)',
+    '    st = {"box": None, "from": None, "to": None, "end": False}',
+    '    def draw(h):',
+    '        dc, ps = win32gui.BeginPaint(h)',
+    '        try:',
+    '            win32gui.SetBkMode(dc, W.TRANSPARENT); win32gui.SetTextColor(dc, 0xFFFFFF); f = win32gui.LOGFONT(); f.lfFaceName = "Malgun Gothic"; f.lfHeight = -24; f = win32gui.CreateFontIndirect(f); old = win32gui.SelectObject(dc, f)',
+    '            win32gui.DrawText(dc, prompt, -1, (-vx, -vy + 14, -vx + pw, -vy + 54), W.DT_CENTER | W.DT_SINGLELINE | W.DT_NOPREFIX); win32gui.SelectObject(dc, old); win32gui.DeleteObject(f)   # 주 모니터 위쪽 가운데',
+    '            if st["from"]:',
+    '                (ax, ay), (bx, by) = st["from"], st["to"]; p = win32gui.CreatePen(W.PS_SOLID, 3, 0x0000FF); a = win32gui.SelectObject(dc, p); b = win32gui.SelectObject(dc, win32gui.GetStockObject(W.NULL_BRUSH))',
+    '                win32gui.Rectangle(dc, min(ax, bx) - vx, min(ay, by) - vy, max(ax, bx) - vx + 1, max(ay, by) - vy + 1); win32gui.SelectObject(dc, a); win32gui.SelectObject(dc, b); win32gui.DeleteObject(p)',
+    '        finally: win32gui.EndPaint(h, ps)',
+    '        return 0',
+    '    def on(h, m, w, l):',
+    '        if m == W.WM_PAINT: return draw(h)',
+    '        if m == W.WM_LBUTTONDOWN: st["from"] = st["to"] = win32api.GetCursorPos(); win32gui.SetCapture(h); return 0',
+    '        if m == W.WM_MOUSEMOVE:',
+    '            if st["from"]: st["to"] = win32api.GetCursorPos(); win32gui.InvalidateRect(h, None, True)',
+    '            return 0',
+    '        if m == W.WM_LBUTTONUP:',
+    '            if st["from"]: (ax, ay), (bx, by) = st["from"], win32api.GetCursorPos(); win32gui.ReleaseCapture(); st["box"] = (min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)); st["end"] = True',
+    '            return 0',
+    '        if m == W.WM_RBUTTONUP or m == W.WM_CLOSE or (m == W.WM_KEYDOWN and w == W.VK_ESCAPE): st["end"] = True; return 0   # 오른쪽 클릭·Esc = 취소',
+    '        return win32gui.DefWindowProc(h, m, w, l)',
+    '    c = win32gui.WNDCLASS(); c.lpszClassName = "MacroStudioDrag"; c.hInstance = win32api.GetModuleHandle(None); c.hCursor = win32gui.LoadCursor(0, W.IDC_CROSS); c.hbrBackground = win32gui.GetStockObject(W.BLACK_BRUSH); c.lpfnWndProc = on',
+    '    win32gui.RegisterClass(c); h = None; _hh = None; _kb = globals().get("keyboard")',
+    '    try:',
+    '        h = win32gui.CreateWindowEx(W.WS_EX_LAYERED | W.WS_EX_TOPMOST | W.WS_EX_TOOLWINDOW, c.lpszClassName, "매크로 설계소", W.WS_POPUP, vx, vy, vw, vh, 0, 0, c.hInstance, None)',
+    '        win32gui.SetLayeredWindowAttributes(h, 0, 77, W.LWA_ALPHA); win32gui.ShowWindow(h, W.SW_SHOW)',
+    '        try: win32gui.SetForegroundWindow(h)',
+    '        except Exception: pass',
+    '        try:   # 앞 프로그램이 그대로 앞이어도 Esc 는 덮개가 받음',
+    '            if _kb: _hh = _kb.add_hotkey("esc", lambda: (st.__setitem__("end", True), False)[1], suppress=True)',
+    '        except Exception: _hh = None',
+    '        while not st["end"]: win32gui.PumpWaitingMessages(); time.sleep(0.01)',
+    '    finally:',
+    '        if _hh is not None:',
+    '            try: _kb.remove_hotkey(_hh)',
+    '            except Exception: pass',
+    '        if h: win32gui.DestroyWindow(h)',
+    '        win32gui.UnregisterClass(c.lpszClassName, c.hInstance)',
+    '    return st["box"]',
     'def _drag_box(prompt):   # 화면(모니터 여러 대면 전체)을 드래그해 네모 영역을 고름 (ESC = 건너뛰기). 실제 픽셀 기준',
-    '    import tkinter as tk',
+    '    try: import tkinter as tk',
+    '    except ImportError: return _drag_win(prompt)',
     '    try:',
     '        import ctypes; u = ctypes.WinDLL("user32")',
     '        vx, vy, vw, vh, pw = u.GetSystemMetrics(76), u.GetSystemMetrics(77), u.GetSystemMetrics(78), u.GetSystemMetrics(79), u.GetSystemMetrics(0)',
@@ -15750,15 +15797,17 @@ function genPcCheck() {
     '  } catch { Put "na" "excel" ("엑셀 — 못 읽음: " + (PcWhy $_)) }',
     '} else { Na "excel" "엑셀" }',
     '# 9) 파이썬 — 스토어 바로가기(WindowsApps, 실행하면 스토어가 열림)는 실행하지 않음. 부품은 찾기만(import 안 함)',
-    '$py = ""; $pyArgs = @(); $stub = $false',
+    '$py = ""; $pyArgs = @(); $stub = $false; $ownBad = $false; $own = $(if($PSScriptRoot){ Join-Path (Split-Path -Parent $PSScriptRoot) "program\\python\\python.exe" } else { "" })   # 프로그램에 같이 든 파이썬 (V2)',
+    'if($own -ne "" -and (Test-Path -LiteralPath $own)){ try { if([string](& $own -c "print(7)" 2>$null) -eq "7"){ $py = $own } else { $ownBad = $true } } catch { $ownBad = $true } }',
     'foreach($cn in @("py", "python", "python3")){',
+    '  if($py -ne ""){ break }',
     '  if($cn -eq "python3" -and $script:isWin){ continue }',
     '  $cmd = Get-Command $cn -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1',
     '  if($null -eq $cmd){ continue }',
     '  if(([string]$cmd.Source) -match "WindowsApps"){ $stub = $true; continue }',
     '  $py = [string]$cmd.Source; if($cn -eq "py"){ $pyArgs = @("-3") }; break',
     '}',
-    'if($py -eq ""){ Put "no" "python" ("파이썬 없음" + $(if($stub){ " (스토어 바로가기만 있음)" } else { "" })) }',
+    'if($py -eq ""){ Put "no" "python" ($(if($ownBad){ "같이 든 파이썬이 실행이 안 돼요(백신이나 회사 정책)" } else { "파이썬 없음" }) + $(if($stub){ " (스토어 바로가기만 있음)" } else { "" })) }',
     'else {',
     '  try {',
     "    $code = \"import sys, importlib.util as u; print(sys.version.split()[0]); print(','.join(m for m in ['pyautogui','pyperclip','keyboard','win32com','cv2','PIL'] if u.find_spec(m)))\"",
@@ -15767,7 +15816,7 @@ function genPcCheck() {
     '    $mods = @(); if($o.Count -ge 2){ $mods = @(([string]$o[1]) -split "," | Where-Object { $_ -ne "" }) }',
     '    $miss = @(@("pyautogui", "pyperclip", "keyboard") | Where-Object { $mods -notcontains $_ })',
     '    $script:info.pyMiss = ($miss -join ", ")',
-    '    Put "ok" "python" ("파이썬 " + [string]$o[0] + " · 있는 부품: " + $(if($mods.Count){ $mods -join ", " } else { "없음" }))',
+    '    Put "ok" "python" ($(if($py -eq $own){ "프로그램에 같이 든 " } else { "" }) + "파이썬 " + [string]$o[0] + " · 있는 부품: " + $(if($mods.Count){ $mods -join ", " } else { "없음" }))',
     '  } catch { Put "no" "python" ("파이썬이 있지만 실행이 안 돼요: " + (PcWhy $_)) }',
     '}',
     '# 10) AutoHotkey v2',
@@ -16262,7 +16311,7 @@ function genHelperBat(ps1Name) {
   ].join('\r\n');
 }
 
-/* 파이썬 실행용 .bat (ASCII 만): 파이썬 찾기 → 기본 부품 먼저, 선택 부품은 따로따로 → 실행.
+/* 파이썬 실행용 .bat (ASCII 만): 같이 든 파이썬(program\python, V2)이 있으면 그것으로 바로 실행. 없으면 PC 의 파이썬 찾기 → 기본 부품 먼저, 선택 부품은 따로따로 → 실행.
    화면 글자 읽기(winocr)는 아직 파이썬 3.15 이상용 부품이 없어 3.14 이하에서만 설치 시도 */
 function genPyBat(l, pyName) {
   const ocr = needsOcr(l.steps), img = needsImg(l.steps) || needsTextFind(l.steps), web = needsWeb(l.steps) || needsView(l.steps), xl = needsExcel(l.steps), ci = needsClipImg(l.steps);   // 글자 찾기도 기억한 그림으로 찾을 수 있게 opencv
@@ -16281,6 +16330,7 @@ function genPyBat(l, pyName) {
     ...batPick(pyName, '-python'),
     'if not exist "%F%" goto noext',
     'set "PY="',
+    ...(pack ? ['set "OWN=%~dp0..\\program\\python\\python.exe"', `if exist "%OWN%" "%OWN%" -c "import ${[...new Set([...gating, ...(cvOpt ? ['cv2'] : [])])].join(', ')}" >nul 2>nul && set "PY="%OWN%"" && goto run`] : []),   // 프로그램에 같이 든 파이썬 (V2): 깔 것이 없음. 막혔거나 빠진 것이 있으면 아래처럼 PC 의 파이썬으로
     'py -3 -c "import sys" >nul 2>nul && set "PY=py -3"',
     'if not defined PY python -c "import sys" >nul 2>nul && set "PY=python"',
     'if not defined PY goto nopy',
@@ -16315,8 +16365,9 @@ function genPyBat(l, pyName) {
     'exit /b',
     ':nopy',
     'echo.',
-    'echo  [!] Python was not found. Install Python 3.14 from python.org - check "Add python.exe to PATH" -',
-    'echo      or from the Microsoft Store, then double-click this file again.',
+    'echo  [!] Python was not found. Easiest: download the program again from its web page - the big button -',
+    'echo      it has Python inside. Unzip it over this folder. Or install Python 3.14 from python.org',
+    'echo      with "Add python.exe to PATH" checked, then double-click this file again.',
     'echo.',
     wait,
     'exit /b',
@@ -17647,8 +17698,20 @@ function pyAiFuncs() {
     '    if sc < 1: img = img.resize((int(img.size[0] * sc), int(img.size[1] * sc)))',
     '    b = io.BytesIO(); img.save(b, format="PNG")',
     '    return base64.standard_b64encode(b.getvalue()).decode("ascii")',
+    'def ai_web(url, h, body):   # 보내고 답(JSON) 받기, 표준 라이브러리만',
+    '    import json, urllib.request',
+    '    class Stay(urllib.request.HTTPRedirectHandler):   # 다른 주소로 넘기면 키가 따라가므로 안 따라감',
+    '        def redirect_request(self, *a, **k): return None',
+    '    with urllib.request.build_opener(Stay).open(urllib.request.Request(url, json.dumps(body).encode("utf-8"), h), timeout=120) as r: return json.loads(r.read().decode("utf-8"))',
+    'def ai_msg(base, key, kw, again):   # anthropic 부품이 없는 파이썬(같이 든 것): 같은 요청을 직접 (무설치의 AiPost 와 같은 모양)',
+    '    import json',
+    '    h = {"Content-Type": "application/json; charset=utf-8", "x-api-key": key, "anthropic-version": "2026-10-21"}; body = dict(kw)',
+    '    if again: body["fallbacks"] = "default"; h["anthropic-beta"] = "server-side-fallback-2026-07-01"',
+    '    o = ai_web(base + "/v1/messages", h, body)',
+    '    if o.get("stop_reason") != "end_turn": raise RuntimeError("AI 답이 끝나지 않았어요 (" + str(o.get("stop_reason")) + ")")',
+    '    return json.loads(next(b["text"] for b in o["content"] if b.get("type") == "text"))',
     'def ai_chat(key, content, schema):   # 회사 AI · GPT (OpenAI 방식, 표준 라이브러리만): 모델은 연결에서 고른 것',
-    '    import json, re, urllib.request',
+    '    import json, re',
     '    url = str(_ai_own.get("url", "")); parts = [{"type": "image_url", "image_url": {"url": "data:" + b["source"]["media_type"] + ";base64," + b["source"]["data"]}} if b["type"] == "image" else {"type": "text", "text": b["text"]} for b in content]',
     '    say = AI_SYS + "\\n\\n# 답 형식 (JSON 스키마)\\n" + json.dumps(schema, ensure_ascii=False) + "\\n\\n위 형식의 JSON 하나만 답하세요. 설명 글이나 코드 블록 표시는 붙이지 마세요."',
     '    body = {"messages": [{"role": "system", "content": say}, {"role": "user", "content": parts}]}',
@@ -17656,9 +17719,7 @@ function pyAiFuncs() {
     '    h = {"Content-Type": "application/json; charset=utf-8"}',
     '    if re.match(r"https://[^/]*\\.azure\\.com/", url) or re.search(r"[?&]api-version=", url): h["api-key"] = key',
     '    else: h["Authorization"] = "Bearer " + key',
-    '    class Stay(urllib.request.HTTPRedirectHandler):   # 다른 주소로 넘기면 키가 따라가므로 안 따라감',
-    '        def redirect_request(self, *a, **k): return None',
-    '    with urllib.request.build_opener(Stay).open(urllib.request.Request(url, json.dumps(body).encode("utf-8"), h), timeout=120) as r: o = json.loads(r.read().decode("utf-8"))',
+    '    o = ai_web(url, h, body)',
     '    c = (o.get("choices") or [None])[0]',
     '    if not c: raise RuntimeError("이 주소의 답 모양을 모르겠어요 (chat/completions 가 아니에요)")',
     '    t = (c.get("message") or {}).get("content") or ""',
@@ -17667,12 +17728,15 @@ function pyAiFuncs() {
     '    return json.loads(t[t.index("{"):t.rindex("}") + 1])',
     'def ai_post(key, model, content, schema):   # 요청 하나 → 답 JSON(구조화 출력) dict. model 이 비었으면 연결에서 고른 모델',
     '    if _ai_own and _ai_own.get("kind") == "openai": return ai_chat(key, content, schema)',
-    '    import anthropic, json, re',
+    '    import json, re',
     `    model = model or (_ai_own or {}).get("model") or ${pyJ(AIASK_BEST)}; base = re.sub(r"/v1/messages$", "", str((_ai_own or {}).get("url") or "https://api.anthropic.com"))`,
     '    kw = dict(model=model, max_tokens=4000, system=AI_SYS, messages=[{"role": "user", "content": content}], output_config={"format": {"type": "json_schema", "schema": schema}})',
     '    if not re.search("-4-5|-3-", model): kw["output_config"]["effort"] = "low"',
+    '    again = base == "https://api.anthropic.com" and re.match("claude-(?!haiku)[a-z]+-5(-|$)", model)   # 거절되면 서버가 다른 모델로 다시',
+    '    try: import anthropic',
+    '    except ImportError: return ai_msg(base, key, kw, again)',
     '    client = anthropic.Anthropic(api_key=key, base_url=base, max_retries=1, timeout=120)',
-    '    if base == "https://api.anthropic.com" and re.match("claude-(?!haiku)[a-z]+-5(-|$)", model):   # 거절되면 서버가 다른 모델로 다시',
+    '    if again:',
     '        r = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kw)',
     '    else:',
     '        r = client.messages.create(**kw)',
@@ -17712,7 +17776,7 @@ function pyAiFuncs() {
     '        if not key: print("[AI] API 키가 없어 사람에게 물어요")',
     '        else:',
     '            try: return ai_call(key, q, opts, see, box, model)',
-    '            except ImportError: print("[AI] AI 부품(anthropic)이 없어 사람에게 물어요 —  pip install anthropic pillow  (파이썬 3.10 이상)")',
+    '            except ImportError: print("[AI] 화면을 찍는 부품이 없어 사람에게 물어요 —  pip install pillow")',
     '            except Exception as e: print("[AI] 묻지 못해 사람에게 물어요: " + str(e)); run_log("[AI 실패] " + str(e))',
     '    return human_ask(q, kind, opts)',
   ];
@@ -17829,7 +17893,7 @@ function pyHealFuncs() {
       '        try:',
       '            xy = ai_locate(key, desc)',
       '            if xy: how = "AI"',
-      '        except ImportError: print("[AI] AI 부품(anthropic)이 없어 직접 가리켜 주세요 —  pip install anthropic pillow")',
+      '        except ImportError: print("[AI] 화면을 찍는 부품이 없어 직접 가리켜 주세요 —  pip install pillow")',
       '        except Exception as e: print("[AI] 묻지 못했어요: " + str(e)); run_log("[AI 실패] " + str(e))',
       '    else: print("[AI] API 키가 없어 직접 가리켜 주세요")',
       '    if xy and (dx or dy): xy = (xy[0] + dx, xy[1] + dy); print(f"   (AI 가 찾은 가운데에서 이 동작의 위치 보정 X {dx}, Y {dy} 만큼 옮긴 자리)")',

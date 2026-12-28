@@ -520,8 +520,17 @@ async function deskZipFiles(get) {   // get(경로) → Uint8Array
   const site = deskSite(); if (/^https:/.test(site)) out.push({ name: P + 'site.txt', data: utf8(site) });   // 🔄 새 판 확인이 열 곳
   return out;
 }
-async function deskZip() {
-  return zipBytes(await deskZipFiles(async p => { const r = await fetch(`./${p}?v=${APP_VERSION}`); if (!r.ok) throw new Error(`${p} (${r.status})`); return new Uint8Array(await r.arrayBuffer()); }));
+async function deskZip(more) {   // more = 파이썬 묶음 zip(pyrt/python.zip)의 내용. 있으면 한 zip 으로 이어 붙임 → Blob 조각들
+  const app = zipBytes(await deskZipFiles(async p => { const r = await fetch(`./${p}?v=${APP_VERSION}`); if (!r.ok) throw new Error(`${p} (${r.status})`); return new Uint8Array(await r.arrayBuffer()); }));
+  return more ? deskZipJoin(more, app) : [app];
+}
+/* zip 둘을 압축을 풀지 않고 하나로: 앞 zip 의 파일들 + 뒤 zip 의 파일들 + 목록 둘(뒤쪽은 자리만 밀어서) */
+function deskZipJoin(a, b) {
+  const end = z => { const v = new DataView(z.buffer, z.byteOffset, z.length); let e = z.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('zip 이 끝까지 안 왔어요'); return { v, n: v.getUint16(e + 10, true), at: v.getUint32(e + 16, true), size: v.getUint32(e + 12, true) }; };
+  const x = end(a), y = end(b), list = b.slice(y.at, y.at + y.size), v = new DataView(list.buffer), tail = new DataView(new ArrayBuffer(22));
+  for (let p = 0; p < list.length; p += 46 + v.getUint16(p + 28, true) + v.getUint16(p + 30, true) + v.getUint16(p + 32, true)) v.setUint32(p + 42, v.getUint32(p + 42, true) + x.at, true);
+  tail.setUint32(0, 0x06054b50, true); tail.setUint16(8, x.n + y.n, true); tail.setUint16(10, x.n + y.n, true); tail.setUint32(12, x.size + y.size, true); tail.setUint32(16, x.at + y.at, true);
+  return [a.subarray(0, x.at), b.subarray(0, y.at), a.subarray(x.at, x.at + x.size), list, new Uint8Array(tail.buffer)];
 }
 
 /* ---------- 프로그램 밖(예전 웹 방식)에서 이 화면을 열었을 때: 받는 곳을 알려 줌 ---------- */

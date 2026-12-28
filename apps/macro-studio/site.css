@@ -15,7 +15,8 @@ main { max-width: 760px; margin: 0 auto; padding: 0 18px calc(48px + env(safe-ar
 h1 { font-size: clamp(28px, 7.4vw, 44px); line-height: 1.24; letter-spacing: -.035em; margin: 0 0 14px; text-wrap: balance; }
 .hero > p { font-size: 17px; color: var(--text-2); margin: 0; max-width: 34em; }
 .hero > .small { font-size: 14px; }
-.get { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 12px; }
+.get { display: flex; flex-wrap: wrap; gap: 18px 24px; margin: 24px 0 14px; }
+.get > div { flex: 1 1 260px; max-width: 320px; } .get > div > button { width: 100%; } .get p { margin: 8px 2px 0; }
 button { font: inherit; cursor: pointer; border: 0; border-radius: 14px; padding: 13px 24px; font-weight: 650; min-height: 50px; }
 button.main { background: var(--accent); color: var(--on); }
 button.sub { background: var(--tint); color: var(--text); }
@@ -27,6 +28,7 @@ button:disabled { opacity: .6; cursor: default; }
 .note { background: var(--tint); border-radius: 16px; padding: 16px 18px; margin: 18px 0 0; }
 .note p { margin: 0 0 8px; } .note p:last-child { margin: 0; } .note ol { margin: 0 0 12px; padding-left: 20px; }
 .shot { margin: 0 0 12px; } .shot img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); }
+h3 { font-size: 18px; letter-spacing: -.02em; margin: 30px 0 6px; }
 h2 { font-size: 24px; letter-spacing: -.025em; margin: 46px 0 14px; }
 .steps { list-style: none; counter-reset: n; margin: 0; padding: 0; }
 .steps li { counter-increment: n; position: relative; padding: 14px 0 14px 46px; border-top: 1px solid var(--line); }
@@ -45,4 +47,4 @@ details > button { margin-bottom: 18px; min-height: 44px; padding: 10px 18px; }
 .links span { display: block; color: var(--text-2); font-size: 14.5px; }
 .foot { margin-top: 36px; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(92vw, 460px); background: var(--text); color: var(--bg); border-radius: 12px; padding: 12px 18px; font-size: 15px; z-index: 3; }
-@media (max-width: 480px) { .top b { font-size: 15px; } .top nav { font-size: 14px; gap: 0; } .top { padding: 8px 10px; gap: 4px; } .hero { padding-top: 30px; } .get button { flex: 1 1 100%; } }
+@media (max-width: 480px) { .top b { font-size: 15px; } .top nav { font-size: 14px; gap: 0; } .top { padding: 8px 10px; gap: 4px; } .hero { padding-top: 30px; } .get > button, .get > div { flex: 1 1 100%; max-width: none; } }

@@ -27,6 +27,22 @@
 1. 밤샘 근무의 '근무일': 정한 시각(예: 오전 7시) 전이면 어제로 셈하는 날짜 기준 — 지금은 자정이 지나면 '오늘'이 다음 날.
 2. 묻기에 고르기 목록(지금은 글자만) — Keyboard Maestro·Espanso 양식처럼.
 
+## 지금 하는 판 (`2026.12.28`, 사용자 2026-12-28: "파이썬도 깔려있지않으면 필요파일들 한번에 다운받게해줘" → 도중에 "버튼하나는 파이썬이나 프로그램 돌리는데 필요한 부품들 모아두고 하나는 ai관련해서해두고")
+
+**받기 단추 둘** (웹 첫 화면): ① [프로그램 받기] = 프로그램 + 파이썬 + 매크로 부품 한 zip(약 60MB) ② [AI 연결 부품 받기] = 공식 anthropic 부품만(약 7MB, 풀어서 덮음). 글자 링크로 [가볍게 받기](약 3MB, 파이썬 없이).
+
+| 번호 | 할 일 | 상태 |
+|---|---|---|
+| V1 | `pyrt/build.mjs` + `pyrt/lock.json` + `package.json`: 배포할 때(`build-site.mjs` 가 `npm run build` → `dist/`) 공식 배포처(NuGet 의 파이썬, PyPI)에서 받아 지문을 확인하고 `pyrt/python.zip`·`pyrt/ai.zip` 을 조립. **큰 파일은 저장소에 안 넣음** | 됨 |
+| V2 | `desk.js deskZipJoin`(zip 둘을 풀지 않고 이어 붙임) · `STUDIO.bat`·`RUN.bat`·PC 점검이 `program/python` 을 먼저 씀. 없거나 막혔으면 예전 길 | 됨 |
+| V3 | 진짜 윈도우 시험(`_dev/win/own.ps1` + `how: own`: 깔린 파이썬을 숨긴 PC) · 전체 검사 · 합치기 · 배포 확인 | 남음 |
+
+- **묶음의 파이썬**: `python314._pth` 가 있어 그 폴더 안의 것만 씀(환경 변수·PC 의 부품과 안 섞임, 스크립트가 있는 폴더도 `sys.path` 에 안 들어감). tkinter 가 없음(NuGet 판) → 이미지 찍기의 덮개는 `_drag_win`(pywin32). MouseInfo 는 GPL 이라 안 넣음(pyautogui 는 없어도 됨). opencv 의 동영상 부품(ffmpeg)도 뺌.
+- **AI 부품을 따로 둔 까닭**: 파일이 3,800개라 압축 풀기가 느리고, 없어도 됨 — `ai_post` 가 부품이 없으면 `ai_msg` 로 같은 요청을 직접 보냄(무설치의 `AiPost` 와 같은 모양). 순수 파이썬 부품은 `ai/parts.zip` 하나로.
+- **판을 올릴 때**: `lock.json` 의 판·`id` 와 `site.js` 의 `PY` 를 같이 고치고 `node pyrt/build.mjs --pin` → `pyrt_test`. 파이썬의 가운데 번호(3.14→3.15)를 올리면 덮어 풀었을 때 옛 `python314.dll`·`._pth` 가 남으므로 폴더 이름을 바꾸거나 `STUDIO.bat` 이 옛 것을 안 보게 할 것.
+- **배포가 막힐 수 있는 곳**: NuGet·PyPI 가 안 되면 지난번 배포본(같은 지문)을 다시 씀. 둘 다 안 되면 배포가 멈추고 지금 올라가 있는 사이트는 그대로.
+- **Wine 으로 볼 때**: numpy 가 `ucrtbase.crealf` 가 없어 죽음(Wine 의 한계). `sys.modules['numpy'] = sys.modules['cv2'] = None` 으로 빼고 볼 것. 표준 출력은 파이프로 받아야 함(`| cat`).
+
 ## 방금 끝난 판 (`2026.12.24-4` ✅ 배포, 사용자 2026-12-24: "이프로그램자체적으로 업데이트할게있으면 한번해보자. 다시 여러 매크로 프로그램들의 고유의 기능들에서 배울만한걸찾아봐")
 
 **본 것** (K 표에 있는 6개는 빼고): 원본을 읽음(코드는 안 옮김, 하는 일만) — TagUI(`b9645c9`) · LibreAutomate(`9582923`) · Actiona(`fed2ab9`) · Espanso(`96b58d3`) · Robocorp(`6156f1f`) · Playwright `addLocatorHandler`. 검색으로만(얕음) — Keyboard Maestro · Jitbit · Macro Express · Scribe·Tango · Tasker · Brity RPA · Axiom.
