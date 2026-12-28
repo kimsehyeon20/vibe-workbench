@@ -53,7 +53,7 @@ function notes() {
   const m = /[?&]have=([0-9.\-]{1,20})(?:&|$)/.exec(location.search), py = /[?&]py=([0-9.\-]{1,20})(?:&|$)/.exec(location.search);   // py = 그 프로그램에 같이 든 파이썬 묶음의 번호
   const light = !py || py[1] === PY;   // 파이썬은 그대로 둬도 되면 가벼운 쪽으로
   if (m) note(m[1] === VER ? `<p>✔ <b>지금 쓰는 프로그램이 최신이에요</b> (${VER}). 이 창은 닫아도 돼요.</p>`
-    : `<p><b>새 판이 있어요</b> · 지금 ${m[1]} → 새 판 ${VER}</p><ol><li>프로그램을 닫아요</li><li>새 판을 받아 압축을 풀고, <b>macro-studio</b> 폴더를 지금 쓰는 폴더 위에 끌어다 놓아요 → "파일 바꾸기"</li><li>다시 열어요. 작업방·이미지·설정은 그대로예요</li></ol><button type="button" class="main">새 판 받기</button><p class="small">${light && py ? '같이 든 파이썬은 바뀐 것이 없어 가벼운 파일(약 3MB)만 받아요.' : light ? '가벼운 파일(약 3MB)이에요. 파이썬까지 넣으려면 아래 [프로그램 받기]로 받아 똑같이 덮으면 돼요.' : '같이 든 파이썬도 새 판이라 함께 받아요 (약 60MB).'}</p>`, e => get(light, e.currentTarget));
+    : `<p><b>새 판이 있어요</b> · 지금 ${m[1]} → 새 판 ${VER}</p><ol><li>프로그램을 닫아요</li><li>새 판을 받아 압축을 풀고, <b>macro-studio</b> 폴더를 지금 쓰는 폴더 위에 끌어다 놓아요 → "파일 바꾸기"</li><li>다시 열어요. 작업방·이미지·설정은 그대로예요</li></ol><button type="button" class="main">새 판 받기</button><p class="small">${light && py ? '같이 든 파이썬은 바뀐 것이 없어 가벼운 파일(약 4MB)만 받아요.' : light ? '가벼운 파일(약 4MB)이에요. 파이썬까지 넣으려면 아래 [프로그램 받기]로 받아 똑같이 덮으면 돼요.' : '같이 든 파이썬도 새 판이라 함께 받아요 (약 60MB).'}</p>`, e => get(light, e.currentTarget));
   if (location.hash.startsWith('#share=')) { const link = location.href; note('<p><b>공유받은 매크로 링크예요</b></p><p>PC 프로그램에서 열어요. [더 보기] → [📁 불러오기 · 백업 · 공유] → <b>붙여넣어 불러오기</b>에 이 링크를 넣으세요. 프로그램이 없으면 먼저 받으세요.</p><button type="button" class="main">링크 복사</button>', () => copy(link, '링크를 복사했어요. 프로그램에 붙여넣으세요')); }
 }
 
