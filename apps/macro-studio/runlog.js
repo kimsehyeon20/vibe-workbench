@@ -62,9 +62,10 @@ function rlParse(text) {
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
-    else if (msg.startsWith('→ 확인 창에서 건너뜀')) st.cSkip++;
+    else if (msg.startsWith('→ 지금 이름: 「')) st.now = msg.slice(10, -1).slice(0, 60);   // 🔁 이름이 바뀐 단추 (ALT_NEW) — 사람이 맞다고 한 것만 아래 [고침] 에서 씀
+    else if (msg.startsWith('→ 확인 창에서 건너뜀')) { st.cSkip++; st.now = ''; }
     else if (msg.startsWith('→ 확인 창에서 끝냄')) { st.cEnd++; cur.result = 'stopped'; cur.stopReason = '확인 창에서 끝냄'; }
-    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); const w = /^\[고침\]\s*다른 방법으로 찾음: (.+?)  \(못 찾은 것: (.+)\)$/.exec(msg); if (w) st.alt.push({ to: rlWebOld(w[1]).slice(0, 200), from: rlWebOld(w[2]).slice(0, 200) }); }   // 🔁 D20 (실행마다 한 번)
+    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); const w = /^\[고침\]\s*다른 방법으로 찾음: (.+?)  \(못 찾은 것: (.+)\)$/.exec(msg); if (w) { st.alt.push({ to: rlWebOld(w[1]).slice(0, 200), from: rlWebOld(w[2]).slice(0, 200), now: st.now || '' }); st.now = ''; } }   // 🔁 D20 (실행마다 한 번)
     else if (msg.startsWith('[AI 실패]')) st.aiFail++;
     else if (msg.startsWith('[AI]')) st.ai++;
     else if (msg.startsWith('[사람]')) st.human++;
@@ -109,7 +110,13 @@ function rlAltWay(a, step) {
   return w ? w.w : null;
 }
 /* 이름이 조금 바뀐 것 (L4): 매크로가 까닭에 적은 「이름」 → 바꿀 거리. 지금 동작의 이름이 그때 그대로일 때만. 바꿔 두기만 하고 [저장]은 사람이 */
+/* 이름이 바뀐 단추 (사람이 F8 로 맞다고 한 것): 이름과 녹화해 둔 이름을 함께 바꿔, 다음에도 자리·숨은 이름을 그대로 씀 */
+function rlRenamed(a, step) {
+  const h = a && a.alt && a.alt[a.alt.length - 1]; if (!h || !h.now || !step || step.type !== 'webclick' || webBy(step) !== 'name' || !step.rec || /[{}]/.test(h.now + webText(step)) || webText(step).trim() !== String(step.rec.name || '').trim() || webText(step).trim() === h.now || altSay(step) !== h.from) return [];
+  return [{ set: { name: h.now, rec: { ...step.rec, name: h.now } }, label: `「${h.now}」 ${josa(h.now, '으로', '로').trim()} 이름 바꾸기` }];
+}
 function rlAlike(a, step) {
+  const re = rlRenamed(a, step); if (re.length) return re;
   if (!a || !step || step.type !== 'webclick' || !a.errMsg) return [];
   const m = / — (비슷한 이름이 보여요: |이름은 같은데 종류가 달라졌어요\. 지금은 )((?:「[^「」]+」 ?)+)/.exec(a.errMsg), by = webBy(step), now = webText(step);
   if (!m || by === 'id' || /\{[^{}]+\}/.test(now) || !a.errMsg.includes(`'${now}'`)) return [];
@@ -183,7 +190,8 @@ function rlAdvice(a, step, l) {
   }
   if (a.alt.length) {
     const h = a.alt[a.alt.length - 1];
-    out.push(`실행 ${a.alt.length}번에서 원래 방법(${h.from})으로 못 찾아, 녹화 때 본 다른 방법(${h.to})으로 찾았어요. ` + (rlAltWay(a, step) ? '사이트가 바뀐 것 같으니 이 방법으로 바꾸면 헛찾느라 기다리지 않아요.' : '그 뒤에 동작을 고쳤으면 그대로 두세요.'));
+    if (rlRenamed(a, step).length) out.push(`단추 이름이 '${webText(step)}'에서 '${h.now}'${josa(h.now, '으로', '로')} 바뀌었어요. 이번엔 물어보고 했어요 — 아래에서 이름을 바꿔 두면 다음부터 안 물어요.`);
+    else out.push(`실행 ${a.alt.length}번에서 원래 방법(${h.from})으로 못 찾아, 녹화 때 본 다른 방법(${h.to})으로 찾았어요. ` + (rlAltWay(a, step) ? '사이트가 바뀐 것 같으니 이 방법으로 바꾸면 헛찾느라 기다리지 않아요.' : '그 뒤에 동작을 고쳤으면 그대로 두세요.'));
   }
   if (a.skipRound) out.push(`${gone ? '안 사라져' : read ? '못 읽어' : put2 ? '못 넣어' : '못 찾아'} ${a.skipRound}번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요. 실행 기록의 '이번 바퀴(N번째)'로 어느 줄인지 보고 그 줄만 다시 하세요.`);
   if (a.skip && rows && a.errMsg && !/^엑셀 칸을 읽지 못했어요/.test(a.errMsg)) out.push(`F7로 ${a.skip}번 넘어갔어요. 결과를 적는 열에서 완료가 아닌 줄을 보세요 — 다시 실행하면 그 줄만 해요.`);
@@ -318,7 +326,7 @@ function rlShow(p) {
     + `<h4 class="rl-h">살펴볼 동작 ${s.problems.length}개 (자주 멈춘 순)</h4>` + top.map((a, i) => `<div class="lint-item${a.err || a.die || a.cutHere ? ' warn' : ''}"><div class="lint-step">${escapeHtml(a.desc)}</div>`
     + `<div class="rl-chips">${chg(a) ? `<span class="on">${CHG[chg(a)]}</span>` : ''}${[a.runs && `실행 ${a.runs}`, a.die && `오류로 끝남 ${a.die}`, a.err && `${a.step && a.step.act === 'gone' ? '안 사라짐' : a.step && isReadStep(a.step) ? '못 읽음' : a.step && isSetStep(a.step) ? '못 넣음' : '못 찾음'}·오류 ${a.err}`, a.skip && `건너뜀 ${a.skip}`, a.skipRound && `바퀴 건너뜀 ${a.skipRound}`, a.heal.length && `F6 고침 ${a.heal.length}`, a.alt.length && `다른 방법 ${a.alt.length}`, a.ai && `AI 답 ${a.ai}`, a.human && `사람 답 ${a.human}`, a.cSkip && `확인 [아니요] ${a.cSkip}`].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}${a.shot ? `<li>📷 마지막에 멈춘 화면: PC 의 작업방 폴더 → <code>실행기록\\사진\\${escapeHtml(a.shot)}</code></li>` : ''}</ul>`
-    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>${rlAltWay(a, a.step) ? ` <button type="button" class="mini" data-rlalt="${i}">🔁 이 방법으로 바꾸기</button>` : ''}${chg(a) ? '' : rlAlike(a, a.step).map((x, j) => ` <button type="button" class="mini" data-rlname="${i}" data-j="${j}">${escapeHtml(x.label)}</button>`).join('')}` : '') + `</div>`).join('');
+    + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>${rlAltWay(a, a.step) && !rlRenamed(a, a.step).length ? ` <button type="button" class="mini" data-rlalt="${i}">🔁 이 방법으로 바꾸기</button>` : ''}${chg(a) ? '' : rlAlike(a, a.step).map((x, j) => ` <button type="button" class="mini" data-rlname="${i}" data-j="${j}">${escapeHtml(x.label)}</button>`).join('')}` : '') + `</div>`).join('');
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
   h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 문제 될 곳도 찾아 보기</button>`;
   out.innerHTML = h;

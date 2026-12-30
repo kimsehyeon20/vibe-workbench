@@ -112,6 +112,8 @@ def _win_dpi(h): return 96
 def _win_part(h, cls): return None
 def _win_here(h, x, y): return _pc('/here', h=h, x=int(x), y=int(y)).get('r', True)
 def _win_clear(): _pc('/clear')
+_wt0 = globals().get('_web_top')
+def _web_top(win): return _wt0(win) if any(w.app == 'msedge' and not w.min and not _view_ours(w.title) for w in _win_all()) else None   # 내려간 창 안의 것은 진짜 윈도우에서 '화면 밖'이라 안 찾아짐
 def _view_read(w, sec):   # 브라우저가 알려 주는 쪽의 주소
     w.url = _pc('/url').get('url', '') if w.app == 'msedge' and not _view_ours(w.title) else ''; return w
 '''

@@ -470,15 +470,17 @@ function wayIs(w, s) {   // 지금 그 방법인가
 }
 /* 🔁 안 되면 녹화 때 본 다른 방법으로 (D20, 토큰 0). 못 찾은 까닭이 "사이트가 이름·id 를 바꿈"이면 다른 방법이 맞지만, "그 이름이 오늘은 없는 자료"(목록의 홍길동·12월 근태)면 남의 줄을 누르게 됨
    → 녹화한 그대로인 동작에서만, 찾은 것이 모두 같은 칸이고 보이는 글자(이름·진짜 이름표)가 녹화 때와 같을 때만 저절로. 나머지는 마우스를 올려 두고 물음.
+   세어 보지 않은 id(이름이 하나뿐인 단추는 녹화기가 id 를 적기만 함)도 씀 — 보이는 글자가 아니라 늘 물어보고, 지금 둘 이상이면 안 믿음. [저장]이 [등록]으로 바뀐 것을 여기서 잡음.
    돌려줌: [{ w: 방법, s: 그 방법으로 바꾼 동작, sure: 보이는 글자로 찾는 방법인가 }] — 비었으면 안 씀(생성 코드도 예전 그대로) */
 const IRREVERSIBLE = '(보내기|전송|발송|삭제|지우기|결재|상신|승인|반려|제출|결제|송금|이체|확정|등록|저장|send|submit|delete|remove|approve|pay)';   // 되돌릴 수 없는 말 — 점검(lint.js)도 같은 것. JS·.NET·파이썬에서 뜻이 같은 것만
 function altWays(s) {
   if (s.type !== 'webclick' || s.act === 'none' || s.act === 'gone' || s.alt === false || (isReadStep(s) && s.fresh === true) || !['pause', 'stop'].includes(s.notfound || 'pause')) return [];   // 넘어감·이번 바퀴 건너뛰기 = "없을 수도 있다"는 뜻
   const r = s.rec, rd = isReadStep(s), W = stepWays(s), now = W.find(w => wayIs(w, s));
   if (!now || /[{}]/.test(now.text) || (!rd && (!CTYPE[r.ctype] || r.ctype === 'any' || (CTYPE[s.ctype] && s.ctype !== 'any' && s.ctype !== r.ctype)))) return [];   // 사람이 고쳤으면 녹화한 것과 다른 일
-  return W.filter(w => w !== now && (rd || w.one || w.sure)).map(w => ({ w, s: { ...s, by: undefined, aid: undefined, near: undefined, side: undefined, name: '', ...waySet(w, r) }, sure: rd ? w.by === 'name' || (w.by === 'near' && w.side !== 'below') : w.by === 'name' || w.sure === true }));
+  return W.filter(w => w !== now && (rd || w.one || w.sure || (w.by === 'id' && !w.cnt))).map(w => ({ w, s: { ...s, by: undefined, aid: undefined, near: undefined, side: undefined, name: '', ...waySet(w, r) }, sure: rd ? w.by === 'name' || (w.by === 'near' && w.side !== 'below') : w.by === 'name' || w.sure === true }));
 }
 function altSay(s) { const n = Math.max(1, num(s.nth) || 1); return webShort(s, 60) + (n > 1 && (!isReadStep(s) || readNth(s)) ? ` ${n}번째` : ''); }   // 실행 기록의 [고침] 줄에 남는 말 — 기록 보기가 이 말로 어느 방법인지 앎
+function altName(s) { return webBy(s) === 'name' && altRisk(s) ? webText(s).trim().slice(0, 60) : ''; }   // 이름으로 누르던 것 = 이름이 바뀌었다고 말할 수 있음
 function altMust(s) {   // 저절로는 안 되고 늘 물어볼 것: 이름표가 아닌 옆 글자(줄 이름 같은 자료)로 찾던 것 · 되돌릴 수 없는 말이 든 누르기
   const now = stepWays(s).find(w => wayIs(w, s)) || {}, r = s.rec || {};
   return (now.by === 'near' && !now.sure) || (altRisk(s) && new RegExp(IRREVERSIBLE, 'i').test([r.name, webText(s), s.note, ...recNear(s).filter(x => x.sure).map(x => x.t)].join('\n')));
@@ -8629,14 +8631,15 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
 function altKind(s) { return isReadStep(s) ? readKind(s) : isSetStep(s) ? setFind(s) : CTYPE[s.ctype] ? s.ctype : 'any'; }
 function psAltData(s) {
   const T = v => (v ? '$true' : '$false');
-  return `$alt = @{ Id = ${psStr(s.id)}; Say = ${psStr(altSay(s))}; Do = ${psStr('▶ ' + runSay(s))}; Win = ${psFill(s.win || '')}; Must = ${T(altMust(s))}; Risk = ${T(altRisk(s))}; Conf = ${T(s.confirm)}; Ways = @(${altWays(s).map(a => `@{ T = ${psStr(webText(a.s))}; M = '${webMatch(a.s)}'; K = '${altKind(a.s)}'; N = ${Math.max(1, num(a.s.nth) || 1)}; S = ${T(a.sure)}; Say = ${psStr(altSay(a.s))} }`).join(', ')}) }`;
+  return `$alt = @{ Id = ${psStr(s.id)}; Say = ${psStr(altSay(s))}; Name = ${psStr(altName(s))}; Do = ${psStr('▶ ' + runSay(s))}; Win = ${psFill(s.win || '')}; Must = ${T(altMust(s))}; Risk = ${T(altRisk(s))}; Conf = ${T(s.confirm)}; Ways = @(${altWays(s).map(a => `@{ T = ${psStr(webText(a.s))}; M = '${webMatch(a.s)}'; K = '${altKind(a.s)}'; N = ${Math.max(1, num(a.s.nth) || 1)}; S = ${T(a.sure)}; Say = ${psStr(altSay(a.s))} }`).join(', ')}) }`;
 }
 function pyAltData(s) {
   const T = v => (v ? 'True' : 'False');
-  return `_alt = {"Id": ${pyJ(s.id)}, "Say": ${pyJ(altSay(s))}, "Do": ${pyJ('▶ ' + runSay(s))}, "Win": ${pyFill(s.win || '')}, "Must": ${T(altMust(s))}, "Risk": ${T(altRisk(s))}, "Conf": ${T(s.confirm)}, "Ways": [${altWays(s).map(a => `{"T": ${pyJ(webText(a.s))}, "M": ${pyJ(webMatch(a.s))}, "K": ${pyJ(altKind(a.s))}, "N": ${Math.max(1, num(a.s.nth) || 1)}, "S": ${T(a.sure)}, "Say": ${pyJ(altSay(a.s))}}`).join(', ')}]}`;
+  return `_alt = {"Id": ${pyJ(s.id)}, "Say": ${pyJ(altSay(s))}, "Name": ${pyJ(altName(s))}, "Do": ${pyJ('▶ ' + runSay(s))}, "Win": ${pyFill(s.win || '')}, "Must": ${T(altMust(s))}, "Risk": ${T(altRisk(s))}, "Conf": ${T(s.confirm)}, "Ways": [${altWays(s).map(a => `{"T": ${pyJ(webText(a.s))}, "M": ${pyJ(webMatch(a.s))}, "K": ${pyJ(altKind(a.s))}, "N": ${Math.max(1, num(a.s.nth) || 1)}, "S": ${T(a.sure)}, "Say": ${pyJ(altSay(a.s))}}`).join(', ')}]}`;
 }
 const ALT_SPLIT = ' (녹화 때 본 다른 방법들은 서로 다른 곳을 가리켜서 안 썼어요)', ALT_NONE = [' (녹화 때 본 다른 방법 ', '가지로도 못 찾았어요)'];
 const ALT_ASK = ['원래 방법으로는 못 찾고, 녹화 때 본 다른 방법(', ')으로 찾았어요.', ' 지금 이름: '];
+const ALT_NEW = ['지금 화면에 ', ' 이(가) 없고, 그 자리에 ', ' 이(가) 있어요. 이름만 바뀐 것이면 F8, 다른 것이면 F7.'];   // 보이는 글자로는 못 찾았고 지금 이름이 있을 때
 const READ_GONE = '^ — (기준 글자가 창에|그 글자가 창에|그 숨은 이름[(]id[)]가 창에|그 이름의 입력칸이) 없어요';   // 읽기: "아예 없음"일 때만 다른 방법으로 (비어 있음·어느 것인지 모름·비밀번호 칸은 있는 것)
 function psAltFns(read) {
   return [
@@ -8653,7 +8656,11 @@ function psAltFns(read) {
     '  }',
     '  return $o',
     '}',
-    'function AltAsk($a, $w, $more){ return (ConfirmStep ($a.Id + "~alt") $a.Do (' + psStr(ALT_ASK[0]) + ' + $w.Say + ' + psStr(ALT_ASK[1]) + ' + $more) 0) }',
+    'function AltAsk($a, $w, $more, $now = ""){   # $now = 이름이 바뀐 단추·칸의 지금 이름',
+    '  $t = $(if($now -ne ""){ ' + psStr(ALT_NEW[0]) + ' + $a.Say + ' + psStr(ALT_NEW[1]) + " + \"'\" + $now + \"'\" + " + psStr(ALT_NEW[2]) + ' } else { ' + psStr(ALT_ASK[0]) + ' + $w.Say + ' + psStr(ALT_ASK[1]) + ' + $more })',
+    '  if($now -ne ""){ RunLog ("   → 지금 이름: 「" + $now + "」") }',
+    '  return (ConfirmStep ($a.Id + "~alt") $a.Do $t 0)',
+    '}',
     'function AltNote($a, $w){',
     '  $script:altWay = $w; if($script:altKeep.ContainsKey($a.Id)){ return }',
     "  $script:altKeep[$a.Id] = $true; $m = '[고침] 다른 방법으로 찾음: ' + $w.Say + '  (못 찾은 것: ' + $a.Say + ')'",
@@ -8672,7 +8679,8 @@ function psAltFns(read) {
     '      if($a.Conf -and -not $script:ConfirmAll.ContainsKey($a.Id)){ $ask = $false }   # 바로 뒤의 실행 전 확인에서 한 번만 물음',
     '      if($ask -and -not $script:ConfirmAll.ContainsKey($a.Id + "~alt")){',
     '        $c = MousePos; MoveMouse $o.P[0] $o.P[1]   # 어느 칸인지 마우스로 보여 줌',
-    '        if(-not (AltAsk $a $o.W (' + psStr(' 마우스가 있는 곳이 맞으면 F8.') + ' + $(if($nm.Trim() -ne ""){ ' + psStr(ALT_ASK[2]) + " + \"'\" + $nm.Trim().Substring(0, [Math]::Min(60, $nm.Trim().Length)) + \"'\" })))){ $script:altSkip = $true; return $null }",
+    '        $nm = $nm.Trim(); $nm = $nm.Substring(0, [Math]::Min(60, $nm.Length))',
+    '        if(-not (AltAsk $a $o.W (' + psStr(' 마우스가 있는 곳이 맞으면 F8.') + ' + $(if($nm -ne ""){ ' + psStr(ALT_ASK[2]) + " + \"'\" + $nm + \"'\" })) $(if($a.Name -ne '' -and -not $o.S -and $nm -ne $a.Name){ $nm } else { '' }))){ $script:altSkip = $true; return $null }",
     '        MoveMouse $c[0] $c[1]; $q = AltFind $a 0',
     '        if($null -eq $q -or -not [System.Windows.Automation.Automation]::Compare($q.E, $o.E) -or [math]::Abs($q.P[0] - $o.P[0]) -gt 12 -or [math]::Abs($q.P[1] - $o.P[1]) -gt 12){',
     "          Write-Host '> 묻는 동안 화면이 바뀌었어요 — 다시 찾아요' -ForegroundColor Yellow; $o = $(if(++$again -lt 3){ $q } else { $null }); continue",
@@ -8794,7 +8802,10 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '        elif not _uia.ControlsAreSame(o[1], _web_el[0]): _alt_why[0] = ' + pyJ(ALT_SPLIT) + '; return None',
     '        elif w["S"] and not o[3]: o[2] = w; o[3] = True',
     '    return o',
-    'def _alt_ask(a, w, more): return confirm_step(a["Id"] + "~alt", a["Do"], ' + pyJ(ALT_ASK[0]) + ' + w["Say"] + ' + pyJ(ALT_ASK[1]) + ' + more)',
+    'def _alt_ask(a, w, more, now=""):   # now = 이름이 바뀐 단추·칸의 지금 이름',
+    '    t = ' + pyJ(ALT_NEW[0]) + ' + a["Say"] + ' + pyJ(ALT_NEW[1]) + ' + "\'" + now + "\'" + ' + pyJ(ALT_NEW[2]) + ' if now else ' + pyJ(ALT_ASK[0]) + ' + w["Say"] + ' + pyJ(ALT_ASK[1]) + ' + more',
+    '    if now: run_log("   → 지금 이름: 「" + now + "」")',
+    '    return confirm_step(a["Id"] + "~alt", a["Do"], t)',
     'def _alt_note(a, w):',
     '    _alt_way[0] = w',
     '    if a["Id"] in _alt_keep: return',
@@ -8815,7 +8826,7 @@ function pyAltFns(read) {   // PS psAltFns 와 같은 규칙
     '            if a["Conf"] and a["Id"] not in _confirm_all: ask = False   # 바로 뒤의 실행 전 확인에서 한 번만 물음',
     '            if ask and a["Id"] + "~alt" not in _confirm_all:',
     '                c = pyautogui.position(); pyautogui.moveTo(*_xy(o[0][0], o[0][1]), duration=0.2)   # 어느 칸인지 마우스로 보여 줌',
-    '                if not _alt_ask(a, o[2], ' + pyJ(' 마우스가 있는 곳이 맞으면 F8.') + ' + (' + pyJ(ALT_ASK[2]) + ' + "\'" + nm[:60] + "\'" if nm else "")): _alt_skip[0] = True; return None',
+    '                if not _alt_ask(a, o[2], ' + pyJ(' 마우스가 있는 곳이 맞으면 F8.') + ' + (' + pyJ(ALT_ASK[2]) + ' + "\'" + nm[:60] + "\'" if nm else ""), nm[:60] if a["Name"] and not o[3] and nm[:60].lower() != a["Name"].lower() else ""): _alt_skip[0] = True; return None',
     '                pyautogui.moveTo(*_xy(c[0], c[1])); q = _alt_find(a, 0)',
     '                if not q or not _uia.ControlsAreSame(q[1], o[1]) or abs(q[0][0] - o[0][0]) > 12 or abs(q[0][1] - o[0][1]) > 12:',
     '                    print("> 묻는 동안 화면이 바뀌었어요 — 다시 찾아요"); again += 1; o = q if again < 3 else None; continue',
@@ -13971,7 +13982,7 @@ public class RecCore {
     return page;
   }
   public static bool Other(RecTarget t) {   // 🔁 녹화 때 본 다른 쓸 만한 방법이 있나 (웹의 altWays 와 같은 뜻, D20). 재생은 방금 녹화한 것을 보는 자리라 고른 방법으로만 찾음
-    bool any = (t.By != "name" && !t.Padded && t.Name.Length > 0 && t.Name.Length <= 60 && t.Nth >= 1 && t.Count == 1 && t.Off == 0) || (t.By != "id" && t.AidN == 1 && t.AidI == 1 && t.AidOff == 0);
+    bool any = (t.By != "name" && !t.Padded && t.Name.Length > 0 && t.Name.Length <= 60 && t.Nth >= 1 && t.Count == 1 && t.Off == 0) || (t.By != "id" && ((t.AidN == 1 && t.AidI == 1 && t.AidOff == 0) || (t.AidN < 0 && t.Aid.Length > 0)));
     for (int i = t.By == "near" ? 1 : 0; i < t.Near.Count; i++) any = any || t.Near[i].One || t.Near[i].Sure;
     return any && t.CType != "any";
   }
