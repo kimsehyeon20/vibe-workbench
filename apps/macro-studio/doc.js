@@ -111,7 +111,9 @@ function docInjectUI() {
       if (!a) return;
       if (a === true) { toast('그림을 모으는 중…'); pics = await docPicLoad(keys); }
     }
-    download(`${nm}-설명서.html`, docBuild(l, { pics }), 'text/html;charset=utf-8');
+    const file = `${nm}-설명서.html`, html = docBuild(l, { pics });
+    if (desk.on) try { await deskKeep(file, html, '설명서를'); toast(pics && !pics.size ? '그림 파일이 없어 글만 넣었어요' : pics ? `설명서를 저장했어요 (그림 ${pics.size}장${pics.size < keys.length ? `, ${keys.length - pics.size}장은 파일이 없음` : ''}) — 남에게 주기 전에 열어서 확인하세요` : '설명서를 저장했어요 — [📂 저장한 폴더 열기]로 볼 수 있어요'); return; } catch (e) { toast(e.message); }
+    download(file, html, 'text/html;charset=utf-8');
     toast(pics && !pics.size ? '그림 파일이 없어 글만 넣었어요' : pics ? `설명서를 내려받았어요 (그림 ${pics.size}장${pics.size < keys.length ? `, ${keys.length - pics.size}장은 파일이 없음` : ''}) — 남에게 주기 전에 열어서 확인하세요` : '설명서를 내려받았어요 — 열어서 인쇄하거나 메일에 붙이세요');
   };
 }

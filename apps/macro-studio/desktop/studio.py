@@ -29,6 +29,8 @@ WIN = os.name == 'nt'
 TITLE = '매크로 설계소'
 RUN_ARG = {'run': '', 'part': '', 'look': ' -Dry', 'dry': ' -Dry', 'step': ' -Step', 'capture': ' -Capture', 'editvars': ' -EditVars'}
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
+KEEP_DIR = '내가 만든 파일'
+KEEP_OK = re.compile(r'[^\\/:*?"<>|\x00-\x1f. ][^\\/:*?"<>|\x00-\x1f]{0,90}\.(?:html|json)')
 PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8'}
 
@@ -573,6 +575,26 @@ class Studio:
         write_safe(p, b)
         return {'wrote': True}
 
+    def do_keep(self, m, i):   # 📄 설명서·백업처럼 사람이 쓸 파일 → '내가 만든 파일' 폴더 (어디 있는지 모르는 일이 없게). 같은 이름이 있고 내용이 다르면 (2)
+        n = S(m, 'name')
+        if not KEEP_OK.fullmatch(n):
+            raise Bad('쓸 수 없는 파일 이름이에요: ' + n[:60])
+        b = self.text_of(m).encode('utf-8')
+        a, x = os.path.splitext(n)
+        for k in range(1, 100):
+            f = a + (' (%d)' % k if k > 1 else '') + x
+            p = os.path.join(self.root, KEEP_DIR, f)
+            if not os.path.exists(p):
+                write_safe(p, b)
+                break
+            if os.path.isfile(p) and os.path.getsize(p) == len(b):
+                with open(p, 'rb') as g:
+                    if g.read() == b:
+                        break
+        else:
+            raise Bad('같은 이름의 파일이 너무 많아요. ' + KEEP_DIR + ' 폴더를 정리해 주세요.')
+        return {'name': f, 'dir': KEEP_DIR}
+
     # --- 실행 ---
     def log_path(self, d):
         return os.path.join(d, '실행기록', datetime.date.today().strftime('%Y-%m-%d') + '.log')
@@ -717,6 +739,8 @@ class Studio:
             p = self.loop_dir(S(m, 'folder'))
             if S(m, 'what') == 'log':
                 p = os.path.join(p, '실행기록')
+        elif S(m, 'what') == 'keep':
+            p = os.path.join(p, KEEP_DIR)
         if not os.path.isdir(p):
             raise Bad('아직 폴더가 없어요. 한 번 실행하면 생겨요.')
         self.win.open(p)
@@ -1107,7 +1131,7 @@ class Studio:
 
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'watch': do_watch, 'runs': do_runs, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'keep': do_keep, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'watch': do_watch, 'runs': do_runs, 'link': do_link,
           'sec': do_sec, 'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''

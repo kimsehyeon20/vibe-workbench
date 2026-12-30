@@ -18,6 +18,16 @@ public class Hand {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RB r);
+  [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr h, out uint n);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PB p);
+  public struct RB { public int l, t, r, b; } public struct PB { public int x, y; }
+  public static string Strip() {   // 🪧 도는 중 띠: 보이나 · 어디 · 마우스가 지나가나 · 앞 창을 안 뺏나 · 화면 찍기에서 빠지나
+    IntPtr h = FindWindowW("MacroStudioStrip", null); if (h == IntPtr.Zero) return "없음"; RB r; GetWindowRect(h, out r); uint a; GetWindowDisplayAffinity(h, out a); PB p; p.x = (r.l + r.r) / 2; p.y = (r.t + r.b) / 2;
+    return (IsWindowVisible(h) ? "보임" : "숨음") + (WindowFromPoint(p) != h ? " 지나감" : " 막음") + (GetForegroundWindow() != h ? " 안뺏음" : " 뺏음") + " 찍기" + a + " " + (r.r - r.l) + "x" + (r.b - r.t) + "@" + r.l + "," + r.t;
+  }
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);   // 스캔 코드: 파이썬 keyboard 부품은 이것으로 단축키를 봄
   static void M(uint f) { var a = new IN[1]; a[0].type = 0; a[0].u.m.flags = f; if (SendInput(1, a, Marshal.SizeOf(typeof(IN))) != 1) throw new Exception("마우스를 못 움직임 " + Marshal.GetLastWin32Error()); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); M(2); System.Threading.Thread.Sleep(60); M(4); System.Threading.Thread.Sleep(500); }
@@ -142,12 +152,19 @@ try {
   if($few -or $Half -eq 'b'){ . (Join-Path $PSScriptRoot 'human.ps1'); if($Half -eq 'b'){ . (Join-Path $PSScriptRoot 'edits.ps1') }; if($few){ throw '(only.txt: 사람처럼 하는 시험만 하고 끝냄)' }; throw $end }
   Write-Host '② 연습장 끝까지'
   try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
-  Ok (Push '▶ 실행') '[▶ 실행]'; Start-Sleep 12; Shot 'practice'
+  Ok (Push '▶ 실행') '[▶ 실행]'; $sp = Until { $x = [Hand]::Strip(); if($x -like '보임*'){ $x } } 25; Ok ($sp -like '보임 지나감 안뺏음 찍기17 *') ('🪧 도는 중 띠가 뜨고, 마우스를 안 막고, 화면 찍기에는 안 나옴: ' + $(if($sp){ $sp } else { [Hand]::Strip() })); Start-Sleep 9; Shot 'practice'
   $e = RunEnd 'macro-1' 240; Shot 'practice-end'; Ok ($e -like '=== 끝까지*') ('매크로가 끝까지 감: ' + $e)
   if($e -notlike '=== 끝까지*'){ try { Dates } catch { Write-Host $_.Exception.Message } }
   if(-not $e){ [Hand]::Key(0x78); $x = Until { if((LogText 'macro-1') -match '(?m)=== 멈춤[^\r\n]*'){ $Matches[0] } } 20; Ok $x ('F9 로 멈춤: ' + $x) }
   $c = ''; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch {}; Ok ($c -match '9/9') ('연습장 채점 9/9: ' + $c)
   Ok (Until { $x = Win '매크로 설계소'; if($x){ Part $x '*끝까지 했어요*' } } 20) '프로그램에 결과가 나옴'; Shot 'result'
+  Ok (Until { [Hand]::Strip() -eq '없음' } 5) '끝나면 띠가 없어짐'
+  try {   # 띠가 어떻게 보이나: 화면 찍기에 나오게 바꿔 한 번 띄워 사진으로
+    $sf = Get-ChildItem -LiteralPath (Join-Path $App 'macro-1') -Filter '*.ps1' | Where-Object { [System.IO.File]::ReadAllText($_.FullName, $utf8).Contains('public class McStrip') } | Select-Object -First 1
+    if($sf){ $st = [System.IO.File]::ReadAllText($sf.FullName, $utf8); $i = $st.IndexOf('public class McStrip'); $cs = $st.Substring($i, $st.IndexOf("`n`"@", $i) - $i).Replace('(h, 0x11)', '(h, 0)')
+      Add-Type -TypeDefinition ("using System; using System.Runtime.InteropServices;`n" + $cs + "`npublic struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x, y; }")
+      [McStrip]::Start($false); [McStrip]::Say("3/9번 · '수량' 칸 ← 20", '   |   매크로가 하는 중 — 마우스·키보드는 쉬어 주세요 · F9 = 끝내기', $false); Start-Sleep 5; Shot 'strip-run'; [McStrip]::Say('✋ 매크로가 멈춰서 기다려요 — 검은 창을 보세요', '', $true); Start-Sleep 1; $sp = [Hand]::Strip(); Shot 'strip-wait'; [McStrip]::Stop(); Start-Sleep 1; Ok ($sp -like '보임 지나감*' -and [Hand]::Strip() -eq '없음') ('무설치 띠: ' + $sp) }
+  } catch { Ok $false ('무설치 띠를 못 띄움: ' + $_.Exception.Message) }
   [System.IO.File]::WriteAllText((Join-Path $Out 'practice-log.txt'), (LogText 'macro-1'), $utf8)
   if($Lang -eq 'py'){ try { PyLook '연습장' } catch { Write-Host $_.Exception.Message } }
   Write-Host '② -2 날짜·시간·숫자·목록·체크 칸'
@@ -253,6 +270,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $desk = [Environment]::GetFolderPath('DesktopDirectory'); $lnk = Join-Path $desk '아이콘 시험.lnk'; function Lnk(){ $k = (New-Object -ComObject Shell.Application).NameSpace($desk).ParseName((Split-Path -Leaf $lnk)).GetLink; $s = ''; $n = $k.GetIconLocation([ref]$s); return @{ TargetPath = $k.Path; Arguments = $k.Arguments; Hotkey = $k.Hotkey; WindowStyle = $k.ShowCommand; IconLocation = "$s,$n"; WorkingDirectory = $k.WorkingDirectory } }   # WScript.Shell 은 한글 윈도우가 아니면 한글 이름의 바로 가기를 못 읽음
   Ok (Push '아이콘 시험*') '[아이콘 시험] 작업방 고르기'; Start-Sleep 1; $w = Win '매크로 설계소'; Mid (Part $w '아이콘 시험*' 'Button'); $r = (Part $w '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
   $i = Until { Part (Win '매크로 설계소') '*바탕화면 아이콘*' 'MenuItem' } 8; Ok $i '[▶ 실행] 우클릭 → 바탕화면 아이콘'; Shot 'icon-menu'; if($i){ Mid $i }
+  Start-Sleep 2; [Hand]::Key(9); Start-Sleep -Milliseconds 300; [Hand]::Key(0x28); Start-Sleep -Milliseconds 300   # 단축키는 처음에 '없음' → Tab · ↓ 로 Ctrl+Alt+1
   Ok (Push '만들기') '[만들기]'; Ok (Until { Test-Path -LiteralPath $lnk } 60) '바탕화면에 아이콘이 생김'; Start-Sleep 2; Shot 'icon-made'
   $x = Lnk; Write-Host ('  [바로 가기] ' + $x.TargetPath + ' ' + $x.Arguments + ' · ' + $x.Hotkey + ' · 창 ' + $x.WindowStyle + ' · 그림 ' + $x.IconLocation + ' · ' + $x.WorkingDirectory); Ok ($x.TargetPath -eq (Join-Path $App 'macro-6\RUN.bat') -and $x.Arguments -eq '--icon' -and $x.Hotkey -eq 0x631 -and (2, 7) -contains $x.WindowStyle) '그 작업방 · Ctrl+Alt+1 · 작업 표시줄에만'
   $ico = Join-Path $App 'program\macro.ico'; $z = 0; try { $z = (New-Object System.Drawing.Icon $ico, 48, 48).Width; Copy-Item -LiteralPath $ico -Destination $Out } catch { Write-Host ('  [그림] ' + $_.Exception.Message) }; Ok ($z -eq 48 -and $x.IconLocation -like '*macro.ico,0') '아이콘 그림'; Ok (Until { [string](Ws).loops[5].icon -eq '1' } 15) '작업방에 배지가 저장됨'

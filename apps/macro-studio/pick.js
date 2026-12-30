@@ -192,13 +192,14 @@ function roomIcon(id) {
   const d = document.createElement('dialog'); d.className = 'ask-box icon-box'; d.setAttribute('aria-labelledby', 'icon-t');
   d.innerHTML = `<h3 id="icon-t">🖥️ 바탕화면 아이콘 · 단축키</h3><p>프로그램을 안 열어도 이 매크로가 바로 돌아요. 고치면 아이콘에도 저절로 들어가요.</p>
     <label class="field"><span>아이콘 이름</span><input type="text" id="icon-name" maxlength="60" disabled></label>
-    <label class="field"><span>단축키</span><select id="icon-key" disabled></select></label>
+    <label class="field"><span>단축키 (고르면 어느 창에서든 눌러 바로 실행)</span><select id="icon-key" disabled></select></label>
     <p id="icon-say" role="status">바탕화면을 보는 중…</p>
     <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn secondary" data-a="del" hidden>아이콘 지우기</button><button type="button" class="btn" data-a="yes" disabled>만들기</button></div>`;
   const el = s => d.querySelector(s), say = el('#icon-say'), end = () => { d.close(); d.remove(); }, lock = on => d.querySelectorAll('input, select, [data-a="del"], [data-a="yes"]').forEach(x => { x.disabled = on; });
   const fill = r => {
     const me = r.list.find(x => x.folder === l.folder), used = new Map(r.busy.map(k => [k, '다른 아이콘'])); r.list.forEach(x => { if (x !== me && x.key) used.set(x.key, x.name); });
-    const free = [...'1234567890'].find(k => !used.has(k)) || '', now = me ? me.key : free;
+    const now = me ? me.key : '';   // 처음엔 '없음': 고르지 않은 단축키가 걸려 놀라지 않게 (W4)
+   
     el('#icon-name').value = me ? me.name : l.name || '매크로'; el('#icon-key').innerHTML = '<option value="">없음 (아이콘만)</option>' + [...'1234567890'].map(k => `<option value="${k}"${used.has(k) ? ' disabled' : ''}${k === now ? ' selected' : ''}>Ctrl + Alt + ${k}${used.has(k) ? ` — ${escapeHtml(used.get(k))}` : ''}</option>`).join('');
     el('[data-a="del"]').hidden = !me; el('[data-a="yes"]').textContent = me ? '바꾸기' : '만들기'; roomIconSync(r); lock(false);
   };

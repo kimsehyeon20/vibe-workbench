@@ -5,6 +5,7 @@
    실행 파일(macro.ps1)은 [실행]할 때만 씀 — 반쯤 고친 매크로가 예약 실행되지 않게. API 키는 PC 쪽만 갖고 있고 화면은 다시 못 읽음. */
 
 const desk = {
+  t0: Date.now(), msgAt: 0,   // 연 때 · 마지막 결과가 나온 때
   on: !!(window.chrome && window.chrome.webview), ready: false, seq: 0, wait: new Map(), ai: { has: false }, aiEdit: false, root: '', site: '',
   saved: '', dirty: false, timer: null, err: '', run: null, rec: null, pick: null, more: false, res: null,
 };
@@ -58,6 +59,10 @@ async function deskFlush() {
   try { await deskCall('ws.save', {}, t); desk.saved = t; deskSaved(); if (desk.err) { desk.err = ''; deskBar(); } }
   catch (e) { desk.dirty = true; desk.err = '저장하지 못했어요 (잠시 뒤 다시 해 볼게요): ' + e.message; clearTimeout(desk.timer); desk.timer = setTimeout(deskFlush, 3000); deskBar(); return false; }   // 백신·동기화가 잠깐 잡고 있던 파일이면 저절로 풀림
   return true;
+}
+/* 📄 설명서·백업 → 프로그램 폴더의 '내가 만든 파일' (W4: 저장했다는데 어디인지 몰라 끝내 못 찾음). 안 되면 예전처럼 브라우저가 받음 */
+async function deskKeep(name, text, what) {
+  const r = await deskCall('keep', { name }, text); desk.msg = { kind: 'ok', text: `📄 ${what} 저장했어요: ${r.name}`, tip: `프로그램 폴더(${String(desk.root || 'macro-studio').split(/[\\/]/).pop()}) 안의 "${r.dir}" 폴더에 있어요. 거기서 두 번 누르면 열려요.`, kept: true }; deskBar(); return r;
 }
 async function deskBye() { await deskFlush(); deskCall('bye').catch(() => {}); }
 
@@ -434,6 +439,7 @@ function deskBar() {
     const st = m.step && locate(m.step) ? locate(m.step).step : null, far = !st && m.step && stepHome(m.step), fixed = deskFixed(m);   // far = 🧩 부른 작업방 안의 동작
     if (fixed) h += `<p class="ok">✏️ ${stepNo(m.step, activeLoop().steps)} 동작을 고쳤어요 — ${deskCanLook(st) ? '[👀 지금 찾아지나]로 확인하거나 ' : ''}[⏩ 여기부터 이어서]를 눌러 보세요.</p><p class="why">지난번에는 여기서 멈췄어요.</p><div class="ai-row">${deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button><button type="button" class="mini ghost" data-desk="fix">✏️ 더 고치기</button></div>`;
     else h += `<p class="${m.kind || ''}">${escapeHtml(m.text)}</p>${m.ans ? `<p class="ans${m.ans.bad ? ' no' : ''}">💬 ${escapeHtml(m.ans.t)}</p>` : ''}${m.tip ? `<p class="why">${escapeHtml(m.tip)}</p>` : ''}${m.say ? `<p class="what">${escapeHtml(m.say)}</p>` : ''}${m.why ? `<p class="why">${escapeHtml(m.why)}</p>` : ''}${m.kind === 'bad' ? deskPicHtml(st || (far && far.step), '📷 녹화할 때는 여기였어요') : ''}`;
+    if (m.kept) h += '<div class="ai-row"><button type="button" class="mini" data-desk="kept">📂 저장한 폴더 열기</button></div>';
     if (!fixed && (m.step || m.ai || m.dry || m.past)) h += `<div class="ai-row">${m.own ? '' : st ? '<button type="button" class="mini" data-desk="fix">✏️ 고치기</button>' : far ? `<button type="button" class="mini" data-desk="fix">✏️ "${escapeHtml(String(far.l.name || '작업방').slice(0, 16))}" 작업방에서 고치기</button>` : ''}${st && (m.err || m.alt) ? rlAlike({ errMsg: m.err, alt: m.alt }, st).map((x, i) => `<button type="button" class="mini" data-desk="alike" data-i="${i}">${escapeHtml(x.label)}</button>`).join('') : ''}${st && m.kind === 'bad' && deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}${st && m.onward ? '<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button>' : ''}${m.ai && !far ? '<button type="button" class="mini" data-desk="aifix">🤖 AI에게 맡기기</button>' : ''}${m.day ? '<button type="button" class="mini" data-desk="day">📅 실행하는 날로 바꾸기</button>' : ''}${m.dry ? '<button type="button" class="mini" data-desk="dry">🧪 시험 실행</button>' : ''}${m.past ? '<button type="button" class="mini ghost" data-desk="log">📒 기록</button><button type="button" class="mini ghost" data-desk="pastok">닫기</button>' : ''}</div>`;
   }
   s.innerHTML = h + '</div>'; deskPicFill(s); drillShow(); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘
@@ -463,6 +469,7 @@ async function deskDo(k, i) {
     else if (k === 'log') await deskOpenLog();
     else if (k === 'site') await deskCall('open', { what: 'site', ver: APP_VERSION });
     else if (k === 'folder') await deskCall('open', { folder: l.folder });
+    else if (k === 'kept') await deskCall('open', { what: 'keep' });
     else if (k === 'menu') { await deskFlush(); await deskPut(state.loops, true); await deskCall('tool', { name: 'menu' }); toast('🗂 다음부터는 폴더의 START.bat 으로도 열 수 있어요'); }
     else if (k === 'pc-check') await deskCall('tool', { name: 'pc-check' });
   } catch (e) { toast(e.message); }
@@ -604,7 +611,7 @@ function deskReadme(site) {   // STUDIO.bat 옆에 놓는 한글 설명
     '[처음 한 번, 파란 "Windows의 PC 보호" 창이 뜨면]', '  개인이 만든 프로그램이라 돈을 내고 받는 회사 서명이 없어서 윈도우가 물어보는 거예요.', '  내 PC라면 [추가 정보] → [실행]. 다음부터는 안 물어요.', '  회사 PC에서 [실행]이 안 보이면 회사가 막아 둔 것이니 전산 담당자에게 물어보세요.' + (site ? ' 보낼 글은 받은 페이지에 있어요.' : ''), '',
     '[이 폴더 안]', '  STUDIO.bat        프로그램 열기. 늘 이것만 누르면 돼요', '  MacroStudio.pyw   같은 프로그램 (파이썬이 깔린 PC에서만)', '  program           프로그램이 쓰는 파일과 내 작업방 (지우지 마세요)', '  macro-1, macro-2  작업방마다 저절로 생겨요. 실행 기록과 이미지가 들어 있어요', '  tools             녹화기 같은 도구. 저절로 생겨요', '',
     '[새 판으로 바꾸기]', '  프로그램을 닫고, 새로 받은 macro-studio 폴더를 이 폴더 위에 끌어다 놓으세요. 작업방과 설정은 그대로예요.', '',
-    '[다른 PC로 옮기기 · 지우기]', '  폴더를 통째로 복사하면 옮겨지고, 폴더를 지우면 지워져요. 예약 실행을 켜 두었다면 지우기 전에 프로그램에서 먼저 끄세요.', '',
+    '[다른 PC로 옮기기 · 지우기]', '  폴더를 통째로 복사하면 옮겨지고, 폴더를 지우면 지워져요. 예약 실행이나 바탕화면 아이콘을 켜 두었다면 지우기 전에 프로그램에서 먼저 끄세요.', '',
     '[도움말]', '  프로그램 오른쪽 위의 물음표 단추' + (site ? ', 또는 ' + site : ''), ''].join('\r\n');
 }
 async function deskZip(more) {   // more = 파이썬 묶음 zip(pyrt/python.zip)의 내용. 있으면 한 zip 으로 이어 붙임 → Blob 조각들

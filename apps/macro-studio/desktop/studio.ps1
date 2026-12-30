@@ -85,6 +85,18 @@ function DoPut($m){
   WriteSafe $p $b; return @{ wrote = $true }
 }
 
+$KeepDir = '내가 만든 파일'; $KeepOk = '\A[^\\/:*?"<>|\x00-\x1f. ][^\\/:*?"<>|\x00-\x1f]{0,90}\.(html|json)\z'
+function DoKeep($m){   # 📄 설명서·백업처럼 사람이 쓸 파일 → '내가 만든 파일' 폴더 (어디 있는지 모르는 일이 없게). 같은 이름이 있고 내용이 다르면 (2)
+  $n = [string]$m.name; if($n -cnotmatch $KeepOk){ throw ('쓸 수 없는 파일 이름이에요: ' + $n.Substring(0, [Math]::Min(60, $n.Length))) }
+  $b = Bytes (TextOf $m) $false; $x = [System.IO.Path]::GetExtension($n); $a = $n.Substring(0, $n.Length - $x.Length); $d = Join-Path $Root $KeepDir
+  for($k = 1; $k -lt 100; $k++){
+    $f = $a + $(if($k -gt 1){ " ($k)" } else { '' }) + $x; $p = Join-Path $d $f
+    if(-not (Test-Path -LiteralPath $p)){ WriteSafe $p $b; return @{ name = $f; dir = $KeepDir } }
+    if(SameFile $p $b){ return @{ name = $f; dir = $KeepDir } }
+  }
+  throw ('같은 이름의 파일이 너무 많아요. ' + $KeepDir + ' 폴더를 정리해 주세요.')
+}
+
 # ---------- 실행 ----------
 function StartPs([string]$file, [string]$extra, [string]$style){ return (Start-Process -FilePath $psExe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra) -WorkingDirectory (Split-Path -Parent $file) -WindowStyle $style -PassThru -ErrorAction Stop) }
 function LogPath([string]$dir){ return (Join-Path (Join-Path $dir '실행기록') ((Get-Date).ToString('yyyy-MM-dd') + '.log')) }
@@ -306,7 +318,7 @@ function DoOpen($m){
     $u = Site; $v = [string]$m.ver; if($u -eq '' -or $v -notmatch '\A[0-9.\-]{1,20}\z'){ throw '받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.' }
     $own = ([string](ReadText (Join-Path $Prog 'python\pack.txt'))).Trim(); OpenUrl ($u + '?have=' + $v + $(if($own -match '\A[0-9.\-]{1,20}\z'){ '&py=' + $own } else { '' })); return @{}   # 같이 든 파이썬 묶음의 번호 (V2)
   }
-  $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } }
+  $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } } elseif([string]$m.what -eq 'keep'){ $p = Join-Path $p $KeepDir }
   if(-not (Test-Path -LiteralPath $p)){ throw '아직 폴더가 없어요. 한 번 실행하면 생겨요.' }
   Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $p + '"') -ErrorAction Stop; return @{}
 }
@@ -564,6 +576,7 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'ws.save'  { $r = DoWsSave $m }
       'web.done' { $r = DoWebDone }
       'put'      { $r = DoPut $m }
+      'keep'     { $r = DoKeep $m }
       'run'      { $r = DoRun $m }
       'run.stop' { $r = DoRunStop }
       'log.read' { $r = DoLogRead $m }

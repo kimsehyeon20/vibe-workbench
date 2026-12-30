@@ -111,14 +111,18 @@ async function deskLasts() {
 /* 지난 실행이 멈췄으면 그 작업방을 열 때 어디서 왜인지 (닫거나 다시 돌리면 없어짐) */
 const pastSeen = new Set();
 function deskPast() {
-  const l = activeLoop(), x = deskLast.get(l.folder), m = desk.msg; if (!desk.ready || desk.run || desk.rec || (m && !m.past)) return;
+  const l = activeLoop(), x = deskLast.get(l.folder), m = desk.msg; if (!desk.ready || desk.run || desk.rec) return;
+  if (x && l.steps.length && x.kind !== 'on' && !desk.own && !pastSeen.has(x.key) && +x.at > (desk.msgAt || desk.t0)) {   // 아이콘·예약으로 그 뒤에 돌았음 → 옛 결과 대신 그 결과를 (W4: 화면의 결과가 옛것으로 남음)
+    desk.msgAt = Date.now(); pastSeen.add(x.key); desk.msg = { ...deskEndMsg(l, x.run, `${x.run.auto ? '저절로 실행' : '바깥에서 실행'} (${lastWhen(x.at)})`, ''), past: x.key }; rl = { loopId: l.id, text: x.text, p: rlParse(x.text), base: rlShape(l) }; deskMark(); deskBar(); return;
+  }
+  if (m && !m.past) return;
   if (!x || x.kind !== 'bad' || !l.steps.length || pastSeen.has(x.key)) { if (m) { desk.msg = null; deskMark(); deskBar(); } return; }
   if (m && m.past === x.key) return; const e = deskEndMsg(l, x.run, `지난 실행 (${whenDate(x.at)}${x.run.auto ? ', 저절로' : ''})`, '');
   desk.msg = { ...e, past: x.key }; rl = { loopId: l.id, text: x.text, p: rlParse(x.text), base: rlShape(l) }; deskMark(); deskBar();
 }
 if (desk.on) {
   const bar0 = renderChips; renderChips = function () { bar0(); if (desk.ready && desk.pastFor !== activeId) { desk.pastFor = activeId; deskPast(); } };
-  const end0 = deskRunEnd; deskRunEnd = function (m) { const r = desk.run; end0(m); if (r) { const l = loopBy(r.loopId), saw = () => { const x = l && deskLast.get(l.folder); if (x) pastSeen.add(x.key); }; saw(); setTimeout(() => deskLasts().then(saw), 200); } };
+  const end0 = deskRunEnd; deskRunEnd = function (m) { const r = desk.run; end0(m); desk.msgAt = Date.now(); desk.own = !!r; if (r) { const l = loopBy(r.loopId), saw = () => { const x = l && deskLast.get(l.folder); if (x) pastSeen.add(x.key); }; saw(); setTimeout(() => deskLasts().then(() => { saw(); desk.own = false; }), 200); } };
   const first = setInterval(() => { if (!desk.ready) return; clearInterval(first); deskLasts(); if (state.loops.some(l => l.when)) deskCall('when', { what: 'list' }).then(whenSync).catch(() => {}); }, 300);
   { const b = document.getElementById('loop-when'); if (b) b.onclick = () => roomWhen(activeId); }   // ⚙ 작업방 설정의 '기다렸다 시작' 옆 (W3)
   setInterval(deskLasts, 60000); window.addEventListener('focus', () => setTimeout(deskLasts, 300)); document.addEventListener('visibilitychange', () => setTimeout(deskLasts, 300));

@@ -17283,8 +17283,8 @@ function doExport(kind) {
     download('image-capture-run.bat', genHelperBat(ps1), 'application/bat');
     toast('이미지 캡처 도우미를 받았어요 — 매크로 파일과 같은 폴더에 두세요');
   } else if (kind === 'backup') {
-    download(fileName('macro-studio-backup', 'json'), JSON.stringify(state, null, 2), 'application/json');
-    toast('전체 백업을 저장했어요');
+    const nm = fileName('macro-studio-backup', 'json'), text = JSON.stringify(state, null, 2), old = () => { download(nm, text, 'application/json'); toast('전체 백업을 저장했어요'); };
+    if (desk.on) deskKeep(nm, text, '백업을').then(() => toast('전체 백업을 저장했어요 — [📂 저장한 폴더 열기]로 볼 수 있어요'), old); else old();
   }
 }
 document.querySelectorAll('[data-export]').forEach(b => b.onclick = () => doExport(b.dataset.export));

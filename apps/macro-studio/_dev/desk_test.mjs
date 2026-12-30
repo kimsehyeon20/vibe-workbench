@@ -136,6 +136,10 @@ async function bridge() {
   await no({ do: 'run', folder: 'macro-1', mode: '-Command calc' }, 'run 방법', /모르는 실행/); await no({ do: 'run', folder: 'macro-7', mode: 'run' }, '없는 작업방', /실행 파일이 없어요/);
   for (const n of ['../x', 'record', 'calc', '']) await no({ do: 'tool', name: n }, 'tool ' + n, /모르는 도구/);
   await no({ do: 'open', folder: '../..' }, 'open');
+  { const K = path.join(R, '내가 만든 파일'), k = (name, text) => H.ask({ do: 'keep', name, text }); await no({ do: 'open', what: 'keep' }, '아직 만든 파일이 없음', /아직 폴더가 없어요/);   // 📄 설명서·백업이 가는 곳
+    const a = await k('비품 신청-설명서.html', '<b>한</b>'), b = await k('비품 신청-설명서.html', '<b>한</b>'), c = await k('비품 신청-설명서.html', '<b>두</b>'); ok(a.ok && a.dir === '내가 만든 파일' && a.name === '비품 신청-설명서.html' && b.name === a.name && c.name === '비품 신청-설명서 (2).html' && fs.readFileSync(path.join(K, a.name), 'utf8') === '<b>한</b>' && fs.readFileSync(path.join(K, c.name), 'utf8') === '<b>두</b>' && fs.readdirSync(K).length === 2, '내가 만든 파일: 덮지 않고 (2) ' + JSON.stringify([a, b, c]));
+    for (const n of ['../x.html', 'a/b.html', 'a\\b.json', 'x.bat', 'x.html.exe', '.x.html', ' x.html', 'x.html\n', 'C:x.html', 'x.htm', '', 'x'.repeat(120) + '.html']) await no({ do: 'keep', name: n, text: 'a' }, 'keep ' + JSON.stringify(n), /쓸 수 없는/);
+    if (PY) await H.ask({ do: 'open', what: 'keep' }); if (PY) ok(String(H.win.pop()).replace(/\\/g, '/').endsWith('/내가 만든 파일'), '그 폴더 열기'); }
   await no({ do: 'open', what: 'site', ver: '1.0' }, '받은 곳을 모름', /주소를 몰라요/); const sf = path.join(R, 'program/site.txt');
   for (const u of ['http://x.com/', 'file:///c:/x', 'https://x.com/a?b=1', 'https://x.com/ calc', 'https://x.com']) { fs.writeFileSync(sf, u); await no({ do: 'open', what: 'site', ver: '1.0' }, '받은 곳 ' + u, /주소를 몰라요/); }
   fs.writeFileSync(sf, 'https://a.github.io/vibe/apps/macro-studio/'); await no({ do: 'open', what: 'site', ver: '1&x=1' }, '이상한 판', /주소를 몰라요/); await H.ask({ do: 'open', what: 'site', ver: '2026.12.23-1' });
