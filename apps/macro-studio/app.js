@@ -1023,7 +1023,7 @@ function varNames(l, all) {
     if ((x.type === 'imgclick' || x.type === 'textclick' || x.type === 'webclick' || x.type === 'aiask' || x.type === 'file' || waitFor(x) === 'file') && cleanVarName(x.saveTo)) s.add(cleanVarName(x.saveTo));
     if (isReadStep(x) && cleanVarName(x.readTo)) s.add(cleanVarName(x.readTo));   // 📖 웹 글자 읽기 (D13)
     if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar));
-    if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}
+    if (isRowsLoop(x)) { s.add(rowsVar(x)); if (cleanVarName(x.rowVar)) s.add(cleanVarName(x.rowVar)); rowsCols(x).forEach(c => s.add(c.name)); }   // 📗 엑셀 줄마다: {줄}(비워도 '줄')·{값}·{다른 열들}
     if (x.type === 'call') callRooms([{ ...x, off: false }]).forEach(id => { const t = state.loops.find(y => y.id === id); varNames({ vars: t.vars, steps: noCalls(t.steps) }).forEach(n => s.add(n)); });   // 🧩 부른 작업방과 변수를 함께 씀
   });
   return [...s];
@@ -1213,6 +1213,7 @@ function migrateStep(s) {
     if (!Array.isArray(s.children)) s.children = [];
     if (s.count == null) s.count = 1;
     if (s.rowFail !== 'next' || s.mode !== 'rows') delete s.rowFail; if (s.mode !== 'rows' || !String(s.mark ?? '').trim()) delete s.mark; else s.mark = String(s.mark).trim().toUpperCase();   // 📗 줄마다 결과 (Q3)
+    { const c = rowsColsText(rowsCols(s)), n = rowsMost(s); if (c) s.cols = c; else delete s.cols; if (n) s.most = n; else delete s.most; }   // 📗 여러 열 · 몇 줄까지 (W4)
     if ('mode' in s && s.mode !== 'rows') delete s.mode;   // 방식: 없음 = 횟수(멈출 때까지 = count 0), 'rows' = 📗 엑셀 줄마다 (D9). 모르는 값은 횟수 방식으로
   }
   if (s.type === 'group') {   // 📂 이름 묶음 (K3)
@@ -1499,7 +1500,7 @@ function stepDesc(s) {
     case 'aiask': return aiaskDesc(s);
     case 'repeat': { const n = kidsText(s.children), iv = cleanVarName(s.indexVar);
       if (isRowsLoop(s)) { const fn = String(s.file || '').trim().split(/[\\/]/).pop(), sh = String(s.sheet || '').trim(), rv = cleanVarName(s.rowVar);
-        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}${rowsMark(s) ? ` · 결과는 ${rowsMark(s)}열에` : ''}${rowsNext(s) ? ' · 안 되면 다음 줄로' : ''}`; }
+        return al + `📗 엑셀 ${fn ? fn + ' › ' : ''}${sh ? sh + ' › ' : ''}${rowsCol(s)}열 ${rowsFrom(s)}줄부터 빈 칸까지 반복 (동작 ${n}) · {${rowsVar(s)}}${rv ? ` {${rv}}` : ''}${rowsCols(s).map(c => ` {${c.name}}`).join('')}${rowsMost(s) ? ` · 이번엔 ${rowsMost(s)}줄만` : ''}${rowsMark(s) ? ` · 결과는 ${rowsMark(s)}열에` : ''}${rowsNext(s) ? ' · 안 되면 다음 줄로' : ''}`; }
       return al + `${repCount(s) > 0 ? `${repCount(s)}번 반복` : '멈출 때까지 반복'} (동작 ${n})${iv ? ` · {${iv}} = ${repStart(s)}, ${repStart(s) + 1}, …` : ''}`; }
     case 'call': return `작업방 '${callName(s)}' 실행${callLoop(s) ? ` (동작 ${countSteps(callLoop(s))}개)` : ''}`;
     case 'group': return s.called ? `작업방 '${groupName(s)}' 실행 (동작 ${countSteps({ steps: s.children })}개)` : al + `묶음 (동작 ${kidsText(s.children)})${groupTries(s) > 1 ? ` · 안 되면 처음부터 다시 (모두 ${groupTries(s)}번까지)` : ''}`;
@@ -1775,6 +1776,8 @@ function stepIssue(s) {
         const mk = String(s.mark ?? '').trim(); if (mk && (!/^[A-Za-z]{1,3}$/.test(mk) || [...mk.toUpperCase()].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) > 16384)) return '결과를 적을 열 이름이 이상해요 (예: H)';
         if (mk && mk.toUpperCase() === rowsCol(s)) return `결과를 적을 열이 끝을 볼 열(${rowsCol(s)})과 같아요 — 비어 있는 다른 열로 정하세요`;
         if (cleanVarName(s.rowVar) && cleanVarName(s.rowVar).toLowerCase() === cleanVarName(s.indexVar).toLowerCase()) return '줄 번호 변수와 값 변수 이름이 같아요';
+        const cl = rowsCols(s), own = [cleanVarName(s.indexVar), cleanVarName(s.rowVar)].filter(Boolean), two = cl.find(x => own.includes(x.name)); if (two) return `{${two.name}} 이름이 겹쳐요 — ${two.col}열의 이름을 다르게 적으세요`;
+        if (mk && cl.some(x => x.col === mk.toUpperCase())) return `결과를 적을 열(${mk.toUpperCase()})이 값을 읽는 열이에요 — 비어 있는 다른 열로 정하세요`;
       } else if (bad(s.count) || Number(s.count) < 0) return '반복 횟수를 정하세요 (0=무한)';
       if (!countOf(s.children)) return '반복할 동작을 넣으세요';
       if (!isRowsLoop(s) && repCount(s) === 0 && s.children.every(isOff)) return '안의 동작이 모두 꺼져 있어 끝없이 헛돌아요 — 하나는 켜거나 이 반복을 끄세요';
@@ -2974,9 +2977,10 @@ function finalizeDraft(d) {
     if (rows) {
       d.mode = 'rows'; d.col = String(d.col ?? '').trim().toUpperCase() || 'A'; d.indexVar = cleanVarName(d.indexVar) || '줄'; d.indexFrom = rowsFrom(d);
       d.mark = String(d.mark ?? '').trim().toUpperCase(); if (!d.mark) delete d.mark; if (d.rowFail !== 'next') delete d.rowFail;
+      { const c = rowsColsText(rowsCols(d)), n = rowsMost(d); if (c) d.cols = c; else delete d.cols; if (n) d.most = n; else delete d.most; }
       d.rowVar = d.rowVar == null ? '값' : cleanVarName(d.rowVar); d.file = String(d.file ?? ''); d.sheet = String(d.sheet ?? '');
     } else {
-      delete d.mark; delete d.rowFail; delete d.mode; delete d.col; delete d.rowVar; delete d.file; delete d.sheet;
+      delete d.cols; delete d.most; delete d.mark; delete d.rowFail; delete d.mode; delete d.col; delete d.rowVar; delete d.file; delete d.sheet;
       d.indexVar = cleanVarName(d.indexVar); if (!d.indexVar) { delete d.indexVar; delete d.indexFrom; } else d.indexFrom = repStart(d);
     }
   }
@@ -4621,7 +4625,7 @@ function psExcelFuncs(table) {
     '  return $null',
     '}',
     ...(table ? psExcelTable() : []),
-    'function ExcelGet($f, $sh, $cell){   # 칸에 보이는 글자(서식 그대로). 실패하면 $null ($script:xlMsg 에 이유)',
+    'function ExcelGet($f, $sh, $cell, $as){   # 칸에 보이는 글자(서식 그대로). 실패하면 $null ($script:xlMsg 에 이유). $as: day = 2026-01-12 로 · num = 숫자만',
     "  $script:lastErr = ''; $script:xlMsg = ''",
     '  for($try = 0; $try -lt 3; $try++){',
     '    try {',
@@ -4629,6 +4633,11 @@ function psExcelFuncs(table) {
     "      $app = XlApp; $wb = XlBook $app $f; $ws = XlSheet $wb $sh; $a = XlAddr $ws 'cell' $cell ''",
     '      $rng = $ws.Range($a); $t = [string]$rng.Text',
     "      if($t -match '^#+$'){ $t = [string]$rng.Value2 }   # 열이 좁아 ### 로 보이면 값으로",
+    "      if($as -eq 'num'){ $v = $rng.Value2; if($v -is [double]){ $t = $v.ToString('0.##########', [Globalization.CultureInfo]::InvariantCulture) } else { $t = $t -replace '[^0-9.\\-]', '' } }",
+    "      if($as -eq 'day'){",
+    "        $v = $rng.Value2; if($v -is [double] -and $v -ge 1 -and $v -lt 2958466){ $t = [DateTime]::FromOADate([Math]::Floor($v) + $(if($wb.Date1904){ 1462 } else { 0 })).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }",
+    "        elseif($t -match '^\\s*([0-9]{4})[^0-9]+([0-9]{1,2})[^0-9]+([0-9]{1,2})[^0-9]*$'){ $t = $matches[1] + '-' + $matches[2].PadLeft(2, '0') + '-' + $matches[3].PadLeft(2, '0') }   # 글자로 적은 날짜",
+    '      }',
     '      return $t',
     '    } catch {',
     '      if((XlBusy $_) -and $try -lt 2){ Start-Sleep -Milliseconds 500; continue }',
@@ -10010,6 +10019,14 @@ function rowsVar(s) { return cleanVarName(s && s.indexVar) || '줄'; }   // 줄 
 const ROWS_RUN = 5, ROW_RISK = new RegExp(IRREVERSIBLE, 'i');
 function rowsMark(s) { const c = String((s && s.mark) ?? '').trim().toUpperCase(); return isRowsLoop(s) && /^[A-Z]{1,3}$/.test(c) && c !== rowsCol(s) ? c : ''; }
 function rowsNext(s) { return isRowsLoop(s) && s.rowFail === 'next'; }
+/* 📗 그 줄의 다른 열도 같이 읽기 (W4 평가 42: 열마다 '값 담기'를 하나씩 만들다 지쳐 그만둠). 글자 하나로 저장: 'B=신청자, C=부서, F=신청일(날짜)' → [{ col, name, as }]
+   (날짜) = 칸에 어떻게 보이든 2026-01-12 로 (웹의 날짜 칸이 받는 모양) · (숫자) = ₩1,200,000 도 1200000 으로 · most = 이번에 할 줄 수 (비우면 끝까지) */
+function rowsCols(s) {
+  const out = []; if (!isRowsLoop(s)) return out;
+  String(s.cols ?? '').split(/[,;\n]/).forEach(t => { const m = /^\s*\$?([A-Za-z]{1,3})\s*[=:]\s*(.+?)\s*(?:\(\s*(날짜|숫자)\s*\))?\s*$/.exec(t), n = m && cleanVarName(m[2]); if (n && !out.some(x => x.name === n)) out.push({ col: m[1].toUpperCase(), name: n, as: { 날짜: 'day', 숫자: 'num' }[m[3]] || '' }); }); return out.slice(0, 40);
+}
+function rowsColsText(list) { return list.map(x => `${x.col}=${x.name.replace(/[,;]/g, ' ')}${{ day: '(날짜)', num: '(숫자)' }[x.as] || ''}`).join(', '); }
+function rowsMost(s) { const v = Math.floor(Number(s && s.most)); return isRowsLoop(s) && s.most !== '' && s.most != null && v >= 1 ? Math.min(v, ROWS_MAX) : 0; }
 function rowsRec(s) { return !!rowsMark(s) || rowsNext(s); }
 function needsRowRec(steps) { return anyStep(steps, rowsRec); }
 function pressRisk(s) {   // 누르면 되돌릴 수 없는 단추면 그 이름 (아니면 '')
@@ -10321,9 +10338,21 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
     '  }',
     `  if($null -eq $rv${k}){ $rm = '[주의] 📗 ' + ${psStr(col)} + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rm -ForegroundColor Yellow; RunLog $rm; break }`,
     `  if(([string]$rv${k}).Trim([char[]](32, 9, 13, 10, 160, 12288)) -eq ''){ $rm = '   📗 ' + ${psStr(col)} + $rr${k} + ' 칸이 비어 반복을 끝내요 (' + $ri${k} + '줄 했어요)'; Write-Host $rm; RunLog $rm; break }   # 빈칸·탭·줄바꿈·NBSP·전각 빈칸만 = 빈 칸`,
+    ...(rowsMost(s) ? [`  if($rn${k} -ge ${rowsMost(s)}){ $rt = '   📗 이번에는 ${rowsMost(s)}줄만 하기로 해서 여기서 끝내요 — 남은 줄은 다음에'; Write-Host $rt; RunLog $rt; break }`] : []),
     `  SetVar ${psStr(iv)} ([string]$rr${k})`,
     ...(rv ? [`  SetVar ${psStr(rv)} $rv${k}`] : []),
     ...(rowsRec(s) ? [`  $mr = MarkRow $mk${k} $rr${k} ($ri${k} + 1); if($mr -eq 'end'){ break }; if($mr -ne 'do'){ continue }   # 결과 열을 보고 이 줄을 할지`] : []),
+    ...(rowsMost(s) ? [`  $rn${k}++`] : []),
+    ...(rowsCols(s).length ? [
+      ...(rowsRec(s) ? [`  $script:rowRec = $mk${k}.Up`] : []),
+      `  $rx${k} = $true; foreach($c${k} in @(${rowsCols(s).map(c => `,@(${psStr(c.col)}, ${psStr(c.name)}, ${psStr(c.as)})`).join('; ')})){   # 이 줄의 다른 열`,
+      `    while($true){ $rw${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ($c${k}[0] + $rr${k}) $c${k}[2]; if($null -ne $rw${k}){ break }; RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}; if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ $rx${k} = $false; break } }`,
+      `    if(-not $rx${k}){ $rt = '[주의] 📗 ' + $c${k}[0] + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rt -ForegroundColor Yellow; RunLog $rt; break }`,
+      `    SetVar $c${k}[1] ([string]$rw${k}).Trim()`,
+      '  }',
+      `  if(-not $rx${k}){ break }`,
+      ...(rowsRec(s) ? [`  $script:rowRec = $mk${k}`] : []),
+    ] : []),
     `  Write-Host ('   📗 ' + $rr${k} + '줄'${rv ? ` + ${rowsHide(s) ? psStr(`  {${rv}} = (가림)`) : `${psStr(`  {${rv}} = `)} + $rv${k}`}` : ''})`,
     `  RunLog ('   📗 ' + $rr${k} + '줄')`,
   ];
@@ -10345,9 +10374,25 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
     `    if error_pause(_msg, keys=${pyJ(ROWS_KEYS)}) == 'skip': break   # F7 = 반복 끝`,
     `if _rv${k} is None: _rm = "[주의] 📗 " + ${pyJ(col)} + str(_rr${k}) + " 칸을 못 읽어 반복을 끝내요 (F7)"; print(_rm); run_log(_rm); break`,
     `if _rv${k}.strip(" \\t\\r\\n\\u00a0\\u3000") == "": _rm = "   📗 " + ${pyJ(col)} + str(_rr${k}) + " 칸이 비어 반복을 끝내요 (" + str(_ri${k}) + "줄 했어요)"; print(_rm); run_log(_rm); break   # 빈칸·탭·줄바꿈·NBSP·전각 빈칸만 = 빈 칸`,
+    ...(rowsMost(s) ? [`if _rn${k} >= ${rowsMost(s)}: _rt = "   📗 이번에는 ${rowsMost(s)}줄만 하기로 해서 여기서 끝내요 — 남은 줄은 다음에"; print(_rt); run_log(_rt); break`] : []),
     `V[${pyJ(iv)}] = str(_rr${k})`,
     ...(rv ? [`V[${pyJ(rv)}] = _rv${k}`] : []),
     ...(rowsRec(s) ? [`_mr = mark_row(_mk${k}, _rr${k}, _ri${k} + 1)   # 결과 열을 보고 이 줄을 할지`, 'if _mr == "end": break', 'if _mr != "do": continue'] : []),
+    ...(rowsMost(s) ? [`_rn${k} += 1`] : []),
+    ...(rowsCols(s).length ? [
+      ...(rowsRec(s) ? [`_row_rec[0] = _mk${k}["up"]`] : []),
+      `_rx${k} = True`,
+      `for _c${k} in [${rowsCols(s).map(c => `(${pyJ(c.col)}, ${pyJ(c.name)}, ${pyJ(c.as)})`).join(', ')}]:   # 이 줄의 다른 열`,
+      '    while True:',
+      `        _rw${k} = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, _c${k}[0] + str(_rr${k}), _c${k}[2])`,
+      `        if _rw${k} is not None: break`,
+      `        run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})`,
+      `        if error_pause("엑셀 칸을 읽지 못했어요: " + _xl_msg[0], keys=${pyJ(ROWS_KEYS)}) == 'skip': _rx${k} = False; break`,
+      `    if not _rx${k}: _rt = "[주의] 📗 " + _c${k}[0] + str(_rr${k}) + " 칸을 못 읽어 반복을 끝내요 (F7)"; print(_rt); run_log(_rt); break`,
+      `    V[_c${k}[1]] = _rw${k}.strip()`,
+      `if not _rx${k}: break`,
+      ...(rowsRec(s) ? [`_row_rec[0] = _mk${k}`] : []),
+    ] : []),
     `print("   📗 " + str(_rr${k}) + "줄"${rv ? ` + ${rowsHide(s) ? pyJ(`  {${rv}} = (가림)`) : `${pyJ(`  {${rv}} = `)} + _rv${k}`}` : ''})`,
     `run_log("   📗 " + str(_rr${k}) + "줄")`,
   ];
@@ -10770,6 +10815,7 @@ function emitPS(steps, P, pad0, ctx) {
       const k = ctx.n++;
       const rec = rowsRec(s), next = rowsNext(s), was = ctx.again;
       if (rec) P.push(pad + `$mk${k} = MarkOpen ${psFill(s.file || '')} ${psFill(s.sheet || '')} ${psStr(rowsMark(s))} ${rowsFrom(s)} $${next} ${psStr('▶ ' + runSay(s) + logTag(s))}   # 📗 줄마다 결과${next ? ' · 안 되면 다음 줄로' : ''}`);
+      if (rowsMost(s)) P.push(pad + `$rn${k} = 0   # 이번에 한 줄 수`);
       psRowsHead(s, k).forEach((x, i) => P.push(pad + (i ? '' : lab(s, k)) + x));
       loops.push({ n: `($ri${k} + 1)`, row: `$rr${k}` }); nest.push({ t: 'r', k, rec });
       if (next) { P.push(pad + '  try {'); ctx.again = null; }   // 한 줄이 안 되면 바깥 묶음이 아니라 다음 줄로
@@ -12284,6 +12330,7 @@ function emitPY(steps, out0, ctx) {
       const k = ctx.n++;
       const rec = rowsRec(s), next = rowsNext(s), was = ctx.again;
       if (rec) out.push(`_mk${k} = mark_open(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(rowsMark(s))}, ${rowsFrom(s)}, ${next ? 'True' : 'False'}, ${pyJ('▶ ' + runSay(s) + logTag(s))})   # 📗 줄마다 결과${next ? ' · 안 되면 다음 줄로' : ''}`);
+      if (rowsMost(s)) out.push(`_rn${k} = 0   # 이번에 한 줄 수`);
       out.push(`for _ri${k} in range(${ROWS_MAX + 1}):   # 📗 엑셀 줄마다 — 줄 = 첫 줄 + 바퀴 수 (다음 바퀴로(continue)도 줄을 올림)`);
       const inner = pyRowsHead(s, k);
       const body2 = [], me = { t: 'r', k, rec };
@@ -13078,7 +13125,7 @@ function pyExcelFuncs(table) {
     '            _last_err[0] = "excel"; _xl_msg[0] = _xl_err(_e); return None',
     '    return None',
     ...(table ? pyExcelTable() : []),
-    'def excel_get(f, sh, cell):   # 칸에 보이는 글자(서식 그대로). 실패하면 None (_xl_msg 에 이유)',
+    'def excel_get(f, sh, cell, how=""):   # 칸에 보이는 글자(서식 그대로). 실패하면 None (_xl_msg 에 이유). how: day = 2026-01-12 로 · num = 숫자만',
     '    _last_err[0] = ""; _xl_msg[0] = ""',
     '    if not _w32: _last_err[0] = "nowin32"; return None',
     '    for _try in range(3):',
@@ -13090,6 +13137,14 @@ function pyExcelFuncs(table) {
     '            t = "" if t is None else str(t)',
     '            if re.fullmatch(r"#+", t):   # 열이 좁아 ### 로 보이면 값으로',
     '                v = rng.Value2; t = "" if v is None else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))',
+    '            if how == "num":',
+    '                v = rng.Value2; t = (format(v, ".10f").rstrip("0").rstrip(".") if isinstance(v, (int, float)) and not isinstance(v, bool) else re.sub(r"[^0-9.\\-]", "", t))',
+    '            if how == "day":',
+    '                v = rng.Value2',
+    '                if isinstance(v, (int, float)) and not isinstance(v, bool) and 1 <= v < 2958466: t = (datetime.datetime(1899, 12, 30) + datetime.timedelta(days=int(v) + (1462 if wb.Date1904 else 0))).strftime("%Y-%m-%d")',
+    '                else:   # 글자로 적은 날짜',
+    '                    _m = re.fullmatch(r"\\s*([0-9]{4})[^0-9]+([0-9]{1,2})[^0-9]+([0-9]{1,2})[^0-9]*", t)',
+    '                    if _m: t = _m.group(1) + "-" + _m.group(2).zfill(2) + "-" + _m.group(3).zfill(2)',
     '            return t',
     '        except Exception as _e:',
     '            if _xl_busy(_e) and _try < 2: time.sleep(0.5); continue',

@@ -246,7 +246,7 @@ function railMenu(el, at) {   // 작업방 줄의 빈 곳
 
 /* ---------- 변수 ---------- */
 const VAR_BARE = new Set(['saveTo', 'varName', 'indexVar', 'rowVar', 'readTo']);   // {} 없이 이름만 적는 칸
-function varUses(n) { const out = []; walkSteps(activeLoop().steps, s => { const t = JSON.stringify({ ...s, children: 0, elseChildren: 0, rec: 0 }); if (t.includes(`{${n}}`) || [...VAR_BARE].some(k => cleanVarName(s[k]) === n) || (s.type === 'setvar' && cleanVarName(s.name) === n)) out.push(s.id); }); return out; }
+function varUses(n) { const out = []; walkSteps(activeLoop().steps, s => { const t = JSON.stringify({ ...s, children: 0, elseChildren: 0, rec: 0 }); if (t.includes(`{${n}}`) || [...VAR_BARE].some(k => cleanVarName(s[k]) === n) || rowsCols(s).some(c => c.name === n) || (s.type === 'setvar' && cleanVarName(s.name) === n)) out.push(s.id); }); return out; }
 function varMenu(v, el, at) {
   const n = cleanVarName(v.name); if (!n) { toast('먼저 변수 이름을 적으세요'); return; } const use = varUses(n);
   popMenu([['copy', '📋', `{${n}} 복사`], ['type', '⌨️', '이 값을 입력하는 동작 넣기'], ['lock', '🔒', v.secret === true ? '보통 변수로 (값을 적어 두기)' : '암호로 두기 (저장 안 함)'], ...(use.length ? [['uses', '🔎', `이 변수를 쓰는 동작 ${use.length}개 고르기`]] : []), null, ['del', '🗑', '변수 지우기']], el, at, `변수 ${n}`, async k => {

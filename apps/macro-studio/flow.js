@@ -126,6 +126,8 @@ function flowRun(l, answers, opts) {
               put(depth + 1, null, 'round', `${k + 1}번째 (${row}줄)`);
               setV(depth + 1, s, iv, String(row), '줄 번호');
               if (rv) setV(depth + 1, s, rv, `(${col}${row} 칸 값)`, `${col}열 값`);
+              if (rowsMost(s) && k >= rowsMost(s)) { put(depth + 1, null, 'brk', `이번에는 ${rowsMost(s)}줄만 하기로 해서 끝내요`); break; }
+              rowsCols(s).forEach(c => setV(depth + 1, s, c.name, `(${c.col}${row} 칸 값)`, `${c.col}열 값`));
               const m = rowsRec(s) ? { next: rowsNext(s), sent: '' } : null, mk = rowsMark(s), mark = t => { if (mk) put(depth + 1, null, 'step', `${mk}${row} 칸에 결과: ${t}`); }, was = recs.length;
               if (m) recs.push(m);
               try { run(s.children, depth + 1, true); recs.length = was; if (m) mark(m.miss ? `건너뜀 — ${m.miss} 안 누름` : '완료'); } catch (e) {

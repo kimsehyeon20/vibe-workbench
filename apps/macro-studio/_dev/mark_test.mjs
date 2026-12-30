@@ -48,6 +48,7 @@ const CASES = [
   ['바깥의 다시 하는 묶음보다 다음 줄로가 먼저', [{ id: 'g', type: 'group', alias: '전체', tries: 2, children: [rows(next, [web('조회')])] }], A(2), [null, V], [], {}, ['H2 실패 — \'조회\' 단추를 창에서 찾을 수 없어요 (1번 시도)', 'H3 완료'], 1, '|완료 1 · 실패 1'],
   ['결과 열 없이 다음 줄로만', [rows({ ...next, mark: '' }, [web('조회'), say('{값}')])], A(2), [null, V], [], {}, [], 1, 'TYPE 나|완료 1 · 실패 1'],
   ['없으면 넘어가기로 정한 저장은 못 찾아도 완료', [rows({}, [web('저장', { notfound: 'continue' })])], A(1), [null], [], {}, ['H2 확인 필요 — "저장" 누르기 직전까지 함', 'H2 완료'], 0, '|완료 1'],
+  ['이번에는 1줄만: 이미 된 줄은 안 세고, 다음 줄엔 안 적음', [rows({ ...next, most: 1, cols: 'B=이름' }, [say('{값}{이름}')])], { ...A(3), H2: '완료 12-24', B3: '이' }, [], [], {}, ['H3 완료'], 0, 'TYPE 나이|완료 1 · 이미 된 줄 1'],
   ['시험 실행은 안 적음', [rows(next, [web('상신'), say('{값}')])], { ...A(2), H2: '완료 12-24' }, [V], [], {}, [], 1, 'TYPE 나|완료 1 · 이미 된 줄 1', null, true],
 ];
 const say0 = x => x.replace(/(완료|실패|건너뜀|확인 필요) \d\d-\d\d \d\d:\d\d/, '$1');
@@ -113,7 +114,7 @@ if keys: W('KEYS left')
 d = os.path.join(os.path.dirname(sys.argv[0]), '실행기록')
 W(''.join(x.split('\\t', 1)[-1] for f in sorted(os.listdir(d)) if f.endswith('.log') for x in open(os.path.join(d, f), encoding='utf-8-sig')) if os.path.isdir(d) else '')
 `;
-const STUB = ['def find_web(*a, **k):', '    import fakex; v = fakex.take()', "    _last_err[0] = '' if v else 'notfound'; return v", 'def excel_get(f, sh, c):', '    import fakex; return fakex.get(c)',
+const STUB = ['def find_web(*a, **k):', '    import fakex; v = fakex.take()', "    _last_err[0] = '' if v else 'notfound'; return v", 'def excel_get(f, sh, c, how=""):', '    import fakex; return fakex.get(c)',
   'def excel_put(f, sh, pos, c, col, v, save, clip=False):', '    import fakex; r = fakex.put(c, v)', '    if r is None: _xl_msg[0] = "가짜 실패"', '    return r', 'def mark_ready(m, frm): pass', ''].join('\n');
 fs.writeFileSync(path.join(out, 'fake.py'), FAKE);
 const jobs = [];
