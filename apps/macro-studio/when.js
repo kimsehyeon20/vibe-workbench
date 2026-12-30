@@ -20,6 +20,16 @@ function whenNeeds(l) {   // 저절로 돌 때 사람을 기다리게 될 것
   if (c) out.push(`실행 전 확인이 켜진 동작 ${c}개`); if (p) out.push(`🔒 암호 ${p}개`); if (a) out.push(`사람에게 물어보는 동작 ${a}개`); if (h) out.push(`AI에게 묻는 동작 ${h}개 (검은 창에서 AI 키를 한 번 기억해 두지 않았으면 키를 물어요)`);
   return out;
 }
+/* 저절로 돌 때 틀어지기 쉬운 것 (W3): 녹화한 날짜가 그대로 · 시작 화면이 '떠 있는 창'이라 그 창이 없으면 못 시작함 */
+function whenScene(l) { let x = null; walkOn(l.steps, s => { if (!x && s.type === 'scene' && s.on === 'app' && s.diff !== 'part') x = s; }); return x; }
+function whenUrl(l) { let u = ''; walkOn(l.steps, s => { const r = s.rec; if (!u && r && typeof r === 'object') u = urlClean(r.url); }); return /^https?:/i.test(u) ? u : ''; }   // 녹화할 때 그 창에 떠 있던 주소
+function sceneWeb(l) { const s = whenScene(l), u = whenUrl(l); if (!s || !u) return; s.on = 'web'; s.url = u; save(); renderAll(); }
+function whenTips(l) {
+  const out = [], day = daysLeft(l), sc = whenScene(l), u = whenUrl(l);
+  if (day.length) out.push({ k: 'day', b: '📅 돌리는 날에 맞추기', t: `매번 같은 날짜가 들어가요: ${[...new Set(day.map(x => x.word))].slice(0, 3).join(', ')}.` });
+  if (sc) out.push(u ? { k: 'web', b: '🌐 주소로 열어 시작하기', t: `그 시각에 '${sayCut(sc.win, 24)}' 창이 떠 있어야 시작해요. 없으면 거기서 멈춰요.` } : { k: 'scene', b: '🚩 시작 화면 보기', t: `그 시각에 '${sayCut(sc.win, 24)}' 창이 떠 있어야 시작해요. 없으면 거기서 멈춰요 — 창을 켜 두거나, 시작 화면을 웹 주소로 바꾸세요.` });
+  return out;
+}
 /* 등록된 것은 작업 스케줄러를 보고 앎 (START 메뉴나 작업 스케줄러에서 바꿨을 수 있어서) */
 function whenSync(r) {
   let ch = false; state.loops.forEach(l => { const x = r.list.find(y => y.folder === l.folder && !y.other), v = x && x.days && x.times.length ? `${[...x.times].sort().slice(0, 6).join(',')}/${x.days}` : undefined; if (l.when !== v) { ch = true; if (v) l.when = v; else delete l.when; } });
@@ -28,7 +38,7 @@ function whenSync(r) {
 function roomWhen(id) {
   const l = loopBy(id); if (!l || !inDesk()) return; if (!l.steps.length) { toast('먼저 ● 녹화하거나 동작을 추가하세요'); return; }
   const d = document.createElement('dialog'); d.className = 'ask-box when-box'; d.setAttribute('aria-labelledby', 'when-t'); let w = { times: [hhmmParts(l.startAt) ? l.startAt : '08:50'], days: 62 };
-  d.innerHTML = `<h3 id="when-t">⏰ 정해진 시각에 저절로 실행</h3><p>프로그램을 안 열어도 그 시각에 저절로 돌아요. <b>PC가 켜져 있고, 로그인돼 있고, 화면이 안 잠겨 있어야</b> 해요.</p>
+  d.innerHTML = `<h3 id="when-t">⏰ 예약 실행 — 정해진 시각에 저절로</h3><p>프로그램을 안 열어도 그 시각에 저절로 돌아요. <b>PC가 켜져 있고, 로그인돼 있고, 화면이 안 잠겨 있어야</b> 해요.</p>
     <div class="when-times" role="group" aria-label="시각"></div><div class="when-days" role="group" aria-label="요일">${WHEN_DAYS.map(([b, t]) => `<button type="button" data-day="${b}" aria-label="${t}요일">${t}</button>`).join('')}<button type="button" class="q" data-q="62">평일</button><button type="button" class="q" data-q="127">매일</button></div>
     <p id="when-say" role="status">등록된 것을 보는 중…</p><div class="when-warn"></div>
     <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn secondary" data-a="del" hidden>끄기</button><button type="button" class="btn" data-a="yes" disabled>켜기</button></div>`;
@@ -43,7 +53,7 @@ function roomWhen(id) {
     const me = r.list.find(x => x.folder === l.folder), on = me && !me.other; if (on && me.times.length) w = { times: [...me.times].sort(), days: me.days || 127 }; whenSync(r); draw(); lock(false);
     el('[data-a="del"]').hidden = !on; el('[data-a="yes"]').textContent = on ? '바꾸기' : '켜기'; next();
     const need = whenNeeds(l), done = deskLast.get(l.folder), W = [...(need.length ? [`사람을 기다리는 곳이 있어요: ${need.join(', ')}. 저절로 돌 때 10분 동안 아무도 없으면 거기서 끝내요 (대신 눌러 주지 않아요).`] : []), ...(done && done.kind === 'ok' ? [] : ['아직 끝까지 돌아간 기록이 없어요. 먼저 [▶ 실행]으로 끝까지 되는지 보고 켜는 것이 좋아요.']), ...(me && me.other ? ['다른 곳에 둔 매크로 설계소가 같은 번호로 등록해 둔 것이 있어요. [켜기]를 누르면 이 작업방으로 바뀌어요.'] : [])];
-    el('.when-warn').innerHTML = W.map(x => `<p>⚠ ${escapeHtml(x)}</p>`).join('');
+    el('.when-warn').innerHTML = whenTips(l).map(x => `<p>⚠ ${escapeHtml(x.t)} <button type="button" class="mini" data-tip="${x.k}">${x.b}</button></p>`).join('') + W.map(x => `<p>⚠ ${escapeHtml(x)}</p>`).join('');
   };
   const go = async (q, then) => { w = d.querySelector('input') ? { ...read() } : w; if (!w.times.length) w.times = ['08:50']; lock(true); say.className = ''; say.textContent = '잠깐만요…';
     try { if (q.what === 'set') { if (hasIssues(l)) throw new Error('입력이 빠진 동작(빨간 ⚠)이 있어요. 먼저 채워 주세요.'); if (!await deskFlush()) throw new Error(desk.err); await deskPut([l]); } const r = await deskCall('when', q); if (d.isConnected) fill(r); else whenSync(r); then(r); }
@@ -52,8 +62,13 @@ function roomWhen(id) {
   d.onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const s = b.dataset;
     if (s.a === 'no') end();
-    else if (s.a === 'yes') { const v = read(); go({ what: 'set', folder: l.folder, name: l.name || '작업방', times: v.times, days: v.days }, () => { const x = whenOf(l), n = x && whenNext(x); end(); toast(x ? `⏰ ${whenSay(x)} 에 저절로 돌아요${n ? ` — 다음은 ${whenDate(n)}` : ''}` : '등록했어요'); }); }
-    else if (s.a === 'del') go({ what: 'del', folder: l.folder }, () => { end(); toast('저절로 실행을 껐어요 (작업방은 그대로예요)'); });
+    else if (s.tip === 'day') daysOpen(l, daysLeft(l).map(x => x.id), { done: () => { if (d.isConnected) go({ what: 'list' }, () => {}); } });
+    else if (s.tip === 'web') { sceneWeb(l); go({ what: 'list' }, () => {}); toast('🚩 이제 주소로 열어 시작해요 — 창이 안 떠 있어도 돼요'); }
+    else if (s.tip === 'scene') { const x = whenScene(l); end(); if (x) openStepSheet(x.id); }
+    else if (s.a === 'yes') { const v = read(); go({ what: 'set', folder: l.folder, name: l.name || '작업방', times: v.times, days: v.days }, () => {
+      const x = whenOf(l), n = x && whenNext(x), dup = l.startAt && v.times.includes(l.startAt); if (dup) { l.startAt = ''; save(); renderSettings(); }   // '누른 뒤 기다렸다 시작'에 같은 시각을 적어 둔 것 = 이것을 하려던 것 → 손으로 돌릴 때 다음 날까지 안 기다리게
+      end(); toast((x ? `⏰ ${whenSay(x)} 에 저절로 돌아요${n ? ` — 다음은 ${whenDate(n)}` : ''}` : '등록했어요') + (dup ? ". '누른 뒤 기다렸다 시작'은 비웠어요" : '')); }); }
+    else if (s.a === 'del') go({ what: 'del', folder: l.folder }, () => { end(); toast('예약 실행을 껐어요 (작업방은 그대로예요)'); });
     else if (s.day) { w = { ...w, times: [...d.querySelectorAll('input')].map(x => x.value), days: w.days ^ Number(s.day) }; draw(); d.querySelector(`[data-day="${s.day}"]`).focus(); }
     else if (s.q) { w = { times: [...d.querySelectorAll('input')].map(x => x.value), days: Number(s.q) }; draw(); d.querySelector(`[data-q="${s.q}"]`).focus(); }
     else if (s.x) { w.times = [...d.querySelectorAll('input')].map(x => x.value); w.times.splice(Number(s.x), 1); draw(); d.querySelector('input').focus(); }
@@ -78,7 +93,7 @@ const LAST_SAY = { ok: ['✔', '끝까지 했어요'], bad: ['⚠', '멈췄어�
 function lastWhen(d, now = new Date()) { return whenDate(d, now).startsWith('오늘') ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : whenDate(d, now).startsWith('어제') ? '어제' : `${d.getMonth() + 1}/${d.getDate()}`; }
 function roomMarks(l) {   // app.js 의 renderChips 가 이름 뒤에 붙임
   const out = [], add = (c, t, title) => { const i = document.createElement('span'); i.className = 'room-icon ' + c; i.textContent = t; i.title = title; out.push(i); }, w = whenOf(l), x = inDesk() && deskLast.get(l.folder);
-  if (w) add('when', '⏰', `저절로 실행: ${whenSay(w)}`); const eye = inDesk() && typeof watchMark === 'function' && watchMark(l); if (eye) add(...eye);
+  if (w) add('when', '⏰', `예약 실행: ${whenSay(w)}`); const eye = inDesk() && typeof watchMark === 'function' && watchMark(l); if (eye) add(...eye);
   if (x && l.steps.length) add('last ' + x.kind, `${LAST_SAY[x.kind][0]} ${lastWhen(x.at)}`, `지난 실행 ${whenDate(x.at)}${x.run.auto ? ` (저절로${x.run.why ? ' — ' + x.run.why : ''})` : ''}: ${LAST_SAY[x.kind][1]}${x.run.stopReason && x.kind !== 'ok' ? ` — ${x.run.stopReason}` : ''}`);
   return out;
 }
@@ -105,5 +120,6 @@ if (desk.on) {
   const bar0 = renderChips; renderChips = function () { bar0(); if (desk.ready && desk.pastFor !== activeId) { desk.pastFor = activeId; deskPast(); } };
   const end0 = deskRunEnd; deskRunEnd = function (m) { const r = desk.run; end0(m); if (r) { const l = loopBy(r.loopId), saw = () => { const x = l && deskLast.get(l.folder); if (x) pastSeen.add(x.key); }; saw(); setTimeout(() => deskLasts().then(saw), 200); } };
   const first = setInterval(() => { if (!desk.ready) return; clearInterval(first); deskLasts(); if (state.loops.some(l => l.when)) deskCall('when', { what: 'list' }).then(whenSync).catch(() => {}); }, 300);
+  { const b = document.getElementById('loop-when'); if (b) b.onclick = () => roomWhen(activeId); }   // ⚙ 작업방 설정의 '기다렸다 시작' 옆 (W3)
   setInterval(deskLasts, 60000); window.addEventListener('focus', () => setTimeout(deskLasts, 300)); document.addEventListener('visibilitychange', () => setTimeout(deskLasts, 300));
 }

@@ -5,7 +5,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { loadApp } from './harness.mjs'; import { tools } from './uia_harness.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..'), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'secmem-test-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}\n   나온 것 ${JSON.stringify(a)}\n   바란 것 ${JSON.stringify(b)}`);
-const T = tools(), PW = 'Pw=1 한"\'$x`', L = (id, name, folder, o) => ({ id, name, folder, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps: [{ id: id + '1', type: 'wait', sec: 0 }], ...o });
+const T = tools(), PW = 'Pw=1 한"\'$x`', L = (id, name, folder, o) => ({ id, name, folder, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], askRun: false, steps: [{ id: id + '1', type: 'wait', sec: 0 }], ...o });
 const t = (id, text) => ({ id, type: 'text', text }), ask = (id, name, o) => ({ id, type: 'setvar', name, from: 'ask', secret: true, value: '', askText: name + '?', ...o }), SV = (name, value = '') => ({ name, value, secret: true });
 
 /* ---------- ① 저장하는 모양 ---------- */

@@ -239,7 +239,7 @@ async function screen() {
   const day = `$d = Join-Path (Split-Path -Parent $file) '실행기록'; [void][IO.Directory]::CreateDirectory($d); $f = Join-Path $d ((Get-Date).ToString('yyyy-MM-dd') + '.log'); function L($t){ [IO.File]::AppendAllText($f, "10:00:0$((Get-Date).Second % 10)\`t$t\`r\`n", (New-Object Text.UTF8Encoding $true)) }`;
   const hold = `$go = Join-Path $PSScriptRoot 'go'; while(-not (Test-Path $go)){ Start-Sleep -Milliseconds 30 }; Remove-Item $go`;
   scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 조회  #${id(0)}'; ${hold}; L "[오류] 웹 요소 '조회' 을(를) 찾을 수 없어요 (5번 시도)"; ${hold}; L '=== 멈춤: F9'; exit 1`);
-  await pg.click('[data-desk="run"]'); await until(async () => /1번 동작/.test(await msg(pg)));
+  await pg.click('[data-desk="run"]'); await pg.locator('.run-box').waitFor(); await pg.locator('.run-no input').check(); await pg.locator('.run-box [data-a="run"]').click(); await until(async () => /1번 동작/.test(await msg(pg)));   // 진짜로 하기 전에 한 번 묻고, 다음부터는 안 물음 (W3)
   ok(await pg.locator('#steps > .step.desk-now').count() === 1 && H.starts.at(-1).start.endsWith('macro-2/macro.ps1') && H.starts.at(-1).extra === '', '도는 동작 표시 ' + JSON.stringify([await pg.locator('.desk-now').count(), H.starts.at(-1)])); const mp = fs.readFileSync(path.join(root, 'macro-2/macro.ps1'), 'utf8');
   ok(mp[0] === '\ufeff' && mp.includes('조회') && mp.includes('MACRO-STUDIO-DESIGN-BEGIN') && fs.existsSync(path.join(root, 'macro-2/RUN.bat')) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '실행할 때 그 작업방 파일만 씀');
   fs.writeFileSync(path.join(out, 'go'), ''); await until(async () => /멈춰 있어요/.test(await msg(pg))); ok(await pg.locator('.step.desk-bad').count() === 1, '못 찾으면 그 동작에 바로 표시'); fs.writeFileSync(path.join(out, 'go'), '');

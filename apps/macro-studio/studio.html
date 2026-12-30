@@ -137,16 +137,24 @@
     </div>
     <div class="row">
       <label class="field grow">
-        <span>예약 시작 (선택)</span>
-        <input type="time" id="loop-startat">
-        <em>이 시각까지 기다렸다 시작. 반복은 "반복문" 동작으로 묶으세요</em>
+        <span>[▶ 실행]을 누른 뒤 기다렸다 시작 (선택)</span>
+        <span class="startat"><input type="time" id="loop-startat"><button type="button" class="mini ghost" id="loop-startat-x" hidden>비우기</button></span>
+        <em id="loop-startat-say"></em>
       </label>
     </div>
+    <p class="when-link"><b>매일 저절로</b> 돌리려면 여기가 아니라 <button type="button" class="mini" id="loop-when">⏰ 예약 실행</button></p>
     <div class="row">
       <label class="field grow">
         <span>이미지 폴더</span>
         <input type="text" id="loop-imgdir" placeholder="images" autocomplete="off">
         <em>PC의 작업방 폴더 안의 이 폴더에서 "이미지이름.png"를 찾아요. 다른 곳이면 C:\업무\그림 처럼 전체 경로</em>
+      </label>
+    </div>
+    <div class="row">
+      <label class="field grow">
+        <span>▶ 실행을 누르면</span>
+        <select id="loop-askrun"><option value="on">들어갈 값을 보여 주고 물어보기</option><option value="off">바로 실행하기</option></select>
+        <em>실행은 진짜로 누르고 넣는 거예요. 매일 돌려 익숙해졌으면 바로 실행으로 바꾸세요</em>
       </label>
     </div>
     <div class="row">
@@ -282,6 +290,7 @@
 <script src="when.js?v=2026.12.28"></script>
 <script src="watch.js?v=2026.12.28"></script>
 <script src="dates.js?v=2026.12.28"></script>
+<script src="ask.js?v=2026.12.28"></script>
 <script src="secret.js?v=2026.12.28"></script>
 <script src="a11y.js?v=2026.12.28"></script>
 </body>

@@ -1,0 +1,67 @@
+'use strict';
+/* ===== ▶ 진짜로 실행하기 전에 한 번 묻기 (W3) =====
+   처음 쓰는 사람이 [▶ 실행]을 눌렀다가 묻지도 않고 신청이 들어가 놀람 · 지난번 값(날짜·이름)이 그대로 들어가는 것을 모름
+   → 이번에 들어갈 값과 되돌리기 어려운 단추를 보여 주고 고르게 함. 시험 실행·한 단계씩·[이 동작만]은 안 물음(안 누르거나 하나씩이라서).
+   매일 돌리는 작업방은 '다음부터 묻지 않기'(l.askRun === false, 작업방 설정에서 다시 켬). 녹화한 날짜가 남아 있으면 여기서 실행하는 날에 맞추게 함(dates.js).
+   dates.js 다음에 읽혀 같은 전역을 쓰고, desk.js 의 deskRun 이 부름 */
+
+const RUN_ROWS = 8;   // 보여 줄 값의 수
+const RUN_ACT = new Set(['click', 'drag', 'hotkey', 'text', 'imgclick', 'textclick', 'webclick', 'readput', 'excel', 'file', 'imgpaste', 'guard', 'aiask']);   // PC 에 무언가를 하는 동작
+const runNew = new Set();   // 녹화하면서 저장·상신 같은 것을 이미 누른 작업방 (한 번 실행하면 지움)
+function runSafe(l) { let y = false; walkOn(l.steps, s => { if (s.type === 'url' && /(^|[\\/])practice\.html\b/.test(String(s.url || ''))) y = true; }); return y; }   // 연습장은 진짜 업무가 아님
+
+/* 이번에 들어갈 값 · 되돌리기 어려운 단추 · 하는 일의 수. 아는 {변수}는 채워서(날짜는 지금 돌리면 들어갈 값), 모르는 것은 {이름} 그대로 */
+function runLook(l, now) {
+  const V = new Map(), hide = new Set(secretVarNames(l)), left = new Set(daysLeft(l).map(x => x.id)), rows = [], press = []; let acts = 0;
+  (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V.set(n, String(v.value ?? '')); });
+  const fill = t => String(t ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => (hide.has(k) ? '●●●●' : V.has(k) ? V.get(k) : m)), add = (s, name, v) => rows.push({ id: s.id, name, v: String(v).replace(/\s+/g, ' ').trim() || '(비움)', left: left.has(s.id) });
+  walkOn(flatCalls(l).steps, s => {
+    if (s.type === 'setvar') { const n = cleanVarName(s.name); if (n) { if (s.from === 'date') V.set(n, flowDate(s.datePart, s.dateOffset, now, s.dateBase)); else if (s.from === 'text') V.set(n, fill(s.value)); else if (s.from === 'ask') V.set(n, '(실행할 때 물어요)'); else V.delete(n); } return; }
+    if (isReadStep(s)) { V.delete(cleanVarName(s.readTo)); return; }
+    if (['none', 'gone', 'move'].includes(s.act) || !RUN_ACT.has(s.type) || (s.type === 'aiask' && s.who === 'human')) return;
+    acts++;
+    if (isSetStep(s)) { const k = setKind(s), v = fill(s.value), on = setOnOff(v); add(s, sayWhat(s).replace(/^'([\s\S]+)' 칸$/, '$1'), setMasked(s) ? '●●●●' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v); }
+    else if (s.type === 'text') add(s, '글자 입력', s.secret === true ? '●●●●' : fill(s.text));
+    else if (s.type === 'excel') add(s, stepCols(s)[1] ? '엑셀 ' + stepCols(s)[1] : '엑셀', s.src === 'clip' ? '복사한 값' : fill(s.value));
+    if (lintNoTwice(s) || (s.type === 'hotkey' && s.preset === 'save')) { const t = s.type === 'hotkey' ? stepDesc(s) : s.type === 'excel' ? '엑셀 저장' : sayWhat(s); if (!press.some(x => x.t === t)) press.push({ id: s.id, t, ask: s.confirm === true }); }
+  });
+  return { rows, press, acts };
+}
+function runAnd(a) { return a.length > 3 ? a.slice(0, 3).join(', ') + ` 외 ${a.length - 3}개` : a.join(', '); }
+
+/* → 'run' 진짜로 · 'dry' 시험 실행으로 · null 그만둠 */
+async function askRun(l) {
+  if (l.askRun === false || runSafe(l)) return 'run';
+  for (;;) {
+    const x = runLook(l); if (!x.acts) return 'run';
+    const a = await askRunBox(l, x); if (a !== 'day') return a;
+    await new Promise(go => daysOpen(l, daysLeft(l).map(y => y.id), { done: go }));   // 날짜를 정하고 돌아와 다시 보여 줌
+  }
+}
+function askRunBox(l, x) {
+  return new Promise(done => {
+    const d = document.createElement('dialog'), left = daysLeft(l), today = flowDate('date', 0), late = left.filter(y => flowDate(y.part, 0) !== y.word), show = x.rows.slice(0, RUN_ROWS), more = x.rows.length - show.length, ask = x.press.length && x.press.every(y => y.ask);
+    d.className = 'ask-box run-box'; d.setAttribute('aria-labelledby', 'run-t');
+    d.innerHTML = `<h3 id="run-t">▶ 진짜로 실행할까요?</h3>
+      <p>적어 둔 대로 <b>진짜로 누르고 넣어요</b>.${x.press.length ? ` <b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>도 눌러요${ask ? '(누르기 전에 한 번 더 물어요)' : ' — 되돌리기 어려울 수 있어요'}.` : ''}</p>
+      ${runNew.has(l.id) ? '<p class="run-new">⚠ 녹화할 때 누른 것은 그때 이미 들어갔어요. 지금 실행하면 <b>한 번 더</b> 들어가요.</p>' : ''}
+      ${show.length ? `<p class="run-cap">이번에 들어갈 값 <small>— 다르면 그 줄을 눌러 고치세요</small></p><div class="run-rows${late.length ? ' late' : ''}">${show.map(r => `<button type="button" data-row="${escapeHtml(r.id)}"${r.left ? ' class="left"' : ''}><span>${escapeHtml(r.name)}</span><b>${escapeHtml(sayCut(r.v, 60))}${r.left ? ' <small>📅 늘 이 날짜</small>' : ''}</b></button>`).join('')}${more > 0 ? `<p>… 외 ${more}개</p>` : ''}</div>` : ''}
+      ${left.length ? `<div class="run-day${late.length ? ' late' : ''}"><p>📅 ${late.length ? `<b>${escapeHtml(late[0].word)}</b> 그대로 들어가요 — 오늘은 ${today} 이에요.` : `지금은 언제 돌려도 <b>${escapeHtml(left[0].word)}</b> 그대로예요 — 내일 돌려도 같은 날짜가 들어가요.`}</p><button type="button" class="mini" data-a="day">📅 돌리는 날에 맞추기</button></div>` : ''}
+      <p class="run-tip">검은 창이 하나 뜨고 지금 하는 일이 거기 나와요. 도는 동안 마우스·키보드는 쉬어 주세요. <b>F9 = 그만하기</b></p>
+      <label class="run-no"><input type="checkbox"> 이 작업방은 다음부터 묻지 않기</label>
+      <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn secondary" data-a="dry">🧪 시험 실행 먼저</button><button type="button" class="btn" data-a="run">▶ 진짜로 실행</button></div>`;
+    const end = v => { if (!d.isConnected) return; const no = d.querySelector('.run-no input').checked; d.close(); d.remove(); if (v === 'run' && no) { l.askRun = false; save(); renderSettings(); toast('다음부터 바로 실행해요 — ⚙ 작업방 설정에서 다시 켤 수 있어요'); } done(v); };
+    d.addEventListener('cancel', e => { e.preventDefault(); end(null); }); d.addEventListener('keydown', e => e.stopPropagation());
+    d.onclick = e => {
+      const b = e.target.closest('[data-a]'), r = e.target.closest('[data-row]');
+      if (b) end(b.dataset.a === 'no' ? null : b.dataset.a); else if (r) { end(null); const h = stepHome(r.dataset.row, l); if (h) openStepSheet(r.dataset.row); }
+    };
+    document.body.append(d); d.showModal(); d.querySelector('[data-a="no"]').focus();   // 엔터를 이어 눌러도 안 돎
+  });
+}
+
+/* 작업방 설정: 다시 묻게 */
+{
+  const s = document.getElementById('loop-askrun'), set0 = renderSettings;
+  if (s) { renderSettings = function () { set0(); s.value = activeLoop().askRun === false ? 'off' : 'on'; }; s.onchange = () => { const l = activeLoop(); if (s.value === 'off') l.askRun = false; else delete l.askRun; save(); toast(s.value === 'off' ? '이제 [▶ 실행]을 누르면 바로 돌아요' : '이제 [▶ 실행]을 누르면 먼저 보여 주고 물어요'); }; s.value = activeLoop() && activeLoop().askRun === false ? 'off' : 'on'; }
+}

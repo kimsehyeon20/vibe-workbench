@@ -1134,6 +1134,7 @@ function normalize(s) {
     if (typeof l.delay !== 'number') l.delay = 3;
     if (typeof l.startAt !== 'string') l.startAt = '';
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
+    if (l.askRun !== false) delete l.askRun;   // ▶ 실행 전에 묻기: 끈 것만 적음 (W3)
     if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     if ('when' in l && !(/^([01]\d|2[0-3]):[0-5]\d(,([01]\d|2[0-3]):[0-5]\d){0,5}\/[1-9]\d{0,2}$/.test(l.when) && Number(l.when.split('/')[1]) < 128)) delete l.when;   // ⏰ 정해진 시각에 저절로 ('08:50,13:00/62' = 시각들/요일 비트, L1)
     if ('watch' in l) { const w = watchClean(l.watch); if (w) l.watch = w; else delete l.watch; }   // 🚦 파일이 생기거나 창이 뜨면 저절로 (P4)
@@ -1158,6 +1159,7 @@ function migrateStep(s) {
   if (s.zone != null && s.zone !== 'page' && s.zone !== 'win') delete s.zone;   // 찾을 곳 (J0)
   if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
+  if (s.dayKeep !== undefined) { s.dayKeep = Array.isArray(s.dayKeep) ? s.dayKeep.filter(x => typeof x === 'string' && x.length <= 20).slice(-6) : []; if (!s.dayKeep.length) delete s.dayKeep; }   // 📅 늘 이 날짜로 두기로 한 것 (W3)
   if (s.at !== undefined && !atOk(s)) delete s.at;   // 🪟 창을 따라가는 자리 (P2)
   if (s.still !== true) delete s.still;
   if (s.type === 'guard') {   // 🧹 갑자기 뜨는 창 치우기 (Q2)
@@ -1378,18 +1380,23 @@ function renderSettings() {
   $('#loop-name').value = l.name;
   $('#loop-delay').value = l.delay;
   $('#loop-gap').value = l.gap;
-  $('#loop-startat').value = l.startAt || '';
+  $('#loop-startat').value = l.startAt || ''; startAtSay();
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
   $('#loop-pic').value = l.noPic === true ? 'off' : 'on';   // 📷 녹화할 때 누른 곳의 그림 (K4)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
-  const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · ${l.startAt} 예약` : ''}`;
+  const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · 누르면 ${l.startAt} 까지 기다림` : ''}`;
   renderVars();
 }
 $('#loop-name').oninput = e => { activeLoop().name = e.target.value; save(); renderChips(); };
 $('#loop-delay').oninput = e => { activeLoop().delay = Math.max(0, parseFloat(e.target.value) || 0); save(); };
 $('#loop-gap').oninput = e => { activeLoop().gap = Math.max(0, parseFloat(e.target.value) || 0); save(); };
-$('#loop-startat').oninput = e => { activeLoop().startAt = e.target.value || ''; save(); };
+$('#loop-startat').oninput = e => { activeLoop().startAt = e.target.value || ''; save(); startAtSay(); };
+$('#loop-startat-x').onclick = () => { activeLoop().startAt = ''; save(); renderSettings(); toast('비웠어요 — [▶ 실행]을 누르면 바로 시작해요'); };
+function startAtSay() {   // 매일 저절로 도는 예약으로 알고 넣는 사람이 있어 (W3) 무엇이 되는지 그때그때 말로
+  const t = activeLoop().startAt || ''; $('#loop-startat-x').hidden = !t;
+  $('#loop-startat-say').textContent = t ? `[▶ 실행]을 누르면 다음 ${t} 까지 창을 켜 둔 채 기다렸다가 한 번 시작해요. 매일 저절로 도는 것은 아니에요.` : '비워 두면 누르자마자 시작해요. 적으면 그 시각까지 기다렸다가 한 번만 시작해요';
+}
 $('#loop-shot').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noShot = true; else delete l.noShot; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
 $('#loop-pic').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noPic = true; else delete l.noPic; save(); toast(e.target.value === 'off' ? '다음 녹화부터 안 남겨요 — 이미 남긴 그림은 PC 폴더의 녹화그림 폴더를 지우면 돼요' : '다음 녹화부터 남겨요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
@@ -2904,7 +2911,7 @@ function bindFields() {
 /* 저장 전에 이름·숫자 정리 */
 function finalizeDraft(d) {
   if (d.note != null) { d.note = cleanNote(d.note); if (!d.note) delete d.note; }
-  if (d.confirm !== true) delete d.confirm;
+  if (d.confirm !== true || d.type === 'guard') delete d.confirm;   // 🧹 는 묻지 않음 (다른 종류에서 바꿔 오면 남던 것)
   if (d.off !== true) delete d.off;   // ⏸ 꺼 둠 (D12)
   if (d.type === 'scene' && d.on !== 'web' && d.diff === 'new') d.diff = 'fix';   // 🚩 '늘 새로 열기'는 웹 페이지에만 있음 (고르고 나서 프로그램 창으로 바꾸면 남던 것)
   if (!typeHow(d)) delete d.how;      // ⌨ 알아서면 안 적음 (D19)
@@ -2979,7 +2986,8 @@ $('#sheet-save').onclick = () => {
     if (r) { draft.id = editingId; r.arr[r.idx] = draft; }
     else { walkSteps([draft], x => { x.id = uid(); }); activeLoop().steps.push(draft); }   // 고치는 사이 그 동작이 지워졌음 → 새 동작으로 (번호도 새로)
   }
-  save(); renderSteps(); hideSheet('#sheet', '#sheet-bg');
+  const said = editingId == null ? '넣었어요' : '저장했어요'; save(); renderSteps(); hideSheet('#sheet', '#sheet-bg');
+  toast(`✔ ${said} — ${stepNo(draft.id, activeLoop().steps)} ${stepSay(draft).t}`);   // 저장됐는지 몰라 다시 열어 보던 사람들 (W3)
 };
 $('#sheet-dup').onclick = () => {
   if (editingId == null) return;
@@ -3356,7 +3364,7 @@ function b64decodeUtf8(b64) {
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
 function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
-  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when; delete loop.watch;
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when; delete loop.watch; delete loop.askRun;   // 받는 사람에게는 처음 실행할 때 다시 물음 (W3)
   const used = [];
   walkSteps(loop.steps, s => {
     delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
@@ -18110,7 +18118,7 @@ const HELP = `
 <li><b>고치기</b>: 동작을 눌러 값을 바꾸거나, <b>🤖 AI로 고치기</b>에 "3번 다음에 2초 기다려"처럼 말로 적어요. 되돌릴 수 있어요. 고친 줄의 <b>▶</b> 는 그 동작 하나만 해 봐요.</li>
 <li><b>실행</b>: 처음엔 <b>더 보기 → 시험 실행</b>(누르지 않고 찾기만), 괜찮으면 <b>▶ 실행</b>. 멈추면 어느 동작에서 왜 멈췄는지 바로 보여요.</li>
 </ol>
-<p class="muted small">매일 정한 시각에 저절로 돌리려면 왼쪽 작업방에서 <b>우클릭 → ⏰ 정해진 시각에 저절로</b>.</p>
+<p class="muted small">매일 정한 시각에 저절로 돌리려면 <b>더 보기 → ⏰ 예약 실행</b>(왼쪽 작업방에서 우클릭해도 돼요).</p>
 <div class="warn">급할 땐 <b>${CTRL_KEYS.stopLabel}</b>를 누르면 즉시 멈춰요. 여러 번 돌리려면 동작들을 <b>🔁 반복문</b>에 담으세요.</div>
 
 <h4>🗂 화면 구성</h4>
@@ -18120,7 +18128,7 @@ const HELP = `
 <li><b>동작 순서</b> — 위에서 아래로 차례로 실행돼요. 반복문·조건은 안에 동작을 담는 <b>묶음</b>이에요.</li>
 <li><b>옆 화면</b> — 묶음의 <b>⤢ 옆 화면에 크게 열어 보기</b>를 누르면 옆(휴대폰은 전체 화면)에 그 묶음만 크게 열려요. 거기서 넣기·고치기·순서 바꾸기·<b>이 묶음만 미리보기</b>가 돼요. <b>보기 창일 뿐이라 닫아도 지워지지 않아요.</b></li>
 <li><b>📁 불러오기 · 백업 · 공유</b> — 백업·공유 링크 열기, 백업 저장, 공유 링크 만들기, 설명서 만들기. <b>더 보기</b>에서도 열려요.</li>
-<li><b>접어 둔 칸</b>(누르면 펼쳐져요) — <b>📦 변수</b> · <b>⚙ 작업방 설정</b>(시작 전 대기·예약 시작·이미지 폴더·화면 크기·작업방 복제/삭제) · <b>🔍 F12 소스에서 단추 이름 찾기</b>.</li>
+<li><b>접어 둔 칸</b>(누르면 펼쳐져요) — <b>📦 변수</b> · <b>⚙ 작업방 설정</b>(시작 전 대기·누른 뒤 기다렸다 시작·이미지 폴더·화면 크기·작업방 복제/삭제) · <b>🔍 F12 소스에서 단추 이름 찾기</b>.</li>
 </ul>
 
 <h4>➕ 동작을 추가·정리하는 법</h4>
@@ -18194,7 +18202,7 @@ const HELP = `
 <h4>⚙️ 작업방 설정</h4>
 <ul>
 <li><b>시작 전 대기</b> — 더블클릭 후 이 시간 동안 기다려요. <b>동작 사이 텀</b> — 각 동작 사이 간격(기본 0.5초).</li>
-<li><b>예약 시작</b> — <b>다음 그 시각</b>까지 기다렸다 시작(이미 지났으면 다음 날). PC가 켜져 있고 파일이 실행 중이어야 해요.</li>
+<li><b>[▶ 실행]을 누른 뒤 기다렸다 시작</b> — 누르면 <b>다음 그 시각</b>까지 기다렸다 한 번 시작(이미 지났으면 다음 날). PC가 켜져 있고 파일이 실행 중이어야 해요.</li>
 <li><b>이미지 폴더</b>·<b>변수</b> — 위 설명 참고. 반복은 설정이 아니라 <b>🔁 반복문</b>으로 해요.</li>
 </ul>
 

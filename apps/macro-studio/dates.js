@@ -32,6 +32,10 @@ function daysOf(l) {
   }); return out;
 }
 function dayNear(d, now) { return Math.abs(d.day - new Date(now || Date.now())) < 62 * 864e5; }   // 점검·녹화 뒤 알림은 요즘 날짜만 (오래된 날짜는 늘 같은 값일 때가 많음)
+/* 아직 어떻게 할지 안 정한 날짜 (W3): '늘 이 날짜로 두기'를 고르면 그 동작에 dayKeep = [그 글자] 로 적어 다시 안 물음. 값을 다른 날짜로 고치면 다시 물음 */
+function dayUnset(x) { return dayNear(x) && !(Array.isArray(x.step.dayKeep) && x.step.dayKeep.includes(x.word)); }
+function daysLeft(l) { return daysOf(l).filter(dayUnset); }
+function daysKeep(list) { list.forEach(x => { x.step.dayKeep = [...new Set([...(Array.isArray(x.step.dayKeep) ? x.step.dayKeep : []), x.word])].slice(-6); }); }
 /* 고른 대로 바꾸기: picks = [{ …daysOf 의 하나, fit }] */
 function daysApply(l, picks) {
   const lead = () => { let i = 0; while (i < l.steps.length && (l.steps[i].type === 'scene' || (l.steps[i].type === 'setvar' && l.steps[i].from === 'date' && !isOff(l.steps[i])))) i++; return i; };
@@ -44,19 +48,21 @@ function daysApply(l, picks) {
     const t = String(p.step[p.k]); p.step[p.k] = t.slice(0, p.at) + `{${names.get(p)}}` + t.slice(p.at + p.word.length);
   });
 }
-function daysOpen(l = activeLoop(), only) {   // only = 이 동작의 것만
-  const list = daysOf(l).filter(x => !only || x.id === only).slice(0, 40); if (!list.length) { toast('그대로 적힌 날짜가 없어요'); return; }
+function daysOpen(l = activeLoop(), only, o = {}) {   // only = 이 동작의 것만 (번호 하나 또는 여럿) · o.fresh = 방금 녹화한 것 · o.done(바꾼 것들의 말) = 어떻게든 닫힌 뒤
+  const ids = Array.isArray(only) ? new Set(only) : only ? new Set([only]) : null, list = daysOf(l).filter(x => !ids || (ids.has(x.id) && (!Array.isArray(only) || dayUnset(x)))).slice(0, 40), done = o.done || (() => {}); if (!list.length) { if (!o.fresh) toast('그대로 적힌 날짜가 없어요'); done([]); return; }
   const d = document.createElement('dialog'); d.className = 'ask-box when-box day-box'; d.setAttribute('aria-labelledby', 'day-t'); list.forEach(x => { x.fits = dayFits(x.day); });
-  d.innerHTML = `<h3 id="day-t">📅 날짜를 실행하는 날로</h3><p>지금은 언제 돌려도 <b>녹화한 그 날짜</b>가 들어가요. 돌리는 날에 맞춰 바뀌어야 하는 것만 고르세요.</p>
-    ${list.map((x, i) => `<label class="field"><span><b>${escapeHtml(x.word)}</b> <em>— ${escapeHtml(stepDesc(x.step).replace(/ \((못|안)[^()]*\)$/, '').slice(0, 60))}</em></span><select data-day="${i}"><option value="">그대로 ${escapeHtml(x.word)}</option>${x.fits.map((f, k) => `<option value="${k}"${k === 0 && f.same && dayNear(x) ? ' selected' : ''}>${escapeHtml(f.label)}${f.same ? ' (지금 같은 날)' : ''}</option>`).join('')}</select></label>`).join('')}
-    <p id="when-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn" data-a="yes">바꾸기</button></div>`;
-  const picks = () => list.map((x, i) => { const v = d.querySelector(`[data-day="${i}"]`).value; return v === '' ? null : { ...x, fit: x.fits[Number(v)] }; }).filter(Boolean), end = () => { d.close(); d.remove(); };
+  d.innerHTML = `<h3 id="day-t">${o.fresh ? '📅 녹화한 날짜, 다음에도 이 날짜일까요?' : '📅 날짜를 실행하는 날로'}</h3><p>그대로 두면 언제 돌려도 <b>녹화한 그 날짜</b>가 들어가요. 돌리는 날에 맞춰 바뀌게 하려면 아래에서 고르고 <b>[바꾸기]</b>를 누르세요.</p>
+    ${list.map((x, i) => `<label class="field"><span><b>${escapeHtml(x.word)}</b> <em>— ${escapeHtml(stepSay(x.step).t.slice(0, 60))}</em></span><select data-day="${i}"><option value="">그대로 ${escapeHtml(x.word)}</option>${x.fits.map((f, k) => `<option value="${k}"${k === 0 && f.same && dayNear(x) ? ' selected' : ''}>${escapeHtml(f.label)}${f.same ? ' (지금 같은 날)' : ''}</option>`).join('')}</select></label>`).join('')}
+    <p id="when-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" data-a="no">${o.fresh ? '나중에' : '닫기'}</button><button type="button" class="btn secondary" data-a="keep">늘 이 날짜로 두기</button><button type="button" class="btn" data-a="yes">바꾸기</button></div>`;
+  const picks = () => list.map((x, i) => { const v = d.querySelector(`[data-day="${i}"]`).value; return v === '' ? null : { ...x, fit: x.fits[Number(v)] }; }).filter(Boolean), end = (said = []) => { if (!d.isConnected) return; d.close(); d.remove(); done(said); }, live = a => a.filter(x => { let ok = false; walkSteps(l.steps, s => { if (s === x.step) ok = true; }); return ok; });
   const tell = () => { const p = picks(), at = [new Date(), new Date(Date.now() + 864e5)]; d.querySelector('[data-a="yes"]').disabled = !p.length; d.querySelector('#when-say').textContent = p.length ? `오늘 돌리면 ${[...new Set(p.map(x => flowDate(x.part, x.fit.off, at[0], x.fit.base)))].join(', ')} · 내일 돌리면 ${[...new Set(p.map(x => flowDate(x.part, x.fit.off, at[1], x.fit.base)))].join(', ')}` : '바꿀 것을 고르세요.'; };
-  d.addEventListener('change', tell); d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.querySelector('[data-a="no"]').onclick = end;
+  d.addEventListener('change', tell); d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.addEventListener('keydown', e => e.stopPropagation()); d.querySelector('[data-a="no"]').onclick = () => end();
+  d.querySelector('[data-a="keep"]').onclick = () => { daysKeep(live(list)); save(); renderAll(); end(); toast('그대로 뒀어요 — 언제 돌려도 이 날짜가 들어가요'); };
   d.querySelector('[data-a="yes"]').onclick = () => {
-    const p = picks().filter(x => { let ok = false; walkSteps(l.steps, s => { if (s === x.step) ok = true; }); return ok; }), before = JSON.stringify({ steps: l.steps, vars: l.vars }); end(); if (!p.length) return;
-    daysApply(l, p); save(); renderAll();
-    toastAction(`📅 날짜 ${p.length}곳을 실행하는 날로 바꿨어요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('되돌렸어요'); }, true);
+    const p = live(picks()), before = JSON.stringify({ steps: l.steps, vars: l.vars }), said = p.map(x => `${x.step.type === 'webclick' ? sayWhat(x.step) : `"${x.word}"`} → ${x.fit.label}`); if (!p.length) { end(); return; }
+    daysKeep(live(list).filter(x => !p.some(y => y.step === x.step && y.k === x.k && y.at === x.at)));   // 같이 보고 그대로 둔 것
+    daysApply(l, p); save(); renderAll(); end(said);
+    toastAction(`📅 날짜 ${p.length}곳을 실행하는 날로 바꿨어요 — 맨 앞 '변수에 담기' 줄이 그날 날짜를 계산해요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('되돌렸어요'); }, true);
   };
   document.body.append(d); d.showModal(); tell();
 }

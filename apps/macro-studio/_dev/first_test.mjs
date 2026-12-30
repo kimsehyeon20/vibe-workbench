@@ -48,5 +48,93 @@ async function marks() {
   await p.done('표시');
 }
 
-const all = { marks }, only = process.env.ONLY; for (const [k, f] of Object.entries(all)) if (!only || only.split(',').includes(k)) { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 5).join(' | ')}`); } }
+/* 녹화가 끝난 것처럼 / 웹 칸·단추 하나 */
+const REC = steps => JSON.stringify({ kind: 'macro-studio-design', v: 1, recorded: true, screen: { w: 1920, h: 1080 }, loop: { name: '녹화', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps }, myKeys: [] });
+const set = (id, name, value, o) => ({ id, type: 'webclick', act: 'set', by: 'name', name, role: 'edit', match: 'exact', nth: 1, ctype: 'edit', value, win: '', dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', ...o }), btn = (id, name, o) => ({ id, type: 'webclick', act: 'click', by: 'name', name, role: 'button', match: 'exact', nth: 1, ctype: 'button', win: '', button: 'left', double: false, dx: 0, dy: 0, retries: 8, every: 0.7, notfound: 'pause', saveTo: '', ...o });
+const FORM = () => [{ id: 's0', type: 'scene', on: 'web', url: 'https://ep.example.com/new', diff: 'fix' }, set('q1', '신청 수량', '3'), set('d1', '사용 희망일', '2026-12-30'), set('w1', '받는 곳', '2층 창고'), btn('b1', '신청 저장')];
+const recEnd = (p, steps) => p.evaluate(t => { if (!desk.rec) desk.rec = { loopId: activeLoop().id, lines: [] }; window.__ev({ ev: 'rec.end', folder: activeLoop().folder, code: 0, text: t }); }, REC(steps));
+
+/* ---------- ② ▶ 실행 전에 한 번 보여 주고 묻기 ---------- */
+async function ask() {
+  const p = await open([L('A', '비품 신청', 'macro-1', FORM()), L('B', '기다리기만', 'macro-2', [{ id: 'z1', type: 'wait', sec: 1 }]), L('C', '연습', 'macro-3', [{ id: 'y1', type: 'url', url: 'practice.html' }, btn('y2', '저장')]),
+    L('D', '여러 가지', 'macro-4', [{ id: 'v1', type: 'setvar', name: '오늘', from: 'date', datePart: 'date', dateOffset: 0 }, { id: 'v2', type: 'setvar', name: '이름', from: 'ask', value: '' }, set('k1', '날짜', '{오늘}'), set('k2', '이름', '{이름}'), set('k3', '비밀번호', '{암호1}'), set('k4', '부서', '{부서}'), set('k5', '긴급', '1', { ctype: 'checkbox' }), { id: 'k6', type: 'text', text: '가\n나' }, { id: 'k7', type: 'webclick', act: 'read', by: 'name', match: 'exact', nth: 1, ctype: 'edit', name: '번호', readTo: '번호', retries: 8, every: 0.7, notfound: 'pause' }, set('k8', '번호 옮기기', '{번호}'), btn('k9', '상신', { confirm: true }), { ...btn('ka', '삭제'), off: true }], { vars: [{ name: '암호1', value: '', from: 'secret' }, { name: '부서', value: '생산1팀' }] })]);
+  const box = p.locator('.run-box'), rows = () => p.evaluate(() => [...document.querySelectorAll('.run-box [data-row]')].map(e => [...e.children].map(x => x.textContent.trim()).join(' = ')));
+  await p.click('[data-desk="run"]'); await box.waitFor(); const t = await box.innerText();
+  ok(/진짜로 실행할까요/.test(t) && /진짜로 누르고 넣어요/.test(t) && /'?신청 저장/.test(t) && /되돌리기 어려울 수/.test(t), t); eq(await rows(), ['신청 수량 = 3', '사용 희망일 = 2026-12-30 📅 늘 이 날짜', '받는 곳 = 2층 창고'], '들어갈 값');
+  ok(/내일 돌려도 같은 날짜/.test(t) && await box.locator('[data-a="day"]').count() === 1, '오늘 날짜라도 늘 같은 날짜라고 알림: ' + t); eq(await p.evaluate(() => document.activeElement.dataset.a), 'no', '처음 초점은 닫기 (엔터를 이어 눌러도 안 돎)'); await p.pic('ask');
+  await p.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }); eq([(await p.sent('run')).length, await p.evaluate(() => !!desk.run)], [0, false], '닫기: 안 돎');
+  await p.click('[data-desk="run"]'); await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }); eq((await p.sent('run')).length, 0, 'Esc: 안 돎');
+  await p.click('[data-desk="run"]'); await box.locator('[data-a="dry"]').click(); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq((await p.sent('run')).map(m => m.mode), ['dry'], '시험 실행 먼저'); ok(/누르거나 넣지 않아요/.test(await p.msg()), await p.msg());
+  await p.evaluate(() => { desk.run = null; window.__sent.length = 0; deskBar(); });
+  // 줄을 누르면 고치는 칸이 열림
+  await p.click('[data-desk="run"]'); await box.locator('[data-row="w1"]').click(); await box.waitFor({ state: 'detached' }); eq(await p.evaluate(() => editingId), 'w1', '값을 누르면 그 동작을 고침'); await p.click('#sheet-close').catch(() => {});
+  // 날짜를 여기서 맞춤 → 돌아와 다시 보여 줌
+  await p.evaluate(() => { if (!document.querySelector('#sheet').hidden) sheetClose(); }); await p.click('[data-desk="run"]'); await box.locator('[data-a="day"]').click(); await p.locator('.day-box').waitFor(); await p.pic('ask-day'); await p.locator('.day-box [data-a="yes"]').click(); await box.waitFor();
+  eq(await rows(), ['신청 수량 = 3', '사용 희망일 = 2026-12-30', '받는 곳 = 2층 창고'], '맞춘 뒤: 오늘 날짜로 채워 보여 줌'); eq(await box.locator('.run-day').count(), 0, '날짜 알림이 없어짐');
+  // 진짜로 + 다음부터 묻지 않기
+  await box.locator('.run-no input').check(); await box.locator('[data-a="run"]').click(); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq([(await p.sent('run')).map(m => m.mode), await p.evaluate(() => state.loops[0].askRun)], [['run'], false], '진짜로 실행'); ok(/쉬어 주세요/.test(await p.msg()), await p.msg());
+  await p.evaluate(() => { desk.run = null; window.__sent.length = 0; deskBar(); }); await p.click('[data-desk="run"]'); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq(await box.count(), 0, '다음부터는 바로');
+  await p.evaluate(() => { desk.run = null; window.__sent.length = 0; deskBar(); }); eq(await p.locator('#loop-askrun').inputValue(), 'off', '설정에 보임'); await p.evaluate(() => { document.getElementById('settings-fold').open = true; }); await p.selectOption('#loop-askrun', 'on'); eq(await p.evaluate(() => 'askRun' in activeLoop()), false, '다시 묻게'); await p.click('[data-desk="run"]'); await box.waitFor(); await box.locator('[data-a="no"]').click();
+  // 묻지 않는 것: 아무것도 안 넣는 방 · 연습장 · 한 단계씩
+  for (const [id, m] of [['B', '기다리기만 하는 방'], ['C', '연습장']]) { await p.evaluate(id => { activeId = id; renderAll(); window.__sent.length = 0; }, id); await p.click('[data-desk="run"]'); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq(await box.count(), 0, m + ': 안 물음'); await p.evaluate(() => { desk.run = null; deskBar(); }); }
+  // 채워 보여 주기: 날짜 변수 · 물어볼 값 · 🔒 암호 · 변수 · 체크 칸 · 읽은 값 · 끈 동작은 뺌
+  await p.evaluate(() => { activeId = 'D'; renderAll(); }); const D = await p.evaluate(() => { const x = runLook(activeLoop()); return { rows: x.rows.map(r => `${r.name}=${r.v}`), press: x.press.map(y => y.t + (y.ask ? '?' : '')) }; });
+  eq(D, { rows: ['날짜=2026-12-30', '이름=(실행할 때 물어요)', '비밀번호=●●●●', '부서=생산1팀', '긴급=켜기', '글자 입력=가 나', '번호 옮기기={번호}'], press: ["'상신' 단추?"] }, '값 채우기'); await p.click('[data-desk="run"]'); await box.waitFor(); ok(/누르기 전에 한 번 더 물어요/.test(await box.innerText()), '실행 전 확인이 켜진 단추'); await p.pic('ask-many'); await box.locator('[data-a="no"]').click();
+  // 지난 날짜는 더 세게 · 녹화하면서 이미 누른 저장 · 남에게 줄 때·복제할 때는 다시 물음
+  await p.evaluate(() => { activeId = 'A'; state.loops[0].steps.find(s => s.id === 'd1').value = '2026-12-24'; runNew.add('A'); renderAll(); }); await p.click('[data-desk="run"]'); await box.waitFor(); const u = await box.innerText(); ok(/2026-12-24 그대로 들어가요 — 오늘은 2026-12-30/.test(u) && /한 번 더 들어가요/.test(u), u); await p.pic('ask-late'); await box.locator('[data-a="no"]').click();
+  eq(await p.evaluate(() => { const l = activeLoop(); l.askRun = false; const d = designOf(l); roomDup(l.id); return ['askRun' in d.loop, 'askRun' in activeLoop()]; }), [false, false], '내보낸 것·복제본은 다시 물음');
+  await p.done('묻기');
+}
+
+/* ---------- ③ 녹화가 끝나면 바로 날짜 정하기 ---------- */
+async function days() {
+  const p = await open([L('A', '비품 신청', 'macro-1', []), L('B', '다른 방', 'macro-2', [{ id: 'z1', type: 'wait', sec: 1 }])]), box = p.locator('.day-box');
+  await recEnd(p, FORM()); await box.waitFor(); ok(/다음에도 이 날짜일까요/.test(await box.innerText()), await box.innerText()); await p.pic('days');
+  await box.locator('[data-a="yes"]').click(); let m = await p.msg(); ok(/녹화한 동작 \d개/.test(m) && /📅 .*사용 희망일.*(오늘|실행하는 날)/.test(m) && /녹화할 때 누른 것\('신청 저장' 단추\)은 그때 진짜로 들어갔어요/.test(m) && await p.has('day') === 0, m); await p.pic('days-after');
+  eq(await p.evaluate(() => [activeLoop().steps.filter(s => s.type === 'setvar').length, activeLoop().steps.some(s => /^\{.*\}$/.test(s.value || '')), runNew.has('A')]), [1, true, true], '변수로 바뀜');
+  // 그대로 두기 → 다시 안 물음, 그 글자를 다른 날짜로 고치면 다시
+  await p.evaluate(() => { activeLoop().steps = []; activeLoop().vars = []; renderAll(); }); await recEnd(p, FORM()); await box.locator('[data-a="keep"]').click(); m = await p.msg(); eq([await p.has('day'), await p.evaluate(() => daysLeft(activeLoop()).length)], [0, 0], '늘 이 날짜로: 더 안 권함'); await p.click('[data-desk="run"]'); eq(await p.locator('.run-day').count(), 0, '실행할 때도 안 물음'); await p.locator('.run-box [data-a="no"]').click();
+  await p.evaluate(() => { save(); }); eq(await p.evaluate(() => { const o = JSON.parse(JSON.stringify(state)); return normalize(o).loops[0].steps.some(s => Array.isArray(s.dayKeep)); }).catch(e => String(e)), true, '정한 것이 저장됨'); await p.evaluate(() => { activeLoop().steps.find(s => s.value === '2026-12-30').value = '2027-01-04'; renderAll(); }); eq(await p.evaluate(() => daysLeft(activeLoop()).length), 1, '다른 날짜로 고치면 다시 물음');
+  // 나중에 → 맨 위 단추로
+  await p.evaluate(() => { activeLoop().steps = []; activeLoop().vars = []; renderAll(); }); await recEnd(p, FORM()); await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }); eq(await p.has('day'), 1, '나중에: 단추가 남음'); await p.locator('#desk-bar .desk-msg [data-desk="day"]').click(); await box.locator('[data-a="yes"]').click(); eq(await p.has('day'), 0, '정하면 단추가 없어짐');
+  // 날짜가 없는 녹화는 창이 안 뜸
+  await recEnd(p, [btn('n1', '조회')]); await p.clock.runFor(300); eq(await box.count(), 0, '날짜가 없으면 안 물음'); ok(!/그때 진짜로/.test(await p.msg()), await p.msg());
+  await p.done('날짜');
+}
+
+/* ---------- ④ 맨 위 말은 작업방마다 따로 ---------- */
+async function rooms() {
+  const p = await open([L('A', '비품 신청', 'macro-1', [btn('a1', '조회')]), L('B', '빈 방', 'macro-2', []), L('C', '셋째', 'macro-3', [{ id: 'c1', type: 'wait', sec: 1 }])]);
+  await p.ran(['▶ 클릭  #a1', '=== 끝까지']); ok(/^✔ 실행: 끝까지 했어요/.test(await p.msg()), await p.msg()); await p.locator('.room[data-loop="B"] .chip').click(); eq((await p.msg()).trim(), '', '빈 방에 남의 결과가 안 보임');
+  await p.locator('.room[data-loop="A"] .chip').click(); ok(/^✔ 실행: 끝까지 했어요/.test(await p.msg()), '돌아오면 그대로: ' + await p.msg());
+  // 도는 동안 다른 방을 보면 어느 방이 도는지, 끝나면 알림
+  await p.locator('.room[data-loop="C"] .chip').click(); await p.ran(['▶ 클릭  #a1'], { loop: 'A', end: false }); ok(/▶ "비품 신청" 실행 중 — 1번 동작 \/ 모두 1개/.test(await p.msg()), await p.msg()); await p.pic('rooms');
+  await p.evaluate(() => { window.__ev({ ev: 'log', text: "10:00:03\t[오류] 웹 요소 '조회' 을(를) 창에서 찾을 수 없어요 (3번 시도)\r\n10:00:04\t=== 멈춤: 멈춤\r\n" }); window.__ev({ ev: 'run.end', code: 1, secs: 4 }); });
+  ok(/"비품 신청" — ■ 실행: 1번 동작에서 멈췄어요/.test(await p.toast()), await p.toast()); ok(/▶ 실행 = 진짜로 함/.test(await p.msg()), '보던 방에는 평소 말: ' + await p.msg()); await p.click('#toast .toast-btn'); eq(await p.evaluate(() => activeId), 'A', '[보기] → 그 방으로'); ok(/■ 실행: 1번 동작에서 멈췄어요/.test(await p.msg()), await p.msg());
+  // 고치면 말이 바뀌고, 찾아지는지 본 뒤에도 이어서 할 수 있음
+  await p.locator('#desk-bar [data-desk="fix"]').click(); await p.fill('#sheet-body [data-k="name"]', '검색'); await p.click('#sheet-save'); ok(/✔ 저장했어요 — 1번/.test(await p.toast()), await p.toast()); let m = await p.msg(); ok(/✏️ 1번 동작을 고쳤어요/.test(m) && !/멈췄어요 \(/.test(m), m); eq([await p.has('look'), await p.has('onward'), await p.locator('.step.desk-bad').count()], [1, 1, 0], '고친 뒤 할 일'); await p.pic('fixed');
+  await p.locator('#desk-bar [data-desk="look"]').click(); await p.waitForFunction(() => desk.run && desk.run.mode === 'look'); await p.evaluate(() => { window.__ev({ ev: 'log', text: '10:00:00\t[시험 실행]\r\n10:00:00\t=== 시작: 비품 신청\r\n10:00:01\t▶ 클릭  #a1\r\n10:00:02\t=== 끝까지\r\n' }); window.__ev({ ev: 'run.end', code: 0, secs: 2 }); });
+  ok(/찾았어요/.test(await p.msg()) && await p.has('onward') === 1, '찾은 뒤에도 [여기부터 이어서]: ' + await p.msg());
+  await p.ran(['▶ 클릭  #a1', '=== 끝까지'], { mode: 'dry' }); ok(/✔ 시험 실행: 끝까지 찾아봤어요/.test(await p.msg()) && /누르거나 넣지는 않았어요/.test(await p.msg()), await p.msg());
+  await p.done('작업방마다');
+}
+
+/* ---------- ⑤ 켤 때 · 단추의 뜻 · 예약 · AI 연결 ---------- */
+async function words() {
+  let p = await open([L('A', '비품 신청', 'macro-1', FORM())], { slow: true }); const see = () => p.evaluate(() => [document.documentElement.className.includes('desk-wait'), getComputedStyle(document.body).visibility, getComputedStyle(document.documentElement, '::after').content]);
+  await p.evaluate(() => document.documentElement.classList.add('desk-wait')); eq(await see(), [true, 'hidden', '"매크로 설계소를 여는 중…"'], '읽기 전에는 단추를 안 보여 줌'); await p.pic('wait'); await p.evaluate(() => window.__hello()); await p.waitForFunction(() => desk.ready); eq((await see()).slice(0, 2), [false, 'visible'], '읽고 나면 보임');
+  ok(/<html class="desk-wait"/.test(await p.evaluate(() => deskIndex('<!doctype html><html lang="ko"><head></head><body></body></html>'))), '프로그램의 첫 화면에만 붙음'); ok(/▶ 실행 = 진짜로 함 · 🧪 시험 실행 = 안 누르고 찾기만/.test(await p.msg()), await p.msg());
+  eq(await p.evaluate(() => ['rec', 'run', 'dry', 'step'].map(k => { const e = document.querySelector(`.desk-main [data-desk="${k}"]`); return e ? /진짜로|않고/.test(e.title) : null; })), [true, true, true, true], '단추에 뜻'); await p.click('[data-desk="more"]'); eq(await p.evaluate(() => [...document.querySelectorAll('.desk-more [data-desk]')].slice(0, 2).map(b => b.dataset.desk)), ['when', 'watch'], '더 보기 맨 앞에 저절로 실행'); await p.pic('more');
+  await p.click('.desk-more [data-desk="when"]'); const w = p.locator('.when-box'); await w.waitFor(); await p.waitForFunction(() => !document.querySelector('.when-box [data-a="yes"]').disabled); ok(/매번 같은 날짜가 들어가요: 2026-12-30/.test(await w.innerText()), await w.innerText()); await p.pic('when'); await w.locator('[data-tip="day"]').click(); await p.locator('.day-box [data-a="yes"]').click(); await p.waitForFunction(() => !document.querySelector('.when-box [data-tip="day"]')); await w.locator('[data-a="no"]').click();
+  // '누른 뒤 기다렸다 시작'은 예약이 아님
+  await p.evaluate(() => { document.getElementById('settings-fold').open = true; }); await p.fill('#loop-startat', '08:00'); ok(/매일 저절로 도는 것은 아니에요/.test(await p.locator('#loop-startat-say').innerText()), await p.locator('#loop-startat-say').innerText()); await p.pic('startat'); await p.click('#loop-startat-x'); eq(await p.evaluate(() => [activeLoop().startAt, document.querySelector('#loop-startat').value, document.querySelector('#loop-startat-x').hidden]), ['', '', true], '비우기');
+  await p.fill('#loop-startat', '08:00'); await p.click('#loop-when'); await w.waitFor(); await p.waitForFunction(() => !document.querySelector('.when-box [data-a="yes"]').disabled); eq(await w.locator('input').first().inputValue(), '08:00', '적어 둔 시각에서 시작'); await p.evaluate(() => { window.__tasks = [{ folder: 'macro-1', name: '비품 신청', times: ['08:00'], days: 62 }]; }); await w.locator('[data-a="yes"]').click(); await w.waitFor({ state: 'detached' }); ok(/⏰ 평일 08:00 에 저절로 돌아요.*비웠어요/.test(await p.toast()), await p.toast()); eq(await p.evaluate(() => activeLoop().startAt), '', '같은 시각이면 비움');
+  await p.click('[data-desk="agent"]'); const a = p.locator('dialog.agent-box, dialog:has(#agent-t)').first(); await a.waitFor(); ok(/AI 에이전트 연결/.test(await a.innerText()) && /연결하지 않아도 녹화·고치기·실행은 다 돼요/.test(await a.innerText()), await a.innerText()); await a.locator('.agent-what summary').click(); ok(/긴 비밀번호 같은/.test(await a.innerText()), 'API 키 풀이'); await p.pic('agent'); await p.done('말');
+  // 떠 있는 창에서 시작하는 매크로를 예약: 그 창이 없으면 못 시작함
+  p = await open([L('A', '가', 'macro-1', [{ id: 's0', type: 'scene', on: 'app', win: '비품 신청 - Edge', diff: 'fix' }, btn('b1', '조회', { rec: { name: '조회', url: 'https://ep.example.com/new' } })]), L('B', '나', 'macro-2', [{ id: 's0', type: 'scene', on: 'app', win: '재고 - Excel', diff: 'fix' }, btn('b1', '조회')])]);
+  await p.click('[data-desk="more"]'); await p.click('.desk-more [data-desk="when"]'); await p.locator('.when-box [data-tip="web"]').click(); await p.waitForFunction(() => !document.querySelector('.when-box [data-tip]')); eq(await p.evaluate(() => [activeLoop().steps[0].on, activeLoop().steps[0].url]), ['web', 'https://ep.example.com/new'], '주소로 열어 시작하게'); await p.locator('.when-box [data-a="no"]').click();
+  await p.evaluate(() => { activeId = 'B'; renderAll(); roomWhen('B'); }); await p.locator('.when-box [data-tip="scene"]').click(); eq(await p.evaluate(() => editingId), 's0', '주소를 모르면 시작 화면을 엶'); await p.done('예약');
+}
+
+const all = { marks, ask, days, rooms, words }, only = process.env.ONLY; await Promise.all(Object.entries(all).filter(([k]) => !only || only.split(',').includes(k)).map(async ([k, f]) => { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 9).filter(x => x.trim()).join(' | ')}`); } }));
 await br.close(); console.log(fail ? `✗ ${fail}개 실패, ${pass}개 통과` : `✔ ${pass} 통과`); process.exit(fail ? 1 : 0);

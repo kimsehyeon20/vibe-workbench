@@ -529,6 +529,7 @@ body.no-steps .needs-steps + .more-files { margin-top: 0; }
 .pick-mode .step > .step-head { cursor: pointer; }
 .wide .step-head { -webkit-user-select: none; user-select: none; }
 #pick-bar { position: fixed; z-index: 24; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; width: max-content; max-width: calc(100vw - 20px); padding: 8px 10px; background: var(--surface); border: 1px solid var(--accent); border-radius: 13px; box-shadow: 0 10px 32px rgba(0,0,0,.22); }
+body.drag-on #toast, body.drag-on #pick-bar { pointer-events: none; }   /* 끄는 동안 알림·고른 줄이 놓을 자리를 막지 않게 */
 #pick-bar b { padding: 0 6px; font-size: 13.5px; }
 #pick-bar button { min-height: 34px; padding: 4px 10px; font-size: 13px; font-weight: 700; border-radius: 9px; background: var(--surface-2); }
 #pick-bar button:hover { background: var(--line); }
@@ -584,6 +585,24 @@ body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .desk-res.ok { color: #1b8a4b; }
 .desk-res.bad { color: var(--danger); }
 .desk-res.before, .desk-res.mid { color: var(--text-2); }
+/* 켤 때: 작업방을 읽기 전에는 단추를 안 보여 줌 (자리가 바뀌어 엉뚱한 것을 누름). 8초가 지나도 안 되면 그냥 보임 */
+html.desk-wait body { visibility: hidden; animation: desk-show 0s 8s forwards; }
+html.desk-wait::after { content: '매크로 설계소를 여는 중…'; position: fixed; inset: 0; display: grid; place-items: center; font: 600 16px/1.5 system-ui, 'Malgun Gothic', sans-serif; color: var(--text-2); background: var(--bg); animation: desk-gone 0s 8s forwards; }
+@keyframes desk-show { to { visibility: visible; } } @keyframes desk-gone { to { visibility: hidden; } }
+.desk-msg p.idle { color: var(--text-2); font-size: 13px; }
+/* ▶ 진짜로 실행하기 전에 */
+.run-box { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; } .run-box p b { color: var(--text); }
+.run-cap { margin-top: 12px !important; font-weight: 700; color: var(--text) !important; } .run-cap small { font-weight: 500; color: var(--text-2); }
+.run-rows { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 10px; } .run-rows p { margin: 0; padding: 6px 12px; font-size: 13px; border-top: 1px solid var(--line); }
+.run-rows button { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 14fr); gap: 10px; width: 100%; padding: 8px 12px; text-align: left; font-size: 14px; line-height: 1.4; background: none; color: var(--text); border: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .run-rows button:first-child { border-top: 0; }
+.run-rows button:hover { background: var(--surface-2); } .run-rows span { color: var(--text-2); } .run-rows small { font-weight: 500; color: var(--text-2); white-space: nowrap; } .run-rows.late small { color: var(--danger); }
+.run-day { padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--surface-2); } .run-day.late { box-shadow: inset 0 0 0 1.5px var(--danger); } .run-day p { color: var(--text); }
+.run-new { color: var(--danger) !important; font-weight: 600; } .run-new b { color: inherit !important; } .run-tip { font-size: 13px !important; }
+.run-no { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-2); cursor: pointer; } .run-no input { width: 18px; height: 18px; flex: none; }
+.ask-box .ask-row { flex-wrap: wrap; } .run-box .ask-row .btn, .day-box .ask-row .btn { flex: 1 1 auto; white-space: nowrap; padding: 0 12px; font-size: 14.5px; }
+.startat { display: flex; gap: 8px; align-items: center; } .startat input { flex: 1; min-width: 0; } .when-link { margin: 8px 2px 14px; font-size: 13.5px; line-height: 1.7; color: var(--text-2); }
+html:not(.desk) .when-link { display: none; } .when-warn .mini { margin-left: 2px; }
+.agent-what { margin: 0 0 12px; font-size: 14px; } .agent-what summary { cursor: pointer; font-weight: 700; color: var(--accent); } .agent-what p { margin-top: 8px; }
 .desk-msg p.what { margin: 4px 2px 0; font-weight: 700; }
 .desk-try { align-items: center; }
 .desk-try span { font-size: 12.5px; font-weight: 700; color: var(--text-2); flex: none; }
