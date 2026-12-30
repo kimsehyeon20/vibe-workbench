@@ -46,6 +46,7 @@ def hide_console(st): pass
 BELL = []
 def call_man(say=''): BELL.append('온')
 def man_came(): BELL.append('감')
+def strip_log(m): pass
 exec(open(sys.argv[1], encoding='utf-8').read())
 D = json.loads(sys.argv[2])
 ans = iter(['s', '', 'q'])

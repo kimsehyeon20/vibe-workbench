@@ -10451,6 +10451,7 @@ function genPS1(l, opts = {}) {
   P.push('}');
   P.push('public struct POINT { public int X; public int Y; }');
   P.push('public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public POINT pt; }');
+  P.push(...STRIP_CS.split('\n'));
   P.push('"@');
   P.push('Add-Type -AssemblyName System.Windows.Forms');
   P.push('Add-Type -AssemblyName System.Drawing');
@@ -10466,12 +10467,12 @@ function genPS1(l, opts = {}) {
   P.push('function Pump(){ if($script:bell){ ManCame }');
   P.push('  if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }   # F9');
   P.push('  if((TakeKey 8) -and $script:canRestart){ throw "RESTART" }   # F10 재실행');
-  P.push('  if(TakeKey 2){ $script:paused = $true; Write-Host "|| 일시정지 (F8로 재생)" }   # F8');
+  P.push('  if(TakeKey 2){ $script:paused = $true; Write-Host "|| 일시정지 (F8로 재생)"; if($script:strip){ StripAsk ' + psStr(STRIP_PAUSE) + ' } }   # F8');
   P.push('  while($script:paused){');
   P.push('    Start-Sleep -Milliseconds 100');
   P.push('    if(TakeKey 4){ RunEnd "종료(F9)"; Write-Host "[] 종료"; exit }');
   P.push('    if((TakeKey 8) -and $script:canRestart){ $script:paused = $false; throw "RESTART" }');
-  P.push('    if(TakeKey 2){ $script:paused = $false; Write-Host "> 재생" }');
+  P.push('    if(TakeKey 2){ $script:paused = $false; Write-Host "> 재생"; if($script:strip){ StripBack } }');
   P.push('  }');
   P.push('}');
   P.push('function PumpQuit(){   # 화면을 읽는 도중엔 종료(F9)·재실행(F10)만. F8 일시정지는 다음 Pump(새로 찍기 전)에서 — 재개하면 새 화면으로 찾게');
@@ -10531,6 +10532,7 @@ function genPS1(l, opts = {}) {
   P.push(...psBellFns(l));
   P.push('function WaitMan(){ CallMan; if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
   P.push('function FocusConsole(){ [U]::FrontCon() }');
+  P.push(...psStripFns(l));
   P.push(...psRunLogFns(l));
   if (needsAgain(l.steps)) P.push(...psAgainFn());
   P.push('# 찾기 실패 등 오류: 실행 창을 맨 위에 띄우고 멈춤. F8 = 다시 시도, F7 = 이 동작 건너뛰기, F9 = 종료');
@@ -10688,6 +10690,7 @@ function genPS1(l, opts = {}) {
     P.push('}');
   }
   if (pack) P.push('if($null -eq $mcOne){ ' + mutex + ' }   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
+  if (!opts.look) P.push('StripOn');
   P.push(`WaitMs ${Math.round((l.delay || 0) * 1000)}   # 시작 전 대기`);
   if (opts.part) P.push("RunLog '[골라서 실행]'");   // 일부만 해 본 것 → 지난 결과(L2)로 안 침
   P.push(`RunLog ${psStr('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))}`);
@@ -11714,7 +11717,7 @@ function genPY(l, opts = {}) {
   P.push('    return h');
   P.push('def _on_f8():');
   P.push('    if _in_err["v"]: _ev["f8"] = True; return');
-  P.push('    _paused["v"] = not _paused["v"]; print("|| 일시정지 (F8로 재생)" if _paused["v"] else "> 재생")');
+  P.push('    _paused["v"] = not _paused["v"]; print("|| 일시정지 (F8로 재생)" if _paused["v"] else "> 재생"); (strip_ask(' + pyJ(STRIP_PAUSE) + ') if _paused["v"] else strip_back())');
   P.push('try:');
   P.push('    import keyboard');
   P.push("    keyboard.add_hotkey('f8', _hk(_on_f8), suppress=True)");
@@ -11938,6 +11941,7 @@ function genPY(l, opts = {}) {
   P.push('        import ctypes; u = ctypes.WinDLL("user32"); h = _con()');
   P.push('        if h: u.ShowWindow(ctypes.c_void_p(h), 9); u.SetForegroundWindow(ctypes.c_void_p(h))');
   P.push('    except Exception: pass');
+  P.push(...pyStripFns(l));
   P.push(...pyRunLogFns(l));
   P.push('def _error_pause(msg, learn=None, learn_label=None, keys=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), keys = 찾기가 아닌 멈춤의 키 안내');
   P.push('    run_log("[오류] " + msg); fail_shot()   # 검은 창을 앞으로 띄우기 전에 찍음');
@@ -12193,6 +12197,7 @@ function genPY(l, opts = {}) {
     P.push('        time.sleep(1)');
   }
   if (pack) P.push('    if os.environ.get("MACRO_STUDIO") != "icon": one_only()   # 도는 중이라는 표시 (아이콘으로 켰으면 맨 위에서 이미 함)');
+  P.push('    strip_on()');
   P.push(`    time.sleep(${Number(l.delay) || 0})`);
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
@@ -16653,15 +16658,15 @@ const BELL_STOP = '멈춰서 기다려요. 검은 창을 보고 F8 = 계속 · F
 function bellName(l) { return ('매크로 ' + sayCut(String(l.name || '').replace(/[\x00-\x1f]+/g, ' '), 40)).slice(0, 60).replace(/[\ud800-\udbff]$/, ''); }   // 윈도우 한도: 제목 63글자, 넘치면 알림이 안 뜸
 function psBellFns(l) {
   return [`function CallMan($say = ${psStr(BELL_ASK)}){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
-    '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}`,
+    '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}; StripAsk ${psStr(STRIP_WAIT)}`,
     '}',
     'function Remind(){ $s = $script:bellT.Elapsed.TotalSeconds; if($script:bellN -lt 3 -and $s -ge @(60, 300, 900)[$script:bellN]){ $script:bellN++; try { [console]::Beep(880, 200); [console]::Beep(660, 200) } catch {} } }   # 아무도 안 오면 1분·5분·15분에 소리',
-    'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null } }   # 답했으니 알림을 거둠'];
+    'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null; StripBack } }   # 답했으니 알림을 거둠'];
 }
 function pyBellFns(l) {
   return ['_bell = {"n": None, "t": 0.0, "k": 0}',
     `def call_man(say=${pyJ(BELL_ASK)}):   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
-    '    man_came()',
+    `    man_came(); strip_ask(${pyJ(STRIP_WAIT)})`,
     '    if sys.platform != "win32": return',
     '    try:',
     '        import ctypes; from ctypes import wintypes as t; u = ctypes.WinDLL("user32"); s = ctypes.WinDLL("shell32")',
@@ -16682,7 +16687,166 @@ function pyBellFns(l) {
     '    if f:',
     '        try: f()',
     '        except Exception: pass',
+    '        strip_back()',
     'import atexit; atexit.register(man_came)'];
+}
+/* 🪧 도는 동안 화면 맨 위 작은 띠 (W4: 평가자 넷이 '꼭' — 검은 창이 뒤에 숨으면 어디까지 했는지·만져도 되는지·못 찾는 중인지 모름).
+   지금 하는 동작 · 3초 넘게 걸리면 몇 초째 · F9. 마우스는 띠를 그대로 지나가고(뒤의 것이 눌림) 앞 창도 안 뺏음. 화면 찍기에는 안 나옴 → 이미지 찾기·실패 사진을 안 가림(옛 윈도우라 안 되면 이미지를 찾는 매크로에서는 안 띄움).
+   글은 실행 기록의 '▶' 줄에서 가져와 비밀 값이 없음. 창 이름이 '매크로 설계소'로 시작해 창 찾기가 건너뜀. 한 단계씩(검은 창이 늘 앞)·[👀 어디인지]에는 안 띄움 */
+const STRIP_NAME = '매크로 설계소 — 하는 중', STRIP_TAIL = `   |   매크로가 하는 중 — 마우스·키보드는 쉬어 주세요 · ${CTRL_KEYS.stopLabel} = 끝내기`, STRIP_DRY = `   |   시험 중 — 찾기만 하고 누르지 않아요 · ${CTRL_KEYS.stopLabel} = 끝내기`;
+const STRIP_SOON = '곧 시작해요', STRIP_WAIT = '✋ 매크로가 멈춰서 기다려요 — 검은 창을 보세요', STRIP_PAUSE = `잠깐 멈춤 — ${CTRL_KEYS.pauseLabel} = 다시 가기 · ${CTRL_KEYS.stopLabel} = 끝내기`;
+function stripCam(l) { return imgNames(l).length > 0 || needsTextFind(l.steps) || anyStep(l.steps, s => s.type === 'if' || s.type === 'check'); }   // 화면을 찍어 보는 매크로
+function stripNos(l) { const out = []; walkSteps(l.steps, s => { const id = logTag(s).slice(3), n = id && runNo(s); if (n) out.push([id, n]); }); return out; }
+const STRIP_CS = String.raw`public class McStrip {   // 도는 동안 화면 맨 위 작은 띠: 마우스가 지나가고 앞 창을 안 뺏음
+  delegate IntPtr WP(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct WC { public uint style; public WP proc; public int a, b; public IntPtr inst, icon, cur, bg; public string menu, name; }
+  [StructLayout(LayoutKind.Sequential)] struct RC { public int l, t, r, b; }
+  [StructLayout(LayoutKind.Sequential)] struct PT { public IntPtr dc; public int erase; public RC rc; public int x, y; [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] z; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WC c);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string c, string t, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr d);
+  [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetMessageW(out MSG m, IntPtr h, uint a, uint b);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref MSG m);
+  [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern void PostQuitMessage(int n);
+  [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
+  [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
+  [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint n);
+  [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr f);
+  [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr r, bool e);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int n);
+  [DllImport("user32.dll")] static extern IntPtr BeginPaint(IntPtr h, out PT p);
+  [DllImport("user32.dll")] static extern bool EndPaint(IntPtr h, ref PT p);
+  [DllImport("user32.dll")] static extern int FillRect(IntPtr dc, ref RC r, IntPtr b);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int DrawTextW(IntPtr dc, string s, int n, ref RC r, uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr dc, int n);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(uint c);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+  [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+  [DllImport("gdi32.dll")] static extern uint SetTextColor(IntPtr dc, uint c);
+  [DllImport("gdi32.dll")] static extern int SetBkMode(IntPtr dc, int m);
+  [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateFontW(int h, int w, int e, int o, int g, uint i, uint u, uint s, uint c, uint p, uint q, uint a, uint f, string n);
+  static readonly object key = new object(); static volatile IntPtr win; static WP keep; static IntPtr font; static int dpi = 96, tick; static bool gone;
+  static string head = "", tail = "", shown = ""; static bool wait;
+  public static void Start(bool img) { System.Threading.Thread t = new System.Threading.Thread(delegate() { try { Run(img); } catch { } }); t.IsBackground = true; t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); }
+  public static void Say(string h, string t, bool w) { lock (key) { head = h ?? ""; tail = t ?? ""; wait = w; tick = Environment.TickCount; } if (win != IntPtr.Zero) PostMessageW(win, 0x8001, IntPtr.Zero, IntPtr.Zero); }
+  public static void Stop() { gone = true; if (win != IntPtr.Zero) PostMessageW(win, 0x10, IntPtr.Zero, IntPtr.Zero); }
+  static void Run(bool img) {
+    keep = Proc; WC c = new WC(); c.proc = keep; c.name = "MacroStudioStrip"; RegisterClassW(ref c);
+    IntPtr dc = GetDC(IntPtr.Zero); dpi = Math.Max(96, GetDeviceCaps(dc, 90)); ReleaseDC(IntPtr.Zero, dc);
+    font = CreateFontW(-15 * dpi / 96, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Malgun Gothic");
+    IntPtr h = CreateWindowExW(0x080800A8, c.name, "NAME", 0x80000000, 0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);   // 맨 위 · 마우스가 지나감 · 작업 표시줄에 없음 · 앞 창을 안 뺏음
+    if (h == IntPtr.Zero) return;
+    SetLayeredWindowAttributes(h, 0, 240, 2); if (!SetWindowDisplayAffinity(h, 0x11) && img) { DestroyWindow(h); return; }   // 화면 찍기에서 빠짐 (이미지 찾기·실패 사진을 안 가리게)
+    win = h; if (gone) { DestroyWindow(h); return; }
+    SetTimer(h, new IntPtr(1), 1000, IntPtr.Zero); PostMessageW(h, 0x8001, IntPtr.Zero, IntPtr.Zero);
+    MSG m; while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) DispatchMessageW(ref m);
+  }
+  static string Text() { lock (key) { if (head == "") return ""; int s = unchecked(Environment.TickCount - tick) / 1000; return head + (s >= 3 && !wait ? " · " + s + "초째" : "") + tail; } }
+  static IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l) {
+    try {
+      if (m == 0x8001 || m == 0x113) {
+        string s = Text(); if (m == 0x113 && s == shown) return IntPtr.Zero; shown = s; if (s == "") { ShowWindow(h, 0); return IntPtr.Zero; }
+        RC r = new RC(); IntPtr dc = GetDC(h), old = SelectObject(dc, font); DrawTextW(dc, s, -1, ref r, 0xC20); SelectObject(dc, old); ReleaseDC(h, dc);
+        int sw = GetSystemMetrics(0), ww = Math.Min(sw * 9 / 10, r.r + 36 * dpi / 96); SetWindowPos(h, new IntPtr(-1), (sw - ww) / 2, 0, ww, 32 * dpi / 96, 0x50); InvalidateRect(h, IntPtr.Zero, false); return IntPtr.Zero;
+      }
+      if (m == 0xF) {
+        PT p; IntPtr dc = BeginPaint(h, out p); RC r = new RC(); r.r = 9999; r.b = 999; bool y; lock (key) y = wait; IntPtr b = CreateSolidBrush(y ? 0x3DC8FFu : 0x3A1B1Fu); FillRect(dc, ref r, b); DeleteObject(b);
+        int sw = GetSystemMetrics(0); RC q = new RC(); q.l = 14 * dpi / 96; IntPtr old = SelectObject(dc, font); RC z = new RC(); DrawTextW(dc, shown, -1, ref z, 0xC20); q.r = Math.Min(sw * 9 / 10, z.r + 36 * dpi / 96) - q.l; q.b = 32 * dpi / 96;
+        SetBkMode(dc, 1); SetTextColor(dc, y ? 0x000000u : 0xFFFFFFu); DrawTextW(dc, shown, -1, ref q, 0x8825); SelectObject(dc, old); EndPaint(h, ref p); return IntPtr.Zero;
+      }
+      if (m == 0x10) { DestroyWindow(h); return IntPtr.Zero; }
+      if (m == 2) { win = IntPtr.Zero; PostQuitMessage(0); return IntPtr.Zero; }
+    } catch { }
+    return DefWindowProcW(h, m, w, l);
+  }
+}`.replace('"NAME"', '"' + STRIP_NAME + '"');
+function psStripFns(l) {
+  return ['# 🪧 도는 동안 화면 맨 위 작은 띠: 지금 하는 동작 (마우스는 지나가고, 화면 찍기에는 안 나옴). 못 띄워도 매크로는 계속',
+    '$script:strip = $false; $script:stripAt = $null',
+    `$script:stripNo = @{ ${stripNos(l).map(([i, n]) => `${psStr(i)} = ${psStr(n)}`).join('; ')} }`,
+    `function StripOn(){ if($Step -or $script:strip){ return }; try { [McStrip]::Start($${stripCam(l) ? 'true' : 'false'}); $script:strip = $true; [McStrip]::Say(${psStr(STRIP_SOON)}, ${psStr(STRIP_TAIL)}, $false) } catch {} }`,
+    'function StripLog($m){   # 실행 기록의 ▶ 줄 → 띠의 글',
+    '  try {',
+    "    if($m -match '^▶ ([\\s\\S]*?)(?:  #([0-9A-Za-z_-]+))?$'){ $script:stripAt = [string]$script:stripNo[[string]$matches[2]] + $matches[1]; StripBack }",
+    "    elseif($m.StartsWith('=== ') -and -not $m.StartsWith('=== 시작')){ $script:strip = $false; [McStrip]::Stop() }",
+    '  } catch {}',
+    '}',
+    `function StripBack(){ if($script:strip -and $script:stripAt){ try { [McStrip]::Say($script:stripAt, $(if($script:DryRun){ ${psStr(STRIP_DRY)} } else { ${psStr(STRIP_TAIL)} }), $false) } catch {} } }`,
+    `function StripAsk($say){ if($script:strip){ try { [McStrip]::Say($say, '', $true) } catch {} } }   # 멈춰서 기다리는 동안은 노란 띠`];
+}
+function pyStripFns(l) {
+  return ['# 🪧 도는 동안 화면 맨 위 작은 띠: 지금 하는 동작 (마우스는 지나가고, 화면 찍기에는 안 나옴). 못 띄워도 매크로는 계속',
+    '_strip = {"on": False, "at": None, "win": None, "gone": False, "head": "", "tail": "", "wait": False, "t": 0.0, "shown": "", "img": False, "keep": None}',
+    `_strip_no = {${stripNos(l).map(([i, n]) => `${pyJ(i)}: ${pyJ(n)}`).join(', ')}}`,
+    'def strip_on():',
+    '    if _strip["on"] or _step["v"] or sys.platform != "win32": return',
+    '    try:',
+    `        import threading; _strip["img"] = ${stripCam(l) ? 'True' : 'False'}; _strip["on"] = True; strip_say(${pyJ(STRIP_SOON)}, ${pyJ(STRIP_TAIL)}, False); threading.Thread(target=_strip_run, daemon=True).start()`,
+    '    except Exception: _strip["on"] = False',
+    'def strip_say(head, tail, wait):',
+    '    _strip.update(head=head, tail=tail, wait=wait, t=time.monotonic())',
+    '    if _strip["win"]: _strip["win"](0x8001)',
+    'def strip_log(m):   # 실행 기록의 ▶ 줄 → 띠의 글',
+    '    if not _strip["on"]: return',
+    '    r = re.match(r"^▶ ([\\s\\S]*?)(?:  #([0-9A-Za-z_-]+))?$", m)',
+    '    if r: _strip["at"] = _strip_no.get(r.group(2) or "", "") + r.group(1); strip_back()',
+    '    elif m.startswith("=== ") and not m.startswith("=== 시작"): strip_off()',
+    'def strip_back():',
+    `    if _strip["on"] and _strip["at"]: strip_say(_strip["at"], ${pyJ(STRIP_DRY)} if _dry["v"] else ${pyJ(STRIP_TAIL)}, False)`,
+    'def strip_ask(say):   # 멈춰서 기다리는 동안은 노란 띠',
+    '    if _strip["on"]: strip_say(say, "", True)',
+    'def strip_off():',
+    '    _strip["on"] = False; _strip["gone"] = True',
+    '    if _strip["win"]: _strip["win"](0x10)',
+    'def _strip_text():',
+    '    s = int(time.monotonic() - _strip["t"])',
+    '    return "" if not _strip["head"] else _strip["head"] + (" · " + str(s) + "초째" if s >= 3 and not _strip["wait"] else "") + _strip["tail"]',
+    'def _strip_run():',
+    '    try: _strip_loop()',
+    '    except Exception: pass',
+    '    _strip["win"] = None',
+    'def _strip_loop():',
+    '    import ctypes; from ctypes import wintypes as t; u = ctypes.WinDLL("user32"); g = ctypes.WinDLL("gdi32"); P = ctypes.c_void_p; I = ctypes.c_int; U = ctypes.c_uint; W = ctypes.c_wchar_p; R = ctypes.POINTER(t.RECT); L = ctypes.c_ssize_t',
+    '    WP = ctypes.WINFUNCTYPE(L, P, U, ctypes.c_size_t, L)',
+    '    class WC(ctypes.Structure): _fields_ = [("style", U), ("proc", WP), ("a", I), ("b", I), ("inst", P), ("icon", P), ("cur", P), ("bg", P), ("menu", W), ("name", W)]',
+    '    class PT(ctypes.Structure): _fields_ = [("dc", P), ("erase", I), ("rc", t.RECT), ("x", I), ("y", I), ("z", ctypes.c_byte * 32)]',
+    '    def f(d, n, r, *a): x = getattr(d, n); x.restype = r; x.argtypes = a; return x',
+    '    Def = f(u, "DefWindowProcW", L, P, U, ctypes.c_size_t, L); Post = f(u, "PostMessageW", I, P, U, ctypes.c_size_t, L); Get = f(u, "GetMessageW", I, ctypes.POINTER(t.MSG), P, U, U); Disp = f(u, "DispatchMessageW", L, ctypes.POINTER(t.MSG))',
+    '    Reg = f(u, "RegisterClassW", ctypes.c_ushort, ctypes.POINTER(WC)); New = f(u, "CreateWindowExW", P, U, W, W, U, I, I, I, I, P, P, P, P); Kill = f(u, "DestroyWindow", I, P); Show = f(u, "ShowWindow", I, P, I); Pos = f(u, "SetWindowPos", I, P, P, I, I, I, I, U)',
+    '    Layer = f(u, "SetLayeredWindowAttributes", I, P, U, ctypes.c_ubyte, U); Aff = f(u, "SetWindowDisplayAffinity", I, P, U); Timer = f(u, "SetTimer", P, P, P, U, P); Inv = f(u, "InvalidateRect", I, P, P, I); Met = f(u, "GetSystemMetrics", I, I)',
+    '    Beg = f(u, "BeginPaint", P, P, ctypes.POINTER(PT)); End = f(u, "EndPaint", I, P, ctypes.POINTER(PT)); Fill = f(u, "FillRect", I, P, R, P); Draw = f(u, "DrawTextW", I, P, W, I, R, U); GetDC = f(u, "GetDC", P, P); Rel = f(u, "ReleaseDC", I, P, P)',
+    '    Cap = f(g, "GetDeviceCaps", I, P, I); Brush = f(g, "CreateSolidBrush", P, U); Del = f(g, "DeleteObject", I, P); Sel = f(g, "SelectObject", P, P, P); Col = f(g, "SetTextColor", U, P, U); Bk = f(g, "SetBkMode", I, P, I); Font = f(g, "CreateFontW", P, I, I, I, I, I, U, U, U, U, U, U, U, U, W)',
+    '    dc = GetDC(None); dpi = max(96, Cap(dc, 90)); Rel(None, dc); font = Font(-15 * dpi // 96, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Malgun Gothic")',
+    '    def width(dc): r = t.RECT(); Draw(dc, _strip["shown"], -1, ctypes.byref(r), 0xC20); return min(Met(0) * 9 // 10, r.right + 36 * dpi // 96)',
+    '    def proc(h, m, w, l):',
+    '        try:',
+    '            if m in (0x8001, 0x113):',
+    '                s = _strip_text()',
+    '                if m == 0x113 and s == _strip["shown"]: return 0',
+    '                _strip["shown"] = s',
+    '                if not s: Show(h, 0); return 0',
+    '                dc = GetDC(h); old = Sel(dc, font); ww = width(dc); Sel(dc, old); Rel(h, dc)',
+    '                Pos(h, P(-1), (Met(0) - ww) // 2, 0, ww, 32 * dpi // 96, 0x50); Inv(h, None, 0); return 0',
+    '            if m == 0xF:',
+    '                p = PT(); dc = Beg(h, ctypes.byref(p)); b = Brush(0x3DC8FF if _strip["wait"] else 0x3A1B1F); r = t.RECT(0, 0, 9999, 999); Fill(dc, ctypes.byref(r), b); Del(b)',
+    '                old = Sel(dc, font); pad = 14 * dpi // 96; r = t.RECT(pad, 0, width(dc) - pad, 32 * dpi // 96); Bk(dc, 1); Col(dc, 0 if _strip["wait"] else 0xFFFFFF); Draw(dc, _strip["shown"], -1, ctypes.byref(r), 0x8825); Sel(dc, old); End(h, ctypes.byref(p)); return 0',
+    '            if m == 0x10: Kill(h); return 0',
+    '            if m == 2: _strip["win"] = None; u.PostQuitMessage(0); return 0',
+    '        except Exception: pass',
+    '        return Def(h, m, w, l)',
+    '    c = WC(); c.proc = _strip["keep"] = WP(proc); c.name = "MacroStudioStrip"; Reg(ctypes.byref(c))',
+    `    h = New(0x080800A8, c.name, ${pyJ(STRIP_NAME)}, 0x80000000, 0, 0, 10, 10, None, None, None, None)   # 맨 위 · 마우스가 지나감 · 작업 표시줄에 없음 · 앞 창을 안 뺏음`,
+    '    if not h: return',
+    '    Layer(h, 0, 240, 2)',
+    '    if not Aff(h, 0x11) and _strip["img"]: Kill(h); return   # 화면 찍기에서 빠짐 (이미지 찾기·실패 사진을 안 가리게)',
+    '    if _strip["gone"]: Kill(h); return',
+    '    _strip["win"] = lambda m: Post(h, m, 0, 0); Timer(h, P(1), 1000, None); Post(h, 0x8001, 0, 0); m = t.MSG()',
+    '    while Get(ctypes.byref(m), None, 0, 0) > 0: Disp(ctypes.byref(m))'];
 }
 function genAuto() {
   return String.raw`# -*- 매크로 설계소: 저절로 실행 -*-   (정해진 시각 = 윈도우 작업 스케줄러 · 파일이나 창이 생기면 = 매크로 설계소 → 작업방의 RUN.bat --auto → 이 파일)
@@ -17750,6 +17914,7 @@ function psRunLogFns(l) {
     '# 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩 (시작·동작·오류·확인·AI 답). 실패해도 매크로는 계속',
     '$script:RunLogFile = $null',
     'function RunLog($msg){',
+    '  if($script:strip){ StripLog ([string]$msg) }',
     '  try {',
     "    if(-not $script:RunLogFile){ $d = Join-Path $PSScriptRoot '실행기록'; if(-not (Test-Path -LiteralPath $d)){ $null = New-Item -ItemType Directory -Path $d -Force }; $script:RunLogFile = Join-Path $d ((Get-Date).ToString('yyyy-MM-dd') + '.log') }",
     "    [System.IO.File]::AppendAllText($script:RunLogFile, ((Get-Date).ToString('HH:mm:ss') + \"`t\" + ([string]$msg -replace '[\\r\\n]+', ' ') + \"`r`n\"), (New-Object System.Text.UTF8Encoding $true))",
@@ -17770,6 +17935,7 @@ function pyRunLogFns(l) {
     '        if not _runlog[0]:',
     "            d = os.path.join(BASE_DIR, '실행기록'); os.makedirs(d, exist_ok=True)",
     "            _runlog[0] = os.path.join(d, datetime.date.today().isoformat() + '.log')",
+    "        strip_log(str(msg))",
     "        with open(_runlog[0], 'a', encoding='utf-8-sig') as f: f.write(time.strftime('%H:%M:%S') + '\\t' + re.sub(r'[\\r\\n]+', ' ', str(msg)) + '\\n')",
     '    except Exception: pass',
     'def run_die(e):   # 예상 못 한 오류로 끝날 때. 글에는 값이 섞일 수 있어 종류와 줄 번호만',

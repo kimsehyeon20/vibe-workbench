@@ -19,7 +19,7 @@ class Fn:
 class Dll:
     def __init__(s, n): pass
     def __getattr__(s, n): f = Fn(n); setattr(s, n, f); return f
-ctypes.WinDLL = Dll
+ctypes.WinDLL = Dll; stripped = []; strip_ask = lambda s: stripped.append(1); strip_back = lambda: stripped.append(0)
 ${Y}
 call_man("멈춤글"); shown = bool(_bell["n"])
 for t in range(0, 1300, 5): clock[0] = float(t); remind()
@@ -34,7 +34,7 @@ public class FakeIcon { public object Icon; string t = ""; public string Text { 
 ${cut(ps, 'function CallMan(', 'function Remind()').replace('New-Object System.Windows.Forms.NotifyIcon', 'New-Object FakeIcon').replace('[System.Drawing.SystemIcons]::Warning', '1')}
 ${cut(ps, 'function Remind()', '\n').replace(/\[console\]::Beep\(\d+, \d+\);?/g, '$script:said += $s; ')}
 ${ps.slice(ps.indexOf('function ManCame()'), ps.indexOf('\n', ps.indexOf('function ManCame()')))}
-$script:bell = $null; $script:said = @(); CallMan '멈춤글'; $i = $script:bell; "$($i.Text)|$($i.Visible)|$($i.Shown)"
+function StripAsk($s){}; function StripBack {}; $script:bell = $null; $script:said = @(); CallMan '멈춤글'; $i = $script:bell; "$($i.Text)|$($i.Visible)|$($i.Shown)"
 foreach($t in 0..259){ $script:bellT = [pscustomobject]@{ Elapsed = [pscustomobject]@{ TotalSeconds = $t * 5 } }; Remind }; (@($script:said) | Select-Object -Unique) -join ','; ManCame; "$($i.Visible)$($i.Shown -like '*거둠') $($null -eq $script:bell)"`);
     const r = spawnSync(T.pwsh, ['-NoProfile', '-File', g], { encoding: 'utf8' }), x = r.stdout.trim().split(/\r?\n/); ok(/^매크로.*\|True\|매크로.*\|멈춤글$/.test(x[0]) && x[1] === '60,300,900' && x[2] === 'FalseTrue True', `PowerShell: ${JSON.stringify(x)} ${r.stderr.slice(0, 400)}`); ok(x[0].split('|')[0].length <= 63, 'PowerShell: 이름 63글자까지');
   }
