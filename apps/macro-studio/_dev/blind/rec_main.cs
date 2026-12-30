@@ -47,20 +47,24 @@ public static class Rec {
   public static void Go(string[] args) {
     live = args[0]; pics = args[1]; point = args[2] == "1"; int barH = 40; Wire.On(); FakeHan(1);
     core = new RecCore(); hook = new RecHook(core, false); if (pics != "" && !point) hook.Pics = 1;
-    form = new Form(); form.MinimizeBox = false; form.MaximizeBox = false; form.Text = point ? "가리키기 — 매크로 설계소" : "동작 녹화 — 매크로 설계소"; form.TopMost = true; form.StartPosition = FormStartPosition.Manual; form.ShowInTaskbar = false;
-    form.Font = new System.Drawing.Font("Malgun Gothic", 9.5f); form.ClientSize = new System.Drawing.Size(360, 300); System.Drawing.Rectangle wa = Screen.PrimaryScreen.Bounds; form.Location = new System.Drawing.Point(wa.Right - 360 - 14, wa.Bottom - barH - 300 - 36);
+    form = new Form(); form.MinimizeBox = false; form.MaximizeBox = false; form.Text = point ? "화면에서 집기 — 매크로 설계소" : "동작 녹화 — 매크로 설계소"; form.TopMost = true; form.StartPosition = FormStartPosition.Manual; form.ShowInTaskbar = false;
+    form.Font = new System.Drawing.Font("Malgun Gothic", 9.5f); form.ClientSize = new System.Drawing.Size(380, point ? 110 : 350); System.Drawing.Rectangle wa = Screen.PrimaryScreen.Bounds; form.Location = new System.Drawing.Point(wa.Right - 380 - 14, wa.Bottom - barH - (point ? 110 : 350) - 36);
     Label status = new Label(); status.Dock = DockStyle.Top; status.Height = 62; status.Padding = new Padding(8, 6, 8, 0); status.Text = "";
     FlowLayoutPanel bar = new FlowLayoutPanel(); bar.Dock = DockStyle.Top; bar.AutoSize = true; bar.AutoSizeMode = AutoSizeMode.GrowAndShrink; bar.Padding = new Padding(4); bar.WrapContents = true;
     FlowLayoutPanel opt = new FlowLayoutPanel(); opt.Dock = DockStyle.Top; opt.AutoSize = true; opt.AutoSizeMode = AutoSizeMode.GrowAndShrink; opt.Padding = new Padding(4, 0, 4, 2);
     CheckBox cWait = new CheckBox(); cWait.Text = "기다린 시간도 기록"; cWait.AutoSize = true; cWait.Checked = true; CheckBox cName = new CheckBox(); cName.Text = "단추·링크는 이름으로 찾기"; cName.AutoSize = true; cName.Checked = true; opt.Controls.Add(cWait); opt.Controls.Add(cName);
     cWait.CheckedChanged += delegate { core.RecordWaits = cWait.Checked; }; cName.CheckedChanged += delegate { core.UseNames = cName.Checked; };
     ListBox lb = new ListBox(); lb.Dock = DockStyle.Fill; lb.IntegralHeight = false; lb.HorizontalScrollbar = true;
-    Label hint = new Label(); hint.Dock = DockStyle.Bottom; hint.Height = 38; hint.Padding = new Padding(8, 2, 8, 2);
+    Label hint = new Label(); hint.Dock = DockStyle.Bottom; hint.Height = 58; hint.Padding = new Padding(8, 2, 8, 2);
     hint.Text = HINT;
     if (!point) {
       Btn(bar, "■ 끝내고 프로그램으로 (F9)", delegate { End(); });
-      Btn(bar, "지우기", delegate { if (lb.SelectedIndex < 0) { MessageBox.Show(form, "지울 동작을 목록에서 고르세요.", "동작 녹화"); return; } core.RemoveAt(lb.SelectedIndex); });
-      Btn(bar, "버리기", delegate { core.Clear(); End(); });
+      Btn(bar, "고른 줄 지우기", delegate { if (lb.SelectedIndex < 0) { MessageBox.Show(form, "지울 동작을 목록에서 고르세요.", "동작 녹화"); return; } core.RemoveAt(lb.SelectedIndex); });
+      Btn(bar, "녹화 버리기", delegate {
+        bool act = hook.Active; if (act) { hook.Active = false; core.EndText(); core.PauseClock(hook.Now); }
+        int n = core.Copy().Length; if (n > 0 && MessageBox.Show(form, "지금 녹화한 동작 " + n + "개를 버리고 끝낼까요?\n전부터 있던 동작은 그대로 있어요.", "동작 녹화", MessageBoxButtons.YesNo) != DialogResult.Yes) { if (act && !over) { core.ResumeClock(hook.Now); hook.Active = true; } return; }
+        if (over) return; core.Clear(); End();
+      });
       form.Controls.Add(lb); form.Controls.Add(opt); form.Controls.Add(bar); form.Controls.Add(status); form.Controls.Add(hint);
     } else form.Controls.Add(status);
     pop = new Form(); pop.FormBorderStyle = FormBorderStyle.None; pop.ShowInTaskbar = false; pop.TopMost = true; pop.StartPosition = FormStartPosition.Manual; pop.Font = form.Font; pop.BackColor = System.Drawing.Color.FromArgb(94, 53, 177);
@@ -83,14 +87,14 @@ public static class Rec {
         int sig = hook.Signal; if (sig != 0) { hook.Signal = 0; if (sig == 2) { if (point) { hook.StopPoint(); over = true; form.Close(); return; } End(); return; } if (sig == 1 && !point) { hook.Active = !hook.Active; if (!hook.Active) { core.EndText(); core.PauseClock(hook.Now); } else core.ResumeClock(hook.Now); } }
         if (point) {
           RecPoint p = hook.Take(); if (p != null) { hook.StopPoint(); Out(p.Json()); over = true; form.Close(); return; }
-          hook.Look(); status.Text = "바꿀 것 위에 마우스를 올리고 F8 (클릭 안 해요) · F9 = 그만\n" + hook.PointStatus(); return;
+          hook.Look(); status.Text = "집을 것 위에 마우스를 올리고 F8 을 누르세요 (눌러지지 않아요)\nF9 = 그만\n" + hook.PointStatus(); return;
         }
         PopTick(); string[] snap = core.Snapshot(); string j = string.Join("\n", snap);
         if (j != last) {
           int sel = lb.SelectedIndex; lb.BeginUpdate(); lb.Items.Clear(); foreach (string x in snap) lb.Items.Add(x); lb.EndUpdate(); if (lb.Items.Count > 0) lb.TopIndex = lb.Items.Count - 1; last = j;
           string[] q = new string[snap.Length]; for (int i = 0; i < snap.Length; i++) q[i] = RecCore.J(snap[i]); Out("{\"kind\":\"macro-studio-live\",\"lines\":[" + string.Join(",", q) + "]}");
         }
-        status.Text = hook.Active ? "● 녹화 중 (" + snap.Length + "개) — 평소처럼 클릭·입력하세요. F9 = 끝\n" + (hook.Word != "" ? hook.Word : hook.Asking ? "마우스 아래 것을 읽는 중…" : "F7 = 마우스 아래 것 읽기·기다리기·올리기") : "|| 잠깐 멈춤 — F8 = 계속, F9 = 녹화 끝";
+        status.Text = hook.Active ? "● 녹화 중 (" + snap.Length + "개) — 평소처럼 클릭·입력하세요. F9 = 끝\n" + (hook.Word != "" ? hook.Word : hook.Asking ? "마우스 아래 것을 읽는 중…" : "누르는 것은 진짜로 눌려요. 저장·상신은 해도 될 때만 누르세요.") : "|| 잠깐 멈춤 — F8 = 계속, F9 = 녹화 끝";
       } catch (Exception e) { FakeUia.Ask("! " + e.Message.Replace("\n", " ")); }
     };
     form.FormClosing += delegate { if (!over && !point) { hook.Active = false; hook.Stop(); core.EndText(); if (core.Copy().Length > 0) { System.Drawing.Rectangle b = Screen.PrimaryScreen.Bounds; if (pics != "") try { core.SavePics(pics); } catch { } Out(core.ToJson("녹화 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"), b.Width, b.Height)); } else Out(""); over = true; } tm.Stop(); pop.Dispose(); };

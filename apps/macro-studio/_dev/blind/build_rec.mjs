@@ -10,7 +10,7 @@ const swap = (a, b) => { if (!c.includes(a)) throw new Error('없음: ' + a); c 
 swap('{ return 0x0409; }', '{ return 0x0412; }'); swap('intptr_t ImmGetDefaultIMEWnd(intptr_t h) { return 0; }', 'static int han; void FakeHan(int on) { han = on; }\nintptr_t ImmGetDefaultIMEWnd(intptr_t h) { return 5; }'); swap('{ *res = 0; return 0; }', '{ *res = han; return 1; }');
 fs.writeFileSync(path.join(out, 'u32.c'), c);
 for (const n of ['libfakeuser32.so', 'libuser32.dll.so']) { const r = spawnSync('gcc', ['-shared', '-fPIC', '-o', path.join(out, n), path.join(out, 'u32.c')], { encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); }
-const hint = /\$hint\.Text = "([^"]+)"/.exec(REC)[1].replace(/`n/g, '\\n');
+const hint = [...REC.matchAll(/\$hint\.Text = "([^"]+)"/g)].pop()[1].replace(/`n/g, '\\n');
 const main = fs.readFileSync(path.join(here, 'rec_main.cs'), 'utf8').replace('HINT', () => '"' + hint + '"');
 const edit = cs => { const r = swapWin(cs).replace(/Process\.GetProcessById\(\(pick \?\? e\)\.Current\.ProcessId\)\.ProcessName/, '"msedge"'); if (!r.includes('t.App = "msedge"')) throw new Error('프로그램 이름 자리를 못 찾음'); return 'using System.Windows.Forms;\n' + r; };
 const p = recTyper(out, REC, { waits: {}, tag: 'rec', edit, main: main + '\n  }' });
