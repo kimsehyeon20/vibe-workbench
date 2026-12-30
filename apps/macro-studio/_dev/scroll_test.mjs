@@ -403,7 +403,7 @@ if (T.pwsh) {
   const L = ['$script:kq = 0; $script:canRestart = $false; $script:HealXY = $null; $script:ConfirmAll = @{}; $script:ClipStale = @{}; $script:SkipRounds = 0',
     "$script:MacroVars = New-Object 'System.Collections.Generic.Dictionary[string,string]'",
     'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) }', 'function Start-Sleep { param($Milliseconds, $Seconds) [FakeUia]::Pass([int]$Milliseconds) }',
-    'function StepGate { $true }', 'function MousePos(){ return @(5,5) }', 'function MoveMouse($x,$y){}', 'function Scroll($d,$n){}',
+    'function AfterSnap($a){}', 'function AfterSay($a, $b, $c){}', 'function StepGate { $true }', 'function MousePos(){ return @(5,5) }', 'function MoveMouse($x,$y){}', 'function Scroll($d,$n){}',
     'function ClickAt($x,$y,$b,$d){ [void]$script:cl.Add("$x,$y") }',
     'function ErrorPause($msg){ [void]$script:asks.Add([string]$msg); if($script:ans.Count -eq 0){ return "skip" }; $a = $script:ans.Dequeue(); if($a -eq 7){ return "skip" }; return "retry" }',
     'function ConfirmStep { if($script:ans.Count -eq 0){ return $false }; return ($script:ans.Dequeue() -eq "y") }', '$all = @{}'];

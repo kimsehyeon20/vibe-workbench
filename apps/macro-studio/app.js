@@ -1584,7 +1584,7 @@ function runNo(s) { const n = stepNo(s.id, genRoot); return n ? n.replace(/^(\d+
 /* 도는 동안 검은 창의 제목과 첫 줄 (W3). 제목 끝의 '— 매크로 설계소'는 우리 창이라는 표시라 창 찾기(McView.Ours·_view_ours)가 건너뜀 */
 const RUN_TITLE = { run: ['▶', '실행 중'], dry: ['🧪', '시험 실행 중'], step: ['👣', '한 단계씩 실행 중'] };
 function runTitle(l, k) { const [i, w] = RUN_TITLE[k]; return `${i} ${sayCut(l.name, 40) || '매크로'} ${w} · ${CTRL_KEYS.pauseLabel} 잠깐 멈춤 · ${CTRL_KEYS.stopLabel} 끝내기 — 매크로 설계소`; }
-const RUN_KEYS = `단축키: ${CTRL_KEYS.pauseLabel} = 잠깐 멈춤·다시 가기 / ${CTRL_KEYS.stopLabel} = 끝내기 / ${CTRL_KEYS.restartLabel} = 처음부터 다시  (도는 동안 이 키는 다른 프로그램에 안 가요)`;
+const RUN_KEYS = `단축키: ${CTRL_KEYS.pauseLabel} = 잠깐 멈춤·다시 가기 / ${CTRL_KEYS.stopLabel} = 끝내기 / ${CTRL_KEYS.restartLabel} = 처음부터 다시  (도는 동안 이 키는 다른 프로그램에 안 가요. 매크로가 물을 때의 F8·F7 뜻은 그때 밑에 적혀 나와요)`;
 function runHello(l) { return `"${sayCut(l.name, 40) || '매크로'}" 준비하는 중이에요. 몇 초 걸릴 수 있어요 …`; }
 /* ===== 표로 보기 (J4): 넓은 프로그램 창에서 한 줄 = 번호 | 명령 | 대상 | 값 (Selenium IDE 의 Command·Target·Value). 뜻은 stepSay 와 같고, 켜고 끄는 것은 desk.js 의 deskWide */
 let TABLE = false;
@@ -10018,6 +10018,141 @@ function pressRisk(s) {   // 누르면 되돌릴 수 없는 단추면 그 이름
   const nm = String((s.type === 'imgclick' ? cleanImgName(s.img) : s.type === 'textclick' ? s.text : webText(s)) || ''), rn = String((s.rec || {}).name || '');
   return ROW_RISK.test([nm, rn, note].join('\n')) ? ((ROW_RISK.test(rn) ? rn : nm) || rn || short).slice(0, 40) : '';   // 메모에만 있으면 화면에 보이는 이름으로
 }
+/* 💬 화면의 답 (W4 평가 34·72): 저장·등록·상신처럼 되돌릴 수 없는 단추를 누른 뒤, 화면에 '새로' 나온 말을 읽어 기록·끝 알림·엑셀 결과 열에 남김 ("저장되었습니다. 접수번호 S26-004").
+   아무 말도 안 나오면 들어갔는지 보라고 알림. 멈추지는 않음(말이 없는 화면도 많아서). 규칙은 두 언어가 같음(after_test).
+   누르면 "저장할까요?" 가 뜨고 [확인]을 누르는 흐름이 많아서, 바로 뒤의 확인·예 단추까지 한 묶음으로 봄 */
+const AFTER_OK = /^(확인|예|네|ok|yes)$/i, AFTER_PASS = ['wait', 'scene', 'win', 'guard'];
+function afterPlan(steps, out = new Map()) {   // id → { first, end }
+  let last = null;
+  (steps || []).filter(s => !isOff(s)).forEach(s => {
+    if (s.type === 'webclick' && pressRisk(s)) { const o = { first: true, end: true }; out.set(s.id, o); last = o; }
+    else if (last && s.type === 'webclick' && (s.act || 'click') === 'click' && AFTER_OK.test(String((s.rec || {}).name || webText(s) || '').replace(/\(.*?\)/g, '').trim())) { last.end = false; const o = { first: false, end: true }; out.set(s.id, o); last = o; }
+    else if (!AFTER_PASS.includes(s.type)) last = null;
+    (childListsOf(s) || []).forEach(c => afterPlan(s[c.key], out));
+  });
+  return out;
+}
+let genAfter = new Map();   // 만드는 중인 매크로의 afterPlan
+const AFTER_SAY = '   → 화면의 답: ', AFTER_BAD = '   → 화면의 답(살펴볼 것): ', AFTER_NONE = '   → 누른 뒤 화면에 새로 나온 말이 없어요 — 들어갔는지 업무 화면에서 확인하세요';
+const AFTER_RX = {   // 소문자·대문자 안 가림. 두 언어가 같이 아는 꼴만
+  skip: '^(조회|검색|첨부|표시|등록된|데이터|자료|내용|결과).{0,14}없습니다',
+  bad: '(오류|에러|실패|잘못|초과|만료|입력하|입력해|선택하|선택해|권한이 없|않습니다|않았습니다|못했습니다|할 수 없|중복|error|failed|invalid|denied)',
+  good: '(되었습니다|됐습니다|하였습니다|했습니다|되었어요|됐어요|했어요|완료되|완료하|successfully|has been|saved)',
+  num: '(접수|문서|신청|등록|주문|요청|처리|관리|결재|품의)[ ]?번호.*[0-9]', head: '번호[ ]?[:：]?$', id: '^[A-Za-z0-9][A-Za-z0-9#:/._ -]{2,29}$',
+  brief: '^(저장|등록|접수|제출|전송|발송|상신|승인|처리|신청|삭제|결재)( ?완료|됨)[.!]?$',
+};
+function psAfterFns() {
+  const R = AFTER_RX;
+  return [
+    '# ---- 💬 화면의 답: 되돌릴 수 없는 단추를 누른 뒤 화면에 새로 나온 말 ----',
+    '$script:aft = $null; $script:aftGot = $false; $script:aftNo = @{}',
+    'function AfterTexts(){   # 맨 앞 창(브라우저면 그 쪽)에 보이는 글자들. $null = 모름',
+    "  $top = WebTopWindow ''; if($null -eq $top){ return $null }; $in = WebRoot $top; if($null -eq $in){ return $null }",
+    '  $AE = [System.Windows.Automation.AutomationElement]; $c = New-Object System.Windows.Automation.CacheRequest; $c.Add($AE::NameProperty)',
+    '  $c.Push(); try { $all = $in.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text))) } finally { $c.Pop() }',
+    "  $o = New-Object 'System.Collections.Generic.List[string]'; foreach($e in $all){ try { $t = ([string]$e.Cached.Name -replace '\\s+', ' ').Trim(); if($t -ne ''){ $o.Add($t) } } catch {} }",
+    '  return ,$o.ToArray()',
+    '}',
+    "function AfterPick([string[]]$old, [string[]]$new){   # → @(어떤 것, 말): none = 그대로 · seen = 바뀌었지만 답 같은 말은 없음 · ok · bad",
+    "  $n = New-Object 'System.Collections.Generic.Dictionary[string,int]'; foreach($t in $old){ if($n.ContainsKey($t)){ $n[$t]++ } else { $n[$t] = 1 } }",
+    "  $fresh = New-Object 'System.Collections.Generic.HashSet[int]'; for($i = 0; $i -lt $new.Count; $i++){ $t = $new[$i]; if($n.ContainsKey($t) -and $n[$t] -gt 0){ $n[$t]-- } else { [void]$fresh.Add($i) } }",
+    "  if($fresh.Count -eq 0){ return @('none', '') }",
+    "  $hit = New-Object 'System.Collections.Generic.List[string]'; $few = New-Object 'System.Collections.Generic.List[string]'; $good = $false; $bad = $false",
+    '  for($i = 0; $i -lt $new.Count -and $hit.Count -lt 4; $i++){',
+    '    $t = $new[$i]; if(-not $fresh.Contains($i) -or $t.Length -gt 200 -or $t -match ' + psStr(R.skip) + '){ continue }',
+    "    $j = $i + 1; $x = ''; if($j -lt $new.Count -and $fresh.Contains($j) -and $new[$j] -match " + psStr(R.id) + " -and $new[$j] -match '[0-9]'){ $x = $new[$j] }   # 번호만 굵게 따로 적은 것",
+    '    $b = $t -match ' + psStr(R.bad) + '; $g = -not $b -and $t -match ' + psStr(R.good) + '; $m = $t -match ' + psStr(R.num) + " -or ($x -ne '' -and $t -match " + psStr(R.head) + ')',
+    '    if($t -match ' + psStr(R.brief) + ' -and -not $few.Contains($t)){ $few.Add($t) }',
+    "    if(-not ($b -or $g -or $m)){ continue }; $s = $t + $(if($x -ne ''){ ' ' + $x } else { '' }); if($hit.Contains($s)){ continue }; $hit.Add($s); if($b){ $bad = $true } else { $good = $true }",
+    '  }',
+    '  if($hit.Count -eq 0 -and $few.Count -gt 0 -and $few.Count -le 2){ $hit = $few; $good = $true }',
+    "  if($hit.Count -eq 0){ return @('seen', '') }",
+    "  $s = $hit -join ' · '; if($s.Length -gt 160){ $s = $s.Substring(0, 159) + '…' }; return @($(if($good){ 'ok' } else { 'bad' }), $s)",
+    '}',
+    'function AfterSnap($first){ if($first){ $script:aftGot = $false }; $script:aft = $null; if($script:DryRun){ return }; try { $script:aft = AfterTexts } catch {} }   # 누르기 바로 전의 글자들',
+    'function AfterSay($id, $end, $m){   # 누른 뒤 최대 3초 지켜봄 (말이 안 나오는 화면이면 다음부터 짧게). $m = 지금 하는 엑셀 줄',
+    '  if($null -eq $script:aft){ return }; $old = $script:aft; $script:aft = $null; $most = $(if([int]$script:aftNo[$id] -ge 2){ 900 } else { 3000 }); $got = $null; $t0 = WebNow',
+    '  do {',
+    '    WaitMs 250; $new = $null; try { $new = AfterTexts } catch {}; if($null -eq $new){ continue }; $g = AfterPick $old $new',
+    "    if($g[1] -ne ''){ if($null -ne $got -and $g[1] -eq $got[1]){ break }; $got = $g } elseif($null -eq $got -or ($got[1] -eq '' -and $g[0] -eq 'seen')){ $got = $g }",
+    '  } while(((WebNow) - $t0) -lt $most)',
+    '  if($null -eq $got){ return }   # 창이 닫혔거나 못 읽음 = 모름',
+    "  if($got[1] -ne ''){ $script:aftGot = $true; $script:aftNo[$id] = 0; $x = $(if($got[0] -eq 'bad'){ " + psStr(AFTER_BAD) + ' } else { ' + psStr(AFTER_SAY) + " }) + $got[1]; Write-Host $x -ForegroundColor $(if($got[0] -eq 'bad'){ 'Yellow' } else { 'Green' }); RunLog $x; if($null -ne $m){ $m.Ans = $got[1] }; return }",
+    "  $script:aftNo[$id] = 1 + [int]$script:aftNo[$id]; if($end -and -not $script:aftGot -and $got[0] -eq 'none'){ Write-Host " + psStr(AFTER_NONE) + ' -ForegroundColor Yellow; RunLog ' + psStr(AFTER_NONE) + ' }',
+    '}',
+  ];
+}
+function pyAfterFns() {   // PS psAfterFns 와 같은 규칙
+  const R = AFTER_RX, rx = k => 're.search(' + pyJ(R[k]) + ', ';
+  return [
+    '', '# ---- 💬 화면의 답: 되돌릴 수 없는 단추를 누른 뒤 화면에 새로 나온 말 ----',
+    '_aft = [None]; _aft_got = [False]; _aft_no = {}',
+    'def after_texts():   # 맨 앞 창(브라우저면 그 쪽)에 보이는 글자들. None = 모름',
+    '    w = _web_top(""); top = _web_page(w) if w else None',
+    '    if not top: return None',
+    '    o = []; end = time.monotonic() + 4',
+    '    for c, _d in _uia.WalkControl(top, maxDepth=0xFFFF):',
+    '        if time.monotonic() > end: break',
+    '        try:',
+    "            if c.ControlTypeName == 'TextControl':",
+    '                t = " ".join((c.Name or "").split())',
+    '                if t: o.append(t)',
+    '        except Exception: continue',
+    '    return o',
+    'def after_pick(old, new):   # → (어떤 것, 말): none = 그대로 · seen = 바뀌었지만 답 같은 말은 없음 · ok · bad',
+    '    n = {}',
+    '    for t in old: n[t] = n.get(t, 0) + 1',
+    '    fresh = set()',
+    '    for i, t in enumerate(new):',
+    '        if n.get(t, 0) > 0: n[t] -= 1',
+    '        else: fresh.add(i)',
+    '    if not fresh: return "none", ""',
+    '    hit = []; few = []; good = bad = False',
+    '    for i, t in enumerate(new):',
+    '        if len(hit) >= 4: break',
+    '        if i not in fresh or len(t) > 200 or ' + rx('skip') + 't, re.I): continue',
+    '        x = new[i + 1] if i + 1 in fresh and ' + rx('id') + 'new[i + 1], re.I) and re.search("[0-9]", new[i + 1]) else ""   # 번호만 굵게 따로 적은 것',
+    '        b = bool(' + rx('bad') + 't, re.I)); g = not b and bool(' + rx('good') + 't, re.I)); m = bool(' + rx('num') + 't, re.I)) or bool(x and ' + rx('head') + 't, re.I))',
+    '        if ' + rx('brief') + 't, re.I) and t not in few: few.append(t)',
+    '        if not (b or g or m): continue',
+    '        s = t + (" " + x if x else "")',
+    '        if s in hit: continue',
+    '        hit.append(s)',
+    '        if b: bad = True',
+    '        else: good = True',
+    '    if not hit and 0 < len(few) <= 2: hit = few; good = True',
+    '    if not hit: return "seen", ""',
+    '    s = " · ".join(hit); return ("ok" if good else "bad"), (s[:159] + "…" if len(s) > 160 else s)',
+    'def after_snap(first):   # 누르기 바로 전의 글자들',
+    '    if first: _aft_got[0] = False',
+    '    _aft[0] = None',
+    '    if _dry["v"]: return',
+    '    try: _aft[0] = after_texts()',
+    '    except Exception: pass',
+    'def after_say(id, end, m=None):   # 누른 뒤 최대 3초 지켜봄 (말이 안 나오는 화면이면 다음부터 짧게). m = 지금 하는 엑셀 줄',
+    '    old = _aft[0]; _aft[0] = None',
+    '    if old is None: return',
+    '    most = 0.9 if _aft_no.get(id, 0) >= 2 else 3; got = None; t0 = time.monotonic()',
+    '    while True:',
+    '        wait_sec(0.25); new = None',
+    '        try: new = after_texts()',
+    '        except Exception: pass',
+    '        if new is not None:',
+    '            g = after_pick(old, new)',
+    '            if g[1]:',
+    '                if got and g[1] == got[1]: break',
+    '                got = g',
+    '            elif got is None or (not got[1] and g[0] == "seen"): got = g',
+    '        if time.monotonic() - t0 >= most: break',
+    '    if got is None: return   # 창이 닫혔거나 못 읽음 = 모름',
+    '    if got[1]:',
+    '        _aft_got[0] = True; _aft_no[id] = 0; x = (' + pyJ(AFTER_BAD) + ' if got[0] == "bad" else ' + pyJ(AFTER_SAY) + ') + got[1]; print(x); run_log(x)',
+    '        if m is not None: m["ans"] = got[1]',
+    '        return',
+    '    _aft_no[id] = _aft_no.get(id, 0) + 1',
+    '    if end and not _aft_got[0] and got[0] == "none": print(' + pyJ(AFTER_NONE) + '); run_log(' + pyJ(AFTER_NONE) + ')',
+  ];
+}
 function rowIn(ctx) { const n = (ctx.nest || []).filter(x => x.t === 'r'), x = n[n.length - 1]; return x && x.rec ? x : null; }   // 가장 가까운 반복이 결과를 적는 엑셀 줄마다면
 function rowUp(ctx) { return (ctx.nest || []).filter(x => x.t === 'r' && x.rec).pop() || null; }   // 감싼 것 중 가장 안쪽의 결과 적는 반복 (사이에 다른 반복이 있어도)
 function psRowRec() {
@@ -10048,7 +10183,7 @@ function psRowRec() {
     '}',
     "function MarkSay($m, $t, $c = 'Gray'){ $x = '   📗 ' + $m.Row + '줄: ' + $t; Write-Host $x -ForegroundColor $c; RunLog $x }",
     "function MarkRow($m, [int]$row, [int]$n){   # 'do' = 이 줄을 함 · 'skip' = 안 함(이미 완료 · 확인 필요 · 다른 글) · 'end' = 반복 끝",
-    "  $script:rowRec = $null; $m.Row = $row; $m.N = $n; $m.Sure = $false; $m.Sent = $false; $m.Miss = ''; $m.F7 = 0",
+    "  $script:rowRec = $null; $m.Row = $row; $m.N = $n; $m.Sure = $false; $m.Sent = $false; $m.Miss = ''; $m.F7 = 0; $m.Ans = ''",
     `  if($m.Run -ge ${ROWS_RUN}){`,
     "    RunLog $m.Say; if((ErrorPause ([string]$m.Run + '줄이 잇따라 안 됐어요 — 로그인이 풀렸거나 화면이 달라졌을 수 있어요. 화면을 보고 맞춰 주세요. 마지막 까닭: ' + $script:rowWhy) $null $null 'F8 = 다음 줄부터 계속 / F7 = 이 반복 끝내기 / F9 = 종료') -eq 'skip'){ return 'end' }",
     '    $m.Run = 0',
@@ -10077,7 +10212,7 @@ function psRowRec() {
     '  $script:rowRec = $m.Up; $m.Run = 0',
     "  if($m.Miss -ne '' -and $m.Sent){ $m.Chk++; MarkPut $m ('확인 필요 ' + (MarkAt) + ' — ' + $m.Miss) }",
     "  elseif($m.Miss -ne ''){ $m.Pass++; MarkPut $m ('건너뜀 ' + (MarkAt) + ' — ' + $m.Miss) }",
-    "  else { $m.Ok++; MarkPut $m ('완료 ' + (MarkAt) + $(if($m.F7 -gt 0){ ' (사람이 넘긴 동작 ' + $m.F7 + '개)' } else { '' })) }",
+    "  else { $m.Ok++; MarkPut $m ('완료 ' + (MarkAt) + $(if($m.F7 -gt 0){ ' (사람이 넘긴 동작 ' + $m.F7 + '개)' } else { '' }) + $(if([string]$m.Ans -ne ''){ ' — ' + $m.Ans } else { '' })) }",
     '}',
     "function MarkSkip($m){ $script:rowRec = $m.Up; if($m.Sent){ $m.Chk++ } else { $m.Pass++; MarkPut $m ('건너뜀 ' + (MarkAt)) } }   # 다음 바퀴로(⏭). 되돌릴 수 없는 단추를 누른 줄은 확인 필요 그대로",
     'function MarkEnd($m){',
@@ -10120,7 +10255,7 @@ function pyRowRec(confirm) {
     '    _row_rec[0] = was; _last_err[0] = e',
     'def mark_say(m, t): x = "   📗 " + str(m["row"]) + "줄: " + t; print(x); run_log(x)',
     'def mark_row(m, row, n):   # "do" = 이 줄을 함 · "skip" = 안 함(이미 완료 · 확인 필요 · 다른 글) · "end" = 반복 끝',
-    '    _row_rec[0] = None; m.update(row=row, n=n, sure=False, sent=False, miss="", f7=0)',
+    '    _row_rec[0] = None; m.update(row=row, n=n, sure=False, sent=False, miss="", f7=0, ans="")',
     `    if m["run"] >= ${ROWS_RUN}:`,
     '        run_log(m["say"])',
     '        if error_pause(str(m["run"]) + "줄이 잇따라 안 됐어요 — 로그인이 풀렸거나 화면이 달라졌을 수 있어요. 화면을 보고 맞춰 주세요. 마지막 까닭: " + _row_why[0], keys="F8 = 다음 줄부터 계속 / F7 = 이 반복 끝내기 / F9 = 종료") == "skip": return "end"',
@@ -10152,7 +10287,7 @@ function pyRowRec(confirm) {
     '    _row_rec[0] = m["up"]; m["run"] = 0',
     '    if m["miss"] and m["sent"]: m["chk"] += 1; mark_put(m, "확인 필요 " + mark_at() + " — " + m["miss"])',
     '    elif m["miss"]: m["pass"] += 1; mark_put(m, "건너뜀 " + mark_at() + " — " + m["miss"])',
-    '    else: m["ok"] += 1; mark_put(m, "완료 " + mark_at() + (" (사람이 넘긴 동작 " + str(m["f7"]) + "개)" if m["f7"] else ""))',
+    '    else: m["ok"] += 1; mark_put(m, "완료 " + mark_at() + (" (사람이 넘긴 동작 " + str(m["f7"]) + "개)" if m["f7"] else "") + (" — " + m["ans"] if m.get("ans") else ""))',
     'def mark_skip(m):   # 다음 바퀴로(⏭). 되돌릴 수 없는 단추를 누른 줄은 확인 필요 그대로',
     '    _row_rec[0] = m["up"]',
     '    if m["sent"]: m["chk"] += 1',
@@ -10230,7 +10365,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   genHeal = healMode(l); genRoot = l.steps;
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -10492,7 +10627,7 @@ function genPS1(l, opts = {}) {
   if (needsTextFind(l.steps)) P.push(pack ? '$TXTIMGDIR = $IMGSHARED   # 글자를 기억한 그림은 공용 폴더에 (글자 찾기 시험·이미지 관리와 같은 곳)' : '$TXTIMGDIR = $IMGDIR   # 글자를 기억한 그림 폴더');
   if (needsOcr(l.steps)) P.push(...psOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...psImgFuncs());   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps)), ...(genGuard ? psGuardFns() : [])); else if (genView) P.push(...psPageBoot(true));
+  if (needsWeb(l.steps)) P.push(...psWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps)), ...(genGuard ? psGuardFns() : []), ...(genAfter.size ? psAfterFns() : [])); else if (genView) P.push(...psPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...psWinBoot());
   if (needsAt(l.steps)) P.push(...psAtFns());
   if (needsExcel(l.steps)) P.push(...psExcelFuncs(needsTable(l.steps)));
@@ -10701,6 +10836,7 @@ function emitPS(steps, P, pad0, ctx) {
       if (genWeb && movesPage(s)) P.push(pad + '$script:movedAt = WebNow   # 방금 화면을 굴림 → 바로 뒤의 웹 요소는 자리가 멈춘 뒤에 누름');
     }
     if (risk) P.push(pad + (isFindStep(s) ? `if($null -ne $p){ MarkSent $mk${ru.k} }${s.notfound === 'continue' ? ` else { $mk${ru.k}.Miss = '' }` : ''}` : `MarkSent $mk${ru.k}`));
+    if (genAfter.has(s.id)) P.push(pad + `if($null -ne $p){ AfterSay ${psStr(s.id)} $${genAfter.get(s.id).end} ${ru && ru.rec ? '$mk' + ru.k : '$null'} }   # 💬 화면의 답을 읽어 둠`);
     if (genRead && actsPage(s)) P.push(pad + '$script:actAt = WebNow   # 방금 화면을 바꿀 수 있는 동작 → 바로 뒤의 글자 읽기는 한 번 더 봄');
     if (cf) { const sk = psConfirmSkip(s); P.push(padG + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
     { const sk = psStepSkip(s); P.push(pad0 + '}' + (sk.length ? ` else { ${sk.join('; ')} }   # 건너뛰면 지난 값이 남지 않게` : '')); }
@@ -10869,7 +11005,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
       '}');
   }
   if (s.act === 'move') L.push(`if($null -ne $p){ MoveMouse ${pos} }`);
-  else if (s.act !== 'none') L.push(`if($null -ne $p){ ClickAt ${pos} '${btnOf(s)}' $${s.double ? 'true' : 'false'} }`);
+  else if (s.act !== 'none') L.push(`if($null -ne $p){ ${genAfter.has(s.id) ? `AfterSnap $${genAfter.get(s.id).first}; ` : ''}ClickAt ${pos} '${btnOf(s)}' $${s.double ? 'true' : 'false'} }`);
   if (cleanVarName(s.saveTo)) L.push(`SetVar ${psStr(cleanVarName(s.saveTo))} $(if($null -ne $p){'1'}else{'0'})`);
   if (nf === 'next') L.push(`if($nx){ $script:SkipRounds++; RunLog ('   → 건너뜀: 이번 바퀴(' + ${psRndText(rnd)}) — 다음 바퀴로'); ${genNext} }   # 결과 변수는 위에서 0`);
   return L;
@@ -11486,7 +11622,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -12028,7 +12164,7 @@ function genPY(l, opts = {}) {
   if (!pack && needsTextFind(l.steps)) P.push(...pyDragBoxFn());   // 글자를 그림으로 기억할 때 씀
   if (needsOcr(l.steps)) P.push(...pyOcrFuncs());
   if (needsImg(l.steps) || needsTextFind(l.steps)) P.push(...pyImgFuncs(!needsImg(l.steps)));   // 글자 찾기도 기억한 그림으로 먼저 찾음
-  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps)), ...(genGuard ? pyGuardFns() : [])); else if (genView) P.push('', ...pyPageBoot(true));
+  if (needsWeb(l.steps)) P.push(...pyWebFuncs(needsNear(l.steps), genRead, genSet, genAlt, needsLook(l.steps)), ...(genGuard ? pyGuardFns() : []), ...(genAfter.size ? pyAfterFns() : [])); else if (genView) P.push('', ...pyPageBoot(true));
   if (!genView && needsWin(l.steps)) P.push(...pyWinBoot());
   if (needsAt(l.steps)) P.push(...pyAtFns());
   if (needsExcel(l.steps)) P.push(...pyExcelFuncs(needsTable(l.steps)));
@@ -12220,6 +12356,7 @@ function emitPY(steps, out0, ctx) {
     }
     if (risk) out.push(isFindStep(s) ? `if _p: mark_sent(_mk${ru.k})` : `mark_sent(_mk${ru.k})`);
     if (risk && isFindStep(s) && s.notfound === 'continue') out.push(`else: _mk${ru.k}["miss"] = ""`);
+    if (genAfter.has(s.id)) out.push(`if _p: after_say(${pyJ(s.id)}, ${genAfter.get(s.id).end ? 'True' : 'False'}${ru && ru.rec ? ', _mk' + ru.k : ''})   # 💬 화면의 답을 읽어 둠`);
     if (genRead && actsPage(s)) out.push('_act_at[0] = time.monotonic()   # 방금 화면을 바꿀 수 있는 동작 → 바로 뒤의 글자 읽기는 한 번 더 봄');
     if (cf) {
       body.push(`if ${pyConfirmCall(s, ctx)}:   # 실행 전 확인`);
@@ -12508,7 +12645,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
       '    print("> 묻는 동안 화면이 바뀌었어요 — 다시 찾고 다시 물어요"); run_log("   → 묻는 동안 화면이 바뀜: 다시 찾음")');
   }
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
-  else if (s.act !== 'none') L.push(`if _p: pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(btnOf(s))}, clicks=${s.double ? 2 : 1})`);
+  else if (s.act !== 'none') L.push(`if _p: ${genAfter.has(s.id) ? `after_snap(${genAfter.get(s.id).first ? 'True' : 'False'}); ` : ''}pyautogui.click(*_xy(${x}, ${y}), button=${pyJ(btnOf(s))}, clicks=${s.double ? 2 : 1})`);
   if (cleanVarName(s.saveTo)) L.push(`V[${pyJ(cleanVarName(s.saveTo))}] = "1" if _p else "0"`);
   if (nf === 'next') L.push(`if _nx: _skip_rounds[0] += 1; run_log("   → 건너뜀: 이번 바퀴(" + ${pyRndText(rnd)}) — 다음 바퀴로"); ${genNext}   # 결과 변수는 위에서 0`);
   return L;

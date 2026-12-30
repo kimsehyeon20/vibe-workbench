@@ -215,7 +215,7 @@ if (pwsh) {
     const keyBit = { f7: 1, f8: 2, f9: 4, f10: 8, f6: 16 };
     const script = [
       `$script:logf = ${q(logf)}`,
-      "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
+      'function AfterSnap($a){}', 'function AfterSay($a, $b, $c){}', "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
       'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog (\'OUT \' + [string]$Object) }',
       'function Start-Sleep { param($Milliseconds, $Seconds) }',
       'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function WaitMan {}', 'function FocusConsole {}',

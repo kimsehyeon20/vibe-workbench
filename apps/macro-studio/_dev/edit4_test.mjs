@@ -258,7 +258,7 @@ const psRun = (l, keys, { finds = [], step = true, early = 0 } = {}) => {
   const q = s => "'" + String(s).replace(/'/g, "''") + "'";
   const script = [
     `$script:logf = ${q(logf)}`,
-    "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
+    'function AfterSnap($a){}', 'function AfterSay($a, $b, $c){}', "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
     "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog ('OUT ' + [string]$Object) }",
     "Add-Type -TypeDefinition 'public static class U { public static int Next; public static int Learn; public static int Pressed(){ int n = Next; if(Learn == 0 && (n & 16) != 0) n &= ~16; Next = 0; return n; } public static System.IntPtr ShowCon(){ return System.IntPtr.Zero; } public static void HideCon(System.IntPtr p){} public static void HookLearn(){ Learn = 1; } public static void FreeLearn(){ Learn = 0; } }'",
     '$script:keys = New-Object System.Collections.Queue',

@@ -310,7 +310,7 @@ async function screen() {
   await pg.evaluate(() => aiClose());
   // 끝까지 · 바로 닫힘 · 기록 보기
   scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 검색  #${id(0)}'; L '▶ 대기  #${id(2)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /끝까지/.test(await msg(pg))); ok(/✔ 실행: 끝까지 했어요 · 동작 2개/.test(await msg(pg)) && await pg.locator('.desk-bad, .desk-now').count() === 0, '끝까지: ' + await msg(pg));
-  scene('exit 5'); await pg.click('[data-desk="more"]'); await pg.click('.desk-more [data-desk="step"]'); await until(async () => /닫혔어요/.test(await msg(pg))); ok(/하기 전에 닫혔어요 \(코드 5\)/.test(await msg(pg)) && H.starts.at(-1).extra === ' -Step', '바로 닫히면 알려 줌');
+  scene('exit 5'); await pg.click('[data-desk="more"]'); await pg.click('.desk-more [data-desk="step"]'); await pg.click('dialog[open] [data-a="go"]'); await until(async () => /닫혔어요/.test(await msg(pg))); ok(/하기 전에 닫혔어요 \(코드 5\)/.test(await msg(pg)) && H.starts.at(-1).extra === ' -Step', '바로 닫히면 알려 줌');
   await pg.click('#rl-open'); await until(async () => await pg.locator('.rl-sum').count()); ok(/4번 실행/.test(await pg.locator('#rl-out').innerText()), '실행 기록이 붙여넣기 없이 바로'); await pg.click('#rl-close');
   await pg.click('.desk-more [data-desk="menu"]'); await until(() => H.starts.at(-1).start.endsWith('menu.ps1')); ok(fs.existsSync(path.join(root, 'macro-1/macro.ps1')) && fs.existsSync(path.join(root, 'START.bat')) && fs.existsSync(path.join(root, 'README.txt')) && H.starts.at(-1).start.endsWith('tools/menu.ps1'), 'START 메뉴는 START.bat 과 모든 작업방 파일을 쓴 뒤에');
   // 📁 불러오기·백업: 받은 공유 링크를 붙여넣으면 새 작업방 (웹 첫 화면은 만들지 않으므로 여기서만)

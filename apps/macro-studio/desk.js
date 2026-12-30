@@ -87,12 +87,13 @@ async function deskIcons() {
 
 /* ---------- 실행 ---------- */
 const DESK_MODE = { part: '골라서 실행', run: '실행', dry: '시험 실행', step: '한 단계씩', capture: '이미지 찍기', editvars: '변수 고치기' };
-async function deskRun(mode = 'run') {
+async function deskRun(mode = 'run', told) {   // told = 방금 창에서 골라 온 것 → 첫 안내를 또 띄우지 않음
   const l = activeLoop(), real = mode === 'run' || mode === 'dry' || mode === 'step';
   if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   if (!l.steps.length) { toast('먼저 ● 녹화하거나 동작을 추가하세요'); return; }
   if (real && hasIssues(l) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
-  if (mode === 'run') { const a = await askRun(l); if (!a || !state.loops.includes(l)) return; if (activeId !== l.id) { activeId = l.id; renderAll(); } if (a === 'dry') return deskRun('dry'); if (desk.run || desk.rec) return; }   // ▶ 진짜로 하기 전에 한 번 (ask.js)
+  if (mode === 'run') { const a = await askRun(l); if (!a || !state.loops.includes(l)) return; if (activeId !== l.id) { activeId = l.id; renderAll(); } if (a === 'dry') return deskRun('dry', true); if (desk.run || desk.rec) return; }   // ▶ 진짜로 하기 전에 한 번 (ask.js)
+  if ((mode === 'dry' || mode === 'step') && !told && (!await askFirst(mode) || desk.run || desk.rec)) return;   // 처음 한 번: 무엇이 뜨고 무엇을 누르나 (ask.js)
   const sec = await secReady(l, l.steps, mode).catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;   // 🔒 모자란 암호만 물음 (secret.js)
   if (mode === 'run') runNew.delete(l.id);
   desk.run = { loopId: l.id, mode, text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), sec }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
@@ -137,6 +138,7 @@ async function deskPart(id, onward, look) {
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
   if (!onward) { delete steps[0].off; if (DESK_ALONE[steps[0].type]) { toast('이 동작은 혼자서는 할 일이 없어요'); return; } }
   if (anyStep(steps, stepIssue) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
+  if (!look && onward) { const a = await askRun(l, steps, Array.isArray(onward) ? `고른 ${steps.length}개만` : onward === 'to' ? `${stepNo(steps[steps.length - 1].id, l.steps)}까지` : `${stepNo(steps[0].id, l.steps)}부터 끝까지`); if (!a || desk.run || desk.rec || activeLoop() !== l) return; }
   const pre = [];
   for (const n of deskNeedVars(l, steps)) {
     const day = dayVar(l, n); if (day) { pre.push({ ...JSON.parse(JSON.stringify(day)), id: 'partvar' + pre.length }); continue; }
@@ -198,14 +200,19 @@ function deskTally(text, run, mode) {   // 실행 기록 → 동작 id 별 { k, 
 }
 function deskEndMsg(l, last, name, took) {   // 끝난 실행 하나 → 맨 위 줄의 말 (방금 돌린 것과 지난 실행(when.js)이 같이 씀)
   const s = rlSummary({ runs: [last], bad: 0 }, l), a = s.problems[0], at = last.last && last.last.id ? last.last.id : '', t = took ? ` · ${took}` : '';
-  if (last.result === 'done') return { kind: 'ok', tip: last.dry ? '시험이라 누르거나 넣지는 않았어요 (저장도 안 됐어요). 괜찮으면 [▶ 실행]을 누르세요.' : '', text: `✔ ${name}: ${last.dry ? '끝까지 찾아봤어요' : '끝까지 했어요'} · ${last.rows || `동작 ${last.count}개`}${last.guard ? ` · 🧹 뜬 창 ${last.guard}번 치움` : ''}${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a, alt: a ? a.alt : null };
+  if (last.result === 'done') return { kind: 'ok', tip: last.dry ? '시험이라 누르거나 넣지는 않았어요 (저장도 안 됐어요). 괜찮으면 [▶ 실행]을 누르세요.' : '', text: `✔ ${name}: ${last.dry ? '끝까지 찾아봤어요' : '끝까지 했어요'} · ${last.rows || `동작 ${last.count}개`}${last.guard ? ` · 🧹 뜬 창 ${last.guard}번 치움` : ''}${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a, alt: a ? a.alt : null, ans: last.dry ? null : deskAns(last) };
   const end = rlEnd(last), rows = (last.rows ? ' · ' + last.rows : '') + t;
   if (['plan', 'before', 'mid'].includes(end)) {   // 사람이 끝냈거나 끝내기 동작까지 간 것 → 고장이 아님: 고치기·AI 를 권하지 않음
     const no = at ? stepNo(at, l.steps) : '', h = at && stepHome(at, l), key = /F9|^종료|^한 단계씩/.test(last.stopReason) ? ' (F9)' : /Ctrl/.test(last.stopReason) ? ' (Ctrl+C)' : /^비상/.test(last.stopReason) ? ' (비상 정지)' : '';
     return { kind: '', own: true, text: `⏹ ${name}: ${end === 'plan' ? `${no ? no + ' ' : ''}[매크로 끝내기] 동작에서 끝났어요` : !no ? '끝냈어요' : end === 'before' ? `${no} 동작을 하기 전에 끝냈어요` : `${no} 동작을 하던 중에 끝냈어요`}${end === 'plan' ? '' : key}${rows}`, step: end === 'plan' ? '' : at, say: end !== 'plan' && h ? stepSay(h.step).t : '', onward: end !== 'plan', why: '', ai: false, err: '' };
   }
   const id = a && a.step ? a.at : at, no = id ? stepNo(id, l.steps) : '';
-  return { kind: 'bad', text: `■ ${name}: ${no ? no + ' 동작에서 ' : ''}${last.result === 'stopped' ? '멈췄어요' : '창이 닫혀 끝났어요'}${last.stopReason ? ` (${last.stopReason})` : ''}${rows}`, step: id, say: a && a.step ? stepSay(a.step).t : '', onward: true, why: a ? a.advice[0] || '' : '', ai: !!a, err: a && a.step && !last.dry ? a.errMsg : '', was: deskWas(id, l) };
+  return { kind: 'bad', text: `■ ${name}: ${no ? no + ' 동작에서 ' : ''}${last.result === 'stopped' ? '멈췄어요' : '창이 닫혀 끝났어요'}${last.stopReason ? ` (${last.stopReason})` : ''}${rows}`, step: id, say: a && a.step ? stepSay(a.step).t : '', onward: true, ans: last.dry || !(last.ans || []).length ? null : deskAns(last), why: a ? a.advice[0] || '' : '', ai: !!a, err: a && a.step && !last.dry ? a.errMsg : '', was: deskWas(id, l) };
+}
+/* 💬 저장·등록을 누른 뒤 화면에 나온 말 → 정말 들어갔는지 (W4: 평가자 셋이 '꼭') */
+function deskAns(run) {
+  const a = run.ans || []; if (!a.length) return run.mute ? { bad: true, t: '저장·등록을 누른 뒤 화면에 새로 나온 말이 없었어요 — 들어갔는지 업무 화면에서 확인하세요' } : null;
+  const no = a.filter(x => x.bad), l = (no.length ? no : a).slice(-3).map(x => x.t); return { bad: !!no.length, t: `${no.length ? '누른 뒤 이런 말이 나왔어요 — 들어갔는지 보세요' : '업무 화면의 답'}: ${l.join(' / ')}${a.length > 3 ? ` (모두 ${a.length}번 — 📒 지난 기록 보기)` : ''}` };
 }
 function deskWas(id, l) { const h = id && stepHome(id, l); return h ? deskOne(h.step) : ''; }   // 멈춘 때의 모습 → 그 뒤에 고쳤는지 앎
 function deskFixed(m) { const h = m && m.kind === 'bad' && m.was && stepHome(m.step); return !!h && deskOne(h.step) !== m.was; }
@@ -426,7 +433,7 @@ function deskBar() {
   else if (m) {
     const st = m.step && locate(m.step) ? locate(m.step).step : null, far = !st && m.step && stepHome(m.step), fixed = deskFixed(m);   // far = 🧩 부른 작업방 안의 동작
     if (fixed) h += `<p class="ok">✏️ ${stepNo(m.step, activeLoop().steps)} 동작을 고쳤어요 — ${deskCanLook(st) ? '[👀 지금 찾아지나]로 확인하거나 ' : ''}[⏩ 여기부터 이어서]를 눌러 보세요.</p><p class="why">지난번에는 여기서 멈췄어요.</p><div class="ai-row">${deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button><button type="button" class="mini ghost" data-desk="fix">✏️ 더 고치기</button></div>`;
-    else h += `<p class="${m.kind || ''}">${escapeHtml(m.text)}</p>${m.tip ? `<p class="why">${escapeHtml(m.tip)}</p>` : ''}${m.say ? `<p class="what">${escapeHtml(m.say)}</p>` : ''}${m.why ? `<p class="why">${escapeHtml(m.why)}</p>` : ''}${m.kind === 'bad' ? deskPicHtml(st || (far && far.step), '📷 녹화할 때는 여기였어요') : ''}`;
+    else h += `<p class="${m.kind || ''}">${escapeHtml(m.text)}</p>${m.ans ? `<p class="ans${m.ans.bad ? ' no' : ''}">💬 ${escapeHtml(m.ans.t)}</p>` : ''}${m.tip ? `<p class="why">${escapeHtml(m.tip)}</p>` : ''}${m.say ? `<p class="what">${escapeHtml(m.say)}</p>` : ''}${m.why ? `<p class="why">${escapeHtml(m.why)}</p>` : ''}${m.kind === 'bad' ? deskPicHtml(st || (far && far.step), '📷 녹화할 때는 여기였어요') : ''}`;
     if (!fixed && (m.step || m.ai || m.dry || m.past)) h += `<div class="ai-row">${m.own ? '' : st ? '<button type="button" class="mini" data-desk="fix">✏️ 고치기</button>' : far ? `<button type="button" class="mini" data-desk="fix">✏️ "${escapeHtml(String(far.l.name || '작업방').slice(0, 16))}" 작업방에서 고치기</button>` : ''}${st && (m.err || m.alt) ? rlAlike({ errMsg: m.err, alt: m.alt }, st).map((x, i) => `<button type="button" class="mini" data-desk="alike" data-i="${i}">${escapeHtml(x.label)}</button>`).join('') : ''}${st && m.kind === 'bad' && deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}${st && m.onward ? '<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button>' : ''}${m.ai && !far ? '<button type="button" class="mini" data-desk="aifix">🤖 AI에게 맡기기</button>' : ''}${m.day ? '<button type="button" class="mini" data-desk="day">📅 실행하는 날로 바꾸기</button>' : ''}${m.dry ? '<button type="button" class="mini" data-desk="dry">🧪 시험 실행</button>' : ''}${m.past ? '<button type="button" class="mini ghost" data-desk="log">📒 기록</button><button type="button" class="mini ghost" data-desk="pastok">닫기</button>' : ''}</div>`;
   }
   s.innerHTML = h + '</div>'; deskPicFill(s); drillShow(); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘

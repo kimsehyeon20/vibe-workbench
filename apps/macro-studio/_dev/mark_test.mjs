@@ -67,7 +67,7 @@ const MARKS = ['MarkAt', 'MarkOpen', 'MarkPut', 'MarkSay', 'MarkRow', 'MarkSure'
 const psScript = (l, c, f) => {
   const ps = G.genPS1(l), F = n => psFn(ps, n), pure = ps.slice(ps.indexOf('# ==== PURE-BEGIN'), ps.indexOf('# ==== PURE-END')), main = ps.slice(ps.indexOf('$script:canRestart = $true'), ps.indexOf('Write-Host "✅ 매크로가 끝났어요."')), bit = { f7: 1, f8: 2, f9: 4, f10: 8, f6: 16 }, [, , cells, finds, keys, bad, , , , , dry] = c;
   ok(!psBalance(ps).length, 'PS 괄호 짝: ' + c[0], psBalance(ps));
-  return ['$script:sb = New-Object System.Text.StringBuilder', 'function W($m){ [Console]::Out.WriteLine([string]$m) }', 'function RunLog($m){ W $m }', 'function FailShot(){}', "function RunEnd($w){ W ('=== 멈춤: ' + $w) }", 'function RunDie($e){ W ("DIE " + $e) }',
+  return ['function AfterSnap($a){}', 'function AfterSay($a, $b, $c){}', '$script:sb = New-Object System.Text.StringBuilder', 'function W($m){ [Console]::Out.WriteLine([string]$m) }', 'function RunLog($m){ W $m }', 'function FailShot(){}', "function RunEnd($w){ W ('=== 멈춤: ' + $w) }", 'function RunDie($e){ W ("DIE " + $e) }',
     "function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) W ('OUT ' + [string]$Object) }", 'function Start-Sleep { param($Milliseconds, $Seconds) }',
     ...['Pump', 'WaitMs', 'WaitMan', 'FocusConsole', 'CallMan', 'Remind'].map(n => `function ${n} { }`), 'function StepGate { $true }',
     "function ClickAt($x,$y,$b,$d){ W ('CLICK ' + $x) }", 'function MoveMouse($x,$y){ }', "function TypeText($t){ W ('TYPE ' + $t) }", 'function MousePos(){ return @(5,5) }', "function WebWhy { '' }", "function WebPop { '' }",

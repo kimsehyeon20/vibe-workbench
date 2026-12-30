@@ -30,26 +30,33 @@ function runLook(l, now) {
 function runAnd(a) { return a.length > 3 ? a.slice(0, 3).join(', ') + ` 외 ${a.length - 3}개` : a.join(', '); }
 
 /* → 'run' 진짜로 · 'dry' 시험 실행으로 · null 그만둠 */
-async function askRun(l) {
+async function askRun(l, part, what) {   // part = 일부만(여기부터 이어서·고른 것) — 되돌리기 어려운 단추가 있을 때만 물음 (W4: 묻지도 않고 등록됨)
   if (l.askRun === false || runSafe(l)) return 'run';
   for (;;) {
-    const x = runLook(l); if (!x.acts) return 'run';
-    const a = await askRunBox(l, x); if (a !== 'day') return a;
+    const x = runLook(part ? { ...l, steps: part } : l); if (!x.acts || (part && !x.press.length)) return 'run';
+    const a = await askRunBox(l, x, what); if (a !== 'day') return a;
     await new Promise(go => daysOpen(l, daysLeft(l).map(y => y.id), { done: go }));   // 날짜를 정하고 돌아와 다시 보여 줌
   }
 }
-function askRunBox(l, x) {
+/* 오늘 이미 했나 (when.js 가 읽어 둔 오늘 기록) → 언제 · 어디까지 · 화면의 답 */
+function runDid(l, x, now = new Date()) {
+  const y = typeof deskLast !== 'undefined' && deskLast.get(l.folder); if (!y || !y.at || y.at.toDateString() !== now.toDateString()) return null;
+  const ids = new Set(x.press.map(p => p.id)), R = rlParse(y.text).runs.filter(r => !r.dry && (r.result === 'done' && !r.part || r.stat && [...r.stat.values()].some(s => ids.has(s.id) && !s.skip && !s.stepSkip && !s.cSkip && !s.err))); if (!R.length) return null;
+  const r = R[R.length - 1], a = (r.ans || []).filter(z => !z.bad).pop(); return { n: R.length, at: String(r.end || r.start).slice(0, 5), done: r.result === 'done' && !r.part, ans: a ? a.t : '' };
+}
+function askRunBox(l, x, what) {
+  const did = x.press.length ? runDid(l, x) : null;
   return new Promise(done => {
     const d = document.createElement('dialog'), left = daysLeft(l), today = flowDate('date', 0), late = left.filter(y => flowDate(y.part, 0) !== y.word), show = x.rows.slice(0, RUN_ROWS), more = x.rows.length - show.length, ask = x.press.length && x.press.every(y => y.ask);
     d.className = 'ask-box run-box'; d.setAttribute('aria-labelledby', 'run-t');
-    d.innerHTML = `<h3 id="run-t">▶ 진짜로 실행할까요?</h3>
+    d.innerHTML = `<h3 id="run-t">▶ ${what ? escapeHtml(what) + ' ' : ''}진짜로 실행할까요?</h3>
       <p>적어 둔 대로 <b>진짜로 누르고 넣어요</b>.${x.press.length ? ` <b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>도 눌러요${ask ? '(누르기 전에 한 번 더 물어요)' : ' — 되돌리기 어려울 수 있어요'}.` : ''}</p>
-      ${runNew.has(l.id) ? '<p class="run-new">⚠ 녹화할 때 누른 것은 그때 이미 들어갔어요. 지금 실행하면 <b>한 번 더</b> 들어가요.</p>' : ''}
+      ${runNew.has(l.id) ? '<p class="run-new">⚠ 녹화할 때 누른 것은 그때 이미 들어갔어요. 지금 실행하면 <b>한 번 더</b> 들어가요.</p>' : did ? `<p class="run-did">🕘 오늘 <b>${escapeHtml(did.at)}</b> 에 이미 ${did.done ? '끝까지 했어요' : `<b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>까지 눌렀어요`}${did.n > 1 ? ` (오늘 ${did.n}번)` : ''}.${did.ans ? ` 화면의 답: "${escapeHtml(sayCut(did.ans, 80))}"` : ''} 같은 값이면 <b>두 번</b> 들어가요.</p>` : ''}
       ${show.length ? `<p class="run-cap">이번에 들어갈 값 <small>— 다르면 그 줄을 눌러 고치세요</small></p><div class="run-rows${late.length ? ' late' : ''}">${show.map(r => `<button type="button" data-row="${escapeHtml(r.id)}"${r.left ? ' class="left"' : ''}><span>${escapeHtml(r.name)}</span><b>${escapeHtml(sayCut(r.v, 60))}${r.left ? ' <small>📅 늘 이 날짜</small>' : ''}</b></button>`).join('')}${more > 0 ? `<p>… 외 ${more}개</p>` : ''}</div>` : ''}
       ${left.length ? `<div class="run-day${late.length ? ' late' : ''}"><p>📅 ${late.length ? `<b>${escapeHtml(late[0].word)}</b> 그대로 들어가요 — 오늘은 ${today} 이에요.` : `지금은 언제 돌려도 <b>${escapeHtml(left[0].word)}</b> 그대로예요 — 내일 돌려도 같은 날짜가 들어가요.`}</p><button type="button" class="mini" data-a="day">📅 돌리는 날에 맞추기</button></div>` : ''}
       <p class="run-tip">검은 창이 하나 뜨고 지금 하는 일이 거기 나와요. 도는 동안 마우스·키보드는 쉬어 주세요. <b>F9 = 그만하기</b></p>
       <label class="run-no"><input type="checkbox"> 이 작업방은 다음부터 묻지 않기</label>
-      <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn secondary" data-a="dry">🧪 시험 실행 먼저</button><button type="button" class="btn" data-a="run">▶ 진짜로 실행</button></div>`;
+      <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button>${what ? '' : '<button type="button" class="btn secondary" data-a="dry">🧪 시험 실행 먼저</button>'}<button type="button" class="btn" data-a="run">▶ 진짜로 실행</button></div>`;
     const end = v => { if (!d.isConnected) return; const no = d.querySelector('.run-no input').checked; d.close(); d.remove(); if (v === 'run' && no) { l.askRun = false; save(); renderSettings(); toast('다음부터 바로 실행해요 — ⚙ 작업방 설정에서 다시 켤 수 있어요'); } done(v); };
     d.addEventListener('cancel', e => { e.preventDefault(); end(null); }); d.addEventListener('keydown', e => e.stopPropagation());
     d.onclick = e => {
@@ -57,6 +64,22 @@ function askRunBox(l, x) {
       if (b) end(b.dataset.a === 'no' ? null : b.dataset.a); else if (r) { end(null); const h = stepHome(r.dataset.row, l); if (h) openStepSheet(r.dataset.row); }
     };
     document.body.append(d); d.showModal(); d.querySelector('[data-a="no"]').focus();   // 엔터를 이어 눌러도 안 돎
+  });
+}
+
+/* 🧪 시험 실행 · 👣 한 단계씩을 처음 누를 때 한 번 (W4: 갑자기 뜬 검은 창에 놀람 · 무엇을 눌러야 하는지 모름) */
+const ASK_FIRST = {
+  dry: ['🧪 시험 실행 — 누르지 않아요', '검은 창이 하나 뜨고, <b>마우스가 저절로 움직이며</b> 누를 자리를 찾기만 해요. 누르거나 넣거나 저장하지 <b>않아요</b>.', '끝나면 이 창으로 돌아와 어느 줄을 찾고 못 찾았는지 보여 줘요. <b>F9 = 그만하기</b>'],
+  step: ['👣 한 단계씩 — 진짜로, 하나씩', '검은 창이 하나 뜨고, 동작 하나를 하기 전마다 <b>멈춰서 물어요</b>. 누르고 넣는 것은 <b>진짜로</b> 해요.', '<b>F8</b> = 이 동작 하기 · <b>F7</b> = 건너뛰기 · <b>F9</b> = 끝내기'],
+};
+function askFirst(k) {
+  const saw = state.saw && typeof state.saw === 'object' ? state.saw : {}; if (saw[k] || runSafe(activeLoop())) return Promise.resolve(true);
+  return new Promise(done => {
+    const d = document.createElement('dialog'), [t, a, b] = ASK_FIRST[k]; d.className = 'ask-box run-box'; d.setAttribute('aria-labelledby', 'fst-t');
+    d.innerHTML = `<h3 id="fst-t">${t}</h3><p>${a}</p><p>${b}</p><div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn" data-a="go">시작</button></div>`;
+    const end = v => { if (!d.isConnected) return; d.close(); d.remove(); if (v) { state.saw = { ...saw, [k]: 1 }; save(); } done(v); };
+    d.addEventListener('cancel', e => { e.preventDefault(); end(false); }); d.addEventListener('keydown', e => e.stopPropagation()); d.onclick = e => { const x = e.target.closest('[data-a]'); if (x) end(x.dataset.a === 'go'); };
+    document.body.append(d); d.showModal(); d.querySelector('[data-a="go"]').focus();
   });
 }
 

@@ -63,6 +63,8 @@ function rlParse(text) {
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
     else if (msg.startsWith('→ 지금 이름: 「')) st.now = msg.slice(10, -1).slice(0, 60);   // 🔁 이름이 바뀐 단추 (ALT_NEW) — 사람이 맞다고 한 것만 아래 [고침] 에서 씀
+    else if (/^→ 화면의 답(\(살펴볼 것\))?: /.test(msg)) { const m = /^→ 화면의 답(\(살펴볼 것\))?: ([\s\S]*)$/.exec(msg); st.ans = m[2].slice(0, 200); (cur.ans = cur.ans || []).push({ t: st.ans, bad: !!m[1], id: st.id }); }   // 💬 저장·등록 뒤 화면에 나온 말
+    else if (msg.startsWith('→ 누른 뒤 화면에 새로 나온 말이 없어요')) { cur.mute = (cur.mute || 0) + 1; cur.muteId = st.id; }
     else if (msg.startsWith('→ 확인 창에서 건너뜀')) { st.cSkip++; st.now = ''; }
     else if (msg.startsWith('→ 확인 창에서 끝냄')) { st.cEnd++; cur.result = 'stopped'; cur.stopReason = '확인 창에서 끝냄'; }
     else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); const w = /^\[고침\]\s*다른 방법으로 찾음: (.+?)  \(못 찾은 것: (.+)\)$/.exec(msg); if (w) { st.alt.push({ to: rlWebOld(w[1]).slice(0, 200), from: rlWebOld(w[2]).slice(0, 200), now: st.now || '' }); st.now = ''; } }   // 🔁 D20 (실행마다 한 번)
@@ -75,6 +77,11 @@ function rlParse(text) {
 
 /* 2026.12 까지의 말 → 지금 말: 웹 요소 '저장'(단추) → '저장' 단추 · 웹 요소 (id 'x') → 칸 (id 'x') */
 function rlWebOld(t) { return t.replace(/^웹 요소 \(id '/, "칸 (id '").replace(/^웹 요소 ('[\s\S]*')(?:\(([^()]*)\))?/, (m, n, k) => n + (k ? ' ' + k : '')); }
+/* 💬 저장·등록 뒤 화면에 나온 말 (app.js 의 AfterSay 가 적음) */
+function rlAnsHtml(r) {
+  const a = r.ans || []; if (!a.length) return r.mute ? '<br><small class="rl-ans no">💬 누른 뒤 화면에 새로 나온 말이 없었어요</small>' : '';
+  return a.slice(-60).map(x => `<br><small class="rl-ans${x.bad ? ' no' : ''}">💬 ${escapeHtml(x.t)}</small>`).join('');
+}
 /* 여러 실행을 동작별로 합침 + 지금 작업방의 동작과 맞춤 */
 function rlSummary(parsed, l) {
   const map = new Map();
@@ -100,7 +107,7 @@ function rlSummary(parsed, l) {
   return {
     runs: runs.length, done: runs.filter(r => r.result === 'done').length, stopped: runs.filter(r => r.result === 'stopped').length, cut: runs.filter(r => r.result === 'cut').length,
     names: [...new Set(runs.map(r => r.name).filter(Boolean))], problems: list.filter(a => score(a) > 0), all: list, bad: parsed.bad,
-    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, auto: r.auto, part: r.part, count: r.count, guard: r.guard, rows: r.rows || '', last: r.last ? r.last.desc : '' })),
+    lastRuns: runs.slice(-5).reverse().map(r => ({ name: r.name, start: r.start, end: r.end, result: r.result, stopReason: r.stopReason, dry: r.dry, auto: r.auto, part: r.part, count: r.count, guard: r.guard, rows: r.rows || '', last: r.last ? r.last.desc : '', ans: r.ans || [], mute: r.mute || 0 })),
   };
 }
 
@@ -317,7 +324,7 @@ function rlShow(p) {
   let h = `<div class="rl-sum"><b>${s.runs}번 실행</b> · 끝까지 ${s.done} · 멈춤 ${s.stopped} · 중간에 끝남 ${s.cut}</div>`;
   const other = s.names.filter(n => n !== String(l.name || '작업방'));
   if (other.length) h += `<p class="hint">기록 속 작업방: ${other.map(escapeHtml).join(', ')} — 지금 작업방(${escapeHtml(l.name || '')})과 다르면 동작을 못 찾을 수 있어요.</p>`;
-  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.auto ? ' ⏰ 저절로' : ''}${r.part ? ' ▶ 골라서' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.rows ? ' · ' + escapeHtml(r.rows) : ''}${r.guard ? ` · 🧹 ${r.guard}번` : ''}${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}</li>`).join('')}</ul></details>`;
+  h += `<details class="rl-runs"><summary>최근 실행 ${s.lastRuns.length}개</summary><ul>${s.lastRuns.map(r => `<li>${escapeHtml(r.start)}${r.end ? '–' + escapeHtml(r.end) : ''} ${R[r.result]}${r.dry ? ' 🧪 시험' : ''}${r.auto ? ' ⏰ 저절로' : ''}${r.part ? ' ▶ 골라서' : ''}${r.stopReason ? ' (' + escapeHtml(r.stopReason) + ')' : ''} · 동작 ${r.count}개${r.rows ? ' · ' + escapeHtml(r.rows) : ''}${r.guard ? ` · 🧹 ${r.guard}번` : ''}${r.result === 'cut' && r.last ? ' · 마지막: ' + escapeHtml(r.last) : ''}${rlAnsHtml(r)}</li>`).join('')}</ul></details>`;
   const chg = a => rlChanged(rl, a.id || (a.step && a.step.id), now), CHG = { own: '✏️ 고침', prev: '✏️ 바로 앞을 고침', gone: '🗑 지움' }, top = s.problems.slice(0, 12), fixed = top.filter(chg).length;
   const own = p.runs.filter(r => ['plan', 'before', 'mid'].includes(rlEnd(r))).length;   // 스스로 끝낸 실행
   if (!s.problems.length) h += `<p class="lint-ok">✔ 오류로 멈추거나 건너뛴 동작이 없어요.${own ? ` 멈춤 ${own}번은 스스로 끝낸 거예요.` : ''}</p>`;
