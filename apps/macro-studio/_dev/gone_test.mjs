@@ -4,7 +4,7 @@
 //   끝내 안 사라지면 '끝내 안 사라지면' 처리(일시정지 F8 다시 기다리기 / 넘어가기 / 이번 바퀴 건너뛰기 / 멈춤), 결과 변수 0.
 //   누르지 않음: 클릭·마우스 이동·녹화한 자리·F6 고치기·글자 기억이 없음. 실행 전 확인은 기다리기 전에 묻고, 건너뛰면 결과 0.
 // - 파이썬(가짜 PC)·PS(pwsh, 가짜 찾기)로 실제 실행: 같은 설계도 → 같은 입력·찾은 횟수. 진짜 찾기 함수의 '예외 = findEx' 도 따로 실행.
-// - 흐름 보기·미리보기·편집 화면·편집 검사·점검(lint)·설명서·AI 스펙·도움말·실행 기록 보기가 같은 뜻인지.
+// - 흐름 보기·미리보기·편집 화면·편집 검사·점검(lint)·설명서·AI 스펙·도움말·지난 기록 보기가 같은 뜻인지.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -452,12 +452,12 @@ if (pwsh) {
   ok(/act=gone\(사라질 때까지 기다리기/.test(T.aiSystemPrompt(spec)), 'AI 안내문: 처리중 표시엔 act=gone');
   const help = fs.readFileSync(path.join(here, '../help.js'), 'utf8'), guide = fs.readFileSync(path.join(here, '../guide.html'), 'utf8'), app = fs.readFileSync(path.join(here, '../app.js'), 'utf8');
   ok(help.includes('사라질 때까지') && guide.includes('사라질 때까지 기다리기') && /<b>사라질 때까지 기다리기<\/b>\(누르지 않음\)/.test(app), '도움말·안내서·앱 안 설명에 사라질 때까지');
-  // 실행 기록 보기: 파이썬 실제 실행 기록 → '못 찾음'이 아니라 '안 사라짐'으로 조언
+  // 지난 기록 보기: 파이썬 실제 실행 기록 → '못 찾음'이 아니라 '안 사라짐'으로 조언
   const rl = (i, id) => { if (!PY[i]) return null; const sum = T.rlSummary(T.rlParse(PY[i].log), CASES[i][1]); return (sum.all || []).find(a => a.id === id) || {}; };
   const a4 = rl(4, 'g'), a1 = rl(1, 'g');
-  if (a4) ok(a4.runs === 3 && a4.err === 1 && a4.skipRound === 1 && a4.advice.some(x => x.startsWith('3번 중 1번 끝내 안 사라졌어요')) && a4.advice.some(x => x.startsWith('안 사라져 1번 그 바퀴')) && !a4.advice.some(x => x.includes('못 찾')), '실행 기록 보기(반복 안 건너뛰기): 안 사라짐 조언 ' + JSON.stringify(a4.advice));
-  if (a1) ok(a1.err === 1 && a1.skip === 1 && a1.advice.some(x => x.includes('끝내 안 사라졌어요')) && !a1.advice.some(x => x.includes('AI 도우미') || x.includes('못 찾았어요')), '실행 기록 보기(일시정지 F7): F6 고치기 권유 없음 ' + JSON.stringify(a1.advice));
-  if (!a4 || !a1) ok(false, '실행 기록 보기: 파이썬 기록 없음');
+  if (a4) ok(a4.runs === 3 && a4.err === 1 && a4.skipRound === 1 && a4.advice.some(x => x.startsWith('3번 중 1번 끝내 안 사라졌어요')) && a4.advice.some(x => x.startsWith('안 사라져 1번 그 바퀴')) && !a4.advice.some(x => x.includes('못 찾')), '지난 기록 보기(반복 안 건너뛰기): 안 사라짐 조언 ' + JSON.stringify(a4.advice));
+  if (a1) ok(a1.err === 1 && a1.skip === 1 && a1.advice.some(x => x.includes('끝내 안 사라졌어요')) && !a1.advice.some(x => x.includes('AI 도우미') || x.includes('못 찾았어요')), '지난 기록 보기(일시정지 F7): F6 고치기 권유 없음 ' + JSON.stringify(a1.advice));
+  if (!a4 || !a1) ok(false, '지난 기록 보기: 파이썬 기록 없음');
 }
 
 console.log(`사라질 때까지 시험: ${pass} 통과 / ${fail} 실패  (${psNote} → ${out})`);

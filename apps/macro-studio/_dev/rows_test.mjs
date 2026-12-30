@@ -4,7 +4,7 @@
 //   못 읽으면 멈춰 묻기: F8 다시 읽기 / F7 반복 끝(빈 줄로 봄). 다음 바퀴로·빠져나가기·찾기의 이번 바퀴 건너뛰기가 그대로(줄 번호도 오름),
 //   실행 기록 "이번 바퀴(N번째, R줄)", 확인 창 "(반복 N번째, R줄)". .ahk 는 0번 + 안내.
 // - 파이썬(가짜 PC + 가짜 excel_get)·PS(pwsh + 가짜 ExcelGet)로 실제 실행: 같은 설계도 → 같은 입력·같은 칸 읽기 순서·같은 클릭 수.
-// - 흐름 보기·미리보기·편집 화면·저장 정리·편집 검사·목록 설명·점검(lint)·설명서·AI 스펙·견본·도움말·실행 기록 보기도 같은 뜻인지.
+// - 흐름 보기·미리보기·편집 화면·저장 정리·편집 검사·목록 설명·점검(lint)·설명서·AI 스펙·견본·도움말·지난 기록 보기도 같은 뜻인지.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -316,7 +316,7 @@ if (pwsh) {
   ok(d.mode === 'rows' && d.rowVar === '값' && d.indexFrom === 2 && d.indexVar === '줄' && d.col === 'A', '저장(AI): mode=rows 만 와도 기본값');
 }
 
-/* ---------- 5) 목록 설명 · 편집 검사 · 옮기기 · 변수 · 점검 · 설명서 · AI · 견본 · 도움말 · 실행 기록 보기 ---------- */
+/* ---------- 5) 목록 설명 · 편집 검사 · 옮기기 · 변수 · 점검 · 설명서 · AI · 견본 · 도움말 · 지난 기록 보기 ---------- */
 {
   ok(G.stepDesc(rows('r', {}, [add('a', '1')])) === '📗 엑셀 A열 2줄부터 빈 칸까지 반복 (동작 1개) · {줄} {값}', '목록 설명: 기본');
   ok(G.stepDesc(rows('r', { alias: '한 줄씩', file: 'C:\\업무\\명단.xlsx', sheet: '1월', col: 'b', indexFrom: 3, rowVar: '' }, [add('a', '1'), add('b', '2')])) === '[한 줄씩] 📗 엑셀 명단.xlsx › 1월 › B열 3줄부터 빈 칸까지 반복 (동작 2개) · {줄}', '목록 설명: 별명·파일 이름만·시트·열·첫 줄·값 변수 없음');
@@ -375,12 +375,12 @@ if (pwsh) {
   ok(/repeat: +\['같은 일을 여러 번 — 📗 엑셀 줄마다/.test(help) && guide.includes('반복 방식 <b>📗 엑셀 줄마다</b>') && guide.includes('<b>F7</b> 이 반복 끝내기'), '도움말·안내서: 엑셀 줄마다');
   T.setDraft({ type: 'setvar', name: '값', from: 'excel', cell: 'B{줄}' });
   ok(G.fieldsFor('setvar').includes('<b>📗 엑셀 줄마다</b>를 쓰세요'), '엑셀 칸 값 안내: 한 줄씩이면 엑셀 줄마다');
-  // 실행 기록 보기: 못 읽어 F7 로 끝냄 = 이 반복의 오류·건너뜀, 찾기 next = 그 찾기의 바퀴 건너뜀
+  // 지난 기록 보기: 못 읽어 F7 로 끝냄 = 이 반복의 오류·건너뜀, 찾기 next = 그 찾기의 바퀴 건너뜀
   const rl = (i, id) => { const p = results.py[i]; if (!p) return null; const sum = T.rlSummary(T.rlParse(p.log), CASES[i][1]); return (sum.all || []).find(a => a.id === id) || {}; };
   const a6 = rl(6, 'r');
-  if (a6) ok(a6.err === 1 && a6.skip === 1 && a6.advice.some(t => t.startsWith('엑셀 칸을 1번 못 읽어 멈췄어요: 가짜 실패 A3')) && a6.advice.some(t => t.startsWith('F7로 1번 반복을 일찍 끝냈어요')), '실행 기록 보기: 못 읽음·F7 = 이 반복의 오류·반복 끝 ' + JSON.stringify(a6.advice));
+  if (a6) ok(a6.err === 1 && a6.skip === 1 && a6.advice.some(t => t.startsWith('엑셀 칸을 1번 못 읽어 멈췄어요: 가짜 실패 A3')) && a6.advice.some(t => t.startsWith('F7로 1번 반복을 일찍 끝냈어요')), '지난 기록 보기: 못 읽음·F7 = 이 반복의 오류·반복 끝 ' + JSON.stringify(a6.advice));
   const a4 = rl(4, 'w');
-  if (a4) ok(a4.skipRound === 1 && a4.advice.some(t => t.startsWith('못 찾아 1번 그 바퀴(엑셀이면 그 줄)')), '실행 기록 보기: 찾기 next = 그 줄 건너뜀');
+  if (a4) ok(a4.skipRound === 1 && a4.advice.some(t => t.startsWith('못 찾아 1번 그 바퀴(엑셀이면 그 줄)')), '지난 기록 보기: 찾기 next = 그 줄 건너뜀');
 }
 
 console.log(`엑셀 줄마다 시험: ${pass} 통과 / ${fail} 실패  (${psNote} → ${out})`);

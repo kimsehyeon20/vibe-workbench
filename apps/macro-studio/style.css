@@ -250,6 +250,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .help-body em { font-style: normal; color: var(--accent); font-weight: 650; }
 .help-body .warn { background: var(--tint); border-radius: 12px; padding: 12px 14px; color: var(--text); margin: 8px 0; }
 .help-body .muted.small { margin: 2px 0 6px; }
+.help-body .doc-find { position: sticky; top: -1px; z-index: 2; background: var(--bg); padding: 6px 0 4px; } .help-body a { color: var(--accent); } .help-body .doc-find input { width: 100%; } .help-body .doc-find .hint { margin: 6px 0 0; }
+.help-keys { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--text-2); } .help-keys td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; } .help-keys td:first-child { width: 44px; } .help-keys b { color: var(--text); }
+.help-body [hidden] { display: none !important; }
 
 /* 미리보기 */
 .preview .sheet-head small { font-size: 12px; font-weight: 600; color: var(--text-3); }

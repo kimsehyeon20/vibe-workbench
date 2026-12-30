@@ -56,7 +56,7 @@ const codeOk = line => { const m = String(line || '').match(/^(.*) · 코드 ([0
   ok(flat.filter(s => s.confirm).map(s => s.name).join() === '저장', '견본: 저장만 실행 전 확인 (확인 연습)');
   const lst = JSON.parse(JSON.stringify(steps)); lst[0].url = 'https://example.test/practice.html';
   const lint = T.lintRun({ id: 'P', name: 'p', delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: lst });
-  ok(Array.isArray(lint) && lint.length === 0, '견본: 튼튼하게 점검 경고 0 ' + JSON.stringify((lint || []).map(x => x.title)));
+  ok(Array.isArray(lint) && lint.length === 0, '견본: 문제 될 곳 찾기 경고 0 ' + JSON.stringify((lint || []).map(x => x.title)));
 }
 
 /* ---------- 2) 브라우저 ---------- */

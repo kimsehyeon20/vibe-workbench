@@ -645,7 +645,7 @@ const ai = {
   shot: null,      // 📷 붙인 화면 사진 { loopId, img, w, h, box: [가린 네모] } — 사람이 고른 것만, API 키 방식에서만
 };
 const AI_LOG_REQ = '이 실행 기록에서 자주 멈춘 동작을 고쳐 줘.';
-function aiAttachLog(log) {   // 실행 기록 보기의 [이 기록으로 고쳐 달라기]
+function aiAttachLog(log) {   // 지난 기록 보기의 [이 기록으로 고쳐 달라기]
   ai.log = log; if (!String(ai.lastReq || '').trim()) ai.lastReq = AI_LOG_REQ;
   const t = document.getElementById('ai-req'); if (t) t.value = ai.lastReq;
   aiOpen(); aiStatus('실행 기록 요약을 붙였어요. "보낼 내용 보기"에서 확인할 수 있어요.', 'ok');
@@ -923,7 +923,7 @@ async function aiSend() {
   const inDesk = typeof deskOn === 'function' && deskOn();
   const req = aiReq();
   if (!req) { aiStatus('먼저 무엇을 하고 싶은지 적어 주세요', 'warn'); return; }
-  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus(inDesk ? '먼저 [🔌 에이전트 연결]에서 AI 를 연결하세요 (없으면 "키 없이" 방식)' : 'API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); if (inDesk) agentOpen(); return; }
+  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus(inDesk ? '먼저 [🔌 AI 에이전트 연결]에서 AI 를 연결하세요 (없으면 "키 없이" 방식)' : 'API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); if (inDesk) agentOpen(); return; }
   const p = aiPrepare(), shot = aiShotOf(p.l), model = inDesk ? desk.ai.model || (desk.ai.kind === 'openai' ? '' : aiModel()) : (document.getElementById('ai-model') || {}).value || aiModel();
   const system = aiSystemPrompt(p.spec), schema = aiSchema(p.spec);
   ai.pending = null; aiRenderPreview();
@@ -1017,7 +1017,7 @@ function aiApply() {
   ai.pending = null; if (had) ai.log = null; if (aiShotOf(l)) ai.shot = null;   // 고친 뒤엔 지난 기록 → 다음 요청에 또 딸려 가지 않게
   save(); renderAll();
   toastAction('AI 제안을 적용했어요', '되돌리기', aiUndo);
-  aiRender(); aiStatus('적용했어요. 빨간 표시가 남은 동작은 채워 주세요.' + (had ? ' 다시 한 번 실행해 보고, 새 기록으로 확인하세요(📒 실행 기록 보기에 ✏️ 고침 표시).' : ''), 'ok');
+  aiRender(); aiStatus('적용했어요. 빨간 표시가 남은 동작은 채워 주세요.' + (had ? ' 다시 한 번 실행해 보고, 새 기록으로 확인하세요(📒 지난 기록 보기에 ✏️ 고침 표시).' : ''), 'ok');
 }
 function aiUndo() {
   const u = ai.undo; if (!u) return;

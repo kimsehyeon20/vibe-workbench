@@ -1,4 +1,4 @@
-// 개발용: 📒 실행 기록 보기(runlog.js) 점검.  node apps/macro-studio/_dev/runlog_test.mjs [출력폴더]
+// 개발용: 📒 지난 기록 보기(runlog.js) 점검.  node apps/macro-studio/_dev/runlog_test.mjs [출력폴더]
 // 생성 코드가 동작 줄에 #id 를 남기는지, 파이썬 run_log·error_pause 를 실제로 돌려 만든 기록을 웹 쪽이 제대로 읽는지.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -125,5 +125,5 @@ ok(T.rlParse('').runs.length === 0 && T.rlParse('그냥 글').bad === 1, '빈 �
 { const real = '08:00:00\t[시험 실행] 누르기·입력·쓰기는 하지 않음\n08:00:00\t=== 시작: 시험\n08:00:01\t▶ 클릭  #c\n08:00:02\t=== 끝까지\n08:05:00\t[한 단계씩]\n08:05:00\t=== 시작: 시험\n08:05:01\t=== 끝까지\n';
   const rp = T.rlParse(real); ok(rp.runs.length === 2 && rp.runs[0].dry && !rp.runs[1].dry && rp.runs[0].count === 1, 'PC 가 찍는 순서([시험 실행] 이 === 시작 앞)·[한 단계씩] 줄은 빈 실행을 안 만듦 ' + JSON.stringify(rp.runs.map(r => [r.dry, r.count]))); }
 
-console.log(`실행 기록 보기 점검: ${pass} 통과 / ${fail} 실패`);
+console.log(`지난 기록 보기 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

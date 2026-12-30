@@ -3,7 +3,7 @@
 // - 생성 모양: PS 반복문은 for(continue 해도 횟수가 오름), 반복문 밖은 주석(밖의 continue = F10 재실행 루프가 처음부터 다시),
 //   찾기는 깃발만 세우고 찾기 while 을 나온 뒤 continue, 반복문 밖 찾기는 일시정지처럼. 파이썬·AHK 도 같은 규칙.
 // - 파이썬(가짜 PC)·PS(pwsh, 가짜 찾기)로 실제 실행: 같은 설계도 → 같은 기록 값·클릭 수·실행 기록.
-// - 흐름 보기·미리보기·편집 검사·AI 스펙·설명서·실행 기록 보기도 같은 뜻인지.
+// - 흐름 보기·미리보기·편집 검사·AI 스펙·설명서·지난 기록 보기도 같은 뜻인지.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -142,7 +142,7 @@ if (pwsh) {
   ok(flat2.map(s => s.id).join(' ') === 'n0 w0 t', '미리보기: 반복문 밖 다음 바퀴로는 그냥 지나감');
 }
 
-/* ---------- 5) 편집 검사 · 설명 · 설명서 · AI · 실행 기록 보기 ---------- */
+/* ---------- 5) 편집 검사 · 설명 · 설명서 · AI · 지난 기록 보기 ---------- */
 {
   const lo = CASES[6][1], li = CASES[3][1];
   G.refreshOrphans(lo);
@@ -163,12 +163,12 @@ if (pwsh) {
   const mo = { id: 'm', type: 'webclick', name: 'x', notfound: 'next' }, mi = { id: 'm2', type: 'imgclick', img: 'a', notfound: 'next' }, mn = { id: 'm3', type: 'next' };
   G.migrateStep(mo); G.migrateStep(mi); G.migrateStep(mn);
   ok(mo.notfound === 'next' && mi.notfound === 'next' && mn.type === 'next', '불러오기 정리(migrateStep)가 next 를 그대로 둠');
-  if (results.py[3]) {   // 파이썬 실제 실행 기록(3바퀴 중 3번째 못 찾음)을 웹 [실행 기록 보기]로
+  if (results.py[3]) {   // 파이썬 실제 실행 기록(3바퀴 중 3번째 못 찾음)을 웹 [지난 기록 보기]로
     const p = T.rlParse(results.py[3].log), sum = T.rlSummary(p, li);
     const w = (sum.all || []).find(a => a.id === 'w') || {};
-    ok(p.runs.length === 1 && p.runs[0].result === 'done' && w.runs === 3 && w.err === 1 && w.skipRound === 1 && w.skip === 0, '실행 기록 보기: 찾기 3번 중 못 찾음 1·바퀴 건너뜀 1(F7 건너뜀과 따로), 끝까지 ' + JSON.stringify(w).slice(0, 200));
-    ok((w.advice || []).some(x => x.includes('그 바퀴(엑셀이면 그 줄)를 건너뛰고')) && !(w.advice || []).some(x => x.startsWith('F7로')), '실행 기록 보기: 바퀴 건너뜀 조언(F7 문구 아님)');
-  } else ok(false, '실행 기록 보기: 파이썬 기록 없음');
+    ok(p.runs.length === 1 && p.runs[0].result === 'done' && w.runs === 3 && w.err === 1 && w.skipRound === 1 && w.skip === 0, '지난 기록 보기: 찾기 3번 중 못 찾음 1·바퀴 건너뜀 1(F7 건너뜀과 따로), 끝까지 ' + JSON.stringify(w).slice(0, 200));
+    ok((w.advice || []).some(x => x.includes('그 바퀴(엑셀이면 그 줄)를 건너뛰고')) && !(w.advice || []).some(x => x.startsWith('F7로')), '지난 기록 보기: 바퀴 건너뜀 조언(F7 문구 아님)');
+  } else ok(false, '지난 기록 보기: 파이썬 기록 없음');
 }
 
 console.log(`다음 바퀴로 시험: ${pass} 통과 / ${fail} 실패  (${psNote} → ${out})`);

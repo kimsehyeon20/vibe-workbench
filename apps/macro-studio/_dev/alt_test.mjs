@@ -1,7 +1,7 @@
 // 개발용: 🔁 안 되면 녹화 때 본 다른 방법으로 찾기(D20)를 시험.  node apps/macro-studio/_dev/alt_test.mjs [출력폴더]
 //   1) 어느 동작에 켜지나(altWays) — 꺼진 동작의 코드는 예전 그대로
 //   2) 화면 나무(가짜 UI Automation) 위에서 생성된 매크로를 통째로: 무설치(PowerShell)·파이썬이 같은 칸을 누르고, 같은 때에 묻고, 같은 기록을 남기나
-//   4) 웹 화면: 실행 기록 보기(위에서 진짜로 남은 기록으로)·편집 창(폰 폭 390)·녹화기 안내(C#)·설명서
+//   4) 웹 화면: 지난 기록 보기(위에서 진짜로 남은 기록으로)·편집 창(폰 폭 390)·녹화기 안내(C#)·설명서
 //   3) 무작위 화면: 두 언어가 같고, 묻지 않고 누른 것은 언제나 "보이는 글자가 녹화 때 그대로"인 그 칸인가
 // 도구(pwsh·python3)가 없으면 그 부분만 건너뜀. ONLY=ps,py · CASE=이름 일부 · FUZZ=횟수 · SHOW=1
 import fs from 'node:fs';
@@ -53,9 +53,11 @@ const RD = (by, o = {}) => ({ id: 'a', type: 'webclick', act: 'read', name: '', 
     ['다른 동작', { id: 'c', type: 'click', x: 1, y: 2, rec: REC }, []]].forEach(([n, s, e]) => eq(w(s), e, '켜지나 — ' + n));
   // 꺼진 동작의 코드 = 녹화한 게 없는 동작의 코드 (아무것도 안 붙음)
   const code = s => { const l = LOOP([s]), cut = t => lf(t).split(/\n[^\n]*웹 "매크로 설계소"의 \[불러오기\]/)[0].replace(/\n<#$/, ''); return [cut(G.genPS1(l)), cut(G.genPY(l)), cut(G.genAHK(l))]; };
+  const bare = t => t.replace(/''/g, "'").replace(/\(InWin \{ (.*?) \}\)/g, '$1').replace(/_in_win\(lambda: (.*?)\)\n/g, '$1\n').replace(/'[^'\n]{1,30}' (?=(단추|입력칸|칸) \((id|btnSearch|empNm|docNo))|'[^'\n]{1,30}' (단추|칸|입력칸)(?=[ 에"'])/g, '').replace(/(단추|입력칸|칸) \((btnSearch|empNm|docNo)\)/g, '');   // 녹화 때 본 이름표를 붙인 말만 다름(찾는 것은 같음)
   [S('id'), S('name'), SET('id'), S('near', { act: 'move' }), S('id', { confirm: true })].forEach((s, i) => {
-    const none = code({ ...s, rec: { ...s.rec, ...(s.by === 'near' ? {} : { near: [] }), ...(s.name ? {} : { name: '' }), ...(s.by === 'id' ? {} : { aid: '' }) } });   // 다른 방법이 하나도 없는 녹화 eq(code({ ...s, alt: false }).map((x, k) => x === none[k]), [true, true, true], `꺼 두면 예전 코드 그대로 ${i}`); ok(!/AltStep|ConfirmAll\.ContainsKey\('a~alt|webMany/.test(none[0]) && !/alt_step|_web_many/.test(none[1]), `예전 코드에 새 말이 없음 ${i}`);
-    const on = code(s); ok(/AltStep \$alt \$true/.test(on[0]) && /alt_step\(_alt, True/.test(on[1]), `켜면 들어감 ${i}`); eq(on[2], none[2], `.ahk 는 그대로 ${i}`); eq(psBalance(on[0]).slice(0, 3), [], `PS 짝 ${i}`);
+    const none = code({ ...s, rec: { ...s.rec, ...(s.by === 'near' ? {} : { near: [] }), ...(s.name ? {} : { name: '' }), ...(s.by === 'id' ? {} : { aid: '' }) } });   // 다른 방법이 하나도 없는 녹화
+    eq(code({ ...s, alt: false }).map((x, k) => bare(x) === bare(none[k])), [true, true, true], `꺼 두면 예전 코드 그대로 ${i}`); ok(!/AltStep|ConfirmAll\.ContainsKey\('a~alt|webMany/.test(none[0]) && !/alt_step|_web_many/.test(none[1]), `예전 코드에 새 말이 없음 ${i}`);
+    const on = code(s); ok(/AltStep \$alt \$true/.test(on[0]) && /alt_step\(_alt, True/.test(on[1]), `켜면 들어감 ${i}`); ok(bare(on[2]) === bare(none[2]), `.ahk 는 그대로 ${i}`); eq(psBalance(on[0]).slice(0, 3), [], `PS 짝 ${i}`);
   });
   const m = o => { const s = S('id', o); J.migrateStep(s); return 'alt' in s ? s.alt : '없음'; }; eq([m({}), m({ alt: true }), m({ alt: false }), m({ alt: 'x' }), m({ alt: null })], ['없음', '없음', false, '없음', '없음'], '저장 정리: 끔만 남음');
 }
@@ -63,7 +65,7 @@ const RD = (by, o = {}) => ({ id: 'a', type: 'webclick', act: 'read', name: '', 
 /* ---------- 2) 화면 위에서 통째로 ---------- */
 // keys = 사람이 차례로 누르는 키(적은 글 뒤에 "|요소 0:x,y,깃발" = 사람이 누른 순간 화면이 바뀜). ev = 일어난 일: "F8@요소"(그때 마우스가 있던 곳) · "눌러 요소" · "넣어 요소 값" · "가 요소"
 const F = (id, kind, name, x, y, fl, w) => N(id, kind, name, x, y, fl, w), add = (id, text) => ({ id, type: 'setvar', name: '줄기', from: 'text', value: '{줄기}' + text }), rep = (n, ...children) => ({ id: 'r', type: 'repeat', count: n, indexVar: '번', children });
-const ID2 = 'aid=btn_1a2b', FIX = (w, was) => `[고침] 다른 방법으로 찾음: ${w}  (못 찾은 것: ${was})`, W_NAME = "'조회' 단추", W_ID = "단추 (id 'btnSearch')", W_NEAR = "'성명' 오른쪽 단추", B1X = F('b1', 'Button', '조회', 300, 100, ID2), SPLIT = '서로 다른 곳을 가리켜서', NONEW = '가지로도 못 찾았어요';
+const ID2 = 'aid=btn_1a2b', FIX = (w, was) => `[고침] 다른 방법으로 찾음: ${w}  (못 찾은 것: ${was})`, W_NAME = "'조회' 단추", W_ID = "'조회' 단추 (id 'btnSearch')", W_NEAR = "'성명' 오른쪽 단추", B1X = F('b1', 'Button', '조회', 300, 100, ID2), SPLIT = '서로 다른 곳을 가리켜서', NONEW = '가지로도 못 찾았어요';
 const RUNS = [
   { n: '그대로면 원래 방법 (id)', t: [WIN, L1, E1, B1, B2], s: [S('id')], ev: ['눌러 b1'], v: '1', ms: 0 },
   { n: '그대로면 원래 방법 (이름)', t: [WIN, L1, E1, B1, B2], s: [S('name')], ev: ['눌러 b1'], v: '1' },
@@ -82,12 +84,12 @@ const RUNS = [
   { n: '원래 것이 회색 → 다른 칸을 안 찾음', t: [WIN, L1, E1, F('b1', 'Button', '조회', 300, 100, 'disabled aid=btnSearch'), F('b8', 'Button', '조회', 500, 100)], s: [S('id')], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: '회색', not: [NONEW, SPLIT] },
   { n: '원래 것이 화면 밖 둘 → 다른 칸을 안 찾음', t: [WIN, L1, E1, F('b1', 'Button', '가', 300, 900, 'offscreen noscroll aid=btnSearch'), F('b3', 'Button', '나', 300, 950, 'offscreen noscroll aid=btnSearch'), F('b8', 'Button', '조회', 500, 100)], s: [S('id')], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: '화면 밖', not: [NONEW, SPLIT] },
   { n: '창이 없음 → 다른 방법도 안 함', t: [WIN, L1, E1, B1X], s: [S('id', { win: '없는 창' })], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: '찾을 창이 없어요', not: [NONEW] },
-  { n: '되돌릴 수 없는 말(이름) → 이름이 같아도 물음', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { rec: { ...REC, name: '상신' } })], keys: ['F8'], ev: ['F8@b1', '눌러 b1'], v: '1', fix: [FIX("'상신' 단추", W_ID)] },
+  { n: '되돌릴 수 없는 말(이름) → 이름이 같아도 물음', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { rec: { ...REC, name: '상신' } })], keys: ['F8'], ev: ['F8@b1', '눌러 b1'], v: '1', fix: [FIX("'상신' 단추", W_ID.replace('조회', '상신'))] },
   { n: '되돌릴 수 없는 말(메모) → 물음', t: [WIN, L1, E1, B1X], s: [S('id', { note: '여기서 결재 올림' })], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [] },
   { n: '되돌릴 수 없는 말(id) → 물음', t: [WIN, L1, E1, B1X], s: [S('id', { aid: 'btnDelete', rec: { ...REC, aid: 'btnDelete' } })], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [] },
-  { n: '되돌릴 수 없는 말이어도 마우스만 옮기기는 저절로', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { act: 'move', rec: { ...REC, name: '상신' } })], ev: [], at: 'b1', v: '1', fix: [FIX("'상신' 단추", W_ID)] },
+  { n: '되돌릴 수 없는 말이어도 마우스만 옮기기는 저절로', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { act: 'move', rec: { ...REC, name: '상신' } })], ev: [], at: 'b1', v: '1', fix: [FIX("'상신' 단추", W_ID.replace('조회', '상신'))] },
   { n: '이름표로 찾았는데 지금 이름이 되돌릴 수 없는 말 → 물음', t: [WIN, L1, F('b1', 'Button', '전체 삭제', 120, 100, ID2)], s: [S('id', { rec: { ...REC, name: '', near: [near('성명', 'right', 1, true)] } })], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [], has: ["지금 이름: '전체 삭제'"] },
-  { n: '이름표로 찾음, 해롭지 않은 이름 → 저절로', t: [WIN, L1, F('b1', 'Button', '펼치기', 120, 100, ID2)], s: [S('id', { rec: { ...REC, name: '', near: [near('성명', 'right', 1, true)] } })], ev: ['눌러 b1'], v: '1', fix: [FIX(W_NEAR, W_ID)] },
+  { n: '이름표로 찾음, 해롭지 않은 이름 → 저절로', t: [WIN, L1, F('b1', 'Button', '펼치기', 120, 100, ID2)], s: [S('id', { rec: { ...REC, name: '', near: [near('성명', 'right', 1, true)] } })], ev: ['눌러 b1'], v: '1', fix: [FIX(W_NEAR, W_ID.replace('조회', '성명'))] },
   { n: '이름표가 아닌 옆 글자(줄 이름)로 찾던 것 → 늘 물음', t: [WIN, F('l9', 'Text', '김철수', 40, 100), E1, B1], s: [S('near')], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [] },
   { n: '진짜 이름표로 찾던 것 → 이름으로 저절로', t: [WIN, E1, B1], s: [S('near', { rec: { ...REC, near: [near('성명', 'right', 1, true)] } })], ev: ['눌러 b1'], v: '1', fix: [FIX(W_NAME, W_NEAR)] },
   { n: '이름은 바뀌고 진짜 이름표는 그대로 → 저절로 (id 가 먼저 맞아도)', t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], s: [S('name', { rec: { ...REC, near: [near('성명', 'right', 1, true)] } })], ev: ['눌러 b1'], v: '1', fix: [FIX(W_NEAR, W_NAME)] },
@@ -112,11 +114,11 @@ const RUNS = [
   { n: '묻는 동안 사라짐 → 못 찾음으로 멈춤', t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], s: [S('name', { rec: { ...REC, near: [] } })], keys: ['F8|b1 0:3000,3000,lazy', 'F7'], ev: ['F8@b1', 'F7@'], v: '0', fix: [], err: "'조회'" },
   { n: '화면 밖에 하나 → 스크롤해서 물음', t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 1200, 'offscreen aid=btnSearch')], s: [S('name', { rec: { ...REC, near: [] } })], scroll: { b1: '0:300,500,aid=btnSearch' }, keys: ['F8'], ev: ['F8@b1', '눌러 b1'], v: '1', fix: [FIX(W_ID, W_NAME)] },
   { n: '녹화한 자리에 같은 이름이 있으면 그게 먼저', t: [WIN, L1, E1, F('b1', 'Button', '조회', 300, 100, 'lazy ' + ID2)], s: [S('name', { atX: 335, atY: 112 })], ev: ['눌러 b1'], v: '1', fix: [] },
-  { n: '값 넣기: id 바뀜 → 진짜 이름표로 저절로', t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], s: [SET('id')], ev: ['넣어 e1 홍길동'], v: '1', fix: [FIX("'성명' 오른쪽 입력칸", "입력칸 (id 'empNm')")] },
-  { n: '값 넣기: 이름표가 바뀜 → id 로는 물음', t: [WIN, F('l1', 'Text', '사원명', 40, 100), E1], s: [SET('near')], keys: ['F8'], ev: ['F8@e1', '넣어 e1 홍길동'], v: '1', fix: [FIX("입력칸 (id 'empNm')", "'성명' 오른쪽 입력칸")] },
+  { n: '값 넣기: id 바뀜 → 진짜 이름표로 저절로', t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], s: [SET('id')], ev: ['넣어 e1 홍길동'], v: '1', fix: [FIX("'성명' 오른쪽 입력칸", "'성명' 입력칸 (id 'empNm')")] },
+  { n: '값 넣기: 이름표가 바뀜 → id 로는 물음', t: [WIN, F('l1', 'Text', '사원명', 40, 100), E1], s: [SET('near')], keys: ['F8'], ev: ['F8@e1', '넣어 e1 홍길동'], v: '1', fix: [FIX("'성명' 입력칸 (id 'empNm')", "'성명' 오른쪽 입력칸")] },
   { n: '값 넣기: 물어서 F7', t: [WIN, F('l1', 'Text', '사원명', 40, 100), E1], s: [SET('near'), add('z', 'x')], keys: ['F7'], ev: ['F7@e1'], v: '0', fix: [], not: ['[오류]'] },
   { n: '값 넣기: 아무 데도 없음', t: [WIN, F('l1', 'Text', '사원명', 40, 100)], s: [SET('near')], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: NONEW, has: ['기준 글자가 창에 안 보여요 (녹화 때'] },
-  { n: '값 넣기: 반복', t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], s: [rep(3, SET('id', { value: '{번}' }))], ev: ['넣어 e1 1', '넣어 e1 2', '넣어 e1 3'], v: '1', fix: [FIX("'성명' 오른쪽 입력칸", "입력칸 (id 'empNm')")], ms: 1400 },
+  { n: '값 넣기: 반복', t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], s: [rep(3, SET('id', { value: '{번}' }))], ev: ['넣어 e1 1', '넣어 e1 2', '넣어 e1 3'], v: '1', fix: [FIX("'성명' 오른쪽 입력칸", "'성명' 입력칸 (id 'empNm')")], ms: 1400 },
   { n: 'F10 = 처음부터: 다시 원래 방법부터 보고 다시 물음', t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], s: [S('name'), S('id', { id: 'z', aid: 'none', rec: undefined, saveTo: '' })], keys: ['F6', 'F10', 'F8', 'F7'], ev: ['F6@b1', '눌러 b1', 'F10@b1', 'F8@b1', '눌러 b1', 'F7@b1'], v: '1', fix: [FIX(W_ID, W_NAME), FIX(W_ID, W_NAME)], err: "'none'" },
   { n: '읽기: 그대로면 원래 방법', t: [WIN, T1, V1], s: [RD('near')], v: '1', val: 'A-1', fix: [] },
   { n: '읽기: id 바뀜 → 이름표로 저절로', t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], s: [RD('id')], v: '1', val: 'A-1', fix: [FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')")], ms: 1400 },
@@ -265,12 +267,12 @@ for (const [lang, run] of LANGS) run(RUNS, lang === 'PS' ? 'ps' : 'py').forEach(
 /* 시험 실행(--dry): 다른 방법으로 찾는 것까지 똑같이 하고, 누르기·값 넣기만 안 함 */
 if (ONLY.includes('py') && !CASE && T.py) {
   const R = [{ n: '누르기', s: [S('id')], t: [WIN, L1, E1, B1X, B2], fix: FIX(W_NAME, W_ID), at: 'b1', say: '[시험] 누르지 않고 자리만 봤어요 (335, 112)' }, { n: '물음', s: [S('name')], t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], keys: ['F8'], ev: ['F8@b1'], fix: FIX(W_ID, W_NAME), at: 'b1', say: '[시험] 누르지 않고 자리만 봤어요 (335, 112)' },
-    { n: '값 넣기', s: [SET('id')], t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], fix: FIX("'성명' 오른쪽 입력칸", "입력칸 (id 'empNm')"), at: 'e1', say: '[시험] 칸은 찾았고 넣지 않은 값: 홍길동' }, { n: '읽기', s: [RD('id')], t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], fix: FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')"), at: '', say: '', val: 'A-1' }].map(x => ({ ...x, dry: true }));
+    { n: '값 넣기', s: [SET('id')], t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], fix: FIX("'성명' 오른쪽 입력칸", "'성명' 입력칸 (id 'empNm')"), at: 'e1', say: '[시험] 칸은 찾았고 넣지 않은 값: 홍길동' }, { n: '읽기', s: [RD('id')], t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], fix: FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')"), at: '', say: '', val: 'A-1' }].map(x => ({ ...x, dry: true }));
   runPY(R, 'dry').forEach((g, i) => { const c = R[i]; eq([g.bad, g.ev, g.at, g.end], ['', c.ev || [], c.at, true], `시험 실행 ${c.n}: 찾아서 마우스만 옮김`); eq(g.log.filter(x => x.includes('[고침]')), [c.fix], `시험 실행 ${c.n}: 고침 기록`); ok(g.text.includes(c.say) && (!c.val || g.val === c.val), `시험 실행 ${c.n}: "${c.say}"\n${g.text}`); });
 }
 
 /* ---------- 4) 웹 화면 ---------- */
-// 실행 기록 보기: 파이썬이 정말로 남긴 기록을 읽음
+// 지난 기록 보기: 파이썬이 정말로 남긴 기록을 읽음
 const logOf = n => (RUNS.find(r => r.n === n) || {}).raw;
 if (logOf('id 만 바뀜 → 이름으로 저절로')) {
   const see = (n, step, times = 1) => { const p = J.rlParse(logOf(n).repeat(times)), l = LOOP([step]), s = J.rlSummary(p, l), a = s.problems.find(x => x.id === 'a'); return { a, way: a && J.rlAltWay(a, step), say: a ? a.advice.join('\n') : '' }; };

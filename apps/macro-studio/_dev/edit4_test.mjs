@@ -391,15 +391,15 @@ for (const [nm, keys, typed] of [
   const r = pyRun(ABC(), keys, { args: ['--step'], nokb: true });
   ok(JSON.stringify(r.typed) === JSON.stringify(typed) && !r.empty && !r.left.length, `파이썬(keyboard 없음) ${nm}: ${JSON.stringify(r.typed)} (기대 ${JSON.stringify(typed)}) ${JSON.stringify(r.left)} ${r.err.slice(-200)}`);
 }
-/* 실행 기록 보기: 한 단계씩에서 건너뛴 것은 오류가 아니라 따로 셈 */
+/* 지난 기록 보기: 한 단계씩에서 건너뛴 것은 오류가 아니라 따로 셈 */
 {
   const l = ABC(), r = pyRun(l, ['f8', 'f7', 'f8'], { args: ['--step'] }), P1 = T.rlSummary(T.rlParse(r.log), l), b = P1.all.find(x => x.id === 'b');
-  ok(b && b.stepSkip === 1 && b.err === 0 && b.skip === 0 && P1.problems.length === 0, '실행 기록 보기: 한 번 건너뛴 건 문제로 안 침 ' + JSON.stringify(b && [b.stepSkip, b.err, P1.problems.length]));
+  ok(b && b.stepSkip === 1 && b.err === 0 && b.skip === 0 && P1.problems.length === 0, '지난 기록 보기: 한 번 건너뛴 건 문제로 안 침 ' + JSON.stringify(b && [b.stepSkip, b.err, P1.problems.length]));
   const P2 = T.rlSummary(T.rlParse(r.log + '\n' + r.log), l), b2 = P2.all.find(x => x.id === 'b');
-  ok(b2 && b2.stepSkip === 2 && b2.advice.some(x => x.includes('이 동작 끄기')) && P2.problems.some(x => x.id === 'b'), '실행 기록 보기: 여러 번 건너뛰면 "⏸ 이 동작 끄기"를 권함 ' + JSON.stringify(b2 && b2.advice));
+  ok(b2 && b2.stepSkip === 2 && b2.advice.some(x => x.includes('이 동작 끄기')) && P2.problems.some(x => x.id === 'b'), '지난 기록 보기: 여러 번 건너뛰면 "⏸ 이 동작 끄기"를 권함 ' + JSON.stringify(b2 && b2.advice));
   const l3 = ABC(); l3.steps[1].off = true;
   const P3 = T.rlSummary(T.rlParse(r.log), l3), b3 = P3.all.find(x => x.id === 'b');
-  ok(b3 && b3.advice.some(x => x.includes('꺼 둔 동작')), '실행 기록 보기: 지금은 꺼 둔 동작이라고 알려 줌 ' + JSON.stringify(b3 && b3.advice));
+  ok(b3 && b3.advice.some(x => x.includes('꺼 둔 동작')), '지난 기록 보기: 지금은 꺼 둔 동작이라고 알려 줌 ' + JSON.stringify(b3 && b3.advice));
 }
 
 /* ========== 3) 📌 녹화를 원하는 자리에 끼워 넣기 ========== */
@@ -701,9 +701,9 @@ const notes = [];
   }
 }
 
-{ // 📒 실행 기록 보기의 고칠 거리: 이름으로 못 찾은 동작에만 가리키기를 권함
+{ // 📒 지난 기록 보기의 고칠 거리: 이름으로 못 찾은 동작에만 가리키기를 권함
   const adv = s => G.rlAdvice({ runs: 3, err: 2, errMsg: '', heal: [], alt: [], skipRound: 0, skip: 0, cutHere: 0, aiFail: 0, cSkip: 0, stepSkip: 0 }, s, WS([s])).join('\n');
-  ok(adv(web('w')).includes('🎯 가리키기') && !adv(web('w', { act: 'gone' })).includes('🎯') && !adv({ id: 'i', type: 'imgclick', image: 'a.png', act: 'click', notfound: 'pause' }).includes('🎯'), '실행 기록 보기: 못 찾은 웹 요소에 가리키기를 권함');
+  ok(adv(web('w')).includes('🎯 가리키기') && !adv(web('w', { act: 'gone' })).includes('🎯') && !adv({ id: 'i', type: 'imgclick', image: 'a.png', act: 'click', notfound: 'pause' }).includes('🎯'), '지난 기록 보기: 못 찾은 웹 요소에 가리키기를 권함');
 }
 /* ---------- 4-6) 편집 창 (진짜 브라우저 — playwright 가 있을 때만) ---------- */
 let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { }

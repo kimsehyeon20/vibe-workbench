@@ -1,5 +1,5 @@
 'use strict';
-/* ===== 🧪 흐름 따라가 보기: PC 없이 조건·반복·변수를 한 단계씩 따라가 보기 =====
+/* ===== 🔀 흐름 따라가 보기: PC 없이 조건·반복·변수를 한 단계씩 따라가 보기 =====
    UiPath 의 디버그(한 단계씩·변수 값 보기)·Power Automate Desktop 의 "변수 창"처럼, 실제로 돌리기 전에 길을 확인.
    화면·사람·AI 가 정하는 값(화면에 보이나, 읽은 숫자, 물어본 값, AI 답)은 그 자리에서 내가 골라 줌 → 고른 것을 기억해 처음부터 다시 따라감.
    변수 비교·{변수} 채우기는 생성 파일(파이썬 PURE 부분)과 같은 규칙. 마우스·키보드는 안 움직임.
@@ -340,13 +340,13 @@ function flowInjectUI() {
   const anchor = document.getElementById('lint-open') || document.getElementById('step-warn');
   if (anchor && anchor.parentNode) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'mini wide'; b.id = 'flow-open'; b.textContent = '🧪 흐름 따라가 보기 — 조건·반복·변수를 PC 없이';
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'flow-open'; b.textContent = '🔀 흐름 따라가 보기 — 조건·반복·변수를 PC 없이';
     anchor.parentNode.insertBefore(b, anchor);
     b.onclick = () => { flowUi.answers = []; flowRender(); showSheet('#flow-sheet', '#flow-bg'); };
     // 동작 목록 아래 점검 단추 셋을 한 줄로 (폰에선 알아서 줄바꿈)
     const row = document.createElement('div'); row.className = 'check-row';
     b.parentNode.insertBefore(row, b);
-    [['flow-open', '🧪 흐름 따라가 보기', '조건·반복·변수가 어느 길로 가는지 PC 없이 한 단계씩'], ['lint-open', '🩺 튼튼하게 점검', '잘 깨지는 곳 찾아 고치기'], ['rl-open', '📒 실행 기록 보기', 'PC 실행 기록에서 어디서 자주 멈췄나']].forEach(([id, t, tip]) => {
+    [['flow-open', '🔀 흐름 따라가 보기', '조건·반복·변수가 어느 길로 가는지 PC 없이 한 단계씩'], ['lint-open', '🩺 문제 될 곳 찾기', '잘 깨지는 곳 찾아 고치기'], ['rl-open', '📒 지난 기록 보기', 'PC 실행 기록에서 어디서 자주 멈췄나']].forEach(([id, t, tip]) => {
       const el = document.getElementById(id); if (!el) return;
       el.textContent = t; el.title = tip; el.setAttribute('aria-label', t.replace(/^\S+\s/, '') + ' — ' + tip); row.appendChild(el);
     });
@@ -354,7 +354,7 @@ function flowInjectUI() {
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'flow-bg'; bg.hidden = true;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'flow-sheet'; sh.hidden = true;
   sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-labelledby', 'flow-title');
-  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span id="flow-title">🧪 흐름 따라가 보기</span><button class="mini ghost" id="flow-close" type="button">닫기</button></div><div class="sheet-body" id="flow-body"></div>`;
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span id="flow-title">🔀 흐름 따라가 보기</span><button class="mini ghost" id="flow-close" type="button">닫기</button></div><div class="sheet-body" id="flow-body"></div>`;
   document.body.append(bg, sh);
   const close = () => hideSheet('#flow-sheet', '#flow-bg');
   bg.onclick = close; document.getElementById('flow-close').onclick = close;

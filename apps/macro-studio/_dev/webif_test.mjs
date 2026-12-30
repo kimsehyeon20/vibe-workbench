@@ -314,7 +314,7 @@ if (ONLY.includes('ui')) {
   { const seen = []; const keep = { badge: G.badge, setCap: G.setCap }; G.badge = t => seen.push(t); G.setCap = () => {}; try { G.doStepPreview(IF(), true); } catch (e) { ok(false, '미리보기 오류 ' + e.message); } Object.assign(G, keep); ok(/웹 요소/.test(seen[0] || ''), '미리보기: ' + seen[0]); }
   // 점검: 없는 변수
   ok(J.lintRun(LOOP([IF({ name: '{없는것}' })])).some(x => /없는것/.test(x.title)), '점검: 조건의 없는 변수');
-  // 실행 기록 보기의 까닭
+  // 지난 기록 보기의 까닭
   for (const x of ['py', 'ps']) for (const [n, word] of [['응답 없음 → F7 = 없는 것으로 (있으면)', '조건으로 볼 것을 확인하지 못함'], ['찾을 이름이 빈 변수 → 안 찾고 물음', '찾을 이름이 비어 있음'], ['맨 앞 창을 모름 → 물음', '찾을 창이 앞에 없음']]) {
     const g = LOGS[x + n], m = g && /\[오류\] (.*)/.exec(g.text); if (g) ok(!!m && J.rlWhy(m[1]).includes(word), `기록 보기 까닭(${x}) ${n}: ${m && J.rlWhy(m[1])}`);
   }

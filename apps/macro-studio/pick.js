@@ -398,8 +398,8 @@ function paneUI() {
   }); paneApply();
 }
 /* 🖱 무엇을 어디에서 할 수 있는지 한눈에 (오른쪽 칸) */
-const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·바탕화면 아이콘·저절로 실행·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩·바탕화면 아이콘·저절로 실행'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
-  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 웹 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
+const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·바탕화면 아이콘·예약 실행·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩·바탕화면 아이콘·예약 실행'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
+  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 웹 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['키보드', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
 /* 📷 줄의 그림 위에 마우스를 잠깐 두면 녹화할 때 누른 곳이 보임 (K4) */
 let peekT = 0;
 function peekOff() { clearTimeout(peekT); const b = document.getElementById('pic-peek'); if (b) b.remove(); }
@@ -415,7 +415,7 @@ document.addEventListener('mousedown', peekOff, true); document.addEventListener
 const pickWide0 = deskWide;
 deskWide = function (on) {
   pickWide0(on); paneUI(); const h = q1('#side .side-hi');
-  if (h && !q1('.mouse-map')) { const d = document.createElement('details'); d.className = 'mouse-map'; d.innerHTML = `<summary>🖱 마우스·글쇠로 빨리 하기</summary><dl>${MOUSE_MAP.map(([a, b]) => `<dt>${escapeHtml(a)}</dt><dd>${escapeHtml(b)}</dd>`).join('')}</dl>`; h.append(d); }
+  if (h && !q1('.mouse-map')) { const d = document.createElement('details'); d.className = 'mouse-map'; d.innerHTML = `<summary>🖱 마우스·키보드로 빨리 하기</summary><dl>${MOUSE_MAP.map(([a, b]) => `<dt>${escapeHtml(a)}</dt><dd>${escapeHtml(b)}</dd>`).join('')}</dl>`; h.append(d); }
 };
 const paneAll0 = renderAll; renderAll = function () { paneAll0(); paneApply(); };   // 백업을 불러오면 칸 크기도
 if (inDesk()) deskWide(deskIsWide());   // desk.js 가 먼저 펼친 넓은 배치에 경계·안내를 붙임

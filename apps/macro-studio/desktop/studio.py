@@ -877,7 +877,7 @@ class Studio:
     def do_ai_call(self, m, i):   # 보내기만 하고, 답은 poll 이 받아서 돌려줌 (창이 안 멈추게)
         c = self.ai_load()
         if not c or not self.ai_key(c):
-            raise Bad('API 키를 먼저 넣어 주세요. ([🔌 에이전트 연결])')
+            raise Bad('API 키를 먼저 넣어 주세요. ([🔌 AI 에이전트 연결])')
         body, url, key = self.text_of(m).encode('utf-8'), self.ai_url(c, S(m, 'path')), self.win.unlock(self.ai_key(c))
         h = {}
         if c.get('kind') == 'anthropic':

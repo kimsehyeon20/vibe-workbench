@@ -1,5 +1,5 @@
 'use strict';
-/* ===== 📒 실행 기록 보기: PC 의 실행기록\날짜.log 를 웹에서 읽어 "어디서 자주 멈추나" 보여 주기 =====
+/* ===== 📒 지난 기록 보기: PC 의 실행기록\날짜.log 를 웹에서 읽어 "어디서 자주 멈추나" 보여 주기 =====
    UiPath Orchestrator 의 작업 기록·Power Automate 의 실행 기록처럼, 돌려 본 결과를 보고 설계를 고치게.
    파일은 이 브라우저 안에서만 읽어요(어디에도 안 보냄 — AI 에게 고쳐 달라고 할 때도 세어 본 것과 정해 둔 말만, rlAiText). 로그 한 줄: "HH:mm:ss<TAB>내용", 동작 줄 끝 "  #id".
    app.js 다음에 읽혀 같은 전역(activeLoop·locate·walkSteps·stepDesc·openStepSheet·showSheet…)을 씀. */
@@ -268,14 +268,14 @@ function rlInjectUI() {
   const anchor = document.getElementById('lint-open') || document.getElementById('step-warn');
   if (anchor && anchor.parentNode) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'mini wide'; b.id = 'rl-open'; b.textContent = '📒 실행 기록 보기 — 어디서 자주 멈췄나';
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'rl-open'; b.textContent = '📒 지난 기록 보기 — 어디서 자주 멈췄나';
     anchor.parentNode.insertBefore(b, anchor.nextSibling);
     b.onclick = rlOpen;
   }
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'rl-bg'; bg.hidden = true;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'rl-sheet'; sh.hidden = true;
   sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-labelledby', 'rl-title');
-  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span id="rl-title">📒 실행 기록 보기</span><button class="mini ghost" id="rl-close" type="button">닫기</button></div><div class="sheet-body" id="rl-body"></div>`;
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span id="rl-title">📒 지난 기록 보기</span><button class="mini ghost" id="rl-close" type="button">닫기</button></div><div class="sheet-body" id="rl-body"></div>`;
   document.body.append(bg, sh);
   bg.onclick = rlClose; document.getElementById('rl-close').onclick = rlClose;
 }
@@ -318,7 +318,7 @@ function rlShow(p) {
     + `<ul class="lint-why">${a.advice.map(x => `<li>${escapeHtml(x)}</li>`).join('')}${a.shot ? `<li>📷 마지막에 멈춘 화면: PC 의 작업방 폴더 → <code>실행기록\\사진\\${escapeHtml(a.shot)}</code></li>` : ''}</ul>`
     + (a.step ? `<button type="button" class="mini" data-rl="${i}">이 동작 고치러 가기</button>${rlAltWay(a, a.step) ? ` <button type="button" class="mini" data-rlalt="${i}">🔁 이 방법으로 바꾸기</button>` : ''}${chg(a) ? '' : rlAlike(a, a.step).map((x, j) => ` <button type="button" class="mini" data-rlname="${i}" data-j="${j}">${escapeHtml(x.label)}</button>`).join('')}` : '') + `</div>`).join('');
   if (s.bad) h += `<p class="hint">형식이 다른 줄 ${s.bad}개는 건너뛰었어요.</p>`;
-  h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 튼튼하게 점검도 해 보기</button>`;
+  h += `<button type="button" class="mini wide ghost" id="rl-lint">🩺 문제 될 곳도 찾아 보기</button>`;
   out.innerHTML = h;
   out.querySelectorAll('[data-rl]').forEach(b => { b.onclick = () => { const a = s.problems[Number(b.dataset.rl)]; rlClose(); openStepSheet(a.at); }; });
   out.querySelectorAll('[data-rlalt]').forEach(b => { b.onclick = () => {   // 편집 창을 열어 그 방법으로 바꿔 두기만 함 — [저장]은 사람이

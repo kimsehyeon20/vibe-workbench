@@ -29,7 +29,7 @@ const STEP_HELP = {
   group:    ['여러 동작에 이름을 붙여 한 덩어리로 (예: 로그인, 표 가져오기).', '접었다 펴고, 통째로 끄고 복사할 수 있어요. "처음부터 다시"를 켜면 안의 찾기가 끝내 안 될 때 묻기 전에 묶음의 처음부터 다시 해요 — 맨 앞에 시작 화면 맞추기를 두고, 상신·저장은 묶음 밖에 두세요.', 'call'],
   call:     ['로그인·창 띄우기처럼 여러 매크로가 함께 쓰는 부분을 작업방 하나로 두고 불러 쓸 때.', '그 작업방을 고치면 부르는 곳이 모두 바뀌어요. 변수는 함께 써요. 이미 만든 동작은 골라서 우클릭 → 새 작업방으로 빼기.', 'call'],
   repeat:   ['같은 일을 여러 번 — 📗 엑셀 줄마다(빈 칸에서 끝), 정한 횟수, 멈출 때까지(폴더 지켜보기).', '엑셀 목록은 "엑셀 줄마다"가 {줄}·{값}을 넣어 주고 빈 칸에서 알아서 끝나요. "결과를 적을 열"을 정하면 줄마다 완료·실패를 적고, 다시 실행하면 완료가 아닌 줄만 해요. 멈출 때까지 반복은 안에 조건 + 반복 끝내기를 넣으세요.', 'excel'],
-  if:       ['화면에 보이는지·웹 요소가 있는지(누를 수 있는지)·변수 값·AI 답에 따라 갈 길을 나눌 때.', '브라우저 화면이면 "웹 요소가 있는지"가 가장 정확해요. 조건이 안 맞을 때 할 일은 아니면 칸에. 🧪 흐름 따라가 보기로 길을 확인하세요.', 'start'],
+  if:       ['화면에 보이는지·웹 요소가 있는지(누를 수 있는지)·변수 값·AI 답에 따라 갈 길을 나눌 때.', '브라우저 화면이면 "웹 요소가 있는지"가 가장 정확해요. 조건이 안 맞을 때 할 일은 아니면 칸에. 🔀 흐름 따라가 보기로 길을 확인하세요.', 'start'],
   check:    ['상신·저장처럼 되돌릴 수 없는 단추를 누르기 전에, 읽거나 넣은 값이 맞는지 볼 때 (금액·이름·건수). 녹화 중에 그 값 위에서 F7 → 5 를 누르면 바로 들어가요.', '틀리면 거기서 멈추고 무엇이 어떻게 틀렸는지 보여 줘요(적고 계속도 고를 수 있어요). 단추가 나타날 때까지 기다리기는 찾기 동작이 이미 해요.', 'start'],
   break:    ['반복을 일찍 끝낼 때 (다 읽음·찾던 것 찾음).', '반복문 안에 있어야 해요. 보통 조건 안에 넣어요.', 'excel'],
   next:     ['이번 바퀴(엑셀 한 줄)만 건너뛰고 다음 바퀴로 갈 때 (이미 한 줄·빈 줄).', '반복문 안에 있어야 해요. 보통 조건 안에 넣어요. 찾기 동작의 "끝내 못 찾으면 → 이번 바퀴 건너뛰기"도 같은 일을 해요.', 'excel'],
@@ -55,3 +55,42 @@ renderSheetBody = function () {
     }
   } catch { /* 도움말은 없어도 됨 */ }
 };
+
+/* ===== ❓ 도움말 맨 위 (W3): 찾기 칸 · 멈췄을 때 지금 할 일 · 값만 바꾸기 — 길어서 못 찾던 것 =====
+   docFind 는 안내서(guide.html)에도 같은 것이 있음(안내서는 이 파일 없이 혼자 열림) */
+function docFind(root, q) {   // 제목 하나와 그 아래를 한 덩이로 보고, 찾는 말이 다 든 줄만 남김(data-k = 같은 뜻의 다른 말). 돌려주는 값 = 남은 줄 수
+  const W = q.toLowerCase().split(/\s+/).filter(Boolean), has = e => { const t = (e.textContent + ' ' + (e.dataset.k || '')).toLowerCase(); return W.every(w => t.includes(w)); }; let n = 0, head = null, any = false;
+  const close = () => { if (head) head.hidden = W.length > 0 && !any; };
+  const one = e => { if (!W.length) { e.hidden = false; return false; } e.hidden = !has(e); if (!e.hidden) n++; return !e.hidden; };
+  for (const e of root.children) {
+    if (e.matches('.doc-find, .doc-none, #doc-none, nav, h1, script')) continue;
+    if (/^H[1-6]$/.test(e.tagName)) { close(); head = e; any = W.length > 0 && has(e); head.dataset.all = any ? '1' : ''; if (any) n++; continue; }
+    const all = head && head.dataset.all, rows = e.matches('ul, ol') ? [...e.children] : e.matches('table') ? [...e.querySelectorAll('tr')].filter(r => r.querySelector('td')) : null;
+    if (all || !W.length) { e.hidden = false; (rows || []).forEach(r => { r.hidden = false; }); continue; }
+    const hit = rows ? rows.map(one).some(Boolean) : one(e); e.hidden = !hit; if (hit) any = true;
+  }
+  close(); return n;
+}
+const HELP_NOW = `
+<h4 data-k="멈춤 정지 중단 오류 에러 F7 F8 F9">🆘 매크로가 멈췄어요 — 지금 누를 키</h4>
+<table class="help-keys">
+<tr><td><kbd>F8</kbd></td><td><b>다시 해 보기</b> — 화면을 맞춰 놓고(그 창을 앞으로, 알림 창 닫기) 누르세요. 이어서 계속해요.</td></tr>
+<tr><td><kbd>F7</kbd></td><td><b>이 동작만 건너뛰기</b> — 이번에는 없어도 되는 일일 때.</td></tr>
+<tr><td><kbd>F9</kbd></td><td><b>끝내기</b> — 언제든 눌러도 돼요. 이미 넣은 것은 그대로 남으니 업무 화면을 한 번 보세요.</td></tr>
+</table>
+<p>끝낸 뒤에는 위 알림의 <b>✏️ 고치기</b>로 그 동작을 고치고 <b>⏩ 여기부터 이어서</b>. 처음부터 다시 돌리지 않아도 돼요.</p>
+<h4 data-k="수정 편집 변경 고치기">✏️ 값만 바꾸고 싶어요 (수량·이름·날짜)</h4>
+<ol>
+<li>목록에서 그 줄을 누르세요. 오른쪽에 <b>넣을 값</b>이 맨 먼저 나와요.</li>
+<li>고치고 <b>저장</b>. 고친 것은 저절로 파일에도 남아요 — 따로 저장할 것은 없어요.</li>
+<li>날짜를 돌리는 날에 맞추려면 목록 위의 <b>📅</b> 안내를 누르세요. 여러 곳에 쓰는 값이면 <b>📦 변수</b>로 만들어 한 번만 고치세요.</li>
+</ol>`;
+function helpTop(body) {
+  const first = body.querySelectorAll('h4')[1];   // '하는 일'과 '5분 따라하기' 바로 다음
+  if (first) first.insertAdjacentHTML('beforebegin', HELP_NOW);
+  body.insertAdjacentHTML('afterbegin', `<div class="doc-find"><input type="search" id="help-q" placeholder="찾을 말 (예: 예약, 엑셀, 멈춤)" aria-label="도움말에서 찾기" autocomplete="off"><p class="hint"><a href="guide.html" target="_blank" rel="noopener"><b>📘 처음부터 따라 하는 안내서</b></a> — 더 자세한 것은 여기에</p></div><p class="doc-none" hidden>그 말은 여기에 없어요. 다른 말로 찾거나 위의 📘 안내서에서 찾아 보세요.</p>`);
+  const q = body.querySelector('#help-q'); q.oninput = () => {
+    let n = docFind(body, q.value); const x = body.querySelector('.help-extra'); if (x) { const m = docFind(x, q.value); x.hidden = q.value.trim() !== '' && !m; n += m; }
+    body.querySelector('.doc-none').hidden = !q.value.trim() || n > 0;
+  };
+}

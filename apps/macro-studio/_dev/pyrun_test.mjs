@@ -1,6 +1,6 @@
 // 개발용: 생성한 파이썬 매크로를 "가짜 PC"(pyautogui·pyperclip·webbrowser·anthropic 가짜)에서 처음부터 끝까지 실제로 돌려 보기.
 // 조건·반복·빠져나가기·멈춤·변수·물어보기·AI에게 묻기(→ 못 쓰면 사람에게)·실행 전 확인·실행 기록이 생성 코드에서 맞게 도는지.
-// 그리고 같은 답으로 🧪 흐름 따라가 보기(flow.js)가 같은 길을 가는지 맞춰 봄.
+// 그리고 같은 답으로 🔀 흐름 따라가 보기(flow.js)가 같은 길을 가는지 맞춰 봄.
 // node apps/macro-studio/_dev/pyrun_test.mjs [출력폴더]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -101,7 +101,7 @@ try {
   // 기록을 웹 쪽이 제대로 읽는지
   const s = G.__t.rlSummary(G.__t.rlParse(r.log), L);
   const a1 = s.all.find(x => x.id === 'a1');
-  ok(s.runs === 1 && s.stopped === 1 && a1 && a1.runs === 3 && a1.aiFail === 3 && a1.human === 3, '실행 기록 보기: AI 실패 3·사람 답 3 ' + JSON.stringify(a1 && { r: a1.runs, f: a1.aiFail, h: a1.human }));
+  ok(s.runs === 1 && s.stopped === 1 && a1 && a1.runs === 3 && a1.aiFail === 3 && a1.human === 3, '지난 기록 보기: AI 실패 3·사람 답 3 ' + JSON.stringify(a1 && { r: a1.runs, f: a1.aiFail, h: a1.human }));
   // 같은 답으로 흐름 따라가 보기
   const f = G.__t.flowRun(L, ['김철수', '계속', '계속', '그만', '예 (실행)']);
   const fl = f.trace.filter(t => t.kind === 'step' && ['t1', 't2', 't3', 'k1'].includes(t.id)).map(t => t.id).join();

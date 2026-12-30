@@ -397,7 +397,7 @@ function Http(){
   $script:http = $c; return $c
 }
 function DoAiCall($m, [int]$id){   # 보내기만 하고, 답은 Poll 이 받아서 돌려줌 (창이 안 멈추게)
-  $c = AiLoad; if(-not $c -or (AiKey $c) -eq ''){ throw 'API 키를 먼저 넣어 주세요. ([🔌 에이전트 연결])' }
+  $c = AiLoad; if(-not $c -or (AiKey $c) -eq ''){ throw 'API 키를 먼저 넣어 주세요. ([🔌 AI 에이전트 연결])' }
   $body = TextOf $m; $url = AiUrl $c ([string]$m.path); $cl = Http
   $q = New-Object System.Net.Http.HttpRequestMessage $(if($body -eq ''){ [System.Net.Http.HttpMethod]::Get } else { [System.Net.Http.HttpMethod]::Post }), $url
   $key = OpenText (AiKey $c)

@@ -1,5 +1,5 @@
 'use strict';
-/* ===== 🩺 튼튼하게 점검: 잘 깨지는 모양을 찾아 한 번에 고치기 =====
+/* ===== 🩺 문제 될 곳 찾기: 잘 깨지는 모양을 찾아 한 번에 고치기 =====
    UiPath Workflow Analyzer·Power Automate 의 "흐름 검사"처럼, 실행 전에 약한 곳을 규칙으로 찾음(AI 없음, 돈 0).
    규칙은 _dev/HANDOFF·설계 검토에서 나온 실패 모양들: 좌표 클릭, 고정 대기, 페이지 뜨기 전 입력,
    되돌릴 수 없는 동작 확인 없음, 못 찾고 넘어간 뒤 입력, 비밀번호를 파일에 적음, 끝나지 않는 반복 등.
@@ -312,14 +312,14 @@ function lintInjectUI() {
   const warn = document.getElementById('step-warn');
   if (warn && warn.parentNode) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'mini wide'; b.id = 'lint-open'; b.textContent = '🩺 튼튼하게 점검 — 잘 깨지는 곳 찾아 고치기';
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'lint-open'; b.textContent = '🩺 문제 될 곳 찾기 — 잘 깨지는 곳 찾아 고치기';
     warn.parentNode.insertBefore(b, warn.nextSibling);
     b.onclick = lintOpen;
   }
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'lint-bg'; bg.hidden = true;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'lint-sheet'; sh.hidden = true;
   sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true');
-  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span>🩺 튼튼하게 점검</span><button class="mini ghost" id="lint-close" type="button">닫기</button></div><div class="sheet-body" id="lint-body"></div>`;
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span>🩺 문제 될 곳 찾기</span><button class="mini ghost" id="lint-close" type="button">닫기</button></div><div class="sheet-body" id="lint-body"></div>`;
   document.body.append(bg, sh);
   bg.onclick = lintClose; document.getElementById('lint-close').onclick = lintClose;
 }
