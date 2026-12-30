@@ -14,7 +14,12 @@ if kind == 'smart':   # "Windows의 PC 보호" — title = 파일 이름
     btn('실행 안 함', 1)
     def show(e): more.pack_forget(); info.pack(fill='x', padx=26, pady=8); btn('실행', 0)
     more.bind('<Button-1>', show); r.geometry('500x330+470+230'); r.attributes('-topmost', True); r.mainloop(); sys.exit(code[0])
-if kind == 'say':
+if kind == 'ring':   # 👀 빨간 동그라미: title = x, text = y
+    import math; r.withdraw(); X, Y = int(title), int(text)
+    for n in range(28):
+        t = tk.Toplevel(r); t.overrideredirect(True); t.configure(bg='#e53935'); t.geometry('9x9+%d+%d' % (X - 4 + 42 * math.cos(n * math.pi / 14), Y - 4 + 42 * math.sin(n * math.pi / 14))); t.attributes('-topmost', True)
+    r.after(2000, r.destroy)
+elif kind == 'say':
     r.configure(bg='white'); tk.Label(r, text=text, font=(F, 10), bg='white', justify='left', wraplength=430, padx=24, pady=22).pack()
     b = tk.Frame(r, bg='#f0f0f0'); b.pack(fill='x'); tk.Button(b, text='확인', font=(F, 10), width=9, command=r.destroy).pack(side='right', padx=12, pady=10)
     r.update_idletasks(); w, h = r.winfo_reqwidth(), r.winfo_reqheight(); r.geometry('+%d+%d' % ((r.winfo_screenwidth() - w) // 2, (r.winfo_screenheight() - h) // 2)); r.attributes('-topmost', True)

@@ -12,6 +12,6 @@ fs.writeFileSync(path.join(out, 'u32.c'), c);
 for (const n of ['libfakeuser32.so', 'libuser32.dll.so']) { const r = spawnSync('gcc', ['-shared', '-fPIC', '-o', path.join(out, n), path.join(out, 'u32.c')], { encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); }
 const hint = [...REC.matchAll(/\$hint\.Text = "([^"]+)"/g)].pop()[1].replace(/`n/g, '\\n');
 const main = fs.readFileSync(path.join(here, 'rec_main.cs'), 'utf8').replace('HINT', () => '"' + hint + '"');
-const edit = cs => { const r = swapWin(cs).replace(/Process\.GetProcessById\(\(pick \?\? e\)\.Current\.ProcessId\)\.ProcessName/, '"msedge"'); if (!r.includes('t.App = "msedge"')) throw new Error('프로그램 이름 자리를 못 찾음'); return 'using System.Windows.Forms;\n' + r; };
+const edit = cs => { const r = swapWin(cs).replace('v.Max = w.Max;', 'v.Max = w.Max; v.Url = w.Url;').replace(/Process\.GetProcessById\(\(pick \?\? e\)\.Current\.ProcessId\)\.ProcessName/, '"msedge"'); if (!r.includes('t.App = "msedge"')) throw new Error('프로그램 이름 자리를 못 찾음'); return 'using System.Windows.Forms;\n' + r; };
 const p = recTyper(out, REC, { waits: {}, tag: 'rec', edit, main: main + '\n  }' });
 console.log('녹화기: ' + p.args[0]);

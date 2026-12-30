@@ -87,7 +87,7 @@ async function tree1() {
 }
 async function uiaAct(op, id) {   // 요소에 바로 시키는 일 (live_uia.mjs 와 같은 뜻)
   const t = await tab(DWORK), backendNodeId = parseInt(id.slice(1), 10);
-  if (op === 'F') { await t.send('DOM.focus', { backendNodeId }).catch(() => {}); return; }
+  if (op === 'F') { await t.send('DOM.focus', { backendNodeId }).catch(() => {}); return; } if (op === 'V') { await t.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => {}); return; }
   const { object } = await t.send('DOM.resolveNode', { backendNodeId }), on = f => t.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: f.toString(), returnByValue: true }).then(r => r.result.value);
   if (op === 'G') await on(function () { this.click(); });
   else if (op === 'S') await on(function () { const s = this.tagName === 'OPTION' && this.closest('select'); if (!s) this.click(); else if (s.selectedIndex !== this.index) { s.selectedIndex = this.index; for (const k of ['input', 'change']) s.dispatchEvent(new Event(k, { bubbles: true })); } });
@@ -96,13 +96,13 @@ async function uiaAct(op, id) {   // 요소에 바로 시키는 일 (live_uia.mj
 }
 
 /* ---------- 녹화 창 ---------- */
-let rec = null;
-const winLine = l => seen(l).map((w, i) => { const wk = w.kind === 'work'; return [wk ? 88 + (l.filter(q => q.kind === 'work').indexOf(w)) * 100 : 90 + i, wk ? EDGE(w.title) : w.title, wk || w.kind === 'prog' ? 'msedge' : 'app', w.min ? 1 : 0, ...w.box, w.max ? 1 : 0].join('\u0001'); }).join('\t');
+let rec = null, webUrl = ''; const readUrl = async () => { const t = await tab(DWORK); webUrl = t ? await t.eval(() => location.href).catch(() => '') : ''; return webUrl; };
+const winLine = l => seen(l).map((w, i) => { const wk = w.kind === 'work'; return [wk ? 88 + (l.filter(q => q.kind === 'work').indexOf(w)) * 100 : 90 + i, wk ? EDGE(w.title) : w.title, wk || w.kind === 'prog' ? 'msedge' : 'app', w.min ? 1 : 0, ...w.box, w.max ? 1 : 0, wk ? webUrl : ''].join('\u0001'); }).join('\t');
 function startRec(live, pics, point, done) {
   const p = run('mono', [process.env.BLIND_REC || path.join(kit, '../out/rec.exe'), live, pics, point ? '1' : '0'], { stdio: ['pipe', 'pipe', 'pipe'] }); own.set(p.pid, 'rec');
   const r = rec = { p, q: [], cur: null, ready: false, point }; let b = '', err = '';
   r.go = c => new Promise(y => { r.q.push([c, y]); }); p.stdin.on('error', () => {}); p.stderr.on('data', d => { err += d; });
-  const ans = async l => { const a = l.slice(1); if (a === 'N') { if (r.cur || !r.q.length) return ''; r.cur = r.q.shift(); return r.cur[0]; } if (a[0] === 'D') { const c = r.cur; r.cur = null; c && c[1](+a.slice(2)); return 'ok'; } if (a === 'T') return tree().catch(e => { log({ tree: e.message }); return ''; }); if (a === 'W') return winLine(await wins()); if (a === 'R') { r.ready = true; log({ rec: 'ready' }); return 'ok'; } if (a[0] === '!') { log({ recErr: a.slice(2, 600) }); return 'ok'; } return 'ok'; };
+  const ans = async l => { const a = l.slice(1); if (a === 'N') { if (r.cur || !r.q.length) return ''; r.cur = r.q.shift(); return r.cur[0]; } if (a[0] === 'D') { const c = r.cur; r.cur = null; c && c[1](+a.slice(2)); return 'ok'; } if (a === 'T') return tree().catch(e => { log({ tree: e.message }); return ''; }); if (a === 'W') { await readUrl(); return winLine(await wins()); } if (a === 'R') { r.ready = true; log({ rec: 'ready' }); return 'ok'; } if (a[0] === '!') { log({ recErr: a.slice(2, 600) }); return 'ok'; } return 'ok'; };
   let chain = Promise.resolve(); p.stdout.setEncoding('utf8'); p.stdout.on('data', d => { b += d; let i; while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i).replace(/^\ufeff/, ''); b = b.slice(i + 1); if (l[0] === '?') chain = chain.then(() => ans(l)).then(v => p.stdin.write(v + '\n')); } });
   p.on('exit', c => { for (const x of [r.cur, ...r.q]) x && x[1](0); if (rec === r) rec = null; if (err && c) log({ recErr: err.slice(0, 800) }); done(c || 0); });
   return p;
@@ -113,12 +113,12 @@ const recOn = () => rec && rec.ready;
 let mac = null; const hot = { keys: new Set(), q: [], wait: null };
 const press = k => { if (hot.wait) { const y = hot.wait; hot.wait = null; y({ key: k }); } else hot.q.push(k); };
 function startMacro(file, args, e, small, done) {
-  const dir = path.dirname(file), bat = /\.bat$/i.test(file) && fs.existsSync(path.join(dir, 'macro.py')); if (!bat) file = file.replace(/RUN\.bat$/i, 'macro.ps1'); let src = path.join(dir, 'macro.py');
+  const dir = path.dirname(file), bat = /\.bat$/i.test(file) && fs.existsSync(path.join(dir, 'macro.py')); if (!bat) file = file.replace(/RUN\.bat$/i, 'macro.ps1'); let src = path.join(dir, 'macro.py'), look = false;
   if (!bat) {   // 무설치 매크로(.ps1) 안의 설계도 → 같은 동작의 파이썬
-    const text = fs.readFileSync(file, 'utf8'), ws = JSON.parse(fs.readFileSync(path.join(dir, '../program/workspace.json'), 'utf8')), G = loadApp(ws, path.join(app, 'app.js')), D = G.parseDesignText(text); src = P('tmp', 'macro_run.py'); fs.writeFileSync(src, G.genPY({ ...D.loop, imgDir: 'images' }, { pack: true, part: /골라서 실행/.test(text) }));
+    const text = fs.readFileSync(file, 'utf8'); look = /function McSpot|McSpot \}/.test(text); const ws = JSON.parse(fs.readFileSync(path.join(dir, '../program/workspace.json'), 'utf8')), G = loadApp(ws, path.join(app, 'app.js')), D = G.parseDesignText(text); src = P('tmp', 'macro_run.py'); fs.writeFileSync(src, G.genPY({ ...D.loop, imgDir: 'images' }, { pack: true, part: /골라서 실행/.test(text) }));
   }
   const code = P('tmp', 'code.txt'); fs.rmSync(code, { force: true });
-  const p = run('xterm', [...(small ? ['-iconic'] : []), '-T', bat ? 'C:\\WINDOWS\\system32\\cmd.exe' : 'Windows PowerShell', '-fa', 'DejaVu Sans Mono', '-fd', 'NanumGothicCoding', '-fs', '10', '-bg', '#0c0c0c', '-fg', '#cccccc', '-geometry', '100x26+300+190', '-xrm', 'xterm*vt100.utf8: 2', '-e', 'sh', '-c', `python3 "$0" "$@"; echo $? > "${code}"`, path.join(kit, 'run.py'), src, path.join(dir, 'macro.py'), String(PORT), ...args], { env: { ...env, ...(bat ? {} : { MACRO_STUDIO: '1' }), ...e }, detached: true });
+  const p = run('xterm', [...(small ? ['-iconic'] : []), '-T', bat ? 'C:\\WINDOWS\\system32\\cmd.exe' : 'Windows PowerShell', '-fa', 'DejaVu Sans Mono', '-fd', 'NanumGothicCoding', '-fs', '10', '-bg', '#0c0c0c', '-fg', '#cccccc', '-geometry', '100x26+300+190', '-xrm', 'xterm*vt100.utf8: 2', '-xrm', 'xterm*utf8Title: true', '-e', 'sh', '-c', `python3 "$0" "$@"; echo $? > "${code}"`, path.join(kit, 'run.py'), src, path.join(dir, 'macro.py'), String(PORT), ...args], { env: { ...env, ...(bat ? {} : { MACRO_STUDIO: '1' }), ...(look ? { PC_LOOK: '1' } : {}), ...e }, detached: true });
   own.set(p.pid, 'con'); mac = { p }; p.on('exit', () => { mac = null; hot.keys.clear(); hot.q = []; toast(); let c = 1; try { c = +fs.readFileSync(code, 'utf8'); } catch { /* 강제로 끝남 */ } done(c); });
   return p;
 }
@@ -242,6 +242,11 @@ const byH = async h => (await wins()).filter(w => w.kind === 'work')[Math.floor(
 const API = {
   '/do': async m => { const go = hand.then(() => act(m.a)); hand = go.catch(() => {}); try { return { text: await go }; } catch (e) { log({ err: e.message, do: m.a.join(' ') }); return { text: '안 됐어요: ' + e.message }; } },
   '/set': async m => { if (m.conf) Object.assign(conf, m.conf); if (m.rows) rows.splice(0, rows.length, ...m.rows); if (m.start) startProg(m.start); if (m.web) await openWeb(m.web); return { rows }; },
+  '/press': async m => {   // 준비·점검용: 프로그램 화면의 것을 선택자로 찾아 진짜 마우스로 누름 (평가자의 pc 명령에는 없음)
+    for (let i = 0; i < (m.wait || 20) * 5; i++) { const t = await tab(DPROG), b = t && await t.eval(s => { const e = [...document.querySelectorAll(s)].find(e => e.getClientRects().length && !e.disabled); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [screenX + (outerWidth - innerWidth) / 2 + r.x + r.width / 2, screenY + outerHeight - innerHeight - (outerWidth - innerWidth) / 2 + r.y + r.height / 2]; }, m.sel).catch(() => null); if (b) { await sleep(150); await click(Math.round(b[0]), Math.round(b[1])); return { ok: true }; } await sleep(200); }
+    return { ok: false };
+  },
+  '/peek': async m => { const t = await tab(DPROG); return { v: t ? await t.eval(new Function('return (' + m.js + ')()')).catch(e => String(e)) : null }; },
   '/host': async (m, q, r) => {
     const w = async () => (await wins()).find(w => w.kind === 'prog'); log({ host: m.what, url: m.url, text: m.text });
     if (m.what === 'show') prog.pid = m.pid; else if (m.what === 'hide') { const v = await w(); if (v) await xd('windowminimize', v.h); } else if (m.what === 'back') { const v = await w(); if (v) await sh('wmctrl', '-i', '-a', v.id); }
@@ -258,13 +263,15 @@ const API = {
     } catch (e) { log({ jobErr: e.stack.slice(0, 500) }); end(1); return; }
     r.on('close', () => { if (p.exitCode === null && p.signalCode === null) kill(p); });
   }),
-  '/ask': async m => { const a = m.line; if (a[0] === 'T') return { r: await tree().catch(e => { log({ tree: e.message }); return ''; }) }; if ('FGSEX'.includes(a[0])) { await uiaAct(a[0], a.slice(2)).catch(e => log({ uia: a + ' ' + e.message })); return { r: 'ok' }; } return { r: 'ok' }; },
+  '/ask': async m => { const a = m.line; if (a[0] === 'T') return { r: await tree().catch(e => { log({ tree: e.message }); return ''; }) }; if ('FGSEXV'.includes(a[0])) { await uiaAct(a[0], a.slice(2)).catch(e => log({ uia: a + ' ' + e.message })); return { r: 'ok' }; } return { r: 'ok' }; },
   '/hot': async m => { hot.keys = new Set(m.keys); return {}; },
   '/hotwait': () => (hot.q.length ? Promise.resolve({ key: hot.q.shift() }) : new Promise(y => { hot.wait = y; setTimeout(() => { if (hot.wait === y) { hot.wait = null; y({}); } }, 60000); })),
   '/type': async m => { await put(m.text, await active()); return {}; },
   '/open': async m => { if (/^https?:|\.html?([?#]|$)/i.test(m.url)) await openWeb(toUrl(m.url)); else log({ startfile: m.url }); return {}; },
   '/front': async () => { const w = await front(); return { web: !!w && w.kind === 'work', title: w && w.title }; },
   '/con': async m => { const l = await wins(), c = l.find(w => w.kind === 'con'); if (!c) return {}; const prev = l.find(w => w.act); if (m.do === 'show') { await sh('wmctrl', '-i', '-r', c.id, '-b', 'remove,hidden'); await xd('windowmap', c.h); await xd('windowraise', c.h); if (prev && prev.kind !== 'con') await xd('windowactivate', prev.h); await xd('windowraise', c.h); return { st: { prev: prev && prev.id, min: c.min } }; } if (m.do === 'focus') { await sh('wmctrl', '-i', '-a', c.id); return {}; } if (m.st && m.st.min) await xd('windowminimize', c.h); else if (m.st && m.st.prev) await sh('wmctrl', '-i', '-a', m.st.prev); return {}; },
+  '/url': async () => ({ url: await readUrl() }),
+  '/ring': m => new Promise(y => { const q = run('python3.12', [path.join(kit, 'box.py'), 'ring', String(m.x), String(m.y)]); own.set(q.pid, 'toast'); q.on('exit', () => y({})); }),
   '/toast': async m => { toast(m.title, m.text); return {}; },
   '/wins': async () => { const l = await wins(); return { list: seen(l).map((w, i) => ({ h: w.kind === 'work' ? 88 + l.filter(q => q.kind === 'work').indexOf(w) * 100 : w.h, title: w.kind === 'work' ? EDGE(w.title) : w.title, app: w.kind === 'work' || w.kind === 'prog' ? 'msedge' : 'app', min: w.min, max: w.max, box: w.box })) }; },
   '/up': async m => { const w = await byH(m.h); if (w) await sh('wmctrl', '-i', '-a', w.id); return {}; },

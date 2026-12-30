@@ -74,7 +74,7 @@ public static class Rec {
       System.Threading.ThreadPool.QueueUserWorkItem(delegate {
         try {
           FakeUia.Sync(true); try { FakeUia.At("W").FakeHandle = 88; } catch { }
-          string w = FakeUia.Ask("W"); foreach (string one in w.Split('\t')) { string[] f = one.Split('\u0001'); if (f.Length < 9) continue; McWin.Set(int.Parse(f[0]), f[1], f[2], f[3] == "1", false); McTop t = McWin.Wins[McWin.Wins.Count - 1]; t.X = int.Parse(f[4]); t.Y = int.Parse(f[5]); t.W = int.Parse(f[6]); t.Ht = int.Parse(f[7]); t.Max = f[8] == "1"; }
+          string w = FakeUia.Ask("W"); foreach (string one in w.Split('\t')) { string[] f = one.Split('\u0001'); if (f.Length < 9) continue; McWin.Set(int.Parse(f[0]), f[1], f[2], f[3] == "1", false); McTop t = McWin.Wins[McWin.Wins.Count - 1]; t.X = int.Parse(f[4]); t.Y = int.Parse(f[5]); t.W = int.Parse(f[6]); t.Ht = int.Parse(f[7]); t.Max = f[8] == "1"; if (f.Length > 9) t.Url = f[9]; }
           if (point) hook.StartPoint(); else { core.RecordWaits = true; core.UseNames = true; core.ResetClock(); core.StartScene(); hook.Start(); hook.Active = true; }
           on = true; ready = true; FakeUia.Ask("R");
         } catch (Exception e) { FakeUia.Ask("! " + e.ToString().Replace("\n", " ")); }

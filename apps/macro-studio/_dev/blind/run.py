@@ -12,6 +12,10 @@ def post(path, **k):
             _loc.c = None
             if turn: raise
 fake_uia.LIVE[0] = True
+def _contitle(t): sys.stdout.write('\x1b]0;%s\x07' % t); sys.stdout.flush()   # 검은 창 제목
+import builtins; builtins._contitle = _contitle
+def _into(self, waitTime=0.5): post('/ask', line='V ' + self.c.Id); fake_uia._wire['at'] = -1.0; time.sleep(max(waitTime, 0.2)); return True   # 화면 밖의 것을 스크롤해 보이기
+fake_uia._ScrollItem.ScrollIntoView = _into
 def _ask(line): fake_uia._wire['at'] = -1.0; return post('/ask', line=line).get('r', '')
 fake_uia.ask = _ask; sys.modules['uiautomation'] = fake_uia
 fake_uia.ControlFromHandle = lambda h: next((c for c in fake_uia.GetRootControl().GetChildren()), None)
@@ -108,9 +112,11 @@ def _win_dpi(h): return 96
 def _win_part(h, cls): return None
 def _win_here(h, x, y): return _pc('/here', h=h, x=int(x), y=int(y)).get('r', True)
 def _win_clear(): _pc('/clear')
+def _view_read(w, sec):   # 브라우저가 알려 주는 쪽의 주소
+    w.url = _pc('/url').get('url', '') if w.app == 'msedge' and not _view_ours(w.title) else ''; return w
 '''
 code = open(src, encoding='utf-8').read().lstrip('\ufeff'); i = code.index("\nif __name__ == '__main__':\n    _mode")
-code = code[:i] + OVER + code[i:]; sys.platform = 'win32'; sys.argv = [as_file] + args; os.chdir(os.path.dirname(as_file) or '.')
+code = (code[:i] + OVER + code[i:]).replace('ctypes.WinDLL("kernel32").SetConsoleTitleW(', '__import__("builtins")._contitle('); sys.platform = 'win32'; sys.argv = [as_file] + args; os.chdir(os.path.dirname(as_file) or '.')
 g = {'__name__': '__main__', '__file__': as_file, '_pc': post, '__builtins__': __builtins__}
 end = 0
 try: exec(compile(code, as_file, 'exec'), g)
@@ -121,4 +127,5 @@ finally:
         try: f and f()
         except Exception: pass
     post('/hot', keys=[])
+    if os.environ.get('PC_LOOK') and not end: post('/ring', x=position()[0], y=position()[1])   # 👀 어디인지 보기: 찾은 자리에 빨간 동그라미
 os._exit(end)
