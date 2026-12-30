@@ -246,6 +246,7 @@ const API = {
     for (let i = 0; i < (m.wait || 20) * 5; i++) { const t = await tab(DPROG), b = t && await t.eval(s => { const e = [...document.querySelectorAll(s)].find(e => e.getClientRects().length && !e.disabled); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [screenX + (outerWidth - innerWidth) / 2 + r.x + r.width / 2, screenY + outerHeight - innerHeight - (outerWidth - innerWidth) / 2 + r.y + r.height / 2]; }, m.sel).catch(() => null); if (b) { await sleep(150); await click(Math.round(b[0]), Math.round(b[1])); return { ok: true }; } await sleep(200); }
     return { ok: false };
   },
+  '/setconf': m => Object.assign(conf, m),   // 준비용: 업무 페이지의 [저장] 단추 이름 바꾸기
   '/peek': async m => { const t = await tab(DPROG); return { v: t ? await t.eval(new Function('return (' + m.js + ')()')).catch(e => String(e)) : null }; },
   '/host': async (m, q, r) => {
     const w = async () => (await wins()).find(w => w.kind === 'prog'); log({ host: m.what, url: m.url, text: m.text });
