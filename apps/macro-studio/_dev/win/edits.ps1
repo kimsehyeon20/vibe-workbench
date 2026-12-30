@@ -51,6 +51,10 @@ if($part -match '7'){ try {
   # 일부만
   Inv (Id $ed 'reset'); Start-Sleep -Milliseconds 500; Play '처음부터 여기까지(금액)' { Menu "'금액' 칸" '처음부터 여기까지' } '담은 것 없음 | 지금 abc/2 인사팀/2500//0/memo'
   Play '이 동작만(담기)' { Menu "'담기'" '이 동작만 해 보기' } '1건 | 담은 것 abc/2 인사팀/2500//0/memo |'
+  # 👀 어디인지 보기: 안 누르고 그 자리에 빨간 동그라미(지름 120~300 의 작은 창)가 잠깐
+  $c0 = Count $dir '=== 끝까지'; $p0 = Pg; Menu "'담기'" '어디인지 보기'
+  $g = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ $r = $w.Current.BoundingRectangle; if($w.Current.ClassName -like 'WindowsForms10*' -and $r.Width -ge 100 -and $r.Width -le 320 -and [Math]::Abs($r.Width - $r.Height) -lt 4){ return "$([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2)) 지름 $([int]$r.Width)" } } } 60
+  Shot 'look-ring'; Ok $g "빨간 동그라미가 뜸: $g"; Ok (Until { (Count $dir '=== 끝까지') -gt $c0 } 30) '보기가 끝남'; Ok ((Pg) -eq $p0) '누르지는 않음'
   Menu "'담기'" '복제'; Same '성명←abc · 비고←memo · 부서←2 인사팀 · 금액←2500 · 참조←x1 · (끔)긴급←1 · 담기 · 담기' '복제'
   Again '복제한 것까지 실행' '2건 | 담은 것 abc/2 인사팀/2500/x1/0/memo ; ///'
   $rm = (Ws).loops[-1]; Write-Host ('  [작업방] ' + $rm.name)
