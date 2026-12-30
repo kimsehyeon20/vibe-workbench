@@ -326,7 +326,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('click', e => { if (e.detail !== 2) return; const w = e.target.closest('.room'); if (w && e.target.closest('.chip')) roomRename(w.dataset.loop); });   // dblclick 은 첫 누름에 작업방이 바뀌어 다시 그려지면 안 옴 → 누른 횟수로
 
-/* 창 밖에서 끌어온 것: 매크로 파일 = 불러오기 · 웹 주소 = 🌐 주소 열기 · 글자 = ⌨️ 글자 입력 */
+/* 창 밖에서 끌어온 것: 매크로 파일 = 불러오기 · 웹 주소 = 🌐 웹 주소 열기 · 글자 = ⌨️ 글자 입력 */
 let dragOwn = false; document.addEventListener('dragstart', () => { dragOwn = true; }); document.addEventListener('dragend', () => { dragOwn = false; });   // 이 화면 안의 글자를 끄는 것은 원래대로
 const dropWhat = d => { const t = [...((d && d.types) || [])]; return t.includes('Files') ? 'file' : t.includes('text/uri-list') ? 'url' : t.includes('text/plain') ? 'text' : ''; };
 function veil(on) { let v = q1('#drop-veil'); if (!on) { if (v) v.remove(); return; } if (!v) { v = document.createElement('div'); v.id = 'drop-veil'; v.innerHTML = '<b>📁 여기에 놓으면 불러와요</b><span>백업(.json) · 받은 매크로(.ps1 .py .ahk)</span>'; document.body.append(v); } }
@@ -342,7 +342,7 @@ document.addEventListener('drop', e => {
   if (k === 'file') { const f = [...e.dataTransfer.files]; if (f.length !== 1 || !/\.(json|ps1|py|ahk|txt)$/i.test(f[0].name) || f[0].size > 30e6) { toast(f.length > 1 ? '파일을 하나씩 놓으세요' : '이 앱에서 받은 .json · .ps1 · .py · .ahk 파일만 불러올 수 있어요'); return; } const r = new FileReader(); r.onload = () => importDesignText(String(r.result)); r.readAsText(f[0]); return; }
   const s = p && spotList(p); if (!s) return; const raw = k === 'url' ? String(e.dataTransfer.getData('text/uri-list')).split(/\r?\n/).find(x => x && x[0] !== '#') || '' : String(e.dataTransfer.getData('text/plain')).trim();
   const web = /^https?:\/\/\S+$/i.test(raw); if (!raw || (k === 'url' && !web) || raw.length > 4000) { toast(k === 'url' ? 'http 로 시작하는 주소만 넣을 수 있어요' : raw ? '글자가 너무 길어요 (4000자까지)' : '글자가 없어요'); return; }
-  pickPut(activeLoop(), s.arr, s.at, [web ? newStep('url', { url: raw }) : newStep('text', { text: raw })], [], web ? '🌐 주소 열기 동작을 넣었어요' : '⌨️ 글자 입력 동작을 넣었어요');
+  pickPut(activeLoop(), s.arr, s.at, [web ? newStep('url', { url: raw }) : newStep('text', { text: raw })], [], web ? '🌐 웹 주소 열기 동작을 넣었어요' : '⌨️ 글자 입력 동작을 넣었어요');
 });
 
 /* ---------- 우클릭 ---------- */
@@ -355,7 +355,7 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
     else { if (pick.ids.size) pickClear(); stepMenu(headEl(id) && t.closest('#steps') ? headEl(id) : h, id, at); } return true;
   }
   const b = t.closest('[data-desk="run"], [data-desk="rec"], #add-step'); if (b && !b.disabled) {
-    if (b.id === 'add-step') popMenu([['url', '🌐', '웹 주소 열기'], ['webclick', '🧭', '웹 요소 누르기'], ['webset', '✍️', '웹 칸에 값 넣기'], ['text', '⌨️', '글자 입력'], ['hotkey', '🎹', '키 누르기'], ['wait', '⏱', '기다리기'], ['repeat', '🔁', '반복'], ['if', '❓', '조건'], null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
+    if (b.id === 'add-step') popMenu([['url', '🌐', '웹 주소 열기'], ['webclick', '🧭', '웹 요소 누르기'], ['webset', '✍️', '칸에 값 넣기'], ['text', '⌨️', '글자 입력'], ['hotkey', '🎹', '키 누르기'], ['wait', '⏱', '기다리기'], ['repeat', '🔁', '반복'], ['if', '❓', '조건'], null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
     else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '예약 실행 (정해진 시각에 저절로) …'], ['watch', '🚦', '파일·창이 생기면 저절로 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : k === 'when' ? roomWhen(activeLoop().id) : k === 'watch' ? roomWatch(activeLoop().id) : deskRun(k)));
     else { const a = pickNow().pop(), l = activeLoop(); popMenu([['end', '●', l.steps.length ? '맨 끝에 이어서 녹화' : '녹화'], ...(a ? [['after', '📌', `${stepNo(a, l.steps)} 동작 뒤에 녹화해 넣기`]] : []), ['new', '＋', '새 작업방에 녹화']], b, at, '녹화하는 법', k => { if (k === 'new') q1('#add-loop').click(); recAt = k === 'after' ? { loopId: l.id, id: a, before: false } : null; renderSteps(); deskRec(); }); }
     return true;
@@ -399,7 +399,7 @@ function paneUI() {
 }
 /* 🖱 무엇을 어디에서 할 수 있는지 한눈에 (오른쪽 칸) */
 const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·바탕화면 아이콘·저절로 실행·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩·바탕화면 아이콘·저절로 실행'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
-  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
+  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 웹 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
 /* 📷 줄의 그림 위에 마우스를 잠깐 두면 녹화할 때 누른 곳이 보임 (K4) */
 let peekT = 0;
 function peekOff() { clearTimeout(peekT); const b = document.getElementById('pic-peek'); if (b) b.remove(); }

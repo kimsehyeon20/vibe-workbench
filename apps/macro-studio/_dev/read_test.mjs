@@ -137,12 +137,12 @@ const say = (id, text) => ({ id, type: 'text', text }), add = (id, t) => ({ id, 
 const R1 = o => RD(Object.assign({ saveTo: '읽음' }, o)), VARS = [{ name: '값', value: '지난 값' }, { name: '읽음', value: '' }, { name: '기록', value: '' }], END = say('t', '[{기록}|{값}|{읽음}]'), NONE = { e: 'notfound', near: ' — 기준 글자가 창에 없어요' };
 const A0 = ['접수번호', 'right', 'any', '', '1', 2, 700, false], B0 = ['성명', 'right', 'field', '', '1', 2, 700], S1 = o => ({ id: 'b', type: 'webclick', act: 'set', by: 'near', near: '성명', side: 'right', ctype: 'any', win: '', nth: 1, name: '', match: 'exact', value: '홍길동', retries: 2, every: 0.7, notfound: 'pause', saveTo: '읽음', ...o }), STUCK = { e: 'set', near: '읽기 전용이에요' }, SNAME = "'성명' 오른쪽 칸", HINT = 'F8 = 다시 읽기 / F7 = 이 동작 건너뛰기 (빈 값) / F9 = 종료', NAME = "'접수번호' 오른쪽 글자";
 const RUNS = [
-  { n: '읽음 → 변수에, 결과 1', s: [R1(), END], r: ['A-1'], typed: ['[|A-1|1]'], flow: ['읽음', 'A-1'], args: [A0], has: [`▶ ${NAME} 읽기 → {값} (못 읽으면 일시정지)`, '   → {값} 읽음 (3글자)', '   {값} = A-1'], not: ['[주의]', '[오류]'] },
-  { n: '못 읽음 → 멈춤, F8 → 다시 읽음', s: [R1(), END], r: [NONE, 'A-1'], k: ['f8'], typed: ['[|A-1|1]'], has: [`[오류] ${NAME} 을(를) 읽을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요`, HINT] },
+  { n: '읽음 → 변수에, 결과 1', s: [R1(), END], r: ['A-1'], typed: ['[|A-1|1]'], flow: ['읽음', 'A-1'], args: [A0], has: [`▶ 1/2번 · ${NAME} 읽기 → {값}`, '   → {값} 읽음 (3글자)', '   {값} = A-1'], not: ['[주의]', '[오류]'] },
+  { n: '못 읽음 → 멈춤, F8 → 다시 읽음', s: [R1(), END], r: [NONE, 'A-1'], k: ['f8'], typed: ['[|A-1|1]'], has: [`[오류] ${NAME}를 읽을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요`, HINT] },
   { n: '못 읽음 → F7 → 빈 값(지난 값이 안 남음), 결과 0', s: [R1(), END], r: [NONE], k: ['f7'], typed: ['[||0]'], flow: ['못 읽음'], not: ['읽음 ('] },
   { n: '그냥 넘어가기', s: [R1({ notfound: 'continue' }), END], r: [NONE], typed: ['[||0]'], flow: ['못 읽음'], has: ['읽을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요 -> 빈 값으로 두고 넘어가요'] },
   { n: '반복 안 그냥 넘어가기: 앞 바퀴의 값이 안 남음', s: [rep('r', 3, '줄', [R1({ notfound: 'continue' }), add('n', '{줄}{값}')]), END], r: ['가', NONE, '다'], typed: ['[1가,2,3다,|다|1]'], flow: ['읽음', '가', '못 읽음', '읽음', '다'] },
-  { n: '반복 안 이번 바퀴 건너뛰기', s: [rep('r', 3, '줄', [R1({ notfound: 'next' }), add('n', '{줄}{값}')]), END], r: ['가', NONE, '다'], typed: ['[1가,3다,|다|1]'], flow: ['읽음', '가', '못 읽음', '읽음', '다'], has: ['-> 이번 바퀴를 건너뛰어요', `[오류] ${NAME} 을(를) 읽을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요`, '→ 건너뜀: 이번 바퀴(2번째) — 다음 바퀴로', '[요약] 못 읽어 건너뛴 바퀴: 1번', '[주의] 못 읽어 건너뛴 바퀴: 1번'] },
+  { n: '반복 안 이번 바퀴 건너뛰기', s: [rep('r', 3, '줄', [R1({ notfound: 'next' }), add('n', '{줄}{값}')]), END], r: ['가', NONE, '다'], typed: ['[1가,3다,|다|1]'], flow: ['읽음', '가', '못 읽음', '읽음', '다'], has: ['-> 이번 바퀴를 건너뛰어요', `[오류] ${NAME}를 읽을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요`, '→ 건너뜀: 이번 바퀴(2번째) — 다음 바퀴로', '[요약] 못 읽어 건너뛴 바퀴: 1번', '[주의] 못 읽어 건너뛴 바퀴: 1번'] },
   { n: '마지막 바퀴를 건너뛰면 빈 값', s: [rep('r', 2, '줄', [R1({ notfound: 'next' }), add('n', '{값}')]), END], r: ['가', NONE], typed: ['[가,||0]'], flow: ['읽음', '가', '못 읽음'] },
   { n: '반복 밖 이번 바퀴 건너뛰기 = 멈추고 물음', s: [R1({ notfound: 'next' }), END], r: [NONE], k: ['f7'], typed: ['[||0]'], flow: ['못 읽음'], has: [HINT], not: ['건너뛴 바퀴', '이번 바퀴를'] },
   { n: '매크로 멈춤', s: [R1({ notfound: 'stop' }), END], r: [NONE], typed: [], stop: true, has: ['읽을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요 -> 매크로를 멈춰요'] },
@@ -162,14 +162,14 @@ const RUNS = [
   { n: '한 단계씩 F6: 읽지 않고 빈 값·0', s: [R1(), END], r: [], gates: [false, true], typed: ['[||0]'] },
   { n: '꺼 둔 동작: 아무 일도 안 함', s: [R1({ off: true }), END], r: [], typed: ['[|지난 값|]'], flow: [] },
   { n: '창이 없음', s: [R1(), END], r: [{ e: 'nowin', near: '' }], k: ['f7'], typed: ['[||0]'], has: ['[오류] 찾을 창이 없어요 — 앞에'], not: ['읽을 수 없어요'] },
-  { n: 'PC 에 기능이 없음', s: [R1(), END], r: [{ e: 'nouia', near: '' }], k: ['f7'], typed: ['[||0]'], has: ['웹 요소 찾기'], not: ['읽을 수 없어요'] },
+  { n: 'PC 에 기능이 없음', s: [R1(), END], r: [{ e: 'nouia', near: '' }], k: ['f7'], typed: ['[||0]'], has: ['이 PC에서는 화면의 단추·칸을 이름으로 찾을 수 없어요'], not: ['읽을 수 없어요'] },
   { n: '멈춘 동안 F10 → 처음부터', s: [add('n', 'x'), R1(), END], r: [NONE, 'A-1'], k: ['f10'], typed: ['[x,|A-1|1]'], has: ['처음부터 다시 실행'] },
   { n: '화면을 바꾼 동작 바로 뒤인지', s: [R1(), { id: 'h', type: 'hotkey', key: 'a', mods: ['ctrl'] }, R1(), R1(), { id: 'w', type: 'wait', sec: 0.01 }, R1(), say('x', '가'), R1(), { id: 'c', type: 'click', x: 10, y: 20, button: 'left' }, R1(), { id: 'sv', type: 'setvar', name: '기록', from: 'text', value: '' }, R1(), { id: 's', type: 'scroll', dir: 'down', amount: 3 }, R1(), END], r: [...'12345678'], typed: ['가', '[|8|1]'], fresh: [0, 1, 0, 0, 1, 1, 0, 1] },
   // ✍️ 값 넣기(D19-2): 같은 줄기. 대본 '' = 넣음 · { e: 'set', near: 까닭 } = 칸은 찾았는데 못 넣음. args 뒤 넷 = 화면 밖(see)·값·넣는 방법·가림
-  { n: '넣음 → 결과 1', s: [S1({ value: '{값}!' }), END], r: [''], typed: ['[|지난 값|1]'], flow: ['넣음'], args: [[...B0, 2, '지난 값!', '', false]], has: ['▶ \'성명\' 오른쪽 칸 ← "{값}!" (못 넣으면 일시정지)'], not: ['지난 값!', '[주의]', '[오류]'] },
+  { n: '넣음 → 결과 1', s: [S1({ value: '{값}!' }), END], r: [''], typed: ['[|지난 값|1]'], flow: ['넣음'], args: [[...B0, 2, '지난 값!', '', false]], has: ['▶ 1/2번 · \'성명\' 오른쪽 칸에 "{값}!" 넣기'], not: ['지난 값!', '[주의]', '[오류]'] },
   { n: '못 넣음 → 멈춤, F8 → 다시 넣음', s: [S1(), END], r: [STUCK, ''], k: ['f8'], typed: ['[|지난 값|1]'], has: [`[오류] ${SNAME}에 값을 못 넣었어요 — 읽기 전용이에요`, 'F8 = 다시 찾아 넣기 / F7 = 이 동작 건너뛰기 / F9 = 종료'], not: ['찾을 수 없어요'] },
   { n: '못 넣음 → F7 → 결과 0', s: [S1(), END], r: [STUCK], k: ['f7'], typed: ['[|지난 값|0]'], flow: ['못 넣음'] },
-  { n: '칸을 못 찾음 → 까닭까지', s: [S1({ nth: 2, by: 'name', name: '성명' }), END], r: [NONE], k: ['f7'], typed: ['[|지난 값|0]'], has: ["[오류] 웹 요소 '성명' (2번째) 을(를) 창에서 찾을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요"], not: ['못 넣었어요'] },
+  { n: '칸을 못 찾음 → 까닭까지', s: [S1({ nth: 2, by: 'name', name: '성명' }), END], r: [NONE], k: ['f7'], typed: ['[|지난 값|0]'], has: ["[오류] '성명' 칸 (2번째) 을(를) 창에서 찾을 수 없어요 (2번 시도) — 기준 글자가 창에 없어요"], not: ['못 넣었어요'] },
   { n: '못 넣어도 그냥 넘어가기', s: [S1({ notfound: 'continue' }), END], r: [STUCK], typed: ['[|지난 값|0]'], flow: ['못 넣음'], has: ['에 값을 못 넣었어요 — 읽기 전용이에요 -> 건너뛰어요'] },
   { n: '못 넣으면 이번 바퀴 건너뛰기', s: [rep('r', 3, '줄', [S1({ notfound: 'next', value: '{줄}' }), add('n', '{줄}')]), END], r: ['', STUCK, ''], typed: ['[1,3,|지난 값|1]'], flow: ['넣음', '못 넣음', '넣음'], args: ['1', '2', '3'].map(v => [...B0, 0, v, '', false]), has: ['-> 이번 바퀴를 건너뛰어요', '→ 건너뜀: 이번 바퀴(2번째) — 다음 바퀴로', '[요약] 못 넣어 건너뛴 바퀴: 1번'] },
   { n: '마지막 바퀴를 못 넣어 건너뛰면 결과 0', s: [rep('r', 1, '줄', [S1({ notfound: 'next' }), add('n', '{줄}')]), END], r: [STUCK], typed: ['[|지난 값|0]'], flow: ['못 넣음'] },
@@ -182,7 +182,7 @@ const RUNS = [
   { n: '값 넣기: 창이 없음', s: [S1(), END], r: [{ e: 'nowin', near: '' }], k: ['f7'], typed: ['[|지난 값|0]'], has: ['[오류] 찾을 창이 없어요 — 앞에'], not: ['찾을 수 없어요', '못 넣었어요'] },
   { n: '값 넣기: 멈춘 동안 F10 → 처음부터', s: [add('n', 'x'), S1(), END], r: [STUCK, ''], k: ['f10'], typed: ['[x,|지난 값|1]'], has: ['처음부터 다시 실행'] },
   { n: '비밀 값: 가려서 넣고 어디에도 안 남음', v: [{ name: '비밀번호', value: 'S3cret!' }], s: [S1({ value: '{비밀번호}', how: 'keys' })], r: [''], typed: [], args: [[...B0, 2, 'S3cret!', 'keys', true]], not: ['S3cret!'] },
-  { n: '비밀번호 칸에 그대로 적은 값은 실행 창·기록에서 가림', s: [S1({ near: '비밀번호', value: 'S3cret!' })], r: [''], typed: [], has: ["← ●●●● (가림)"], not: ['S3cret!'] },
+  { n: '비밀번호 칸에 그대로 적은 값은 실행 창·기록에서 가림', s: [S1({ near: '비밀번호', value: 'S3cret!' })], r: [''], typed: [], has: ['오른쪽 칸에 ●●●● (가림) 넣기'], not: ['S3cret!'] },
   { n: '정하지 않은 변수 → F7 이면 안 넣고 0', s: [S1({ value: '{없는것}' }), END], r: [], k: ['f7'], typed: ['[|지난 값|0]'] },
   { n: '정하지 않은 변수 → F8 이면 글자 그대로', s: [S1({ value: '{없는것}' }), END], r: [''], k: ['f8'], typed: ['[|지난 값|1]'], args: [[...B0, 2, '{없는것}', '', false]] },
   { n: '칸 종류·찾는 방법·넣는 방법이 그대로 넘어감', v: [{ name: '창', value: '결재' }], s: [S1({ by: 'name', name: '성명', match: 'has', ctype: 'edit', win: '{창} 화면' }), S1({ by: 'id', aid: 'empNm', ctype: 'any', nth: 2, how: 'paste' }), S1({ ctype: 'edit', side: 'below', nth: 2, retries: 9, every: 1.5 }), S1({ ctype: 'checkbox', side: 'left', value: '0' }), S1({ ctype: 'radio', value: "it's" }), S1({ ctype: 'combobox', notfound: 'continue', value: '' }), S1({ ctype: 'button', value: '{값}{값}' }), END],
@@ -263,8 +263,8 @@ if (want('web')) {
   const J = G.__t, copy = o => JSON.parse(JSON.stringify(o)), sorted = o => Object.fromEntries(Object.entries(copy(o)).sort((a, b) => (a[0] < b[0] ? -1 : 1))), N = "'접수번호' 오른쪽 글자", PAUSE = ' (못 읽으면 일시정지)', keys = (o, ...k) => Object.fromEntries(k.map(x => [x, x in o ? o[x] : null]));
   // 목록에 보이는 말
   [[{}, `${N} 읽기 → {값}${PAUSE}`], [{ side: 'below', ctype: 'cell', nth: 3, notfound: 'next' }, "'접수번호' 아래 칸 3번째 읽기 → {값} (못 읽으면 이번 바퀴 건너뜀)"], [{ side: 'left', ctype: 'text', nth: 3, read: 'number', notfound: 'continue' }, "'접수번호' 왼쪽 같은 줄 글자 숫자만 읽기 → {값} (못 읽으면 빈 값)"], [{ side: 'below', ctype: 'text' }, "'접수번호' 아래 줄 글자 읽기 → {값}" + PAUSE],
-    [{ ctype: 'edit', nthVar: '{번}', nth: 7, fill: true, notfound: 'stop' }, "'접수번호' 오른쪽 입력칸 {번}번째 읽기 → {값} (채워질 때까지, 못 읽으면 멈춤)"], [{ by: 'id', aid: 'docNo' }, "웹 요소 (id 'docNo') 읽기 → {값}" + PAUSE], [{ by: 'id', aid: 'docNo', ctype: 'edit', nth: 2 }, "입력칸 (id 'docNo') 2번째 읽기 → {값}" + PAUSE],
-    [{ by: 'name', name: '비고' }, "웹 요소 '비고' 읽기 → {값}" + PAUSE], [{ by: 'name', name: '비고', ctype: 'edit' }, "웹 요소 '비고'(입력칸) 읽기 → {값}" + PAUSE], [{ by: 'name', name: '결재 대기', match: 'has' }, "'결재 대기' 이(가) 든 글자 읽기 → {값}" + PAUSE], [{ readTo: '' }, `${N} 읽기 → {?}${PAUSE}`]].forEach(([o, w]) => eq(G.stepDesc(RD(o)), w, '목록 설명'));
+    [{ ctype: 'edit', nthVar: '{번}', nth: 7, fill: true, notfound: 'stop' }, "'접수번호' 오른쪽 입력칸 {번}번째 읽기 → {값} (채워질 때까지, 못 읽으면 멈춤)"], [{ by: 'id', aid: 'docNo' }, "칸 (id 'docNo') 읽기 → {값}" + PAUSE], [{ by: 'id', aid: 'docNo', ctype: 'edit', nth: 2 }, "입력칸 (id 'docNo') 2번째 읽기 → {값}" + PAUSE],
+    [{ by: 'name', name: '비고' }, "'비고' 읽기 → {값}" + PAUSE], [{ by: 'name', name: '비고', ctype: 'edit' }, "'비고' 입력칸 읽기 → {값}" + PAUSE], [{ by: 'name', name: '결재 대기', match: 'has' }, "'결재 대기' 이(가) 든 글자 읽기 → {값}" + PAUSE], [{ readTo: '' }, `${N} 읽기 → {?}${PAUSE}`]].forEach(([o, w]) => eq(G.stepDesc(RD(o)), w, '목록 설명'));
   eq([G.stepType(RD()).ico, G.stepType(RD({ act: 'click' })).ico !== '📖', G.sheetKind(RD()), G.sheetKind(RD({ act: 'click' }))], ['📖', true, 'webread', 'webclick'], '아이콘·편집 창 종류');
   // 빨간 표시 (고칠 것)
   const TO = '읽은 글자를 담을 변수 이름을 정하세요', SAME = '읽은 글자를 담을 변수와 결과 변수의 이름이 같아요', BR = "'몇 번째'를 변수로 적을 땐 {번} 처럼 중괄호로 싸세요", NTH = '몇 번째인지 1 이상으로 정하세요', TRY = '찾는 횟수를 1 이상으로 정하세요';

@@ -408,7 +408,7 @@ function aiParseAnswer(text) {
 /* ---------- 위험 표시: AI 가 넣거나 바꾼 동작 중 사람이 꼭 봐야 하는 것 ---------- */
 const AI_RISKY_TEXT = /(powershell|cmd(\.exe)?\b|\bdel\b|\brmdir\b|\bformat\b|reg\s+(add|delete)|shutdown|invoke-|iex\b|curl\b|wget\b|\bstart\s+http)/i;
 function aiRiskOf(s) {
-  if (s.type === 'url' || (s.type === 'scene' && s.on === 'web')) return '주소 열기';
+  if (s.type === 'url' || (s.type === 'scene' && s.on === 'web')) return '웹 주소 열기';
   if (s.type === 'hotkey') {
     const combo = s.preset === 'custom' ? String(s.combo || '') : '';
     if (s.preset === 'winr' || s.preset === 'close' || /win/i.test(combo) || /alt\s*\+\s*f4/i.test(combo)) return '창 닫기·실행 창 같은 단축키';
@@ -794,7 +794,7 @@ function aiDraw() {
         <li>AI 는 <b>좌표·그림·화면 영역을 모르니</b> 비워 두고 "할 일"에 적어요. 빨간 경고가 남은 동작은 PC 의 START 메뉴 [좌표 찾기]·[영역 선택]·[이미지 찍기]로 채우세요.</li>
         <li>입력 글자·값·파일 경로·주소는 <b>⟦가림N⟧ 으로 가려서</b> 보내고, 변수는 이름만 보내요.</li>
         <li>📒 실행 기록을 붙이면 <b>횟수와 정해 둔 까닭 말만</b> 보내요. 화면 사진은 <b>API 키 방식에서 직접 고른 것만</b>, 가린 채로 보내요.</li>
-        <li>AI 가 넣은 <b>주소 열기·창 닫기·명령어 같은 글자·엑셀 저장</b>은 빨갛게 표시하고 <b>실행 전 확인</b>을 켜 둬요.</li>
+        <li>AI 가 넣은 <b>웹 주소 열기·창 닫기·명령어 같은 글자·엑셀 저장</b>은 빨갛게 표시하고 <b>실행 전 확인</b>을 켜 둬요.</li>
         <li>모르는 종류·칸·값이 하나라도 있으면 <b>통째로 거절</b>해요(키 방식은 한 번 다시 고쳐 달라고 요청해요).</li>
       </ul></details>`;
   body.innerHTML = h;

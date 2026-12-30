@@ -63,7 +63,7 @@ const RD = (by, o = {}) => ({ id: 'a', type: 'webclick', act: 'read', name: '', 
 /* ---------- 2) 화면 위에서 통째로 ---------- */
 // keys = 사람이 차례로 누르는 키(적은 글 뒤에 "|요소 0:x,y,깃발" = 사람이 누른 순간 화면이 바뀜). ev = 일어난 일: "F8@요소"(그때 마우스가 있던 곳) · "눌러 요소" · "넣어 요소 값" · "가 요소"
 const F = (id, kind, name, x, y, fl, w) => N(id, kind, name, x, y, fl, w), add = (id, text) => ({ id, type: 'setvar', name: '줄기', from: 'text', value: '{줄기}' + text }), rep = (n, ...children) => ({ id: 'r', type: 'repeat', count: n, indexVar: '번', children });
-const ID2 = 'aid=btn_1a2b', FIX = (w, was) => `[고침] 다른 방법으로 찾음: ${w}  (못 찾은 것: ${was})`, W_NAME = "웹 요소 '조회'(단추)", W_ID = "단추 (id 'btnSearch')", W_NEAR = "'성명' 오른쪽 단추", B1X = F('b1', 'Button', '조회', 300, 100, ID2), SPLIT = '서로 다른 곳을 가리켜서', NONEW = '가지로도 못 찾았어요';
+const ID2 = 'aid=btn_1a2b', FIX = (w, was) => `[고침] 다른 방법으로 찾음: ${w}  (못 찾은 것: ${was})`, W_NAME = "'조회' 단추", W_ID = "단추 (id 'btnSearch')", W_NEAR = "'성명' 오른쪽 단추", B1X = F('b1', 'Button', '조회', 300, 100, ID2), SPLIT = '서로 다른 곳을 가리켜서', NONEW = '가지로도 못 찾았어요';
 const RUNS = [
   { n: '그대로면 원래 방법 (id)', t: [WIN, L1, E1, B1, B2], s: [S('id')], ev: ['눌러 b1'], v: '1', ms: 0 },
   { n: '그대로면 원래 방법 (이름)', t: [WIN, L1, E1, B1, B2], s: [S('name')], ev: ['눌러 b1'], v: '1' },
@@ -82,10 +82,10 @@ const RUNS = [
   { n: '원래 것이 회색 → 다른 칸을 안 찾음', t: [WIN, L1, E1, F('b1', 'Button', '조회', 300, 100, 'disabled aid=btnSearch'), F('b8', 'Button', '조회', 500, 100)], s: [S('id')], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: '회색', not: [NONEW, SPLIT] },
   { n: '원래 것이 화면 밖 둘 → 다른 칸을 안 찾음', t: [WIN, L1, E1, F('b1', 'Button', '가', 300, 900, 'offscreen noscroll aid=btnSearch'), F('b3', 'Button', '나', 300, 950, 'offscreen noscroll aid=btnSearch'), F('b8', 'Button', '조회', 500, 100)], s: [S('id')], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: '화면 밖', not: [NONEW, SPLIT] },
   { n: '창이 없음 → 다른 방법도 안 함', t: [WIN, L1, E1, B1X], s: [S('id', { win: '없는 창' })], keys: ['F7'], ev: ['F7@'], v: '0', fix: [], err: '찾을 창이 없어요', not: [NONEW] },
-  { n: '되돌릴 수 없는 말(이름) → 이름이 같아도 물음', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { rec: { ...REC, name: '상신' } })], keys: ['F8'], ev: ['F8@b1', '눌러 b1'], v: '1', fix: [FIX("웹 요소 '상신'(단추)", W_ID)] },
+  { n: '되돌릴 수 없는 말(이름) → 이름이 같아도 물음', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { rec: { ...REC, name: '상신' } })], keys: ['F8'], ev: ['F8@b1', '눌러 b1'], v: '1', fix: [FIX("'상신' 단추", W_ID)] },
   { n: '되돌릴 수 없는 말(메모) → 물음', t: [WIN, L1, E1, B1X], s: [S('id', { note: '여기서 결재 올림' })], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [] },
   { n: '되돌릴 수 없는 말(id) → 물음', t: [WIN, L1, E1, B1X], s: [S('id', { aid: 'btnDelete', rec: { ...REC, aid: 'btnDelete' } })], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [] },
-  { n: '되돌릴 수 없는 말이어도 마우스만 옮기기는 저절로', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { act: 'move', rec: { ...REC, name: '상신' } })], ev: [], at: 'b1', v: '1', fix: [FIX("웹 요소 '상신'(단추)", W_ID)] },
+  { n: '되돌릴 수 없는 말이어도 마우스만 옮기기는 저절로', t: [WIN, L1, E1, F('b1', 'Button', '상신', 300, 100, ID2)], s: [S('id', { act: 'move', rec: { ...REC, name: '상신' } })], ev: [], at: 'b1', v: '1', fix: [FIX("'상신' 단추", W_ID)] },
   { n: '이름표로 찾았는데 지금 이름이 되돌릴 수 없는 말 → 물음', t: [WIN, L1, F('b1', 'Button', '전체 삭제', 120, 100, ID2)], s: [S('id', { rec: { ...REC, name: '', near: [near('성명', 'right', 1, true)] } })], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [], has: ["지금 이름: '전체 삭제'"] },
   { n: '이름표로 찾음, 해롭지 않은 이름 → 저절로', t: [WIN, L1, F('b1', 'Button', '펼치기', 120, 100, ID2)], s: [S('id', { rec: { ...REC, name: '', near: [near('성명', 'right', 1, true)] } })], ev: ['눌러 b1'], v: '1', fix: [FIX(W_NEAR, W_ID)] },
   { n: '이름표가 아닌 옆 글자(줄 이름)로 찾던 것 → 늘 물음', t: [WIN, F('l9', 'Text', '김철수', 40, 100), E1, B1], s: [S('near')], keys: ['F7'], ev: ['F7@b1'], v: '0', fix: [] },
@@ -119,21 +119,21 @@ const RUNS = [
   { n: '값 넣기: 반복', t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], s: [rep(3, SET('id', { value: '{번}' }))], ev: ['넣어 e1 1', '넣어 e1 2', '넣어 e1 3'], v: '1', fix: [FIX("'성명' 오른쪽 입력칸", "입력칸 (id 'empNm')")], ms: 1400 },
   { n: 'F10 = 처음부터: 다시 원래 방법부터 보고 다시 물음', t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], s: [S('name'), S('id', { id: 'z', aid: 'none', rec: undefined, saveTo: '' })], keys: ['F6', 'F10', 'F8', 'F7'], ev: ['F6@b1', '눌러 b1', 'F10@b1', 'F8@b1', '눌러 b1', 'F7@b1'], v: '1', fix: [FIX(W_ID, W_NAME), FIX(W_ID, W_NAME)], err: "'none'" },
   { n: '읽기: 그대로면 원래 방법', t: [WIN, T1, V1], s: [RD('near')], v: '1', val: 'A-1', fix: [] },
-  { n: '읽기: id 바뀜 → 이름표로 저절로', t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], s: [RD('id')], v: '1', val: 'A-1', fix: [FIX("'접수번호' 오른쪽 글자", "웹 요소 (id 'docNo')")], ms: 1400 },
-  { n: '읽기: 이름표 바뀜 → id 로는 값을 보여 주고 물음', t: [WIN, F('t1', 'Text', '문서번호', 40, 100), V1], s: [RD('near')], keys: ['F8'], ev: ['F8@'], v: '1', val: 'A-1', fix: [FIX("웹 요소 (id 'docNo')", "'접수번호' 오른쪽 글자")], has: ["으로 찾았어요. 읽은 값: 'A-1' — 이 값이 맞으면 F8."], nolog: 'A-1' },
+  { n: '읽기: id 바뀜 → 이름표로 저절로', t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], s: [RD('id')], v: '1', val: 'A-1', fix: [FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')")], ms: 1400 },
+  { n: '읽기: 이름표 바뀜 → id 로는 값을 보여 주고 물음', t: [WIN, F('t1', 'Text', '문서번호', 40, 100), V1], s: [RD('near')], keys: ['F8'], ev: ['F8@'], v: '1', val: 'A-1', fix: [FIX("칸 (id 'docNo')", "'접수번호' 오른쪽 글자")], has: ["으로 찾았어요. 읽은 값: 'A-1' — 이 값이 맞으면 F8."], nolog: 'A-1' },
   { n: '읽기: 물어서 F7 = 빈 값, 오류로 안 멈춤', t: [WIN, F('t1', 'Text', '문서번호', 40, 100), V1], s: [RD('near')], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [] },
-  { n: '읽기: 가릴 변수는 물을 때도 가림', t: [WIN, F('t1', 'Text', '문서번호', 40, 100), V1], s: [RD('near', { readTo: '비밀번호' })], keys: ['F8'], ev: ['F8@'], v: '1', val: '지난 값', fix: [FIX("웹 요소 (id 'docNo')", "'접수번호' 오른쪽 글자")], has: ['읽은 값: (가림)'], not: ['A-1'] },
+  { n: '읽기: 가릴 변수는 물을 때도 가림', t: [WIN, F('t1', 'Text', '문서번호', 40, 100), V1], s: [RD('near', { readTo: '비밀번호' })], keys: ['F8'], ev: ['F8@'], v: '1', val: '지난 값', fix: [FIX("칸 (id 'docNo')", "'접수번호' 오른쪽 글자")], has: ['읽은 값: (가림)'], not: ['A-1'] },
   { n: '읽기: 다른 방법들이 서로 다른 글을 읽음 → 안 씀', t: [WIN, V1, F('t2', 'Text', '문서', 40, 200), F('v2', 'Text', 'B-7', 40, 230)], s: [RD('near')], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [], err: SPLIT },
-  { n: '읽기: 다른 방법들이 같은 글을 읽음 → 그래도 자리뿐이라 물음', t: [WIN, V1, F('t2', 'Text', '문서', 40, 200), F('v2', 'Text', 'A-1', 40, 230)], s: [RD('near')], keys: ['F8'], ev: ['F8@'], v: '1', val: 'A-1', fix: [FIX("웹 요소 (id 'docNo')", "'접수번호' 오른쪽 글자")] },
+  { n: '읽기: 다른 방법들이 같은 글을 읽음 → 그래도 자리뿐이라 물음', t: [WIN, V1, F('t2', 'Text', '문서', 40, 200), F('v2', 'Text', 'A-1', 40, 230)], s: [RD('near')], keys: ['F8'], ev: ['F8@'], v: '1', val: 'A-1', fix: [FIX("칸 (id 'docNo')", "'접수번호' 오른쪽 글자")] },
   { n: '읽기: id 바뀌고 이름표도 없음 → 자리(아래)뿐이라 물음', t: [WIN, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz'), F('t2', 'Text', '문서', 40, 200), F('v2', 'Text', 'B-7', 40, 230)], s: [RD('id')], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [], has: ["읽은 값: 'B-7'"] },
   { n: '읽기: 아무 데도 없음', t: [WIN, B2], s: [RD('near')], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [], err: '기준 글자가 창에 없어요 (녹화 때 본 다른 방법 2가지로도 못 찾았어요)' },
-  { n: '읽기: 칸인지는 고른 방법의 것으로 (칸의 괄호 숫자 = 음수)', t: [WIN, T1, F('v1', 'Edit', '', 120, 100, 'edit val=(12)', 150), F('t2', 'Text', '문서', 40, 200), F('v2', 'Text', '(12)', 40, 230)], s: [RD('id', { read: 'number' })], v: '1', val: '-12', fix: [FIX("'접수번호' 오른쪽 글자", "웹 요소 (id 'docNo')")] },
+  { n: '읽기: 칸인지는 고른 방법의 것으로 (칸의 괄호 숫자 = 음수)', t: [WIN, T1, F('v1', 'Edit', '', 120, 100, 'edit val=(12)', 150), F('t2', 'Text', '문서', 40, 200), F('v2', 'Text', '(12)', 40, 230)], s: [RD('id', { read: 'number' })], v: '1', val: '-12', fix: [FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')")] },
   { n: '읽기: 찾았지만 아직 비어 있음 → 다른 곳을 안 읽음', t: [WIN, F('v1', 'Edit', '', 120, 100, 'aid=docNo edit', 150), T1, F('v3', 'Text', 'C-3', 300, 100)], s: [RD('id', { fill: true })], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [], err: '아직 비어 있어요', not: [NONEW, SPLIT, 'C-3'] },
   { n: '읽기: 비밀번호 칸 → 다른 곳을 안 읽음', t: [WIN, F('v1', 'Edit', '', 120, 100, 'aid=docNo password edit', 150), T1], s: [RD('id')], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [], err: '비밀번호 칸은 읽지 않아요', not: [NONEW] },
   { n: '읽기: 같은 id 가 여럿 → 다른 곳을 안 읽음', t: [WIN, T1, V1, F('v4', 'Text', 'Z-9', 300, 300, 'aid=docNo')], s: [RD('id', { nth: 1 })], v: '1', val: 'A-1', fix: [] },
   { n: '읽기: 창이 없음', t: [WIN, T1, V1], s: [RD('near', { win: '없는 창' })], keys: ['F7'], ev: ['F7@'], v: '0', val: '', fix: [], err: '찾을 창이 없어요', not: [NONEW] },
-  { n: '읽기: 반복은 두 번째부터 바로', t: [WIN, T1, F('v1', 'Text', '12건', 120, 100, 'aid=zz')], s: [rep(4, RD('id', { read: 'number' }))], v: '1', val: '12', fix: [FIX("'접수번호' 오른쪽 글자", "웹 요소 (id 'docNo')")], ms: 1400 },
-  { n: '읽기: 못 읽으면 멈춤이어도 다른 방법은 씀', t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], s: [RD('id', { notfound: 'stop' })], v: '1', val: 'A-1', fix: [FIX("'접수번호' 오른쪽 글자", "웹 요소 (id 'docNo')")] },
+  { n: '읽기: 반복은 두 번째부터 바로', t: [WIN, T1, F('v1', 'Text', '12건', 120, 100, 'aid=zz')], s: [rep(4, RD('id', { read: 'number' }))], v: '1', val: '12', fix: [FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')")], ms: 1400 },
+  { n: '읽기: 못 읽으면 멈춤이어도 다른 방법은 씀', t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], s: [RD('id', { notfound: 'stop' })], v: '1', val: 'A-1', fix: [FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')")] },
 ].filter(r => r.n.includes(CASE));
 const SHOW = process.env.SHOW, VARS = [{ name: '됨', value: '' }, { name: '줄기', value: '' }, { name: '값', value: '지난 값' }];
 function judge(lang, r, g) {
@@ -264,8 +264,8 @@ for (const [lang, run] of LANGS) run(RUNS, lang === 'PS' ? 'ps' : 'py').forEach(
 
 /* 시험 실행(--dry): 다른 방법으로 찾는 것까지 똑같이 하고, 누르기·값 넣기만 안 함 */
 if (ONLY.includes('py') && !CASE && T.py) {
-  const R = [{ n: '누르기', s: [S('id')], t: [WIN, L1, E1, B1X, B2], fix: FIX(W_NAME, W_ID), at: 'b1', say: '[시험] 클릭 335, 112' }, { n: '물음', s: [S('name')], t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], keys: ['F8'], ev: ['F8@b1'], fix: FIX(W_ID, W_NAME), at: 'b1', say: '[시험] 클릭 335, 112' },
-    { n: '값 넣기', s: [SET('id')], t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], fix: FIX("'성명' 오른쪽 입력칸", "입력칸 (id 'empNm')"), at: 'e1', say: '[시험] 값 넣기 홍길동' }, { n: '읽기', s: [RD('id')], t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], fix: FIX("'접수번호' 오른쪽 글자", "웹 요소 (id 'docNo')"), at: '', say: '', val: 'A-1' }].map(x => ({ ...x, dry: true }));
+  const R = [{ n: '누르기', s: [S('id')], t: [WIN, L1, E1, B1X, B2], fix: FIX(W_NAME, W_ID), at: 'b1', say: '[시험] 누르지 않고 자리만 봤어요 (335, 112)' }, { n: '물음', s: [S('name')], t: [WIN, L1, E1, F('b1', 'Button', '검색', 300, 100, 'aid=btnSearch')], keys: ['F8'], ev: ['F8@b1'], fix: FIX(W_ID, W_NAME), at: 'b1', say: '[시험] 누르지 않고 자리만 봤어요 (335, 112)' },
+    { n: '값 넣기', s: [SET('id')], t: [WIN, L1, F('e1', 'Edit', '', 120, 100, 'aid=zz edit', 150)], fix: FIX("'성명' 오른쪽 입력칸", "입력칸 (id 'empNm')"), at: 'e1', say: '[시험] 칸은 찾았고 넣지 않은 값: 홍길동' }, { n: '읽기', s: [RD('id')], t: [WIN, T1, F('v1', 'Text', 'A-1', 120, 100, 'aid=zz')], fix: FIX("'접수번호' 오른쪽 글자", "칸 (id 'docNo')"), at: '', say: '', val: 'A-1' }].map(x => ({ ...x, dry: true }));
   runPY(R, 'dry').forEach((g, i) => { const c = R[i]; eq([g.bad, g.ev, g.at, g.end], ['', c.ev || [], c.at, true], `시험 실행 ${c.n}: 찾아서 마우스만 옮김`); eq(g.log.filter(x => x.includes('[고침]')), [c.fix], `시험 실행 ${c.n}: 고침 기록`); ok(g.text.includes(c.say) && (!c.val || g.val === c.val), `시험 실행 ${c.n}: "${c.say}"\n${g.text}`); });
 }
 

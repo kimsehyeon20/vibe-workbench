@@ -56,7 +56,7 @@ function rlParse(text) {
     if (die) { st.die++; st.dieMsg = `${die[1].slice(0, 60)}, ${die[2]}번째 줄`; }   // 매크로가 오류로 끝남 (못 찾음·못 넣음과 다름)
     else if (shot) st.shot = shot[1];
     else if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 600); }
-    else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 F6 으로 이 동작만 건너뜀 (오류 아님)
+    else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 이 동작만 건너뜀 (오류 아님)
     else if (msg.startsWith('→ [주의]')) { st.note++; st.noteMsg = msg.slice(6).trim().slice(0, 300); }   // ⌨ 멈추지 않고 알리기만 한 것 (D19)
     else if (msg.startsWith('→ [다시]')) { st.again++; const w = /번째\) — (.*)$/.exec(msg); if (w) st.againMsg = w[1].slice(0, 300); }   // 📂 묶음의 처음부터 다시 (K3)
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
@@ -64,7 +64,7 @@ function rlParse(text) {
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
     else if (msg.startsWith('→ 확인 창에서 건너뜀')) st.cSkip++;
     else if (msg.startsWith('→ 확인 창에서 끝냄')) { st.cEnd++; cur.result = 'stopped'; cur.stopReason = '확인 창에서 끝냄'; }
-    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); const w = /^\[고침\]\s*다른 방법으로 찾음: (.+?)  \(못 찾은 것: (.+)\)$/.exec(msg); if (w) st.alt.push({ to: w[1].slice(0, 200), from: w[2].slice(0, 200) }); }   // 🔁 D20 (실행마다 한 번)
+    else if (msg.startsWith('[고침]')) { const h = /^\[고침\]\s*(\S+)\s*→\s*X\s*(-?\d+),\s*Y\s*(-?\d+)/.exec(msg); if (h) st.heal.push({ how: h[1], x: Number(h[2]), y: Number(h[3]) }); const w = /^\[고침\]\s*다른 방법으로 찾음: (.+?)  \(못 찾은 것: (.+)\)$/.exec(msg); if (w) st.alt.push({ to: rlWebOld(w[1]).slice(0, 200), from: rlWebOld(w[2]).slice(0, 200) }); }   // 🔁 D20 (실행마다 한 번)
     else if (msg.startsWith('[AI 실패]')) st.aiFail++;
     else if (msg.startsWith('[AI]')) st.ai++;
     else if (msg.startsWith('[사람]')) st.human++;
@@ -72,6 +72,8 @@ function rlParse(text) {
   return { runs, bad };
 }
 
+/* 2026.12 까지의 말 → 지금 말: 웹 요소 '저장'(단추) → '저장' 단추 · 웹 요소 (id 'x') → 칸 (id 'x') */
+function rlWebOld(t) { return t.replace(/^웹 요소 \(id '/, "칸 (id '").replace(/^웹 요소 ('[\s\S]*')(?:\(([^()]*)\))?/, (m, n, k) => n + (k ? ' ' + k : '')); }
 /* 여러 실행을 동작별로 합침 + 지금 작업방의 동작과 맞춤 */
 function rlSummary(parsed, l) {
   const map = new Map();
@@ -84,7 +86,7 @@ function rlSummary(parsed, l) {
   parsed.runs.forEach(r => { if ((r.result === 'cut' || (r.result === 'stopped' && !RL_MEANT.test(r.stopReason))) && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
   // 동작 찾기: #id 로 먼저, 없으면 설명이 하나만 같은 동작
   const byDesc = new Map();
-  if (l) walkOn(l.steps, s => { const d = stepDesc(s); byDesc.set(d, byDesc.has(d) ? null : s); });   // 꺼 둔 동작은 기록을 안 남김 → 설명으로 짝짓지 않음
+  if (l) walkOn(l.steps, s => { new Set([runSay(s), stepDesc(s)]).forEach(d => byDesc.set(d, byDesc.has(d) ? null : s)); });   // 꺼 둔 동작은 기록을 안 남김 → 설명으로 짝짓지 않음. stepDesc = 2026.12 까지의 기록
   const list = [...map.values()].map(a => {
     let step = null;
     if (l && a.id) { const r = stepHome(a.id, l); if (r) step = r.step; }   // 🧩 부른 작업방 안의 동작이면 그 작업방의 것
@@ -118,7 +120,7 @@ function rlAlike(a, step) {
 function rlUseAlike(at, x) { openStepSheet(at); if (!draft || !x) return; Object.assign(draft, x.set); renderSheetBody(); toast('바꿔 뒀어요 — 맞는지 보고 [저장]을 누르세요'); }
 /* 동작별 고칠 거리 (규칙, AI 없음) */
 function rlAdvice(a, step, l) {
-  const out = [];
+  const out = [], of = a.runs > 1 ? `${a.runs}번 중 ${a.err}번 ` : '';   // 한 번 돌린 것이면 몇 번 중 몇 번을 안 붙임
   const msg = a.errMsg.slice(0, 160);   // 보여 줄 때는 짧게 (긴 이름 뒤에 붙은 까닭까지 읽으려고 기록은 길게 둠)
   const put = /^글자를 못 넣었어요 — /.test(a.errMsg) && a.errMsg.slice(a.errMsg.indexOf(' — ') + 3).replace(/[.\s]+$/, '');
   const fill = /에 값을 못 넣었어요 — (.*)$/.exec(a.errMsg), fillWhy = fill ? fill[1].replace(/[.\s]+$/, '') : '';   // ✍️ 칸은 찾았는데 못 넣음 (D19). 칸을 못 찾은 것은 아래 '못 찾음'과 같은 말
@@ -128,23 +130,23 @@ function rlAdvice(a, step, l) {
       const fix = /붙여넣기를 막은 칸/.test(put) ? " 이 동작을 열어 '넣는 방법'을 '키보드로 치기'로 바꾸면 안 묻고 넣어요(이미 들어갔는데 물은 것이면 '붙여넣기만')."
         : /읽기 전용/.test(put) ? ' 사람이 누르는 달력·찾기 단추를 누르는 동작으로 바꾸세요.' : /목록에 그 이름/.test(put) ? ' 목록에 보이는 이름의 앞부분을 똑같이 적으세요.'
         : /날짜|시간/.test(put) ? '' : ' 이 동작 앞에서 그 칸을 누르고 있는지 보세요.';
-      out.push(`${a.runs}번 중 ${a.err}번 글자를 못 넣었어요. 마지막 까닭: ${put.slice(0, 200)}.${fix}`);
+      out.push(`${of}글자를 못 넣었어요. 마지막 까닭: ${put.slice(0, 200)}.${fix}`);
     }
-    else if (/^시작 화면이 달라요/.test(a.errMsg)) out.push(`${a.runs}번 중 ${a.err}번 시작 화면이 달랐어요. 로그인이 풀리는 사이트면 먼저 로그인해 두고 실행하세요. 주소나 창 이름이 바뀌었으면 🚩 시작 화면 맞추기를 열어 고치세요.`);
-    else if (/^\[확인 틀림\]/.test(a.errMsg)) out.push(`${a.runs}번 중 ${a.err}번 값 확인이 틀려 멈췄어요. 마지막: ${a.errMsg.slice(0, 200)}. 앞에서 읽거나 넣은 값, 그리고 비교할 값이 맞는지 보세요.`);
-    else if (/창이 없어 자리\(X·Y\)를/.test(a.errMsg)) out.push(`${a.runs}번 중 ${a.err}번 녹화할 때의 창이 없어 누르지 않았어요. 앞 동작이 그 프로그램을 여는지 보고, 앞에 🪟 '창 앞으로'를 넣으세요. 창과 상관없이 화면 자리를 눌러도 되면 이 동작에서 '창을 안 따라가고 화면 자리 그대로'를 켜세요.`);
-    else if (/그 자리가 창 밖이에요/.test(a.errMsg)) out.push(`${a.runs}번 중 ${a.err}번 창이 녹화 때보다 작아 누를 자리가 창 밖이었어요. 창을 크게(최대화) 하거나, 🚩 시작 화면 맞추기에서 '창 크기·자리도 맞추기'를 켜세요.`);
-    else if (/^녹화할 때와 다른 화면이라/.test(a.errMsg)) out.push(`${a.runs}번 중 ${a.err}번 녹화할 때와 다른 웹 페이지가 떠 있어 자리(X·Y)를 누르지 않았어요. 앞 동작이 그 페이지를 여는지 보고, 어느 페이지에서나 눌러도 되면 이 동작에서 '어느 페이지에서나 누르기'를 켜세요.`);
+    else if (/^시작 화면이 달라요/.test(a.errMsg)) out.push(`${of}시작 화면이 달랐어요. 로그인이 풀리는 사이트면 먼저 로그인해 두고 실행하세요. 주소나 창 이름이 바뀌었으면 🚩 시작 화면 맞추기를 열어 고치세요.`);
+    else if (/^\[확인 틀림\]/.test(a.errMsg)) out.push(`${of}값 확인이 틀려 멈췄어요. 마지막: ${a.errMsg.slice(0, 200)}. 앞에서 읽거나 넣은 값, 그리고 비교할 값이 맞는지 보세요.`);
+    else if (/창이 없어 자리\(X·Y\)를/.test(a.errMsg)) out.push(`${of}녹화할 때의 창이 없어 누르지 않았어요. 앞 동작이 그 프로그램을 여는지 보고, 앞에 🪟 '창 앞으로'를 넣으세요. 창과 상관없이 화면 자리를 눌러도 되면 이 동작에서 '창을 안 따라가고 화면 자리 그대로'를 켜세요.`);
+    else if (/그 자리가 창 밖이에요/.test(a.errMsg)) out.push(`${of}창이 녹화 때보다 작아 누를 자리가 창 밖이었어요. 창을 크게(최대화) 하거나, 🚩 시작 화면 맞추기에서 '창 크기·자리도 맞추기'를 켜세요.`);
+    else if (/^녹화할 때와 다른 화면이라/.test(a.errMsg)) out.push(`${of}녹화할 때와 다른 웹 페이지가 떠 있어 자리(X·Y)를 누르지 않았어요. 앞 동작이 그 페이지를 여는지 보고, 어느 페이지에서나 눌러도 되면 이 동작에서 '어느 페이지에서나 누르기'를 켜세요.`);
     else if (fill) {
       const w = fillWhy, fix = /보기가 없어요|라디오가 없어요/.test(w) ? ' 화면에 보이는 이름을 그대로 적었는지 보세요. 앞의 칸을 골라야 채워지는 목록이면 그 앞에 잠깐 기다리기를 넣으세요.' : /여러 개|둘 이상/.test(w) ? ' 이름 전체를 똑같이 적거나, 같은 이름이면 사람이 고르게 두세요.' : /라디오는 끌 수|1\(켜기\)/.test(w) ? '' : /읽기 전용/.test(w) ? ' 옆의 달력·찾기 단추를 누르는 동작으로 바꾸거나, 이 칸을 풀어 주는 단추를 먼저 누르세요.'
         : /달력을 그 달로/.test(w) ? ' 달력의 이전·다음 달 단추를 알아보지 못했어요. 그 단추와 날짜를 누르는 동작으로 바꾸세요.' : /고를 수 없는 날/.test(w) ? ' 그 날짜를 사람이 고를 수 있는지 달력에서 보세요.'
         : /회색/.test(w) ? ' 앞에서 빠뜨린 입력이 없는지 보세요.' : /가려져|덮고/.test(w) ? ' 앞에 뜬 안내 창을 닫는 동작을 넣으세요.' : /막은 칸/.test(w) ? " 이 동작을 열어 '넣는 방법'을 '키보드로 치기'로 바꾸세요." : /켜졌는지/.test(w) ? '' : /다시 그려/.test(w) ? ' 화면이 다 뜬 뒤에 넣게 앞에 "사라질 때까지 기다리기"를 두세요.' : '';
-      out.push(`${a.runs}번 중 ${a.err}번 값을 못 넣었어요. 마지막 까닭: ${w.slice(0, 200)}.${fix}`);
+      out.push(`${of}값을 못 넣었어요. 마지막 까닭: ${w.slice(0, 200)}.${fix}`);
     }
-    else if (gone) out.push(`${a.runs}번 중 ${a.err}번 끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
+    else if (gone) out.push(`${of}끝내 안 사라졌어요(또는 사라졌는지 확인하지 못했어요). 처리가 오래 걸리면 '몇 번까지'를 늘려 더 기다리게 하고, 처리가 끝나도 그 그림·글자가 남아 있는 건 아닌지 보세요.`);
     else if (read) {   // 📖 글자 읽기: 까닭(매크로가 ' — ' 뒤에 붙임)에 고치는 법까지 적혀 있음 → 그대로 보여 주고, 기다리면 되는 것만 덧붙임
       const why = a.errMsg.includes(' — ') ? a.errMsg.slice(a.errMsg.lastIndexOf(' — ') + 3).trim() : '';
-      out.push(`${a.runs}번 중 ${a.err}번 못 읽었어요.${why ? ` 마지막 까닭: ${why.slice(0, 200)}.` : ''}`);
+      out.push(`${of}못 읽었어요.${why ? ` 마지막 까닭: ${why.slice(0, 200)}.` : ''}`);
       out.push(/아직 비어 있어요/.test(why) ? "값이 늦게 채워지면 '다시 읽기 횟수'를 늘리고, 비어 있어도 되는 칸이면 '채워질 때까지 기다리기'를 끄세요."
         : /바뀌는 중|창에 없어요/.test(why) ? "화면이 늦게 뜨는 것이면 '다시 읽기 횟수'를 늘리고, 글자가 바뀌었으면 이 동작을 열어 고치세요."
         : /비밀번호/.test(why) ? '비밀번호는 읽지 않게 만들었어요. 그 값이 필요하면 📦 변수 → 실행할 때 물어보기(가림)를 쓰세요.'
@@ -154,7 +156,7 @@ function rlAdvice(a, step, l) {
       const why = step.type !== 'webclick' ? '' : /지금 알림 창이 떠 있어서/.test(a.errMsg) ? 'pop' : /보이게 스크롤했어요/.test(a.errMsg) ? 'shown' : /보이지만 회색/.test(a.errMsg) ? 'gray' : /화면 밖에 \d+개 있어요/.test(a.errMsg) ? 'off'
         : /같은 기준 글자가 여러 곳에 있고/.test(a.errMsg) ? 'many' : /기준 글자는 보이는데/.test(a.errMsg) ? 'nocell' : /기준 글자가 창에 안 보여요/.test(a.errMsg) ? 'nolabel' : /기준 글자가 비었거나/.test(a.errMsg) ? 'badlabel' : / — 비슷한 이름이 보여요: 「/.test(a.errMsg) ? 'alike' : / — 이름은 같은데 종류가 달라졌어요/.test(a.errMsg) ? 'kind' : / — 같은 이름은 지금 \d+개뿐이에요/.test(a.errMsg) ? 'few' : '';   // 🧷 옆 글자 (NearWhy)
       const PICK = "PC 의 [동작 녹화] 창에서 🎯 가리키기로 그 단추를 집고(F8), 이 동작을 열어 [📋 가리킨 대상 붙여넣기]를 누르세요";
-      out.push(`${a.runs}번 중 ${a.err}번 못 찾았어요. ` + ({
+      out.push(`${of}못 찾았어요. ` + ({
         pop: '알림 창(확인·취소 창)이 떠 있어서 그 뒤 화면을 못 봤어요. 그 창의 [확인]을 누르는 동작을 이 동작 앞에 넣거나, 순서를 바꾸세요.',
         shown: '마지막엔 단추가 화면 밖에 있어서 스크롤해 보여 주고 물었어요. ' + (webSure(step) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 저절로 누르지 않은 거예요 — 그 동작을 이름으로 찾기로 바꾸면 묻지 않아요.' : `늘 그 단추가 맞으면: ${PICK} — 그 이름이 하나뿐이면 다음부터 묻지 않고 눌러요.`),
         gray: "마지막엔 단추가 보이지만 회색(아직 못 누름)이었어요. 앞에서 빠뜨린 입력이 없는지 보고, 처리가 오래 걸리는 화면이면 '다시 찾기 횟수'를 늘리세요.",
@@ -170,7 +172,7 @@ function rlAdvice(a, step, l) {
       if (step.type === 'webclick' && !why) out.push(`${webBy(step) === 'id' ? '칸 번호(id)가' : '단추 이름이'} 바뀌었으면: ${PICK}.`);
       if (!why && l && !l.aiHeal && step.notfound === 'pause') out.push(`🤖 AI 도우미 시트에서 'PC에서 실행 중 못 찾으면'을 켜면 멈췄을 때 F6으로 누를 자리를 알려 줄 수 있어요.`);
     } else if (rows && /^엑셀 칸을 읽지 못했어요/.test(msg)) { const m = msg.replace(/^엑셀 칸을 읽지 못했어요:\s*/, '').replace(/[.\s]+$/, ''); out.push(`엑셀 칸을 ${a.err}번 못 읽어 멈췄어요${m ? ': ' + m : ''}. 파일·시트 이름이 맞는지, 엑셀에 창(저장·오류 알림)이 떠 있거나 칸을 고치는 중이 아닌지 보세요.`); }
-    else out.push(`${a.runs}번 중 ${a.err}번 오류로 멈췄어요${msg ? ': ' + msg : ''}.`);
+    else out.push(`${of}오류로 멈췄어요${msg ? ': ' + msg : ''}.`);
   }
   if (a.die) out.push(`매크로가 여기서 예상 못 한 오류로 ${a.die}번 끝났어요(${a.dieMsg}). ` + ((step && (step.type === 'excel' || rows)) ? '엑셀이 떠 있는지, 칸을 고치는 중이거나 알림 창이 떠 있지 않은지 보세요. ' : '') + '한 번 더 실행해 보고, 또 그러면 위의 [🤖 이 기록으로 고쳐 달라기]로 물어보세요.');
   if (a.note) out.push(`멈추지 않고 ${a.note}번 알렸어요: ${a.noteMsg}.`);
@@ -191,7 +193,7 @@ function rlAdvice(a, step, l) {
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip && step && !step.confirm && altWays(step).length) out.push(`다른 방법으로 찾은 ${read ? '값이' : '칸이'} 맞는지 물었을 때 ${a.cSkip}번 아니라고 했어요. 화면이 바뀐 것이면 🎯 가리키기로 다시 지정하고, 없을 수도 있는 것이면 '끝내 못 ${read ? '읽으' : put2 ? '넣으' : '찾으'}면'을 '그냥 넘어가기'로 바꾸세요.`);
   else if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);
-  if (a.stepSkip >= 2) out.push(`한 단계씩에서 F6으로 ${a.stepSkip}번 건너뛰었어요. 늘 빼는 동작이면 편집 창의 "⏸ 이 동작 끄기"를 켜 두세요 — 지우지 않고 빠져요.`);
+  if (a.stepSkip >= 2) out.push(`한 단계씩에서 ${a.stepSkip}번 건너뛰었어요. 늘 빼는 동작이면 편집 창의 "⏸ 이 동작 끄기"를 켜 두세요 — 지우지 않고 빠져요.`);
   if (!step) out.push('지금 작업방에서 이 동작을 못 찾았어요(지웠거나 다른 작업방의 기록).');
   else if (l && typeof offAbove === 'function' && offAbove(step.id, l.steps)) out.unshift('⏸ 지금은 꺼 둔 동작이에요 — 다음 실행부터는 안 돌아요(이 기록은 끄기 전 것).');
   return out;
@@ -230,7 +232,7 @@ const RL_WHY = [   // 까닭 = 오류 글 맨 끝 ' — ' 뒤에 매크로가 �
   [/키보드로 쳤어요/, '붙여넣기를 안 받아 키보드로 침'], [/고르지 (않고|못했어요)/, '글자만 넣고 보기는 못 고름'], [/화면이 바뀌는 중/, '화면이 바뀌는 중이거나 브라우저가 응답하지 않음'],
 ];
 const RL_WHY0 = [   // 까닭이 안 붙은 오류: 글의 정해진 자리(맨 앞·맨 끝)만 봄 — 가운데엔 단추 이름·값이 들어 있음
-  [/^이미지 '.*' 파일이 없어요/, '찾을 이미지 파일이 없음'], [/^이 PC에서 이미지 찾기/, '이 PC 에서 이미지 찾기를 못 씀'], [/^이 PC에서 화면 글자 읽기/, '이 PC 에서 화면 글자 읽기(OCR)를 못 씀'], [/^이 PC에서 웹 요소 찾기/, '이 PC 에서 웹 요소 찾기를 못 씀'],
+  [/^이미지 '.*' 파일이 없어요/, '찾을 이미지 파일이 없음'], [/^이 PC에서 이미지 찾기/, '이 PC 에서 이미지 찾기를 못 씀'], [/^이 PC에서 화면 글자 읽기/, '이 PC 에서 화면 글자 읽기(OCR)를 못 씀'], [/^이 PC에서 웹 요소 찾기|^이 PC에서는 화면의 단추·칸을 이름으로 찾을 수 없어요/, '이 PC 에서 웹 요소 찾기를 못 씀'],
   [/^시작 화면이 달라요/, '시작 화면이 다름(로그인이 풀렸거나 다른 창)'], [/^녹화할 때와 다른 화면이라/, '자리로 누르려는데 녹화할 때와 다른 웹 페이지'], [/^찾을 창이 없어요/, '찾을 창이 앞에 없음'], [/^찾을 이름이 비었어요/, '찾을 이름이 비어 있음({변수} 값이 빔)'], [/사라졌는지 확인하지 못했어요 \([^()]*\)$/, '사라졌는지 확인하지 못함'], [/아직 보여요 \(\d+번 확인\)$/, '끝내 안 사라짐'], [/조건을 확인할 수 없어요( \(F7 = .*\))?$/, '조건으로 볼 것을 확인하지 못함'],
   [/^\[확인 틀림\]/, '값 확인이 틀림(읽은 값이 정한 값과 다름)'], [/^비밀 값 \{/, '비밀 값이 비어 있음'], [/^입력할 글자의 \{/, '값을 정하지 않은 변수가 있음'], [/^계산하지 못했어요/, '계산할 수 없는 값'], [/^엑셀[^:]*: 엑셀이 지금 바빠요|^엑셀이 지금 바빠요/, '엑셀이 칸을 고치는 중이거나 창이 떠 있음'], [/^엑셀/, '엑셀 칸을 읽거나 쓰지 못함'],
   [/^(파일을 옮기지 못했어요|가장 최근 파일이|맞는 파일이)/, '옮길 파일이 없거나 옮기지 못함'], [/^(클립보드|이미지를 저장하지)/, '클립보드 이미지를 다루지 못함'], [/^글자를 못 넣었어요|에 값을 못 넣었어요( |$)/, '칸은 찾았는데 값이 안 들어감'],

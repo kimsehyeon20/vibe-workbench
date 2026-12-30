@@ -195,7 +195,7 @@ async function sheet() {
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'F12: 옆으로 안 넘침');
     const n0 = await p.evaluate(() => state.loops[0].steps.length); await p.locator('#analyze-result .an-add').nth(0).click(); await p.locator('#analyze-result .an-add').nth(2).click();
     const [s1, s2] = await p.evaluate(n => state.loops[0].steps.slice(n), n0); eq([s1.by, s1.aid, s1.name, s1.ctype, s1.nth, s2.by, s2.near, s2.side, s2.name, s2.ctype, s2.nth], ['id', 'empNm', '', 'edit', 1, 'near', '금액', 'right', '', 'edit', 1], 'F12: 단추를 누르면 그 방법의 동작이 생김');
-    eq(await f12('<tr><th>기간</th><td><input size="9"> ~ <input size="9"></td><th>일수</th><td><input> 일</td><th>연락처</th><td><select><option>010</option></select></td></tr>'), ["입력칸|'기간' 오른쪽", "입력칸|'기간' 오른쪽 2번째", "입력칸|'일수' 오른쪽", "콤보 상자|'연락처' 오른쪽"], 'F12: 표의 한 줄(<tr>)만 붙여넣어도');
+    eq(await f12('<tr><th>기간</th><td><input size="9"> ~ <input size="9"></td><th>일수</th><td><input> 일</td><th>연락처</th><td><select><option>010</option></select></td></tr>'), ["입력칸|'기간' 오른쪽", "입력칸|'기간' 오른쪽 2번째", "입력칸|'일수' 오른쪽", "고르는 칸|'연락처' 오른쪽"], 'F12: 표의 한 줄(<tr>)만 붙여넣어도');
     eq(await f12('<div class="f"><div class="l">제목</div><input></div>'), ["입력칸|'제목' 아래"], 'F12: 이름표가 위에 있는 칸'); eq(await f12('<div><input type="radio">국내 <input type="radio">해외</div>'), ["라디오|'국내' 왼쪽", "라디오|'해외' 왼쪽"], 'F12: 글자가 뒤에 오는 라디오');
     eq(await f12('<div style="position:absolute;left:9px">성명</div><input style="position:absolute;left:99px">'), [], 'F12: 자리를 직접 준 화면은 짐작하지 않음');
     eq(errs, [], '편집 창: 화면 오류 없음');

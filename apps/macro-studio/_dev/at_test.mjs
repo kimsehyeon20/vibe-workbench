@@ -47,7 +47,7 @@ const web = o => Object.assign({ id: 'w', type: 'webclick', name: '확인', matc
   ok(!U(web({ match: 'has' })) && /포함/.test(W(web({ match: 'has' }))) && !U(web({ nth: 2 })), "포함·몇 번째 2 → 안 씀");
   ok(!U(web({ atX: '', atY: '' })) && !U(web({ atX: 5, atY: '' })) && !U(web({ atX: 'x', atY: 3 })), '자리가 비거나 숫자가 아니면 안 씀');
   ok(U(web({ nth: '' })) && U(web({ nth: 0 })), '몇 번째 빈칸·0 = 1');
-  ok(G.stepDesc(web()).includes('기록 자리 X 120, Y 215') && !G.stepDesc(web({ rec: { ...REC, count: 2 } })).includes('기록 자리'), '동작 설명: 쓸 때만 "기록 자리"');
+  ok(G.stepDesc(web()).includes('안 되면 녹화한 자리에서 확인') && !G.stepDesc(web({ rec: { ...REC, count: 2 } })).includes('녹화한 자리'), '동작 설명: 쓸 때만 "녹화한 자리"');
   ok(G.atStatusHtml(web()).includes('<b>씀</b>') && G.atStatusHtml(web({ name: '취소' })).includes('<b>안 씀</b>') && G.atStatusHtml(web({ atX: '', atY: '' })) === '', '편집 화면: 씀/안 씀 + 까닭');
   ok(!G.atStatusHtml(web({ name: '<b>', rec: { ...REC, name: 'x' } })).includes('<b>x'), '편집 화면 까닭 글은 HTML 로 안 들어감');
 }

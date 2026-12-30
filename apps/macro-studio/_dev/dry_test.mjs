@@ -104,7 +104,7 @@ try {
   ok(r.calls.some(c => c[0] === 'open'), '주소 열기는 실제로 함');
   ok(r.ai === 0 && !/\[AI 실패\]/.test(r.log) && /\[사람\] \[시험 — AI 대신 사람에게\] 보낼까\? → 예/.test(r.log), 'AI 는 안 부르고 사람에게 ' + r.log.split('\n').filter(x => x.includes('[사람]')).join(' | '));
   ok(fs.existsSync(path.join(box, 'in', '보고서.pdf')) && !fs.existsSync(path.join(box, 'done')), '파일은 그대로');
-  ok((r.log.match(/\[시험\] 입력 줄 [12]/g) || []).length === 2 && /\[시험\] 단축키 enter|\[시험\] 키 enter/.test(r.log) && /\[시험\] 클릭 100, 200/.test(r.log) && /\[시험\] 입력 옮김 .*\(시험\)/.test(r.log), '할 일은 [시험] 으로 기록 (반복 번호·변수 채움)');
+  ok((r.log.match(/\[시험\] 치지 않은 글자: 줄 [12]/g) || []).length === 2 && /\[시험\] 키는 누르지 않았어요/.test(r.log) && /\[시험\] 누르지 않고 자리만 봤어요 \(100, 200\)/.test(r.log) && /\[시험\] 치지 않은 글자: 옮김 .*\(시험\)/.test(r.log), '할 일은 [시험] 으로 기록 (반복 번호·변수 채움)');
   ok(/\[시험 실행\]/.test(r.log) && /=== 끝까지/.test(r.log), '기록 첫머리에 시험 실행 표시, 끝까지');
 } catch (e) { ok(false, '시험 실행: ' + (e.stderr || e.message).toString().slice(0, 800)); }
 try {
@@ -123,7 +123,7 @@ try {
   const pdef = (y2.match(/^def set_web\(([^)]*)\)/m) || ['', ''])[1], pover = (y2.match(/^ +def _sw\(([^)]*)\)/m) || ['', ''])[1];
   ok(pdef.split(',').length === 12 && pdef === pover, '파이썬: 시험 실행의 set_web 인자 = 원래 인자 ' + pover);
   ok(!/^function SetWeb\(/m.test(G.genPS1(plain).replace(/\r/g, '')) && !/^def set_web\(/m.test(G.genPY(plain).replace(/\r/g, '')), '값 넣기가 없는 매크로에는 그 함수도 없음(있을 때만 바꿈)');
-  const want = '[시험] 값 넣기 홍길동|[시험] 값 넣기 ●●●● (비밀 값)|True,True,False|10,20;10,20|0';
+  const want = '[시험] 칸은 찾았고 넣지 않은 값: 홍길동|[시험] 칸은 찾았고 넣지 않은 값: ●●●● (비밀 값)|True,True,False|10,20;10,20|0';
   const cut = (t, a, b) => t.slice(t.indexOf(a), t.indexOf(b, t.indexOf(a)) + b.length);
   const yf = path.join(out, 'dryset.py');
   fs.writeFileSync(yf, `import types\nreal=[0]; moved=[]; said=[]; V={}; found=[(10,20)]\npyautogui=types.SimpleNamespace(moveTo=lambda x,y: moved.append(f"{x},{y}"))\ndef print(*a): pass\ndef run_log(t): said.append(t)\ndef find_web(*a): return found[0]\ndef set_web(*a): real[0]+=1; return True\n`
