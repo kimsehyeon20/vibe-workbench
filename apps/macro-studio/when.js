@@ -64,10 +64,9 @@ function roomWhen(id) {
 
 /* ---------- ✔⚠ 지난 실행 (L2) ---------- */
 const deskLast = new Map();   // 작업방 폴더 → { key, kind: ok|bad|stop|on, run, at(Date), text, day }
-const LAST_OFF = /^(종료\(F9\)|중단|비상 정지)/;   // 사람이 스스로 끝낸 것 → 문제로 안 봄 (멈춤 창에서 끝낸 것은 문제)
 function lastKind(run, at, now = Date.now()) {
-  if (run.result === 'done') return 'ok'; if (run.result === 'cut') return now - at < 18e5 ? 'on' : 'bad';   // 끝 줄이 없음: 30분 안이면 아직 도는 중일 수 있음
-  const err = run.last && (run.last.err || run.last.die); return RL_MEANT.test(run.stopReason) || (LAST_OFF.test(run.stopReason) && !err) ? 'stop' : 'bad';
+  const e = rlEnd(run); if (e === 'cut') return now - at < 18e5 ? 'on' : 'bad';   // 끝 줄이 없음: 30분 안이면 아직 도는 중일 수 있음
+  return e === 'done' ? 'ok' : e === 'bad' ? 'bad' : 'stop';   // 사람이 스스로 끝낸 것·끝내기 동작은 문제로 안 봄 (못 찾아 멈춰 있을 때 끝낸 것은 문제)
 }
 function lastRead(x) {   // 다리의 답 한 줄 { folder, name: '2026-12-23.log', size, text, at: 마지막으로 쓴 때(초) }. 기록 파일은 시작한 날 하나 → 밤 12시를 넘겨 돌면 줄의 시각이 0시로 돌아감
   const day = /^(\d{4})-(\d\d)-(\d\d)/.exec(x.name), all = rlParse(x.text).runs, runs = all.filter(r => !r.dry && !r.part), run = runs[runs.length - 1]; if (!day || !run) return null;

@@ -583,6 +583,7 @@ body.step-open #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .desk-res { flex: none; font-size: 12.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
 .desk-res.ok { color: #1b8a4b; }
 .desk-res.bad { color: var(--danger); }
+.desk-res.before, .desk-res.mid { color: var(--text-2); }
 .desk-msg p.what { margin: 4px 2px 0; font-weight: 700; }
 .desk-try { align-items: center; }
 .desk-try span { font-size: 12.5px; font-weight: 700; color: var(--text-2); flex: none; }
