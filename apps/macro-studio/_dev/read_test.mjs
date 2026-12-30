@@ -182,7 +182,7 @@ const RUNS = [
   { n: '값 넣기: 창이 없음', s: [S1(), END], r: [{ e: 'nowin', near: '' }], k: ['f7'], typed: ['[|지난 값|0]'], has: ['[오류] 찾을 창이 없어요 — 앞에'], not: ['찾을 수 없어요', '못 넣었어요'] },
   { n: '값 넣기: 멈춘 동안 F10 → 처음부터', s: [add('n', 'x'), S1(), END], r: [STUCK, ''], k: ['f10'], typed: ['[x,|지난 값|1]'], has: ['처음부터 다시 실행'] },
   { n: '비밀 값: 가려서 넣고 어디에도 안 남음', v: [{ name: '비밀번호', value: 'S3cret!' }], s: [S1({ value: '{비밀번호}', how: 'keys' })], r: [''], typed: [], args: [[...B0, 2, 'S3cret!', 'keys', true]], not: ['S3cret!'] },
-  { n: '비밀번호 칸에 그대로 적은 값은 실행 창·기록에서 가림', s: [S1({ near: '비밀번호', value: 'S3cret!' })], r: [''], typed: [], has: ['오른쪽 칸에 ●●●● (가림) 넣기'], not: ['S3cret!'] },
+  { n: '비밀번호 칸에 그대로 적은 값은 실행 창·기록에서 가림', s: [S1({ near: '비밀번호', value: 'S3cret!' })], r: [''], typed: [], has: ['오른쪽 칸에 ●●●● 넣기'], not: ['S3cret!'] },
   { n: '정하지 않은 변수 → F7 이면 안 넣고 0', s: [S1({ value: '{없는것}' }), END], r: [], k: ['f7'], typed: ['[|지난 값|0]'] },
   { n: '정하지 않은 변수 → F8 이면 글자 그대로', s: [S1({ value: '{없는것}' }), END], r: [''], k: ['f8'], typed: ['[|지난 값|1]'], args: [[...B0, 2, '{없는것}', '', false]] },
   { n: '칸 종류·찾는 방법·넣는 방법이 그대로 넘어감', v: [{ name: '창', value: '결재' }], s: [S1({ by: 'name', name: '성명', match: 'has', ctype: 'edit', win: '{창} 화면' }), S1({ by: 'id', aid: 'empNm', ctype: 'any', nth: 2, how: 'paste' }), S1({ ctype: 'edit', side: 'below', nth: 2, retries: 9, every: 1.5 }), S1({ ctype: 'checkbox', side: 'left', value: '0' }), S1({ ctype: 'radio', value: "it's" }), S1({ ctype: 'combobox', notfound: 'continue', value: '' }), S1({ ctype: 'button', value: '{값}{값}' }), END],

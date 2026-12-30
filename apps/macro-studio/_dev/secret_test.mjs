@@ -83,7 +83,7 @@ const L1 = WS([
   ok(ps.includes("if(TextGuard @('비밀번호') @('비밀번호')){ TypeSecret (Fill '{비밀번호}') }"), 'PS: 비밀 값은 확인 뒤 TypeSecret');
   ok(ps.includes("if(TextGuard @('이름') @()){ TypeText (Fill '안녕 {이름}') }") && ps.includes("TypeText 'plain'") && !/TextGuard[^\n]*'plain'/.test(ps), 'PS: 보통 {변수}는 확인 뒤 TypeText, 변수 없으면 그대로');
   ok(/function TypeSecret[\s\S]*ExcludeClipboardContentFromMonitorProcessing[\s\S]*CanIncludeInClipboardHistory[\s\S]*Clipboard\]::Clear\(\)/.test(ps), 'PS: 클립보드 기록 제외 표시 + 붙여넣은 뒤 비움');
-  ok(ps.includes("function script:TypeSecret($s){ DrySay '입력 ●●●● (비밀 값)' }"), 'PS: 시험 실행은 비밀 값을 ●●●●');
+  ok(ps.includes("function script:TypeSecret($s){ DrySay '치지 않은 글자: ●●●● (비밀 값)' }"), 'PS: 시험 실행은 비밀 값을 ●●●●');
   ok(py.includes("if text_guard([\"비밀번호\"], [\"비밀번호\"]):\n    type_secret(fill(\"{비밀번호}\"))") || py.includes('if text_guard(["비밀번호"], ["비밀번호"]):'), '파이썬: 비밀 값은 확인 뒤 type_secret');
   ok(/def _clip_secret[\s\S]*ExcludeClipboardContentFromMonitorProcessing/.test(py) && py.includes('def type_secret(s):'), '파이썬: 클립보드 기록 제외');
   ok(ahk.includes('if TextGuard(["비밀번호"], ["비밀번호"]) {') && ahk.includes('TextGuard(names, secrets) {') && ahk.includes('SendText "plain"'), 'AHK: 입력 전 확인');
@@ -169,7 +169,7 @@ try {
   ok(copies(r)[0] === '안녕 홍길동' && !r.calls.some(c => c[0] === 'keys'), '파이썬: 정한 변수는 그대로 입력');
   // 3-6) 시험 실행(--dry): 비밀 값은 ●●●●, 붙여넣기 없음
   r = pyRun(WS([SV(SECRET), TXT('{비밀번호}')]), [], [], 'py7', ['--dry']);
-  ok(r.stdout.includes('입력 ●●●● (비밀 값)') && !r.stdout.includes(SECRET) && !r.log.includes(SECRET) && copies(r).length === 0, '파이썬 시험 실행: 비밀 값 ●●●● ' + r.stdout.slice(-300));
+  ok(r.stdout.includes('치지 않은 글자: ●●●● (비밀 값)') && !r.stdout.includes(SECRET) && !r.log.includes(SECRET) && copies(r).length === 0, '파이썬 시험 실행: 비밀 값 ●●●● ' + r.stdout.slice(-300));
   r = pyRun(WS([SV(''), TXT('{비밀번호}')]), [], [], 'py8', ['--dry']);
   ok(r.stdout.includes('비밀 값 {비밀번호} 이(가) 비었어요') && !r.calls.some(c => c[0] === 'keys'), '파이썬 시험 실행: 빈 비밀 값은 알리기만 (멈추지 않음)');
 } catch (e) { ok(false, '파이썬 실행: ' + (e.stderr || e.message).toString().slice(0, 800)); }

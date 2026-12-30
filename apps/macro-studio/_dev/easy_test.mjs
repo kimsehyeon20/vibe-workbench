@@ -36,6 +36,7 @@ const phone = async () => {
   ];
   for (const [s, want] of T) eq(await say(s), want, `문장: ${JSON.stringify(s).slice(0, 120)}`);
   const all = await p.evaluate(() => { const o = {}; for (const k of [...Object.keys(TYPES), 'webset', 'webread']) { draft = null; origDraft = null; kindOpen = false; editingId = null; setType(k); const s = stepSay(draft); o[k] = [s.t, s.d]; } return o; });
+  eq(await p.evaluate(() => { const n = k => kindInfo(k)[1], bad = Object.keys(TYPES).filter(k => TYPES[k].label.replace(/ \([^)]*\)$/, '') !== n(k).replace(/ \([^)]*\)$/, '')); return [bad.map(k => TYPES[k].label + ' ≠ ' + n(k)), SET_TYPE.label === n('webset'), READ_TYPE.label.replace(/ \([^)]*\)$/, '') === n('webread')]; }), [[], true, true], '동작 이름은 한 가지: 목록·편집 창의 이름(TYPES) = [+ 동작 추가]의 이름(KINDS)');
   ok(Object.keys(all).length >= 28 && Object.values(all).every(([t, d]) => t && !/undefined|null|NaN/.test(t + d)), '모든 종류: 처음 모습도 말이 됨 ' + JSON.stringify(all));
   ok(await p.evaluate(() => { const s = { type: 'if', what: 'web', by: 'name', name: '승인', ctype: 'any', op: 'has', children: [{ type: 'wait', sec: 1 }], elseChildren: [] }, x = stepSay(s); return !!x.t && !/→/.test(x.t) && stepDesc(s).includes('→'); }), '조건: 제목은 조건만');
   // 창 이름

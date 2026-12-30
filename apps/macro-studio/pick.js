@@ -355,7 +355,7 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
     else { if (pick.ids.size) pickClear(); stepMenu(headEl(id) && t.closest('#steps') ? headEl(id) : h, id, at); } return true;
   }
   const b = t.closest('[data-desk="run"], [data-desk="rec"], #add-step'); if (b && !b.disabled) {
-    if (b.id === 'add-step') popMenu([['url', '🌐', '웹 주소 열기'], ['webclick', '🧭', '웹 요소 누르기'], ['webset', '✍️', '칸에 값 넣기'], ['text', '⌨️', '글자 입력'], ['hotkey', '🎹', '키 누르기'], ['wait', '⏱', '기다리기'], ['repeat', '🔁', '반복'], ['if', '❓', '조건'], null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
+    if (b.id === 'add-step') popMenu([...['url', 'webclick', 'webset', 'text', 'hotkey', 'wait', 'repeat', 'if'].map(k => [k, k === 'webset' ? SET_TYPE.ico : TYPES[k].ico, kindInfo(k)[1]]), null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
     else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '예약 실행 (정해진 시각에 저절로) …'], ['watch', '🚦', '파일·창이 생기면 저절로 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : k === 'when' ? roomWhen(activeLoop().id) : k === 'watch' ? roomWatch(activeLoop().id) : deskRun(k)));
     else { const a = pickNow().pop(), l = activeLoop(); popMenu([['end', '●', l.steps.length ? '맨 끝에 이어서 녹화' : '녹화'], ...(a ? [['after', '📌', `${stepNo(a, l.steps)} 동작 뒤에 녹화해 넣기`]] : []), ['new', '＋', '새 작업방에 녹화']], b, at, '녹화하는 법', k => { if (k === 'new') q1('#add-loop').click(); recAt = k === 'after' ? { loopId: l.id, id: a, before: false } : null; renderSteps(); deskRec(); }); }
     return true;

@@ -45,7 +45,8 @@ const C = [
 /* ---------- 1) 생성 모양 ---------- */
 {
   const inner = [add('a', '1'), web('w'), rep('r', 2, '', [B('b')])], plain = WS([...inner, end]), named = WS([grp('g', 1, inner), end]);
-  const lines = s => s.split(/\r?\n/).map(x => x.trim()), body = s => { const L = lines(s); return L.slice(L.findIndex(x => x.endsWith("#a'") || x.endsWith('#a")')), L.findIndex(x => x.endsWith("#t'") || x.endsWith('#t")')) - 1); };
+  const lines = s => s.split(/\r?\n/).map(x => x.trim().replace(/▶ [\d/번 안]+ · /, '▶ ')),   // 앞에 붙는 번호(1/2번 안 1번)는 묶음이면 달라짐
+    body = s => { const L = lines(s); return L.slice(L.findIndex(x => x.endsWith("#a'") || x.endsWith('#a")')), L.findIndex(x => x.endsWith("#t'") || x.endsWith('#t")')) - 1); };
   for (const g of ['genPS1', 'genPY']) { const a = body(G[g](plain)).filter(x => x !== '}' && x !== 'Pump' && x !== 'control()').join('\n'), b = body(G[g](named)).filter(x => x !== '}' && x !== 'Pump' && x !== 'control()').join('\n'); ok(a.length > 300 && a === b, `이름만 묶음: ${g} 코드가 안의 동작이 그 자리에 있는 것과 같음`); }
   ok(!/GroupAgain|:g\d|:r\d|group_again|_Again/.test(G.genPS1(named) + G.genPY(named)), '이름만이면 다시 하는 부품도 없음');
   const l = C[1][1], ps = G.genPS1(l), py = G.genPY(l), ahk = G.genAHK(l);

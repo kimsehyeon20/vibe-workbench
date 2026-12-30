@@ -301,7 +301,7 @@ const psRun = (l, keys, { finds = [], step = true, early = 0 } = {}) => {
   }
 }
 
-/* ========== 2) 한 단계씩: F6 = 이 동작만 건너뛰기 ========== */
+/* ========== 2) 한 단계씩: F7 = 이 동작만 건너뛰기, F6 두 번 = 끝까지 ========== */
 {
   const g = gen(WS([say('a', '가'), rep('r', 2, [say('b', '나')])]));
   ok(/^ *if\(StepGate\)\{/m.test(g.ps) && /^ *if\(StepGate 1\)\{/m.test(g.ps) && /^ *if step_gate\(\):/m.test(g.py) && /^ *if step_gate\(True\):/m.test(g.py), '동작 코드 전체를 한 단계씩 물음 안에(묶음은 "통째로")');
@@ -310,23 +310,26 @@ const psRun = (l, keys, { finds = [], step = true, early = 0 } = {}) => {
 /* [이름, 설계도, 키, {finds}, 기대 입력, 기대 클릭 수, 더 볼 것(파이썬 결과, PS 결과)] — 두 언어에 같은 대본 */
 const ABC = () => WS([say('a', '가'), say('b', '나'), say('c', '다')]);
 const STEP_CASES = [
-  ['F6 = 그 동작만', ABC(), ['f8', 'f6', 'f8'], {}, ['가', '다'], 0],
-  ['F6 두 번', ABC(), ['f6', 'f6', 'f8'], {}, ['다'], 0],
-  ['F7 = 여기부터 끝까지', ABC(), ['f6', 'f7'], {}, ['나', '다'], 0],
+  ['F7 = 그 동작만', ABC(), ['f8', 'f7', 'f8'], {}, ['가', '다'], 0],
+  ['F7 두 번', ABC(), ['f7', 'f7', 'f8'], {}, ['다'], 0],
+  ['F6 두 번 = 여기부터 끝까지', ABC(), ['f7', 'f6', 'f6'], {}, ['나', '다'], 0],
+  ['F6 한 번으로는 끝까지 안 감', ABC(), ['f6', 'f8', 'f7', 'f8'], {}, ['가', '다'], 0],
+  ['F6 한 번씩은 다음 동작으로 안 이어짐', ABC(), ['f6', 'f8', 'f6', 'f8', 'f7'], {}, ['가', '나'], 0],
+  ['끝까지 간 뒤에도 실행 전 확인은 물음', WS([say('a', '가'), say('b', '나', { confirm: true }), say('c', '다')]), ['f6', 'f6', 'f7'], {}, ['가', '다'], 0],
   ['F9 = 끝내기', ABC(), ['f8', 'f9'], {}, ['가'], 0, 'stop'],
-  ['묶음에서 F6 → 통째로(안에서 안 물음)', WS([rep('r', 3, [say('a', '가'), click('b', 1, 2)]), say('z', '끝')]), ['f6', 'f8'], {}, ['끝'], 0],
-  ['묶음 F8 뒤 안의 동작만 F6', WS([rep('r', 2, [say('a', '가'), say('b', '나')]), say('z', '끝')]), ['f8', 'f6', 'f8', 'f8', 'f6', 'f8'], {}, ['나', '가', '끝'], 0],
-  ['조건에서 F6 → 맞으면·아니면 둘 다 안 함', WS([ifEq('i', 'v', '1', [say('a', '맞음')], [say('b', '아님')]), say('z', '끝')], [{ name: 'v', value: '1' }]), ['f6', 'f8'], {}, ['끝'], 0],
-  ['찾기를 건너뛰면 결과 변수 0(지난 값 1 이 안 남음)', WS([web('w', { saveTo: '찾음' }), web('w2', { saveTo: '찾음' }), say('t', '[{찾음}]')], [{ name: '찾음', value: '' }]), ['f8', 'f6', 'f8'], { finds: [[100, 200]] }, ['[0]'], 1],
-  ['사람에게 묻기를 건너뛰면 답 = 빈 값', WS([setv('v', '답', '예'), { id: 'a', type: 'aiask', who: 'human', question: '승인?', answer: 'yesno', choices: '', see: 'none', region: { x1: 0, y1: 0, x2: 1, y2: 1 }, saveTo: '답', model: '' }, say('t', '[{답}]')], [{ name: '답', value: '' }]), ['f8', 'f6', 'f8'], {}, ['[]'], 0],
-  ['변수 정하기를 건너뛰면 예전 값 그대로', WS([setv('v', '값', '새값'), say('t', '[{값}]')], [{ name: '값', value: '처음' }]), ['f6', 'f8'], {}, ['[처음]'], 0],
-  ['🙋 확인도 한 단계씩에선 F6 = 건너뛰기', WS([say('a', '가', { confirm: true }), say('b', '나', { confirm: true }), say('z', '끝')]), ['f8', 'f6', 'f8', 'f8', 'f8'], {}, ['나', '끝'], 0, 'confirmF6'],
-  ['🙋 확인: F7 을 눌러도 다음 동작이 "끝까지"가 아님', WS([say('a', '가', { confirm: true }), say('b', '나'), say('c', '다')]), ['f8', 'f7', 'f6', 'f8'], {}, ['다'], 0],
-  ['F6·F8 이 같이 눌리면 건너뛰기(안전한 쪽)', ABC(), ['f6+f8', 'f8', 'f6+f7', ], {}, ['나'], 0],
-  ['F8·F7 이 같이 눌리면 이 동작만', ABC(), ['f7+f8', 'f6', 'f6'], {}, ['가'], 0],
+  ['묶음에서 F7 → 통째로(안에서 안 물음)', WS([rep('r', 3, [say('a', '가'), click('b', 1, 2)]), say('z', '끝')]), ['f7', 'f8'], {}, ['끝'], 0],
+  ['묶음 F8 뒤 안의 동작만 F7', WS([rep('r', 2, [say('a', '가'), say('b', '나')]), say('z', '끝')]), ['f8', 'f7', 'f8', 'f8', 'f7', 'f8'], {}, ['나', '가', '끝'], 0],
+  ['조건에서 F7 → 맞으면·아니면 둘 다 안 함', WS([ifEq('i', 'v', '1', [say('a', '맞음')], [say('b', '아님')]), say('z', '끝')], [{ name: 'v', value: '1' }]), ['f7', 'f8'], {}, ['끝'], 0],
+  ['찾기를 건너뛰면 결과 변수 0(지난 값 1 이 안 남음)', WS([web('w', { saveTo: '찾음' }), web('w2', { saveTo: '찾음' }), say('t', '[{찾음}]')], [{ name: '찾음', value: '' }]), ['f8', 'f7', 'f8'], { finds: [[100, 200]] }, ['[0]'], 1],
+  ['사람에게 묻기를 건너뛰면 답 = 빈 값', WS([setv('v', '답', '예'), { id: 'a', type: 'aiask', who: 'human', question: '승인?', answer: 'yesno', choices: '', see: 'none', region: { x1: 0, y1: 0, x2: 1, y2: 1 }, saveTo: '답', model: '' }, say('t', '[{답}]')], [{ name: '답', value: '' }]), ['f8', 'f7', 'f8'], {}, ['[]'], 0],
+  ['변수 정하기를 건너뛰면 예전 값 그대로', WS([setv('v', '값', '새값'), say('t', '[{값}]')], [{ name: '값', value: '처음' }]), ['f7', 'f8'], {}, ['[처음]'], 0],
+  ['🙋 한 단계씩일 땐 확인에서 F6 을 안 받음(실행도 건너뛰기도 아님)', WS([say('a', '가', { confirm: true }), say('b', '나', { confirm: true }), say('z', '끝')]), ['f8', 'f6', 'f6', 'f7', 'f8', 'f8', 'f8'], {}, ['나', '끝'], 0, 'confirmF6'],
+  ['🙋 확인에서 건너뛴 F7 이 다음 동작의 답이 안 됨', WS([say('a', '가', { confirm: true }), say('b', '나'), say('c', '다')]), ['f8', 'f7', 'f8', 'f7'], {}, ['나'], 0],
+  ['F7·F8 이 같이 눌리면 건너뛰기(안전한 쪽)', ABC(), ['f7+f8', 'f8', 'f6+f7'], {}, ['나'], 0],
+  ['F8·F6 이 같이 눌리면 이 동작만', ABC(), ['f6', 'f6+f8', 'f7', 'f7'], {}, ['가'], 0],
   ['확인에서 F7·F8 이 같이 눌리면 건너뛰기', WS([say('a', '가', { confirm: true }), say('b', '나')]), ['f8', 'f7+f8', 'f8'], {}, ['나'], 0],
 ];
-const logSkips = t => (t.match(/→ \[건너뜀\] 한 단계씩\(F6\)/g) || []).length;
+const logSkips = t => (t.match(/→ \[건너뜀\] 한 단계씩\(F7\)/g) || []).length;
 STEP_CASES.forEach(([nm, l, keys, o, typed, nClick, more]) => {
   const r = pyRun(l, keys, { finds: o.finds, args: ['--step'] });
   ok(JSON.stringify(r.typed) === JSON.stringify(typed) && r.clicks.length === nClick && !r.empty && !r.left.length, `파이썬 ${nm}: 입력 ${JSON.stringify(r.typed)} (기대 ${JSON.stringify(typed)}) · 클릭 ${r.clicks.length} · 남은 키 ${JSON.stringify(r.left)} ${r.err.slice(-300)}`);
@@ -336,23 +339,25 @@ STEP_CASES.forEach(([nm, l, keys, o, typed, nClick, more]) => {
   const p = psRun(l, keys, { finds: o.finds });
   ok(JSON.stringify(p.typed) === JSON.stringify(typed) && p.clicks.length === nClick && !p.empty && (more === 'stop' ? !p.end : p.end && p.left === '0'), `PS ${nm}: 입력 ${JSON.stringify(p.typed)} (기대 ${JSON.stringify(typed)}) · 클릭 ${p.clicks.length} · 끝 ${p.end} · 남은 키 ${p.left} ${p.err.slice(0, 300)}`);
   if (more !== 'stop') { ok(p.learn === '0', `PS ${nm}: F6 은 물을 때만 걸고 풀어 둠`); eq(logSkips(p.log), logSkips(r.log), `두 언어의 [건너뜀] 기록 수 (${nm})`); }
-  if (more === 'confirmF6') ok(p.log.includes('→ 확인 창에서 건너뜀(F6)') && !p.log.includes('이번 실행 동안 묻지 않고'), `PS ${nm}: 기록`);
+  if (more === 'confirmF6') ok(p.log.includes('→ 확인 창에서 건너뜀(F7)') && !p.log.includes('이번 실행 동안 묻지 않고'), `PS ${nm}: 기록`);
 });
 /* 보관 건너뛰기 → 오래된 이미지 표시 (뒤의 붙여넣기가 지난 이미지를 몰래 안 붙임) */
 {
   const l = WS([{ id: 'cs', type: 'clipsave', img: '캡처' }, say('z', '끝')]);
   const g = G.genPY(l, { pack: true });
   ok(/else:[^\n]*\n\s*_clip_stale\.add\("캡처"\)/.test(g), '파이썬: 이미지 보관을 건너뛰면 오래됨 표시');
-  if (PW) { const p = psRun(l, ['f6', 'f8']); ok(p.stale === '캡처' && JSON.stringify(p.typed) === '["끝"]', 'PS: 이미지 보관을 건너뛰면 오래됨 표시 ' + p.stale); }
+  if (PW) { const p = psRun(l, ['f7', 'f8']); ok(p.stale === '캡처' && JSON.stringify(p.typed) === '["끝"]', 'PS: 이미지 보관을 건너뛰면 오래됨 표시 ' + p.stale); }
 }
 /* 길게 누르기(파이썬 keyboard 는 누르고 있으면 계속 다시 부름): 다음 동작까지 넘어가거나 일시정지가 걸리면 안 됨 */
 for (const [nm, l, keys, typed, o] of [
-  ['F6 을 길게', ABC(), ['f6*', 'f8', 'f8'], ['나', '다']],
-  ['F8 을 길게', ABC(), ['f8*', 'f6', 'f8'], ['가', '다']],
-  ['확인에서 F7 을 길게 → 다음 한 단계씩이 "끝까지"로 안 받음', WS([say('a', '가', { confirm: true }), say('b', '나'), say('c', '다')]), ['f8', 'f7*', 'f6', 'f8'], ['다']],
-  ['확인에서 F8 을 길게', WS([say('a', '가', { confirm: true }), say('b', '나'), say('c', '다')]), ['f8', 'f8*', 'f6', 'f8'], ['가', '다']],
-  ['오류로 멈췄을 때 F7 을 길게', WS([web('w'), say('b', '나'), say('c', '다')]), ['f8', 'f7*', 'f6', 'f8'], ['다'], { finds: [null] }],
-  ['오류로 멈췄을 때 F8 을 길게', WS([web('w'), say('b', '나'), say('c', '다')]), ['f8', 'f8*', 'f6', 'f8'], ['다'], { finds: [null, [5, 6]] }],
+  ['F7 을 길게', ABC(), ['f7*', 'f8', 'f8'], ['나', '다']],
+  ['F6 을 길게 눌러도 끝까지 안 감', ABC(), ['f6*', 'f8', 'f7', 'f8'], ['가', '다']],
+  ['F6 을 길게 누르고 떼었다가 한 번 더 = 끝까지', ABC(), ['f6*', 'f6'], ['가', '나', '다']],
+  ['F8 을 길게', ABC(), ['f8*', 'f7', 'f8'], ['가', '다']],
+  ['확인에서 F7 을 길게 → 다음 한 단계씩의 답이 안 됨', WS([say('a', '가', { confirm: true }), say('b', '나'), say('c', '다')]), ['f8', 'f7*', 'f8', 'f7'], ['나']],
+  ['확인에서 F8 을 길게', WS([say('a', '가', { confirm: true }), say('b', '나'), say('c', '다')]), ['f8', 'f8*', 'f7', 'f8'], ['가', '다']],
+  ['오류로 멈췄을 때 F7 을 길게', WS([web('w'), say('b', '나'), say('c', '다')]), ['f8', 'f7*', 'f8', 'f7'], ['나'], { finds: [null] }],
+  ['오류로 멈췄을 때 F8 을 길게', WS([web('w'), say('b', '나'), say('c', '다')]), ['f8', 'f8*', 'f7', 'f8'], ['다'], { finds: [null, [5, 6]] }],
 ]) {
   const r = pyRun(l, keys, Object.assign({ args: ['--step'] }, o || {}));
   ok(JSON.stringify(r.typed) === JSON.stringify(typed) && !r.empty && !r.left.length && !r.stdout.includes('일시정지 (F8로 재생)') && r.log.includes('=== 끝까지'), `파이썬 ${nm}: 입력 ${JSON.stringify(r.typed)} (기대 ${JSON.stringify(typed)}) · 일시정지 ${r.stdout.includes('일시정지 (F8로 재생)')} · 남은 키 ${JSON.stringify(r.left)} ${r.err.slice(-200)}`);
@@ -366,15 +371,15 @@ for (const [nm, l, keys, typed, o] of [
   const c = WS([rep('r', 3, [say('a', '가', { confirm: true })])]);
   r = pyRun(c, ['f6']);
   ok(r.typed.length === 3 && r.log.includes('이번 실행 동안 묻지 않고 실행(F6)') && !r.calls.some(x => x[0] === 'dup'), '파이썬: 보통 실행의 확인 F6 = 이번 실행 동안 안 묻기 그대로 ' + JSON.stringify(r.typed));
-  r = pyRun(c, ['f8', 'f8', 'f6', 'f8', 'f8', 'f8', 'f8'], { args: ['--step'] });
-  ok(JSON.stringify(r.typed) === '["가","가"]' && !r.calls.some(x => x[0] === 'dup'), '파이썬: 한 단계씩에서 확인 F6 은 그 바퀴만 건너뜀(다음 바퀴는 다시 물음) ' + JSON.stringify(r.typed));
+  r = pyRun(c, ['f8', 'f8', 'f6', 'f7', 'f8', 'f8', 'f8', 'f8'], { args: ['--step'] });
+  ok(JSON.stringify(r.typed) === '["가","가"]' && !r.calls.some(x => x[0] === 'dup'), '파이썬: 한 단계씩에서 확인 F6 은 안 받고, F7 은 그 바퀴만 건너뜀(다음 바퀴는 다시 물음) ' + JSON.stringify(r.typed));
   if (PW) {
     let p = psRun(ABC(), [], { step: false });
     ok(p.typed.length === 3 && p.end, 'PS: 보통 실행은 안 물음');
     p = psRun(c, ['f6'], { step: false });
     ok(p.typed.length === 3 && p.log.includes('이번 실행 동안 묻지 않고 실행(F6)'), 'PS: 보통 실행의 확인 F6 그대로 ' + p.typed.length);
-    p = psRun(c, ['f8', 'f8', 'f6', 'f8', 'f8', 'f8', 'f8']);
-    ok(p.typed.length === 2 && p.end && p.left === '0', 'PS: 한 단계씩에서 확인 F6 은 그 바퀴만 건너뜀 ' + p.typed.length);
+    p = psRun(c, ['f8', 'f8', 'f6', 'f7', 'f8', 'f8', 'f8', 'f8']);
+    ok(p.typed.length === 2 && p.end && p.left === '0', 'PS: 한 단계씩에서 확인 F6 은 안 받고, F7 은 그 바퀴만 ' + p.typed.length);
     p = psRun(ABC(), ['f8', 'f8', 'f8'], { early: 1 | 2 | 16 });
     ok(p.typed.length === 3 && p.left === '0', 'PS: 묻기 전에 눌러 둔 F6·F7·F8 은 답으로 안 침 ' + JSON.stringify([p.typed, p.left]));
   }
@@ -388,7 +393,7 @@ for (const [nm, keys, typed] of [
 }
 /* 실행 기록 보기: 한 단계씩에서 건너뛴 것은 오류가 아니라 따로 셈 */
 {
-  const l = ABC(), r = pyRun(l, ['f8', 'f6', 'f8'], { args: ['--step'] }), P1 = T.rlSummary(T.rlParse(r.log), l), b = P1.all.find(x => x.id === 'b');
+  const l = ABC(), r = pyRun(l, ['f8', 'f7', 'f8'], { args: ['--step'] }), P1 = T.rlSummary(T.rlParse(r.log), l), b = P1.all.find(x => x.id === 'b');
   ok(b && b.stepSkip === 1 && b.err === 0 && b.skip === 0 && P1.problems.length === 0, '실행 기록 보기: 한 번 건너뛴 건 문제로 안 침 ' + JSON.stringify(b && [b.stepSkip, b.err, P1.problems.length]));
   const P2 = T.rlSummary(T.rlParse(r.log + '\n' + r.log), l), b2 = P2.all.find(x => x.id === 'b');
   ok(b2 && b2.stepSkip === 2 && b2.advice.some(x => x.includes('이 동작 끄기')) && P2.problems.some(x => x.id === 'b'), '실행 기록 보기: 여러 번 건너뛰면 "⏸ 이 동작 끄기"를 권함 ' + JSON.stringify(b2 && b2.advice));

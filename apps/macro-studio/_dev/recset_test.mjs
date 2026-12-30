@@ -178,7 +178,7 @@ async function fake() {
     if (want instanceof RegExp) ok(want.test(line(j)), `녹화 ${k}: ${line(j)}`); else eq(line(j), want, `녹화 ${k}`); ok(errs === '0', `녹화 ${k}: 훅 안에서 오류 없음 (${errs})`);
     if (k === 'check') { const s = steps(j)[0]; ok(!('button' in s || 'double' in s || 'dx' in s || 'atX' in s) && s.rec && s.rec.name === '동의' && s.notfound === 'pause', '값 넣기에는 누를 자리·단추가 없고 녹화 때 본 것(rec)은 있음 ' + JSON.stringify(s)); eq(snap, "1. [값] '동의' 체크박스 ← 켜기", '녹화기 목록 글'); }
     if (AT[k]) eq(steps(j).filter(s => ['click', 'drag', 'move'].includes(s.type)).map(s => (s.at ? [s.type, s.at.app, s.at.title, s.at.xy, s.at.to ? s.at.to.app || '바탕화면' : ''] : [s.type])), AT[k], `녹화 ${k}: 어느 창의 자리인지`);
-    if (k === 'uncheck') eq(snap, "1. [값] '동의' 체크박스 ← 끄기", '녹화기 목록 글(끄기)'); if (k === 'radio') eq(snap, "1. [값] '여' 라디오 ← 고르기", '녹화기 목록 글(라디오)'); if (k === 'pick') eq(snap, "1. [값] '부서' 콤보 상자 ← '인사팀'", '녹화기 목록 글(목록)');
+    if (k === 'uncheck') eq(snap, "1. [값] '동의' 체크박스 ← 끄기", '녹화기 목록 글(끄기)'); if (k === 'radio') eq(snap, "1. [값] '여' 라디오 ← 고르기", '녹화기 목록 글(라디오)'); if (k === 'pick') eq(snap, "1. [값] '부서' 고르는 칸 ← '인사팀'", '녹화기 목록 글(목록)');
   }
 }
 

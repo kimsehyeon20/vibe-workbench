@@ -29,7 +29,7 @@ const table = async () => {   // ① 네 칸의 말
     [{ type: 'url', url: 'https://www.ep.example.com/a/b' }, ['열기', 'ep.example.com/a/b', '']], [{ type: 'scene', on: 'web', url: 'https://ep.example.com/a', win: '', diff: 'ask' }, ['시작 화면', 'ep.example.com/a', '다르면 멈춤']], [{ type: 'scene', on: 'desktop', url: '', win: '', diff: 'fix' }, ['시작 화면', '바탕화면', '']],
     [{ type: 'click', x: 10, y: 20, button: 'left' }, ['누르기', '화면의 한 곳', 'X 10, Y 20']], [{ type: 'click', x: 10, y: 20, button: 'left', rec: { name: '저장' } }, ['누르기', "'저장' 자리", 'X 10, Y 20']], [{ type: 'drag', x1: 1, y1: 2, x2: 3, y2: 4 }, ['끌어서 놓기', 'X 1, Y 2', '→ X 3, Y 4']],
     [{ type: 'text', text: '안녕' }, ['글자 입력', '커서가 있는 칸', '"안녕"']], [{ type: 'wait', sec: 2.4 }, ['기다리기', '', '2.4초']], [{ type: 'scroll', dir: 'down', amount: 3 }, ['스크롤', '', '아래로 3칸']], [{ type: 'win', title: '계산기' }, ['창 앞으로', "'계산기'", '']],
-    [{ type: 'excel', cell: 'c2', value: '{번호}' }, ['엑셀에 넣기', 'C2 칸', '"{번호}"']], [{ type: 'setvar', name: '줄', from: 'calc', value: '{줄} + 1' }, ['변수에 담기', '{줄}', '계산 {줄} + 1']], [{ type: 'setvar', name: '비밀번호', from: 'value', value: 'abc' }, ['변수에 담기', '{비밀번호}', '●●●● (가림)']],
+    [{ type: 'excel', cell: 'c2', value: '{번호}' }, ['엑셀에 넣기', 'C2 칸', '"{번호}"']], [{ type: 'setvar', name: '줄', from: 'calc', value: '{줄} + 1' }, ['값 담아 두기', '{줄}', '계산 {줄} + 1']], [{ type: 'setvar', name: '비밀번호', from: 'value', value: 'abc' }, ['값 담아 두기', '{비밀번호}', '●●●● (가림)']],
     [{ type: 'aiask', who: 'ai', question: '급한가요?', saveTo: '답' }, ['AI에게 묻기', '급한가요?', '→ {답}']], [{ type: 'stop' }, ['매크로 끝내기', '', '']],
   ];
   for (const [s, want] of T) eq(await say(s), want, `네 칸: ${JSON.stringify(s).slice(0, 120)}`);

@@ -62,7 +62,7 @@ function daysOpen(l = activeLoop(), only, o = {}) {   // only = 이 동작의 �
     const p = live(picks()), before = JSON.stringify({ steps: l.steps, vars: l.vars }), said = p.map(x => `${x.step.type === 'webclick' ? sayWhat(x.step) : `"${x.word}"`} → ${x.fit.label}`); if (!p.length) { end(); return; }
     daysKeep(live(list).filter(x => !p.some(y => y.step === x.step && y.k === x.k && y.at === x.at)));   // 같이 보고 그대로 둔 것
     daysApply(l, p); save(); renderAll(); end(said);
-    toastAction(`📅 날짜 ${p.length}곳을 실행하는 날로 바꿨어요 — 맨 앞 '변수에 담기' 줄이 그날 날짜를 계산해요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('되돌렸어요'); }, true);
+    toastAction(`📅 날짜 ${p.length}곳을 실행하는 날로 바꿨어요 — 맨 앞 '값 담아 두기' 줄이 그날 날짜를 계산해요`, '되돌리기', () => { const b = JSON.parse(before); l.steps = b.steps; l.vars = b.vars; save(); renderAll(); toast('되돌렸어요'); }, true);
   };
   document.body.append(d); d.showModal(); tell();
 }

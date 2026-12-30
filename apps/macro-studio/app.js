@@ -43,7 +43,7 @@ const TYPES = {   // 이름은 [+ 동작 추가]에서 고르는 이름(easy.js 
   call:     { ico: '🧩', label: '다른 작업방 실행' },
   break:    { ico: '⏏️', label: '반복 끝내기' },
   next:     { ico: '⏭️', label: '다음 바퀴로 (이번 바퀴 건너뛰기)' },
-  stop:     { ico: '🛑', label: '멈춤 (매크로 끝내기)' },
+  stop:     { ico: '🛑', label: '매크로 끝내기 (멈춤)' },
 };
 
 /* 묶음(컨테이너) 동작: 안에 다른 동작들을 담는 하위 목록 */
@@ -1563,7 +1563,7 @@ function stepSay(s) {
 }
 /* 검은 창·실행 기록·누르기 전 확인에 나오는 말 (W3): 목록에 보이는 제목과 같은 말이라 어느 줄인지 바로 앎. 못 찾으면·녹화한 자리 같은 것은 뺌(편집 창에 있음).
    표에 없는 종류는 stepDesc 가 이미 한 문장. 기록과 동작은 끝의 #번호로 짝지음(runlog.js 는 옛 기록 때문에 stepDesc 도 봄) */
-const RUN_SAY = new Set(['scene', 'hotkey', 'text', 'win', 'guard', 'imgclick', 'textclick', 'webclick', 'readput']);
+const RUN_SAY = new Set(['scene', 'hotkey', 'text', 'win', 'guard', 'imgclick', 'textclick', 'webclick', 'readput', 'clipsave', 'imgpaste', 'aiask', 'break', 'next', 'stop']);
 function runSay(s) {
   const al = String(s.alias || '') ? `[${s.alias}] ` : '';
   if (s.type === 'url') return `${al}${sayCut(s.url, 80) || '(주소 없음)'} 열기`;
@@ -1609,7 +1609,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'file': return [s.fileAct === 'copy' ? '파일 복사' : '파일 옮기기', `${sayCut(s.pattern, 20) || '*'} · ${sayCut(s.from, 40)}`, `→ ${sayCut(s.to, 40)}`];
     case 'clipsave': return ['그림 보관', `'${cleanImgName(s.img) || '?'}'`, '복사한 그림'];
     case 'imgpaste': return ['그림 붙여넣기', `'${cleanImgName(s.img) || '?'}'`, ''];
-    case 'setvar': { const d = stepDesc(s), i = d.indexOf(' ← '); return ['변수에 담기', i > 0 ? d.slice(0, i) : d, i > 0 ? d.slice(i + 3) : '']; }
+    case 'setvar': { const d = stepDesc(s), i = d.indexOf(' ← '); return ['값 담아 두기', i > 0 ? d.slice(0, i) : d, i > 0 ? d.slice(i + 3) : '']; }
     case 'aiask': return [s.who === 'human' ? '사람에게 묻기' : 'AI에게 묻기', x.d, `→ {${cleanVarName(s.saveTo) || '?'}}`];
     case 'repeat': return ['반복', x.t, x.d];
     case 'if': return ['조건', x.t, x.d];
@@ -11591,10 +11591,10 @@ function genPY(l, opts = {}) {
   P.push('                if _restart["v"] and _can_restart["v"]: _restart["v"] = False; raise _Restart()');
   P.push('                k = "skip" if _ev["f7"] else "do" if _ev["f8"] else ""   # 옆 키가 같이 눌렸으면 더 안전한 쪽: 건너뛰기 > 이 동작만 > 끝까지');
   P.push('                if k: break');
-  P.push('                f6 = _ev["f6"]; _ev["f6"] = False   # 끝까지 = F6 을 떼었다가 한 번 더 (저장·상신까지 해 버리는 키라 한 번으로는 안 됨)');
-  P.push('                if not f6: twice = 2 if twice == 1 and not keyboard.is_pressed("f6") else twice');
-  P.push('                elif twice == 2: k = "all"');
-  P.push('                elif not twice: twice = 1; print("   F6 을 한 번 더 누르면 여기부터 멈추지 않고 끝까지 해요 (저장·상신까지).")');
+  P.push('                f6 = _ev["f6"]; _ev["f6"] = False   # 끝까지 = F6 두 번 (저장·상신까지 해 버리는 키라 한 번으로는 안 됨. 길게 누르면 계속 다시 불리므로 뗀 뒤의 것만 두 번째로)');
+  P.push('                if f6 and twice == 2: k = "all"');
+  P.push('                elif f6 and not twice: twice = 1; print("   F6 을 한 번 더 누르면 여기부터 멈추지 않고 끝까지 해요 (저장·상신까지).")');
+  P.push('                if twice == 1 and not keyboard.is_pressed("f6"): twice = 2; _ev["f6"] = False');
   P.push('            _key_up()');
   P.push('        finally:');
   P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = False; _learn_on["v"] = False; hide_console(st)');
@@ -17422,10 +17422,9 @@ function psStepFns() {
     '      $f6 = TakeKey 16',
     '      if(TakeKey 1){ $go = $false; break }   # 옆 키가 같이 눌렸으면 더 안전한 쪽: 건너뛰기 > 이 동작만 > 끝까지',
     '      if(TakeKey 2){ break }',
-    '      # 끝까지 = F6 을 떼었다가 한 번 더 (저장·상신까지 해 버리는 키라 한 번으로는 안 됨)',
-    '      if(-not $f6){ if($all -eq 1){ $all = 2 } }',
-    "      elseif($all -eq 2){ $script:StepOn = $false; Write-Host '   이제부터 멈추지 않고 끝까지 해요.'; break }",
-    "      else { $all = 1; Write-Host '   F6 을 한 번 더 누르면 여기부터 멈추지 않고 끝까지 해요 (저장·상신까지).' -ForegroundColor Yellow }",
+    '      if(-not $f6){ continue }   # 끝까지 = F6 두 번 (저장·상신까지 해 버리는 키라 한 번으로는 안 됨. 길게 눌러도 한 번: 단축키 등록이 반복 입력을 걸러 줌)',
+    "      if($all){ $script:StepOn = $false; Write-Host '   이제부터 멈추지 않고 끝까지 해요.'; break }",
+    "      $all = 1; Write-Host '   F6 을 한 번 더 누르면 여기부터 멈추지 않고 끝까지 해요 (저장·상신까지).' -ForegroundColor Yellow",
     '    }',
     '  } finally { [U]::FreeLearn(); [U]::HideCon($prevWin) }',
     "  if(-not $go){ Write-Host ('   > [건너뜀] 한 단계씩 — ' + $(if($box){ '이 묶음은 통째로 안 해요' } else { '이 동작은 안 해요' })) -ForegroundColor Yellow; RunLog '   → [건너뜀] 한 단계씩(F7)' }",
