@@ -47,7 +47,7 @@ const layout = async () => {   // ② 자리: 겹치지 않고, 좁히면 제자
     const { width: W, height: H } = p.viewportSize();
     ok(q.방.l === 0 && q.방.r <= q.가운데.l && q.가운데.r <= q.오른쪽.l && q.오른쪽.r === W && q.가운데.b <= q.기록.t && q.기록.b === H && q.기록.r <= q.오른쪽.l && q.단추.b <= q.가운데.t && q.단추.r <= W, `${why}: 다섯 자리가 안 겹침 ` + JSON.stringify(q));
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.wrap').scrollWidth <= document.querySelector('.wrap').clientWidth), `${why}: 옆으로 안 밀림`);
-    ok(await p.evaluate(() => [...document.querySelectorAll('.desk-main button, .desk-main select')].every(b => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && (t === b || b.contains(t)); })), `${why}: 위 단추가 모두 눌리는 자리에 있음`);
+    ok(await p.evaluate(() => [...document.querySelectorAll('.desk-main button, .desk-main select')].filter(b => b.offsetParent).every(b => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && (t === b || b.contains(t)); })), `${why}: 위 단추가 모두 눌리는 자리에 있음`);
   };
   await sizes('1264'); eq(await cells(p, 1), ['누르기', "'조회' 단추", ''], '줄 = 명령·대상·값'); eq(await row(p, 1).locator('.st-page').innerText(), '🌐 ep.example.com/a', '어느 웹 페이지인지 그 위에 한 줄');
   ok(await p.evaluate(() => { const h = [...document.querySelectorAll('#tb-head span')].map(e => e.getBoundingClientRect().x), r = document.querySelector('#steps > .step:nth-child(2)'); return ['.num', '.c-cmd', '.c-tgt', '.c-val'].every((q, i) => Math.abs(r.querySelector(q).getBoundingClientRect().x - h[i]) < 8); }), '표 머리와 칸의 줄이 맞음');
@@ -58,10 +58,10 @@ const layout = async () => {   // ② 자리: 겹치지 않고, 좁히면 제자
   await p.locator('.wrap').evaluate(e => { e.scrollTop = 300; }); await p.waitForTimeout(60); const th = await box(p, '#tb-head'), wr = await box(p, '.wrap'); ok(Math.abs(th.t - wr.t) <= 2, '내려도 표 머리는 위에 남음'); ok(await p.evaluate(() => scrollY === 0), '창 전체는 안 움직임');
   await p.click('#sheet-close');
   // 좁히면 예전 배치
-  const main = () => p.evaluate(() => [...document.querySelector('main.wrap').children].filter(e => e.id !== 'old-web').map(e => e.id || e.className)); await p.setViewportSize({ width: 1000, height: 800 }); await p.waitForFunction(() => !document.documentElement.classList.contains('wide')); const m1 = await main();
+  const main = () => p.evaluate(() => [...document.querySelector('main.wrap').children].filter(e => e.id !== 'old-web').map(e => e.id || e.className)); await p.setViewportSize({ width: 840, height: 800 }); await p.waitForFunction(() => !document.documentElement.classList.contains('wide')); const m1 = await main();
   ok(await p.evaluate(() => !document.querySelector('#side, #desk-log, #tb-head, .c-tgt') && document.querySelector('.bottom').parentNode === document.body && !TABLE), '좁히면 예전 배치로 (남는 것 없음)'); ok(await p.locator('.st-name').first().innerText().then(t => /열기/.test(t)), '좁으면 문장으로');
-  await p.setViewportSize({ width: 1300, height: 800 }); await p.waitForFunction(() => document.documentElement.classList.contains('wide')); await p.setViewportSize({ width: 1000, height: 800 }); await p.waitForFunction(() => !document.documentElement.classList.contains('wide')); eq(await main(), m1, '넓혔다 좁혀도 차례가 그대로');
-  const q = await open(1000, 800); eq(await main(), await q.evaluate(() => [...document.querySelector('main.wrap').children].filter(e => e.id !== 'old-web').map(e => e.id || e.className)), '처음부터 좁게 연 것과 같음'); await q.context().close(); await p.context().close();
+  await p.setViewportSize({ width: 1300, height: 800 }); await p.waitForFunction(() => document.documentElement.classList.contains('wide')); await p.setViewportSize({ width: 840, height: 800 }); await p.waitForFunction(() => !document.documentElement.classList.contains('wide')); eq(await main(), m1, '넓혔다 좁혀도 차례가 그대로');
+  const q = await open(840, 800); eq(await main(), await q.evaluate(() => [...document.querySelector('main.wrap').children].filter(e => e.id !== 'old-web').map(e => e.id || e.className)), '처음부터 좁게 연 것과 같음'); await q.context().close(); await p.context().close();
   const o = await open(1400, 800, false); ok(await o.evaluate(() => !document.documentElement.classList.contains('wide') && !TABLE), '프로그램 밖(예전 웹)에서는 넓어도 안 바뀜'); await o.context().close();
 };
 

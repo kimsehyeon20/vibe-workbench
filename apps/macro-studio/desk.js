@@ -417,7 +417,7 @@ function deskBar() {
     + (wide ? `<button type="button" class="btn secondary" data-desk="dry" title="${DESK_TIP.dry}"${busy || !activeLoop().steps.length ? ' disabled' : ''}>🧪 시험 실행</button><button type="button" class="btn secondary" data-desk="step" title="${DESK_TIP.step}"${busy || !activeLoop().steps.length ? ' disabled' : ''}>👣 한 단계씩</button>`
       + `<label class="desk-speed"><span>빠르기</span><select id="desk-gap" title="동작 사이에 쉬는 시간">${[...DESK_GAPS, ...(DESK_GAPS.some(g => g[0] === gap) ? [] : [[gap, '지금']])].map(([v, t]) => `<option value="${v}"${v === gap ? ' selected' : ''}>${t} (${v}초)</option>`).join('')}</select></label>` : '')
     + `<button type="button" class="btn secondary" data-desk="ai">🤖 AI로 고치기</button><button type="button" class="btn secondary agent" data-desk="agent">🔌 AI 에이전트 연결</button><button type="button" class="mini ghost" data-desk="more" aria-expanded="${desk.more}">더 보기</button></div>`;
-  if (desk.more) h += `<div class="desk-more">${DESK_MORE.filter(x => !wide || !['dry', 'step'].includes(x[0])).map(([k, t, d]) => `<button type="button" class="mini ghost" data-desk="${k}"${busy ? ' disabled' : ''}>${t}<small>${d}</small></button>`).join('')}</div>`;
+  if (desk.more) h += `<div class="desk-more">${DESK_MORE.concat(wide ? [['ai', '🤖 AI로 고치기', '말로 부탁하기', 'tight'], ['agent', '🔌 AI 에이전트 연결', 'AI 를 이어 두기', 'tight']] : []).filter(x => !wide || !['dry', 'step'].includes(x[0])).map(([k, t, d, c]) => `<button type="button" class="mini ghost${c ? ' ' + c : ''}" data-desk="${k}"${busy ? ' disabled' : ''}>${t}<small>${d}</small></button>`).join('')}</div>`;
   h += '<div class="desk-msg" role="status">';
   if (desk.err) h += `<p class="bad">⚠ ${escapeHtml(desk.err)}</p>`;
   if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 <b>글자를 읽거나 기다리기</b> 넣기</p><p class="why">저장·상신을 누르면 <b>진짜로 들어가요</b>.${c.had ? ` 이미 있는 동작 ${c.had}개는 그대로 두고 ${recAt ? '고른 자리에' : '뒤에'} 붙여요.` : ''}</p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
@@ -484,9 +484,26 @@ const rlOpen0 = rlOpen;
 document.addEventListener('keydown', e => {
   if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', n = desk.ready && (e.key === 'F5' || (e.ctrlKey || e.metaKey) && e.code === 'KeyR'), f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f && !n) return;
   e.preventDefault(); if (e.repeat || (typeof captureTarget !== 'undefined' && captureTarget)) return;
-  if (n) toast('이 창은 새로고침이 필요 없어요 (고칠 때마다 저절로 저장돼요)'); else if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
+  if (n) toast('이 창은 새로고침이 필요 없어요 (고칠 때마다 저절로 저장돼요)'); else if (s && draft && !document.getElementById('sheet').hidden) sheetSaveKey();   // 고치던 칸이 열려 있으면 그것을 저장 — 예전엔 '저장했어요'라고만 하고 고친 값은 안 들어갔음 (W4)
+  else if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
 }, true);
-const DESK_WIDE = '(min-width: 1100px)';
+/* 고치는 칸에서 Enter = 저장 · Ctrl+Enter = (고치던 것을 저장하고) ▶ 실행 · 표에서 Enter = 고른 줄의 첫 칸으로 (W4: 키보드만 쓰는 사람) */
+function sheetFirst() { return [...document.querySelectorAll('#sheet-body input:not([type="checkbox"]), #sheet-body select, #sheet-body textarea')].find(x => !x.disabled && x.offsetParent && (!x.checkVisibility || x.checkVisibility())) || null; }   // 접어 둔 칸 안의 것은 빼고
+function sheetSaveKey() {   // 저장하고 닫히면 글쇠가 숨은 칸에 남지 않게 줄로 돌려놓음 (↑↓·Enter 로 이어서)
+  const id = editingId, sh = document.getElementById('sheet'); document.getElementById('sheet-save').click(); if (!sh.hidden) return false;
+  const a = document.activeElement; if (a && sh.contains(a)) a.blur(); const r = !deskIsWide() && id && document.querySelector(`.step[data-id="${CSS.escape(id)}"] .st-main`); if (r) r.focus(); return true;
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || (typeof captureTarget !== 'undefined' && captureTarget)) return;
+  const sh = document.getElementById('sheet'), open = draft && !sh.hidden, inp = open && sh.contains(e.target) && e.target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="search"])');
+  if (e.ctrlKey || e.metaKey) {
+    if (!desk.on || !desk.ready || desk.run || desk.rec || !activeLoop().steps.length || [...document.querySelectorAll('.sheet:not([hidden])')].some(x => x !== sh)) return; e.preventDefault();
+    if (open && !sheetSaveKey()) return; deskDo('run');
+  } else if (inp) { e.preventDefault(); sheetSaveKey(); }
+  else if (open && (e.target === sh || (deskIsWide() && typeof keysFree === 'function' && keysFree(e) && !e.target.closest('button, a, summary, [role="button"]')))) { const x = sheetFirst(); if (x) { e.preventDefault(); x.focus(); if (x.select) x.select(); } }
+  else if (!open && deskIsWide() && e.target === document.body && typeof pick !== 'undefined' && pick.anchor && keysFree(e) && locate(pick.anchor)) { e.preventDefault(); openStepSheet(pick.anchor); const x = sheetFirst(); if (x) { x.focus(); if (x.select) x.select(); } }
+});
+const DESK_WIDE = '(min-width: 860px)';   // 글씨를 두세 번 키워도(1280 화면의 150%) 표가 남게
 function deskIsWide() { return document.documentElement.classList.contains('wide'); }
 const DESK_SIDE = ['#vars-fold', '#settings-fold', '.fold.analyze', '.card.export'];   // 오른쪽 칸으로 옮길 것
 const deskHome = [];   // 옮긴 것을 되돌릴 자리

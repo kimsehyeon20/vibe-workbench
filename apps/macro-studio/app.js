@@ -1908,7 +1908,7 @@ function stepLi(s, i, offUp) {
     <div class="step-head">
       <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
       ${box ? `<button type="button" class="st-fold" aria-expanded="${!fold}" aria-label="${escapeHtml(sayCut(s.alias || say.t, 30))} ${fold ? '펴기' : '접기'}" title="${fold ? '펴기' : '접기'}">${fold ? '▸' : '▾'}</button>` : ''}
-      <div class="st-main">
+      <div class="st-main"${TABLE ? '' : ' tabindex="0" role="button"'}>
         <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico${s.pic ? ' pic' : ''}">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
         ${!col && (where || desc) ? `<div class="st-desc">${where ? `<span class="st-where">${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
@@ -1919,6 +1919,11 @@ function stepLi(s, i, offUp) {
       </div>
     </div>`;
   li.querySelector('.st-main').onclick = () => openStepSheet(s.id);
+  if (!TABLE) li.querySelector('.st-main').onkeydown = e => {   // 좁은 화면(글씨를 크게 키운 PC 도): ↑↓ 로 줄을 옮기고 Enter 로 고침
+    if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStepSheet(s.id); }
+    else if (d) { const all = [...document.querySelectorAll('#steps .st-main')], to = all[all.indexOf(e.currentTarget) + d]; if (to) { e.preventDefault(); to.focus(); } }
+  };
   if (box) li.querySelector('.st-fold').onclick = e => { e.stopPropagation(); const next = document.activeElement === e.currentTarget; setFold([s.id], !fold); if (next) { const b = document.querySelector(`.step[data-id="${CSS.escape(s.id)}"] > .step-head .st-fold`); if (b) b.focus({ preventScroll: true }); } };
   li.querySelectorAll('.step-actions button').forEach(btn => {
     btn.onclick = e => { e.stopPropagation(); if (btn.dataset.act === 'menu') stepMenu(btn, s.id); else stepAction(btn.dataset.act, s.id); };

@@ -23,7 +23,7 @@ const must = ['어떻게 만들까요?', '● 녹화하기', '말로 만들기',
   '새 파일이 다 받아질 때까지', '정한 시각까지', '무엇을 기다리나요?', '뜨는 창 치우기', '이 글자가 보일 때만', '뜰 때만 치우기로 바꾸기', '그림도 넣기', '글만'];
 for (const t of must) { ok(g.includes(t), '안내서에 ' + t); ok(app.includes(t.replace(/^[+] /, '')), '앱에 있는 이름: ' + t); }
 // 🔎 찾기 칸: 안내서와 프로그램 도움말이 같은 함수를 씀(안내서는 혼자 열리는 파일이라 두 벌) · 급한 것 둘이 '안 될 때' 맨 위
-{ const cut = t => { const i = t.indexOf('function docFind('); return i < 0 ? '' : t.slice(i, t.indexOf('\n}\n', i)); }, a = cut(g), b = cut(fs.readFileSync(path.join(dir, 'help.js'), 'utf8')); ok(a.length > 400 && a === b, '찾기 함수가 안내서와 help.js 에서 같음'); }
+{ const cut = t => { const i = t.indexOf('function docStem('); return i < 0 ? '' : t.slice(i, t.indexOf('\n}\n', t.indexOf('function docFind1('))).replace(/ *\/\/[^\n]*/g, ''); }, a = cut(g), b = cut(fs.readFileSync(path.join(dir, 'help.js'), 'utf8')); ok(a.length > 400 && a === b, '찾기 함수가 안내서와 help.js 에서 같음'); }
 ok(/<h2 id="fix">[\s\S]{0,160}<tr id="stopped"[\s\S]{0,700}<tr id="value"/.test(g), '안 될 때 맨 위 = 멈춘 순간 할 일, 값만 바꾸기');
 ok(!/더 보기 → (🧪 )?시험 실행|우클릭 → 정해진 시각에|무엇으로 찾나요 →/.test(g + app.replace(/^\s*\/\/.*$/gm, '')), '옛 화면의 길 안내가 남아 있지 않음');
 // 녹화·실행·고치기는 프로그램에서만 함 → 안내서·설명이 예전 "웹에서 만들어 PC 로 받기" 길로 보내지 않음

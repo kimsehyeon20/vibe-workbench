@@ -20,6 +20,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
+html { scroll-padding: 70px 0 110px; }   /* Tab 으로 간 칸이 위 줄·아래 큰 단추에 안 가리게 */
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
@@ -618,7 +619,7 @@ html:not(.desk) .when-link { display: none; } .when-warn .mini { margin-left: 2p
 .desk-try span small { font-size: 11.5px; font-weight: 500; color: var(--text-3); margin-left: 4px; }
 @media (prefers-color-scheme: dark) { .desk-res.ok { color: #5fd08d; } }
 /* 넓은 창: 목록과 편집을 나란히 */
-@media (min-width: 980px) {
+@media (min-width: 860px) {
   #sheet { left: auto; right: 0; top: 0; width: 430px; max-width: none; max-height: none; margin: 0; border-radius: 0; border-left: 1px solid var(--line); box-shadow: -8px 0 28px rgba(0,0,0,.08); animation: slidein .16s ease; }
   #sheet .sheet-grip, #sheet-bg { display: none; }
   #sheet .sheet-body { flex: 1; }
@@ -637,6 +638,9 @@ html:not(.desk) .when-link { display: none; } .when-warn .mini { margin-left: 2p
 .wide .desk-main { position: fixed; top: 0; left: var(--rail); right: 56px; height: 55px; z-index: 21; padding: 0 0 0 12px; flex-wrap: nowrap; background: transparent; }
 .wide .desk-main .btn { flex: 0 0 auto; height: 38px; min-height: 0; padding: 0 13px; font-size: 14px; border-radius: 10px; white-space: nowrap; }
 .wide .desk-main .mini { min-height: 38px; white-space: nowrap; }
+.desk-more .tight { display: none; }
+@media (max-width: 1190px) { .wide .desk-speed { display: none; } .wide .desk-main { gap: 6px; } .wide .desk-main .btn { padding: 0 10px; font-size: 13.5px; } }   /* 글씨를 키운 창: 단추 줄이 안 잘리게 (빠르기는 작업방 설정에도 있음) */
+@media (max-width: 1000px) { .wide .desk-main [data-desk="ai"], .wide .desk-main [data-desk="agent"] { display: none; } .desk-more .tight { display: inline-flex; } }
 .desk-speed { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
 .desk-speed select { padding: 7px 8px; font-size: 13px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); }
 .wide .loops { position: fixed; left: 0; top: 56px; bottom: 0; width: var(--rail); margin: 0; padding: 12px 10px; overflow-y: auto; border-right: 1px solid var(--line); }

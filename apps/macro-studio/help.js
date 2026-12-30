@@ -58,8 +58,12 @@ renderSheetBody = function () {
 
 /* ===== ❓ 도움말 맨 위 (W3): 찾기 칸 · 멈췄을 때 지금 할 일 · 값만 바꾸기 — 길어서 못 찾던 것 =====
    docFind 는 안내서(guide.html)에도 같은 것이 있음(안내서는 이 파일 없이 혼자 열림) */
-function docFind(root, q) {   // 제목 하나와 그 아래를 한 덩이로 보고, 찾는 말이 다 든 줄만 남김(data-k = 같은 뜻의 다른 말). 돌려주는 값 = 남은 줄 수
-  const W = q.toLowerCase().split(/\s+/).filter(Boolean), has = e => { const t = (e.textContent + ' ' + (e.dataset.k || '')).toLowerCase(); return W.every(w => t.includes(w)); }; let n = 0, head = null, any = false;
+function docStem(w) { return w.replace(/(하려면|했어요|해요|었어요|았어요|였어요|어요|아요|에요|이에요|예요|했다|한다|하다|하면|하는|하기|니다|다가|에서|에게|으로|까지|부터|라고|는데|인데|[다요은는을를이가에로도고면서와과게지])$/, '') || w; }
+function docFind(root, q) {   // 말하듯 길게 친 것도: 다 든 줄 → 말끝을 뗀 낱말이 다 든 줄 → 하나라도 든 줄
+  let n = docFind1(root, q, 0); if (!n && q.trim()) { const s = q.toLowerCase().split(/\s+/).filter(Boolean).map(docStem).filter((w, i, a) => w.length > 1 || a.length === 1).join(' '); n = docFind1(root, s, 1) || docFind1(root, s, 2); } return n;
+}
+function docFind1(root, q, how) {   // 제목 하나와 그 아래를 한 덩이로 보고, 찾는 말이 다 든 줄만 남김(data-k = 같은 뜻의 다른 말). 돌려주는 값 = 남은 줄 수
+  const W = q.toLowerCase().split(/\s+/).filter(Boolean), has = e => { const t = (e.textContent + ' ' + (e.dataset.k || '')).toLowerCase(); return how === 2 ? W.some(w => w.length > 1 && t.includes(w)) : W.every(w => t.includes(w)); }; let n = 0, head = null, any = false;
   const close = () => { if (head) head.hidden = W.length > 0 && !any; };
   const one = e => { if (!W.length) { e.hidden = false; return false; } e.hidden = !has(e); if (!e.hidden) n++; return !e.hidden; };
   for (const e of root.children) {
@@ -84,12 +88,38 @@ const HELP_NOW = `
 <li>목록에서 그 줄을 누르세요. 오른쪽에 <b>넣을 값</b>이 맨 먼저 나와요.</li>
 <li>고치고 <b>저장</b>. 고친 것은 저절로 파일에도 남아요 — 따로 저장할 것은 없어요.</li>
 <li>날짜를 돌리는 날에 맞추려면 목록 위의 <b>📅</b> 안내를 누르세요. 여러 곳에 쓰는 값이면 <b>📦 변수</b>로 만들어 한 번만 고치세요.</li>
-</ol>`;
+</ol>
+<h4 data-k="완료 이어서 실패 다음 줄 몇 번째 두 번 중복">📗 엑셀 목록을 돌리다 중간에 멈췄어요</h4>
+<ul>
+<li>다 한 줄은 결과 열에 <b>완료</b>라고 적혀 있어요. 그대로 다시 <b>▶ 실행</b>하면 <b>완료가 아닌 줄만</b> 이어서 해요 — 앞의 것이 두 번 들어가지 않아요.</li>
+<li><b>실패</b>·<b>건너뜀</b> = 저장을 누르기 전에 멈춘 줄. 다시 실행하면 해요.</li>
+<li><b>확인 필요</b> = 저장을 누르려던 바로 그때 멈춘 줄. 다시 실행해도 <b>안 해요</b>. 업무 화면에서 들어갔는지 보고, 들어갔으면 그 칸을 <b>완료</b>로 고치고, 안 들어갔으면 그 칸을 <b>지우고</b> 다시 실행하세요.</li>
+</ul>
+<h4 data-k="키보드 화살표 방향키 엔터 탭 단축키 글쇠 마우스 없이">⌨️ 키보드로 쓰기 (이 프로그램 창에서)</h4>
+<table class="help-keys">
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>동작 줄 고르기. <kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd> 는 그 줄을 위·아래로 옮기기</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>고른 줄의 값 칸으로 들어가기. 값을 고치고 한 번 더 누르면 저장</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>▶ 실행 창 열기 (고치던 것이 있으면 먼저 저장)</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>고치던 것 저장 · <kbd>Esc</kbd> 닫기 · <kbd>Ctrl</kbd>+<kbd>Z</kbd> 되돌리기</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd></td><td>글씨 크게 · <kbd>Ctrl</kbd>+<kbd>-</kbd> 작게 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 처음대로</td></tr>
+</table>
+<h4 data-k="알림 연락 메일 문자 카톡 소식 자리 비움 밤 새벽 아침 실패">🔔 내가 없을 때 멈추면 어떻게 알아요?</h4>
+<ul>
+<li>그 PC 오른쪽 아래에 <b>윈도우 알림</b>이 뜨고, 다음에 이 프로그램을 열면 작업방 이름 옆에 <b>⚠ 와 멈춘 시각</b>이 보여요.</li>
+<li>메일·문자는 보내지 않아요(회사 밖으로 나가는 것을 만들지 않으려고요). 꼭 들어가야 하는 일이면 <b>출근한 뒤의 시각</b>으로 예약하세요.</li>
+</ul>
+<h4 data-k="이사 새 pc 새 컴퓨터 인계 넘겨주기 전달 복사 백업">🚚 다른 PC로 옮기거나 넘겨주려면</h4>
+<ul>
+<li><b>macro-studio 폴더를 통째로</b> 복사하세요. 작업방·녹화 그림·실행 기록이 함께 가요.</li>
+<li>새 PC 에서 <b>다시 해야 하는 것</b>: ⏰ 예약, 🖥️ 바탕화면 아이콘, 🔒 암호, AI 키. 화면 크기가 다르면 자리(X·Y)로 누르는 동작은 확인하세요.</li>
+<li>작업방 <b>하나만</b> 줄 때는 [더 보기 → 불러오기·백업·공유], 어떤 일을 하는지 글로 줄 때는 <b>📄 설명서 만들기</b>를 쓰세요.</li>
+</ul>`;
 function helpTop(body) {
   const first = body.querySelectorAll('h4')[1];   // '하는 일'과 '5분 따라하기' 바로 다음
   if (first) first.insertAdjacentHTML('beforebegin', HELP_NOW);
   body.insertAdjacentHTML('afterbegin', `<div class="doc-find"><input type="search" id="help-q" placeholder="찾을 말 (예: 예약, 엑셀, 멈춤)" aria-label="도움말에서 찾기" autocomplete="off"><p class="hint"><a href="guide.html" target="_blank" rel="noopener"><b>📘 처음부터 따라 하는 안내서</b></a> — 더 자세한 것은 여기에</p></div><p class="doc-none" hidden>그 말은 여기에 없어요. 다른 말로 찾거나 위의 📘 안내서에서 찾아 보세요.</p>`);
-  const q = body.querySelector('#help-q'); q.oninput = () => {
+  const q = body.querySelector('#help-q'); if (typeof desk !== 'undefined' && desk.on) setTimeout(() => { if (q.isConnected && q.offsetParent) q.focus({ preventScroll: true }); }, 0);   // PC: 바로 찾을 말을 치게 (폰은 자판이 떠서 안 함)
+  q.oninput = () => {
     let n = docFind(body, q.value); const x = body.querySelector('.help-extra'); if (x) { const m = docFind(x, q.value); x.hidden = q.value.trim() !== '' && !m; n += m; }
     body.querySelector('.doc-none').hidden = !q.value.trim() || n > 0;
   };

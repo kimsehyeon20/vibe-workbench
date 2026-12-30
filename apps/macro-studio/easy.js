@@ -86,7 +86,7 @@ function sheetFold(body) {
   });
 }
 /* 고치다가 닫거나 다른 동작으로 갈 때 (F7·F8) */
-function sheetDocked() { return !!window.matchMedia && window.matchMedia('(min-width: 980px)').matches; }
+function sheetDocked() { return document.documentElement.classList.contains('wide') || !!window.matchMedia && window.matchMedia('(min-width: 860px)').matches; }
 function sheetDirty() { return !document.getElementById('sheet').hidden && (editingId == null ? !kindOpen : JSON.stringify(draft) !== cleanDraft); }
 function sheetLeave() { if (!sheetDirty()) return true; document.getElementById('sheet-save').click(); return document.getElementById('sheet').hidden; }   // 안 저장됐으면(묶음을 비우게 되는데 취소) 그대로 머묾
 /* 나란히 뜬 편집 칸은 막는 창이 아님 → 목록·실행·AI·다른 작업방을 누르기 직전에, 연 채로 저장. 안 그러면 [실행]이 옛 값으로 돌고, 나중의 [저장]이 그사이 바뀐 것을 덮음 */

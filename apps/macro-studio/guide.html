@@ -89,7 +89,7 @@ a.back { color: var(--accent); }
 <li>실행하고 나면 줄마다 <b>✔ 했음 · ⏭ 건너뜀 · ✖ 멈춤</b>과 걸린 시간이 붙어요. 멈췄으면 위 알림에서 바로 <b>👀 지금 찾아지나</b> → <b>✏️ 고치기</b> → <b>⏩ 여기부터 이어서</b>.</li>
 </ul>
 
-<h3 id="mouse">🖱 우클릭·끌기로 빨리 하기</h3>
+<h3 id="mouse" data-k="키보드 화살표 단축키 엔터 탭">🖱 우클릭·끌기로 빨리 하기</h3>
 <table>
 <tr><th>어디서</th><th>우클릭</th><th>끌어다 놓기</th></tr>
 <tr><td>왼쪽 <b>작업방</b></td><td>실행 · 이름 바꾸기 · 복제 · <a href="#icon">바탕화면 아이콘</a> · <a href="#when">⏰ 예약 실행</a> · <a href="#watch">🚦 파일·창이 생기면 저절로</a> · PC 폴더 열기 · <b>작업방 지우기</b>(한 번 더 묻고, 지운 뒤에도 되돌리기)</td><td>순서 바꾸기 · <b>동작 목록에 놓으면</b> 그 작업방을 불러 실행하는 동작 🧩</td></tr>
@@ -168,7 +168,7 @@ a.back { color: var(--accent); }
 <div class="step"><b class="n">④</b> 다른 열도 쓰려면 그 안에 📦 변수 → 값 가져오기 <b>엑셀 칸 값</b>, 칸 <code>C{줄}</code>. 그 칸이 빈 줄을 가르려면 ❓ 조건 → 변수 → <b>비었음</b>.</div>
 <div class="tip">🔢 정한 횟수·멈출 때까지 반복에서도 번호가 필요하면 반복문 아래 <b>몇 번째인지 변수에 담기</b>(예: <code>{번호}</code> = 1, 2, 3 …).</div>
 <p>엑셀을 못 읽으면(엑셀이 바쁨·파일·시트 없음) 멈춰 물어요: <b>F8</b> 다시 읽기, <b>F7</b> 이 반복 끝내기(엉뚱한 줄로 넘어가지 않게). 예전 방식(멈출 때까지 + 엑셀 칸 읽기 + 비었으면 빠져나가기)으로 만든 반복은 🩺 <b>문제 될 곳 찾기</b>가 한 번에 바꿔 줘요. .ahk 로 받으면 이 반복은 건너뛰어요(엑셀을 못 읽어서).</p>
-<h3 id="mark">✅ 줄마다 결과 적기 — 다시 실행하면 못 한 줄만</h3>
+<h3 id="mark" data-k="완료 이어서 실패 확인 필요 멈춤 두 번 중복">✅ 줄마다 결과 적기 — 다시 실행하면 못 한 줄만</h3>
 <p>반복문의 <b>줄마다 결과를 적을 열</b>에 비어 있는 열(예: <code>H</code>)을 적으면, 한 줄이 끝날 때마다 그 열에 결과를 적고 저장해요.</p>
 <table>
 <tr><th>적히는 말</th><th>뜻</th><th>다시 실행하면</th></tr>
@@ -297,8 +297,12 @@ a.back { color: var(--accent); }
 </main>
 <script>
 /* 찾기 칸 — docFind 는 help.js 와 같은 것(안내서는 혼자 열리는 파일이라 여기에도 둠, guide_test 가 같은지 봄) */
-function docFind(root, q) {   // 제목 하나와 그 아래를 한 덩이로 보고, 찾는 말이 다 든 줄만 남김(data-k = 같은 뜻의 다른 말). 돌려주는 값 = 남은 줄 수
-  const W = q.toLowerCase().split(/\s+/).filter(Boolean), has = e => { const t = (e.textContent + ' ' + (e.dataset.k || '')).toLowerCase(); return W.every(w => t.includes(w)); }; let n = 0, head = null, any = false;
+function docStem(w) { return w.replace(/(하려면|했어요|해요|었어요|았어요|였어요|어요|아요|에요|이에요|예요|했다|한다|하다|하면|하는|하기|니다|다가|에서|에게|으로|까지|부터|라고|는데|인데|[다요은는을를이가에로도고면서와과게지])$/, '') || w; }
+function docFind(root, q) {   // 말하듯 길게 친 것도: 다 든 줄 → 말끝을 뗀 낱말이 다 든 줄 → 하나라도 든 줄
+  let n = docFind1(root, q, 0); if (!n && q.trim()) { const s = q.toLowerCase().split(/\s+/).filter(Boolean).map(docStem).filter((w, i, a) => w.length > 1 || a.length === 1).join(' '); n = docFind1(root, s, 1) || docFind1(root, s, 2); } return n;
+}
+function docFind1(root, q, how) {   // 제목 하나와 그 아래를 한 덩이로 보고, 찾는 말이 다 든 줄만 남김(data-k = 같은 뜻의 다른 말). 돌려주는 값 = 남은 줄 수
+  const W = q.toLowerCase().split(/\s+/).filter(Boolean), has = e => { const t = (e.textContent + ' ' + (e.dataset.k || '')).toLowerCase(); return how === 2 ? W.some(w => w.length > 1 && t.includes(w)) : W.every(w => t.includes(w)); }; let n = 0, head = null, any = false;
   const close = () => { if (head) head.hidden = W.length > 0 && !any; };
   const one = e => { if (!W.length) { e.hidden = false; return false; } e.hidden = !has(e); if (!e.hidden) n++; return !e.hidden; };
   for (const e of root.children) {

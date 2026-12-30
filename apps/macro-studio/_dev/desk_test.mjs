@@ -205,7 +205,7 @@ $b = $u.GetBytes("10:00:01\`t▶ 한글 이름  #abc\`r\`n"); A $b[0..14]; Start
 async function screen() {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const DD = path.join(out, 'data'); fs.rmSync(DD, { recursive: true, force: true }); const H = new Host(root, DD); await H.up;
-  const br = await chromium.launch(), cx = await br.newContext({ viewport: { width: 900, height: 760 } }), errs = [], outs = [];
+  const br = await chromium.launch(), cx = await br.newContext({ viewport: { width: 840, height: 760 } }), errs = [], outs = [];
   const open = async () => {
     const pg = await cx.newPage(); pg.setDefaultTimeout(6000); pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     let dlg = () => true; pg.on('dialog', d => (dlg(d.message()) ? d.accept() : d.dismiss())); pg.say = f => { dlg = f; };
