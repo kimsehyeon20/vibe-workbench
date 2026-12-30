@@ -29,6 +29,13 @@ function runLook(l, now) {
 }
 function runAnd(a) { return a.length > 3 ? a.slice(0, 3).join(', ') + ` 외 ${a.length - 3}개` : a.join(', '); }
 
+/* 👋 이 PC 에서 아직 안 돌려 본 작업방(받은 것·이어받은 것): 무엇을 하는 매크로인지 한 줄 + 처음에 해 볼 차례 (W4) */
+function roomSay(l) {
+  const x = runLook(l), n = new Set(x.rows.map(r => r.name)).size, p = x.press.length ? runAnd(x.press.map(y => y.t)) : '';
+  return !x.acts ? '' : `${n ? `칸 ${n}곳에 값을 넣${p ? '고 ' : '어요'}` : ''}${p ? `${p}${josa(p, '을', '를')} 눌러요` : n ? '' : `동작 ${x.acts}개를 해요`}.`;
+}
+function roomFirst(l) { return !!desk.lastOnce && !l.drill && !!l.steps.length && !!l.folder && !deskLast.has(l.folder) && !(desk.res && desk.res.loopId === l.id) && !runSafe(l) && !!roomSay(l); }
+
 /* → 'run' 진짜로 · 'dry' 시험 실행으로 · null 그만둠 */
 async function askRun(l, part, what) {   // part = 일부만(여기부터 이어서·고른 것) — 되돌리기 어려운 단추가 있을 때만 물음 (W4: 묻지도 않고 등록됨)
   if (l.askRun === false || runSafe(l)) return 'run';

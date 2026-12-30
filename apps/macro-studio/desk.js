@@ -101,7 +101,7 @@ async function deskRun(mode = 'run', told) {   // told = 방금 창에서 골라
   if ((mode === 'dry' || mode === 'step') && !told && (!await askFirst(mode) || desk.run || desk.rec)) return;   // 처음 한 번: 무엇이 뜨고 무엇을 누르나 (ask.js)
   const sec = await secReady(l, l.steps, mode).catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;   // 🔒 모자란 암호만 물음 (secret.js)
   if (mode === 'run') runNew.delete(l.id);
-  desk.run = { loopId: l.id, mode, text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), sec }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
+  desk.run = { loopId: l.id, mode, text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), sec }; desk.msg = null; desk.log = ''; desk.logOf = l.id; desk.logDry = mode === 'dry'; deskBar(); deskLogUI();
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([l]);
@@ -147,8 +147,8 @@ async function deskPart(id, onward, look) {
   const pre = [];
   for (const n of deskNeedVars(l, steps)) {
     const day = dayVar(l, n); if (day) { pre.push({ ...JSON.parse(JSON.stringify(day)), id: 'partvar' + pre.length }); continue; }
-    const had = (l.vars || []).find(v => cleanVarName(v.name) === n), v = prompt(`{${n}} 은(는) 앞 동작이 담는 값이에요. 이번에 쓸 값을 적으세요.`, had ? String(had.value ?? '') : '');
-    if (v === null) return; pre.push({ id: 'partvar' + pre.length, type: 'setvar', name: n, from: 'value', value: v.replace(/[{}]/g, '') });
+    const had = (l.vars || []).find(v => cleanVarName(v.name) === n), v = await askText({ title: `{${n}}에 넣을 값`, lines: ['앞 동작이 담는 값이라 이번에는 비어 있어요. 이번에만 쓸 값을 적으세요.'], value: had ? String(had.value ?? '') : '', yes: '이 값으로' });
+    if (v === null || desk.run || desk.rec || activeLoop() !== l) return; pre.push({ id: 'partvar' + pre.length, type: 'setvar', name: n, from: 'value', value: v.replace(/[{}]/g, '') });
   }
   if (!look) pre.push(...secPre(l, steps));
   const sec = await secReady(l, [...pre, ...steps], look ? 'look' : 'part').catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;
@@ -185,7 +185,7 @@ function deskSheetUI() {   // 편집 창: 저장하고 바로 해 보기
 function deskLog(m) {
   const r = desk.run; if (!r) return;
   m = { ...m, text: String(m.text).replace(/^[^\n]*\t▶[^\n]*#partvar\d+\r?\n/gm, '') };   // [이 동작만]이 앞에 붙인 값 넣기는 동작 수에서 뺌
-  r.text += m.text; desk.log = r.text;
+  r.text += m.text; desk.log = r.text; desk.logOf = r.loopId; desk.logDry = r.mode === 'dry' || r.mode === 'look';
   String(m.text).split(/\r?\n/).forEach(line => { const x = /\t▶.*\s#([0-9A-Za-z_-]+)$/.exec(line.trimEnd()); if (x) { r.cur = x[1]; r.bad = ''; } else if (/\t\[오류\]/.test(line)) r.bad = r.cur; });
   deskMark(); deskBar(); deskLogUI();
 }
@@ -281,7 +281,7 @@ function deskRecEnd(m) {
 }
 function deskRecSay(l, r) {   // 녹화한 뒤 맨 위 말. 날짜를 정하면 다시 만듦
   const days = daysLeft(l).filter(x => r.ids.includes(x.id)), said = r.said && r.said.length ? r.said : null;
-  deskSay(l.id, { kind: 'ok', rec: r, dry: true, day: days.length > 0, text: `🎥 녹화한 동작 ${r.n}개를 넣었어요. [시험 실행]으로 제대로 찾는지 먼저 보세요 (안 눌러요).`
+  deskSay(l.id, { kind: 'ok', rec: r, dry: true, day: days.length > 0, text: l.drill ? `🎥 녹화한 동작 ${r.n}개를 넣었어요. 연습 화면이니 바로 [▶ 실행]을 눌러 보세요.` : `🎥 녹화한 동작 ${r.n}개를 넣었어요. [시험 실행]으로 제대로 찾는지 먼저 보세요 (안 눌러요).`
     + (said ? ` 📅 ${said.slice(0, 3).join(' · ')}${said.length > 3 ? ` 외 ${said.length - 3}곳` : ''} 날짜로 들어가요.` : days.length ? ` 📅 언제 돌려도 같은 날짜가 들어가는 곳이 ${days.length}곳 있어요(${days[0].word}${days.length > 1 ? ' …' : ''}) — 돌리는 날에 맞춰야 하면 바꾸세요.` : ''),
     tip: r.press.length ? `녹화할 때 누른 것(${runAnd(r.press)})은 그때 진짜로 들어갔어요. 같은 것을 두 번 넣지 않게 조심하세요.` : '' }); deskBar();
 }
@@ -434,7 +434,7 @@ function deskBar() {
   if (desk.err) h += `<p class="bad">⚠ ${escapeHtml(desk.err)}</p>`;
   if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 <b>글자를 읽거나 기다리기</b> 넣기</p><p class="why">저장·상신을 누르면 <b>진짜로 들어가요</b>.${c.had ? ` 이미 있는 동작 ${c.had}개는 그대로 두고 ${recAt ? '고른 자리에' : '뒤에'} 붙여요.` : ''}</p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
   else if (r) { const L = state.loops.find(x => x.id === r.loopId) || activeLoop(), no = r.cur ? stepNo(r.cur, L.steps) : ''; h += `<p><b>▶ ${L === activeLoop() ? '' : `"${escapeHtml(String(L.name || '작업방').slice(0, 24))}" `}${r.what ? r.what + ' 실행' : DESK_MODE[r.mode]} 중</b>${no ? ` — ${no} 동작${r.mode === 'part' || r.mode === 'look' ? '' : ` / 모두 ${L.steps.length}개`}${r.bad ? '에서 멈춰 있어요 (검은 창을 보세요)' : ''}` : ''} · <b>F9 = 끝내기</b> <button type="button" class="mini ghost" data-desk="stop">강제로 끝내기</button></p>${DESK_NOW[r.mode] ? `<p class="why">${DESK_NOW[r.mode]}</p>` : ''}`; }
-  else if (!m && desk.ready && activeLoop().steps.length) h += `<p class="idle">▶ 실행 = 진짜로 함 · 🧪 시험 실행 = 안 누르고 찾기만 · 👣 한 단계씩 = 진짜로, 하나씩 · 고치면 저절로 저장</p>`;
+  else if (!m && desk.ready && activeLoop().steps.length) h += roomFirst(activeLoop()) ? `<p class="idle">👋 <b>이 PC에서 아직 안 돌려 본 작업방이에요.</b> ${escapeHtml(roomSay(activeLoop()))} 처음이면 <b>🧪 시험 실행</b>(안 누름) → <b>👣 한 단계씩</b>(진짜로, 하나씩) → <b>▶ 실행</b> 차례가 안전해요.</p>` : `<p class="idle">▶ 실행 = 진짜로 함 · 🧪 시험 실행 = 안 누르고 찾기만 · 👣 한 단계씩 = 진짜로, 하나씩 · 고치면 저절로 저장</p>`;
   else if (m) {
     const st = m.step && locate(m.step) ? locate(m.step).step : null, far = !st && m.step && stepHome(m.step), fixed = deskFixed(m);   // far = 🧩 부른 작업방 안의 동작
     if (fixed) h += `<p class="ok">✏️ ${stepNo(m.step, activeLoop().steps)} 동작을 고쳤어요 — ${deskCanLook(st) ? '[👀 지금 찾아지나]로 확인하거나 ' : ''}[⏩ 여기부터 이어서]를 눌러 보세요.</p><p class="why">지난번에는 여기서 멈췄어요.</p><div class="ai-row">${deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button><button type="button" class="mini ghost" data-desk="fix">✏️ 더 고치기</button></div>`;
@@ -519,7 +519,7 @@ document.addEventListener('keydown', e => {
 });
 const DESK_WIDE = '(min-width: 860px)';   // 글씨를 두세 번 키워도(1280 화면의 150%) 표가 남게
 function deskIsWide() { return document.documentElement.classList.contains('wide'); }
-const DESK_SIDE = ['#vars-fold', '#settings-fold', '.fold.analyze', '.card.export'];   // 오른쪽 칸으로 옮길 것
+const DESK_SIDE = ['#vars-fold', '#settings-fold', '.card.export'];   // 오른쪽 칸으로 옮길 것
 const deskHome = [];   // 옮긴 것을 되돌릴 자리
 function deskMove(el, to, before) { const mark = document.createComment(''); el.before(mark); deskHome.push([mark, el]); to.insertBefore(el, before || null); }
 function deskWide(on) {
@@ -548,8 +548,8 @@ function deskLogUI() {
   const s = document.getElementById('desk-log'); if (!s) return;
   const L = deskLogRows(desk.log);
   s.classList.toggle('off', !!desk.logOff); document.documentElement.classList.toggle('log-off', !!desk.logOff);
-  s.innerHTML = `<div class="log-head"><b>실행 기록</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
-    + (desk.logOff ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`);
+  s.innerHTML = `<div class="log-head"><b>실행 기록${L.length && desk.logOf && desk.logOf !== activeId ? ` <small>— "${escapeHtml(String((state.loops.find(l => l.id === desk.logOf) || {}).name || '지운 작업방').slice(0, 24))}" 작업방의 것</small>` : ''}</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
+    + (desk.logOff ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(desk.logDry && r.say === '=== 끝까지 실행했어요' ? '=== 끝까지 찾아봤어요 (시험이라 누르거나 넣은 것은 없어요)' : r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`);
   const ol = s.querySelector('ol'); if (ol) ol.scrollTop = ol.scrollHeight;
   s.onclick = e => { const b = e.target.closest('[data-log]'), r = e.target.closest('[data-id]'); if (b && b.dataset.log === 'fold') { desk.logOff = !desk.logOff; deskLogUI(); s.querySelector('[data-log="fold"]').focus(); } else if (b) deskOpenLog(); else if (r && stepHome(r.dataset.id)) openStepSheet(r.dataset.id); };
   s.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.id) { e.preventDefault(); openStepSheet(e.target.dataset.id); } };
@@ -642,11 +642,12 @@ function deskStartRec() {   // 첫 화면의 [● 녹화하기]
 if (desk.on) {
   const save0 = save, render0 = renderSteps, toast0 = toast;
   save = function () { save0(); deskDirty(); deskIconSoon(); };
-  renderSteps = function () { render0(); deskRowUI(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; const m = desk.msg, k = [activeId, activeLoop().gap, !activeLoop().steps.length, !!m && deskFixed(m), m && m.step ? stepNo(m.step, activeLoop().steps) : ''].join('|'); if (desk.barFor !== k) { desk.barFor = k; deskBar(); } };
+  renderSteps = function () { render0(); deskRowUI(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; const m = desk.msg, k = [activeId, activeLoop().gap, !activeLoop().steps.length, !!m && deskFixed(m), m && m.step ? stepNo(m.step, activeLoop().steps) : ''].join('|'); if (desk.barFor !== k) { desk.barFor = k; deskBar(); deskLogUI(); } };
   toast = function (t) { toast0(String(t).replace(/PC로 다시 받으면 적용돼요/, '다음 실행부터 적용돼요')); };
   rlOpen = function () { deskOpenLog(); };
   const rb = document.getElementById('rl-open'); if (rb) rb.onclick = () => rlOpen();
   window.chrome.webview.addEventListener('message', e => deskOnMessage(e.data));
+  { const f = document.querySelector('.fold.analyze'), t = document.getElementById('settings-fold'); if (f && t) t.append(f); }   // F12 소스 분석은 거의 안 씀 → 작업방 설정 안으로 (W4: 다섯 명이 "이건 뭐지")
   deskInjectUI(); deskSheetUI(); const mq = window.matchMedia(DESK_WIDE); deskWide(mq.matches); mq.addEventListener('change', () => deskWide(mq.matches)); deskBoot();
 }
 else deskShow();

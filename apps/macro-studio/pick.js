@@ -159,6 +159,18 @@ function askBox({ title, lines = [], yes = '확인', danger = false, mid = '' })
   });
 }
 
+/* 값 하나 묻기 (브라우저 물음 창은 제목이 '127.0.0.1:… 내용' 이라 놀람) → Promise<string|null> */
+function askText({ title, lines = [], value = '', yes = '확인' }) {
+  return new Promise(done => {
+    const d = document.createElement('dialog'); d.className = 'ask-box'; d.setAttribute('aria-labelledby', 'ask-t');
+    d.innerHTML = `<h3 id="ask-t">${escapeHtml(title)}</h3>${lines.map(x => `<p>${escapeHtml(x)}</p>`).join('')}<label class="field"><span class="sr-only">${escapeHtml(title)}</span><input type="text" autocomplete="off"></label><div class="ask-row"><button type="button" class="btn secondary" data-a="no">취소</button><button type="button" class="btn" data-a="yes">${escapeHtml(yes)}</button></div>`;
+    const i = q1('input', d), end = v => { if (!d.isConnected) return; d.close(); d.remove(); done(v); }; i.value = value;
+    d.addEventListener('cancel', e => { e.preventDefault(); end(null); }); d.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && e.target === i && !e.isComposing) { e.preventDefault(); end(i.value); } });
+    d.onclick = e => { const b = e.target.closest('[data-a]'); if (b) end(b.dataset.a === 'yes' ? i.value : null); };
+    document.body.append(d); d.showModal(); i.focus(); i.select();
+  });
+}
+
 /* ---------- 작업방 ---------- */
 const roomBusy = id => (typeof desk === 'object' && desk.run && desk.run.loopId === id ? '지금 돌고 있는 작업방이라' : typeof desk === 'object' && desk.rec && desk.rec.loopId === id ? '녹화하고 있는 작업방이라' : '');
 function roomGo(id) { if (id !== activeId && loopBy(id)) { activeId = id; renderAll(); } }

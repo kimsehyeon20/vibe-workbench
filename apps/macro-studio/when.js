@@ -93,7 +93,7 @@ const LAST_SAY = { ok: ['✔', '끝까지 했어요'], bad: ['⚠', '멈췄어�
 function lastWhen(d, now = new Date()) { return whenDate(d, now).startsWith('오늘') ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : whenDate(d, now).startsWith('어제') ? '어제' : `${d.getMonth() + 1}/${d.getDate()}`; }
 function roomMarks(l) {   // app.js 의 renderChips 가 이름 뒤에 붙임
   const out = [], add = (c, t, title) => { const i = document.createElement('span'); i.className = 'room-icon ' + c; i.textContent = t; i.title = title; out.push(i); }, w = whenOf(l), x = inDesk() && deskLast.get(l.folder);
-  if (w) add('when', '⏰', `예약 실행: ${whenSay(w)}`); const eye = inDesk() && typeof watchMark === 'function' && watchMark(l); if (eye) add(...eye);
+  if (w) add('when', `⏰ ${w.times[0]}${w.times.length > 1 ? ` 외 ${w.times.length - 1}` : ''}`, `예약 실행: ${whenSay(w)}`); const eye = inDesk() && typeof watchMark === 'function' && watchMark(l); if (eye) add(...eye);
   if (x && l.steps.length) add('last ' + x.kind, `${LAST_SAY[x.kind][0]} ${lastWhen(x.at)}`, `지난 실행 ${whenDate(x.at)}${x.run.auto ? ` (저절로${x.run.why ? ' — ' + x.run.why : ''})` : ''}: ${LAST_SAY[x.kind][1]}${x.run.stopReason && x.kind !== 'ok' ? ` — ${x.run.stopReason}` : ''}`);
   return out;
 }
@@ -104,7 +104,7 @@ async function deskLasts() {
     r.list.forEach(x => { if (x.text === null || x.text === undefined) return; const y = lastRead(x); if (!y) return; const was = deskLast.get(x.folder); deskLast.set(x.folder, { ...y, name: x.name, size: x.size }); if (!was || was.key !== y.key || was.kind !== y.kind) ch = true; });
     deskLast.forEach(x => { if (x.kind === 'on' && Date.now() - x.seen > 18e5) { x.kind = 'bad'; ch = true; } });
     desk.lastCh = desk.lastCh || ch; if (desk.lastCh && !dragId && !q1('#st-menu')) { desk.lastCh = false; const f = document.activeElement && document.activeElement.closest('.room'), id = f && f.dataset.loop; renderChips(); const c = id && q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c) c.focus({ preventScroll: true }); }
-    deskPast();
+    if (!desk.lastOnce) { desk.lastOnce = true; deskBar(); } deskPast();
   } catch { /* 폴더가 잠깐 잠김 → 다음에 */ }
   desk.lastBusy = false;
 }

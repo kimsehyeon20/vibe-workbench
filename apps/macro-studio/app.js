@@ -192,7 +192,7 @@ function textOpDesc(s) {
   }
 }
 /* 오늘 날짜/시간에서 뽑을 조각 (화면을 안 읽고 PC 시계로 넣음 → 빠르고 정확, .ahk 도 됨) */
-const DATE_PARTS = { yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', dot: '날짜 (2026.10.07)', slash: '날짜 (2026/10/07)', num: '날짜 (20261007)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
+const DATE_PARTS = { date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년 10월 7일)', dot: '날짜 (2026.10.07)', slash: '날짜 (2026/10/07)', num: '날짜 (20261007)', yyyy: '연 (2026)', M: '월 (3)', MM: '월 (03)', d: '일 (7)', dd: '일 (07)', HH: '시 (14)', mm: '분 (05)', time: '시각 (14:05)' };
 /* 어느 날부터 셀지 (P5): 비우면 오늘. 며칠 뒤/전(dateOffset)은 거기서 셈 → [이번 달 1일 + 24일] = 이번 달 25일 */
 const DATE_BASE = { today: '오늘', first: '이번 달 1일', last: '이번 달 말일', pfirst: '지난달 1일', plast: '지난달 말일' };
 function dateBaseOf(s) { return Object.hasOwn(DATE_BASE, s.dateBase) ? s.dateBase : 'today'; }
@@ -2200,7 +2200,7 @@ function setType(type) {
     clipsave: { type, img: freeImgName(activeLoop(), '복사이미지') },
     imgpaste: { type, img: clipImgNames(activeLoop()).slice(-1)[0] || '' },
     aiask:    { type, who: 'ai', question: '', answer: 'yesno', choices: '', see: 'screen', region: reg(0, 0, 800, 600), saveTo: 'AI답', model: 'conn' },
-    setvar:   { type, name: varNames(activeLoop())[0] || '변수1', from: 'text', value: '', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), datePart: 'yyyy', dateOffset: 0, askText: '', askDefault: '' },
+    setvar:   { type, name: varNames(activeLoop())[0] || '변수1', from: 'text', value: '', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), datePart: 'date', dateOffset: 0, askText: '', askDefault: '' },
     repeat:   { type, alias: '', count: 3, children: [] },
     group:    { type, alias: '', children: [] },
     call:     { type, loop: (callCan()[0] || {}).id || '', name: '' },
@@ -2237,7 +2237,7 @@ function toggle(group, label) { return `<div class="field"><div class="chk-row" 
 function selF(lbl, k, opts) { return `<label class="field"><span>${lbl}</span><select data-k="${k}">${Object.entries(opts).map(([v, t]) => `<option value="${v}"${String(draft[k]) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; }
 function varHint() {
   const names = varNames(activeLoop());
-  return `<p class="hint"><b>{변수이름}</b>을 넣으면 실행할 때 그 값으로 바뀌어요.${names.length ? ` 지금 변수: ${names.map(n => `<code>{${escapeHtml(n)}}</code>`).join(' ')}` : ' (작업방 설정에서 변수를 만들 수 있어요)'}</p>`;
+  return `<p class="hint"><b>{변수이름}</b>을 넣으면 실행할 때 그 값으로 바뀌어요.${names.length ? ` 지금 변수: ${names.map(n => `<code>{${escapeHtml(n)}}</code>`).join(' ')}` : ' (📦 변수 칸에서 만들 수 있어요)'}</p>`;
 }
 /* 화면 좌표/커서 기준 네모 입력 (조건·읽기용) */
 function regionInputs(regKey, modeKey, title) {
@@ -3052,6 +3052,7 @@ function hideSheet(s, bg) {
 $('#add-loop').onclick = () => {
   const l = { id: uid(), name: `작업방 ${state.loops.length + 1}`, delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: [] };
   state.loops.push(l); ensureFolders(); activeId = l.id; save(); renderAll();
+  if (inDesk()) { const n = $('#loop-name'); n.focus(); n.select(); }   // 이름부터 (W4: 어디서 고치는지 못 찾음)
 };
 function addDeleteLoopButton() {
   if ($('#del-loop')) return;
@@ -15756,7 +15757,7 @@ function genRecorder() {
     '  $hint.Text = "F8 = 잠깐 멈춤·계속   F9 = 끝내고 프로그램으로`nF7 = 마우스 아래 글자를 읽거나, 뜰 때까지 기다리기 넣기`n비밀번호 칸의 글자는 적지 않고, 실행할 때 가려서 물어요."',
     '  $bDrop = Btn "녹화 버리기" {   # 녹화한 것이 있으면 한 번 물음 (묻는 동안은 녹화를 멈춰 둠)',
     '    $on = $script:rec -and $hook.Active; if($on){ $hook.Active = $false; $core.EndText(); $core.PauseClock($hook.Now) }',
-    '    $n = $core.Copy().Length; if($n -gt 0 -and -not (Ask ("지금 녹화한 동작 " + $n + "개를 버리고 끝낼까요?`n전부터 있던 동작은 그대로 있어요."))){ if($on -and -not $script:lived){ $core.ResumeClock($hook.Now); $hook.Active = $true }; return }',
+    '    $n = $core.Copy().Length; if($n -gt 0 -and -not (Ask ("지금 녹화한 동작 " + $n + "개를 버릴까요?`n(녹화 창이 닫혀요. 전부터 있던 동작은 그대로 있어요.)"))){ if($on -and -not $script:lived){ $core.ResumeClock($hook.Now); $hook.Active = $true }; return }',
     '    if($script:lived){ return }; $core.Clear(); LiveEnd',
     '  }',
     '  if($Point){ $form.Text = "화면에서 집기 — 매크로 설계소"; $bDrop.Visible = $false; $bRec.Visible = $false; $bDel.Visible = $false; $opt.Visible = $false; $lb.Visible = $false; $hint.Visible = $false }',

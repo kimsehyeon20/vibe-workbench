@@ -290,7 +290,7 @@ function tplOpen() {
     b.onclick = () => {
       const l = tplCreate(b.dataset.tpl); if (!l) return;
       tplClose();
-      toast(`"${l.name}" 작업방을 만들었어요 — 빨간 표시를 채우세요`);
+      let n = 0; walkOn(l.steps, s => { if (stepIssue(s)) n++; }); toast(`"${l.name}" 작업방을 만들었어요 — ${n ? `빨간 표시 ${n}곳을 채우세요` : '채울 곳 없이 바로 돌려 볼 수 있어요'}`);
     };
   });
   showSheet('#tpl-sheet', '#tpl-bg');
