@@ -41,6 +41,7 @@
     <input type="text" id="loop-name" placeholder="예: 메일 보내기" autocomplete="off">
   </label>
 
+  <section class="drill" id="drill" aria-label="첫 녹화 연습" hidden></section>
   <section class="start" id="start" aria-label="시작하는 법">
     <p class="start-q">어떻게 만들까요?</p>
     <div class="start-row">
@@ -48,7 +49,7 @@
       <button type="button" class="start-btn" id="ai-open"><b>🤖 말로 만들기</b><span>하고 싶은 일을 적으면 AI가 만들고 고쳐요</span></button>
       <button type="button" class="start-btn" id="tpl-open"><b>📚 견본 고르기</b><span>자주 하는 업무에서 빈칸만 채워요</span></button>
     </div>
-    <p class="start-more">처음이면 <button type="button" class="mini" id="start-practice">🎓 3분 연습하기</button> <a href="guide.html" target="_blank" rel="noopener">📘 따라 하는 안내서</a></p>
+    <p class="start-more">처음이면 <button type="button" class="mini" id="start-practice">🎓 3분 연습하기</button> <span>— 연습 화면에서 직접 녹화해 보고 돌려 봐요</span> · <a href="guide.html" target="_blank" rel="noopener">📘 따라 하는 안내서</a></p>
     <div class="card start-how" id="start-how" hidden></div>
   </section>
 
@@ -56,7 +57,7 @@
   <section class="steps-head">
     <h2>동작 순서</h2>
     <span class="undo" hidden><button type="button" class="mini ghost" id="undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button type="button" class="mini ghost" id="redo" title="다시 하기 (Ctrl+Y)" aria-label="다시 하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button></span>
-    <span class="count" id="steps-count"></span>
+    <span class="count" id="steps-count"></span><span class="saved" id="saved" role="status" title="고칠 때마다 저절로 저장돼요. 창을 그냥 닫아도 괜찮아요"></span>
   </section>
   <div class="rec-at" id="rec-at" hidden></div>
   <ol class="steps" id="steps"></ol>

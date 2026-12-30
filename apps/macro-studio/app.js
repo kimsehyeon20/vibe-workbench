@@ -140,7 +140,7 @@ const SIMS = { 100: '똑같이', 95: '거의 같게', 85: '비슷하게', 75: '�
 const AFTERS = { none: '(없음)', enter: '엔터(다음 줄)', tab: '탭(다음 칸)' };
 
 /* 조건 동작: 무엇을 확인 / 비교 연산자 */
-const WHAT = { region: '화면 영역 글자·숫자', var: '변수 값', web: '웹 요소가 있는지', img: '이미지가 보이는지', text: '글자가 보이는지' };
+const WHAT = { region: '화면 영역 글자·숫자', var: '변수 값', web: '웹 화면에 단추·칸이 있는지', img: '이미지가 보이는지', text: '글자가 보이는지' };
 const CTYPE = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '고르는 칸' };   // 녹화기 KindOf·PS WebTypes·파이썬 _WEB_TYPES 와 같은 이름
 const OPS_NUM = { gt: '보다 큼 (>)', lt: '보다 작음 (<)', ge: '크거나 같음 (≥)', le: '작거나 같음 (≤)', eq: '같음 (=)', ne: '다름 (≠)', empty: '비었음 (못 읽음)' };
 const OPS_TEXT = { has: '포함', eq: '같음 (=)', ne: '다름 (≠)', empty: '비었음 (못 읽음)' };
@@ -1137,6 +1137,7 @@ function normalize(s) {
     if (typeof l.delay !== 'number') l.delay = 3;
     if (typeof l.startAt !== 'string') l.startAt = '';
     if (typeof l.imgDir !== 'string') l.imgDir = 'images';
+    if (![1, 2, 3].includes(l.drill)) delete l.drill;   // 🎓 첫 녹화 연습 (easy.js)
     if (l.askRun !== false) delete l.askRun;   // ▶ 실행 전에 묻기: 끈 것만 적음 (W3)
     if ('icon' in l && !/^(on|[0-9])$/.test(l.icon)) delete l.icon;   // 🖥️ 바탕화면 아이콘이 있음 ('on' 또는 단축키 숫자, K7)
     if ('when' in l && !(/^([01]\d|2[0-3]):[0-5]\d(,([01]\d|2[0-3]):[0-5]\d){0,5}\/[1-9]\d{0,2}$/.test(l.when) && Number(l.when.split('/')[1]) < 128)) delete l.when;   // ⏰ 정해진 시각에 저절로 ('08:50,13:00/62' = 시각들/요일 비트, L1)
@@ -3247,7 +3248,7 @@ async function doStepPreview(s, fast) {
       const w = s.what || 'region';
       if (w === 'region') showRegions(s);
       else if ((w === 'img' || w === 'text') && s.area === 'region') drawRegion('prev-region', 'screen', s.region || {}, 'r1');
-      badge(w === 'var' ? '❓ 변수 확인' : w === 'web' ? '❓ 웹 요소 있나' : w === 'img' ? '❓ 이미지 보이나' : w === 'text' ? '❓ 글자 보이나' : (s.src === 'region2' ? '❓ 두 영역 비교' : '❓ 조건 확인'));
+      badge(w === 'var' ? '❓ 변수 확인' : w === 'web' ? '❓ 단추·칸 있나' : w === 'img' ? '❓ 이미지 보이나' : w === 'text' ? '❓ 글자 보이나' : (s.src === 'region2' ? '❓ 두 영역 비교' : '❓ 조건 확인'));
       setCap(condDesc(s) + ' (미리보기는 "맞음"으로 가정)'); const r = await wait(c(1500)); hideRegions(); return r;
     }
     case 'check': {
@@ -3393,7 +3394,7 @@ function b64decodeUtf8(b64) {
 /* --- 설계도: 받은 코드 파일 끝에 심어 두면, 웹에 다시 불러와 그대로 복원 --- */
 const DESIGN_BEGIN = 'MACRO-STUDIO-DESIGN-BEGIN', DESIGN_END = 'MACRO-STUDIO-DESIGN-END';
 function designOf(l, keep) {   // keep = 🧩 부르는 동작을 그대로 (이 PC 의 실행 폴더). 아니면 펼쳐서 — 받는 사람에게는 그 작업방이 없음
-  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when; delete loop.watch; delete loop.askRun;   // 받는 사람에게는 처음 실행할 때 다시 물음 (W3)
+  const loop = JSON.parse(JSON.stringify(keep ? l : flatCalls(l))); delete loop.moreImg; delete loop.icon; delete loop.when; delete loop.watch; delete loop.askRun; delete loop.drill;   // 받는 사람에게는 처음 실행할 때 다시 물음 (W3)
   const used = [];
   walkSteps(loop.steps, s => {
     delete s.called; delete s.pic;   // 내 단축키는 지금 키로 적어 두고(다른 기기에서도 동작), 정의도 함께 담음
@@ -15696,13 +15697,13 @@ function genPcCheck() {
     '  if(-not $info.isWin){ $h += "윈도우가 아니에요 — 매크로를 돌릴 윈도우 PC 에서 다시 점검하세요." }',
     '  elseif($psOk){ $h += "추천: 무설치(윈도우) 방식 — 설치 없이 모든 기능을 써요." }',
     '  elseif($st["python"] -eq "ok"){ $h += "추천: 파이썬(.py) 방식 — 무설치(PS)가 막혀 있어요." }',
-    '  elseif($st["ahk"] -eq "ok"){ $h += "추천: AutoHotkey(.ahk) 방식 — 무설치·파이썬이 안 돼요(웹 요소 찾기·엑셀은 .ahk 에서 안 돼요)." }',
+    '  elseif($st["ahk"] -eq "ok"){ $h += "추천: AutoHotkey(.ahk) 방식 — 무설치·파이썬이 안 돼요(웹 화면 단추·칸 찾기·엑셀은 .ahk 에서 안 돼요)." }',
     '  else { $h += "무설치가 막혔고 파이썬·AutoHotkey 도 없어요 — 정책을 우회하지 말고 전산 담당자에게 PowerShell 스크립트 실행이나 파이썬 설치가 되는지 물어보세요." }',
     '  if($st["lang"] -eq "no"){ $h += ("PowerShell 이 제한 모드(" + [string]$info.lang + ")예요 — 무설치(PS) 매크로가 제대로 안 돌아요. 회사 정책이니 우회하지 말고 파이썬(.py) 방식을 쓰거나 전산 담당자에게 물어보세요.") }',
     '  if($block){ $h += ("회사 그룹 정책이 PowerShell 파일 실행을 막아요(" + $gpo + ") — .bat 의 Bypass 도 안 먹어요. 무설치(PS) 대신 파이썬·AutoHotkey 방식으로 하거나 전산 담당자에게 물어보세요.") }',
     '  elseif($gpo -eq "RemoteSigned"){ $h += "회사 그룹 정책이 RemoteSigned 예요 — 인터넷에서 받은 .ps1 은 막힐 수 있어요(서명 오류). 회사 규정이 허락하면 받은 zip·파일의 속성에서 \'차단 해제\'를 체크한 뒤 풀어서 실행하세요." }',
-    '  if($st["addtype"] -eq "no" -and $st["lang"] -ne "no"){ $h += "C# 부품을 못 만들어요(보안 프로그램이나 정책) — 무설치 매크로의 웹 요소 찾기·녹화기·키 입력이 안 돼요. 파이썬(.py) 방식을 쓰세요." }',
-    '  if($st["uia"] -eq "no"){ $h += "UIA(화면 요소 읽기)를 못 써요 — 웹 요소 찾기(이름)가 안 돼요. 이미지·글자(OCR) 찾기로 만드세요." }',
+    '  if($st["addtype"] -eq "no" -and $st["lang"] -ne "no"){ $h += "C# 부품을 못 만들어요(보안 프로그램이나 정책) — 무설치 매크로의 웹 화면 단추·칸 찾기·녹화기·키 입력이 안 돼요. 파이썬(.py) 방식을 쓰세요." }',
+    '  if($st["uia"] -eq "no"){ $h += "UIA(화면 요소 읽기)를 못 써요 — 웹 화면 단추·칸 찾기(이름)가 안 돼요. 이미지·글자(OCR) 찾기로 만드세요." }',
     '  if($st["excel"] -eq "no"){ $h += "엑셀이 없어요 — 엑셀 칸 넣기·엑셀 칸 값·📗 엑셀 줄마다는 못 써요(클립보드 붙여넣기로 대신)." }',
     '  if($st["python"] -eq "ok" -and [string]$info.pyMiss -ne ""){ $h += ("파이썬 방식으로 받으면 처음 한 번 .bat 이 부품(" + [string]$info.pyMiss + ")을 설치해요 — 회사망에서 설치(pip)가 막히면 무설치 방식을 쓰세요.") }',
     '  if([int]$info.screens -ge 2){ $h += ("화면이 " + [int]$info.screens + "개예요 — 좌표·이미지 찾기는 매크로를 만든 때와 화면 배치·배율이 같아야 맞아요.") }',
@@ -15750,7 +15751,7 @@ function genPcCheck() {
     '    if($c -gt 0 -and ($nn * 2) -lt $c){ $h += ($script:KIND[$k] + " " + $c + "개 중 이름 있는 건 " + $nn + "개 — 이름으로 찾기 어려운 게 많아요. 그런 건 녹화기(가리키기)가 숨은 이름(id)·옆 글자로 잡아 줘요. 그래도 안 되면 녹화한 자리·이미지로 찾으세요.") }',
     '  }',
     '  if($null -ne $nc -and -not $nc.cut -and [int]$nc.any -lt [int]$nc.n){ $h += ("이름 없는 칸 " + ([int]$nc.n - [int]$nc.any) + "개는 숨은 이름(id)·옆 글자로도 못 찾아요 — 녹화한 자리·이미지로 찾거나, 찾아지는 칸을 누른 뒤 Tab 으로 옮겨 가세요.") }',
-    '  if(-not $part -and ([string]$proc) -match "^(msedge|chrome|iexplore|firefox|whale|opera|brave)$" -and [int]$r.cnt["Document"] -eq 0){ $h += "브라우저 내용(문서)을 UIA 가 못 봐요 — 웹 요소 찾기(이름) 대신 이미지·글자(OCR) 찾기로 하세요." }',
+    '  if(-not $part -and ([string]$proc) -match "^(msedge|chrome|iexplore|firefox|whale|opera|brave)$" -and [int]$r.cnt["Document"] -eq 0){ $h += "브라우저 내용(문서)을 UIA 가 못 봐요 — 웹 화면 단추·칸 찾기(이름) 대신 이미지·글자(OCR) 찾기로 하세요." }',
     '  if([int]$r.off -gt [int]$r.scr){ $h += ("화면 밖 단추·칸·링크 " + ([int]$r.off - [int]$r.scr) + "개는 매크로가 알아서 스크롤하지 못해요 — 그걸 누르는 동작 앞에 스크롤 동작을 넣으세요.") }',
     '  if($r.cut){ $h += ("요소가 많아 " + [int]$r.n + "개까지만 셌어요(비율은 참고용).") }',
     '  if([int]$r.lost -gt 0){ $h += ("세는 동안 사라진 요소가 있어 " + [int]$r.lost + "곳을 못 셌어요 — 화면이 다 뜬 뒤 다시 점검하면 정확해요.") }',
@@ -18251,7 +18252,7 @@ const HELP = `
 <ul>
 <li><b>이름·폴더</b>: 동작마다 <b>이미지 이름</b>을 정하면 <code>이미지폴더\\이름.png</code> 를 찾아요. 폴더는 작업방 설정의 <b>이미지 폴더</b>(기본 <code>images</code>, 매크로 폴더 기준. <code>C:\\...</code>처럼 전체 경로도 가능).</li>
 <li><b>찍기</b>: 실행할 때 없는 이미지가 있으면 <b>"지금 찍을까요?"</b>가 떠요 → [예] → 찾을 버튼을 드래그. 다시 찍으려면 START 메뉴 <b>[이미지 찍기]</b>(작업방마다 그 작업방 이미지만). png 파일을 같은 이름으로 바꿔 넣어도 돼요.</li>
-<li><b>무엇을 보고 찾나</b>: <b>지금 화면에 보이는 모습</b>(모니터 전체)에서 찾아요. 다른 창에 가려졌거나 스크롤 밖에 있으면 못 찾아요(🧭 웹 요소는 스크롤 밖이어도 돼요). 필요하면 앞에 <b>창을 앞으로</b> 동작을 두세요.</li>
+<li><b>무엇을 보고 찾나</b>: <b>지금 화면에 보이는 모습</b>(모니터 전체)에서 찾아요. 다른 창에 가려졌거나 스크롤 밖에 있으면 못 찾아요(🧭 웹 화면의 단추·칸은 스크롤 밖이어도 돼요). 필요하면 앞에 <b>창을 앞으로</b> 동작을 두세요.</li>
 <li><b>글자도 되나</b>: 글자를 그림으로 찍으면 <b>그 글꼴·크기·색 그대로일 때만</b> 찾아요. 글자 내용으로 찾으려면 <b>🔤 보이는 글자 찾아 누르기</b>(OCR)이 더 튼튼해요.</li>
 <li><b>여러 개 있으면</b>: <b>위→아래, 왼쪽→오른쪽</b> 순서로 셉니다. "몇 번째"로 고르고, <b>"지정한 네모 안만"</b>으로 범위를 좁히면 엉뚱한 걸 덜 골라요(더 빨라요).</li>
 <li><b>비슷한 것도 찾기</b>: <b>닮은 정도</b>(똑같이 / 거의 / 비슷 / 느슨)와 <b>밝기 차이 무시</b>로 조금 다른 것도 찾아요. 단, <b>내용이 다른 표(값이 바뀌는 엑셀)</b>는 값 부분을 빼고 <b>제목·머리글처럼 안 바뀌는 부분만</b> 찍으세요. <b>사람마다 다르게 찍은 사진</b>(각도·크기·구도가 다름)은 이 방식으로 찾을 수 없어요.</li>

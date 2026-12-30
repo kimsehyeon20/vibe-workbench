@@ -42,7 +42,7 @@ function daysApply(l, picks) {
   const same = (s, p) => s.type === 'setvar' && s.from === 'date' && dateBaseOf(s) === p.fit.base && num(s.dateOffset) === p.fit.off && s.datePart === p.part;
   const names = new Map(); picks.forEach(p => {   // 변수는 나온 차례대로
     let v = l.steps.slice(0, lead()).find(s => same(s, p));
-    if (!v) { const used = new Set(varNames(l, true)); let name = p.fit.name, i = 2; while (used.has(name)) name = p.fit.name + i++; v = { id: uid(), type: 'setvar', name, from: 'date', value: '', datePart: p.part, dateOffset: p.fit.off, ...(p.fit.base === 'today' ? {} : { dateBase: p.fit.base }) }; l.steps.splice(lead(), 0, v); } names.set(p, cleanVarName(v.name));
+    if (!v) { const used = new Set(varNames(l, true)); let name = p.fit.name, i = 2; while (used.has(name)) name = p.fit.name + i++; v = { id: uid(), type: 'setvar', name, from: 'date', value: '', datePart: p.part, dateOffset: p.fit.off, ...(p.fit.base === 'today' ? {} : { dateBase: p.fit.base }), note: '돌리는 날의 날짜를 구해 두는 줄 (📅 날짜를 맞출 때 넣음)' }; l.steps.splice(lead(), 0, v); } names.set(p, cleanVarName(v.name));
   });
   picks.slice().sort((a, b) => b.at - a.at).forEach(p => {   // 한 칸에 둘이면 뒤엣것부터 (앞에서 바꾸면 자리가 밀림)
     const t = String(p.step[p.k]); p.step[p.k] = t.slice(0, p.at) + `{${names.get(p)}}` + t.slice(p.at + p.word.length);

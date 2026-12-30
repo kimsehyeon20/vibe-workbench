@@ -51,6 +51,7 @@ async function screen() {
       if (m.do === 'hello') r.text = JSON.stringify(ws);
       if (m.do === 'when') { if (window.__no) r = { ok: false, err: window.__no }; else { if (m.what !== 'list') window.__tasks = window.__tasks.filter(x => x.folder !== m.folder); if (m.what === 'set') window.__tasks.push({ folder: m.folder, times: m.times, days: m.days, next: '' }); r = { ok: true, list: window.__tasks.slice() }; } }
       if (m.do === 'runs') r = { ok: true, list: m.folders.filter(f => window.__logs[f]).map(f => { const [name, text] = window.__logs[f]; return { folder: f, name, size: text.length, text: m.have.includes(`|${f}:${name}:${text.length}|`) ? null : text }; }) };
+      if (m.do === 'log.read' && window.__logs[m.folder]) { const [name, text] = window.__logs[m.folder]; r = { ok: true, name, names: [name], text }; }
       setTimeout(() => window.__ev({ id: m.id, ...r }), 5); } } };
     window.__logs['macro-1'] = ['2026-12-23.log', '08:50:00\t[저절로] 정한 시각이 됨\r\n08:50:11\t=== 시작: 아침 보고\r\n08:50:12\t▶ 1초 기다리기  #A1\r\n08:50:14\t[오류] 화면에서 "저장"을 못 찾았어요\r\n09:00:15\t=== 멈춤: 10분 동안 아무도 없어 끝냈어요\r\n'];
     window.__logs['macro-2'] = ['2026-12-22.log', '18:00:00\t=== 시작: 나\r\n18:00:01\t▶ 1초 기다리기  #B1\r\n18:00:02\t=== 끝까지 실행했어요\r\n18:05:00\t[시험 실행]\r\n18:05:00\t=== 시작: 나\r\n18:05:01\t=== 멈춤: 종료(F9)\r\n18:06:00\t[골라서 실행]\r\n18:06:00\t=== 시작: 나\r\n18:06:01\t=== 멈춤: 종료(F9)\r\n'];

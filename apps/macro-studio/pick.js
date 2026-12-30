@@ -164,7 +164,7 @@ const roomBusy = id => (typeof desk === 'object' && desk.run && desk.run.loopId 
 function roomGo(id) { if (id !== activeId && loopBy(id)) { activeId = id; renderAll(); } }
 function roomDup(id) {
   const src = loopBy(id); if (!src) return; const copy = JSON.parse(JSON.stringify(src));
-  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; delete copy.when; delete copy.watch; delete copy.askRun; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
+  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; delete copy.when; delete copy.watch; delete copy.askRun; delete copy.drill; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
   state.loops.splice(state.loops.indexOf(src) + 1, 0, copy); ensureFolders(); activeId = copy.id; save(); renderAll(); toast('작업방을 복제했어요');
 }
 async function roomDel(id) {

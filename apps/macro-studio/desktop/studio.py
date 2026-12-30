@@ -624,11 +624,12 @@ class Studio:
             self.win.stop(self.run['proc'])
         return {}
 
-    def do_log_read(self, m, i):   # 가장 최근 실행 기록 (끝 1MB)
-        a = newest(os.path.join(self.loop_dir(S(m, 'folder')), '실행기록'), '', '.log')
+    def do_log_read(self, m, i):   # 실행 기록 하나 (끝 1MB). name 이 목록에 없거나 비었으면 가장 최근 것. names = 고를 수 있는 날짜들
+        a = newest(os.path.join(self.loop_dir(S(m, 'folder')), '실행기록'), '', '.log')[:60]
         if not a:
-            return {'text': ''}
-        return {'text': read_new({'log': a[0], 'pos': max(0, os.path.getsize(a[0]) - 1000000)}), 'name': os.path.basename(a[0])}
+            return {'text': '', 'names': []}
+        p = next((x for x in a if os.path.basename(x) == S(m, 'name')), a[0])
+        return {'text': read_new({'log': p, 'pos': max(0, os.path.getsize(p) - 1000000)}), 'name': os.path.basename(p), 'names': [os.path.basename(x) for x in a]}
 
     def do_runs(self, m, i):   # 작업방마다 마지막 실행 기록의 끝부분 (L2). 화면이 읽어 ✔·⚠ 로 보여 줌
         out, have = [], S(m, 'have')
@@ -694,7 +695,7 @@ class Studio:
         return u if re.fullmatch(r'https://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*', u) else ''
 
     def link_out(self, u):   # 새 창으로 열리는 링크: 이 창은 그대로 두고 평소 쓰는 브라우저로 (안내서·연습장은 프로그램 폴더의 파일로)
-        m = re.match(re.escape(self.url) + r'(guide|practice)\.html(?:\Z|[?#])', u)
+        m = re.match(re.escape(self.url) + r'(guide|first|practice)\.html(?:\Z|[?#])', u)
         if m:
             self.win.open(os.path.join(self.prog, 'app', m.group(1) + '.html'))
         elif re.match(r'https?://', u) and not u.startswith(self.url):

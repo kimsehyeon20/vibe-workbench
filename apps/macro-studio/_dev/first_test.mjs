@@ -1,6 +1,6 @@
 // 개발용: 🙂 처음 쓰는 사람 눈으로 고친 것(W3) 시험.  node apps/macro-studio/_dev/first_test.mjs [출력폴더]
 // 의도를 모르는 사람들이 막혔던 곳: ① 끝낸 까닭에 맞는 표시(✔ ⏹ ✖) … PC 쪽은 대역(다리만)이고 화면은 진짜
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..'), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'first-test-')), pics = !!process.argv[2]; fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}\n   나온 것 ${JSON.stringify(a)}\n   바란 것 ${JSON.stringify(b)}`);
 const L = (id, name, folder, steps, o) => ({ id, name, folder, delay: 0, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps, ...o });
@@ -13,7 +13,7 @@ async function open(loops, o = {}) {
   await p.clock.install({ time: new Date(o.now || '2026-12-30T10:00:00+09:00') });
   await p.addInitScript(([ws, slow]) => {
     const ls = []; window.__sent = []; window.__tasks = []; window.__ev = o => ls.forEach(f => f({ data: o }));
-    window.chrome = { webview: { addEventListener: (_, f) => ls.push(f), postMessage: s => { const m = JSON.parse(s); window.__sent.push(m); const r = { ok: true, root: 'C:\\ms', site: '', text: m.do === 'hello' ? JSON.stringify(ws) : '', ai: { has: false }, screen: { w: 1920, h: 1080 }, list: m.do === 'when' ? window.__tasks : [] };
+    window.chrome = { webview: { addEventListener: (_, f) => ls.push(f), postMessage: s => { const m = JSON.parse(s); window.__sent.push(m); const r = { ok: true, root: 'C:\\ms', site: '', text: m.do === 'hello' ? JSON.stringify(ws) : '', ai: { has: false }, screen: { w: 1920, h: 1080 }, list: m.do === 'when' ? window.__tasks : [], ...(m.do === 'log.read' ? (window.__days ? { names: Object.keys(window.__days), name: m.name in window.__days ? m.name : Object.keys(window.__days)[0], text: window.__days[m.name in window.__days ? m.name : Object.keys(window.__days)[0]] } : { names: [] }) : {}) };
       if (m.do === 'hello' && slow) { window.__hello = () => window.__ev({ id: m.id, ...r }); return; } setTimeout(() => window.__ev({ id: m.id, ...r }), 5); } } };
   }, [{ screen: { w: 1920, h: 1080 }, loops }, !!o.slow]);
   await p.goto('https://macro-studio.example/studio.html'); if (!o.slow) { await p.waitForFunction(() => desk.ready); await p.clock.runFor(1200); }
@@ -136,5 +136,33 @@ async function words() {
   await p.evaluate(() => { activeId = 'B'; renderAll(); roomWhen('B'); }); await p.locator('.when-box [data-tip="scene"]').click(); eq(await p.evaluate(() => editingId), 's0', '주소를 모르면 시작 화면을 엶'); await p.done('예약');
 }
 
-const all = { marks, ask, days, rooms, words }, only = process.env.ONLY; await Promise.all(Object.entries(all).filter(([k]) => !only || only.split(',').includes(k)).map(async ([k, f]) => { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 9).filter(x => x.trim()).join(' | ')}`); } }));
+/* ---------- ⑥ 첫 녹화 연습 · 날짜로 고르는 지난 기록 · 저절로 저장됨 · 메뉴를 잘못 두 번 누름 ---------- */
+async function drill() {
+  let p = await open([L('A', '작업방 1', 'macro-1', [])]); const now = () => p.evaluate(() => { const b = document.getElementById('drill'), n = b.querySelector('li.now b'); return b.hidden ? '숨김' : n ? n.textContent : b.querySelector('.drill-top span').textContent; }), hint = () => p.evaluate(() => [...document.querySelectorAll('.drill-hint')].map(b => b.dataset.desk).join());
+  eq(await now(), '숨김', '처음에는 안 보임'); await p.click('#start-practice'); eq([await p.evaluate(() => [state.loops.length, activeLoop().name, activeLoop().steps.length]), await now(), await p.locator('#start').isVisible()], [[1, '첫 녹화 연습', 0], '연습 화면 열기', false], '빈 첫 방을 그대로 씀 — 다 만들어진 목록이 아니라 빈 방');
+  await p.click('#drill [data-drill="open"]'); await p.waitForFunction(() => /직접 녹화/.test(document.querySelector('#drill li.now').textContent)); eq([(await p.sent('link')).map(m => m.url), await hint()], [['https://macro-studio.example/first.html'], 'rec'], '연습 화면을 열고 ● 녹화를 가리킴');
+  await recEnd(p, [set('i1', '품목', '볼펜'), set('i2', '수량', '10'), btn('i3', '신청하기')]); await p.waitForFunction(() => activeLoop().steps.length === 3); eq([await now(), await hint()], ['돌려 보기', 'run'], '녹화가 들어오면 ▶ 실행을 가리킴');
+  const id = i => p.evaluate(i => activeLoop().steps[i].id, i), go = async o => p.ran([`▶ 가  #${await id(0)}`, `▶ 나  #${await id(2)}`, o === 'bad' ? '[오류] 없음' : '=== 끝까지 실행했어요'], o === 'dry' ? { mode: 'dry' } : o === 'bad' ? { code: 1 } : {});
+  await go('dry'); eq(await now(), '돌려 보기', '시험 실행은 돌린 것이 아님'); await go('bad'); eq(await now(), '돌려 보기', '멈추면 그대로'); await go(); eq(await now(), '값만 바꿔 다시', '끝까지 돌면 다음'); await go(); eq(await now(), '값만 바꿔 다시', '안 바꾸고 다시 돌리면 그대로');
+  await p.evaluate(() => { activeLoop().steps[1].value = '20'; save(); renderAll(); }); await go(); eq([await now(), await hint()], ['다 했어요', ''], '값을 바꿔 돌리면 끝'); await p.pic('drill');
+  eq(await p.evaluate(() => { const l = activeLoop(), o = JSON.parse(JSON.stringify(state)); restoreAll(o); const kept = activeLoop().drill; o.loops[0].drill = '<b>'; restoreAll(o); const bad = 'drill' in activeLoop(); activeLoop().drill = 3; renderAll(); return [kept, bad, 'drill' in designOf(activeLoop()).loop]; }).catch(e => String(e)), [3, false, false], '저장은 되고, 이상한 값은 버리고, 내보낼 때는 뺌');
+  await p.click('#drill [data-drill="mine"]'); eq([await p.evaluate(() => [state.loops.length, activeLoop().steps.length]), await now()], [[2, 0], '숨김'], '내 업무 녹화할 작업방');
+  await p.click('#start-practice'); eq(await p.evaluate(() => [state.loops.length, activeLoop().name, activeLoop().drill]), [3, '첫 녹화 연습 2', 1], '이미 쓰는 방은 안 건드리고 새 방에서'); await p.click('#drill [data-drill="end"]'); eq([await now(), await p.locator('#start').isVisible()], ['숨김', true], '그만 보기'); await p.done('연습');
+  // 연습 화면(first.html): 여러 번 넣어도 되고, 빠진 칸은 알려 줌
+  const q = await (await br.newContext()).newPage(); await q.goto(pathToFileURL(path.join(app, 'first.html')).href); await q.click('#send'); ok(/품목을 적어/.test(await q.innerText('#say')), '빈 칸'); for (const [a, b] of [['볼펜', '10'], ['볼펜', '20']]) { await q.fill('#item', a); await q.fill('#count', b); await q.click('#send'); }
+  eq([await q.locator('#rows tr').count(), await q.inputValue('#item'), /2번째/.test(await q.innerText('#say')), /https?:/.test(fs.readFileSync(path.join(app, 'first.html'), 'utf8'))], [2, '', true, false], '신청마다 한 줄 · 바깥 주소 없음'); await q.context().close();
+  // 지난 기록: 날짜를 골라서
+  p = await open([L('A', '비품 신청', 'macro-1', FORM())]); const D = t => `10:00:00\t=== 시작: 비품 신청\r\n10:00:01\t▶ 칸 #q1\r\n${t}\r\n`; await p.evaluate(d => { window.__days = d; }, { '2026-12-30.log': D('10:00:02\t=== 끝까지 실행했어요'), '2026-12-29.log': D("10:00:02\t[오류] 웹 요소 '신청 수량' 을(를) 창에서 찾을 수 없어요 (3번 시도)\r\n10:00:03\t=== 멈춤: 못 찾음"), '2025-01-02.log': '' });
+  for (const [nm, how] of [['목록 아래 단추', () => p.click('#rl-open')], ['실행 기록 칸', () => p.click('#desk-log [data-log="all"]')], ['더 보기', async () => { await p.click('[data-desk="more"]'); await p.click('.desk-more [data-desk="log"]'); }]]) { await how(); await p.locator('#rl-days [data-day]').first().waitFor(); eq(await p.locator('#rl-days [data-day]').allTextContents(), ['12월 30일 (수) 오늘', '12월 29일 (화) 어제', '2025년 1월 2일 (목)'], nm + ' → 같은 화면'); if (nm !== '더 보기') await p.click('#rl-close'); }
+  ok(/끝까지 1/.test(await p.innerText('#rl-out')), await p.innerText('#rl-out')); await p.click('[data-day="2026-12-29.log"]'); await p.waitForFunction(() => /멈춤 1/.test(document.querySelector('#rl-out').innerText)); eq([await p.locator('[data-day].on').innerText(), await p.locator('#rl-file').isVisible()], ['12월 29일 (화) 어제', false], '그날 것 · 파일 고르기는 접어 둠'); await p.pic('rl');
+  await p.click('[data-day="2025-01-02.log"]'); await p.waitForFunction(() => /읽을 기록이 없어요/.test(document.querySelector('#rl-out').innerText)); await p.evaluate(() => { window.__days = null; }); await p.click('#rl-close'); await p.click('#rl-open'); await p.waitForFunction(() => /아직 실행 기록이 없어요/.test(document.querySelector('#rl-out').innerText)); await p.click('#rl-close');
+  // 저절로 저장됨
+  await p.evaluate(() => { activeLoop().gap = 0.7; save(); }); await p.clock.runFor(1500); await p.waitForFunction(() => /저절로 저장됨/.test(document.querySelector('#saved').textContent));
+  // ⋮ 를 두 번 눌러도 지워지지 않음 (메뉴가 위로 열리면 [지우기]가 그 자리에 옴)
+  const n0 = await p.evaluate(() => activeLoop().steps.length); await p.setViewportSize({ width: 1264, height: 640 }); await p.locator('#steps > .step').last().scrollIntoViewIfNeeded(); await p.locator('#steps > .step').last().locator('[data-act="menu"], .st-more, button[aria-haspopup="menu"]').first().dblclick(); await p.waitForTimeout(60); eq(await p.evaluate(() => activeLoop().steps.length), n0, '메뉴 단추를 두 번 눌러도 안 지워짐');
+  // 📄 설명서 만들기를 더 보기에서도
+  await p.keyboard.press('Escape'); if (!(await p.locator('.desk-more').count())) await p.click('[data-desk="more"]'); ok(await p.evaluate(() => !!document.querySelector('.desk-more [data-desk="doc"]')), '더 보기에 설명서 만들기'); await p.done('기록');
+}
+
+const all = { marks, ask, days, rooms, words, drill }, only = process.env.ONLY; await Promise.all(Object.entries(all).filter(([k]) => !only || only.split(',').includes(k)).map(async ([k, f]) => { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 9).filter(x => x.trim()).join(' | ')}`); } }));
 await br.close(); console.log(fail ? `✗ ${fail}개 실패, ${pass}개 통과` : `✔ ${pass} 통과`); process.exit(fail ? 1 : 0);

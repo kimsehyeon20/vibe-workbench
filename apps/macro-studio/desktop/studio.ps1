@@ -133,10 +133,11 @@ function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 �
   }
   return @{}
 }
-function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
-  $d = Join-Path (LoopDir ([string]$m.folder)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return @{ text = '' } }
-  $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ return @{ text = '' } }
-  $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 1000000) }; return @{ text = (ReadNew $st); name = $f.Name }
+function DoLogRead($m){   # 실행 기록 하나 (끝 1MB). name 이 목록에 없거나 비었으면 가장 최근 것. names = 고를 수 있는 날짜들
+  $d = Join-Path (LoopDir ([string]$m.folder)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return @{ text = ''; names = @() } }
+  $a = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending | Select-Object -First 60); if($a.Count -eq 0){ return @{ text = ''; names = @() } }
+  $f = @($a | Where-Object { $_.Name -ceq [string]$m.name })[0]; if(-not $f){ $f = $a[0] }
+  $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 1000000) }; return @{ text = (ReadNew $st); name = $f.Name; names = @($a | ForEach-Object { $_.Name }) }
 }
 
 # ---------- 녹화·가리키기 ----------
@@ -297,7 +298,7 @@ function DoTool($m){
 function OpenUrl([string]$u){ Start-Process $u }
 function Site(){ $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); if($u -match '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z'){ return $u }; return '' }   # 이 프로그램을 받은 곳
 function LinkOut([string]$u){   # 새 창으로 열리는 링크: 이 창은 그대로 두고 평소 쓰는 브라우저로 (안내서·연습장은 프로그램 폴더의 파일로)
-  if($u -cmatch '\Ahttps://macro-studio\.example/(guide|practice)\.html(\z|[?#])'){ OpenUrl (Join-Path (Join-Path $Prog 'app') ($Matches[1] + '.html')) }
+  if($u -cmatch '\Ahttps://macro-studio\.example/(guide|first|practice)\.html(\z|[?#])'){ OpenUrl (Join-Path (Join-Path $Prog 'app') ($Matches[1] + '.html')) }
   elseif($u -match '\Ahttps?://' -and -not $u.StartsWith($AppUrl)){ OpenUrl $u }
 }
 function DoOpen($m){
@@ -571,6 +572,7 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'pick'     { $r = DoRec $true }
       'tool'     { $r = DoTool $m }
       'open'     { $r = DoOpen $m }
+      'link'     { LinkOut ([string]$m.url); $r = @{} }
       'icon'     { $r = DoIcon $m }
       'when'     { $r = DoWhen $m }
       'watch'    { $r = DoWatch $m }

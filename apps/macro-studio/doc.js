@@ -45,7 +45,7 @@ function docBuild(l, opts = {}) {
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   const name = String(l.name || '작업방');
   const needs = [];
-  if (needsWeb(l.steps)) needs.push('웹 요소 이름 찾기: 브라우저(엣지·크롬)가 앞에 떠 있어야 해요');
+  if (needsWeb(l.steps)) needs.push('웹 화면 단추·칸 찾기: 브라우저(엣지·크롬)가 앞에 떠 있어야 해요');
   if (needsOcr(l.steps)) needs.push('화면 글자 읽기(OCR): 화면 배율·글꼴이 만들 때와 비슷해야 잘 읽어요');
   const imgs = typeof imgNames === 'function' ? imgNames(l) : [];
   if (imgs.length) needs.push(`미리 찍어 둘 그림 ${imgs.length}개: ${imgs.slice(0, 12).join(', ')}${imgs.length > 12 ? ' …' : ''} (이미지 폴더)`);

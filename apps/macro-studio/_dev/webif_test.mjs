@@ -311,7 +311,7 @@ if (ONLY.includes('ui')) {
   eq([['yes', '있음'], ['yes', '없음'], ['no', '없음'], ['no', '있음'], ['able', '누를 수 있음'], ['able', '누를 수 없음'], ['gray', '누를 수 없음'], ['gray', '누를 수 있음']].map(([op, a]) => fl(LOOP([IF({ op })]), [a]).trace.some(t => t.id === 'y')), [true, false, true, false, true, false, true, false], '흐름 보기: 어느 쪽으로');
   { const r = fl(LOOP(PAGER), ['누를 수 있음', '누를 수 없음']); eq([r.end, r.trace.filter(t => t.id === 't').length], ['done', 2], '흐름 보기: 마지막 쪽에서 빠져나감'); }
   // 미리보기
-  { const seen = []; const keep = { badge: G.badge, setCap: G.setCap }; G.badge = t => seen.push(t); G.setCap = () => {}; try { G.doStepPreview(IF(), true); } catch (e) { ok(false, '미리보기 오류 ' + e.message); } Object.assign(G, keep); ok(/웹 요소/.test(seen[0] || ''), '미리보기: ' + seen[0]); }
+  { const seen = []; const keep = { badge: G.badge, setCap: G.setCap }; G.badge = t => seen.push(t); G.setCap = () => {}; try { G.doStepPreview(IF(), true); } catch (e) { ok(false, '미리보기 오류 ' + e.message); } Object.assign(G, keep); ok(/단추·칸 있나/.test(seen[0] || ''), '미리보기: ' + seen[0]); }
   // 점검: 없는 변수
   ok(J.lintRun(LOOP([IF({ name: '{없는것}' })])).some(x => /없는것/.test(x.title)), '점검: 조건의 없는 변수');
   // 지난 기록 보기의 까닭
@@ -332,7 +332,7 @@ if (ONLY.includes('ui')) {
   { const r = run([{ id: 'v', type: 'if', what: 'var', varName: '값', read: 'text', op: 'has', value: '1', children: [say('y', 'a')], elseChildren: [] }], [{ op: 'update', target: 'S1', set: F({ what: 'web', name: '확인', ctype: 'button', op: 'yes' }) }]); ok(!r.errs && r.work.steps[0].what === 'web' && r.work.steps[0].name === '확인' && r.work.steps[0].children.length === 1, 'AI: 변수 조건을 웹 조건으로 고침 ' + JSON.stringify(r.errs || '')); }
   // 설명·안내서
   const has = (f, w) => fs.readFileSync(path.join(here, '..', f), 'utf8').includes(w);
-  ok(has('help.js', '웹 요소가 있는지') && has('guide.html', '웹 요소가 있는지'), '도움말·안내서에 웹 요소 조건');
+  ok(has('help.js', '웹 화면에 단추·칸이 있는지') && has('guide.html', '웹 화면에 단추·칸이 있는지'), '도움말·안내서에 웹 요소 조건');
 }
 
 /* ---------- 4) 편집 창 (폰 폭) ---------- */

@@ -49,12 +49,13 @@ function deskDirty() {
   if (!desk.on || !desk.ready) return;
   desk.dirty = true; clearTimeout(desk.timer); desk.timer = setTimeout(deskFlush, 250);
 }
+function deskSaved() { const e = document.getElementById('saved'); if (e) e.textContent = '✓ 저절로 저장됨'; }   // [저장] 단추가 없어 날아갈까 봐 걱정하던 것 (W3)
 async function deskFlush() {
   clearTimeout(desk.timer);
   if (!desk.ready || !desk.dirty) return !desk.err;
   const t = JSON.stringify(state); desk.dirty = false;
   if (t === desk.saved) { if (desk.err) { desk.err = ''; deskBar(); } return true; }
-  try { await deskCall('ws.save', {}, t); desk.saved = t; if (desk.err) { desk.err = ''; deskBar(); } }
+  try { await deskCall('ws.save', {}, t); desk.saved = t; deskSaved(); if (desk.err) { desk.err = ''; deskBar(); } }
   catch (e) { desk.dirty = true; desk.err = '저장하지 못했어요 (잠시 뒤 다시 해 볼게요): ' + e.message; clearTimeout(desk.timer); desk.timer = setTimeout(deskFlush, 3000); deskBar(); return false; }   // 백신·동기화가 잠깐 잡고 있던 파일이면 저절로 풀림
   return true;
 }
@@ -227,6 +228,7 @@ function deskRunEnd(m) {
   setTimeout(() => { const e = document.querySelector('#desk-bar .desk-msg'); if (e) e.scrollIntoView({ block: 'nearest' }); }, 0);   // 아래로 내려가 있었어도 결과가 보이게
   const took = m.secs >= 60 ? `${Math.floor(m.secs / 60)}분 ${m.secs % 60}초` : `${m.secs || 0}초`;
   deskSay(l.id, last.result === 'done' && r.mode === 'look' ? { kind: 'ok', text: `👀 ${name}: 찾았어요 — 빨간 동그라미가 떴던 자리예요 (누르거나 넣지 않았어요)`, ...(r.from ? { step: r.from.step, onward: true, own: true } : {}) } : deskEndMsg(l, last, name, took));
+  if (last.result === 'done' && r.mode === 'run') drillRan(l);
   deskMark(); deskBar();
 }
 /* 지금 도는 동작·멈춘 동작을 목록에 표시 */
@@ -406,7 +408,7 @@ const DESK_NOW = { run: '마우스·키보드는 잠깐 쉬어 주세요. 검은
 const DESK_GAPS = [[1.5, '느리게'], [0.5, '보통'], [0.1, '빠르게']];
 const DESK_TIP = { rec: 'PC 에서 하는 것을 보고 그대로 적어요. 저장·상신을 누르면 진짜로 들어가요', run: '적어 둔 대로 진짜로 누르고 넣어요', dry: '누르거나 넣지 않고, 찾아지는지만 봐요', step: '진짜로 하되, 동작마다 멈춰 하나씩 넘겨요' };
 const DESK_MORE = [['when', '⏰ 예약 실행', '매일 정한 시각에 저절로'], ['watch', '🚦 파일·창이 생기면', '저절로 실행'], ['dry', '🧪 시험 실행', '누르지 않고 찾기만'], ['step', '👣 한 단계씩', '동작마다 멈춤'], ['capture', '📸 이미지 찍기', '찾을 그림'], ['editvars', '📦 변수 파일', '이 PC 의 값'],
-  ['log', '📒 실행 기록', '어디서 멈췄나'], ['menu', '🗂 START 메뉴', '이 창 없이 실행하기'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지'], ['tpl', '📚 견본', '새 작업방으로'], ['import', '📁 불러오기·백업', '공유 링크도'], ['site', '🔄 새 판 확인', '지금 ' + APP_VERSION]];
+  ['log', '📒 지난 기록 보기', '언제 돌았고 어디서 멈췄나'], ['menu', '🗂 START 메뉴', '이 창 없이 실행하기'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지'], ['doc', '📄 설명서 만들기', '인수인계·보고용 한 장'], ['tpl', '📚 견본', '새 작업방으로'], ['import', '📁 불러오기·백업', '공유 링크도'], ['site', '🔄 새 판 확인', '지금 ' + APP_VERSION]];
 function deskBar() {
   const s = document.getElementById('desk-bar'); if (!s) return;
   const r = desk.run, c = desk.rec, m = desk.msg, busy = !!(r || c);
@@ -427,7 +429,7 @@ function deskBar() {
     else h += `<p class="${m.kind || ''}">${escapeHtml(m.text)}</p>${m.tip ? `<p class="why">${escapeHtml(m.tip)}</p>` : ''}${m.say ? `<p class="what">${escapeHtml(m.say)}</p>` : ''}${m.why ? `<p class="why">${escapeHtml(m.why)}</p>` : ''}${m.kind === 'bad' ? deskPicHtml(st || (far && far.step), '📷 녹화할 때는 여기였어요') : ''}`;
     if (!fixed && (m.step || m.ai || m.dry || m.past)) h += `<div class="ai-row">${m.own ? '' : st ? '<button type="button" class="mini" data-desk="fix">✏️ 고치기</button>' : far ? `<button type="button" class="mini" data-desk="fix">✏️ "${escapeHtml(String(far.l.name || '작업방').slice(0, 16))}" 작업방에서 고치기</button>` : ''}${st && m.err ? rlAlike({ errMsg: m.err }, st).map((x, i) => `<button type="button" class="mini" data-desk="alike" data-i="${i}">${escapeHtml(x.label)}</button>`).join('') : ''}${st && m.kind === 'bad' && deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}${st && m.onward ? '<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button>' : ''}${m.ai && !far ? '<button type="button" class="mini" data-desk="aifix">🤖 AI에게 맡기기</button>' : ''}${m.day ? '<button type="button" class="mini" data-desk="day">📅 실행하는 날로 바꾸기</button>' : ''}${m.dry ? '<button type="button" class="mini" data-desk="dry">🧪 시험 실행</button>' : ''}${m.past ? '<button type="button" class="mini ghost" data-desk="log">📒 기록</button><button type="button" class="mini ghost" data-desk="pastok">닫기</button>' : ''}</div>`;
   }
-  s.innerHTML = h + '</div>'; deskPicFill(s); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘
+  s.innerHTML = h + '</div>'; deskPicFill(s); drillShow(); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘
   s.querySelectorAll('[data-desk]').forEach(b => { b.onclick = () => deskDo(b.dataset.desk, Number(b.dataset.i)); });
   const g = document.getElementById('desk-gap'); if (g) g.onchange = () => { activeLoop().gap = Number(g.value); save(); renderSettings(); deskBar(); };
 }
@@ -449,6 +451,7 @@ async function deskDo(k, i) {
     else if (k === 'aifix') { ai.mode = 'key'; aiAttachLog(rl); }
     else if (k === 'pastok') { if (desk.msg && desk.msg.past) pastSeen.add(desk.msg.past); desk.msg = null; deskMark(); deskBar(); }
     else if (k === 'tpl') tplOpen();
+    else if (k === 'doc') { if (l.steps.length) document.getElementById('doc-make').click(); else toast('아직 동작이 없어요 — 녹화한 뒤에 만들 수 있어요'); }
     else if (k === 'import') { if (deskIsWide() && !document.getElementById('sheet').hidden) sheetClose(); const m = document.getElementById('more-files'); m.open = true; m.querySelector('.import-paste').open = true; m.scrollIntoView({ block: 'start', behavior: 'smooth' }); document.getElementById('import-btn').focus({ preventScroll: true }); }
     else if (k === 'log') await deskOpenLog();
     else if (k === 'site') await deskCall('open', { what: 'site', ver: APP_VERSION });
@@ -457,10 +460,20 @@ async function deskDo(k, i) {
     else if (k === 'pc-check') await deskCall('tool', { name: 'pc-check' });
   } catch (e) { toast(e.message); }
 }
-async function deskOpenLog() {   // 붙여넣기 없이 가장 최근 기록을 바로
-  const l = activeLoop(), r = await deskCall('log.read', { folder: l.folder }), p = rlParse(r.text || '');
-  if (p.runs.length) rl = { loopId: l.id, text: r.text, p, base: rl && rl.loopId === l.id && rl.text === r.text ? rl.base : rlShape(l) };
-  rlOpen0(); if (!p.runs.length) toast('아직 실행 기록이 없어요 (한 번 실행하면 생겨요)');
+async function deskOpenLog(name) {   // 📒 지난 기록 보기: 파일을 찾지 않고 날짜를 골라 봄. 이름을 안 주면 가장 최근 것
+  const l = activeLoop(); if (name === undefined && (document.getElementById('rl-sheet') || {}).hidden !== false) { const was = rl; rl = null; rlOpen0(); rl = was; }   // 앞서 본 것이 잠깐 보이지 않게
+  const box = document.getElementById('rl-days'); if (!box) return; let r;
+  try { r = await deskCall('log.read', { folder: l.folder, name: name || '' }); } catch (e) { box.innerHTML = `<p class="hint">기록을 읽지 못했어요: ${escapeHtml(e.message)}</p>`; return; }
+  if (activeLoop() !== l || !box.isConnected) return;
+  const text = r.text || '', p = rlParse(text), days = Array.isArray(r.names) ? r.names : [];
+  box.innerHTML = days.length ? `<p class="hint">날짜를 고르세요 — <b>이 PC 안에서만</b> 읽고 어디에도 보내지 않아요.</p><div class="rl-daylist" role="group" aria-label="날짜">${days.map(n => `<button type="button" class="mini${n === r.name ? ' on' : ' ghost'}" aria-pressed="${n === r.name}" data-day="${escapeHtml(n)}">${escapeHtml(deskDaySay(n))}</button>`).join('')}</div>` : '';
+  box.querySelectorAll('[data-day]').forEach(b => { b.onclick = () => deskOpenLog(b.dataset.day); });
+  if (p.runs.length) { rl = { loopId: l.id, text, p, base: rl && rl.loopId === l.id && rl.text === text ? rl.base : rlShape(l) }; rlShow(p); }
+  else { if (!rl || rl.loopId !== l.id) rl = null; document.getElementById('rl-out').innerHTML = `<p class="lint-ok">${days.length ? '이 날짜에는 읽을 기록이 없어요.' : '아직 실행 기록이 없어요. 한 번 실행하면 여기에 날짜가 생겨요.'}</p>`; }
+}
+function deskDaySay(n) {   // 2026-12-30.log → 12월 30일 (수) · 오늘
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(n); if (!m) return n.replace(/\.log$/i, ''); const d = new Date(+m[1], m[2] - 1, +m[3]), t = new Date(), ago = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - d) / 864e5);
+  return `${t.getFullYear() === +m[1] ? '' : m[1] + '년 '}${+m[2]}월 ${+m[3]}일 (${'일월화수목금토'[d.getDay()]})${ago === 0 ? ' 오늘' : ago === 1 ? ' 어제' : ''}`;
 }
 const rlOpen0 = rlOpen;
 
@@ -504,10 +517,10 @@ function deskLogUI() {
   const s = document.getElementById('desk-log'); if (!s) return;
   const L = deskLogRows(desk.log);
   s.classList.toggle('off', !!desk.logOff); document.documentElement.classList.toggle('log-off', !!desk.logOff);
-  s.innerHTML = `<div class="log-head"><b>실행 기록</b><button type="button" class="mini ghost" data-log="all">지난 기록·살펴보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
+  s.innerHTML = `<div class="log-head"><b>실행 기록</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
     + (desk.logOff ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`);
   const ol = s.querySelector('ol'); if (ol) ol.scrollTop = ol.scrollHeight;
-  s.onclick = e => { const b = e.target.closest('[data-log]'), r = e.target.closest('[data-id]'); if (b && b.dataset.log === 'fold') { desk.logOff = !desk.logOff; deskLogUI(); s.querySelector('[data-log="fold"]').focus(); } else if (b) rlOpen(); else if (r && stepHome(r.dataset.id)) openStepSheet(r.dataset.id); };
+  s.onclick = e => { const b = e.target.closest('[data-log]'), r = e.target.closest('[data-id]'); if (b && b.dataset.log === 'fold') { desk.logOff = !desk.logOff; deskLogUI(); s.querySelector('[data-log="fold"]').focus(); } else if (b) deskOpenLog(); else if (r && stepHome(r.dataset.id)) openStepSheet(r.dataset.id); };
   s.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.id) { e.preventDefault(); openStepSheet(e.target.dataset.id); } };
 }
 
@@ -542,7 +555,7 @@ function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 �
 
 /* ---------- PC 프로그램 zip 만들기: 웹 첫 화면(index.html + site.js)의 [프로그램 받기]가 이 화면을 숨은 틀로 열어 deskZip() 을 부름 ---------- */
 const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서는 app/index.html
-const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'practice.html',
+const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'first.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
 const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -600,7 +613,7 @@ if (desk.on) {
   save = function () { save0(); deskDirty(); deskIconSoon(); };
   renderSteps = function () { render0(); deskRowUI(); deskMark(); const b = document.querySelector('#desk-bar [data-desk="run"]'); if (b) b.disabled = !!(desk.run || desk.rec || desk.pick) || !activeLoop().steps.length; const m = desk.msg, k = [activeId, activeLoop().gap, !activeLoop().steps.length, !!m && deskFixed(m), m && m.step ? stepNo(m.step, activeLoop().steps) : ''].join('|'); if (desk.barFor !== k) { desk.barFor = k; deskBar(); } };
   toast = function (t) { toast0(String(t).replace(/PC로 다시 받으면 적용돼요/, '다음 실행부터 적용돼요')); };
-  rlOpen = function () { deskOpenLog().catch(e => { rlOpen0(); toast(e.message); }); };
+  rlOpen = function () { deskOpenLog(); };
   const rb = document.getElementById('rl-open'); if (rb) rb.onclick = () => rlOpen();
   window.chrome.webview.addEventListener('message', e => deskOnMessage(e.data));
   deskInjectUI(); deskSheetUI(); const mq = window.matchMedia(DESK_WIDE); deskWide(mq.matches); mq.addEventListener('change', () => deskWide(mq.matches)); deskBoot();

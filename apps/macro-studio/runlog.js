@@ -150,12 +150,12 @@ function rlAdvice(a, step, l) {
       out.push(/아직 비어 있어요/.test(why) ? "값이 늦게 채워지면 '다시 읽기 횟수'를 늘리고, 비어 있어도 되는 칸이면 '채워질 때까지 기다리기'를 끄세요."
         : /바뀌는 중|창에 없어요/.test(why) ? "화면이 늦게 뜨는 것이면 '다시 읽기 횟수'를 늘리고, 글자가 바뀌었으면 이 동작을 열어 고치세요."
         : /비밀번호/.test(why) ? '비밀번호는 읽지 않게 만들었어요. 그 값이 필요하면 📦 변수 → 실행할 때 물어보기(가림)를 쓰세요.'
-        : "PC 의 [동작 녹화] 창에서 🎯 가리키기로 읽을 글자를 집고(F8), 이 동작을 열어 [📋 가리킨 대상 붙여넣기]를 누르면 제대로 읽히는 방법을 골라 줘요.");
+        : "이 동작을 열어 [🎯 화면에서 집기]로 읽을 글자를 집으면(F8) 제대로 읽히는 방법을 골라 줘요.");
     } else if (find) {
       // 웹 요소: 마지막에 못 찾은 까닭(매크로가 오류 글에 붙임 — WebWhy)에 맞게
       const why = step.type !== 'webclick' ? '' : /지금 알림 창이 떠 있어서/.test(a.errMsg) ? 'pop' : /보이게 스크롤했어요/.test(a.errMsg) ? 'shown' : /보이지만 회색/.test(a.errMsg) ? 'gray' : /화면 밖에 \d+개 있어요/.test(a.errMsg) ? 'off'
         : /같은 기준 글자가 여러 곳에 있고/.test(a.errMsg) ? 'many' : /기준 글자는 보이는데/.test(a.errMsg) ? 'nocell' : /기준 글자가 창에 안 보여요/.test(a.errMsg) ? 'nolabel' : /기준 글자가 비었거나/.test(a.errMsg) ? 'badlabel' : / — 비슷한 이름이 보여요: 「/.test(a.errMsg) ? 'alike' : / — 이름은 같은데 종류가 달라졌어요/.test(a.errMsg) ? 'kind' : / — 같은 이름은 지금 \d+개뿐이에요/.test(a.errMsg) ? 'few' : '';   // 🧷 옆 글자 (NearWhy)
-      const PICK = "PC 의 [동작 녹화] 창에서 🎯 가리키기로 그 단추를 집고(F8), 이 동작을 열어 [📋 가리킨 대상 붙여넣기]를 누르세요";
+      const PICK = "이 동작을 열어 [🎯 화면에서 집기]로 그 단추를 다시 집으세요(F8)";
       out.push(`${of}못 찾았어요. ` + ({
         pop: '알림 창(확인·취소 창)이 떠 있어서 그 뒤 화면을 못 봤어요. 그 창의 [확인]을 누르는 동작을 이 동작 앞에 넣거나, 순서를 바꾸세요.',
         shown: '마지막엔 단추가 화면 밖에 있어서 스크롤해 보여 주고 물었어요. ' + (webSure(step) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 저절로 누르지 않은 거예요 — 그 동작을 이름으로 찾기로 바꾸면 묻지 않아요.' : `늘 그 단추가 맞으면: ${PICK} — 그 이름이 하나뿐이면 다음부터 묻지 않고 눌러요.`),
@@ -270,7 +270,7 @@ function rlInjectUI() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'mini wide'; b.id = 'rl-open'; b.textContent = '📒 지난 기록 보기 — 어디서 자주 멈췄나';
     anchor.parentNode.insertBefore(b, anchor.nextSibling);
-    b.onclick = rlOpen;
+    b.onclick = () => rlOpen();   // 프로그램에서는 날짜 고르기로 (desk.js 가 바꿈)
   }
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'rl-bg'; bg.hidden = true;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'rl-sheet'; sh.hidden = true;
@@ -282,10 +282,12 @@ function rlInjectUI() {
 function rlClose() { hideSheet('#rl-sheet', '#rl-bg'); }
 function rlOpen() {
   const body = document.getElementById('rl-body');
-  body.innerHTML = `<p class="hint" style="margin-top:0"><b>더 보기 → 📒 실행 기록</b>을 누르면 가장 최근 기록이 바로 나와요. 다른 날 것은 작업방 폴더의 <code>실행기록</code> 폴더에서 날짜 파일(<code>2026-12-20.log</code>)을 고르세요. <b>이 PC 안에서만</b> 읽고 어디에도 보내지 않아요.</p>
-    <label class="field"><span>기록 파일 (여러 개 가능)</span><input type="file" id="rl-file" accept=".log,.txt,text/plain" multiple></label>
+  const on = typeof deskOn === 'function' && deskOn(), file = `<label class="field"><span>기록 파일 (여러 개 가능)</span><input type="file" id="rl-file" accept=".log,.txt,text/plain" multiple></label>
     <label class="field"><span>또는 붙여 넣기</span><textarea id="rl-text" rows="4" placeholder="09:12:03	=== 시작: …"></textarea></label>
-    <button type="button" class="btn" id="rl-go">기록 살펴보기</button>
+    <button type="button" class="btn" id="rl-go">기록 살펴보기</button>`;
+  body.innerHTML = on ? `<div id="rl-days"></div><div id="rl-out" aria-live="polite"></div><details class="adv"><summary>다른 PC 의 기록 파일 보기 <small>받은 파일이나 붙여 넣은 글</small></summary>${file}</details>`
+    : `<p class="hint" style="margin-top:0">작업방 폴더의 <code>실행기록</code> 폴더에서 날짜 파일(<code>2026-12-20.log</code>)을 고르세요. <b>이 PC 안에서만</b> 읽고 어디에도 보내지 않아요.</p>
+    ${file}
     <div id="rl-out" aria-live="polite"></div>`;
   const l = activeLoop(), go = () => { const text = document.getElementById('rl-text').value, p = rlParse(text); rl = p.runs.length ? { loopId: l.id, text, p, base: rl && rl.loopId === l.id && rl.text === text ? rl.base : rlShape(l) } : null; rlShow(p); };
   document.getElementById('rl-go').onclick = go;
@@ -296,7 +298,7 @@ function rlOpen() {
     document.getElementById('rl-text').value = texts.join('\n');
     go();
   };
-  if (rl && rl.loopId === l.id) { document.getElementById('rl-text').value = rl.text; rlShow(rl.p); }   // 고치고 돌아와도 보던 기록 그대로
+  if (rl && rl.loopId === l.id) { if (!on) document.getElementById('rl-text').value = rl.text; rlShow(rl.p); }   // 고치고 돌아와도 보던 기록 그대로
   showSheet('#rl-sheet', '#rl-bg');
 }
 function rlShow(p) {
