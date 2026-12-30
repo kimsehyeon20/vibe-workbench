@@ -466,8 +466,8 @@ async function deskOpenLog(name) {   // 📒 지난 기록 보기: 파일을 찾
   try { r = await deskCall('log.read', { folder: l.folder, name: name || '' }); } catch (e) { box.innerHTML = `<p class="hint">기록을 읽지 못했어요: ${escapeHtml(e.message)}</p>`; return; }
   if (activeLoop() !== l || !box.isConnected) return;
   const text = r.text || '', p = rlParse(text), days = Array.isArray(r.names) ? r.names : [];
-  box.innerHTML = days.length ? `<p class="hint">날짜를 고르세요 — <b>이 PC 안에서만</b> 읽고 어디에도 보내지 않아요.</p><div class="rl-daylist" role="group" aria-label="날짜">${days.map(n => `<button type="button" class="mini${n === r.name ? ' on' : ' ghost'}" aria-pressed="${n === r.name}" data-day="${escapeHtml(n)}">${escapeHtml(deskDaySay(n))}</button>`).join('')}</div>` : '';
-  box.querySelectorAll('[data-day]').forEach(b => { b.onclick = () => deskOpenLog(b.dataset.day); });
+  box.innerHTML = days.length ? `<p class="hint">날짜를 고르세요 — <b>이 PC 안에서만</b> 읽고 어디에도 보내지 않아요.</p><div class="rl-daylist" role="group" aria-label="날짜">${days.map(n => `<button type="button" class="mini${n === r.name ? ' on' : ' ghost'}" aria-pressed="${n === r.name}" data-logday="${escapeHtml(n)}">${escapeHtml(deskDaySay(n))}</button>`).join('')}</div>` : '';
+  box.querySelectorAll('[data-logday]').forEach(b => { b.onclick = () => deskOpenLog(b.dataset.logday); });
   if (p.runs.length) { rl = { loopId: l.id, text, p, base: rl && rl.loopId === l.id && rl.text === text ? rl.base : rlShape(l) }; rlShow(p); }
   else { if (!rl || rl.loopId !== l.id) rl = null; document.getElementById('rl-out').innerHTML = `<p class="lint-ok">${days.length ? '이 날짜에는 읽을 기록이 없어요.' : '아직 실행 기록이 없어요. 한 번 실행하면 여기에 날짜가 생겨요.'}</p>`; }
 }

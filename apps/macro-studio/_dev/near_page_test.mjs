@@ -172,7 +172,7 @@ async function sheet() {
     // 녹화 때 본 방법 단추 → 저장하면 안 쓰는 칸은 지움
     await open('w1'); await way(3); eq([await on(), await d()], [[false, false, false, true], { by: 'near', name: '저장', near: '도움말', side: 'below', nth: 2 }], '편집 창: 녹화 때 본 다른 글자로'); await keep();
     const w1 = await saved(0); eq([w1.by, w1.near, w1.side, w1.nth, w1.name || '', 'aid' in w1, 'wayNth' in w1, w1.rec.aid], ['near', '도움말', 'below', 2, '', false, false, 'btnSave'], '편집 창: 저장하면 쓰는 방법만 남음'); ok((await row('w1')).includes("'도움말' 아래"), '편집 창: 목록에도 그 방법 ' + await row('w1'));
-    await open('w1'); await way(1); await keep(); const w1b = await saved(0); eq([w1b.by, w1b.aid, w1b.nth, 'near' in w1b, 'side' in w1b], ['id', 'btnSave', 1, false, false], '편집 창: 옆 글자에서 숨은 이름으로'); ok((await row('w1')).includes("'결재' 단추 누르기"), '편집 창: 목록에는 녹화 때 본 이름표로 ' + await row('w1'));
+    await open('w1'); await way(1); await keep(); const w1b = await saved(0); eq([w1b.by, w1b.aid, w1b.nth, 'near' in w1b, 'side' in w1b], ['id', 'btnSave', 1, false, false], '편집 창: 옆 글자에서 숨은 이름으로'); ok((await row('w1')).includes("'저장' 단추 누르기"), '편집 창: 목록에는 녹화 때 본 이름표로 ' + await row('w1'));
     // 손으로 적기: 저절로 붙은 번호 경고 · 빈 글자
     await open('w2'); await by('id'); await p.fill('[data-k="aid"]', 'ext-gen1045'); ok(/저절로 붙은 이름/.test(await p.innerText('[data-idstat]')), '편집 창: 저절로 붙은 번호를 적으면 바로 알려 줌'); await flat('경고');
     await p.fill('[data-k="aid"]', 'empNm'); eq(await p.innerText('[data-idstat]'), '', '편집 창: 좋은 번호면 경고가 사라짐'); await keep(); const w2 = await saved(1); eq([w2.by, w2.aid, 'near' in w2, 'side' in w2, w2.name || ''], ['id', 'empNm', false, false, ''], '편집 창: 적은 번호로 저장');
