@@ -7,7 +7,6 @@
 <meta name="description" content="클릭과 타자를 녹화해 단계별 매크로로 만들고, AI에게 말로 고치고, 그대로 실행하는 윈도우 프로그램">
 <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css?v=2026.12.28">
 </head>
@@ -22,9 +21,10 @@
     <div class="get">
       <button type="button" class="sub" id="send" hidden>PC로 주소 보내기</button>
       <div><button type="button" class="main" id="get">프로그램 받기</button><p class="small" id="get-note">프로그램, 파이썬, 매크로 부품까지 전부. 따로 깔 것이 없어요. 약 60MB</p></div>
-      <div><button type="button" class="sub" id="get-ai">AI 연결 부품 받기</button><p class="small">파이썬 매크로가 AI에게 물을 때 쓰는 공식 부품. 필요할 때 받아 더하면 돼요. 약 7MB</p></div>
+      <div><button type="button" class="sub" id="get-ai">AI 연결 부품 받기</button><p class="small">처음에는 안 받아도 돼요. 매크로가 도는 중에 AI에게 묻게 할 때 더하는 부품이에요. 약 7MB</p></div>
     </div>
-    <p class="small">윈도우 10·11 · 관리자 권한 필요 없음</p>
+    <p class="small">윈도우 10·11 · 무료 · 관리자 권한 필요 없음 · 지울 때는 폴더만 지우면 끝</p>
+    <p class="small">개인이 만들어 나누는 프로그램이에요. 속까지 모두 공개돼 있어요. <a class="src">소스 보기</a></p>
     <p class="mine" id="mine" hidden></p>
   </section>
 
@@ -33,19 +33,26 @@
   <section id="install">
     <h2>설치하기</h2>
     <ol class="steps">
-      <li><b>받기</b><p>윈도우 PC에서 위의 [프로그램 받기]를 눌러요. <code>macro-studio-app.zip</code> 하나에 프로그램, 파이썬, 매크로 부품이 다 들어 있어요. 따로 깔 것은 없어요.</p></li>
-      <li><b>압축 풀기</b><p>받은 파일을 우클릭 → [압축 풀기]. 나온 <code>macro-studio</code> 폴더를 바탕화면에 두세요. 풀면 약 170MB이고, 1~2분 걸릴 수 있어요. 압축을 풀지 않고 안에서 바로 열면 안 돼요.</p></li>
-      <li><b>열기</b><p>폴더 안의 <code>STUDIO.bat</code>을 두 번 눌러요. 파이썬이 깔린 PC라면 옆의 <code>MacroStudio.pyw</code>로 열어도 똑같아요.</p></li>
+      <li><b>받기</b><p>윈도우 PC에서 눌러요. 프로그램과 필요한 것이 파일 하나(<code>macro-studio-app.zip</code>)에 다 들어 있어요. 따로 깔 것은 없어요.</p><button type="button" class="main" id="get2">프로그램 받기</button></li>
+      <li id="unzip"><b>압축 풀기</b><p>받은 파일을 우클릭 → [압축 풀기]. 1~2분 걸리고, 풀면 약 170MB예요. 나온 폴더 안에 <code>macro-studio</code> 폴더가 하나 더 있어요. 그 폴더를 바탕화면으로 끌어다 놓으세요.</p><p>압축을 풀지 않고 안에서 바로 열면 안 돼요.</p></li>
+      <li><b>열기</b><p><code>macro-studio</code> 폴더 안의 <code>STUDIO.bat</code>을 두 번 눌러요. 까만 창이 잠깐 지나가고 프로그램이 떠요. 다음부터도 이 파일로 열어요.</p><p class="small">파이썬이 깔린 PC라면 옆의 <code>MacroStudio.pyw</code>로 열어도 똑같아요.</p>
+        <div class="blue" id="blue">
+          <div class="mock" role="img" aria-label="파란 창 그림. 제목은 Windows의 PC 보호. 가운데 글자 '추가 정보'를 누르면 오른쪽 아래에 '실행' 단추가 나와요."><b>Windows의 PC 보호</b><span>인식할 수 없는 앱의 시작을 차단했습니다.</span><u>추가 정보</u><i><em>실행</em><em>실행 안 함</em></i></div>
+          <div><b>처음 한 번, 파란 창이 뜰 수 있어요</b>
+            <p><b>왜 뜨나요?</b> 개인이 만든 프로그램이라 회사들이 돈을 내고 받는 서명이 없어요. 그래서 윈도우가 "모르는 프로그램"이라고 묻는 거예요. 바이러스를 찾았다는 뜻은 아니에요.</p>
+            <p><b>내 PC라면</b> 글자로 된 [추가 정보]를 누르고 [실행]을 눌러요. 다음부터는 안 물어요.</p>
+            <p><b>회사 PC에서 [실행]이 안 보이면</b> 회사가 막아 둔 것이에요. <a href="#it-help">전산 담당자에게 보낼 글</a>이 있어요.</p></div>
+        </div></li>
     </ol>
-    <p class="small">지울 때는 폴더만 지우면 돼요. 새 판은 받은 폴더를 쓰던 폴더 위에 덮으면 작업방과 설정이 그대로예요.</p>
-    <p class="mine" id="light">프로그램만 새로 받으려면 <button type="button" id="get-light">가볍게 받기 (약 4MB)</button> 파이썬이 이미 있거나 무설치 매크로만 쓰면 이것으로 충분해요.</p>
-    <h3>AI 연결 부품은 이렇게 더해요</h3>
+    <details><summary>이미 쓰고 있어요 (새 판으로 바꾸기 · 지우기)</summary><p>프로그램을 닫고, 새로 받은 <code>macro-studio</code> 폴더를 쓰던 폴더 위에 끌어다 놓으면 돼요. 작업방과 설정은 그대로예요. 지울 때는 폴더만 지워요.</p>
+      <p class="mine" id="light">프로그램만 새로 받으려면 <button type="button" id="get-light">가볍게 받기 (약 4MB)</button> 파이썬이 이미 있거나 무설치 매크로만 쓰면 이것으로 충분해요.</p></details>
+    <details id="ai-add"><summary>AI 연결 부품을 더하려면</summary>
     <ol class="steps">
       <li><b>프로그램부터</b><p>[프로그램 받기]로 받은 폴더가 있어야 해요.</p></li>
       <li><b>받아서 덮기</b><p>[AI 연결 부품 받기]로 받은 <code>macro-studio-ai.zip</code>을 풀고, 나온 <code>macro-studio</code> 폴더를 쓰던 폴더 위에 끌어다 놓아요. 빼고 싶으면 <code>program\python\ai</code> 폴더만 지우세요.</p></li>
-      <li><b>키 넣기</b><p>프로그램의 [🔌 에이전트 연결]에서 API 키와 모델을 정해요.</p></li>
+      <li><b>키 넣기</b><p>프로그램의 [🔌 AI 에이전트 연결]에서 API 키와 모델을 정해요. 키가 무엇이고 어디서 받는지도 거기 적혀 있어요.</p></li>
     </ol>
-    <p class="small">이 부품이 없어도 [🤖 AI로 고치기]와 매크로의 AI 단계는 돼요. 그때는 프로그램이 같은 요청을 직접 보내요.</p>
+    <p>이 부품이 없어도 [🤖 AI로 고치기]와 매크로의 AI 단계는 돼요. 그때는 프로그램이 같은 요청을 직접 보내요.</p></details>
   </section>
 
   <section id="use">
@@ -54,16 +61,16 @@
       <li><b>작업방 만들기</b><p>업무 하나에 작업방 하나예요. [+ 새 작업방]을 누르고 이름을 붙여요.</p></li>
       <li><b>녹화하기</b><p>[● 녹화]를 누르고 평소처럼 일해요. 끝나면 <kbd>F9</kbd>. 누른 단추와 친 글자가 한 줄씩 들어와요. 글자를 읽거나 기다려야 하면 그 위에서 <kbd>F7</kbd>.</p></li>
       <li><b>고치기</b><p>줄을 누르면 옆에서 고쳐요. 지우기, 순서 바꾸기, 사이에 끼우기, 이 동작만 해 보기도 돼요.</p></li>
-      <li><b>AI에게 말로 부탁하기</b><p>[🤖 AI로 고치기]에 "조회한 다음 엑셀에 적어 줘"처럼 적어요. 처음 한 번 [🔌 에이전트 연결]에서 Claude나 회사 AI(OpenAI 방식)의 API 키와 모델을 정해요.</p></li>
-      <li><b>실행하기</b><p>[▶ 실행]. 실행에는 AI 비용이 안 들어요. 멈추면 어느 줄에서 왜 멈췄는지 보여 줘요. 급하면 <kbd>F9</kbd>.</p></li>
+      <li><b>AI에게 말로 부탁하기</b><p>[🤖 AI로 고치기]에 "조회한 다음 엑셀에 적어 줘"처럼 적어요. 처음 한 번 [🔌 AI 에이전트 연결]에서 Claude나 회사 AI(OpenAI 방식)의 API 키와 모델을 정해요.</p></li>
+      <li><b>실행하기</b><p>[▶ 실행]을 누르면 이번에 들어갈 값을 보여 주고 한 번 물어요. 걱정되면 [🧪 시험 실행]부터. 아무것도 누르지 않고 찾아지는지만 봐요. 실행에는 AI 비용이 안 들어요. 멈추면 어느 줄에서 왜 멈췄는지 보여 줘요. 급하면 <kbd>F9</kbd>.</p></li>
     </ol>
     <p>처음이면 프로그램에서 <b>🎓 3분 연습하기</b>부터 해 보세요. 회사 시스템을 건드리지 않고 연습용 페이지에서 끝까지 돌려 보고 점수를 알려 줘요.</p>
   </section>
 
   <section id="help">
     <h2>안 열릴 때</h2>
-    <details><summary>파란 "Windows의 PC 보호" 창이 떠요</summary><p>개인이 만들어 회사 서명이 없는 프로그램이라 처음에 한 번 물어요. 내 PC라면 [추가 정보] → [실행]. 회사 PC에서 [실행]이 안 보이면 회사가 막아 둔 것이니 아래 글로 전산 담당자에게 물어보세요.</p></details>
-    <details><summary>회사 PC에서 막혀요 (백신·보안 정책)</summary><p>막힌 것을 돌아가는 방법은 만들지 않았어요. 전산 담당자에게 이 글을 보내 허용할 수 있는지 물어보세요.</p>
+    <details><summary>파란 "Windows의 PC 보호" 창이 떠요</summary><p>내 PC라면 [추가 정보] → [실행]. 왜 뜨는지는 <a href="#blue">설치하기 3번</a>에 적어 두었어요. 회사 PC에서 [실행]이 안 보이면 회사가 막아 둔 것이니 아래 글로 전산 담당자에게 물어보세요.</p></details>
+    <details id="it-help"><summary>회사 PC에서 막혀요 (백신·보안 정책)</summary><p>막힌 것을 돌아가는 방법은 만들지 않았어요. 전산 담당자에게 이 글을 보내 허용할 수 있는지 물어보세요.</p>
       <blockquote id="it">업무용 매크로 프로그램 "매크로 설계소" 사용을 문의드립니다.
 - 설치·관리자 권한 없이 폴더째 실행합니다. (파이썬과 Edge 화면, 또는 PowerShell과 WebView2)
 - 파이썬은 PC에 설치하지 않고 폴더 안에만 있습니다. 파이썬 재단이 서명한 정식판이고, 부품 목록과 받은 곳은 program\python\README.txt 에 있습니다.

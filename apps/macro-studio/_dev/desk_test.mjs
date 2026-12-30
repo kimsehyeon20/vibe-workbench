@@ -44,7 +44,8 @@ const root = path.join(box, 'macro-studio'), prog = path.join(root, 'program');
   ok(!/[^\x20-\x7E\r\n]/.test(bat) && !/[^\r]\n/.test(bat) && /program\\studio\.ps1/.test(bat), 'STUDIO.bat 은 영문만 + CRLF');
   const sha = { 'Microsoft.Web.WebView2.Core.dll': 'e0d7ce1a7cd11f5ba3ca15986eef8fee405b40b72aa69d0fa98030baa910b9e7', 'Microsoft.Web.WebView2.WinForms.dll': '8427511721a4cb7ada8d0e4466a46ef34106a20f9dfdf51f3ff0b12d969ec494', 'WebView2Loader.dll': 'aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3' };
   for (const [n, h] of Object.entries(sha)) ok(crypto.createHash('sha256').update(read('desktop/lib/' + n)).digest('hex') === h, `${n} 은 마이크로소프트가 준 1.0.4402.50 그대로`);
-  ok(files.every(f => !/[^\x20-\x7E]/.test(f.name)), 'zip 안 이름은 영문만');
+  ok(files.filter(f => /[^\x20-\x7E]/.test(f.name)).map(f => f.name).join() === 'macro-studio/처음 읽어 주세요.txt', 'zip 안 이름은 영문만 (읽어 주세요 하나만 한글)');
+  { const b = fs.readFileSync(path.join(root, '처음 읽어 주세요.txt')), s = b.toString('utf8'); ok(b[0] === 0xEF && !/[^\r]\n/.test(s) && /STUDIO\.bat 을 두 번/.test(s) && /Windows의 PC 보호/.test(s) && !/START\.bat|undefined|https?:/.test(s), '한글 설명: 여는 법·파란 창·폴더 안 (메모장에서 안 깨지게)'); }
   ok(JSON.parse(fs.readFileSync(path.join(prog, 'from-web.json'), 'utf8')).loops[0].name === '웹에서 만든 것', '지금 작업방도 같이');
   const psTxt = ps.toString('utf8'), dpi = [...read('app.js').toString('utf8').split('function psDpiFix()')[1].split('];')[0].matchAll(/^    '(.*)',$/gm)].map(m => m[1]).join('\r\n');
   ok(dpi.length > 300 && psTxt.includes(dpi), 'DPI 맞추기는 매크로·녹화기와 같은 글');
@@ -213,7 +214,7 @@ async function screen() {
   const ws = () => JSON.parse(fs.readFileSync(path.join(prog, 'workspace.json'), 'utf8')), msg = pg => pg.locator('#desk-bar .desk-msg').innerText();
   fs.writeFileSync(path.join(prog, 'site.txt'), 'https://a.example/ms/'); let pg = await open(); await until(() => fs.existsSync(path.join(root, 'tools/macros.json')));
   ok(await pg.locator('#loop-name').inputValue() === '웹에서 만든 것' && !fs.existsSync(path.join(prog, 'from-web.json')), '웹에서 만든 작업방으로 시작');
-  ok(['START.bat', 'README.txt', 'tools/record.ps1', 'tools/menu.ps1', 'tools/macros.json'].every(f => fs.existsSync(path.join(root, f))) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '도구는 바로, 매크로 파일은 아직 안 씀');
+  ok(['tools/record.ps1', 'tools/menu.ps1', 'tools/macros.json'].every(f => fs.existsSync(path.join(root, f))) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '도구는 바로, 매크로 파일은 아직 안 씀'); ok(!['START.bat', 'README.txt'].some(f => fs.existsSync(path.join(root, f))), 'STUDIO.bat 옆에 START.bat 을 저절로 만들지 않음');
   ok(await pg.locator('.top a.icon-btn').isHidden() && await pg.locator('#old-web').count() === 0 && await pg.locator('[data-desk="rec"]').isVisible(), '프로그램 화면: 녹화 단추, 예전 웹 안내 없음');
   // 이 창 안에서만 통하는 주소가 매크로·공유 링크로 새지 않게
   { const pu = await pg.evaluate(() => tplPracticeUrl()); ok(/^file:\/\/\//.test(pu) && fs.existsSync(decodeURIComponent(new URL(pu).pathname)), '연습장 주소는 진짜 파일: ' + pu);
@@ -308,7 +309,7 @@ async function screen() {
   scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 검색  #${id(0)}'; L '▶ 대기  #${id(2)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /끝까지/.test(await msg(pg))); ok(/✔ 실행: 끝까지 했어요 · 동작 2개/.test(await msg(pg)) && await pg.locator('.desk-bad, .desk-now').count() === 0, '끝까지: ' + await msg(pg));
   scene('exit 5'); await pg.click('[data-desk="more"]'); await pg.click('.desk-more [data-desk="step"]'); await until(async () => /닫혔어요/.test(await msg(pg))); ok(/하기 전에 닫혔어요 \(코드 5\)/.test(await msg(pg)) && H.starts.at(-1).extra === ' -Step', '바로 닫히면 알려 줌');
   await pg.click('#rl-open'); await until(async () => await pg.locator('.rl-sum').count()); ok(/4번 실행/.test(await pg.locator('#rl-out').innerText()), '실행 기록이 붙여넣기 없이 바로'); await pg.click('#rl-close');
-  await pg.click('.desk-more [data-desk="menu"]'); await until(() => H.starts.at(-1).start.endsWith('menu.ps1')); ok(fs.existsSync(path.join(root, 'macro-1/macro.ps1')) && H.starts.at(-1).start.endsWith('tools/menu.ps1'), 'START 메뉴는 모든 작업방 파일을 쓴 뒤에');
+  await pg.click('.desk-more [data-desk="menu"]'); await until(() => H.starts.at(-1).start.endsWith('menu.ps1')); ok(fs.existsSync(path.join(root, 'macro-1/macro.ps1')) && fs.existsSync(path.join(root, 'START.bat')) && fs.existsSync(path.join(root, 'README.txt')) && H.starts.at(-1).start.endsWith('tools/menu.ps1'), 'START 메뉴는 START.bat 과 모든 작업방 파일을 쓴 뒤에');
   // 📁 불러오기·백업: 받은 공유 링크를 붙여넣으면 새 작업방 (웹 첫 화면은 만들지 않으므로 여기서만)
   { const n0 = ws().loops.length, lk = await pg.evaluate(async () => shareLink({ ...activeLoop(), name: '받은 것' }, {})); await pg.click('.desk-more [data-desk="import"]'); ok(await pg.locator('#import-btn').isVisible() && await pg.locator('#import-text').isVisible(), '더 보기 → 불러오기·백업이 바로 펼쳐짐');
     let yes = false; pg.removeAllListeners('dialog'); pg.on('dialog', d => (yes ? d.accept() : d.dismiss())); await pg.fill('#import-text', '이 링크로 받아 주세요 ' + lk); await pg.click('#import-paste-btn'); await sleep(300); ok(await pg.evaluate(() => state.loops.length) === n0 && (await pg.locator('#import-text').inputValue()).includes(lk), '공유 링크: 싫다고 하면 그대로');

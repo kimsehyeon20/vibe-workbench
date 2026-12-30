@@ -61,10 +61,10 @@ async function deskFlush() {
 async function deskBye() { await deskFlush(); deskCall('bye').catch(() => {}); }
 
 /* 작업방 loops 의 실행 파일 + 공용 도구 → PC 폴더. 같은 내용이면 PC 쪽이 안 씀 */
-async function deskPut(loops) {
+async function deskPut(loops, menu) {   // menu = 🗂 START 메뉴를 쓸 때만 START.bat·README 도 (늘 만들면 STUDIO.bat 옆에 나란히 있어 어느 것을 열지 헷갈림)
   const lang = state.packLang === 'py' ? 'py' : 'ps', dec = new TextDecoder('utf-8', { ignoreBOM: true });
   const chain = Array.isArray(state.packIds) ? state.packIds : [];
-  const fs = packFiles(state.packedAt || '', chain, lang, loops).filter(f => f.data && !/\/tools\/backup-/.test(f.name));
+  const fs = packFiles(state.packedAt || '', chain, lang, loops).filter(f => f.data && !/\/tools\/backup-/.test(f.name) && (menu || !/^macro-studio\/(START\.bat|README\.txt)$/.test(f.name)));
   fs.sort((a, b) => /macros\.json$/.test(a.name) - /macros\.json$/.test(b.name));   // 목록은 맨 마지막 (중간에 실패하면 메뉴는 옛 목록)
   for (const f of fs) { const t = dec.decode(f.data), bom = t.charCodeAt(0) === 0xFEFF; await deskCall('put', { name: f.name.replace(/^macro-studio\//, ''), bom }, bom ? t.slice(1) : t); }
 }
@@ -449,7 +449,7 @@ async function deskDo(k, i) {
     else if (k === 'log') await deskOpenLog();
     else if (k === 'site') await deskCall('open', { what: 'site', ver: APP_VERSION });
     else if (k === 'folder') await deskCall('open', { folder: l.folder });
-    else if (k === 'menu') { await deskFlush(); await deskPut(state.loops); await deskCall('tool', { name: 'menu' }); }
+    else if (k === 'menu') { await deskFlush(); await deskPut(state.loops, true); await deskCall('tool', { name: 'menu' }); toast('🗂 다음부터는 폴더의 START.bat 으로도 열 수 있어요'); }
     else if (k === 'pc-check') await deskCall('tool', { name: 'pc-check' });
   } catch (e) { toast(e.message); }
 }
@@ -554,7 +554,17 @@ async function deskZipFiles(get) {   // get(경로) → Uint8Array
   all.forEach(([from, name], i) => out.push({ name, data: from === DESK_PAGE ? utf8(deskIndex(new TextDecoder().decode(got[i]))) : /\.(bat|ps1)$/.test(from) ? deskCrlf(got[i]) : got[i] }));
   if (state.loops.some(l => l.steps.length)) { ensureFolders(); out.push({ name: P + 'from-web.json', data: utf8(JSON.stringify(state)) }); }
   const site = deskSite(); if (/^https:/.test(site)) out.push({ name: P + 'site.txt', data: utf8(site) });   // 🔄 새 판 확인이 열 곳
+  out.push({ name: R + '처음 읽어 주세요.txt', data: utf8('\ufeff' + deskReadme(/^https:/.test(site) ? site : '')) });
   return out;
+}
+function deskReadme(site) {   // STUDIO.bat 옆에 놓는 한글 설명
+  return [`매크로 설계소 (판 ${APP_VERSION})`, '클릭과 타자를 녹화하면 다음부터 PC가 대신하는 프로그램이에요.', '',
+    '[여는 법]', '  STUDIO.bat 을 두 번 누르세요. 까만 창이 잠깐 지나가고 프로그램이 떠요.', '  이 폴더가 압축(zip) 안에 있다면 먼저 바탕화면으로 꺼내 주세요.', '',
+    '[처음 한 번, 파란 "Windows의 PC 보호" 창이 뜨면]', '  개인이 만든 프로그램이라 돈을 내고 받는 회사 서명이 없어서 윈도우가 물어보는 거예요.', '  내 PC라면 [추가 정보] → [실행]. 다음부터는 안 물어요.', '  회사 PC에서 [실행]이 안 보이면 회사가 막아 둔 것이니 전산 담당자에게 물어보세요.' + (site ? ' 보낼 글은 받은 페이지에 있어요.' : ''), '',
+    '[이 폴더 안]', '  STUDIO.bat        프로그램 열기. 늘 이것만 누르면 돼요', '  MacroStudio.pyw   같은 프로그램 (파이썬이 깔린 PC에서만)', '  program           프로그램이 쓰는 파일과 내 작업방 (지우지 마세요)', '  macro-1, macro-2  작업방마다 저절로 생겨요. 실행 기록과 이미지가 들어 있어요', '  tools             녹화기 같은 도구. 저절로 생겨요', '',
+    '[새 판으로 바꾸기]', '  프로그램을 닫고, 새로 받은 macro-studio 폴더를 이 폴더 위에 끌어다 놓으세요. 작업방과 설정은 그대로예요.', '',
+    '[다른 PC로 옮기기 · 지우기]', '  폴더를 통째로 복사하면 옮겨지고, 폴더를 지우면 지워져요. 예약 실행을 켜 두었다면 지우기 전에 프로그램에서 먼저 끄세요.', '',
+    '[도움말]', '  프로그램 오른쪽 위의 물음표 단추' + (site ? ', 또는 ' + site : ''), ''].join('\r\n');
 }
 async function deskZip(more) {   // more = 파이썬 묶음 zip(pyrt/python.zip)의 내용. 있으면 한 zip 으로 이어 붙임 → Blob 조각들
   const app = zipBytes(await deskZipFiles(async p => { const r = await fetch(`./${p}?v=${APP_VERSION}`); if (!r.ok) throw new Error(`${p} (${r.status})`); return new Uint8Array(await r.arrayBuffer()); }));
