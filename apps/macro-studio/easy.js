@@ -71,6 +71,7 @@ function sheetFold(body) {
     else if (el.matches('.field')) { head.push(el); continue; }   // 제목만 있는 줄은 다음 칸을 따라감
     if (hide) out.push(...head, el); head = [];
   }
+  const fd = body.querySelector('[data-find]'); if (fd) fd.ontoggle = () => { findOpen = fd.open; };
   if (out.length) {
     const d = document.createElement('details'); d.className = 'adv'; d.open = advOpen || ADV_BAD.test(stepIssue(draft) || '');
     d.innerHTML = `<summary>🔧 자세한 설정 <small>${escapeHtml(advSay(draft))}</small></summary>`; d.append(...out);

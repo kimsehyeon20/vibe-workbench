@@ -57,8 +57,8 @@ const FIND = [
   ['종류를 안 가리면 글자도', PAGE(el('x', 'Text', '다음', 300, 400)), q({ ctype: 'any' }), 1, 0],
   ['포함', PAGE(el('b', 'Button', '다음 쪽', 300, 400)), q({ match: 'has' }), 1, 0],
   ['똑같이는 포함이 아님', PAGE(el('b', 'Button', '다음 쪽', 300, 400)), q(), 0, 300],
-  ['칸 번호', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnNext', match: 'id', ctype: 'any' }), 1, 0],
-  ['칸 번호는 대소문자까지', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnnext', match: 'id', ctype: 'any' }), 0, 300],
+  ['숨은 이름', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnNext', match: 'id', ctype: 'any' }), 1, 0],
+  ['숨은 이름은 대소문자까지', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnnext', match: 'id', ctype: 'any' }), 0, 300],
   ['옆 글자', PAGE(LAB(), CELL()), qn(), 1, 0],
   ['옆 글자: 회색 칸은 있음', PAGE(LAB(), CELL('disabled')), qn(), 1, 0],
   ['옆 글자: 회색 칸은 못 누름', PAGE(LAB(), CELL('disabled')), qn(able), 0, 300],
@@ -293,16 +293,16 @@ if (ONLY.includes('ui')) {
   // 목록 글
   eq([IF(), IF({ op: 'no' }), IF({ op: 'able' }), IF({ op: 'gray' }), IF({ ...NEAR, nth: 2, op: 'gray' }), IF({ by: 'id', aid: 'btn', op: 'yes', ctype: 'any' }), IF({ win: '결재' })].map(s => G.stepDesc(s).split(' → ')[0]),
     ["'다음' 단추가 있으면", "'다음' 단추가 없으면", "'다음' 단추를 누를 수 있으면", "'다음' 단추를 누를 수 없으면", "'의견' 오른쪽 입력칸 2번째를 누를 수 없으면", G.stepDesc(IF({ by: 'id', aid: 'btn', op: 'yes', ctype: 'any' })).split(' → ')[0], G.stepDesc(IF({ win: '결재' })).split(' → ')[0]], '목록 글');
-  ok(/btn/.test(G.stepDesc(IF({ by: 'id', aid: 'btn', ctype: 'any' }))) && J.docBuild(LOOP([IF()])) && String(J.docBuild(LOOP([IF()])).html || J.docBuild(LOOP([IF()]))).includes('있으면'), '목록 글: 칸 번호 · 설명서에도');
+  ok(/btn/.test(G.stepDesc(IF({ by: 'id', aid: 'btn', ctype: 'any' }))) && J.docBuild(LOOP([IF()])) && String(J.docBuild(LOOP([IF()])).html || J.docBuild(LOOP([IF()]))).includes('있으면'), '목록 글: 숨은 이름 · 설명서에도');
   // 검사
   const is = o => G.stepIssue(IF(o)) || '';
   eq([is({}), is({ op: 'able' }), is(NEAR), is({ by: 'id', aid: 'x', ctype: 'any', op: 'able' }), is({ ...NEAR, op: 'able', ctype: 'any' })], ['', '', '', '', ''], '검사: 괜찮은 것');
-  ok(/요소 이름/.test(is({ name: ' ' })) && /칸 번호/.test(is({ by: 'id' })) && /기준 글자/.test(is({ by: 'near' })) && /글자나 숫자/.test(is({ ...NEAR, near: '***' })) && /종류를 고르세요/.test(is({ op: 'able', ctype: 'any' })) && /종류를 고르세요/.test(is({ op: 'gray', ctype: undefined })) && is({ op: 'yes', ctype: 'any' }) === '', '검사: 빈 칸·기호뿐·종류를 안 고른 "누를 수"');
+  ok(/요소 이름/.test(is({ name: ' ' })) && /숨은 이름/.test(is({ by: 'id' })) && /기준 글자/.test(is({ by: 'near' })) && /글자나 숫자/.test(is({ ...NEAR, near: '***' })) && /종류를 고르세요/.test(is({ op: 'able', ctype: 'any' })) && /종류를 고르세요/.test(is({ op: 'gray', ctype: undefined })) && is({ op: 'yes', ctype: 'any' }) === '', '검사: 빈 칸·기호뿐·종류를 안 고른 "누를 수"');
   // 불러오기 정리
   const tidy = o => { const s = IF(o); G.migrateStep(s); const { id, type, children, elseChildren, ...r } = s; return r; };
   eq(tidy({ by: 'zz', op: '==', match: '?', ctype: '??', nth: 3, aid: 'x', near: 'y', side: 'left', wayNth: {} }), { what: 'web', name: '다음', match: 'exact', ctype: 'any', win: '', op: 'yes' }, '정리: 이름');
   eq(tidy({ ...NEAR, side: '위', nth: '0', match: 'has' }), { what: 'web', match: 'exact', ctype: 'edit', win: '', op: 'yes', by: 'near', near: '의견', side: 'right', nth: 1 }, '정리: 옆 글자');
-  eq(tidy({ by: 'id', aid: ' btn ', nth: 2, op: 'gray' }), { what: 'web', match: 'exact', ctype: 'button', win: '', op: 'gray', by: 'id', aid: 'btn' }, '정리: 칸 번호');
+  eq(tidy({ by: 'id', aid: ' btn ', nth: 2, op: 'gray' }), { what: 'web', match: 'exact', ctype: 'button', win: '', op: 'gray', by: 'id', aid: 'btn' }, '정리: 숨은 이름');
   { const s = { id: 'v', type: 'if', what: 'var', varName: '값', read: 'text', op: 'has', value: '1', name: '다음', by: 'id', aid: 'x', ctype: 'button', win: 'w', nth: 2, children: [], elseChildren: [] }; G.migrateStep(s); eq(['name', 'by', 'aid', 'ctype', 'win', 'nth'].filter(k => k in s), [], '정리: 다른 조건으로 바꾸면 웹 칸이 안 남음'); }
   { const s = { ...IF(), code: 'x' }; G.migrateStep(s); const a = JSON.stringify(s); G.migrateStep(s); eq(JSON.stringify(s), a, '정리: 두 번 해도 같음'); }
   // 흐름 보기

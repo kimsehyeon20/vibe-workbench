@@ -269,7 +269,7 @@ if (want('web')) {
   // 빨간 표시 (고칠 것)
   const TO = '읽은 글자를 담을 변수 이름을 정하세요', SAME = '읽은 글자를 담을 변수와 결과 변수의 이름이 같아요', BR = "'몇 번째'를 변수로 적을 땐 {번} 처럼 중괄호로 싸세요", NTH = '몇 번째인지 1 이상으로 정하세요', TRY = '찾는 횟수를 1 이상으로 정하세요';
   [[{}, null], [{ readTo: '' }, TO], [{ readTo: '{ }' }, TO], [{ saveTo: '값' }, SAME], [{ readTo: 'Val', saveTo: '{VAL}' }, SAME], [{ nthVar: '번' }, BR], [{ nthVar: '{번}' }, null], [{ nthVar: '3' }, null], [{ nthVar: '0' }, BR], [{ nthVar: '{번}', nth: '' }, null], [{ ctype: 'text', nth: 0 }, null], [{ nth: 0 }, NTH], [{ by: 'id', aid: 'a', ctype: 'text', nth: 0 }, NTH], [{ retries: 0 }, TRY], [{ nthVar: '{번}', retries: '' }, TRY],
-    [{ near: '' }, '기준 글자(칸 옆의 이름표)를 입력하세요'], [{ near: ' * ' }, "기준 글자로 못 써요 — '*'·'필수' 같은 표시 말고 '성명' 같은 이름표 글자를 적으세요"], [{ by: 'id' }, '칸 번호(id)를 입력하세요'], [{ by: 'name' }, '찾을 요소 이름을 입력하세요'], [{ off: true, readTo: '' }, null]].forEach(([o, w]) => eq(G.stepIssue(RD(o)), w, '고칠 것 ' + JSON.stringify(o)));
+    [{ near: '' }, '기준 글자(칸 옆의 이름표)를 입력하세요'], [{ near: ' * ' }, "기준 글자로 못 써요 — '*'·'필수' 같은 표시 말고 '성명' 같은 이름표 글자를 적으세요"], [{ by: 'id' }, '숨은 이름(id)를 입력하세요'], [{ by: 'name' }, '찾을 요소 이름을 입력하세요'], [{ off: true, readTo: '' }, null]].forEach(([o, w]) => eq(G.stepIssue(RD(o)), w, '고칠 것 ' + JSON.stringify(o)));
   { const l = LOOP([RD({ notfound: 'next', nthVar: '{번}' })]); G.refreshOrphans(l); ok(/반복문 안에서만 돼요/.test(G.stepIssue(l.steps[0]) || ''), '반복문 밖 이번 바퀴 건너뛰기: 고칠 것에 나옴'); G.refreshOrphans(LOOP([])); }
   // 저장할 때·불러올 때 정리
   const mig = o => { const s = RD(o); G.migrateStep(s); return s; }, fin = o => { const s = RD(o); G.finalizeDraft(s); return s; };
@@ -301,7 +301,7 @@ if (want('web')) {
   [[EMPTY, [copy(go), use], s => s[0].notfound, 'pause'], [EARLY, [copy(CK), RD()], s => s[1].fill, true]].forEach(([t, st, f, w]) => { const l = LOOP(st), x = LT(l).find(y => y.title === t); x.fix(); eq([f(l.steps), tt(l).includes(t)], [w, false], `점검 고치기: ${t}`); });
   { const sv = { id: 'v', type: 'setvar', name: '값', from: 'read', read: 'text', region: { x1: 1, y1: 1, x2: 9, y2: 9 } }; eq([tt(LOOP([CK, sv])).includes(OCR), tt(LOOP([sv])).includes(OCR)], [true, false], '점검: 웹 매크로에서 화면 글자(OCR)로 읽으면 권함'); }
   { const l = LOOP([{ id: 'w', type: 'wait', sec: 3 }, RD({ near: '저장일' }), RD({ id: 'b', by: 'name', name: '결재 상신', match: 'has', readTo: 'ㄴ' })]); eq(tt(l), [], '점검: 읽기는 되돌릴 수 없는 동작이 아니고, 앞의 대기도 그대로 둠'); }
-  { const rec = { name: '', ctype: 'any', nth: 0, count: 0, off: 0, app: 'e', title: '', read: [{ by: 'id', t: 'ctl00_12345_7', kind: 'any', nth: 1 }, { by: 'near', t: '접수번호', side: 'right', kind: 'cell', nth: 1 }] }, l = LOOP([RD({ by: 'id', aid: 'ctl00_12345_7', near: undefined, rec })]), x = LT(l).find(y => y.title === '칸 번호(id)가 저절로 붙은 것 같아요'); ok(x && x.fix && x.why.includes("'접수번호' 오른쪽"), '점검: 저절로 붙은 id → 녹화 때 본 옆 글자로'); if (x && x.fix) { x.fix(); eq(keys(l.steps[0], 'by', 'near', 'side', 'ctype', 'nth', 'aid', 'act'), { by: 'near', near: '접수번호', side: 'right', ctype: 'cell', nth: 1, aid: null, act: 'read' }, '점검 고치기: 옆 글자로'); } }
+  { const rec = { name: '', ctype: 'any', nth: 0, count: 0, off: 0, app: 'e', title: '', read: [{ by: 'id', t: 'ctl00_12345_7', kind: 'any', nth: 1 }, { by: 'near', t: '접수번호', side: 'right', kind: 'cell', nth: 1 }] }, l = LOOP([RD({ by: 'id', aid: 'ctl00_12345_7', near: undefined, rec })]), x = LT(l).find(y => y.title === '숨은 이름(id)가 저절로 붙은 것 같아요'); ok(x && x.fix && x.why.includes("'접수번호' 오른쪽"), '점검: 저절로 붙은 id → 녹화 때 본 옆 글자로'); if (x && x.fix) { x.fix(); eq(keys(l.steps[0], 'by', 'near', 'side', 'ctype', 'nth', 'aid', 'act'), { by: 'near', near: '접수번호', side: 'right', ctype: 'cell', nth: 1, aid: null, act: 'read' }, '점검 고치기: 옆 글자로'); } }
   // 📒 실행 기록 보기 — 위(4)에서 파이썬이 실제로 남긴 기록
   const adv = n => { const r = RUNS.find(x => x.n.startsWith(n)); if (!r.log) return null; return J.rlSummary(J.rlParse(r.log), RL(r)).all.find(a => a.id === 'a'); };
   { const a = adv('반복 안 이번'); if (a) eq([a.runs, a.err, a.skipRound, a.advice.map(x => x.slice(0, 40)), a.advice.some(x => x.includes('못 찾'))], [3, 1, 1, ['3번 중 1번 못 읽었어요. 마지막 까닭: 기준 글자가 창에 없어요.', "화면이 늦게 뜨는 것이면 '다시 읽기 횟수'를 늘리고, 글자가 바뀌었으면", '못 읽어 1번 그 바퀴(엑셀이면 그 줄)를 건너뛰고 다음 바퀴로 갔어요.'].map(x => x.slice(0, 40)), false], '기록 보기: 이번 바퀴 건너뜀'); }
@@ -349,7 +349,7 @@ if (T.cs && want('rec')) {
     ['left', 'return Line("near", "합계", "left", "text", "exact", 1, "", true);'], ['edit', 'return Line("near", "성명", "right", "edit", "exact", 1, "가\\n나", false);'], ['id', 'return Line("id", "docNo", "", "any", "exact", 1, "1", false);'], ['name', 'return Line("name", "비고", "", "edit", "exact", 1, "없음", false);'], ['has', 'return Line("name", "결재 대기", "", "any", "has", 1, "결재 대기 3건", false);'],
     ['again', 'return Again(false, "", 0, false, false) + Again(true, "저장", 1, false, true) + Again(true, "저장", 0, false, false) + Again(true, "저장", 0, true, false) + Again(true, "저장", 1, false, false) + Again(true, "", 0, false, false);']]);
   ok(r.compiled && /^\d+$/.test(r.got.points || ''), '녹화기 C# 컴파일·실행 ' + (r.err || r.got.points || '').slice(0, 400));
-  eq(['none', 'near', 'cell', 'left', 'edit', 'id', 'name', 'has', 'again'].map(k => r.got[k]), ['[]', "'접수번호' 오른쪽 글자 → '2026-1'", "'금액' 아래 3번째 칸 → '1,200'", "'합계' 왼쪽 글자 (가리킨 것이 이름표 같아서 그 옆을 읽어요) → (지금은 비어 있음)", "'성명' 오른쪽 입력칸 → '가 나'", "칸 번호 'docNo' → '1'", "'비고' 입력칸 → '없음'", "'결재 대기' 이(가) 든 글자 → '결재 대기 3건'", '111000'], '녹화기 창에 보이는 글 · 다시 가리키게 하는 때');
+  eq(['none', 'near', 'cell', 'left', 'edit', 'id', 'name', 'has', 'again'].map(k => r.got[k]), ['[]', "'접수번호' 오른쪽 글자 → '2026-1'", "'금액' 아래 3번째 칸 → '1,200'", "'합계' 왼쪽 글자 (가리킨 것이 이름표 같아서 그 옆을 읽어요) → (지금은 비어 있음)", "'성명' 오른쪽 입력칸 → '가 나'", "숨은 이름 'docNo' → '1'", "'비고' 입력칸 → '없음'", "'결재 대기' 이(가) 든 글자 → '결재 대기 3건'", '111000'], '녹화기 창에 보이는 글 · 다시 가리키게 하는 때');
   const bad = { 오류: [], 다름: [], 못씀: [], 비밀: [], 겹침: [], 느림: [] }; let any = 0, ways = 0;
   PT.forEach((p, i) => {
     const g = r.got['p' + i] || '', at = `${p.name} [${p.n[2]} '${p.n[3]}' ${p.x},${p.y}]`; if (!g.includes('\u241d')) { bad.오류.push(at + ' ' + g.slice(0, 160)); return; }
@@ -390,8 +390,8 @@ if (T.cs && want('rec')) {
     // 변이 시험에서 못 잡던 것
     ['<td> 뿐인 목록: 맨', '홍길동', '담당 below cell = 홍길동'], ['<td> 뿐인 목록: 합쳐진', '거래처', '*거래처 below any = 가나상사'], ['한 덩어리에 쌍이 셋', '기안자 : 홍길동 | 부서 : | 참조 : 김철수', '부서 right any = '], ['값이 빈 이름표 아래', '사유', '-'], ['값이 빈 이름표 아래', '직급', '-'], ['머리글을 못 가리는 표: 이름표가', '성명', '*성명 right any = 홍길동'], ['같은 이름표와 값이 표에도', ['총무팀', 2], '-'], ['여러 곳에서 같은', ['총무팀', 2], '부서 right any = 총무팀'],
     ['이름표와 값이 든 줄이', '총무팀', '-'], ['이름표와 값이 든 줄이', '부서', '-'], ['이름표 칸 하나에', '김철수', '담당 right cell 2 = 김철수'], ['먼 글자는 체크', '일자', '*일자 right any = 2026-1'],
-    // 칸 번호 · 못 쓰는 자리
-    ['칸 번호(id)로', 'Edit ', 'id nm any = 홍길동'], ['칸 번호(id)로', '(1,200)', 'id sum any = (1,200)'], ['단추·메뉴', '저장', '-'], ['안쪽 창', '안쪽 글', '-'], ['비슷한 글자', '사업장(본점)', '-'],
+    // 숨은 이름 · 못 쓰는 자리
+    ['숨은 이름(id)로', 'Edit ', 'id nm any = 홍길동'], ['숨은 이름(id)로', '(1,200)', 'id sum any = (1,200)'], ['단추·메뉴', '저장', '-'], ['안쪽 창', '안쪽 글', '-'], ['비슷한 글자', '사업장(본점)', '-'],
   ];
   const say = w => !w ? '-' : (w.own ? '*' : '') + (w.by === 'near' ? '' : w.by + ' ') + w.t + (w.by === 'near' ? ' ' + w.side : '') + ' ' + w.kind + (w.match === 'has' ? ' has' : '') + (w.nth > 1 ? ' ' + w.nth : '') + ' = ' + w.v.replace(/\n/g, '⏎');
   const AT = (page, x) => { const [t, n] = Array.isArray(x) ? x : [x, 1]; return PT.slice(0, fixed).filter(p => p.name.startsWith(page) && (p.n[3].trim() === t || p.n[2] + ' ' + p.n[3] === t))[n - 1]; };

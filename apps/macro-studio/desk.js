@@ -142,14 +142,14 @@ async function deskPart(id, onward, look) {
     const had = (l.vars || []).find(v => cleanVarName(v.name) === n), v = prompt(`{${n}} 은(는) 앞 동작이 담는 값이에요. 이번에 쓸 값을 적으세요.`, had ? String(had.value ?? '') : '');
     if (v === null) return; pre.push({ id: 'partvar' + pre.length, type: 'setvar', name: n, from: 'value', value: v.replace(/[{}]/g, '') });
   }
-  if (look) steps.push({ id: 'partvar99', type: 'wait', sec: 1.5 }); else pre.push(...secPre(l, steps));
+  if (!look) pre.push(...secPre(l, steps));
   const sec = await secReady(l, [...pre, ...steps], look ? 'look' : 'part').catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;
   const m0 = desk.msg, from = look && m0 && m0.onward && m0.step === id ? m0 : null;   // 멈춘 곳을 살펴보는 중 → 찾으면 [여기부터 이어서]를 남겨 둠
   desk.run = { loopId: l.id, mode: look ? 'look' : 'part', from, text: '', base: rlShape(l), cur: '', bad: '', seen: deskSeen(l), sec, what: Array.isArray(onward) ? `고른 ${steps.length}개` : onward === 'to' ? stepNo(steps[steps.length - 1].id, l.steps) + '까지' : onward ? stepNo(steps[0].id, l.steps) + '부터' : look ? stepNo(id, l.steps) + ' 자리 보기' : stepNo(id, l.steps) + '만' }; desk.msg = null; desk.log = ''; deskBar(); deskLogUI();
   try {
     if (!await deskFlush()) throw new Error(desk.err);
     await deskPut([]);
-    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : [...deskGuards(l, steps), ...deskLead(l, steps)]), ...steps] }, { pack: true, part: true }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
+    await deskCall('put', { name: l.folder + '/part.ps1', bom: true }, genPS1({ ...l, startAt: '', delay: Math.min(num(l.delay) || 0, look ? 0.5 : 1), steps: [...pre, ...(onward === 'to' ? [] : [...deskGuards(l, steps), ...deskLead(l, steps)]), ...steps] }, { pack: true, part: true, look: !!look }).replace(/^\ufeff/, '').replace(/\r?\n/g, '\r\n'));
     await deskCall('run', { folder: l.folder, mode: look ? 'look' : 'part', ai: needsAi(flatCalls({ ...l, steps }).steps) || l.aiHeal === 'ai', room: l.id, sec });
   } catch (e) { desk.run = null; deskSay(l.id, { kind: 'bad', text: '실행하지 못했어요: ' + e.message }); }
   deskBar();
@@ -163,9 +163,13 @@ function deskRowUI() {   // 동작 줄마다 [▶]
 }
 function deskSheetUI() {   // 편집 창: 저장하고 바로 해 보기
   const foot = document.querySelector('#sheet .sheet-foot'), row = document.createElement('div'); row.className = 'desk-try';
-  row.innerHTML = '<span>저장하고</span><button type="button" class="mini" id="desk-try-look" title="저장하고, 누르지 않고 마우스만 그 자리에">👀 어디인지</button><button type="button" class="mini" id="desk-try-one" title="저장하고 이 동작만 실행">▶ 이것만</button><button type="button" class="mini" id="desk-try-on" title="저장하고 이 동작부터 끝까지 실행">⏩ 여기부터</button>';
+  row.innerHTML = '<span>저장하고 해 보기 <small>👀 는 찾기만 해요 · ▶ ⏩ 는 진짜로 해요</small></span><button type="button" class="mini" id="desk-try-look" title="저장하고, 지금 화면에서 찾아 빨간 동그라미로 알려 줘요. 누르거나 넣지 않아요">👀 어디인지</button><button type="button" class="mini" id="desk-try-one" title="저장하고 이 동작 하나만 진짜로 해요">▶ 이 동작만</button><button type="button" class="mini" id="desk-try-on" title="저장하고 이 동작부터 끝까지 진짜로 해요">⏩ 여기부터</button>';
   foot.parentNode.insertBefore(row, foot);
-  const go = (onward, look) => { const s = document.getElementById('sheet'); document.getElementById('sheet-save').click(); if (s.hidden && draft && draft.id) deskPart(draft.id, onward, look); };
+  const go = (onward, look) => {   // 나란히 뜬 창이면 닫지 않고 저장만 — 말없이 닫히면 하던 곳을 잃음 (W3-e)
+    const s = document.getElementById('sheet');
+    if (editingId != null && sheetDocked()) { const id = editingId; if (sheetCommit() && !s.hidden) deskPart(id, onward, look); return; }
+    document.getElementById('sheet-save').click(); if (s.hidden && draft && draft.id) deskPart(draft.id, onward, look);
+  };
   document.getElementById('desk-try-look').onclick = () => go(false, true);
   const body0 = renderSheetBody; renderSheetBody = function () { body0.apply(this, arguments); document.getElementById('desk-try-look').hidden = !deskCanLook(draft); const b = document.getElementById('sheet-body'), pic = deskPicHtml(draft, '📷 녹화할 때 누른 곳 — 이 PC 에만 있어요'); if (pic) { b.insertAdjacentHTML('beforeend', pic); deskPicFill(b); } };
   document.getElementById('desk-try-one').onclick = () => go(false); document.getElementById('desk-try-on').onclick = () => go(true);
@@ -222,7 +226,7 @@ function deskRunEnd(m) {
   got.forEach((o, id) => { if (o.k) by.set(id, { ...o, seen: r.seen.get(id) }); }); desk.res = { loopId: l.id, by };
   setTimeout(() => { const e = document.querySelector('#desk-bar .desk-msg'); if (e) e.scrollIntoView({ block: 'nearest' }); }, 0);   // 아래로 내려가 있었어도 결과가 보이게
   const took = m.secs >= 60 ? `${Math.floor(m.secs / 60)}분 ${m.secs % 60}초` : `${m.secs || 0}초`;
-  deskSay(l.id, last.result === 'done' && r.mode === 'look' ? { kind: 'ok', text: `👀 ${name}: 찾았어요 — 마우스를 그 자리에 옮겨 봤어요 (누르지는 않았어요)`, ...(r.from ? { step: r.from.step, onward: true, own: true } : {}) } : deskEndMsg(l, last, name, took));
+  deskSay(l.id, last.result === 'done' && r.mode === 'look' ? { kind: 'ok', text: `👀 ${name}: 찾았어요 — 빨간 동그라미가 떴던 자리예요 (누르거나 넣지 않았어요)`, ...(r.from ? { step: r.from.step, onward: true, own: true } : {}) } : deskEndMsg(l, last, name, took));
   deskMark(); deskBar();
 }
 /* 지금 도는 동작·멈춘 동작을 목록에 표시 */

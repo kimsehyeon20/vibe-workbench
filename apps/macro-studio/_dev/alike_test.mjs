@@ -50,7 +50,7 @@ const SC = [   // [열쇠, 화면, [이름, 맞추기, 종류, 몇 번째], 까�
   ['grayx', [E('상신하기', 'Button', 'disabled'), E('상신함', 'Button', 'offscreen')], ['상신', 'exact', 'button', 1], '', '비슷해도 회색·화면 밖은 안 셈'],
   ['gray', [E('상신', 'Button', 'disabled'), E('상신하기')], ['상신', 'exact', 'button', 1], / — 보이지만 회색/, '원래 것이 회색이면 그 까닭이 먼저'],
   ['en', [E('SAVE AS'), E('Saved')], ['save', 'exact', 'button', 1], N + '「Saved」 「SAVE AS」', '영어: 대소문자 무시'],
-  ['id', [E('상신하기')], ['btnUp', 'id', 'button', 1], '', '칸 번호(id)는 안 봄'],
+  ['id', [E('상신하기')], ['btnUp', 'id', 'button', 1], '', '숨은 이름(id)는 안 봄'],
   ['near', [E('접수 번호 표', 'Text'), E('', 'Edit')], ['접수번호', 'right', 'edit', 1], ' — 기준 글자가 창에 안 보여요' + N + '「접수 번호 표」', '옆 글자: 기준 글자가 바뀜'],
   ['nearx', [E('성명', 'Text'), E('', 'Edit')], ['접수번호', 'right', 'edit', 1], ' — 기준 글자가 창에 안 보여요', '옆 글자: 비슷한 것도 없음'],
   ['dead', [E('반려', 'Button', 'dead'), E('상신하기')], ['상신', 'exact', 'button', 1], N + '「상신하기」', '사라지는 요소가 섞여도'],
@@ -86,7 +86,7 @@ const set = (step, why, name) => { const a = sum(step, why, name); return T.rlAl
 eq(set(web('a'), N + '「상신하기」 「상신 취소」'), ['{"name":"상신하기"}「상신하기」 이름으로 바꾸기', '{"name":"상신 취소"}「상신 취소」 이름으로 바꾸기'], '바꿀 이름마다 단추 하나');
 eq(set(web('a'), K + '「링크」'), ['{"ctype":"link"}「링크」 종류로 바꾸기'], '종류 바꾸기');
 eq(set(near('b'), ' — 기준 글자가 창에 안 보여요' + N + '「접수 번호 표」', '접수번호'), ['{"near":"접수 번호 표"}「접수 번호 표」 이름으로 바꾸기'], '옆 글자: 기준 글자를 바꿈');
-eq([set(web('a', { name: '결재' }), N + '「상신하기」'), set(web('a', { name: '{이름}' }), N + '「상신하기」'), set(web('a', { by: 'id', aid: '상신' }), N + '「상신하기」'), set(web('a', { ctype: 'link' }), K + '「링크」'), set(web('a'), F(2, 3)), set(web('a'), ''), set({ id: 'a', type: 'textclick', text: '상신' }, N + '「상신하기」')], [[], [], [], [], [], [], []], '그 뒤에 고쳤거나 {변수}·칸 번호·까닭 없음이면 안 나옴');
+eq([set(web('a', { name: '결재' }), N + '「상신하기」'), set(web('a', { name: '{이름}' }), N + '「상신하기」'), set(web('a', { by: 'id', aid: '상신' }), N + '「상신하기」'), set(web('a', { ctype: 'link' }), K + '「링크」'), set(web('a'), F(2, 3)), set(web('a'), ''), set({ id: 'a', type: 'textclick', text: '상신' }, N + '「상신하기」')], [[], [], [], [], [], [], []], '그 뒤에 고쳤거나 {변수}·숨은 이름·까닭 없음이면 안 나옴');
 eq(set(web('a'), N + '「상신하기」 (녹화 때 본 다른 방법 2가지로도 못 찾았어요)').length, 1, '뒤에 다른 말이 붙어도');
 const ad = (s, w, n) => sum(s, w, n).advice.join('\n');
 ok(/화면에 비슷한 이름이 있었어요: 「상신하기」 「상신 취소」\..*뜻이 다른 단추면/.test(ad(web('a'), N + '「상신하기」 「상신 취소」')) && !/🎯/.test(ad(web('a'), N + '「상신하기」')), '조언: 비슷한 이름 ' + ad(web('a'), N + '「상신하기」'));

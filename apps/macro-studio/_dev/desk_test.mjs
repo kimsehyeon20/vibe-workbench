@@ -275,7 +275,7 @@ async function screen() {
     await pg.evaluate(() => { state.loops = state.loops.filter(l => l.id !== 'PX'); activeId = state.loops[1].id; save(); renderAll(); }); await until(() => ws().loops.length === 2); await pg.locator('#steps > .step').nth(0).locator('.st-main').click(); }
   // 화면에서 집기 (가리키기)
   const target = { kind: 'macro-studio-target', v: 1, name: '검색', match: 'exact', ctype: 'button', nth: 1, win: '', dx: 0, dy: 0, atX: 100, atY: 200, rec: { name: '검색', ctype: 'button', nth: 1, count: 1, dx: 0, dy: 0, app: 'msedge', title: '업무' } };
-  scene(`${live}; [IO.File]::WriteAllText($live, '${JSON.stringify(target)}')`); await pg.click('[data-act="pick-target"]'); const nm = await until(async () => (await pg.locator('#sheet-body').innerText()).includes('검색') && 1);
+  scene(`${live}; [IO.File]::WriteAllText($live, '${JSON.stringify(target)}')`); await pg.click('[data-find] > summary'); await pg.click('[data-act="pick-target"]'); const nm = await until(async () => (await pg.locator('#sheet-body').innerText()).includes('검색') && 1);
   ok(nm && /-Point/.test(H.starts.at(-1).extra), '[🎯 화면에서 집기] → 편집 창에 바로'); await pg.click('#sheet-save'); await until(() => ws().loops[1].steps[0].name === '검색'); ok(ws().loops[1].steps[0].name === '검색', '고친 것도 저절로 저장');
   // AI: Claude 모양
   await pg.click('[data-desk="ai"]'); ok(/아직 AI 에 연결하지/.test(await pg.locator('.desk-ai-line').innerText()), '연결 전 안내'); await pg.click('#ai-agent'); ok(await pg.locator('#desk-ai-keep').inputValue() === 'mem', '키는 처음에 기억만'); await pg.fill('#desk-ai-base', AI); await pg.fill('#desk-ai-k', 'claude-KEY-9'); reqs.length = 0; await pg.click('#desk-ai-save'); await until(async () => /연결됐어요/.test(await pg.locator('#agent-say').innerText()));
