@@ -1,0 +1,3 @@
+#!/bin/sh
+# 평가하는 쪽의 손: pc <명령> …
+exec node -e 'const a=process.argv.slice(1);fetch("http://127.0.0.1:"+process.env.PCPORT+"/do",{method:"POST",body:JSON.stringify({a})}).then(r=>r.json()).then(o=>console.log(o.text)).catch(e=>{console.log("PC 가 꺼져 있어요: "+e.message);process.exit(1)})' -- "$@"
