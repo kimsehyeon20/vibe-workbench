@@ -727,6 +727,16 @@ public class StudioWin {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder b, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder b, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  public static bool Ours() {   // 이미 열려 있는 우리 창을 앞으로 (studio.py window·back 과 같음). 알림 창(#32770)·녹화 창은 아님
+    IntPtr got = IntPtr.Zero;
+    EnumWindows(delegate(IntPtr h, IntPtr p) {
+      System.Text.StringBuilder t = new System.Text.StringBuilder(300), c = new System.Text.StringBuilder(80); if (!IsWindowVisible(h) || GetWindowText(h, t, 300) == 0) return true; GetClassName(h, c, 80);
+      string s = t.ToString(), k = c.ToString(); if (k.StartsWith("WindowsForms10.", StringComparison.Ordinal) ? s != "매크로 설계소" : !k.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) || !s.StartsWith("매크로 설계소", StringComparison.Ordinal) || System.Text.RegularExpressions.Regex.IsMatch(s, "(Edge|Chrome)[^A-Za-z]*$")) return true;
+      got = h; return false;
+    }, IntPtr.Zero);
+    if (got == IntPtr.Zero) return false; if (IsIconic(got)) ShowWindow(got, 9); return Front(got);
+  }
   public static string[] Titles() {   // 지금 보이는 창들의 제목 (우리 창·검은 창·숨은 앱은 빼고)
     System.Collections.Generic.List<string> o = new System.Collections.Generic.List<string>();
     EnumWindows(delegate(IntPtr h, IntPtr p) {
@@ -755,7 +765,7 @@ function OldWay([string]$why){   # 창 부품을 못 쓰는 PC: 지금까지의 
 # 같은 폴더의 프로그램을 두 번 열면 서로 덮어쓰므로 하나만 (studio.py 와 같은 이름)
 $name = $Root.ToLowerInvariant().Replace('\', '/'); $name = 'Local\MacroStudio-' + $name.Substring([Math]::Max(0, $name.Length - 200)); $mutex = New-Object System.Threading.Mutex $false, $name
 $mine = $false; try { $mine = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
-if(-not $mine){ Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.'; exit 0 }
+if(-not $mine){ $up = $false; try { $up = [StudioWin]::Ours() } catch {}; if($up){ exit 0 }; Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.'; exit 0 }
 $lib = Join-Path $Prog 'lib'; $dlls = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')
 foreach($d in $dlls){ if(-not (Test-Path -LiteralPath (Join-Path $lib $d))){ OldWay ("프로그램 파일이 빠져 있어요: program\lib\" + $d + "`nzip 의 압축을 통째로 다시 풀어 주세요."); exit 0 } }
 if([IntPtr]::Size -ne 8 -or "$env:PROCESSOR_ARCHITECTURE" -ne 'AMD64'){ OldWay '이 PC(32비트 또는 ARM)에서는 프로그램 창을 쓸 수 없어요.'; exit 0 }

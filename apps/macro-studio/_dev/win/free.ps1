@@ -18,6 +18,13 @@ public class See {
   [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint a, int p, IntPtr v, uint f);
   public static bool Scale(int step) { return SystemParametersInfoW(0x9F, step, IntPtr.Zero, 1); }   // 화면 배율: 권장에서 몇 칸 위 (100 → 125 → 150)
   public static string At(int x, int y) { P p; p.x = x; p.y = y; StringBuilder s = new StringBuilder(300); GetWindowTextW(GetAncestor(WindowFromPoint(p), 2), s, 300); return s.ToString(); }
+  delegate bool Each(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int StyleOf(IntPtr h, int i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] static extern int ClassName(IntPtr h, StringBuilder b, int n);
+  public static string Info(IntPtr h) { StringBuilder c = new StringBuilder(80), s = new StringBuilder(200); ClassName(h, c, 80); GetWindowTextW(h, s, 200); return c + " '" + s + "' style " + StyleOf(h, -16).ToString("X"); }
+  public static long[] Pops() { System.Collections.Generic.List<long> o = new System.Collections.Generic.List<long>(); EnumWindows(delegate(IntPtr h, IntPtr p) { int s = StyleOf(h, -16); if (IsWindowVisible(h) && (s & 0x80000000) != 0 && (s & 0xC00000) != 0xC00000) o.Add(h.ToInt64()); return true; }, IntPtr.Zero); return o.ToArray(); }
   static bool Ext(int v) { return (v >= 0x21 && v <= 0x28) || v == 0x2D || v == 0x2E || (v >= 0x5B && v <= 0x5D); }
   [DllImport("imm32.dll")] static extern IntPtr ImmGetDefaultIMEWnd(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
@@ -39,10 +46,12 @@ function Shot([int]$x = 0, [int]$y = 0, [int]$w = 0, [int]$h = 0){   # 지금 �
 }
 function Wins(){ foreach($i in 1..3){ try { return @($AE::RootElement.FindAll($TS::Children, $all)) } catch { if($i -eq 3){ return @() }; Start-Sleep -Milliseconds 200 } } }
 function Rect($e){ $r = $e.Current.BoundingRectangle; if($r.IsEmpty){ return $null }; return $r }
+function Pops(){ foreach($h in [See]::Pops()){ try { $e = $AE::FromHandle([IntPtr]$h); $r = Rect $e; if($r -and $r.Width -gt 60 -and $r.Height -gt 30 -and $r.Height -lt 895 -and $e.Current.ClassName -notmatch 'Progman|WorkerW|Shell_TrayWnd'){ $e } } catch {} } }   # 제목 줄 없이 떠 있는 창(오른쪽 단추 메뉴)
 function Vis($e){ try { $r = Rect $e; return ($r -and -not $e.Current.IsOffscreen -and $r.Width -gt 2 -and $r.Height -gt 2) } catch { return $false } }
 function Kind($e){ return $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') }
 $hot = 'Button', 'Hyperlink', 'Edit', 'ListItem', 'MenuItem', 'CheckBox', 'RadioButton', 'TabItem', 'ComboBox', 'TreeItem', 'SplitButton', 'DataItem'
 function Find([string]$name, [string]$win){   # 앞에 있는 창부터: 똑같은 이름 → 이름에 들어 있음. 누를 수 있는 종류를 먼저
+  if($name -match '^@(.+)$'){ $m = $Matches[1]; foreach($w in (Pops)){ foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($e.Current.Name -like "$m*" -and (Vis $e)){ return $e } } catch {} } }; return $null }   # "@이름" = 떠 있는 메뉴 안에서만
   $ws = @(Wins | Where-Object { try { ($win -eq '' -or $_.Current.Name -like "*$win*") -and (Vis $_) } catch { $false } }); $like = $null
   foreach($w in $ws){
     $s = @($w.FindAll($TS::Subtree, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase))) | Where-Object { Vis $_ }); if($s.Count){ $h = @($s | Where-Object { $hot -contains (Kind $_) }); return $(if($h.Count){ $h[0] } else { $s[0] }) }
@@ -104,6 +113,8 @@ function Act([string]$line){
     'waitfor' { $sec = $(if($a.Count -gt 1){ [double]$a[1] } else { 20 }); $t0 = [DateTime]::Now; while(([DateTime]::Now - $t0).TotalSeconds -lt $sec){ $e = $null; try { $e = Find $a[0] '' } catch {}; if($e){ return (" → {0:0.0}초 만에 보임" -f ([DateTime]::Now - $t0).TotalSeconds) }; Start-Sleep -Milliseconds 400 }; return " → ✗ $sec 초를 기다려도 안 보임" }
     'program' { return (StartApp) }
     'open' { $t = $(if($a[0] -eq '업무포털'){ $k = [Uri](Join-Path (Split-Path -Parent $PSScriptRoot) 'blind\web\office.html'); $k.AbsoluteUri } else { Path1 $a[0] }); if($t -match '^(https?|file)://'){ Start-Process msedge -ArgumentList ('"' + $t + '"') } else { if($a.Count -gt 1){ Start-Process -FilePath $t -ArgumentList (($a[1..9] | Where-Object { $_ } | ForEach-Object { '"' + (Path1 $_) + '"' }) -join ' ') } else { Start-Process -FilePath $t } }; Start-Sleep 2; return '' }
+    'pops' { $o = ''; foreach($w in (Pops)){ $r = Rect $w; $o += "`n    [뜬 창] " + [See]::Info([IntPtr]$w.Current.NativeWindowHandle) + ' ' + (Kind $w) + " '" + $w.Current.Name + "' (" + [int]$r.X + ', ' + [int]$r.Y + ') ' + [int]$r.Width + 'x' + [int]$r.Height; $k = 0; foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($k -lt 40 -and $e.Current.Name.Trim() -and (Vis $e)){ $r = Rect $e; $k++; $o += "`n      " + (Kind $e) + " '" + $e.Current.Name + "' (" + [int]($r.X + $r.Width / 2) + ', ' + [int]($r.Y + $r.Height / 2) + ')' } } catch {} } }; return $o }
+    'who' { $o = ''; $e = $AE::FromPoint((New-Object System.Windows.Point ([double]$a[0]), ([double]$a[1]))); $tw = [System.Windows.Automation.TreeWalker]::ControlViewWalker; for($d = 0; $e -and $d -lt 14; $d++){ $h = $e.Current.NativeWindowHandle; $o += "`n      " + (Kind $e) + " '" + $e.Current.Name + "'" + $(if($h){ ' · ' + [See]::Info([IntPtr]$h) }); $e = $tw.GetParent($e) }; return $o }
     'ime' { return ' → ' + [Ime]::State() }
     'windows' { $o = ''; foreach($w in (Wins)){ try { $r = Rect $w; if($w.Current.Name -and $r){ $o += "`n      '" + $w.Current.Name + "' (" + [int]$r.X + ', ' + [int]$r.Y + ') ' + [int]$r.Width + 'x' + [int]$r.Height } } catch {} }; return $o }
     'list' { $o = ''; $k = 0; foreach($w in (Wins)){ try { if($w.Current.Name -notlike ('*' + $a[0] + '*')){ continue }; $o += "`n    [창] '" + $w.Current.Name + "'"; foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($k -lt 260 -and $e.Current.Name.Trim() -and (Vis $e)){ $r = Rect $e; $k++; $nm = $e.Current.Name; if($nm.Length -gt 90){ $nm = $nm.Substring(0, 90) + '…' }; $o += "`n      " + (Kind $e) + " '" + ($nm -replace '\s+', ' ') + "' (" + [int]($r.X + $r.Width / 2) + ', ' + [int]($r.Y + $r.Height / 2) + ')' + $(if(-not $e.Current.IsEnabled){ ' 회색' }) } } catch {} } } catch {} }; return $o }
