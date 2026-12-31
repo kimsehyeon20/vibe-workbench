@@ -290,6 +290,7 @@ async function deskPick(use) {   // 편집 창의 [🎯 화면에서 집기]: �
   if (desk.pick) return; desk.pick = use;
   try { await deskCall('pick'); } catch (e) { desk.pick = null; toast(e.message); }
 }
+function deskAiMode() { return desk.ai && (desk.ai.has || desk.ai.set) ? 'key' : 'nokey'; }   // 연결한 적이 없으면 바로 쓸 수 있는 '키 없이'를 먼저
 function deskPickEnd(m) { const use = desk.pick; desk.pick = null; if (use && m.text) use(m.text); }
 
 /* 📷 녹화할 때 누른 곳의 그림 (K4): step.pic = '작업방 폴더/이름'. 자리만 만들어 두고 PC 에서 읽어 채움(없으면 자리를 지움) */
@@ -452,7 +453,7 @@ async function deskDo(k, i) {
   try {
     if (k === 'rec') await deskRec();
     else if (DESK_MODE[k]) await deskRun(k);
-    else if (k === 'ai') { ai.mode = 'key'; aiOpen(); }
+    else if (k === 'ai') { ai.mode = deskAiMode(); aiOpen(); }
     else if (k === 'agent') agentOpen();
     else if (k === 'day') { const r = desk.msg && desk.msg.rec; daysOpen(l, r ? daysLeft(l).filter(x => r.ids.includes(x.id)).map(x => x.id) : null, { done: said => { if (r) deskRecSay(l, { ...r, said }); } }); }
     else if (k === 'rows') rowsOpen(l);
@@ -463,7 +464,7 @@ async function deskDo(k, i) {
     else if (k === 'alike') { const m = desk.msg, w = m && locate(m.step); if (w) rlUseAlike(m.step, rlAlike({ errMsg: m.err, alt: m.alt }, w.step)[i]); }
     else if (k === 'fix') { if (desk.msg && desk.msg.step) openStepSheet(desk.msg.step); }
     else if (k === 'look' || k === 'onward') { if (desk.msg && desk.msg.step) await deskPart(desk.msg.step, k === 'onward', k === 'look'); }
-    else if (k === 'aifix') { ai.mode = 'key'; aiAttachLog(rl); }
+    else if (k === 'aifix') { ai.mode = deskAiMode(); aiAttachLog(rl); }
     else if (k === 'pastok') { if (desk.msg && desk.msg.past) pastSeen.add(desk.msg.past); desk.msg = null; deskMark(); deskBar(); }
     else if (k === 'tpl') tplOpen();
     else if (k === 'doc') { if (l.steps.length) document.getElementById('doc-make').click(); else toast('아직 동작이 없어요 — 녹화한 뒤에 만들 수 있어요'); }
