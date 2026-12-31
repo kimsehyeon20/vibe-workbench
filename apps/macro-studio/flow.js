@@ -86,7 +86,7 @@ function flowRun(l, answers, opts) {
   const put = (depth, s, kind, text, extra) => { trace.push(Object.assign({ depth, id: s && s.id, ico: s ? stepType(s).ico : '•', kind, text }, extra || {})); if (kind === 'pause' && recs.length && recs[recs.length - 1].next) throw ROWF; };
   const setV = (depth, s, name, val, how) => { const n = cleanVarName(name); if (!n) return; V[n] = String(val ?? ''); put(depth, s, 'var', `{${n}} = "${V[n]}"${how ? ' · ' + how : ''}`); };
   const checkUnknown = (depth, s, txt) => { const u = unknown(txt); if (u.length) { const w = `{${u.join('}, {')}} 라는 변수가 없어요 — 글자 그대로 들어가요`; put(depth, s, 'warn', w); warns.push({ id: s.id, text: w }); } };
-  const findSays = { webclick: s => (webBy(s) === 'name' ? `'${s.name || ''}'` : webShort(s, 60)), textclick: s => `글자 '${s.text || ''}'`, imgclick: s => `그림 '${cleanImgName(s.img)}'` };
+  const findSays = { webclick: s => (webBy(s) === 'name' ? rowSay(s) + `'${s.name || ''}'` : webShort(s, 60)), textclick: s => `글자 '${s.text || ''}'`, imgclick: s => `그림 '${cleanImgName(s.img)}'` };
   /* 실행 전 확인 — PC 와 같은 키: F8 실행 / F7 건너뛰기 / F6 이번 실행 동안 다시 안 묻기 / F9 끝 (예전 답 글자 '예 (실행)'·'아니요'·'취소'도 그대로 알아들음) */
   const always = new Set();
   const CONFIRM_OPTS = ['예 (F8 실행)', '아니요 (F7 건너뛰기)', '예, 이번 실행 동안 다시 안 묻기 (F6)', '취소 (F9 매크로 끝)'];
@@ -167,7 +167,7 @@ function flowRun(l, answers, opts) {
             if (!(cleanVarName(s.varName) in V)) { const ww = `조건의 변수 {${cleanVarName(s.varName) || '?'}} 가 아직 없어요 — 빈 값으로 비교해요`; put(depth, s, 'warn', ww); warns.push({ id: s.id, text: ww }); }
             ok = flowCond(s, val, fill(s.value)); how = `{${cleanVarName(s.varName)}} = "${val}"`;
           } else if (w === 'web') {
-            [webText(s), s.win].forEach(t => checkUnknown(depth, s, t));
+            [webText(s), s.win, rowText(s)].forEach(t => checkUnknown(depth, s, t));
             const [y, n] = ifAble(s) ? ['누를 수 있음', '누를 수 없음'] : ['있음', '없음'];
             const a = ask({ id: s.id, kind: 'pick', label: `${webSay(s).map((x, i) => (i === 1 ? fill(x) : x)).join('')} ${ifAble(s) ? '을(를) 누를 수 있을까요? (회색이 아님)' : '이(가) 있을까요?'}`, options: [y, n] });
             ok = (a === y) !== ifNot(s); how = a;

@@ -406,7 +406,7 @@ function webSay0(s) {
   return ["'", webText(s), "'" + (kind ? ' ' + kind : isSetStep(s) ? ' 칸' : '')];
 }
 function webShort(s, n = 16) { const [a, t, z] = webSay0(s); return rowSay(s, n) + a + t.slice(0, n) + z; }   // 목록·안내에 쓰는 짧은 말: '저장' 단추 · 입력칸 (id 'empNm') · '성명' 오른쪽 입력칸
-/* ❓ 조건: 웹 요소가 있나 (D21) — 찾는 칸(by·name·aid·near·side·match·ctype·win·nth)은 웹 요소 찾기(webclick)와 같음. nth 는 옆 글자의 몇 번째 칸일 때만, 이름·숨은 이름은 하나라도 있으면 */
+/* ❓ 조건: 웹 요소가 있나 (D21) — 찾는 칸(by·name·aid·near·side·match·ctype·win·nth)은 웹 요소 찾기(webclick)와 같음(🧾 row 도). nth 는 옆 글자의 몇 번째 칸일 때만, 이름·숨은 이름은 하나라도 있으면 */
 /* ❓ 조건과 ✅ 확인(듀엣 1)은 같은 칸·같은 실행 부품(genPSCond·genPYCond·ahkCond)을 씀. 확인은 안에 담는 동작이 없고, 틀리면 멈춰 묻거나(stop) 적고 계속(warn) */
 function isCond(s) { return !!s && (s.type === 'if' || s.type === 'check'); }
 const CHECK_FAIL = { stop: '멈추고 묻기', warn: '적어 두고 계속' };
@@ -810,7 +810,7 @@ function guardIssue(s) {
   return null;
 }
 function guardFrom(s, only) {   // 녹화한 누르기 → 🧹 (못 바꾸면 까닭 글). only = 같이 보일 글자
-  if (s.type !== 'webclick' || (s.act && s.act !== 'click') || btnOf(s) !== 'left' || s.double || webBy(s) === 'near') return '이름이나 숨은 이름(id)로 찾는 누르기만 바꿀 수 있어요';
+  if (s.type !== 'webclick' || (s.act && s.act !== 'click') || btnOf(s) !== 'left' || s.double || webBy(s) === 'near' || rowText(s)) return '이름이나 숨은 이름(id)로 찾는 누르기만 바꿀 수 있어요';
   const id = webBy(s) === 'id', g = { id: s.id, type: 'guard', by: id ? 'id' : 'name', name: String(s.name || '').trim(), aid: String(s.aid || '').trim(), ctype: CTYPE[s.ctype] ? s.ctype : 'any', win: '', only: String(only || ''), ...(id && s.rec ? { rec: s.rec } : {}), ...(s.note ? { note: s.note } : {}), ...(isOff(s) ? { off: true } : {}) }, why = guardIssue(g);
   return why && !/보일 때만/.test(why) ? why : g;
 }
@@ -2432,6 +2432,10 @@ function wayHtml(s) {   // 녹화·가리키기 때 함께 본 다른 방법: �
     + (altWays({ ...s, alt: undefined }).length ? `<div class="chk-row" data-group="alt" style="margin-top:6px">${chk('alt', true, '🔁 못 찾으면 다른 방법으로도 찾기', s.alt !== false)}</div>` : '')
     + `<p class="hint" style="margin-top:8px" data-altstat>${altStatusHtml(s)}</p></div>`;
 }
+function rowFieldHtml(s) {   // 🧾 표·목록에서 어느 줄의 것인지 (적으면 '몇 번째' 대신)
+  return !rowCan(s) ? '' : inpT("어느 줄의 것 (표·목록에서 그 줄에 적힌 글자)", 'row', '예: 수첩, 출장비 정산') + varHint()
+    + `<p class="hint">같은 단추가 줄마다 있을 때 써요. 적으면 "몇 번째" 대신 <b>그 글자가 있는 줄의 것만</b> 찾아서, 줄이 늘거나 순서가 바뀌어도 맞아요. 그런 줄이 없거나 둘 이상이면 하지 않고 못 찾은 것으로 봐요. 비우면 "몇 번째"로 찾아요.</p>`;
+}
 function altStatusHtml(s) {   // 편집 화면: 끝내 못 찾으면 녹화 때 본 다른 방법도 쓰나 (생성 코드와 같은 판단 altWays·altMust)
   const W = altWays(s), rd = isReadStep(s);
   if (W.length) return `위에서 고른 방법으로 끝내 못 찾으면 <b>녹화 때 본 다른 방법 ${W.length}가지</b>로도 찾아요 — AI 없이(토큰 0). 모두 ${rd ? '같은 글자를 읽을' : '같은 칸을 가리킬'} 때만 쓰고, `
@@ -2507,12 +2511,13 @@ function webFieldsHtml() {
       : inpT('요소 이름', 'name', '예: 가이드, 검색, 로그인') + varHint()
       + `<p class="hint">이름 = F12 소스의 <code>aria-label</code>·<code>title</code>·단추 글자. 아래 <b>"F12 페이지 소스에서 이름 찾기"</b>에 요소를 붙여넣으면 이 동작을 바로 만들어 줘요. 아이콘(svg)만 있는 조각에는 이름이 없으니, 그 아이콘을 감싼 <code>&lt;button&gt;</code>을 복사하세요. <b>이름이 없는 칸</b>이면 위에서 숨은 이름(id)나 옆 글자를 고르세요.</p>`
       + chips('이름 맞추기', 'match', { exact: '똑같이', has: '포함' })))
+    + rowFieldHtml(draft)
     + (st ? chips('칸 종류', 'ctype', SET_KIND, setKind(draft)) : chips('요소 종류', 'ctype', CTYPE, CTYPE[draft.ctype] ? draft.ctype : 'any'))
     + (near && !st ? '<p class="hint">고른 종류의 칸만 셉니다. 아무거나 = 입력칸·콤보·체크·라디오·단추·링크.</p>' : '')
     + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: YouTube') + zoneBlock()
-    + inpN(near ? '기준 글자에서 몇 번째 칸' : '여러 개면 몇 번째', 'nth', 'min="1"')
+    + (rowText(draft) ? '' : inpN(near ? '기준 글자에서 몇 번째 칸' : '여러 개면 몇 번째', 'nth', 'min="1"')
     + (near ? '<p class="hint"><b>가까운 것부터</b> 셉니다. 예: <code>전화 [010]-[1234]-[5678]</code> 의 가운데 칸 = 2. 회색 칸도 셉니다. 사이에 다른 글자가 끼면(다음 이름표) 거기까지만 봐요.</p>'
-      : '<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>')
+      : '<p class="hint">위→아래, 왼쪽→오른쪽 순서로 셉니다(높이가 조금 달라도 같은 줄이면 왼쪽부터, <b>회색이라 못 누르는 것과 화면 밖의 것은 빼고</b>). 처음 찾을 때는 브라우저가 정보를 준비하느라 몇 초 걸릴 수 있어요.</p>'))
     + `<p class="hint" data-seestat>${seeStatusHtml(draft)}</p>`
     + (gone || st || b !== 'name' ? '' : `<div class="field"><span>녹화한 자리 (선택)</span></div><div class="two">${inpNeg('X', 'atX')}${inpNeg('Y', 'atY')}</div>`
       + `<p class="hint">녹화로 만든 동작에 들어 있어요. <b>이 자리를 먼저 보고</b>, 녹화한 것이 그대로 있으면(<b>이름·종류·창이 같고 누를 수 있음</b>) 바로 눌러요. 창이 옮겨졌거나 화면이 밀려 다른 것이 있으면 누르지 않고 이름으로 찾아요. 엉뚱한 걸 누르지 않게 <b>이름 맞추기 '똑같이'·몇 번째 1</b>이고, 녹화할 때 <b>그 이름이 하나뿐</b>이었고, 녹화한 뒤 이름·종류를 안 고쳤을 때만 써요. 쓰지 않으려면 둘 다 비우세요.</p>`
@@ -2738,7 +2743,7 @@ function fieldsFor(type) {
           + chips('요소 종류', 'ctype', CTYPE)
           + (ifAble(draft) && b === 'name' && draft.ctype === 'any' ? '<p class="hint">⚠️ <b>요소 종류를 고르세요</b>(보통 단추·링크). 같은 이름의 그냥 글자가 있으면 "누를 수 있음"으로 잘못 봐요.</p>' : '')
           + inpT('찾을 창 제목 일부 (선택)', 'win', '비우면 지금 맨 앞 창 · 예: 결재 의견') + zoneBlock()
-          + (near ? inpN('기준 글자에서 몇 번째 칸', 'nth', 'min="1"') : '')
+          + rowFieldHtml(draft) + (near && !rowText(draft) ? inpN('기준 글자에서 몇 번째 칸', 'nth', 'min="1"') : '')
           + `<p class="hint">${ifAble(draft) ? '예: <b>[다음]이 누를 수 없으면</b> → ⏏️ 반복 끝내기 = 마지막 쪽에서 끝. ' : '예: <b>[확인]이 있으면</b> → 그 단추 누르기 = 가끔 뜨는 안내 창 닫기. '}스크롤해야 보이는 것도 <b>있는 것</b>이에요. ${near ? '' : '같은 이름이 여럿이면 <b>하나라도</b> 맞으면 돼요. '}창 제목을 적었는데 그 창이 안 떠 있으면 <b>없는 것</b>이에요.</p>
           <p class="hint"><b>지금 한 번만</b> 봐요("없음"은 0.3초 뒤 한 번 더 보고 정해요). 방금 누른 뒤 늦게 뜨는 것이면 앞에 대기나 <b>찾기만</b>을 넣으세요. 브라우저가 답을 안 하면 없다고 하지 않고 멈춰서 물어요.</p>`;
       } else if (w === 'text') {
@@ -16754,7 +16759,7 @@ function genImageCapturer(names, imgDir) {
    macros.json 에서 모든 작업방이 쓰는 이미지 이름을 모아 보여줌. PS·파이썬 묶음 공통(둘 다 공용 폴더를 읽음) */
 /* 👁 창 보기 (X1): AI 에이전트가 "지금 떠 있는 창에 어떤 단추·칸이 있나"를 물을 때 PC 프로그램이 창 없이 돌림 (mcp.js look_window).
    읽기만 함 — 누르거나 앞으로 가져오지 않음. 칸에 적힌 값은 읽지 않고, 화면의 글은 사람이 '값도 보여 주기'를 켠 때만. 이름·옆 글자·몇 번째는 매크로가 찾는 부품(McNear·McPage) 그대로라 그대로 적으면 맞음 */
-const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public class Seen { public string K = "", Name = "", Id = ""; public bool Gray, Off, Part; public int Nth, Of, X, Y; public List<NearLabel> Near = new List<NearLabel>(); }
+const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public class Seen { public string K = "", Name = "", Id = "", Row = ""; public bool Gray, Off, Part; public int Nth, Of, X, Y; public List<NearLabel> Near = new List<NearLabel>(); }
   public static int More = 0; public static List<string> Words = new List<string>();
   static string Cut(string s) { s = System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); return s.Length > 120 ? s.Substring(0, 120) + "…" : s; }
   static string Full(AutomationElement e) { return (e.Cached.Name ?? "").Trim(); }   // 매크로는 이름을 한 글자도 안 바꾸고 견줌 → 안의 빈칸도 그대로
@@ -16793,6 +16798,12 @@ const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public
         else if (!x.Off && !x.Gray && same.TryGetValue(r[5] + "|" + x.Name, out l) && l.Count > 1) {
           List<int[]> at = new List<int[]>(); foreach (int i in l) at.Add(new int[] { (s.C[i][0] + s.C[i][2]) / 2, (s.C[i][1] + s.C[i][3]) / 2, s.C[i][1], s.C[i][3], i });
           x.Of = l.Count; x.Nth = RowOrder(at).IndexOf(l.IndexOf(c)) + 1;
+          if (words && x.K != "any" && l.Count <= 60 && Environment.TickCount - t0 < ms) try {   // 🧾 그 줄의 글자도 (화면의 글이라 사람이 보여 주기를 켰을 때만)
+            List<int[]> B = new List<int[]>(); foreach (int i in l) B.Add(s.C[i]); int m = l.IndexOf(c), own = 99;
+            List<string> up = new List<string>(); AutomationElement p = s.CE[c]; for (int i = 0; i < 60 && p != null; i++) { up.Add(Rid(p)); p = TreeWalker.RawViewWalker.GetParent(p); }
+            foreach (int i in new int[] { m - 1, m + 1 }) if (i >= 0 && i < l.Count) own = Math.Min(own, Near(up, s.CE[l[i]]) - 1);
+            NearRow w = RowOf(s, B, m, up, own, null); if (w != null) x.Row = w.Text;
+          } catch { }
         }
         if (x.Name.Length > 120 || x.Name != (s.CE[c].Cached.Name ?? "") || x.Name.IndexOfAny(new char[] { '\r', '\n' }) >= 0) { x.Name = Line(x.Name); x.Part = true; }
       } else if (Environment.TickCount - t0 < ms) {
@@ -16837,7 +16848,7 @@ function genLook() {
     "    elseif($got.Count -eq 0){ $say = '이 창에서는 단추·칸을 하나도 못 읽었어요. 관리자 권한으로 켠 창이거나 그림으로 그린 화면일 수 있어요 — 사용자에게 [● 녹화]로 그 부분을 녹화해 달라고 하세요.' }",
     '    if($null -ne $got){',
     '      $more = [McNear]::More; $lines = @([McNear]::Words | ForEach-Object { [string]$_ })',
-    '      $items = @($got | ForEach-Object { $i = @{ k = $_.K; name = $_.Name }; if($_.Id -ne \'\'){ $i.id = $_.Id }; if($_.Gray){ $i.gray = $true }; if($_.Off){ $i.off = $true }; if($_.Part){ $i.part = $true }; if($_.Of -gt 1){ $i.nth = $_.Nth; $i.of = $_.Of }; if($_.Near.Count -gt 0){ $i.near = @($_.Near | ForEach-Object { @{ text = $_.Text; side = $_.Side; nth = $_.Nth } }) }; $i })',
+    '      $items = @($got | ForEach-Object { $i = @{ k = $_.K; name = $_.Name }; if($_.Id -ne \'\'){ $i.id = $_.Id }; if($_.Gray){ $i.gray = $true }; if($_.Off){ $i.off = $true }; if($_.Part){ $i.part = $true }; if($_.Of -gt 1){ $i.nth = $_.Nth; $i.of = $_.Of }; if($_.Row -ne \'\'){ $i.row = $_.Row }; if($_.Near.Count -gt 0){ $i.near = @($_.Near | ForEach-Object { @{ text = $_.Text; side = $_.Side; nth = $_.Nth } }) }; $i })',
     '    }',
     '  }',
     '  $rows = @(); foreach($x in $all){ if($rows.Count -lt 20){ $rows += (WinRow $x ($null -ne $w -and $x.H -eq $w.H)) } }',
@@ -18668,6 +18679,7 @@ function healMode(l) { return l && (l.aiHeal === 'ai' || l.aiHeal === 'human') ?
 function healOn(s) { return genHeal !== 'off' && s.act !== 'none' && s.act !== 'gone' && s.act !== 'read' && s.act !== 'set' && s.notfound === 'pause' && !(s.type === 'textclick' && Math.max(1, num(s.nth) || 1) === 1); }   // 글자 찾기 1번째는 F6 = 그림으로 기억이 이미 있음
 function healWeb(s) {   // 숨은 이름(id)는 화면에 안 보이는 글자라 녹화 때 본 이름·이름표를 같이 알려 줌
   const kind = CTYPE[s.ctype] && s.ctype !== 'any' ? CTYPE[s.ctype] : '', b = webBy(s), r = s.rec && typeof s.rec === 'object' ? s.rec : {}, L = recNear(s)[0];
+  if (rowText(s)) return `브라우저 표·목록에서 ${rowSay(s)}${b === 'near' ? `'${webText(s)}' ${SIDES[webSide(s)]} ${kind || '칸'}` : `'${webText(s)}' ${kind || '요소'}`}`;
   if (b === 'near') return `브라우저의 글자 '${webText(s)}' ${SIDES[webSide(s)]}에 있는 ${kind || '칸'}`;
   if (b === 'id') return `브라우저의 ${kind || '요소'}${String(r.name || '').trim() ? ` '${String(r.name).trim().slice(0, 60)}'` : L ? ` — 글자 '${L.t}' ${SIDES[L.side]}${L.nth > 1 ? ` ${L.nth}번째` : ''}` : ''} (화면에 안 보이는 숨은 이름 id '${webText(s)}')`;
   return `브라우저의 ${kind || '요소'} '${String(s.name || '')}'`;

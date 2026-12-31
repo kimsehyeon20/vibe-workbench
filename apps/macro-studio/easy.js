@@ -45,9 +45,10 @@ function kindRender(body) {
 function kindNowHtml() { const k = sheetKind(draft); return `<div class="kind-now"><span class="ti">${kindIco(k)}</span><b>${kindInfo(k)[1]}</b><button type="button" class="mini ghost" data-kind-change>종류 바꾸기</button></div>`; }
 
 /* ---------- 편집 창 (F2): 꼭 필요한 칸 먼저, 나머지는 🔧 자세한 설정 ---------- */
-const ADV_FIND = new Set(['fresh', 'ctype', 'match', 'win', 'zone', 'nth', 'nthVar', 'atX', 'atY', 'button', 'double', 'dx', 'dy', 'every', 'retries', 'notfound', 'saveTo', 'how', 'alt', 'head', 'area', 'tol', 'sim', 'bright', 'region.x1', 'region.y1', 'region.x2', 'region.y2']);
+const ADV_FIND = new Set(['fresh', 'ctype', 'match', 'win', 'zone', 'nth', 'row', 'nthVar', 'atX', 'atY', 'button', 'double', 'dx', 'dy', 'every', 'retries', 'notfound', 'saveTo', 'how', 'alt', 'head', 'area', 'tol', 'sim', 'bright', 'region.x1', 'region.y1', 'region.x2', 'region.y2']);
 const ADV_ONE = { text: ['how'] };
-function advIs(k) { if (k === 'ctype' && isReadStep(draft)) return false;   // 📖 무엇을 읽을지는 꼭 필요한 칸
+function advIs(k) { if (k === 'row') return !rowText(draft) && !(draft.rec && num(draft.rec.count) > 1);   // 🧾 녹화 때 여럿이었으면 바로 보이게
+  if (k === 'ctype' && isReadStep(draft)) return false;   // 📖 무엇을 읽을지는 꼭 필요한 칸
   if (k === 'act') return isReadStep(draft) || isSetStep(draft);   // 읽기·넣기를 골랐으면 [종류 바꾸기]와 같은 말 → 값 칸이 먼저 보이게
   return isFindStep(draft) || (isCond(draft) && ['img', 'text', 'web'].includes(draft.what)) ? ADV_FIND.has(k) : (ADV_ONE[draft.type] || []).includes(k); }
 function advSay(d) {   // 접힌 채로도 보이게: 기본과 다르게 정해 둔 것

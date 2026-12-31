@@ -50,6 +50,12 @@ function lintRun(l) {
         add(s, 'warn', '숨은 이름(id)가 저절로 붙은 것 같아요', `id '${webText(s).trim().slice(0, 40)}' 는 페이지를 새로 열 때마다 바뀌는 모양이라 다음엔 못 찾을 수 있어요. ${w ? `녹화 때 본 ${wayWord({ ...w, one: false })} 로 바꿔요.` : '이름이나 옆 글자로 찾게 바꾸세요.'}`,
           w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
+      // 1-4) 🧾 줄마다 같은 단추를 '위에서 몇 번째'로 누름 → 줄이 늘거나 순서가 바뀌면 남의 줄
+      if (s.type === 'webclick' && !isReadStep(s) && s.act !== 'none' && !rowText(s) && rowCan(s) && num(s.nth) > 1 && (webBy(s) !== 'near' || webSide(s) === 'below')) {
+        const w = stepWays(s).find(x => x.row && x.by === webBy(s) && x.text.toLowerCase() === webText(s).trim().toLowerCase());
+        add(s, pressRisk(s) || w ? 'warn' : 'tip', `위에서 ${num(s.nth)}번째 것을 ${isSetStep(s) ? '써요' : '눌러요'}`, `표나 목록이면 줄이 늘거나 순서가 바뀔 때 다른 줄의 '${webText(s).trim().slice(0, 20)}'${isSetStep(s) ? '에 넣고도' : josa(webText(s).trim().slice(0, 20), '을', '를') + ' 누르고도'} 끝까지 한 것으로 나와요. ${w ? `녹화 때 본 '${w.row.slice(0, 20)}' 줄의 것으로 바꿔요.` : '이 동작을 열어 "어느 줄의 것"에 그 줄에 적힌 글자를 적으세요. 늘 같은 자리면 그대로 두세요.'}`,
+          w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
+      }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
       if (waitFor(s) === 'sec' && Number(s.sec) >= 2 && next && LINT_FIND.has(next.type) && next.act !== 'gone' && !isReadStep(next)) {   // 사라질 때까지 앞의 대기는 표시가 뜰 시간, 글자 읽기 앞의 대기는 값이 새로 바뀔 시간일 수 있어 그대로 (예전 값이 이미 보이면 읽기는 안 기다림)
         add(s, 'tip', '고정 대기를 "나타날 때까지 찾기"로', `${s.sec}초를 늘 기다려요. 다음 찾기 동작이 나타날 때까지 다시 찾게 하면 빠를 땐 빨리, 느릴 땐 충분히 기다려요.`,
@@ -91,7 +97,7 @@ function lintRun(l) {
       // 5-4) 📖 못 읽어도 넘어감 + 읽은 값을 확인 없이 씀 → 빈 값이 입력돼요
       const to = isReadStep(s) ? cleanVarName(s.readTo) : '';
       if (to && s.notfound === 'continue') {
-        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near', ...(isSetStep(x) ? ['value'] : [])] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
+        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near', 'row', ...(isSetStep(x) ? ['value'] : [])] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
         const use = arr.slice(i + 1).find(x => (isCond(x) && x.what === 'var' && [to, cleanVarName(s.saveTo)].includes(cleanVarName(x.varName))) || has(x));   // 조건으로 확인하는 것이 먼저면 괜찮음
         if (use && !isCond(use)) add(s, 'warn', '못 읽으면 빈 값이 그대로 들어가요', `못 읽어도 넘어가게 돼 있는데, 뒤에서 {${to}} 를 확인 없이 써요. 못 읽으면 멈추고 사람이 확인하게 바꿔요.${inRepeat ? " (사람 없이 돌릴 거면 편집 창에서 '이번 바퀴 건너뛰기'도 돼요)" : ''}`,
           () => { s.notfound = 'pause'; });
@@ -295,7 +301,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'row', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'row', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
   VAR_FIELDS.check = VAR_FIELDS.if;   // ✅ 값 확인도 조건과 같은 칸
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();

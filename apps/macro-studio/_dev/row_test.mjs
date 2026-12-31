@@ -146,6 +146,35 @@ function truth({ nodes, btn }, key, up) {   // 지시서대로만: 높이가 겹
   if (T.pwsh) { const r = runPs(out, T.pwsh, PS, [`[FakeUia]::Load(${qPs(file)})`, '$AE = [System.Windows.Automation.AutomationElement]', ...qs.map(([i, a, up], n) => `${n % 3 ? '' : `[FakeUia]::Use(${i}, 'doc'); $top = $AE::RootElement.FakeKids[0].FakeKids[0]; $L = New-Object 'System.Collections.Generic.List[System.Windows.Automation.AutomationElement]'; foreach($e in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, '발주'))){ $L.Add($e) }; `}$r = [McNear]::InRow($top, $L, [McNear]::Key(${qPs(a)}), ${up}); 'q${n} ' + $(if($r.Count){ ($r | ForEach-Object { $L[$_].FakeId }) -join ',' } else { '-' })`)], 'rand_ps'); same(keyed(r.out), 'PS'); if (r.err.trim()) ok(false, 'PS 오류: ' + r.err.slice(0, 400)); }
   if (T.py) { const r = runPy(out, T.py, PY, [`R = json.loads(${JSON.stringify(JSON.stringify(RAND.map(r => r.nodes)))}); Q = json.loads(${JSON.stringify(JSON.stringify(qs))})`, 'for n, (i, a, up) in enumerate(Q):', '    build(R[i], "doc"); top = fake_uia.GetRootControl().GetChildren()[0].GetChildren()[0]', '    L = [c for c, _d in fake_uia.WalkControl(top) if c.Name == "발주"]; r = g["_near_row"](top, L, g["_near_key"](a), up)', '    print("q%d %s" % (n, ",".join(L[x].Id for x in r) or "-"))'].join('\n'), 'rand_py'); same(keyed(r.out), '파이썬'); if (r.err.trim()) ok(false, '파이썬 오류: ' + r.err.slice(-400)); }
 }
+/* ---------- 5) 웹: 받기 · 말 · 방법 바꾸기 · 점검 · 흐름 · 생성 ---------- */
+{
+  const J = path.join(out, 'app+all.js'), src = f => fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', f), 'utf8').replace(/^'use strict';/, '');
+  fs.writeFileSync(J, ['app.js', 'lint.js', 'ai.js'].map(src).join('\n;') + '\n;function setDraft(d) { draft = d; editingId = d.id; origDraft = null; tgtNote = null; } function getDraft() { return JSON.parse(JSON.stringify(draft)); }');
+  const H = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, J), copy = o => JSON.parse(JSON.stringify(o));
+  const rec = { name: '발주', ctype: 'button', nth: 3, count: 5, dx: 0, dy: 0, off: 0, row: '수첩' }, s = web('s', { name: '발주', row: '수첩', rec });
+  eq(H.sayWhat(s), "'수첩' 줄의 '발주' 단추", '목록에 보이는 말'); ok(H.stepDesc(s).includes("'수첩' 줄의 '발주'"), '동작 설명 ' + H.stepDesc(s)); ok(!H.stepIssue(s), '빨간 표시 없음'); ok(H.webSure(s), '녹화 때 그 줄에만 있던 글자면 스크롤해도 됨'); ok(!H.webSure({ ...s, row: '볼펜' }), '줄 글자를 고치면 확인한 것이 아님');
+  eq(H.atWhyNot({ ...s, atX: 860, atY: 200 }), '그 줄의 것을 찾는 동작이라', '녹화한 자리(X·Y)를 대신 누르지 않음');
+  const W = H.stepWays(s).map(H.wayWord); eq(W, ["'수첩' 줄의 '발주' · 순서가 바뀌어도 그 줄", "이름 '발주' 3번째"], '녹화 때 본 방법'); eq(H.stepWays(s).map(w => H.wayIs(w, s)), [true, false], '지금 방법'); eq(H.altWays({ ...s, notfound: 'pause' }).length, 0, '그 줄이 없으면 몇 번째로 대신 누르지 않음');
+  const id = { ...rec, aid: 'btnOrder', aidN: 1, aidI: 1, aidOff: 0 }; eq(H.altWays(web('i', { name: '발주', row: '수첩', rec: id })).map(a => a.w.by), ['id'], '하나뿐인 숨은 이름은 대신 써도 됨');
+  // 방법 바꾸기 왕복 · 저장
+  const back = copy(s); Object.assign(back, H.waySet(H.stepWays(s)[1], rec)); H.webTidy(back); eq([back.row, back.nth], [undefined, 3], '몇 번째로 바꾸면 줄 글자를 지움'); Object.assign(back, H.waySet(H.stepWays(s)[0], rec)); H.webTidy(back); eq([back.row, back.nth], ['수첩', 1], '다시 줄로');
+  [[{ row: '  수첩 ' }, '수첩'], [{ row: '  ' }, undefined], [{ row: 5 }, '5'], [{ act: 'read', readTo: '값', by: 'id', aid: 'q' }, undefined], [{ by: 'near', near: '수량', side: 'right' }, undefined], [{ by: 'near', near: '수량', side: 'below' }, '수첩']].forEach(([o, want]) => { const x = { ...copy(s), nth: 4, ...o }; H.webTidy(x); eq([x.row, x.nth], [want, want ? 1 : 4], `정리 ${JSON.stringify(o)}`); });
+  // 편집 창
+  H.setDraft(copy(s)); let h = H.fieldsFor('webclick'); ok(/data-k="row"/.test(h) && !/data-k="nth"/.test(h), '편집 창: 줄 칸이 있고 몇 번째는 안 보임'); H.setDraft({ ...copy(s), row: '' }); h = H.fieldsFor('webclick'); ok(/data-k="row"/.test(h) && /data-k="nth"/.test(h), '편집 창: 비우면 몇 번째'); H.setDraft({ ...copy(s), act: 'read', readTo: '값', by: 'id', aid: 'q' }); ok(!/data-k="row"/.test(H.fieldsFor('webclick')), '편집 창: 글자 읽기에는 없음');
+  const c = { id: 'c', type: 'if', what: 'web', op: 'yes', by: 'name', name: '발주', match: 'exact', ctype: 'button', win: '', row: '{품명}', children: [], elseChildren: [] }; H.setDraft(copy(c)); ok(/data-k="row"/.test(H.fieldsFor('if')), '편집 창: 조건에도'); ok(H.stepDesc(c).includes("'{품명}' 줄의 '발주'"), '조건 말 ' + H.stepDesc(c));
+  // 점검: 몇 번째로 누름 → 줄로 바꾸는 고치기
+  const lint = x => H.lintRun({ id: 'L', name: 't', delay: 0, gap: 0, vars: [], steps: [x] }).filter(o => /번째 것을/.test(o.title)); const old = web('o', { name: '발주', nth: 3, rec }), L1 = lint(old); eq(L1.map(o => [o.level, o.title, !!o.fix]), [['warn', '위에서 3번째 것을 눌러요', true]], '점검: 몇 번째'); if (L1[0]) { L1[0].fix(); eq([old.row, old.nth], ['수첩', 1], '점검: 고치기'); } eq(lint(s).length, 0, '점검: 줄로 찾으면 조용함');
+  eq(lint(web('o2', { name: '더 보기', nth: 2 })).map(o => [o.level, !!o.fix]), [['tip', false]], '점검: 되돌릴 수 있는 단추면 귀띔만'); eq(lint(web('o3', { name: '결재', nth: 2 })).map(o => o.level), ['warn'], '점검: 되돌릴 수 없는 단추'); ok(H.lintRun({ id: 'L', name: 't', delay: 0, gap: 0, vars: [], steps: [web('v', { name: '발주', row: '{품명}' })] }).some(o => /품명/.test(o.title + o.why)), '점검: 없는 변수');
+  // AI·에이전트
+  const l = { id: 'L', name: 't', delay: 0, gap: 0, vars: [], steps: [copy(s)] }, m = H.aiMasker(l), o = H.aiOutline(l, m); ok(JSON.stringify(o).includes('수첩'), 'AI 개요에 줄 글자');
+  // 생성: 글자 속 따옴표·변수
+  const P = H.genPS1(LOOP([web('q', { name: '발주', row: "김'$(x) `n{품명}" }), web('q2', { name: '발주', row: '수첩', act: 'gone' }), web('q3', { name: '발주', row: '수첩', confirm: true })])), Y = H.genPY(LOOP([web('q', { name: '발주', row: '김"\\{품명}' })]));
+  ok(P.includes("InRow (Fill '김''$(x) `n{품명}') 0 { FindWeb '발주'"), '생성 PS: 글자는 글자로'); ok(P.includes("$msg = (Fill '''김''$(x) `n{품명}'' 줄의 ''')"), '생성 PS: 못 찾았을 때의 말도'); ok(Y.includes('_in_row(fill("김\\"\\\\{품명}"), 0, lambda: find_web("발주"'), '생성 파이썬');
+  const plain = H.genPS1(LOOP([web('q', { name: '발주' })])) + H.genPY(LOOP([web('q', { name: '발주' })])); ok(!/InRow|webRow|_in_row|_row_only|_web_row/.test(plain), '줄로 찾는 동작이 없으면 아무것도 안 넣음');
+  // 녹화기가 준 것 받기
+  Object.entries(REC).forEach(([k, r]) => { if (!r.row && !(r.rec.near || []).some(n => n.row)) return; const x = { ...web('r_' + k), ...copy(r) }; H.migrateStep(x); eq([x.row, x.rowUp, x.nth], [r.row, r.rowUp, 1], `불러오기 ${k}`); ok(H.webSure(x), `불러오기 ${k}: 확인한 줄`);
+    const t = H.parseTarget(JSON.stringify({ kind: 'macro-studio-target', v: 1, ...r })); ok(t && t.t && t.t.row === r.row, `가리킨 대상 ${k}: ${JSON.stringify(t).slice(0, 200)}`); });
+}
 notes.forEach(n => console.log('  · ' + n));
 console.log(`그 줄의 것 시험: ${pass} 통과 / ${fail} 실패  (→ ${out})`);
 process.exitCode = fail ? 1 : 0;

@@ -67,7 +67,7 @@ function agtRead(l) {
 const AGT_HOW = `# 매크로 설계소에서 만드는 법
 - 작업방 하나 = 위에서부터 차례로 하는 동작 목록. 만들 때만 AI 를 쓰고, 돌 때는 AI 없이 정해진 대로 해요.
 - 보통의 모양: ① scene(on=web, url=시작 주소) 로 화면 열기 ② webclick 으로 단추·링크 누르기, webclick act=set 으로 칸에 값 넣기 ③ 저장·신청 같은 단추는 confirm=true ④ 그 뒤에 나오는 글을 webclick act=none 으로 기다려 확인.
-- 단추·칸의 이름은 look_window 가 알려 준 글자를 그대로 쓰세요. 이름이 없는 칸은 by=near(옆 글자). 이름을 모르면 짐작해 넣지 말고, 사용자에게 그 화면을 띄워 달라고 하거나 [● 녹화]를 부탁하세요.
+- 단추·칸의 이름은 look_window 가 알려 준 글자를 그대로 쓰세요. 이름이 없는 칸은 by=near(옆 글자). 표·목록의 줄마다 같은 단추면 nth 대신 row='그 줄에 적힌 글자'(줄 순서가 바뀌어도 맞음). 이름을 모르면 짐작해 넣지 말고, 사용자에게 그 화면을 띄워 달라고 하거나 [● 녹화]를 부탁하세요.
 - 바뀌는 값(날짜·이름·금액)은 변수로: 오늘 날짜는 setvar from=date, 실행할 때 물을 값은 setvar from=ask, 쓸 때는 {이름}. 비밀번호는 setvar from=ask secret=true.
 - 엑셀 목록대로 여러 번이면 repeat mode=rows (cols 로 여러 열, mark 로 줄마다 결과) 안에 한 건의 동작을 넣어요.
 - 화면이 늦게 뜰 때 고정 대기(wait)를 늘리지 말고 다음에 나올 것을 찾게 하세요(찾기는 retries×every 동안 저절로 기다려요).
@@ -223,7 +223,7 @@ async function agtLog(a) {
 const AGT_KIND = { edit: '입력칸', combobox: '목록 칸', checkbox: '체크박스', radio: '라디오', button: '단추', link: '링크', menuitem: '메뉴', tab: '탭', listitem: '목록 줄', treeitem: '나무 줄' }, AGT_SIDE = { right: '오른쪽', below: '아래', left: '왼쪽' };
 function agtLookText(o) {   // look.ps1 의 답 → 글
   const W = (o.wins || []).map(w => `- "${w.title}"${w.app ? ` (${w.app})` : ''}${w.url ? ' ' + (urlClean(w.url) || '') : ''}${w.min ? ' [내려가 있음]' : ''}${w.on ? ' ← 아래에 적은 창' : ''}`);
-  const I = (o.items || []).map(x => `- ${AGT_KIND[x.k] || x.k} ${x.name ? `'${x.name}'` : '(이름 없음)'}${x.part ? ' (긴 이름의 일부 → match=has)' : ''}${(x.near || []).slice(0, 2).map(n => ` · near='${n.text}' side=${n.side}${n.nth > 1 ? ` nth=${n.nth}` : ''} (글자의 ${AGT_SIDE[n.side] || n.side})`).join('')}${x.of > 1 ? ` · 같은 이름 ${x.of}개 중 nth=${x.nth}` : ''}${x.id ? ` · aid=${x.id}` : ''}${x.gray ? ' [회색]' : ''}${x.off ? ' [화면 밖]' : ''}`);
+  const I = (o.items || []).map(x => `- ${AGT_KIND[x.k] || x.k} ${x.name ? `'${x.name}'` : '(이름 없음)'}${x.part ? ' (긴 이름의 일부 → match=has)' : ''}${(x.near || []).slice(0, 2).map(n => ` · near='${n.text}' side=${n.side}${n.nth > 1 ? ` nth=${n.nth}` : ''} (글자의 ${AGT_SIDE[n.side] || n.side})`).join('')}${x.of > 1 ? ` · 같은 이름 ${x.of}개 중 ${x.row ? `row='${x.row}'` : `nth=${x.nth}`}` : ''}${x.id ? ` · aid=${x.id}` : ''}${x.gray ? ' [회색]' : ''}${x.off ? ' [화면 밖]' : ''}`);
   return [W.length ? `떠 있는 창:\n${W.join('\n')}` : '떠 있는 창이 없어요 (이 프로그램 창은 빼고 봐요).', o.say || '', (o.lines || []).length ? `화면의 글:\n${o.lines.join('\n')}` : '', I.length ? `단추·칸 ${I.length}개${o.more ? ` (${o.more}개는 줄임)` : ''}:\n${I.join('\n')}` : '', I.length ? `쓰는 법: 이름이 있으면 name='…' 과 ctype(${[...new Set(o.items.map(x => x.k))].join('·')}), 이름이 없으면 by=near near='…' side=…, 그것도 없으면 by=id aid=…. 칸에 적힌 값은 보여 주지 않아요.` : ''].filter(Boolean).join('\n\n');
 }
 function agtLook(a, who) {
