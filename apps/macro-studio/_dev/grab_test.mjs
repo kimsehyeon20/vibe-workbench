@@ -6,7 +6,7 @@ import { loadApp } from './harness.mjs'; import { tools, runCs } from './uia_har
 const here = path.dirname(new URL(import.meta.url).pathname), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'grab-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const notes = [], ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
 const joined = path.join(out, 'app+.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;var X = { dragEnd, dragEnds, dragTidy, migrateStep, stepDesc, stepSay, whereName, needsWeb, needsHome, anyStep };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;var X = { grabEnd, grabEnds, grabTidy, migrateStep, stepDesc, stepSay, whereName, needsWeb, needsHome, anyStep };');
 const LOOP = (steps, o) => ({ id: 'L', name: '끌기', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps, ...o });
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [LOOP([])] }, joined), X = G.X, T = tools();
 const rec = (n, dx, dy) => ({ name: n, ctype: 'listitem', nth: 1, count: 1, off: 0, dx, dy, app: 'explorer', title: '정리함 - 파일 탐색기' });

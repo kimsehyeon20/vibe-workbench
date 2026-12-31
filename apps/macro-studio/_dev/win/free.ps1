@@ -19,6 +19,10 @@ public class See {
   public static bool Scale(int step) { return SystemParametersInfoW(0x9F, step, IntPtr.Zero, 1); }   // 화면 배율: 권장에서 몇 칸 위 (100 → 125 → 150)
   public static string At(int x, int y) { P p; p.x = x; p.y = y; StringBuilder s = new StringBuilder(300); GetWindowTextW(GetAncestor(WindowFromPoint(p), 2), s, 300); return s.ToString(); }
   static bool Ext(int v) { return (v >= 0x21 && v <= 0x28) || v == 0x2D || v == 0x2E || (v >= 0x5B && v <= 0x5D); }
+  [DllImport("imm32.dll")] static extern IntPtr ImmGetDefaultIMEWnd(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")] static extern IntPtr Fg();
+  public static void Han(bool on) { IntPtr r, w = ImmGetDefaultIMEWnd(Fg()); if (w == IntPtr.Zero) return; if (on) SendMessageTimeout(w, 0x283, new IntPtr(6), new IntPtr(1), 2, 300, out r); SendMessageTimeout(w, 0x283, new IntPtr(2), new IntPtr(on ? 1 : 0), 2, 300, out r); }
   public static void Down(int v) { keybd_event((byte)v, (byte)MapVirtualKey((uint)v, 0), Ext(v) ? 1u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(35); }
   public static void Up(int v) { keybd_event((byte)v, (byte)MapVirtualKey((uint)v, 0), Ext(v) ? 3u : 2u, UIntPtr.Zero); System.Threading.Thread.Sleep(35); }
 }
@@ -61,13 +65,16 @@ function Keys([string]$s){ $v = @(foreach($k in $s.ToLower() -split '\+'){ if($V
 $HL = 'r', 'R', 's', 'e', 'E', 'f', 'a', 'q', 'Q', 't', 'T', 'd', 'w', 'W', 'c', 'z', 'x', 'v', 'g'; $HM = 'k', 'o', 'i', 'O', 'j', 'p', 'u', 'P', 'h', 'hk', 'ho', 'hl', 'y', 'n', 'nj', 'np', 'nl', 'b', 'm', 'ml', 'l'
 $HF = '', 'r', 'R', 'rt', 's', 'sw', 'sg', 'e', 'f', 'fr', 'fa', 'fq', 'ft', 'fx', 'fv', 'fg', 'a', 'q', 'qt', 't', 'T', 'd', 'w', 'c', 'z', 'x', 'v', 'g'
 function One([char]$c){ $k = [See]::VkKeyScanW($c); if($k -eq -1){ return $false }; $s = ($k -shr 8) -band 1; if($s){ [See]::Down(0x10) }; [See]::Down($k -band 0xFF); [See]::Up($k -band 0xFF); if($s){ [See]::Up(0x10) }; return $true }
+function HanSet([bool]$on){   # 한/영 키를 누르고, 그래도 안 바뀌면(빌린 윈도우의 메모장) 입력기에 직접
+  [See]::Down(0x15); [See]::Up(0x15); foreach($i in 1..4){ Start-Sleep -Milliseconds 60; if((HanOn) -eq $on){ return } }; [See]::Han($on); Start-Sleep -Milliseconds 120
+}
 function HanOn(){ return ([Ime]::State() -match '0412') -and [Ime]::On() }   # 한국어 자판이 아닌 창은 늘 영문
 function TypeText([string]$s){   # 사람처럼 자판으로: 한글은 두벌식 자모를 하나씩, 한/영은 필요할 때 바꿈
   $han = $s -match '[가-힣]'; if($han -and [Ime]::State() -notmatch '0412'){ [void][Ime]::Korean() }; $bad = ''
   foreach($c in $s.Replace('\n', "`n").Replace('\t', "`t").ToCharArray()){
-    $u = [int]$c; if($u -ge 0xAC00 -and $u -le 0xD7A3){ if(-not (HanOn)){ [See]::Down(0x15); [See]::Up(0x15); Start-Sleep -Milliseconds 120 }; $u -= 0xAC00; foreach($k in ($HL[[math]::Floor($u / 588)] + $HM[[math]::Floor(($u % 588) / 28)] + $HF[$u % 28]).ToCharArray()){ [void](One $k) }; continue }
+    $u = [int]$c; if($u -ge 0xAC00 -and $u -le 0xD7A3){ if(-not (HanOn)){ HanSet $true }; $u -= 0xAC00; foreach($k in ($HL[[math]::Floor($u / 588)] + $HM[[math]::Floor(($u % 588) / 28)] + $HF[$u % 28]).ToCharArray()){ [void](One $k) }; continue }
     if($c -eq "`n"){ [See]::Down(0x0D); [See]::Up(0x0D); continue }; if($c -eq "`t"){ [See]::Down(9); [See]::Up(9); continue }
-    if([char]::IsLetter($c) -and (HanOn)){ [See]::Down(0x15); [See]::Up(0x15); Start-Sleep -Milliseconds 120 }
+    if([char]::IsLetter($c) -and (HanOn)){ HanSet $false }
     if(-not (One $c)){ $bad += $c }
   }
   if($bad){ return " (자판에 없는 글자는 못 침: $bad)" }; return ''
