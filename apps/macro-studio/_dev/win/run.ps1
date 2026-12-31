@@ -49,9 +49,12 @@ function Ok($c, [string]$m){ if($c){ $script:pass++; Write-Host ('  ✔ ' + $m) 
 function Until([scriptblock]$f, [double]$sec){ $t = [DateTime]::Now.AddSeconds($sec); while($true){ $v = $null; try { $v = & $f } catch {}; if($v){ return $v }; if([DateTime]::Now -gt $t){ return $null }; Start-Sleep -Milliseconds 300 } }
 $script:shot = 0
 function Shot([string]$n){ try { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $script:shot++; $i.Save((Join-Path $Out ('{0:00}-{1}.png' -f $script:shot, $n))); $g.Dispose(); $i.Dispose() } catch { Write-Host ('  (사진 실패: ' + $_.Exception.Message + ')') } }
-function Win([string]$name){ foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -eq $name -and $w.Current.ClassName -ne '#32770'){ return $w } }; return $null }   # #32770 = 안내 상자(이름이 같음)
+function Wins(){   # 맨 위 창 목록. 창이 막 생기고 닫히는 순간엔 윈도우가 가끔 목록 대신 오류(0x8000FFFF)를 줌 (r71) → 잠깐 뒤 다시, 세 번째도 안 되면 그대로 오류
+  foreach($i in 1..3){ try { return @($AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)) } catch { if($i -eq 3){ throw }; Start-Sleep -Milliseconds 200 } }
+}
+function Win([string]$name){ foreach($w in (Wins)){ if($w.Current.Name -eq $name -and $w.Current.ClassName -ne '#32770'){ return $w } }; return $null }   # #32770 = 안내 상자(이름이 같음)
 function Look([string]$why){   # 사진은 밖에서 못 볼 수 있어, 떠 있는 창과 그 안의 글을 기록에
-  Write-Host ("  --- 지금 화면 ($why)"); foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ try {
+  Write-Host ("  --- 지금 화면 ($why)"); foreach($w in (Wins)){ try {
     $c = $w.Current; Write-Host ("  [창] '" + $c.Name + "' · " + $c.ClassName + ' · ' + $c.BoundingRectangle + ' · pid ' + $c.ProcessId); if($c.ClassName -in 'Progman', 'Shell_TrayWnd', 'WorkerW'){ continue }
     $n = 0; foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { $t = [string]$e.Current.Name; if($t.Trim() -ne ''){ $n++; if($n -le $(if($c.Name -like '매크로 설계소*' -or $c.Name -like '동작 녹화*'){ 26 } else { 8 })){ Write-Host ('     ' + $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ': ' + $t.Substring(0, [Math]::Min(150, $t.Length)).Replace("`n", ' / ')) } } } catch {} }
   } catch {} }
@@ -70,7 +73,7 @@ function LogText([string]$dir){ $d = Join-Path (Join-Path $App $dir) '실행기�
 function Count([string]$dir, [string]$re){ $n = 0; foreach($f in Get-ChildItem -LiteralPath (Join-Path $App ($dir + '\실행기록')) -Filter '*.log' -ErrorAction SilentlyContinue){ $s = New-Object System.IO.FileStream $f.FullName, 'Open', 'Read', 'ReadWrite'; $r = New-Object System.IO.StreamReader $s, $utf8; try { $n += [regex]::Matches($r.ReadToEnd(), $re).Count } finally { $r.Dispose() } }; return $n }   # 모든 날짜의 기록 (0시를 넘기면 새 파일)
 function Dates(){   # 진짜 엣지의 날짜 조각이 어떻게 보이는지 (이름·범위·값·형제)
   $all = [System.Windows.Automation.Condition]::TrueCondition; $sp = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Spinner); $raw = [System.Windows.Automation.TreeWalker]::RawViewWalker
-  foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -notlike '매크로 연습장*' -and $w.Current.Name -notlike '칸 시험 |*'){ continue }
+  foreach($w in (Wins)){ if($w.Current.Name -notlike '매크로 연습장*' -and $w.Current.Name -notlike '칸 시험 |*'){ continue }
     foreach($e in $w.FindAll($TS::Descendants, $sp)){ try {
       $o = $null; $g = ''; if($e.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$o)){ $g = "$($o.Current.Minimum)~$($o.Current.Maximum) = $($o.Current.Value)" }; $v = ''; if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)){ $v = $o.Current.Value }
       $up = $raw.GetParent($e); $kids = @($up.FindAll($TS::Children, $sp) | ForEach-Object { $_.Current.Name }) -join ','; $sib = ''; $x = $raw.GetFirstChild($up); while($x){ $sib += $x.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + "'" + $x.Current.Name + "' "; $x = $raw.GetNextSibling($x) }
@@ -115,7 +118,7 @@ function RunEnd([string]$dir, [double]$sec){   # 끝난 줄을 돌려줌. 기록
 }
 
 $all = [System.Windows.Automation.Condition]::TrueCondition
-function Yes([string]$say){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $w.Current.Name -ne '매크로 설계소' -and (Part $w $say)){ foreach($n in '확인', 'OK'){ $b = Part $w $n 'Button'; if($b){ return $b } } } }; return $null }
+function Yes([string]$say){ foreach($w in (Wins)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $w.Current.Name -ne '매크로 설계소' -and (Part $w $say)){ foreach($n in '확인', 'OK'){ $b = Part $w $n 'Button'; if($b){ return $b } } } }; return $null }
 function Chain($e){ $s = ''; for($i = 0; $i -lt 9 -and $e; $i++){ $s += $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + '/' + $e.Current.ClassName + " '" + $e.Current.Name + "' hwnd " + $e.Current.NativeWindowHandle + ' < '; $e = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($e) }; return $s }
 function Mid($e){ $r = $e.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
@@ -169,7 +172,7 @@ try {
   if($Lang -eq 'py'){ try { PyLook '연습장' } catch { Write-Host $_.Exception.Message } }
   Write-Host '② -2 날짜·시간·숫자·목록·체크 칸'
   Ok (Push '칸 시험*') '[칸 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-2' 150; Shot 'times'; Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e)
-  $want = '09:30 | 14:05 | 2026-12-22 | 2027-01-04T18:20 | 2026-11 | 2026-W07 | 42 | 회계팀 | 켜짐'; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '칸 시험 |*'){ $tt = $w.Current.Name } }
+  $want = '09:30 | 14:05 | 2026-12-22 | 2027-01-04T18:20 | 2026-11 | 2026-W07 | 42 | 회계팀 | 켜짐'; $tt = ''; foreach($w in (Wins)){ if($w.Current.Name -like '칸 시험 |*'){ $tt = $w.Current.Name } }
   Ok ($tt.Contains($want)) ('값이 정말 들어감: ' + $tt)
   if($e -notlike '=== 끝까지*'){ try { Dates } catch { Write-Host $_.Exception.Message }; [Hand]::Key(0x78); [void](Until { (LogText 'macro-2') -match '(?m)=== 멈춤' } 20) }
   Home
@@ -180,9 +183,9 @@ try {
   Write-Host '② -2c 🔒 암호: 처음에만 묻고, 프로그램이 기억'
   Ok (Push '암호 시험*') '[암호 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $x = Until { Part (Win '매크로 설계소') '*암호를 넣어 주세요*' } 15; Ok $x '모자란 암호를 창에서 물음'; Shot 'secret-ask'
   foreach($k in @(@('{아이디}*', @(0x51, 0x37, 0x57, 0x39, 0x4B, 0x32, 0x4D, 0x34)), @('{비밀번호}*', @(0x5A, 0x35, 0x58, 0x38, 0x4A, 0x33, 0x4E, 0x36)))){ $x = Until { Part (Win '매크로 설계소') $k[0] 'Edit' } 8; Ok ($x -and $x.Current.IsPassword) ('가려진 칸: ' + $k[0]); if($x){ $r = $x.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); foreach($v in $k[1]){ [Hand]::Key($v) } } }
-  [Hand]::Key(0x0D); $e = RunEnd 'macro-7' 120; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '암호 시험 |*'){ $tt = $w.Current.Name } }; Shot 'secret-end'
+  [Hand]::Key(0x0D); $e = RunEnd 'macro-7' 120; $tt = ''; foreach($w in (Wins)){ if($w.Current.Name -like '암호 시험 |*'){ $tt = $w.Current.Name } }; Shot 'secret-end'
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt.Contains('암호 시험 | q7w9k2m4 | z5x8j3n6')) ('넣은 암호가 웹 칸에 정말 들어감: ' + $tt); Home
-  $x = $null; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*'){ foreach($n in '*암호*저장*', '*비밀번호*저장*', 'Save password*', '*save your password*'){ $z = Part $w $n; if($z -and $z.Current.Name -notlike '*저장 안 해요*' -and $z.Current.Name -notlike '*저장하지 않*'){ $x = $z.Current.Name } } } }; Ok (-not $x) ('브라우저가 암호를 저장하겠다고 안 물음 ' + $x)
+  $x = $null; foreach($w in (Wins)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*'){ foreach($n in '*암호*저장*', '*비밀번호*저장*', 'Save password*', '*save your password*'){ $z = Part $w $n; if($z -and $z.Current.Name -notlike '*저장 안 해요*' -and $z.Current.Name -notlike '*저장하지 않*'){ $x = $z.Current.Name } } } }; Ok (-not $x) ('브라우저가 암호를 저장하겠다고 안 물음 ' + $x)
   Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행] 한 번 더'; $x = Until { if([regex]::Matches((LogText 'macro-7'), '(?m)=== 끝까지').Count -ge 2){ 'ok' } elseif(Part (Win '매크로 설계소') '*암호를 넣어 주세요*'){ '또 물음' } } 120; Ok ($x -eq 'ok') ('두 번째는 안 묻고 끝까지: ' + $x); Tail 'macro-7' 16
   $x = @(Get-ChildItem -LiteralPath $App -Recurse -File | Where-Object { $_.Length -lt 3000000 } | Where-Object { $z = [System.IO.File]::ReadAllText($_.FullName, $utf8); $z -match '.{0,50}(q7w9k2m4|z5x8j3n6).{0,30}' } | ForEach-Object { [void]([System.IO.File]::ReadAllText($_.FullName, $utf8) -match '.{0,50}(q7w9k2m4|z5x8j3n6).{0,30}'); $_.Directory.Name + '\' + $_.Name + ': ' + $Matches[0] });   # 8글자: 3글자면 동작의 임의 id(7글자)에 우연히 들어 있음
   Ok ($x.Count -eq 0) ('프로그램 폴더의 어떤 파일에도 암호가 없음 ' + ($x -join ', '))
@@ -194,13 +197,13 @@ try {
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-8') -match '(?m)=== 멈춤' } 20) }; Home
 
   Write-Host '② -2e 🧹 갑자기 뜨는 창 치우기: 겹친 공지 · 글자 치기 직전의 공지 · 브라우저 알림 창 · 신청서의 닫기는 그대로'
-  Ok (Push '뜨는 창 시험*') '[뜨는 창 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-9' 150; $tt = ''; foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '뜨는 창 시험 |*'){ $tt = $w.Current.Name } }; Shot 'popup'
+  Ok (Push '뜨는 창 시험*') '[뜨는 창 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'; $e = RunEnd 'macro-9' 150; $tt = ''; foreach($w in (Wins)){ if($w.Current.Name -like '뜨는 창 시험 |*'){ $tt = $w.Current.Name } }; Shot 'popup'
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($tt -like '뜨는 창 시험 | 조회 1 | 가나다 | 라마바 | 공지 3 | 신청서 닫기 0 | 완료 1*') ('화면: ' + $tt); $n9 = [regex]::Matches((LogText 'macro-9'), '\[치움\]').Count; Ok ($n9 -eq 4) ("치운 횟수 $n9 (공지 3 · 알림 1)"); Tail 'macro-9' 40
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-9') -match '(?m)=== 멈춤' } 20) }; Home
   Write-Host '② -3 시작 화면 맞추기'
   Ok (Push '시작 시험*') '[시작 시험] 작업방 고르기'; Start-Sleep 1; Ok (Push '▶ 실행') '[▶ 실행]'
   $x = Until { $t = LogText 'macro-3'; if($t -match '녹화할 때와 다른 화면이라|=== (끝까지|멈춤|끝냄|오류)'){ $t } } 150; Shot 'scene'; $box = ''
-  foreach($w in $AE::RootElement.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -like '매크로 연습장*' -and $w.Current.ClassName -like 'Chrome_WidgetWin_*'){ $r = $w.Current.BoundingRectangle; $box += "$($r.X),$($r.Y),$($r.Width),$($r.Height) " } }
+  foreach($w in (Wins)){ if($w.Current.Name -like '매크로 연습장*' -and $w.Current.ClassName -like 'Chrome_WidgetWin_*'){ $r = $w.Current.BoundingRectangle; $box += "$($r.X),$($r.Y),$($r.Width),$($r.Height) " } }
   Ok ($box.Contains('120,40,900,900')) ('창 크기·자리를 맞춤: ' + $box); Ok ($x -match '녹화할 때와 다른 화면이라[^\r\n]*example\.com/other[^\r\n]*지금: file:') '다른 페이지면 자리를 안 누르고 멈춤 (지금 주소도 알려 줌)'
   if($x -match '녹화할 때와 다른'){ [void](Until { (LogText 'macro-3') -match '📷 사진' } 20); foreach($k in 1..6){ Start-Sleep -Milliseconds 1200; if((LogText 'macro-3') -match '건너뜀\(F7\)'){ break }; [Hand]::Key(0x76) } }; $e = RunEnd 'macro-3' 60;   # 멈춤 창이 다 뜨기 전에 누른 키는 일부러 무시함 → 뜬 뒤에
    Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e)
@@ -251,7 +254,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Write-Host '④-2 엣지 알림창의 [확인]'
   & taskkill /PID $q.Id /T /F 2>$null | Out-Null; $q = $null   # 맨 위에 떠 있는 시험 창은 치움
   $dlg = ([Uri](Join-Path $PSScriptRoot 'dialogs.html')).AbsoluteUri; Start-Process msedge -ArgumentList ('--new-window "' + $dlg + '"')
-  function EdgeWin(){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -like '알림 시험*' -and $w.Current.ClassName -like 'Chrome_WidgetWin_*'){ return $w } }; return $null }
+  function EdgeWin(){ foreach($w in (Wins)){ if($w.Current.Name -like '알림 시험*' -and $w.Current.ClassName -like 'Chrome_WidgetWin_*'){ return $w } }; return $null }
   $ew = Until { $x = EdgeWin; if($x -and (Part $x '저장' 'Button')){ $x } } 40; Ok $ew '알림 시험 쪽이 뜸'
   $n = @((Ws).loops).Count; Ok (Push '+ 새 작업방') '[+ 새 작업방]'; Ok (Until { @((Ws).loops).Count -eq ($n + 1) } 15) '새 작업방이 저장됨'
   TestRec; Ok (Push '● 녹화') '[● 녹화]'; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3
@@ -284,7 +287,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Write-Host '⑦ 프로그램을 닫은 채 Ctrl+Alt+1'
   function Logs(){ $n = 0; $d = Join-Path $App 'macro-6\실행기록'; if(Test-Path -LiteralPath $d){ foreach($f in Get-ChildItem -LiteralPath $d -Filter '*.log'){ $n += [regex]::Matches([System.IO.File]::ReadAllText($f.FullName, $utf8), '(?m)=== 시작').Count } }; return $n }
   $ew = EdgeWin; $r = $ew.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height - 60)); $fg = [Hand]::GetForegroundWindow()
-  function Cons([string]$say){ $h = [Hand]::GetForegroundWindow(); $n = try { $w = $AE::FromHandle($h); "'" + $w.Current.Name + "' " + $w.Current.ClassName } catch { '(없음)' }; Write-Host ('  [' + $say + '] 맨 앞 ' + $h + ' ' + $n + ' · 쓰던 창 ' + $fg); foreach($c in $AE::RootElement.FindAll($TS::Children, $all)){ if($c.Current.Name -like '*아이콘 시험*' -or $c.Current.ClassName -eq 'ConsoleWindowClass'){ Write-Host ('  [' + $say + "] '" + $c.Current.Name + "' " + $c.Current.ClassName + ' ' + $c.Current.BoundingRectangle + $(if($c.Current.NativeWindowHandle -eq [int64][Hand]::GetForegroundWindow()){ ' ← 맨 앞' })) } } }
+  function Cons([string]$say){ $h = [Hand]::GetForegroundWindow(); $n = try { $w = $AE::FromHandle($h); "'" + $w.Current.Name + "' " + $w.Current.ClassName } catch { '(없음)' }; Write-Host ('  [' + $say + '] 맨 앞 ' + $h + ' ' + $n + ' · 쓰던 창 ' + $fg); foreach($c in (Wins)){ try { if($c.Current.Name -like '*아이콘 시험*' -or $c.Current.ClassName -eq 'ConsoleWindowClass'){ Write-Host ('  [' + $say + "] '" + $c.Current.Name + "' " + $c.Current.ClassName + ' ' + $c.Current.BoundingRectangle + $(if($c.Current.NativeWindowHandle -eq [int64][Hand]::GetForegroundWindow()){ ' ← 맨 앞' })) } } catch {} } }
   # 윈도우는 단축키를 또 누르면 그 바로 가기로 띄운 창을 앞으로 꺼냄 → 켜지는 중에 한 번, 도는 중에 한 번 더 눌러 봄
   [Hand]::Chord(0x11, 0x12, 0x31); Start-Sleep -Milliseconds 700; Cons '한 번'; [Hand]::Chord(0x11, 0x12, 0x31); Start-Sleep -Milliseconds 300; Cons '또'; $ran = Until { (LogText 'macro-6') -match '=== 시작' } 45; Ok $ran 'Ctrl+Alt+1 로 매크로가 켜짐'; Cons '도는 중'; Ok (Until { [Hand]::GetForegroundWindow() -eq $fg } 3) '쓰던 창(엣지)이 그대로 앞에 있음'
   [Hand]::Chord(0x11, 0x12, 0x31); Start-Sleep -Milliseconds 1200; Cons '도는 중에 또'; Ok (Until { [Hand]::GetForegroundWindow() -eq $fg } 5) '도는 중에 또 눌러도 쓰던 창이 그대로'; Shot 'icon-run'

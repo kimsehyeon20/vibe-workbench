@@ -21,7 +21,7 @@ function Play([string]$say, [scriptblock]$go, [string]$want, [switch]$Whole){   
   $re = '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'; $c0 = Count $dir $re; & $go; $e = Until { if((Count $dir $re) -gt $c0){ @([regex]::Matches((LogText $dir), $re))[-1].Value } } $(if($Lang -eq 'py'){ 300 } else { 150 })
   if($e -notlike '=== 끝까지*'){ Tail $dir 25; try { Look $say } catch {}; [Hand]::Key(0x78); Start-Sleep 4 }; Ok ($e -like '=== 끝까지*') "$say → $e"; $x = Pg; Ok ($x -like "*$want*") "$say → 화면: $x$(if($x -notlike "*$want*"){ "`n     바람 $want"; Tail $dir 30 })"; Shot 'edit-run'; if($Whole -and $e -like '=== 끝까지*'){ Home } else { Start-Sleep 2 } }
 function Again([string]$say, [string]$want){ Inv (Id $ed 'reset'); Start-Sleep -Milliseconds 500; Play $say { Ok (Push '▶ 실행') '[▶ 실행]' } $want -Whole }
-function Win2([string]$cls){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq $cls){ return $w } } }
+function Win2([string]$cls){ foreach($w in (Wins)){ if($w.Current.ClassName -eq $cls){ return $w } } }
 function Off(){ if([Ime]::On()){ [Hand]::Key(0x15) } }
 $stop = { param($why) Ok $false ('시험이 멈춤: ' + $why.Exception.Message + ' @' + $why.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 }
 
@@ -53,7 +53,7 @@ if($part -match '7'){ try {
   Play '이 동작만(담기)' { Menu "'담기'" '이 동작만 해 보기' } '1건 | 담은 것 abc/2 인사팀/2500//0/memo |'
   # 👀 어디인지 보기: 안 누르고 그 자리에 빨간 동그라미(지름 120~300 의 작은 창)가 잠깐
   $c0 = Count $dir '=== 끝까지'; $p0 = Pg; Menu "'담기'" '어디인지 보기'
-  $g = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ $r = $w.Current.BoundingRectangle; if($w.Current.ClassName -like 'WindowsForms10*' -and $r.Width -ge 100 -and $r.Width -le 320 -and [Math]::Abs($r.Width - $r.Height) -lt 4){ return "$([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2)) 지름 $([int]$r.Width)" } } } 60
+  $g = Until { foreach($w in (Wins)){ $r = $w.Current.BoundingRectangle; if($w.Current.ClassName -like 'WindowsForms10*' -and $r.Width -ge 100 -and $r.Width -le 320 -and [Math]::Abs($r.Width - $r.Height) -lt 4){ return "$([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2)) 지름 $([int]$r.Width)" } } } 60
   Shot 'look-ring'; Ok $g "빨간 동그라미가 뜸: $g"; Ok (Until { (Count $dir '=== 끝까지') -gt $c0 } 30) '보기가 끝남'; Ok ((Pg) -eq $p0) '누르지는 않음'
   Menu "'담기'" '복제'; Same '성명←abc · 비고←memo · 부서←2 인사팀 · 금액←2500 · 참조←x1 · (끔)긴급←1 · 담기 · 담기' '복제'
   Again '복제한 것까지 실행' '2건 | 담은 것 abc/2 인사팀/2500/x1/0/memo ; ///'
@@ -64,7 +64,7 @@ if($part -match '7'){ try {
   $w0 = $ed.Current.BoundingRectangle; $tr.Move(700, 260); $tr.Resize(760, 620); Start-Sleep 1; Write-Host "  [창] $w0 → $($ed.Current.BoundingRectangle)"; Again '창을 옮기고 줄인 뒤' $want
   Raise $ed; Start-Sleep -Milliseconds 400; [Hand]::Hold(0x11, 0xBB); [Hand]::Hold(0x11, 0xBB); Start-Sleep 1; Shot 'zoom'; Write-Host "  [배율] 담기 단추 $((Id $ed 'add').Current.BoundingRectangle)"; Again '배율을 키운 뒤' $want
   Raise $ed; Start-Sleep -Milliseconds 400; [Hand]::Hold(0x11, 0x30); $tr.Move(40, 40); $tr.Resize(1100, 860); Start-Sleep 1; Inv (Id $ed 'mode'); Start-Sleep -Milliseconds 500; Shot 'relayout'; Again '회사 화면이 개편된 뒤 (칸 차례·자리가 바뀜)' $want
-  $cv = Start-Process notepad.exe -PassThru; $nw = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*'){ return $w } } } 20; if($nw){ $t2 = $nw.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t2.Move(0, 0); $t2.Resize(1300, 950); Start-Sleep 1 }; Shot 'covered'; Again '다른 창이 앞을 덮고 있을 때' $want
+  $cv = Start-Process notepad.exe -PassThru; $nw = Until { foreach($w in (Wins)){ if($w.Current.ClassName -like '*Notepad*'){ return $w } } } 20; if($nw){ $t2 = $nw.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t2.Move(0, 0); $t2.Resize(1300, 950); Start-Sleep 1 }; Shot 'covered'; Again '다른 창이 앞을 덮고 있을 때' $want
   if($nw){ & taskkill /PID $nw.Current.ProcessId /T /F 2>$null | Out-Null }
 } catch { & $stop $_ } }
 
@@ -72,7 +72,7 @@ if($part -match '8'){ try {
   Write-Host '④-9 탐색기: 이름 바꾸기 · 새 폴더 · 복사해서 폴더 안에 붙여넣기'
   $xd = Join-Path $env:PUBLIC 'rectest'; function Fresh(){ if(Test-Path -LiteralPath $xd){ Remove-Item -LiteralPath $xd -Recurse -Force }; [void](New-Item -ItemType Directory -Path $xd); foreach($k in 'alpha', 'beta', 'gamma'){ [System.IO.File]::WriteAllText((Join-Path $xd "$k.txt"), $k) } }
   function Tree(){ return (@(Get-ChildItem -LiteralPath $xd -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($xd.Length + 1) }) -join ' · ') }
-  function Exp(){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass' -and $w.Current.Name -like 'rectest*'){ return $w } } }
+  function Exp(){ foreach($w in (Wins)){ if($w.Current.ClassName -eq 'CabinetWClass' -and $w.Current.Name -like 'rectest*'){ return $w } } }
   function Item([string]$like){ return (Until { foreach($t in 'ListItem', 'DataItem'){ $x = Part (Exp) $like $t; if(Seen $x){ return $x } } } 10) }
   Fresh; Start-Process explorer.exe -ArgumentList ('"' + $xd + '"'); Ok (Until { Exp } 30) '탐색기 창이 뜸'; Start-Sleep 2; $i = Item 'alpha*'; Ok $i ('파일이 보임: ' + $(if($i){ $i.Current.Name + ' ' + $i.Current.ControlType.ProgrammaticName + ' ' + $i.Current.BoundingRectangle }))
   if($i){ $r = $i.Current.BoundingRectangle; $h = $AE::FromPoint((New-Object System.Windows.Point(($r.X + 60), ($r.Y + $r.Height / 2)))); Write-Host ('  [자리에 보이는 것] ' + $h.Current.ControlType.ProgrammaticName + " '" + $h.Current.Name + "' = '" + (Val $h) + "'") }
@@ -82,16 +82,16 @@ if($part -match '8'){ try {
   [Hand]::Chord(0x11, 0x10, 0x4E); [void](Until { @(Get-ChildItem -LiteralPath $xd -Directory).Count } 8); Start-Sleep 1; Off; Typ 'box'; [Hand]::Key(0x0D); [void](Until { Test-Path -LiteralPath (Join-Path $xd 'box') } 8); Start-Sleep 1; Write-Host '  한 일 2. Ctrl+Shift+N 으로 새 폴더 box'
   Tap (Item 'beta*'); [Hand]::Hold(0x11, 0x43); Start-Sleep -Milliseconds 400; Tap (Item 'box*') -Two; Start-Sleep 2; [Hand]::Hold(0x11, 0x56); [void](Until { Test-Path -LiteralPath (Join-Path $xd 'box\beta.txt') } 8); Start-Sleep 1; Write-Host '  한 일 3. beta 를 복사해 box 를 두 번 눌러 열고 붙여넣기'; Shot 'explorer-hand'
   $hand = Tree; Ok ($hand -match 'first\.txt' -and $hand -match 'box\\beta\.txt') "손으로 한 결과: $hand"; RecOff '탐색기'
-  foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } }; Start-Sleep 1; Fresh; Start-Process explorer.exe -ArgumentList ('"' + $xd + '"'); [void](Until { Exp } 30); Start-Sleep 2; [System.Windows.Forms.Clipboard]::Clear()
+  foreach($w in (Wins)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } }; Start-Sleep 1; Fresh; Start-Process explorer.exe -ArgumentList ('"' + $xd + '"'); [void](Until { Exp } 30); Start-Sleep 2; [System.Windows.Forms.Clipboard]::Clear()
   Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 120; if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); Start-Sleep 4 } else { Tail $dir 30 }; Start-Sleep 1; Shot 'explorer-replay'; Ok ($e -like '=== 끝까지*') "끝까지: $e"; $x = Tree; Ok ($x -eq $hand) "폴더가 손으로 한 것과 같음: $x"
-  foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } }
+  foreach($w in (Wins)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } }
 } catch { & $stop $_ } }
 
 if($part -match '9'){ try {
   Write-Host '④-10 두 프로그램 오가기: 웹에서 복사 → 메모장에 붙이기 → 다시 웹에 치기 → 담기'
   if(-not $ed){ $ed = NewEdge (([Uri](Join-Path $PSScriptRoot 'edit.html')).AbsoluteUri) '고치기 시험*' }; if($ed.Current.IsOffscreen){ Raise $ed }; Inv (Id $ed 'reset')
   function Place($w, [int]$x, [int]$y, [int]$a, [int]$b){ $o = $null; if($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ $o.SetWindowVisualState('Normal') }; $t = $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move($x, $y); $t.Resize($a, $b) }
-  function Note2(){ $was = @(Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }); Start-Process notepad.exe; return (Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*' -and $was -notcontains $w.Current.ProcessId){ return $w } } } 20) }
+  function Note2(){ $was = @(Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }); Start-Process notepad.exe; return (Until { foreach($w in (Wins)){ if($w.Current.ClassName -like '*Notepad*' -and $was -notcontains $w.Current.ProcessId){ return $w } } } 20) }
   function NoteText($w){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '⏎').TrimEnd('⏎') } } }; return '?' }
   $np = Note2; Ok $np '메모장이 뜸'; Place $np 1000 60 800 700; Place $ed 40 40 900 800; Start-Sleep 1; NewRoom '두 프로그램'; $dir = [string](Ws).loops[-1].folder; RecOn
   Mid (Id $ed 'nm'); Off; Typ 'copyme'; [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x43); Start-Sleep -Milliseconds 300; Mid $np; [Hand]::Hold(0x11, 0x56); [Hand]::Key(0x0D); Off; Typ 'line2'; Start-Sleep -Milliseconds 300; Mid (Id $ed 'mm'); Off; Typ 'back'; Mid (Id $ed 'add')
@@ -110,9 +110,9 @@ if($part -match '0'){ try {
   foreach($x in @(Get-Process notepad, charmap -ErrorAction SilentlyContinue)){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null }
   $ks = NewEdge (([Uri](Join-Path $PSScriptRoot 'keys.html')).AbsoluteUri) '단축키 시험*'; Ok $ks '시험 쪽을 새 창으로'; [void](Until { Seen (Id $ks 'count') } 30); $wp = [System.Windows.Automation.WindowPattern]::Pattern; $ks.GetCurrentPattern($wp).SetWindowVisualState('Normal')
   function Kp(){ $e = Until { Id $ks 'log' } 5; if(-not $e){ return '?' }; return ((@($e.Current.Name) + @($e.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
-  function Nt(){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*'){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '⏎').TrimEnd('⏎') } } } } }; return '(메모장 없음)' }
+  function Nt(){ foreach($w in (Wins)){ if($w.Current.ClassName -like '*Notepad*'){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '⏎').TrimEnd('⏎') } } } } }; return '(메모장 없음)' }
   function Ready(){   # 녹화 앞과 재생 앞을 같게: 메모장은 새로, 웹 쪽은 처음으로·원래 크기로·맨 앞으로
-    foreach($x in @(Get-Process notepad, charmap -ErrorAction SilentlyContinue)){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null }; foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern($wp).Close() } }
+    foreach($x in @(Get-Process notepad, charmap -ErrorAction SilentlyContinue)){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null }; foreach($w in (Wins)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern($wp).Close() } }
     Start-Sleep 1; Start-Process notepad.exe; [void](Until { @(Get-Process notepad).Count } 10); Start-Sleep 1; $ks.GetCurrentPattern($wp).SetWindowVisualState('Normal'); $t = $ks.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(200, 60); $t.Resize(1400, 900); Raise $ks; Start-Sleep 1; Inv (Id $ks 'reset'); [System.Windows.Forms.Clipboard]::Clear(); Start-Sleep -Milliseconds 500 }
   # 웹 창이 '항상 위'가 되는 순간을 잡음 (매크로가 남의 창을 항상 위로 바꾸면 그 뒤로 다른 창이 다 가려짐)
   if(-not ('Tp' -as [type])){ Add-Type 'using System; using System.Text; using System.Runtime.InteropServices; public class Tp { [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder b, int n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder b, int n);
@@ -121,7 +121,7 @@ if($part -match '0'){ try {
   $script:topWas = $false; function Tops([string]$at){ try { $t = [Tp]::On([IntPtr]$ks.Current.NativeWindowHandle) } catch { return }; if($t -ne $script:topWas){ $script:topWas = $t; Write-Host ('  ' + [DateTime]::Now.ToString('HH:mm:ss.f') + " [웹 창 항상 위: $t] $at" + [Tp]::List()) } }
   function Did([string]$say){ Tops $say; Write-Host "  한 일: $say → $(Kp) · 앞 창 '$(Front)'" }
   function AltTo([string]$cls){   # 바로 앞에 쓰던 창이 그 창이 되게 해 두고 Alt+Tab 한 번 (Alt+Tab 목록은 쓴 차례라 밖에서 셀 수 없음)
-    foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -ne '' -and $w.Current.ClassName -like $cls){ Raise $w; Raise $ks; Start-Sleep 1; [Hand]::Tabs(1); return } }; Write-Host "  (Alt+Tab 으로 갈 창이 없음: $cls)" }
+    foreach($w in (Wins)){ if($w.Current.Name -ne '' -and $w.Current.ClassName -like $cls){ Raise $w; Raise $ks; Start-Sleep 1; [Hand]::Tabs(1); return } }; Write-Host "  (Alt+Tab 으로 갈 창이 없음: $cls)" }
   function Cnt(){ $b = Until { $x = Id $ks 'count'; if(Seen $x){ $x } } 8; if($b){ Mid $b } else { Write-Host '  (세기 단추가 안 보임)' } }
   Ready; NewRoom '단축키'; $dir = [string](Ws).loops[-1].folder; RecOn
   Mid (Id $ks 'a'); Off; Typ 'abc def'; [Hand]::Chord(0x11, 0x10, 0x25); [Hand]::Hold(0x11, 0x58); [Hand]::Key(0x09); [Hand]::Hold(0x11, 0x56); Start-Sleep -Milliseconds 300; Did 'Ctrl+Shift+← 로 골라 잘라내고 Tab, 붙여넣기'
@@ -155,7 +155,7 @@ if($part -match '1'){ try {
   function PEdit($w){ foreach($t in 'Document', 'Edit'){ foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return $e } } } }
   function PText(){ $e = PEdit $script:pn; $o = $null; if($e -and $e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '/').TrimEnd('/') }; return '(메모장 없음)' }
   $pf = Join-Path $env:PUBLIC 'pt.txt'
-  function PNote([int]$x, [int]$y, [int]$a, [int]$b){ foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Start-Sleep 1; [System.IO.File]::WriteAllText($pf, "apple banana`r`nsecond line"); Start-Process notepad.exe -ArgumentList ('"' + $pf + '"'); $script:pn = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*'){ return $w } } } 20; Start-Sleep 1; PPlace $script:pn $x $y $a $b }
+  function PNote([int]$x, [int]$y, [int]$a, [int]$b){ foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Start-Sleep 1; [System.IO.File]::WriteAllText($pf, "apple banana`r`nsecond line"); Start-Process notepad.exe -ArgumentList ('"' + $pf + '"'); $script:pn = Until { foreach($w in (Wins)){ if($w.Current.ClassName -like '*Notepad*'){ return $w } } } 20; Start-Sleep 1; PPlace $script:pn $x $y $a $b }
   PNote 1000 100 700 500; PPlace $pt 60 60 900 760; Raise $pt; Inv (Id $pt 'reset'); Start-Sleep -Milliseconds 400; NewRoom '그림판'; $dir = [string](Ws).loops[-1].folder; RecOn; if((Front) -notlike '그림판*'){ Raise $pt }
   $lg = (Id $pt 'log').Current.BoundingRectangle; $cx = [int]$lg.X + 1; $rs = (Id $pt 'd1').Current.BoundingRectangle; $cy = [int]($rs.Y - 4 - 302 - 3); Write-Host "  [그림판] 왼쪽 위 어림 $cx,$cy · 창 $($pt.Current.BoundingRectangle)"
   [Hand]::Click(($cx + 240), ($cy + 80)); Start-Sleep -Milliseconds 900; Write-Host "  한 일 1. B 누르기 → $(PLog)"
@@ -163,7 +163,7 @@ if($part -match '1'){ try {
   [Hand]::SetCursorPos(($cx + 400), ($cy + 200)); Start-Sleep -Milliseconds 300; [Hand]::Wheel(-120); [Hand]::Wheel(-120); [Hand]::Wheel(-120); Start-Sleep -Milliseconds 900; Write-Host "  한 일 3. 휠 세 칸 → $(PLog)"
   Mid (Id $pt 'd1'); [void](Until { Seen (Id $pt 'next') } 5); Mid (Id $pt 'next'); Start-Sleep -Milliseconds 700; Mid (Id $pt 'day15'); Start-Sleep 1; Write-Host "  한 일 4. 달력에서 다음 달 15일 → $(PLog)"
   $d2 = (Id $pt 'd2').Current.BoundingRectangle; [Hand]::Click([int]($d2.X + $d2.Width - 14), [int]($d2.Y + $d2.Height / 2)); Start-Sleep 1; Shot 'paint-datepop'; $day = $null
-  $day = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $w.Current.Name -ne '매크로 설계소'){ foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($e.Current.Name -match '(^|\D)20일|\b20, 20\d\d|20 \w+ 20\d\d' -and (Seen $e)){ return $e } } catch {} } } } } 6
+  $day = Until { foreach($w in (Wins)){ if($w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $w.Current.Name -ne '매크로 설계소'){ foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($e.Current.Name -match '(^|\D)20일|\b20, 20\d\d|20 \w+ 20\d\d' -and (Seen $e)){ return $e } } catch {} } } } } 6
   if($day){ Write-Host "  [브라우저 달력의 날] $($day.Current.ControlType.ProgrammaticName) '$($day.Current.Name)' $($day.Current.BoundingRectangle)"; Mid $day; Start-Sleep 1 } else { Write-Host '  (브라우저 달력의 날을 못 찾음 → 닫음)'; [Hand]::Key(0x1B) }; Write-Host "  한 일 5. 브라우저가 그린 달력에서 20일 → $(PLog)"
   $ne = (PEdit $script:pn).Current.BoundingRectangle; [Hand]::Drag([int]($ne.X + 5), [int]($ne.Y + 12), [int]($ne.X + 5), [int]($ne.Y + 34)); Start-Sleep -Milliseconds 500; Off; Typ 'x'; Start-Sleep -Milliseconds 500; Write-Host "  한 일 6. 메모장 첫 줄을 끌어서 고르고 x → $(PText)"
   $hw = PLog; $hn = PText; Ok ($hw -like 'A5,5×0 B6,2×1 C10,2×0 휠3 2026-12-15 *' -and $hn -like 'x*second line' -and $hn -notlike '*apple*') "손으로 한 결과: $hw · 메모장 $hn"; Shot 'paint-hand'; RecOff '그림판'
@@ -178,7 +178,7 @@ if($part -match '1'){ try {
   PPlace $pt 60 60 900 760; Inv (Id $pt 'reset'); foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Raise $pt; $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; $c1 = Count $dir '창이 없'; Ok (Push '▶ 실행') '[▶ 실행] — 메모장이 없는 채'
   $a = Until { (Count $dir '창이 없') -gt $c1 } 120; Ok $a '창이 없으면 누르지 않고 물음'; Tail $dir 4
   # 🔔 윈도우 알림: 뜬 창 / 작업 표시줄 옆 아이콘. 견줌 = 로봇이 똑같은 방법으로 직접 띄운 것 (이것도 안 보이면 이 윈도우가 안 띄우는 것)
-  function Toast([string]$has){ foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'Windows.UI.Core.CoreWindow' -and $w.Current.Name -match '알림|notification'){ $s = @($w.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name }) -join ' | '; if($s -like $has){ return $s } } } }
+  function Toast([string]$has){ foreach($w in (Wins)){ if($w.Current.ClassName -eq 'Windows.UI.Core.CoreWindow' -and $w.Current.Name -match '알림|notification'){ $s = @($w.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name }) -join ' | '; if($s -like $has){ return $s } } } }
   function Tray([string]$has){ foreach($c in 'Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland'){ $w = $AE::RootElement.FindFirst($TS::Children, (New-Object System.Windows.Automation.PropertyCondition $AE::ClassNameProperty, $c)); if($w){ foreach($e in $w.FindAll($TS::Descendants, $all)){ if($e.Current.Name -like $has){ return "$c '$($e.Current.Name)'" } } } } }
   function TrayReg([string]$has){ return (@(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.InitialTooltip -like $has } | ForEach-Object { "'$($_.InitialTooltip)' ($(Split-Path -Leaf ([string]$_.ExecutablePath)))" }) -join ', ') }   # 윈도우가 적어 두는 아이콘 목록: 화면에 안 보여도 등록됐는지
   $bell = Until { Toast '*검은 창*' } 6; Write-Host ('  [윈도우 알림] 뜬 창: ' + $(if($bell){ $bell } else { '안 보임' }) + ' · 아이콘: ' + (Tray '매크로 그림판*') + ' · 등록: ' + (TrayReg '매크로 *'))
@@ -191,7 +191,7 @@ if($part -match '1'){ try {
 if($part -match '2'){ try {
   Write-Host '④-13 🚦 파일이 생기면 저절로: 새 파일을 열어 글자를 넣고 저장 → 저를 다시 안 부름 · 쓰는 중이면 기다림 · F9 로 건너뜀 · 창이 뜨면 · 끄기'
   $wd = Join-Path $env:PUBLIC 'watch box'; [void](New-Item -ItemType Directory -Force -Path $wd); $f0 = Join-Path $env:PUBLIC 'w0.txt'; [System.IO.File]::WriteAllText($f0, 'zero'); [System.IO.File]::WriteAllText((Join-Path $wd 'old.txt'), 'old')
-  function Note2([string]$f){ $n = [System.IO.Path]::GetFileNameWithoutExtension($f); Start-Process -FilePath notepad.exe -ArgumentList ('"' + $f + '"'); return (Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -like '*Notepad*' -and $w.Current.Name.Contains($n)){ return $w } } } 20) }
+  function Note2([string]$f){ $n = [System.IO.Path]::GetFileNameWithoutExtension($f); Start-Process -FilePath notepad.exe -ArgumentList ('"' + $f + '"'); return (Until { foreach($w in (Wins)){ if($w.Current.ClassName -like '*Notepad*' -and $w.Current.Name.Contains($n)){ return $w } } } 20) }
   function Put2([string]$id, [string]$t){ $e = Until { $x = Id (App) $id; if(Seen $x){ $x } } 10; Set-Clipboard -Value $t; Mid $e; [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x56); Start-Sleep 1 }
   function Say2(){ $e = Id (App) 'when-say'; return ((@($e.Current.Name) + @($e.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
   function Auto2(){ return (Count $dir '\[저절로\]') }
