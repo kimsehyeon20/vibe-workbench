@@ -78,7 +78,7 @@ function Words([string]$s){ return @([regex]::Matches($s, '"([^"]*)"|(\S+)') | F
 function Path1([string]$p){ $d = [Environment]::GetFolderPath('DesktopDirectory'); return [Environment]::ExpandEnvironmentVariables(($p -replace '^바탕 ?화면', $d -replace '^다운로드', (Join-Path $env:USERPROFILE 'Downloads') -replace '^문서', [Environment]::GetFolderPath('MyDocuments'))) }
 function StartApp(){
   if($How -eq 'ps'){ Start-Process -FilePath $env:ComSpec -ArgumentList ('/c ""' + (Join-Path $App 'STUDIO.bat') + '""') -WindowStyle Minimized } else { Start-Process -FilePath (Join-Path (Split-Path -Parent (Get-Command python).Source) 'pythonw.exe') -ArgumentList ('"' + (Join-Path $App 'MacroStudio.pyw') + '"') }
-  $t = [DateTime]::Now.AddSeconds(50); while([DateTime]::Now -lt $t){ foreach($w in (Wins)){ try { if($w.Current.Name -eq '매크로 설계소' -and $w.Current.ClassName -ne '#32770' -and (Test-Path -LiteralPath (Join-Path $App 'tools\macros.json'))){ Start-Sleep 3; return ' → 창이 떴어요' } } catch {} }; Start-Sleep -Milliseconds 500 }; return ' → 50초 안에 창이 안 떴어요'
+  $t = [DateTime]::Now.AddSeconds(50); while([DateTime]::Now -lt $t){ foreach($w in (Wins)){ try { if($w.Current.Name -eq '매크로 설계소' -and $w.Current.ClassName -ne '#32770' -and (Test-Path -LiteralPath (Join-Path $App 'tools\macros.json'))){ $k = [DateTime]::Now.AddSeconds(15); while([DateTime]::Now -lt $k){ $e = $null; try { $e = Find '● 녹화' '매크로 설계소' } catch {}; if($e){ break }; Start-Sleep -Milliseconds 400 }; return ' → 창이 떴어요' } } catch {} }; Start-Sleep -Milliseconds 500 }; return ' → 50초 안에 창이 안 떴어요'
 }
 function Act([string]$line){
   $c, $rest = $line -split '\s+', 2; $rest = [string]$rest; $a = @(Words $rest); $c = $c.ToLower()

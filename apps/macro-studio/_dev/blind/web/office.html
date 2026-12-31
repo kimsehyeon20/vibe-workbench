@@ -9,7 +9,7 @@ main{max-width:1080px;margin:14px auto;padding:0 14px}.card{background:#fff;bord
 <header><b>한울 업무포털</b><nav id="nav"></nav><span style="margin-left:auto" id="clock"></span></header><main id="m"></main><div id="log"><b>오늘 처리한 일 (<span id="cnt">0</span>)</b></div>
 <script>
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],main=$('#m'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const done=t=>{const n=+$('#cnt').textContent+1;$('#cnt').textContent=n;const p=document.createElement('div');p.textContent=n+'. '+t;$('#log b').after(p);document.title='한울 업무포털 ('+n+')';};
+const done=window.done=t=>{const n=+$('#cnt').textContent+1;$('#cnt').textContent=n;const p=document.createElement('div');p.textContent=n+'. '+t;$('#log b').after(p);document.title='한울 업무포털 ('+n+')';};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),pad=n=>String(n).padStart(2,'0');
 const NAMES='김하나 박두리 이세찬 최네온 정다솜 강여울 조일곱 윤여덟 임아홉 한열'.split(' '),ITEMS='장갑 마스크 볼펜 복사용지 건전지 테이프 안전모 귀마개 작업화 수첩'.split(' ');
 const posts=Array.from({length:47},(_,i)=>({no:47-i,t:['[공지] 동절기 난방 안내','주간 생산 실적 공유','[필독] 안전 교육 일정','회의실 예약 방법 변경','구내식당 메뉴 안내','전산 점검 안내'][i%6]+' '+(47-i),w:NAMES[i%10],d:'2026-12-'+pad(31-(i%30)),v:(i*37)%211}));
