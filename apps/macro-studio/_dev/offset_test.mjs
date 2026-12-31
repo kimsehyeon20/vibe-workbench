@@ -82,7 +82,7 @@ const ps = chunk(PS, "'"), py = chunk(PY, '")');
   ok(PS.includes("누를 곳에 마우스를 올려 두세요") && PY.includes('누를 곳에 마우스를 올려 두세요') && !PS.includes('가운데에 마우스를 올려'), 'F6 사람: "누를 곳"을 가리키라고(그 자리를 그대로 누름)');
   const cs = G.REC_CS || '';
   ok(/Click\(p\[0\] \+ RecUia\.Clamp\(s\.Target\.DX, p\[2\]\), p\[1\] \+ RecUia\.Clamp\(s\.Target\.DY, p\[3\]\)/.test(cs), '녹화기 바로 재생: 찾은 가운데 + 보정(요소 안으로)');
-  ok((cs.match(/\\"dx\\":" \+ t\.DX \+ ",\\"dy\\":" \+ t\.DY/g) || []).length === 2 && cs.includes('Who(s.Target, s.X, s.Y)') && /",\\"count\\":" \+ t\.Count \+ ",\\"dx\\":" \+ t\.DX/.test(cs), '녹화기 JSON: 동작·rec 에 dx·dy');
+  ok((cs.match(/\\"dx\\":" \+ t\.DX \+ ",\\"dy\\":" \+ t\.DY/g) || []).length === 3 && cs.includes('Who(s.Target, s.X, s.Y)') && /",\\"count\\":" \+ t\.Count \+ ",\\"dx\\":" \+ t\.DX/.test(cs), '녹화기 JSON: 동작·rec 에 dx·dy');
   ok(!/\(long\)\(r\.X \+ r\.Width \/ 2\)/.test(cs) && /int\[\] g = Geo\(r\);\s*items\.Add\(new int\[\] \{ g\[0\], g\[1\],/.test(cs), '녹화기 몇 번째 셈도 내림 가운데(Geo)');   // D3: Visible 이 Geo 로 가운데를 셈
 }
 /* 생성 코드 문법: PS 파서·파이썬 컴파일 */

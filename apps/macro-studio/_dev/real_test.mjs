@@ -93,6 +93,7 @@ else {
     RecUia.Popup = delegate (IntPtr h) { return h.ToInt32() == 77; }; return RecUia.Inside(FakeUia.At("p"), x, y).Current.Name + "," + RecUia.Inside(FakeUia.At("x"), x, y).Current.Name;
   }`;
   const r = runCs(out, G.REC_CS, D, [
+    ['paused', 'RecCore c = new RecCore(); c.RecordWaits = false; for (int i = 0; i < 3; i++) { RecTarget t = new RecTarget(); t.Title = "x"; if (i == 1) { c.PauseClock(2000); c.ResumeClock(5000); } c.MouseClick(1000 + i * 5000, 1050 + i * 5000, 50 * i, 5, "left", t); } string s = ""; foreach (RecStep p in c.Steps) s += (RecCore.StepJson(p).Contains("\"note\":\"이 앞에서 녹화를 잠깐 멈췄어요") ? "1" : "0"); return s;'],
     ['cell2', 'return Cell("17", "any", "", true);'], ['cell1', 'return Cell("17", "any", "수량", false);'], ['unknown2', 'return Cell("", "", "수량", true);'], ['label', 'return Cell("수량", "any", "수량", false);'], ['same', 'return Cell("수량", "edit", "수량", false);'], ['word', 'return Cell("수량", "edit", "수량", true);'], ['unknown1', 'return Cell("", "", "수량", false);'],
     ['tab', 'return RecUia.TabName("받은 편지함 - 메모리 사용량 - 83.4 MB") + "|" + RecUia.TabName("A - B - Memory usage - 1,024 MB") + "|" + RecUia.TabName("메모리 사용량 - 안내") + "|" + RecUia.TabName(null);'],
     ['look', 'FakeUia.Reset(); FakeUia.Add("", "w", "Window", "창", 0, 0, 900, 600, ""); FakeUia.Add("w", "a", "TabItem", "일정 - 메모리 사용량 - 3 MB", 0, 0, 50, 20, ""); FakeUia.Add("w", "b", "TabItem", "일정 - 메모리 사용량 - 9.1 MB", 60, 0, 50, 20, ""); FakeUia.Add("w", "c", "TabItem", "메일", 120, 0, 50, 20, ""); return "" + RecUia.Look(FakeUia.At("w"), "일정", "tab", false).Hits.Count + RecUia.Look(FakeUia.At("w"), "메일", "tab", false).Hits.Count + RecUia.Look(FakeUia.At("w"), "없음", "tab", false).Hits.Count;'],
@@ -105,6 +106,7 @@ else {
   eq(g.cell2, 'webclick*2:17 / webclick:=123', '표의 칸을 두 번 눌러 연 입력칸: 두 번 누르기가 남음'); eq(g.cell1, 'webclick:17 / webclick:수량=123', '한 번 눌러 열리는 칸도'); eq(g.unknown2, 'click*2 / webclick:수량=123', '무엇인지 모르고 두 번 누른 것');
   eq([g.label, g.same, g.word, g.unknown1], ['webclick:수량=123', 'webclick:수량=123', 'webclick:수량=123', 'webclick:수량=123'], '이름표·입력칸 자체를 누른 것은 전처럼 한 줄');
   const mem = /const TAB_MEM = '(.*?)';/.exec(app); ok(!!mem && G.REC_CS.includes('"' + mem[1] + '"'), '탭 이름 규칙이 녹화기에도 같음'); eq(g.tab, '받은 편지함|A - B|메모리 사용량 - 안내|', '탭 이름'); eq(g.look, '210', '녹화기도 메모리 숫자를 빼고 셈'); eq(g.pop, 'Rename|Delete|PopupHost|PopupHost', '떠 있는 메뉴의 진짜 항목 (제목 줄이 있는 창은 그대로)');
+  eq(g.paused, '010', '녹화 중 잠깐 멈춘 자리에 메모 (멈춘 동안 한 일은 없다고)');
   eq(g.owned, 'Rename,서류 - 파일 탐색기', '탐색기 창 안에 나오는 메뉴 껍데기'); eq(g.key, '메모.txt|a.js|제목 없음|메모.txt|메모.txt - notepad|a.js|a * b', '제목 앞의 저장 안 됨 표시(*·●)는 빼고 적고 견줌');
   eq(g.which, '011-1-1', '칸에 실제로 들어간 것: 한글·영문'); eq(g.retext, 'TrueqjsghFalseqjsghFalseqjsgh', '글 고치기 (비밀번호는 안 건드림)');
 }
@@ -124,6 +126,22 @@ else {
     const s = { id: 'a', type: 'webclick', name: '장갑 몇 개를 발주할까요?', ctype: 'edit', act: 'set' }, m = n => X.rlAlike({ errMsg: `'${s.name}' 칸을 못 찾았어요 — 비슷한 이름이 보여요: 「${n}」` }, s).length;
     eq([m('귀마개 몇 개를 발주할까요?'), m('장갑 수량')], [0, 1], '다른 것을 묻는 창의 말로 바꾸라고 하지 않음');
   } else ok(false, 'runlog.js 를 같이 못 읽음');
+}
+
+/* ---------- 마우스를 올려야 나오는 단추 (G): 못 찾으면 멈추기 전에 녹화한 자리에 올려 보고 한 번 더 ---------- */
+{
+  const on = s => G.genPS1(LOOP([s])).includes('마우스를 올리니 나와서') + '/' + G.genPY(LOOP([s])).includes('마우스를 올리니 나와서');
+  eq([on(CLICK), on({ ...CLICK, notfound: 'stop' }), on({ ...CLICK, notfound: 'continue' }), on({ ...CLICK, act: 'none' }), on({ ...CLICK, rec: { ...CLICK.rec, count: 3 } })], ['true/true', 'true/true', 'false/false', 'false/false', 'false/false'], '멈추는 누르기에만 (없어도 넘어가는 동작·여러 개였던 것은 빼고)');
+  const HID = { ...CLICK, retries: 2, every: 0.1, rec: { ...CLICK.rec, zone: '' } };
+  const psL = G.genPS1(LOOP([HID])).split(/\r?\n/).find(x => x.includes('나와서')), pyL = G.genPY(LOOP([HID])).split('\n'), pi = pyL.findIndex(x => x.includes('나와서'));
+  if (T.pwsh) {
+    const r = runPs(out, T.pwsh, OPS, ["function MoveMouse($x, $y){ $script:LOG += \"move $x $y\"; $script:up = ($script:hide -ne 1) }", 'function WaitMs($ms){}', 'function RunLog($m){ $script:LOG += $m }', "function FindWeb { if($script:up){ return @(150, 220, 50, 20) }; $script:lastErr = 'notfound'; return $null }",
+      ...[['hover', 0, "$null; $script:lastErr = 'notfound'"], ['none', 1, "$null; $script:lastErr = 'notfound'"], ['found', 0, "@(9, 9, 1, 1); $script:lastErr = 'notfound'"], ['busy', 0, "$null; $script:lastErr = 'nowin'"]].map(([k, h, p]) => `$script:LOG = @(); $script:up = $false; $script:hide = ${h}; $p = ${p}; ${psL.trim()}\n'${k} ' + ($p -join ',') + '|' + ($script:LOG -join ';')`)], 'hover'), g = keyed(r.out);
+    eq([g.hover, g.none, g.found, g.busy], ['150,220,50,20|move 150 220;   → 녹화한 자리에 마우스를 올리니 나와서 눌러요', '|move 150 220', '9,9,1,1|', '|'], '무설치: 올려 보고 다시 찾기 ' + r.err.slice(0, 300));
+  }
+  const block = pyL.slice(pi - 2, pi + 1), ind = block[0].match(/^ */)[0].length, r = runPy(out, T.py || 'python3', OPY, ["import types", "UP = [False]; HIDE = [False]", "g['pyautogui'] = types.SimpleNamespace(moveTo=lambda x, y, duration=0: (LOG.append('move %d %d' % (x, y)), UP.__setitem__(0, not HIDE[0])))", "g['_xy'] = lambda x, y: (x, y); g['run_log'] = LOG.append; g['print'] = lambda *a: None; g['time'] = types.SimpleNamespace(sleep=lambda s: None)", "g['find_web'] = lambda *a: (150, 220, 50, 20) if UP[0] else None",
+    ...[['hover', 0, 'None', 'notfound'], ['none', 1, 'None', 'notfound'], ['found', 0, '(9, 9, 1, 1)', 'notfound'], ['busy', 0, 'None', 'nowin']].map(([k, h, p, e]) => `LOG.clear(); UP[0] = False; HIDE[0] = ${h ? 'True' : 'False'}; g['_p'] = ${p}; g['_last_err'] = ['${e}']; exec(${JSON.stringify(block.map(x => x.slice(ind)).join('\n'))}, g); print('${k}', ','.join(str(v) for v in g['_p'] or ()) + '|' + ';'.join(LOG))`)].join('\n'), 'hover'), g = keyed(r.out);
+  eq([g.hover, g.none, g.found, g.busy], ['150,220,50,20|move 150 220;   → 녹화한 자리에 마우스를 올리니 나와서 눌러요', '|move 150 220', '9,9,1,1|', '|'], '파이썬: 올려 보고 다시 찾기 ' + r.err.slice(-300));
 }
 
 console.log(`한 일 = 다시 한 일 시험: ${pass} 통과 / ${fail} 실패  ${notes.join(' · ')}  (→ ${out})`); process.exitCode = fail ? 1 : 0;

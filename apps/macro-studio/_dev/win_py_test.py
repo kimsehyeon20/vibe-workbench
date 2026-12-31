@@ -97,12 +97,13 @@ def _():
 @part('start')
 def _():
     d = os.path.join(T, '바탕 화면 & 일 (1)', 'macro-studio', 'macro-1'); os.makedirs(d); log = os.path.join(T, 'args.txt'); ps = os.path.join(T, 'ps.py')
-    open(ps, 'w', encoding='utf-8').write('import sys,os,json; json.dump([sys.argv[1:], os.getcwd(), os.environ.get("ANTHROPIC_API_KEY","")], open(%r,"w")); sys.exit(7)' % log)
+    open(ps, 'w', encoding='utf-8').write('import sys,os,json; json.dump([sys.argv[1:], os.getcwd(), os.environ.get("ANTHROPIC_API_KEY",""), __import__("ctypes").windll.kernel32.GetConsoleWindow()], open(%r,"w")); sys.exit(7)' % log)
     class F(M.Win):
         def start(self, cmd, *a): F.cmd = cmd; return M.Win.start(self, cmd.replace('"PS"', '"%s" "%s"' % (sys.executable, ps)), *a)
         def ps_exe(self): return 'PS'
     f = os.path.join(d, 'macro.ps1'); open(f, 'w').close(); X = F(); e = dict(os.environ, ANTHROPIC_API_KEY='k1'); p = X.start_ps(f, ' -Dry', 'Normal', e); p.wait(15); g = json.load(open(log))
     ok(g[0] == ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', f, '-Dry'] and os.path.samefile(g[1], d) and g[2] == 'k1' and p.poll() == 7 and 'ANTHROPIC_API_KEY' not in os.environ, '매크로 켜기: 경로·인자·폴더·키·끝난 코드 ' + repr((g, p.poll())))
+    p = X.start_ps(f, ' -Live "a b"', 'Form', e); p.wait(15); g = json.load(open(log)); ok(g[0][-2:] == ['-Live', 'a b'] and os.path.samefile(g[1], d) and not g[3] and p.poll() == 7, '녹화 창 켜기: 검은 창 없이 (Alt+Tab 에 빈 창이 안 끼게) %r' % g)
     b = os.path.join(d, 'RUN.bat'); out = os.path.join(T, 'bat.txt'); open(b, 'wb').write(('@echo off\r\necho [%%1] > "%s"\r\nexit /b 3\r\n' % out).encode('ascii')); p = M.Win().start_bat(b, '--dry'); p.wait(15); ok(p.poll() == 3 and open(out).read().strip() == '[--dry]', '파이썬 방식 RUN.bat ' + repr((p.poll(), os.path.exists(out) and open(out).read())))
 
 @part('stop')

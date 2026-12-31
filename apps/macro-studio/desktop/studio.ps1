@@ -99,7 +99,10 @@ function DoKeep($m){   # 📄 설명서·백업처럼 사람이 쓸 파일 → '
 }
 
 # ---------- 실행 ----------
-function StartPs([string]$file, [string]$extra, [string]$style){ return (Start-Process -FilePath $psExe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra) -WorkingDirectory (Split-Path -Parent $file) -WindowStyle $style -PassThru -ErrorAction Stop) }
+function StartPs([string]$file, [string]$extra, [string]$style){   # 'Form' = 자기 창이 따로 있는 도구(녹화 창 등): 검은 창을 아예 안 만듦 (Alt+Tab 에 빈 파란 창이 끼어 쓰던 창을 덮던 것)
+  if($style -eq 'Form'){ $i = New-Object System.Diagnostics.ProcessStartInfo $psExe, ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra); $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = (Split-Path -Parent $file); return [System.Diagnostics.Process]::Start($i) }
+  return (Start-Process -FilePath $psExe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra) -WorkingDirectory (Split-Path -Parent $file) -WindowStyle $style -PassThru -ErrorAction Stop)
+}
 function LogPath([string]$dir){ return (Join-Path (Join-Path $dir '실행기록') ((Get-Date).ToString('yyyy-MM-dd') + '.log')) }
 function LogSize([string]$p){ if(Test-Path -LiteralPath $p){ return (New-Object System.IO.FileInfo $p).Length }; return 0 }
 function ReadNew($st){   # 실행기록에 새로 붙은 줄 (끝까지 쓰인 줄만)
@@ -161,7 +164,7 @@ function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림�
   $f = Join-Path (Join-Path $Root 'tools') 'record.ps1'; if(-not (Test-Path -LiteralPath $f)){ throw "녹화 도구가 없어요: $f" }
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
-  $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
+  $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Form'; try { [void]$p.Handle } catch {}
   $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }   # 녹화는 준비가 끝나면 창을 내림 (Poll): 먼저 내리면 느린 PC 에서 녹화 창이 뜨기 전에 한 일이 통째로 빠짐
   if($point){ & $script:Hide }; return @{}
 }
@@ -306,7 +309,7 @@ function DoRuns($m){
 function DoTool($m){
   $n = [string]$m.name; if($n -cnotmatch '\A(menu|images|find-xy|pick-region|ocr-test|pc-check)\z'){ throw "모르는 도구예요: $n" }
   $f = Join-Path (Join-Path $Root 'tools') ($n + '.ps1'); if(-not (Test-Path -LiteralPath $f)){ throw "도구 파일이 없어요: $f" }
-  [void](StartPs $f '' $(if($n -eq 'pc-check'){ 'Normal' } else { 'Minimized' })); return @{}
+  [void](StartPs $f '' $(if($n -eq 'pc-check'){ 'Normal' } elseif($n -eq 'menu'){ 'Minimized' } else { 'Form' })); return @{}
 }
 function OpenUrl([string]$u){ Start-Process $u }
 function Site(){ $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); if($u -match '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z'){ return $u }; return '' }   # 이 프로그램을 받은 곳
@@ -602,7 +605,7 @@ function DoLook($m, $id){   # 👁 떠 있는 창들과 한 창의 단추·칸 �
   $f = Join-Path (Join-Path $Root 'tools') 'look.ps1'; if($script:look){ throw '지금 창을 읽고 있어요. 끝난 뒤에 다시 하세요.' }
   if(-not (Test-Path -LiteralPath $f)){ throw "창을 읽는 도구가 없어요: $f" }
   $t = [string]$m.title; $live = Join-Path (Join-Path $Data 'live') ([guid]::NewGuid().ToString('N') + '.json'); WriteSafe $live (Bytes (J @{ title = $t.Substring(0, [Math]::Min(200, $t.Length)); text = ($m.text -is [bool] -and $m.text) }) $false)
-  $p = StartPs $f (' -Live "' + $live + '"') 'Minimized'; try { [void]$p.Handle } catch {}
+  $p = StartPs $f (' -Live "' + $live + '"') 'Form'; try { [void]$p.Handle } catch {}
   $script:look = @{ proc = $p; live = $live; id = $id; t0 = (Get-Date) }
 }
 function LookTick($out){

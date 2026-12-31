@@ -577,6 +577,8 @@ function atWhyNot(s) {
 function atUsable(s) { return hasAt(s) && !atWhyNot(s); }
 /* 🎯 자리 먼저 (J3): 누르는 동작은 녹화한 자리를 맨 먼저 봄 — 그 자리에 녹화한 것(이름·종류·창이 같고 누를 수 있음)이 그대로 있을 때만 누르고, 아니면 이름으로 찾음 (창이 옮겨지거나 화면이 밀려도 다른 것을 안 누르게) */
 function atFirst(s) { return atUsable(s) && ['click', 'grab'].includes(s.act || 'click'); }
+/* 🖱️ 마우스를 올려야 나오는 단추(그림 위의 '자세히' 같은 것): 못 찾으면 멈추기 전에 녹화한 자리에 마우스를 올리고 한 번 더 봄. 없어도 넘어가는 동작은 빼고 (없는 게 보통이라) */
+function hoverOn(s, nf) { return s.type === 'webclick' && atFirst(s) && nf !== 'continue' && nf !== 'next'; }
 function atStatusHtml(s) {   // 편집 화면: 지금 이 동작에서 녹화한 자리를 쓰는지
   if (!hasAt(s)) return '';
   const why = atWhyNot(s);
@@ -8298,7 +8300,7 @@ function psOverFns() {
     '      }',
     '      if($null -eq $c -or $i -ge 40 -or $h.Current.ControlType -ne [System.Windows.Automation.ControlType]::Document){ return "" }   # 바깥 틀이 답함 = 모름',
     '    }',
-    '    return "페이지를 덮은 막"   # 다섯 자리 모두 그것이 아니라 페이지만 답함',
+    '    return "어두운 막(안내 창이 뜰 때 깔리는 것)"   # 다섯 자리 모두 그것이 아니라 페이지만 답함',
     '  } catch { return "" }',
     '}',
     'function PageClear($x, $y, $ask = $true){   # 덮여 있으면 5초까지 걷히기를 기다렸다가 물음. $false = 누르지 않음',
@@ -8331,7 +8333,7 @@ function pyOverFns() {
     `                    return "'" + said + "'" if said else "다른 것"   # 담은 것에 닿음 = 옆에 있는 딴것이 위에 있음`,
     '                said = said or (c.Name or "").strip()[:40]; c = c.GetParentControl(); i += 1',
     '            if not hit or h.ControlTypeName != "DocumentControl": return ""   # 바깥 틀이 답함 = 모름',
-    '        return "페이지를 덮은 막"   # 다섯 자리 모두 그것이 아니라 페이지만 답함',
+    '        return "어두운 막(안내 창이 뜰 때 깔리는 것)"   # 다섯 자리 모두 그것이 아니라 페이지만 답함',
     '    except Exception: return ""',
     'def page_clear(x, y, ask=True):   # 덮여 있으면 5초까지 걷히기를 기다렸다가 물음. False = 누르지 않음',
     '    t0 = time.monotonic()',
@@ -8503,7 +8505,7 @@ function psAtFns() {
     '      if($how -eq 0 -and -not $script:DryRun -and -not [McWin]::Here($w.H, $o[2], $o[3])){ $null = [McWin]::Up($w.H); Start-Sleep -Milliseconds 300; $o = [McWin]::Spot($w.H, [int[]]$r, $cls, [int[]]$p, [int[]]$pts) }',
     "      if($o[1] -and -not $script:atSaid){ $script:atSaid = $true; $m = \"   → '\" + $nm + \"' 창의 크기나 화면 배율이 녹화 때와 달라요 (자리는 맞춰서 해요. 어긋나면 창 크기를 녹화 때처럼 맞추세요)\"; Write-Host $m -ForegroundColor Yellow; RunLog $m }",
     '      if($o[0] -eq 0 -or $how -eq 1 -or $script:DryRun){ return ,@($o[2..($o.Length - 1)]) }',
-    "      $why = \"'\" + $nm + \"' 창이 녹화 때보다 작아 그 자리가 창 밖이에요\"",
+    "      $d = [McWin]::Dpi($w.H); $why = $(if($d -ne $r[0]){ \"화면 배율이 녹화 때(\" + [math]::Round($r[0] / 0.96) + \"%)와 달라(지금 \" + [math]::Round($d / 0.96) + \"%) '\" + $nm + \"' 창에서 그 자리가 창 밖이에요\" } else { \"'\" + $nm + \"' 창이 녹화 때보다 작아 그 자리가 창 밖이에요\" })",
     '    } elseif($how -eq 1 -or $script:DryRun){ return ,$pts }',
     `    if((ErrorPause $why $null $null ${psStr(AT_KEYS)}) -eq 'skip'){ return $null }`,
     '  }',
@@ -8529,7 +8531,7 @@ function pyAtFns() {
     '            if o[1] and not _at_said[0]:',
     '                _at_said[0] = True; m = "   → \'" + nm + "\' 창의 크기나 화면 배율이 녹화 때와 달라요 (자리는 맞춰서 해요. 어긋나면 창 크기를 녹화 때처럼 맞추세요)"; print(m); run_log(m)',
     '            if not o[0] or how == 1 or dry: return tuple(o[2:])',
-    '            why = "\'" + nm + "\' 창이 녹화 때보다 작아 그 자리가 창 밖이에요"',
+    '            d = _win_dpi(w.h); why = "화면 배율이 녹화 때(" + str(round(r[0] / 0.96)) + "%)와 달라(지금 " + str(round(d / 0.96)) + "%) \'" + nm + "\' 창에서 그 자리가 창 밖이에요" if d != r[0] else "\'" + nm + "\' 창이 녹화 때보다 작아 그 자리가 창 밖이에요"',
     '        elif how == 1 or dry: return pts',
     `        if error_pause(why, keys=${pyJ(AT_KEYS)}) == "skip": return None`,
     '_at_said = [False]'];
@@ -11843,6 +11845,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
   const atOn = isWeb && atUsable(s), atCall = atOn ? psZone(s, `WebAtPoint ${psFill(name)} '${CTYPE[s.ctype] ? s.ctype : 'any'}' ${psFill(s.win || '')} ${num(s.atX)} ${num(s.atY)}`) : '';
   if (atOn) L.push(`  if($null -eq $p${alt ? ' -and -not $script:altSkip' : ''} -and $script:lastErr -eq 'notfound'${see === 2 ? ' -and -not $script:webShown' : ''}){ $p = ${atCall}; if($null -ne $p){${src('at')} Write-Host "   (이름으로 못 찾아, 녹화한 자리의 요소가 이름·종류·창이 같은 걸 확인하고 눌러요)" } }`);
   if (alt) L.push(`  if($null -eq $p -and -not $script:altSkip){ $p = ${psZone(s, `AltStep $alt $false ${altArgs}`)}${conf ? "; if($null -ne $p){ $psrc = 'alt' }" : ''} }`);
+  if (hoverOn(s, nf)) L.push(`  if($script:lastErr -eq 'notfound' -and $null -eq $p${alt ? ' -and -not $script:altSkip' : ''}${see === 2 ? ' -and -not $script:webShown' : ''}){ MoveMouse ${num(s.atX)} ${num(s.atY)}; WaitMs 600; $p = ${again}; if($null -ne $p){${src('hover')} $m = '   → 녹화한 자리에 마우스를 올리니 나와서 눌러요'; Write-Host $m; RunLog $m } }   # 마우스를 올려야 보이는 것`);
   L.push(alt ? '  if($null -ne $p -or $script:altSkip){ break }' : '  if($null -ne $p){ break }');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `  $msg = ${psStr(what + tail)}` : `  $msg = ${isWeb ? webLead(s, psFill, x => `"${x}"`) : `"${say[0]}"`} + ${psFill(name)} + ${psStr(say[2] + tail)}`);
@@ -13515,6 +13518,9 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
     else L.push(`    ${when} _p = ${at}; _p and ${say}`);
   }
   if (alt) L.push('    if not _p and not _alt_skip[0]:', `        _p = ${pyZone(s, `alt_step(_alt, False, ${altArgs})`)}`, ...(conf ? ["        if _p: _psrc = 'alt'"] : []));
+  if (hoverOn(s, nf)) L.push(`    if _last_err[0] == 'notfound' and not _p${alt ? ' and not _alt_skip[0]' : ''}${see === 2 ? ' and not _web_shown[0]' : ''}:   # 마우스를 올려야 보이는 것`,
+    `        pyautogui.moveTo(*_xy(${num(s.atX)}, ${num(s.atY)}), duration=0.2); time.sleep(0.6); _p = ${again}`,
+    `        if _p:${src('hover')} _m = "   → 녹화한 자리에 마우스를 올리니 나와서 눌러요"; print(_m); run_log(_m)`);
   L.push(alt ? '    if _p or _alt_skip[0]: break' : '    if _p: break');
   // 글자는 {변수}를 실제 값으로 바꿔 보여줌
   L.push(isImg ? `    _msg = ${pyJ(what + tail)}` : `    _msg = ${isWeb ? webLead(s, pyFill, x => `"${x}"`) : `"${say[0]}"`} + ${pyFill(name)} + ${pyJ(say[2] + tail)}`);
@@ -14645,6 +14651,7 @@ public class RecCore {
   // 다음이 웹 요소 찾기면 기다리기는 짧게(최대 1.5초) 남기고 나머지만 '다시 찾기'로 접음 — 앞 동작이 화면을 바꾸는 사이
   // 옛 화면의 같은 이름 단추를 바로 찾아 또 누르지 않게. 앞 동작이 같은 이름·같은 종류 요소였으면 접지 않음(옛 화면에 그대로 있음).
   void Place(RecStep s, long t0, long t1) {
+    if (lastEnd >= 0 && s.Note.Length == 0 && PausedBetween(lastEnd, t0) >= 300) s.Note = "이 앞에서 녹화를 잠깐 멈췄어요 (멈춘 동안 한 일은 없어요)";
     if (RecordWaits && lastEnd >= 0) {
       long gap = Math.Min(30000L, t0 - lastEnd - PausedBetween(lastEnd, t0));
       if (gap >= 1200 && Last != null && Last.Act == "gone") {   // ⏳ 사라지기를 기다린 시간 → 그 동작이 찾아보는 횟수로 (기다리기를 또 넣지 않음)

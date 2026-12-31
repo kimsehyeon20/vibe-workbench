@@ -151,7 +151,7 @@ def watch_files(d, pat, seen, calm=None):   # 🚦 폴더 바로 안의 맞는 �
 class Win:
     """윈도우에 부탁하는 일. 시험에서는 이 자리를 대역으로 바꿈."""
 
-    MIN, SHOW = 'Minimized', 'Normal'
+    MIN, SHOW, FORM = 'Minimized', 'Normal', 'Form'   # FORM = 자기 창이 따로 있는 도구(녹화 창 등): 검은 창을 아예 안 만듦 (Alt+Tab 에 빈 파란 창이 끼어 쓰던 창을 덮던 것)
 
     def __init__(self):
         self.proc = None
@@ -211,7 +211,7 @@ class Win:
         si = subprocess.STARTUPINFO()
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         si.wShowWindow = 2 if style == self.MIN else 1
-        return subprocess.Popen(cmd, cwd=cwd, env=env, startupinfo=si, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        return subprocess.Popen(cmd, cwd=cwd, env=env, startupinfo=si, creationflags=subprocess.CREATE_NO_WINDOW if style == self.FORM else subprocess.CREATE_NEW_CONSOLE)
 
     def start_ps(self, file, extra, style, env=None):
         return self.start('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), os.path.dirname(file), style, env)
@@ -711,7 +711,7 @@ class Studio:
         d = os.path.join(self.data, 'live')
         os.makedirs(d, exist_ok=True)
         live = os.path.join(d, uuid.uuid4().hex + '.json')
-        p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.MIN)
+        p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.FORM)
         self.rec = {'proc': p, 'live': live, 'seen': '', 'wait': 0, 'ev': 'pick' if point else 'rec', 'folder': folder}
         if point:   # 녹화는 준비가 끝나면 내림 (tick): 먼저 내리면 느린 PC 에서 녹화 창이 뜨기 전에 한 일이 통째로 빠짐
             self.win.hide()
@@ -735,7 +735,7 @@ class Studio:
         f = os.path.join(self.root, 'tools', n + '.ps1')
         if not os.path.isfile(f):
             raise Bad('도구 파일이 없어요: ' + f)
-        self.win.start_ps(f, '', Win.SHOW if n == 'pc-check' else Win.MIN)
+        self.win.start_ps(f, '', Win.SHOW if n == 'pc-check' else Win.MIN if n == 'menu' else Win.FORM)
         return {}
 
     def site(self):   # 이 프로그램을 받은 곳
