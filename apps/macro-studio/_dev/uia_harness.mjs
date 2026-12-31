@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'WebRoot', 'WebPop', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAt', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'Half', 'NumStr', 'SetVar', 'ReadPut'];
+export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'InRow', 'RowWhy', 'RowOnly', 'WebRoot', 'WebPop', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAt', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'Half', 'NumStr', 'SetVar', 'ReadPut'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -81,7 +81,7 @@ export function runPs(out, pwsh, PS, lines, tag = 'ps') {
     '$script:uiaReady = $true; $script:lastErr = ""',
     'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }', 'function FailShot(){}', 'function RunEnd($w){}', 'function RunDie($e){}',
     'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
-    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (nearOnly ? 'true' : 'false') + '; $webZone = "page"; $script:NOPAGE = "[쪽 없음]"; $script:ONLYWIN = "[창에만]"',   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
+    '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (nearOnly ? 'true' : 'false') + '; $webZone = "page"; $webRow = $null; $script:NOPAGE = "[쪽 없음]"; $script:ONLYWIN = "[창에만]"',   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
     '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:MacroVars = @{}',   // 글자 읽기 (D13)
     "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
     ...PS_WEB_FNS.map(n => psFn(PS, n)),
