@@ -16,6 +16,7 @@ function runLook(l, now) {
   (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V.set(n, String(v.value ?? '')); });
   const fill = t => String(t ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => (hide.has(k) ? '●●●●' : V.has(k) ? V.get(k) : m)), add = (s, name, v) => rows.push({ id: s.id, name, v: String(v).replace(/\s+/g, ' ').trim() || '(비움)', left: left.has(s.id) });
   walkOn(flatCalls(l).steps, s => {
+    if (isRowsLoop(s)) { V.set(rowsVar(s), '(엑셀 줄 번호)'); if (cleanVarName(s.rowVar)) V.set(cleanVarName(s.rowVar), `(엑셀 ${rowsCol(s)}열)`); rowsCols(s).forEach(c => V.set(c.name, `(엑셀 ${c.col}열)`)); return; }
     if (s.type === 'setvar') { const n = cleanVarName(s.name); if (n) { if (s.from === 'date') V.set(n, flowDate(s.datePart, s.dateOffset, now, s.dateBase)); else if (s.from === 'text') V.set(n, fill(s.value)); else if (s.from === 'ask') V.set(n, '(실행할 때 물어요)'); else V.delete(n); } return; }
     if (isReadStep(s)) { V.delete(cleanVarName(s.readTo)); return; }
     if (['none', 'gone', 'move'].includes(s.act) || !RUN_ACT.has(s.type) || (s.type === 'aiask' && s.who === 'human')) return;
@@ -36,7 +37,7 @@ function roomSay(l) {
 }
 function roomFirst(l) { return !!desk.lastOnce && !l.drill && !!l.steps.length && !!l.folder && !deskLast.has(l.folder) && !(desk.res && desk.res.loopId === l.id) && !runSafe(l) && !!roomSay(l); }
 
-/* → 'run' 진짜로 · 'dry' 시험 실행으로 · null 그만둠 */
+/* → 'run' 진짜로 · 'one' 엑셀 첫 한 줄만 진짜로 · 'dry' 시험 실행으로 · null 그만둠 */
 async function askRun(l, part, what) {   // part = 일부만(여기부터 이어서·고른 것) — 되돌리기 어려운 단추가 있을 때만 물음 (W4: 묻지도 않고 등록됨)
   if (l.askRun === false || runSafe(l)) return 'run';
   for (;;) {
@@ -63,7 +64,7 @@ function askRunBox(l, x, what, by) {   // by = 부탁한 AI 에이전트의 이�
       ${left.length && !by ? `<div class="run-day${late.length ? ' late' : ''}"><p>📅 ${late.length ? `<b>${escapeHtml(late[0].word)}</b> 그대로 들어가요 — 오늘은 ${today} 이에요.` : `지금은 언제 돌려도 <b>${escapeHtml(left[0].word)}</b> 그대로예요 — 내일 돌려도 같은 날짜가 들어가요.`}</p><button type="button" class="mini" data-a="day">📅 돌리는 날에 맞추기</button></div>` : ''}
       <p class="run-tip">검은 창이 하나 뜨고 지금 하는 일이 거기 나와요. 도는 동안 마우스·키보드는 쉬어 주세요. <b>F9 = 그만하기</b></p>
       <label class="run-no"><input type="checkbox"> <span>${by ? '프로그램을 끌 때까지 이 작업방은 맡기기 <small>— 누르는 저장 단추나 여는 곳이 늘면 다시 물어요</small>' : '이 작업방은 다음부터 묻지 않기'}</span></label>
-      <div class="ask-row"><button type="button" class="btn secondary" data-a="no">${by ? '허락 안 함' : '닫기'}</button>${what || by ? '' : '<button type="button" class="btn secondary" data-a="dry">🧪 시험 실행 먼저</button>'}<button type="button" class="btn" data-a="run">${by ? '▶ 허락하고 실행' : '▶ 진짜로 실행'}</button></div>`;
+      <div class="ask-row"><button type="button" class="btn secondary" data-a="no">${by ? '허락 안 함' : '닫기'}</button>${what || by ? '' : '<button type="button" class="btn secondary" data-a="dry">🧪 시험 실행 먼저</button>'}${what || by || !rowsLoop(l) ? '' : '<button type="button" class="btn secondary" data-a="one">📗 첫 한 줄만 진짜로</button>'}<button type="button" class="btn" data-a="run">${by ? '▶ 허락하고 실행' : '▶ 진짜로 실행'}</button></div>`;
     const end = v => { if (!d.isConnected) return; const no = d.querySelector('.run-no input').checked; d.close(); d.remove(); if (by) { done(v === 'run' && no ? 'trust' : v); return; } if (v === 'run' && no) { l.askRun = false; save(); renderSettings(); toast('다음부터 바로 실행해요 — ⚙ 작업방 설정에서 다시 켤 수 있어요'); } done(v); };
     d.addEventListener('cancel', e => { e.preventDefault(); end(null); }); d.addEventListener('keydown', e => e.stopPropagation());
     d.onclick = e => {

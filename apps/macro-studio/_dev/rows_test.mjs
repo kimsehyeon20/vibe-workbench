@@ -354,7 +354,7 @@ if (pwsh) {
   if (tip && tip.fix) { tip.fix(); ok(l.steps[0].children.length === 1 && l.steps[0].children[0].id === 't', '점검 고치기: 같은 이름이면 그 동작을 뺌'); } else ok(false, '점검: 같은 이름 다시 읽기 제안');
   l = reread({ rowVar: '' }); tip = T.lintRun(l).find(x => x.id === 'x');
   if (tip && tip.fix) { tip.fix(); ok(l.steps[0].rowVar === '이름' && l.steps[0].children.length === 1, '점검 고치기: 값 변수가 없으면 반복의 값 변수로'); } else ok(false, '점검: 값 변수 없을 때 제안');
-  ok(!T.lintRun(reread({ col: 'B' })).some(x => x.id === 'x') && !T.lintRun(reread({ file: '다른.xlsx' })).some(x => x.id === 'x'), '점검: 다른 열·다른 파일이면 제안 안 함');
+  ok(!T.lintRun(reread({ col: 'B' })).some(x => x.id === 'x') && T.lintRun(reread({ file: '다른.xlsx' })).filter(x => x.id === 'x').every(x => x.title === '반복과 다른 엑셀을 써요'), '점검: 다른 열·다른 파일이면 제안 안 함');
   ok(T.lintRun(WS([rows('r', { file: '{없는변수}.xlsx' }, [add('a', '1')])])).some(x => x.id === 'r' && /없는 변수 \{없는변수\}/.test(x.title)), '점검: 파일 칸의 없는 변수');
   // 설명서
   const doc = T.docBuild(WS([rows('r', {}, [add('a', '1')])]));

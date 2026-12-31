@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.31';
+const APP_VERSION = '2026.12.31-2';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -1028,6 +1028,7 @@ function varNames(l, all) {
   });
   return [...s];
 }
+function loopVars(l) { const s = new Set(); walkSteps(l.steps, x => { if (x.type === 'repeat' && cleanVarName(x.indexVar)) s.add(cleanVarName(x.indexVar)); if (isRowsLoop(x)) [rowsVar(x), cleanVarName(x.rowVar), ...rowsCols(x).map(c => c.name)].forEach(n => n && s.add(n)); }); return s; }   // 반복이 채우는 변수 — 새 '값 담기'의 이름으로 권하면 줄 번호를 덮어씀 (W4 평가 51)
 /* 🚦 무엇을 볼지 (P4): {kind:'file', dir, pat, same?} | {kind:'win', title}. 이상하면 null */
 function watchClean(w) {
   const t = (v, n) => (typeof v === 'string' ? v.replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n) : ''); if (!w || typeof w !== 'object') return null;
@@ -2203,7 +2204,7 @@ function setType(type) {
     clipsave: { type, img: freeImgName(activeLoop(), '복사이미지') },
     imgpaste: { type, img: clipImgNames(activeLoop()).slice(-1)[0] || '' },
     aiask:    { type, who: 'ai', question: '', answer: 'yesno', choices: '', see: 'screen', region: reg(0, 0, 800, 600), saveTo: 'AI답', model: 'conn' },
-    setvar:   { type, name: varNames(activeLoop())[0] || '변수1', from: 'text', value: '', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), datePart: 'date', dateOffset: 0, askText: '', askDefault: '' },
+    setvar:   { type, name: varNames(activeLoop()).filter(n => !loopVars(activeLoop()).has(n))[0] || '변수1', from: 'text', value: '', read: 'text', mode: 'screen', region: reg(100, 100, 300, 150), datePart: 'date', dateOffset: 0, askText: '', askDefault: '' },
     repeat:   { type, alias: '', count: 3, children: [] },
     group:    { type, alias: '', children: [] },
     call:     { type, loop: (callCan()[0] || {}).id || '', name: '' },
@@ -2765,15 +2766,16 @@ function fieldsFor(type) {
         if (draft.rowVar == null) draft.rowVar = '값';
         if (draft.indexFrom === '' || draft.indexFrom == null) draft.indexFrom = 2;
         const iv = escapeHtml(rowsVar(draft)), rv = escapeHtml(cleanVarName(draft.rowVar)), col = escapeHtml(rowsCol(draft)), f1 = rowsFrom(draft);
-        return h + `<p class="hint"><b>엑셀 목록을 한 줄씩</b> 돌아요. 돌 때마다 <b>{${iv}}</b> 에 줄 번호(${f1}, ${f1 + 1}, ${f1 + 2} …)${rv ? `, <b>{${rv}}</b> 에 그 줄 <b>${col}열 칸 값</b>` : ''}이 들어가요. <b>${col}열 칸이 비면 끝</b>나요 — 빈 칸 검사·⏏️ 빠져나가기를 따로 넣지 않아도 돼요.</p>`
+        return h + (typeof rowsOpen === 'function' ? '<button type="button" class="mini wide" id="rows-go">📗 엑셀 열과 칸 짝짓기 — 머리글을 붙여넣어 한 번에</button>' : '') + `<p class="hint"><b>엑셀 목록을 한 줄씩</b> 돌아요. 돌 때마다 <b>{${iv}}</b> 에 줄 번호(${f1}, ${f1 + 1}, ${f1 + 2} …)${rv ? `, <b>{${rv}}</b> 에 그 줄 <b>${col}열 칸 값</b>` : ''}이 들어가요. <b>${col}열 칸이 비면 끝</b>나요 — 빈 칸 검사·⏏️ 빠져나가기를 따로 넣지 않아도 돼요.</p>`
           + inpT('엑셀 파일 (비우면 지금 열린 파일)', 'file', '예: 명단.xlsx 또는 C:\\업무\\명단.xlsx') + inpT('시트 (비우면 지금 시트)', 'sheet', '예: Sheet1')
           + inpT('끝을 볼 열 (이 열이 빈 칸이면 끝)', 'col', '예: A') + inpN('첫 줄', 'indexFrom', 'min="1" placeholder="2"')
           + inpT('줄 번호를 담을 변수', 'indexVar', '예: 줄', 'list="dl-var"') + inpT('그 열의 값을 담을 변수 (비우면 안 씀)', 'rowVar', '예: 값', 'list="dl-var"')
+          + inpT('같은 줄에서 같이 읽을 열 (비우면 안 읽음)', 'cols', '예: B=신청자, F=신청일(날짜), G=금액(숫자)') + inpN('이번에 몇 줄만 (비우면 빈 칸까지)', 'most', 'min="1" placeholder="모두"')
           + inpT('✅ 줄마다 결과를 적을 열 (비우면 안 적음)', 'mark', '예: H — 비어 있는 열')
           + `<p class="hint">줄이 끝날 때마다 이 열에 <b>완료 · 실패(까닭) · 건너뜀</b>을 적고 저장해요. 다시 실행하면 <b>완료가 아닌 줄만</b> 해요. 상신·전송·저장처럼 되돌릴 수 없는 단추는 누르기 직전에 <b>확인 필요</b>를 먼저 적어 둬서, 도중에 멈춰도 두 번 누르지 않아요. 그 열에 다른 글이 있으면 덮어쓰지 않고 물어요.</p>`
           + chips('한 줄이 안 되면', 'rowFail', { stop: '✋ 멈춰서 묻기', next: '⏭ 그 줄만 넘기고 다음 줄' }, draft.rowFail === 'next' ? 'next' : 'stop')
           + (draft.rowFail === 'next' ? `<p class="hint">안에서 못 찾거나 못 넣어 멈출 일이 생기면 묻지 않고 다음 줄로 가요('매크로 멈추기'로 정한 동작은 그대로 멈춤). 다음 줄이 엉뚱한 화면에서 시작하지 않게 안의 <b>맨 앞에 🚩 시작 화면 맞추기나 🌐 웹 주소 열기</b>를 두세요. 잇따라 ${ROWS_RUN}줄이 안 되면 그때는 멈춰 물어요.</p>` : '')
-          + `<p class="hint">1번째 줄이 머리글이면 첫 줄 2. 다른 열은 안에 📦 변수 → <b>엑셀 칸 값</b>(칸 <b>B{${iv}}</b>)으로 읽고, 읽어 온 값은 📗 <b>엑셀에 넣기</b>(칸 <b>C{${iv}}</b>)로 옆 칸에 적어요. 칸에 <b>보이는 그대로</b> 읽고, 빈칸·줄바꿈만 있는 칸도 빈 칸으로 봐요. 엑셀을 못 읽으면 멈춰 물어요(F8 다시 읽기 · F7 이 반복 끝내기). 안전장치: ${ROWS_MAX}줄에서 끝. 무설치·파이썬 전용(.ahk 는 이 반복을 건너뛰어요).</p>`;
+          + `<p class="hint">1번째 줄이 머리글이면 첫 줄 2. 다른 열은 위의 <b>같이 읽을 열</b>에 적어 <b>{신청자}</b>처럼 쓰고, 읽어 온 값은 📗 <b>엑셀에 넣기</b>(칸 <b>C{${iv}}</b>)로 옆 칸에 적어요. 칸에 <b>보이는 그대로</b> 읽고, 빈칸·줄바꿈만 있는 칸도 빈 칸으로 봐요. 엑셀을 못 읽으면 멈춰 물어요(F8 다시 읽기 · F7 이 반복 끝내기). 안전장치: ${ROWS_MAX}줄에서 끝. 무설치·파이썬 전용(.ahk 는 이 반복을 건너뛰어요).</p>`;
       }
       if (draft.loopMode === 'forever') h += `<p class="hint"><b>계속 반복</b>해요. 끝내려면 ${CTRL_KEYS.stopLabel}(종료), 또는 안에 <b>조건 + ⏏️ 반복 끝내기</b>를 넣어 "이럴 때 끝" 을 정하세요. 전체를 계속 돌리려면 모든 동작을 이 반복문 하나에 담으세요.</p>`;
       else h += inpN('반복 횟수', 'count', 'min="1"');
@@ -2824,7 +2826,7 @@ function chk(group, value, label, on) {
 const RERENDER_KEYS = ['preset', 'notfound', 'op', 'loop'];
 function callCan() { const own = activeLoop().id; return state.loops.filter(t => !callLoops(t, own) && t.steps.length); }   // 지금 작업방에서 부를 수 있는 작업방 (돌고 도는 것·빈 것 빼고)
 function bindFields() {
-  const body = $('#sheet-body'), go = $('#call-go'); if (go) go.onclick = () => { const t = callLoop(draft); if (!t || !sheetCommit()) return; activeId = t.id; renderAll(); toast(`🧩 "${callName(draft)}" 작업방이에요 — 여기서 고치면 부르는 곳이 모두 바뀌어요`); };
+  const body = $('#sheet-body'), go = $('#call-go'), rg = $('#rows-go'); if (rg) rg.onclick = () => { if (sheetCommit()) { hideSheet('#sheet', '#sheet-bg'); rowsOpen(); } }; if (go) go.onclick = () => { const t = callLoop(draft); if (!t || !sheetCommit()) return; activeId = t.id; renderAll(); toast(`🧩 "${callName(draft)}" 작업방이에요 — 여기서 고치면 부르는 곳이 모두 바뀌어요`); };
   body.querySelectorAll('input[data-k], select[data-k]').forEach(el => {
     el.oninput = () => {
       const k = el.dataset.k;
@@ -3030,6 +3032,7 @@ $('#sheet-save').onclick = () => {
     else { walkSteps([draft], x => { x.id = uid(); }); activeLoop().steps.push(draft); }   // 고치는 사이 그 동작이 지워졌음 → 새 동작으로 (번호도 새로)
   }
   const said = editingId == null ? '넣었어요' : '저장했어요'; save(); renderSteps(); hideSheet('#sheet', '#sheet-bg');
+  if (editingId == null && typeof rowsLate === 'function' && rowsLate(draft)) return;   // 저장 단추 뒤에 붙었으면 앞으로 옮기겠냐고 (rows.js)
   toast(`✔ ${said} — ${stepNo(draft.id, activeLoop().steps)} ${stepSay(draft).t}`);   // 저장됐는지 몰라 다시 열어 보던 사람들 (W3)
 };
 $('#sheet-dup').onclick = () => {

@@ -24,6 +24,7 @@ class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 �
     def back(self): out('@{"win":"back"}')
     def lock(self, t): return t.encode('utf-16-le').hex()
     def unlock(self, t): return bytes.fromhex(t).decode('utf-16-le')
+M.held = lambda p: os.path.exists(p + '.held')   # 윈도우의 '다른 프로그램이 쓰려고 열어 둠' 대신 (리눅스에는 없음. 진짜는 _dev/win/edits.ps1)
 S = M.Studio(root, data, Fake()); S.url = 'https://macro-studio.example/'
 def poll():
     while True:
