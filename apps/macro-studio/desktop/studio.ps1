@@ -438,18 +438,19 @@ $script:watch = New-Object 'System.Collections.Generic.Dictionary[string,object]
 $WatchLook = @'
 param($jobs)
 $out = @{}
-foreach($j in $jobs){   # 폴더 바로 안의 맞는 파일 → 이름 = 크기:고친 때, 다 됐나, 고친 때. 폴더를 못 보면 $null
+foreach($j in $jobs){   # 폴더 바로 안의 맞는 파일 → 이름 = 크기:고친 때, 다 됐나, 고친 때, 아직 열어 둔 데가 있나. 폴더를 못 보면 $null
   $r = @{}
   try {
     foreach($e in (New-Object System.IO.DirectoryInfo $j.dir).EnumerateFiles()){
       $n = $e.Name; if($n -notmatch $j.rx -or $n -match '\A~\$|\.(crdownload|partial|part|tmp|download|opdownload)\z'){ continue }
       try {
-        $s = [string]$e.Length + ':' + $e.LastWriteTimeUtc.Ticks; $ok = $true
+        $s = [string]$e.Length + ':' + $e.LastWriteTimeUtc.Ticks; $ok = $true; $busy = $false
         if([string]$j.seen[$n] -cne $s){
           $e.Refresh(); $s = [string]$e.Length + ':' + $e.LastWriteTimeUtc.Ticks; $ok = $e.Length -gt 0
           try { (New-Object System.IO.FileStream $e.FullName, 'Open', 'Read', 'ReadWrite, Delete').Dispose() } catch { $ok = $false }
+          if($ok -and [string]$j.calm[$n] -ceq $s){ try { (New-Object System.IO.FileStream $e.FullName, 'Open', 'Read', 'Read, Delete').Dispose() } catch { $busy = $true } }   # 크기가 멈춘 것만: 다른 프로그램이 아직 쓰려고 열어 두고 있나 (studio.py held 와 같음)
         }
-        $r[$n] = @($s, $ok, $e.LastWriteTimeUtc.Ticks)
+        $r[$n] = @($s, $ok, $e.LastWriteTimeUtc.Ticks, $busy)
       } catch {}
     }
   } catch { $r = $null }
@@ -480,7 +481,7 @@ function DoWatch($m){
   if($what -eq 'places'){ return (Places) }
   if($what -eq 'look'){   # 켜기 전에 미리 보기
     $w = WatchSpec $m; if($w.kind -eq 'win'){ return @{ titles = @(@(Titles) | Select-Object -First 60); n = 0; last = '' } }
-    $r = (& ([scriptblock]::Create($WatchLook)) @(@{ folder = 'x'; dir = $w.dir; rx = $w.rx; seen = @{} }))['x']; if($null -eq $r){ throw ('그 폴더를 열 수 없어요: ' + $w.dir) }
+    $r = (& ([scriptblock]::Create($WatchLook)) @(@{ folder = 'x'; dir = $w.dir; rx = $w.rx; seen = @{}; calm = @{} }))['x']; if($null -eq $r){ throw ('그 폴더를 열 수 없어요: ' + $w.dir) }
     return @{ titles = @(); n = $r.Count; last = [string](@($r.Keys | Sort-Object { $r[$_][2] } -Descending)[0]) }
   }
   if($what -ne 'set'){ throw "모르는 부탁이에요: watch $what" }
@@ -517,7 +518,8 @@ function WatchSee([string]$f, $w, $r){   # 살펴본 것 하나 → 시작할 �
     $now = $r[$n][0]; $had = $w.seen.ContainsKey($n)
     if($had -and ($w.seen[$n] -ceq $now -or -not $w.same)){ $w.seen[$n] = $now }
     elseif($own -and -not $w.fresh.ContainsKey($n)){ if(-not $had -and -not ($run -and $n -eq $run.file)){ $made += $n }; $w.seen[$n] = $now }
-    elseif(-not $r[$n][1] -or [string]$w.fresh[$n] -cne $now){ $w.fresh[$n] = $now }   # 아직 쓰는 중: 크기·시각이 두 번 이어서 같아야 다 된 것
+    elseif(-not $r[$n][1] -or -not $w.fresh.ContainsKey($n) -or $w.fresh[$n].s -cne $now){ $w.fresh[$n] = @{ s = $now; t = Get-Date } }   # 아직 쓰는 중: 크기·시각이 두 번 이어서 같아야 다 된 것
+    elseif($r[$n][3] -and ((Get-Date) - $w.fresh[$n].t).TotalSeconds -lt $script:every * 5){ }   # 멈춘 듯해도 아직 쓰려고 열어 둔 파일(느린 저장·공유 폴더) → 15초 더 봄. 엑셀처럼 계속 열어 두는 것도 있어 끝없이는 안 기다림
     else { $w.fresh.Remove($n); $w.seen[$n] = $now; WatchHit $f $w $n ('새 파일이 생김: ' + $n) }
   }
   if($made.Count){ WatchNote $w ('매크로가 도는 동안 생긴 파일이라 안 했어요: ' + (@($made | Select-Object -First 3) -join ', ') + $(if($made.Count -gt 3){ ' 외 ' + ($made.Count - 3) + '개' } else { '' })) }
@@ -558,7 +560,7 @@ function WatchTick($out){
   }
   if($script:watch.Count -and -not $script:wjob -and (Get-Date) -ge $script:wnext){   # 폴더는 따로 도는 곳에서 살펴봄 (느린 네트워크 폴더라도 창이 안 멈추게)
     $script:wnext = (Get-Date).AddSeconds($script:every); $all = @(); $jobs = @(); $wins = @()
-    foreach($f in $script:watch.Keys){ $w = $script:watch[$f]; $all += @{ f = $f; w = $w }; if($w.kind -eq 'file'){ $jobs += @{ folder = $f; dir = $w.dir; rx = $w.rx; seen = $(if($w.seen){ $w.seen.Clone() } else { @{} }) } } else { $wins += $w } }
+    foreach($f in $script:watch.Keys){ $w = $script:watch[$f]; $all += @{ f = $f; w = $w }; if($w.kind -eq 'file'){ $c = @{}; foreach($n in $w.fresh.Keys){ $c[$n] = $w.fresh[$n].s }; $jobs += @{ folder = $f; dir = $w.dir; rx = $w.rx; seen = $(if($w.seen){ $w.seen.Clone() } else { @{} }); calm = $c } } else { $wins += $w } }
     if(-not $script:wps){ $script:wps = [powershell]::Create() }; $script:wps.Commands.Clear(); $script:wps.Streams.ClearStreams(); [void]$script:wps.AddScript($WatchLook).AddArgument($jobs)
     $script:wjob = @{ h = $script:wps.BeginInvoke(); all = $all; wins = $wins }
   }

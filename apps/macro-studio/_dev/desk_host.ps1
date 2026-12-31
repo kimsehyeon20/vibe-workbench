@@ -14,6 +14,8 @@ function StartAuto([string]$file){   # 🚦 (P4) 대역: 진짜 auto.ps1 처럼 
   [Console]::Out.WriteLine('@' + (J @{ auto = $file; why = "$env:MACRO_WHY"; file = "$env:MACRO_FILE"; secret = $(if("$env:MACRO_SECRET" -ne ''){ OpenText $env:MACRO_SECRET } else { '' }); ai = ("$env:MACRO_AI" -ne '') }))
   $i = New-Object System.Diagnostics.ProcessStartInfo 'node'; $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.ArgumentList.Add($env:FAKE_AUTO); $i.ArgumentList.Add((Split-Path -Parent $file)); return [System.Diagnostics.Process]::Start($i)
 }
+$real = "(New-Object System.IO.FileStream `$e.FullName, 'Open', 'Read', 'Read, Delete').Dispose()"; if(-not $WatchLook.Contains($real)){ throw 'WatchLook' }
+$WatchLook = $WatchLook.Replace($real, "if([System.IO.File]::Exists(`$e.FullName + '.held')){ throw 'held' }")   # 윈도우의 '다른 프로그램이 쓰려고 열어 둠' 대신 (리눅스에는 없음. 진짜는 _dev/win/edits.ps1)
 function Titles(){ return @([System.IO.File]::ReadAllLines($env:FAKE_TITLES) | Where-Object { $_ -ne '' }) }
 function OpenUrl([string]$u){ [Console]::Out.WriteLine('@' + (J @{ win = $u })) }
 $script:Hide = { [Console]::Out.WriteLine('@{"win":"hide"}') }; $script:Back = { [Console]::Out.WriteLine('@{"win":"back"}') }

@@ -38,6 +38,9 @@ async function host(PY) {
   put('~$보고서.xlsx'); put('b.xlsx.crdownload'); put('b.tmp'); put('c.txt'); put('빈것.xlsx', ''); await look(5); eq(runs, [], nm + ': 받는 중·엑셀 임시·다른 종류·빈 파일은 안 함');
   fs.renameSync(path.join(W, 'b.xlsx.crdownload'), path.join(W, 'b.xlsx')); took.say = '다 받아서 이름이 바뀌면'; await took(1, ['b.xlsx']); put('빈것.xlsx', '이제 참'); took.say = '빈 파일이 채워지면'; await took(1, ['빈것.xlsx']);
   { let done = 0; for (let i = 0; i < 12; i++) { fs.appendFileSync(path.join(W, '큰것.xlsx'), 'y'.repeat(500)); if (i === 11) done = Date.now(); await tick(110); } took.say = '커지는 동안은 기다림'; x = await took(1, ['큰것.xlsx']); ok(x[0] && x[0].at >= done, `${nm}: 다 쓰기 전에 시작함 (${x[0] && x[0].at - done}ms)`); }
+  // 쓰다가 잠깐 멈춰도, 아직 열어 둔 파일이면 더 봄 (진짜 윈도우 r70: 느려진 PC 에서 반만 쓴 파일로 시작함) · 끝없이는 안 기다림
+  put('느린것.xlsx.held'); put('느린것.xlsx', 'a'.repeat(900)); await tick(EV * 3000); fs.appendFileSync(path.join(W, '느린것.xlsx'), 'b'.repeat(900)); { const at = Date.now(); fs.unlinkSync(path.join(W, '느린것.xlsx.held')); took.say = '쓰다가 잠깐 멈춘 파일은 기다림'; x = await took(1, ['느린것.xlsx']); ok(x[0] && x[0].at >= at, `${nm}: 쓰다가 잠깐 멈췄을 때 시작함 (${x[0] && x[0].at - at}ms)`); }
+  put('열어둔것.xlsx.held'); { const at = Date.now(); put('열어둔것.xlsx'); took.say = '계속 열어 둔 파일도 끝내 함'; x = await took(1, ['열어둔것.xlsx']); ok(x[0] && x[0].at - at >= EV * 5000 && x[0].at - at < EV * 5000 + 2500, `${nm}: 열어 둔 파일은 다섯 번 볼 동안만 기다림 (${x[0] && x[0].at - at}ms)`); }
   // 고친 것 · 지웠다 다시 · 잠깐 없어짐
   put('old.xlsx', '고침 고침'); await look(5); eq(runs, [], nm + ': 있던 것을 고치면 안 함'); fs.unlinkSync(path.join(W, 'old.xlsx')); await look(4); put('old.xlsx', '새로'); took.say = '지웠다 다시 생기면'; await took(1, ['old.xlsx']);
   // 제 매크로가 만든 것

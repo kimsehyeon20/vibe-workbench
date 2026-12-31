@@ -107,7 +107,19 @@ def read_new(st):   # 실행기록에 새로 붙은 줄 (끝까지 쓰인 줄만
     return b[:e + 1].decode('utf-8', 'replace').lstrip('\ufeff')
 
 
-def watch_files(d, pat, seen):   # 🚦 폴더 바로 안의 맞는 파일 {이름: (크기, 고친 때, 다 됐나)}. 폴더를 못 보면 None
+def held(p):   # 다른 프로그램이 아직 쓰려고 열어 두고 있나 (쓰기를 허락하지 않고 잠깐 열어 봄)
+    if not WIN:
+        return False
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype, k.CreateFileW.argtypes = ctypes.c_void_p, [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    h = k.CreateFileW(p, 0x80000000, 1 | 4, None, 3, 0, None)
+    if h in (None, ctypes.c_void_p(-1).value):
+        return ctypes.get_last_error() == 32
+    k.CloseHandle(ctypes.c_void_p(h))
+    return False
+
+
+def watch_files(d, pat, seen, calm=None):   # 🚦 폴더 바로 안의 맞는 파일 {이름: (크기, 고친 때, 다 됐나, 아직 열어 둔 데가 있나)}. calm = 지난번에 본 새 파일. 폴더를 못 보면 None
     rx = re.compile(r'(?is)\A(?:%s)\Z' % '|'.join(re.escape(p.strip()).replace(r'\*', '.*').replace(r'\?', '.') for p in pat.split(';') if p.strip()))
     out = {}
     try:
@@ -118,7 +130,7 @@ def watch_files(d, pat, seen):   # 🚦 폴더 바로 안의 맞는 파일 {이�
                 try:
                     if not e.is_file():
                         continue
-                    s, ok = e.stat(), True
+                    s, ok, busy = e.stat(), True, False
                     if seen.get(e.name) != (s.st_size, s.st_mtime_ns):   # 처음 보거나 바뀐 것만 진짜 크기를 다시 재고, 열리는지 봄 (목록에 적힌 크기는 늦게 바뀜)
                         s = os.stat(e.path)
                         try:
@@ -126,7 +138,8 @@ def watch_files(d, pat, seen):   # 🚦 폴더 바로 안의 맞는 파일 {이�
                                 ok = s.st_size > 0
                         except OSError:
                             ok = False
-                    out[e.name] = (s.st_size, s.st_mtime_ns, ok)
+                        busy = ok and (calm or {}).get(e.name) == (s.st_size, s.st_mtime_ns) and held(e.path)   # 크기가 멈춘 것만 봄
+                    out[e.name] = (s.st_size, s.st_mtime_ns, ok, busy)
                 except OSError:   # 그 사이에 없어짐
                     pass
     except (OSError, ValueError):
@@ -1003,7 +1016,7 @@ class Studio:
     def watch_look(self, jobs, wins):   # 따로 도는 실: 폴더와 창을 살펴 봄
         got = []
         try:
-            got = [(w, watch_files(w['dir'], w['pat'], seen)) for w, seen in jobs]
+            got = [(w, watch_files(w['dir'], w['pat'], seen, calm)) for w, seen, calm in jobs]
             t = self.win.titles() if wins else []
         except Exception:   # 뜻밖의 오류여도 다음 번에 다시 봄 (여기서 끝나면 말없이 안 보게 됨)
             self.wgot = got
@@ -1051,8 +1064,10 @@ class Studio:
                 if n not in w['seen'] and not (run and n == run['file']):
                     made.append(n)
                 w['seen'][n] = now
-            elif not r[n][2] or w['fresh'].get(n) != now:   # 아직 쓰는 중: 크기·시각이 두 번 이어서 같아야 다 된 것
-                w['fresh'][n] = now
+            elif not r[n][2] or w['fresh'].get(n, (None,))[0] != now:   # 아직 쓰는 중: 크기·시각이 두 번 이어서 같아야 다 된 것
+                w['fresh'][n] = (now, time.monotonic())
+            elif r[n][3] and time.monotonic() - w['fresh'][n][1] < self.every * 5:   # 멈춘 듯해도 아직 쓰려고 열어 둔 파일(느린 저장·공유 폴더) → 15초 더 봄. 엑셀처럼 계속 열어 두는 것도 있어 끝없이는 안 기다림
+                pass
             else:
                 del w['fresh'][n]
                 w['seen'][n] = now
@@ -1124,7 +1139,7 @@ class Studio:
         if self.watch and not self.wbusy and now >= self.wnext:
             self.wnext, self.wbusy = now + self.every, True
             a = list(self.watch.values())
-            threading.Thread(target=self.watch_look, args=([(w, dict(w['seen'] or {})) for w in a if w['kind'] == 'file'], [w for w in a if w['kind'] == 'win']), daemon=True).start()
+            threading.Thread(target=self.watch_look, args=([(w, dict(w['seen'] or {}), {n: x[0] for n, x in w['fresh'].items()}) for w in a if w['kind'] == 'file'], [w for w in a if w['kind'] == 'win']), daemon=True).start()
         self.watch_go()
         s = J(self.watch_say())
         if s != self.wsaid:
