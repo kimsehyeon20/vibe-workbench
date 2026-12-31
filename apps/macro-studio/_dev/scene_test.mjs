@@ -82,6 +82,13 @@ const CASES = {
   always_new: [[W(2, '목록', 'msedge', { url: EP })], web({ diff: 'new' }), EP, [], ['open', 'up 9']],
   ask_ok: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: 'https://ep.example.com/list?m=2' })], web({ diff: 'ask' }), null, [], ['up 2']],
   ask_no: [[W(2, '로그인', 'msedge', { url: LOGIN })], web({ diff: 'ask' }), null, ['skip'], ['ask 시작할 웹 페이지가 아니에요|' + LOGIN]],
+  // 📗 반복의 다음 줄: 앞 줄에서 이 매크로가 쓰던 창이면 같은 탭에서 다시 엶 (줄마다 새 탭이 쌓이지 않게). 여섯째 = 쓰던 창 · 일곱째 = 주소를 적어도 안 바뀜
+  tab_again: [[W(2, '저장됨', 'msedge', { url: 'https://ep.example.com/done' })], web(), EP, [], ['up 2', 'type ' + EP, 'up 2'], 2],
+  tab_same: [[W(2, '목록', 'msedge', { url: EP })], web(), EP, [], ['up 2'], 2],
+  tab_reload: [[W(2, '목록', 'msedge', { url: EP })], web({ diff: 'new' }), EP, [], ['up 2', 'type about:blank', 'type ' + EP, 'up 2'], 2],   // 같은 주소를 새로: 빈 화면을 거쳐
+  tab_stuck: [[W(2, '저장됨', 'msedge', { url: 'https://ep.example.com/done' })], web(), EP, [], ['up 2', 'type ' + EP, 'open', 'up 9'], 2, true],   // "나가시겠습니까?" 창 등으로 안 바뀌면 새 탭
+  tab_mine: [[W(1, '남의 탭', 'msedge', { url: 'https://ep.example.com/done' })], web(), EP, [], ['open', 'up 9']],   // 이 매크로가 쓰던 창이 아니면 안 건드림
+  tab_site: [[W(2, '로그인', 'msedge', { url: LOGIN })], web(), EP, [], ['open', 'up 9'], 2],   // 다른 사이트로 가 버렸으면 새 탭
   app: [[W(1, '메모장', 'notepad'), W(2, '재고.xlsx - Excel', 'excel', { min: true })], web({ on: 'app', win: '재고.xlsx' }), null, [], ['up 2']],
   app_none: [[W(1, '메모장', 'notepad')], web({ on: 'app', win: 'Excel' }), null, ['skip'], ["ask 제목에 'Excel' 이(가) 든 창이 없어요|메모장"]],
   ours: [[W(1, '매크로 설계소', 'msedge', { url: EP }), W(2, 'x', 'msedge', { url: EP })], web(), null, [], ['up 2']],
@@ -116,8 +123,8 @@ const same = (name, got, lang) => {
 };
 const tree = l => l.flatMap(w => [['', 'w' + w.n, 'Window', w.title, 0, 0, 800, 600, 'cls=' + (/msedge|chrome|firefox/.test(w.app) ? 'Chrome_WidgetWin_1' : 'Notepad')], ...(/msedge|chrome|firefox/.test(w.app) ? [['w' + w.n, 'd' + w.n, 'Document', w.title, 0, 80, 800, 520, 'fw=Chrome ' + (w.url ? 'val=' + encodeURIComponent(w.url) : 'noval')]] : [])]);
 const psList = a => (a.length === 1 ? `@(,${a[0]})` : `@(${a.join(', ')})`);   // PowerShell 은 하나짜리 목록을 풀어 버림
-const fast = s => s.replace('$(if($go){ 3000 } else { 10000 })', '400').replace(/ -lt 20000/g, ' -lt 2200').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
-const all = G.genPS1(LOOP([web(), click()])), FN = ['SceneNow', 'SceneUp', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
+const fast = s => s.replace('$(if($go){ 3000 } else { 10000 })', '400').replace(/\$max = 20000/g, '$max = 2200').replace('$max = 8000', '$max = 1500').replace('-gt 3000){ return', '-gt 600){ return').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
+const all = G.genPS1(LOOP([web(), click()])), FN = ['SceneNow', 'SceneUp', 'SceneSite', 'SceneTab', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
 ok(/\/\/ WIN-BEGIN[\s\S]*DllImport[\s\S]*\/\/ WIN-END/.test(G.REC_CS) && /WIN-BEGIN/.test(all), '창 다루기 부분을 가짜로 바꿀 수 있음');
 
 if (T.pwsh) {
@@ -127,11 +134,12 @@ if (T.pwsh) {
     'function OpenUrl($u){ [McWin]::Log.Add("open"); Land $script:land }',
     'function Land($u){ $r = [System.Windows.Automation.AutomationElement]::RootElement; $old = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" }); if($old.Count -eq 0){ [FakeUia]::Add("", "w9", "Window", "새 창", 0, 0, 800, 600, "cls=Chrome_WidgetWin_1"); [FakeUia]::Add("w9", "d9", "Document", "새 창", 0, 80, 800, 520, "fw=Chrome"); $h = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeHandle; [McWin]::Set($h, "새 창", "msedge", $false, $false); [McWin]::NAMES[$h] = "9"; $x = [McWin]::Wins[[McWin]::Wins.Count - 1]; [McWin]::Wins.RemoveAt([McWin]::Wins.Count - 1); [McWin]::Wins.Insert(0, $x) }; $d = @(@($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeKids)[0]; if($u -eq "-"){ $d.FakeNoVal = $true } else { $d.FakeVal = $u } }',
     'function ErrorPause($m, $a, $b, $k){ [McWin]::Log.Add("ask " + $m); if($script:ans.Count -eq 0){ return "skip" }; $x = [string]$script:ans[0]; $script:ans = @($script:ans | Select-Object -Skip 1); if($x -like "retry:*"){ Land $x.Substring(6); return "retry" }; return $x }',
+    "function SceneType($u){ [McWin]::Log.Add('type ' + $u); if(-not $script:stuck){ $h = [McWin]::Wins[0].H; $r = [System.Windows.Automation.AutomationElement]::RootElement; @(@($r.FakeKids | Where-Object { $_.FakeHandle -eq $h })[0].FakeKids)[0].FakeVal = $u }; return $true }",
     ...FN.map(n => fast(psFn(all, n))),
     `foreach($t in @(${CLEAN.map(([u, w]) => `@(${qPs(u)}, ${qPs(w)})`).join(', ')})){ $g = [McView]::Clean($t[0]); if($g -cne $t[1]){ "BADCLEAN " + $t[0] + " => " + $g } else { "GOOD" } }`,
     `foreach($t in @(${SAME.map(([a, b, w]) => `@(${qPs(a)}, ${qPs(b)}, ${w})`).join(', ')})){ $g = [McView]::Same($t[0], $t[1]); if($g -ne $t[2]){ "BADSAME " + $t[0] + " " + $t[1] + " => " + $g } else { "GOOD" } }`];
-  for (const [name, [wins, step, land, ans]] of Object.entries(CASES)) {
-    L.push(`Tree ${psList(tree(wins).map(n => `@(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`))} ${psList(wins.map(w => `@(${w.n}, ${qPs(w.title)}, ${qPs(w.app)}, $${w.min}, $${w.up})`))}; [McWin]::Log.Clear(); $script:land = ${qPs(land || '')}; $script:ans = @(${ans.map(qPs).join(', ')})`);
+  for (const [name, [wins, step, land, ans, , was, stuck]] of Object.entries(CASES)) {
+    L.push(`Tree ${psList(tree(wins).map(n => `@(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`))} ${psList(wins.map(w => `@(${w.n}, ${qPs(w.title)}, ${qPs(w.app)}, $${w.min}, $${w.up})`))}; [McWin]::Log.Clear(); $script:land = ${qPs(land || '')}; $script:ans = @(${ans.map(qPs).join(', ')}); $script:stuck = $${!!stuck}; $script:sceneH = $null; foreach($k in @([McWin]::NAMES.Keys)){ if([string][McWin]::NAMES[$k] -eq '${was || '없음'}'){ $script:sceneH = $k } }`);
     const call = G.genPS1(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(Scene '|if\(PageCheck|ActivateWin )/.test(x)).replace(/ClickAt[^}]*/, '[McWin]::Log.Add("click") ');
     L.push(`${call}; "CASE ${name} " + (([McWin]::Log | ForEach-Object { $_ }) -join "¦")`);
   }
@@ -156,10 +164,10 @@ def _win_clear():
     for w in WINS: w['min'] = True
     LOG.append('clear')
 ${real('def activate_window(', '# ===== 클립보드').replace('>= (3 if go else 10);', '>= 0.4;')}
-`).replace('< 20:', '< 2.2:').replace('still >= 10)', 'still >= 0.9)').replace('still >= 10:', 'still >= 0.9:').replace('still >= 3)', 'still >= 0.7)').replace('_view_webs(2.5, 8)', '_view_webs(0.3, 8)').replace('range(20)', 'range(2)').replace(/_view_read\(w, 1\.[25]\)/g, '_view_read(w, 0.2)').replace(/_scene_wait\(0\.[357]\)/g, '_scene_wait(0.1)');
+`).replace('most = 8 if tab else 20', 'most = 1.5 if tab else 2.2').replace('- t0 > 3: return False', '- t0 > 0.6: return False').replace('still >= 10)', 'still >= 0.9)').replace('still >= 10:', 'still >= 0.9:').replace('still >= 3)', 'still >= 0.7)').replace('_view_webs(2.5, 8)', '_view_webs(0.3, 8)').replace('range(20)', 'range(2)').replace(/_view_read\(w, 1\.[25]\)/g, '_view_read(w, 0.2)').replace(/_scene_wait\(0\.[357]\)/g, '_scene_wait(0.1)');
   fs.writeFileSync(path.join(out, 'block.py'), block);
   const calls = {}; for (const [n, [, step]] of Object.entries(CASES)) calls[n] = G.genPY(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(scene\(|if page_check|activate_window\()/.test(x)).replace(/pyautogui\.click.*$/, "LOG.append('click')");
-  const data = { clean: CLEAN, same: SAME, cases: Object.entries(CASES).map(([n, [wins, , land, ans]]) => ({ n, wins, land, ans, tree: tree(wins), call: calls[n] })) };
+  const data = { clean: CLEAN, same: SAME, cases: Object.entries(CASES).map(([n, [wins, , land, ans, , was, stuck]]) => ({ n, wins, land, ans, was: was || 0, stuck: !!stuck, tree: tree(wins), call: calls[n] })) };
   fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
   fs.writeFileSync(path.join(out, 'run.py'), `import sys, json, re, time, os
 sys.dont_write_bytecode = True
@@ -193,8 +201,13 @@ for u, w in D['clean']:
     x = g['url_clean'](u); print('GOOD' if x == w else 'BADCLEAN ' + u + ' => ' + x)
 for a, b, w in D['same']:
     x = g['url_same'](a, b); print('GOOD' if x == w else 'BADSAME ' + a + ' ' + b + ' => ' + str(x))
+def typed(u):
+    LOG.append('type ' + u)
+    if not S['stuck']: next(k for k in fake_uia.GetRootControl().GetChildren() if k.NativeWindowHandle == WINS[0]['h']).GetChildren()[0]._val = u
+    return True
+g['_scene_type'] = typed
 for c in D['cases']:
-    LOG.clear(); WINS[:] = [dict(w, h=0) for w in c['wins']]; S.update(tree=c['tree'], land=c['land'], ans=list(c['ans'])); rebuild(); hands()
+    LOG.clear(); WINS[:] = [dict(w, h=0) for w in c['wins']]; S.update(tree=c['tree'], land=c['land'], ans=list(c['ans']), stuck=c['stuck']); rebuild(); hands(); g['_scene_h'][0] = next((w['h'] for w in WINS if w['n'] == c['was']), None)
     exec(c['call'], g); print('CASE ' + c['n'] + ' ' + '¦'.join(LOG))
 `);
   const r = spawnSync(T.py, [path.join(out, 'run.py'), here, out], { encoding: 'utf8', timeout: 180000 }), lines = (r.stdout || '').split(/\r?\n/);
