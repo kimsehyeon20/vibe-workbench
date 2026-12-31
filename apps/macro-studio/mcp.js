@@ -134,7 +134,7 @@ function agtEdit(a, who) {
   const n = [['넣음', r.mark.added.size], ['바꿈', r.mark.changed.size], ['옮김', r.mark.moved.size], ['지움', r.deleted.length]].filter(z => z[1]).map(z => `${z[0]} ${z[1]}`).join(' · ') || '변수·이름', say = String(a.summary || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   agtDid(who, `"${l.name}" 고침 — ${say || n}`); toastAction(`🔌 ${agtWho(who)}: ${say || n}`, '되돌리기', () => { try { agtBack(l); } catch (e) { toast(e.message); } });
   const all = agtLines(l), hot = new Set([...r.mark.added, ...r.mark.changed, ...r.mark.moved].map(id => agtS(l, id))), risk = [...r.mark.risky].map(([id, t]) => `${agtS(l, id)} — ${t}`), bare = []; walkOn(l.steps, s => { if (hot.has(agtS(l, s.id)) && !s.confirm && pressRisk(s)) bare.push(agtS(l, s.id)); });
-  return [`고쳤어요: ${n}`, all.length <= 80 ? `지금 목록:\n${all.join('\n') || '(비어 있음)'}` : `바뀐 동작:\n${all.filter(t => hot.has(t.trim().split(' ')[0])).join('\n')}`, bare.length ? `되돌리기 어려운 단추인데 실행 직전에 묻지 않아요. update 로 confirm=true 를 넣으세요: ${bare.join(', ')}` : '', risk.length ? `조심할 동작이라 실행 직전에 사람에게 묻게(confirm) 해 뒀어요:\n- ${risk.join('\n- ')}` : '', '이어서 check_room 으로 점검하세요.'].filter(Boolean).join('\n\n');
+  return [`고쳤어요: ${n}`, all.length <= 80 ? `지금 목록:\n${all.join('\n') || '(비어 있음)'}` : `바뀐 동작:\n${all.filter(t => hot.has(t.trim().split(' ')[0])).join('\n')}`, bare.length ? `되돌리기 어려운 단추인데 실행 직전에 묻지 않아요. update 로 confirm=true 를 넣으세요: ${bare.join(', ')}` : '', risk.length ? `조심할 동작이라 실행 직전에 사람에게 묻게(confirm) 해 뒀어요:\n- ${risk.join('\n- ')}\n(실행할 때마다 묻는 것이 번거로우면 사용자가 프로그램에서 그 동작을 눌러 [실행 전에 확인 묻기]를 끌 수 있다고 알려 주세요. 대신 끄지는 마세요.)` : '', '이어서 check_room 으로 점검하세요.'].filter(Boolean).join('\n\n');
 }
 function agtBack(l) {
   const U = agt.undo.get(l.id) || [], u = U[U.length - 1]; if (!u) return agtBad('이 연결로 고친 것이 없어요.'); agtFree(l, '되돌릴');
@@ -264,7 +264,7 @@ function agtDid(who, t) { agt.did.unshift({ at: new Date(), who: agtWho(who), t 
 const AGT_APPS = { claude: 'Claude Code', codex: 'Codex', desktop: 'Claude 앱 (데스크톱)', etc: '그 밖 (Cursor · VS Code 등)' };
 function agtHow() {   // 고른 AI 에 넣을 글. "--" 를 따옴표로: PowerShell 이 그냥 -- 를 먹어 버림
   const q = x => (/[\s"]/.test(x) || /[\\/]/.test(x) ? `"${x}"` : x), line = [agt.cmd, ...agt.args].map(q).join(' ');
-  if (agt.app === 'claude') return { t: `claude mcp add --scope user macro-studio "--" ${line}`, how: '시작 단추 → <b>cmd</b> 를 쳐서 [명령 프롬프트]를 열고, 아래를 붙여넣고 엔터. 그다음 Claude Code 를 새로 여세요.' };
+  if (agt.app === 'claude') return { t: `claude mcp add --scope user macro-studio "--" ${line}`, how: '시작 단추 → <b>cmd</b> 를 쳐서 [명령 프롬프트]를 열고, 아래를 붙여넣고 엔터. 그다음 Claude Code 를 새로 여세요. <small>폴더를 옮겨서 다시 넣는데 already exists 라고 나오면 <code>claude mcp remove --scope user macro-studio</code> 를 먼저 하세요.</small>' };
   if (agt.app === 'codex') return { t: `codex mcp add macro-studio "--" ${line}`, how: '시작 단추 → <b>cmd</b> 를 쳐서 [명령 프롬프트]를 열고, 아래를 붙여넣고 엔터. 그다음 Codex 를 새로 여세요.' };
   const t = JSON.stringify({ mcpServers: { 'macro-studio': { command: agt.cmd, args: agt.args } } }, null, 2);
   return { t, how: agt.app === 'desktop' ? 'Claude 앱의 설정 → 개발자 → [구성 편집]으로 열리는 파일에 아래를 넣고 저장한 뒤, 앱을 완전히 껐다 켜세요. 이미 적힌 것이 있으면 <b>"macro-studio"</b> 줄들만 더하세요.' : '그 프로그램의 MCP 설정에 아래를 넣으세요. (표준 입출력 방식 = stdio)' };
@@ -273,7 +273,7 @@ const AGT_SAY = '매크로 설계소(macro-studio) 도구로 매크로를 만들
 function agtDidHtml() { return agt.did.length ? agt.did.slice(0, 8).map(x => `<li><small>${String(x.at.getHours()).padStart(2, '0')}:${String(x.at.getMinutes()).padStart(2, '0')}</small> ${escapeHtml(x.who)} — ${escapeHtml(x.t)}</li>`).join('') : '<li class="none">아직 없어요</li>'; }
 function agtHtml() {
   const h = agt.on ? agtHow() : null;
-  return `<div class="agt"><p>이 PC 에 깔린 <b>Claude Code · Codex</b> 같은 AI 에게 말로 부탁하면, 그 AI 가 <b>이 프로그램 안에서</b> 작업방을 만들고, 시험해 보고, 안 되는 곳을 고쳐요. <b>API 키는 필요 없어요.</b> <small>(이런 연결을 MCP 라고 불러요)</small></p>
+  return `<div class="agt"><p>이 PC 에 깔린 <b>Claude Code · Codex</b> 같은 AI 에게 말로 부탁하면, 그 AI 가 <b>이 프로그램 안에서</b> 작업방을 만들고, 시험해 보고, 안 되는 곳을 고쳐요. <b>API 키는 필요 없어요.</b> <small>(이런 연결을 MCP 라고 불러요 · <a href="guide.html#mcp" target="_blank" rel="noopener">📘 안내서</a>)</small></p>
     <ul class="agt-safe"><li>고친 것은 바로 이 화면에 보이고 되돌릴 수 있어요.</li><li><b>진짜로 누르고 넣는 실행</b>은 이 창에서 내가 [허락]해야 돼요.</li><li>이 PC 안에서만 이어져요. 다만 그 AI 는 작업방 내용과 창의 단추·칸 이름을 읽어요 — <b>회사 PC 라면 회사가 허락한 AI 로만</b> 쓰세요.</li></ul>
     ${!agt.on ? '<div class="ai-row"><button type="button" class="btn" id="agt-on">연결 켜기</button></div>' : `<p class="desk-ai-ok">✔ <b>연결이 켜져 있어요</b></p>
     <label class="field"><span>① 어떤 AI 에 이을까요?</span><select id="agt-app">${Object.entries(AGT_APPS).map(([k, t]) => `<option value="${k}"${k === agt.app ? ' selected' : ''}>${t}</option>`).join('')}</select></label>

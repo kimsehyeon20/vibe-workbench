@@ -49,7 +49,7 @@ function agent(kind, name = 'claude-code') {
   A.raw = t => p.stdin.write(t + '\n'); A.tell = (method, params) => A.raw(JSON.stringify({ jsonrpc: '2.0', method, params }));
   A.ask = (method, params, id = ++A.n) => new Promise(r => { A.wait.set(id, r); A.raw(JSON.stringify({ jsonrpc: '2.0', id, method, params })); });
   A.hi = async () => { const r = await A.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name, version: '1' } }); A.tell('notifications/initialized'); return r; };
-  A.call = async (tool, args = {}) => { const r = await A.ask('tools/call', { name: tool, arguments: args }); if (r.error) return { t: r.error.message, bad: true, code: r.error.code }; return { t: r.result.content.map(c => c.text).join('\n'), bad: r.result.isError === true }; };
+  A.call = async (tool, args = {}) => { const r = await A.ask('tools/call', { name: tool, arguments: args }); if (process.env.SAY) fs.appendFileSync(path.join(out, 'say.txt'), `\n>>> ${tool} ${JSON.stringify(args).slice(0, 700)}\n${r.error ? '(오류) ' + r.error.message : r.result.content.map(c => c.text).join('\n')}\n`); if (r.error) return { t: r.error.message, bad: true, code: r.error.code }; return { t: r.result.content.map(c => c.text).join('\n'), bad: r.result.isError === true }; };
   return A;
 }
 
@@ -143,8 +143,12 @@ try {
   r = await A.call('look_window', { title: '목록' }); ok(!r.bad && /"포털 - 목록" \(msedge\) https:\/\/portal\.example\.com\/list/.test(r.t) && !/token=/.test(r.t) && /단추 '조회'/.test(r.t) && /near='부서' side=right/.test(r.t) && /aid=dept/.test(r.t) && /\[회색\]/.test(r.t), '창 보기\n' + r.t);
   scene(''); r = await A.call('look_window'); ok(r.bad && /읽지 못했어요/.test(r.t), '답이 없으면 알려 줌 ' + r.t);
 
+  /* ---------- 화면을 다시 열어도 ---------- */
+  await pg.click('#desk-bar [data-desk="agent"]'); ok(await pg.locator('#agt-did li').count() >= 5 && /진짜 실행/.test(await pg.locator('#agt-did').innerText()), '방금 한 일'); if (process.env.SHOT) await pg.screenshot({ path: path.join(out, 'did.png') }); await pg.keyboard.press('Escape');
+  await pg.evaluate(async () => { state.agentShow = true; save(); await deskFlush(); }); await pg.reload(); ok(await until(() => pg.evaluate(() => desk.ready && state.agentShow === true && /켜짐/.test(document.querySelector('#desk-bar [data-desk="agent"]').textContent))), '다시 열어도 켜진 채, 보여 주기 설정도 그대로'); r = await A.call('rooms'); ok(!r.bad && /macro-1/.test(r.t), '다시 연 뒤에도 이어짐 ' + r.t.slice(0, 80)); r = await A.call('edit_room', { room: 'macro-1', ops: [{ op: 'delete', target: 'S1' }] }); ok(r.bad && /read_room/.test(r.t), '다시 연 뒤에는 먼저 읽게 함 ' + r.t); await pg.evaluate(() => { delete state.agentShow; save(); });
+
   /* ---------- 끄기 · 뒷정리 ---------- */
-  ok(fs.readdirSync(mail).join() === 'on.txt', '쪽지가 안 남음 ' + fs.readdirSync(mail)); await pg.click('#desk-bar [data-desk="agent"]'); ok(await pg.locator('#agt-did li').count() >= 5 && /진짜 실행/.test(await pg.locator('#agt-did').innerText()), '방금 한 일'); if (process.env.SHOT) await pg.screenshot({ path: path.join(out, 'did.png') }); await pg.click('#agt-off'); await until(() => !fs.existsSync(path.join(mail, 'on.txt'))); ok((await A.call('rooms')).bad && (await B.call('rooms')).bad, '끄면 안 받음'); await pg.click('#agent-close');
+  ok(fs.readdirSync(mail).join() === 'on.txt', '쪽지가 안 남음 ' + fs.readdirSync(mail)); await pg.click('#desk-bar [data-desk="agent"]'); await pg.click('#agt-off'); await until(() => !fs.existsSync(path.join(mail, 'on.txt'))); ok((await A.call('rooms')).bad && (await B.call('rooms')).bad, '끄면 안 받음'); await pg.click('#agent-close');
   for (const X of two) { ok(X.junk.length === 0 && X.err === '', `${X.kind}: 엉뚱한 줄·오류 없음 ` + X.junk.slice(0, 2) + X.err.slice(0, 200)); X.p.stdin.end(); ok(await until(() => X.p.exitCode !== null, 4000) && X.p.exitCode === 0, `${X.kind}: 부른 쪽이 닫으면 끝남 ` + X.p.exitCode); }
   ok(errs.length === 0, '화면 오류·CSP 위반 없음: ' + errs.slice(0, 3).join(' | '));
 } catch (e) { fail++; console.log('✗ 시험이 멈춤: ' + e.stack.split('\n').slice(0, 5).join(' | ')); }
