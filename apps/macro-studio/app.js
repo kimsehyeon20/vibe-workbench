@@ -130,6 +130,39 @@ function walkOn(steps, fn) {   // 켜진 동작만 (꺼 둔 묶음은 안까지 
   });
 }
 function anyStep(steps, pred) { let hit = false; walkOn(steps, s => { if (pred(s)) hit = true; }); return hit; }   // 실행에 쓰이는지 묻는 곳들 → 꺼 둔 동작은 안 봄
+/* 📋 복사해 둔 것 지키기 (Y3): 글자 입력은 클립보드로 붙여넣으므로, 복사·잘라내기와 붙여넣기 사이에 있으면 복사해 둔 것(잘라 둔 파일 등)이 없어짐 → 그 사이의 글자는 키보드로 침 */
+const CLIP_GET = /^(ctrl\+(shift\+)?(alt\+)?v|shift\+insert|win\+v)$/, CLIP_PUT = /^(ctrl\+(shift\+)?[cx]|ctrl\+insert|shift\+delete|shift\+win\+s|(.*\+)?printscreen)$/;
+function clipUse(s) {   // 1 = 복사해 둔 것을 씀 · -1 = 새로 복사함 · 0 = 상관없음
+  if (s.type === 'hotkey') {
+    const rk = resolveHotkey(s), all = rk ? parseCombo(rk.combo).chords.map(c => [...c.mods].sort((a, b) => 'ctrl shift alt win'.indexOf(a) - 'ctrl shift alt win'.indexOf(b)).concat(c.key || []).join('+')) : [((HOTKEYS[s.preset] || {}).py || []).join('+')];
+    for (const c of all) { if (!c.includes('+') && c !== 'printscreen') continue; if (CLIP_GET.test(c)) return 1; if (CLIP_PUT.test(c)) return -1; }
+    return 0;
+  }
+  if ((s.type === 'setvar' && s.from === 'clip') || (s.type === 'excel' && s.src === 'clip') || s.type === 'clipsave') return 1;
+  if (s.type === 'imgpaste' || (s.type === 'text' && s.clip === true)) return -1;
+  if ((s.type === 'webclick' || s.type === 'textclick') && !isReadStep(s) && !isSetStep(s) && !['none', 'gone', 'move'].includes(s.act)) { const w = String((s.type === 'webclick' ? (s.rec || {}).name || s.name : s.text) || '').trim(); return /^(붙여넣기|paste\b)/i.test(w) ? 1 : /^(복사|잘라내기|copy\b|cut\b)/i.test(w) ? -1 : 0; }
+  return 0;
+}
+function clipPlan(steps, sec) {   // id → 'keys' = 키보드로 쳐야 함 · 'lose' = 키보드로는 못 해 복사해 둔 것이 없어짐. 뒤에서부터 '뒤에 복사해 둔 것을 쓰는가'(need)를 봄
+  const out = new Map();
+  const go = (arr, need) => {
+    for (const s of (arr || []).filter(x => !isOff(x)).reverse()) {
+      const cl = childListsOf(s), u = clipUse(s);
+      if (cl) {
+        if (s.type === 'repeat') for (let k = 0; k < 2; k++) need = cl.map(c => go(s[c.key], need)).some(Boolean) || need;   // 두 번: 다음 바퀴의 앞쪽도 뒤
+        else { const r = cl.map(c => go(s[c.key], need)); need = s.type === 'group' ? r[0] : r.some(Boolean) || need; }
+      } else if (u) need = u > 0;
+      else if (need && (s.type === 'text' || s.type === 'readput' || isSetStep(s))) {
+        const v = String((isSetStep(s) ? s.value : s.text) ?? '');
+        if (s.how !== 'keys') out.set(s.id, s.how === 'paste' || /[\r\n]/.test(v) || textRefs(v).some(k => sec.has(k)) ? 'lose' : 'keys');
+      }
+    }
+    return need;
+  };
+  go(steps, false); return out;
+}
+let genKeep = new Map();   // 만드는 중인 매크로의 clipPlan
+const howOf = s => typeHow(s) || (genKeep.get(s.id) === 'keys' ? 'keys' : '');
 function offLine(s) { return '(꺼 둠) ' + cleanNote(stepDesc(s)); }   // 생성 코드의 주석 한 줄 (cleanNote: 줄바꿈·제어 글자 없이 200자)
 
 /* 이미지 찾기: 색 허용오차 단계 / 닮은 정도(%) */
@@ -1190,6 +1223,7 @@ function migrateStep(s) {
   if (s.zone != null && s.zone !== 'page' && s.zone !== 'win') delete s.zone;   // 찾을 곳 (J0)
   if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
+  if (s.clip !== true || s.type !== 'text') delete s.clip;   // 📋 녹화할 때 복사해 두었던 글을 붙여넣은 것 (Y3)
   if (s.anyWin !== true) delete s.anyWin;   // 🏠 녹화한 창에서만 (Y3)
   if (s.home !== undefined) { const h = s.home, ok = (s.type === 'text' || s.type === 'hotkey') && h && typeof h === 'object' && typeof h.app === 'string' && h.app; if (ok) s.home = { app: h.app.slice(0, 60), title: String(h.title ?? '').slice(0, 80) }; else delete s.home; }
   if (s.dayKeep !== undefined) { s.dayKeep = Array.isArray(s.dayKeep) ? s.dayKeep.filter(x => typeof x === 'string' && x.length <= 20).slice(-6) : []; if (!s.dayKeep.length) delete s.dayKeep; }   // 📅 늘 이 날짜로 두기로 한 것 (W3)
@@ -1495,7 +1529,7 @@ function stepDesc(s) {
       const pc = prettyCombo(rk.combo) || '(비어있음)';
       return rk.label ? `${rk.label} (${pc})` : pc;
     }
-    case 'text': { const t = String(s.text || ''); return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" 입력${typeHowDesc(s)}`; }
+    case 'text': { const t = String(s.text || ''); return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" ${s.clip === true ? '붙여넣기' : '입력'}${s.clip === true ? '' : typeHowDesc(s)}`; }
     case 'win': return `제목에 "${s.title}" 있는 창 앞으로`;
     case 'scroll': return `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸 스크롤`;
     case 'wait': return waitSay(s);
@@ -1567,7 +1601,7 @@ function stepSay(s) {
     case 'click': { const n = s.rec && sayCut(s.rec.name); return { t: sayAct({ ...s, act: 'click' }, n ? `'${n}' 자리` : '화면의 한 곳'), d: `X ${s.x}, Y ${s.y} 자리` }; }
     case 'drag': return { t: '끌어서 놓기', d: `X ${s.x1}, Y ${s.y1} → X ${s.x2}, Y ${s.y2}` };
     case 'hotkey': return { t: `${stepDesc(s)} 누르기`, d: '' };
-    case 'text': return { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHow(s) ? TYPE_HOW[s.how] : '' };
+    case 'text': return s.clip === true ? { t: `"${sayCut(s.text, 34)}" 붙여넣기`, d: '녹화할 때 복사해 두었던 글' } : { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHow(s) ? TYPE_HOW[s.how] : '' };
     case 'win': return { t: `'${sayCut(s.title) || '?'}' 창을 앞으로`, d: [winApp(s), s.miss === 'go' ? '없으면 그냥 계속' : ''].filter(Boolean).join(' · ') };
     case 'scroll': case 'wait': return { t: stepDesc(s), d: '' };
     case 'imgclick': return { t: sayAct(s, `'${cleanImgName(s.img) || '?'}' 그림`), d: nf };
@@ -1627,7 +1661,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'click': return [pressSay(s), s.rec && sayCut(s.rec.name) ? `'${sayCut(s.rec.name)}' 자리` : '화면의 한 곳', `X ${s.x}, Y ${s.y}`];
     case 'drag': return ['끌어서 놓기', `X ${s.x1}, Y ${s.y1}`, `→ X ${s.x2}, Y ${s.y2}`];
     case 'hotkey': return ['키 누르기', '', stepDesc(s)];
-    case 'text': return ['글자 입력', '커서가 있는 칸', [q(s.text, 60), x.d].filter(Boolean).join(' · ')];
+    case 'text': return [s.clip === true ? '글 붙여넣기' : '글자 입력', '커서가 있는 칸', [q(s.text, 60), x.d].filter(Boolean).join(' · ')];
     case 'win': return ['창 앞으로', `'${sayCut(s.title) || '?'}'`, ''];
     case 'scroll': return ['스크롤', '', `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸`];
     case 'wait': return waitFor(s) === 'file' ? ['새 파일 기다리기', `${sayCut(waitPat(s), 20)} · ${sayCut(s.dir, 40)}`, cleanVarName(s.saveTo) ? `→ {${cleanVarName(s.saveTo)}}` : `${waitMax(s)}초까지`] : ['기다리기', '', waitFor(s) === 'clock' ? waitSay(s).replace(/ 기다리기/, '') : `${s.sec}초`];
@@ -2570,7 +2604,8 @@ function fieldsFor(type) {
       return h + homeHtml(draft);
     }
     case 'text':
-      return inpT('입력할 글자', 'text', '예: 안녕하세요 {이름}님') + varHint() + homeHtml(draft)
+      return (draft.clip === true ? `<p class="hint">📋 녹화할 때 <b>미리 복사해 두었던 글</b>을 붙여넣은 동작이에요. 지금은 실행할 때마다 <b>아래 글 그대로</b> 넣어요.</p><button type="button" class="mini wide ghost" data-act="clip-live">그때그때 복사해 둔 것을 붙여넣기 (Ctrl+V)로 바꾸기</button>` : '')
+        + inpT(draft.clip === true ? '붙여넣을 글' : '입력할 글자', 'text', '예: 안녕하세요 {이름}님') + varHint() + homeHtml(draft)
         + typeHowBlock('<p class="hint">날짜 칸엔 <code>2026-12-22</code>, 시간 칸엔 <code>09:30</code>, 둘 다면 <code>2026-12-22 09:30</code>, 월 칸엔 <code>2026-12</code>처럼 적어요. 목록 칸엔 고를 보기의 이름을 적어요. (.ahk 는 확인 없이 키보드로만 쳐서 날짜 칸엔 맞지 않아요)</p>') + toSetHtml();
     case 'scene': {
       const on = SCENE_ON[draft.on] ? draft.on : 'web', diff = Object.fromEntries(Object.entries(SCENE_DIFF).filter(([k]) => k !== 'new' || on === 'web'));
@@ -2911,6 +2946,8 @@ function bindFields() {
   };
   const toSet = body.querySelector('[data-act="to-set"]');
   if (toSet) toSet.onclick = () => { setType('webset'); toast('✍️ 칸에 값 넣기로 바꿨어요 — 칸 옆의 이름표를 적고 [저장]. 앞에 그 칸을 누르는 동작이 있으면 지워도 돼요'); };
+  const live = body.querySelector('[data-act="clip-live"]');
+  if (live) live.onclick = () => { const was = draft; setType('hotkey'); draft.preset = 'paste'; if (was.home) draft.home = was.home; if (was.anyWin) draft.anyWin = true; renderSheetBody(); toast('📋 붙여넣기 (Ctrl+V)로 바꿨어요 — 매크로를 실행하기 전에 넣을 것을 복사해 두세요. [저장]을 누르세요'); };
   const toDay = body.querySelector('[data-act="to-day"]');
   if (toDay) toDay.onclick = () => { const id = editingId; if (!sheetCommit()) return; hideSheet('#sheet', '#sheet-bg'); daysOpen(activeLoop(), id); };
   const toRead = body.querySelector('[data-act="to-read"]');
@@ -4332,7 +4369,7 @@ function pySecFns() {
   ];
 }
 function needsSecAsk(l) { return secVarUsed(l).length > 0 || anyStep(l.steps, isSecAsk) || textNeeds(l, new Set(secretVarNames(l))).secret; }
-const psHow = s => (typeHow(s) ? ` '${typeHow(s)}'` : ''), pyHow = s => (typeHow(s) ? `, "${typeHow(s)}"` : '');   // 넣는 방법 (알아서면 안 적음)
+const psHow = s => (howOf(s) ? ` '${howOf(s)}'` : ''), pyHow = s => (howOf(s) ? `, "${howOf(s)}"` : '');   // 넣는 방법 (알아서면 안 적음)
 function psTextStep(s) {
   const refs = textRefs(s.text), sec = refs.filter(k => genSecrets.has(k));
   const type = sec.length ? `TypeSecret ${psFill(s.text)}` : `TypeText ${psFill(s.text)}${psHow(s)}`;
@@ -7207,7 +7244,7 @@ const SET_FAIL = '에 값을 못 넣었어요 — ';
 function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 반복문 밖이면 null
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k));
   const retries = Math.max(1, num(s.retries) || 8), everyMs = Math.round(everySec(s) * 1000), xy = genXy.has(s.id);
-  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${psFill(s.value)} '${typeHow(s)}' $${sec.length ? 'true' : 'false'}${genGo.has(s.id) ? ' $true' : ''}`, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${psFill(s.value)} '${howOf(s)}' $${sec.length ? 'true' : 'false'}${genGo.has(s.id) ? ' $true' : ''}`, altArgs = `${retries} ${everyMs} ${see === 1 ? 1 : 0}`;   // 🔁 녹화 때 본 다른 방법 (D20)
   const put = `$ok = ${psZone(s, psRow(s, `SetWeb ${psFill(webText(s))} '${webMatch(s)}' '${setFind(s)}' ${psFill(s.win || '')} ${Math.max(1, num(s.nth) || 1)} ${retries} ${everyMs} ${see} ${tail}`))}`;
   const L = ['while($true){',
     ...(alt ? [`  $p = ${psZone(s, `AltStep $alt $true ${altArgs}`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
@@ -7233,7 +7270,7 @@ function psSetStep(s, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS 식), 
 }
 function pySetStep(s, rnd) {   // PS psSetStep 과 같은 규칙
   const nf = s.notfound === 'next' && !rnd ? 'pause' : s.notfound, refs = textRefs(s.value), sec = refs.filter(k => genSecrets.has(k)), xy = genXy.has(s.id);
-  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(typeHow(s))}, ${sec.length ? 'True' : 'False'}${genGo.has(s.id) ? ', True' : ''}`, retries = Math.max(1, num(s.retries) || 8), every = everySec(s), altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
+  const alt = altWays(s).length > 0, see = webSee(s, nf, xy), tail = `${pyFill(s.value)}, ${pyJ(howOf(s))}, ${sec.length ? 'True' : 'False'}${genGo.has(s.id) ? ', True' : ''}`, retries = Math.max(1, num(s.retries) || 8), every = everySec(s), altArgs = `${retries}, ${every}, ${see === 1 ? 1 : 0}`;
   const put = `_ok = ${pyZone(s, pyRow(s, `set_web(${pyFill(webText(s))}, ${pyJ(webMatch(s))}, ${pyJ(setFind(s))}, ${pyFill(s.win || '')}, ${Math.max(1, num(s.nth) || 1)}, ${retries}, ${every}, ${see}, ${tail})`))}`;
   const L = ['while True:',
     ...(alt ? [`    _p = ${pyZone(s, `alt_step(_alt, True, ${altArgs})`)}   # 이번 실행에서 이미 다른 방법으로 찾았으면 그 방법부터`,
@@ -8361,7 +8398,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     '}',
     // 📗 반복 안의 시작 화면: 줄마다 새 탭이 쌓이지 않게(W4 평가: 40줄이면 탭 40개) 앞 바퀴에서 이 매크로가 쓰던 탭의 주소만 다시 엶. 안 되면(나가시겠습니까? 창 등) 새 탭으로
     "function SceneSite($a, $b){ try { return ([Uri]$a).Authority -eq ([Uri]$b).Authority } catch { return $false } }",
-    "function SceneType($u){ if(-not (SetClip $u)){ return $false }; $null = KeyCombo @(0x11, 0x4C); WaitMs 120; $null = Keys '^v'; WaitMs 80; $null = Keys '{ENTER}'; return $true }   # 앞에 있는 브라우저의 주소 칸(Ctrl+L)에 적고 열기",
+    "function SceneType($u){ $old = GetClip; if(-not (SetClip $u)){ return $false }; $null = KeyCombo @(0x11, 0x4C); WaitMs 120; $null = Keys '^v'; WaitMs 80; $null = Keys '{ENTER}'; if($old -ne ''){ $null = SetClip $old }; return $true }   # 앞에 있는 브라우저의 주소 칸(Ctrl+L)에 적고 열기",
     'function SceneTab($url, $w){',
     '  $null = [McWin]::Up($w.H); WaitMs 200',
     "  if([McView]::Same($url, $w.Url) -ge 1){   # 같은 주소면 빈 화면을 거침 (아직 안 바뀐 옛 화면에 넣지 않게)",
@@ -8715,8 +8752,11 @@ function pySceneFns() {
     "    s = lambda u: (re.findall(r'^[a-z]+://([^/?#]*)', str(u or '').strip().lower()) or [None])[0]",
     '    return s(a) is not None and s(a) == s(b)',
     'def _scene_type(u):   # 앞에 있는 브라우저의 주소 칸(Ctrl+L)에 적고 열기',
+    '    old = get_clip()',
     '    if set_clip(u) is False: return False',
-    "    pyautogui.hotkey('ctrl', 'l'); _scene_wait(0.12); pyautogui.hotkey('ctrl', 'v'); _scene_wait(0.08); pyautogui.press('enter'); return True",
+    "    pyautogui.hotkey('ctrl', 'l'); _scene_wait(0.12); pyautogui.hotkey('ctrl', 'v'); _scene_wait(0.08); pyautogui.press('enter'); _scene_wait(0.1)",
+    '    if old: set_clip(old)',
+    '    return True',
     'def _scene_tab(url, w):   # 📗 앞 바퀴에서 이 매크로가 쓰던 탭의 주소만 다시 엶 (줄마다 새 탭이 쌓이지 않게)',
     '    _win_up(w.h); _scene_wait(0.2)',
     '    if url_same(url, w.url) >= 1:   # 같은 주소면 빈 화면을 거침 (아직 안 바뀐 옛 화면에 넣지 않게)',
@@ -10915,7 +10955,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genHome = needsHome(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genHome = needsHome(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
   genHeal = healMode(l); genRoot = l.steps;
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -11047,7 +11087,7 @@ function genPS1(l, opts = {}) {
   P.push('  [U]::mouse_event(0x04,0,0,0,0)');
   P.push('}');
   P.push('function Keys($s){ [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 90 }');
-  P.push('function SetClip($s){ for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value $s -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
+  P.push('function SetClip($s){ for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value (([string]$s) -replace "(?<!`r)`n", "`r`n") -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
   P.push('function GetClip(){ for($i=0;$i -lt 5;$i++){ try { return [string](Get-Clipboard -Raw -ErrorAction Stop) } catch { Start-Sleep -Milliseconds 150 } }; return "" }');
   if (!typing) P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v" } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
   const tneed = textNeeds(l, genSecrets);
@@ -12184,7 +12224,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genHome = needsHome(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genHome = needsHome(l.steps); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -12392,7 +12432,7 @@ function genPY(l, opts = {}) {
   P.push('');
   P.push('# ===== 클립보드 (한글 입력은 붙여넣기로) =====');
   P.push('def set_clip(s):');
-  P.push('    s = str(s)');
+  P.push("    s = str(s); s = s.replace('\\r\\n', '\\n').replace('\\n', '\\r\\n') if sys.platform == 'win32' else s   # 옛 프로그램의 칸은 줄바꿈이 \\r\\n 이어야 줄이 바뀜");
   P.push('    try:');
   P.push('        import pyperclip; pyperclip.copy(s); return True');
   P.push('    except Exception: pass');
@@ -14180,6 +14220,7 @@ public class RecStep {
   public long T0, T1;
   public int KeyVk;
   public RecPic Pic;
+  public bool Clip;                    // 📋 녹화 전에 복사해 둔 글을 Ctrl+V 로 붙여넣은 것 (Y3-B): Text 를 붙여넣기로 넣음
   public string SecretVar = "";   // 기록하지 않은 글자(비밀번호 칸 또는 칸 종류를 모름) 대신 넣은 {변수} 이름
 }
 
@@ -14559,6 +14600,16 @@ public class RecCore {
     s.Chords.Add(vks.ToArray());
     Place(Homed(s), t, t);
   }
+  // 📋 Ctrl+V (Y3-B). text = 녹화 전에 복사해 둔 글(그대로 적어 두고 재생 때 그 글을 붙여넣음), null = 키로 적음 · pass = 비밀번호 칸(글은 안 적음)
+  public void Paste(long t, string text, bool pass, string why) {
+    lock (Gate) {
+      if (text == null && !pass) { Hotkey(t, 0x56, true, false, false, false); if (why.Length > 0 && Last != null && Last.Preset == "paste") Last.Note = why; return; }
+      EndTextNoLock(); RecStep s = Homed(new RecStep()); s.Type = "text";
+      if (pass) { pwCount++; s.SecretVar = "비밀번호" + (pwCount > 1 ? pwCount.ToString() : ""); s.Text = "{" + s.SecretVar + "}"; s.Note = "비밀번호는 기록하지 않았어요 — 실행할 때 가려서 물어요"; NeedPasswordVar = true; }
+      else { s.Text = text; s.Clip = true; }
+      Place(s, t, t);
+    }
+  }
   // Alt·Win 만 눌렀다 뗌 (메뉴·시작 단추)
   public void LoneModifier(long t, int vk) {
     lock (Gate) {
@@ -14645,7 +14696,7 @@ public class RecCore {
       case "drag": return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
       case "move": return "[이동] X " + s.X + ", Y " + s.Y;
-      case "text": return "[입력] \"" + Short(s.Text, 40) + "\"";
+      case "text": return (s.Clip ? "[붙여넣기] \"" + Short(s.Text.Replace("\n", "⏎").Replace("\t", " "), 40) : "[입력] \"" + Short(s.Text, 40)) + "\"";
       case "hotkey": { string lb; return "[키] " + (s.Preset == "custom" ? s.Combo : (PresetLabel.TryGetValue(s.Preset, out lb) ? lb : s.Preset)); }
       case "win": return "[창] '" + Short(s.Title, 30) + "' 창을 앞으로";
       case "wait": return "[대기] " + s.Sec.ToString("0.##", CultureInfo.InvariantCulture) + "초";
@@ -14741,7 +14792,7 @@ public class RecCore {
       case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + AtJson(s) + note + "}";
       case "scroll": return "{" + id + "\"type\":\"scroll\",\"dir\":" + J(s.Dir) + ",\"amount\":" + s.Amount + note + "}";
       case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + AtJson(s) + note + "}";
-      case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + Home(s) + note + "}";
+      case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + (s.Clip ? ",\"how\":\"paste\",\"clip\":true" : "") + Home(s) + note + "}";
       case "hotkey": return "{" + id + "\"type\":\"hotkey\",\"preset\":" + J(s.Preset) + (s.Preset == "custom" ? ",\"combo\":" + J(s.Combo) : "") + Home(s) + note + "}";
       case "win": return "{" + id + "\"type\":\"win\",\"title\":" + J(s.Title) + (s.App.Length > 0 ? ",\"app\":" + J(s.App) : "") + note + "}";
       case "wait": return "{" + id + "\"type\":\"wait\",\"sec\":" + N(s.Sec) + note + "}";
@@ -15322,6 +15373,38 @@ public class RecForm : System.Windows.Forms.Form {
 }
 
 // 저수준 훅으로 사람의 클릭·키를 받아 RecCore 로 (훅 안에서는 대기열에만 넣고, 무거운 일은 작업 스레드에서)
+// 📋 클립보드 읽기 (Y3-B): 차례 번호로 "녹화하는 동안 복사한 것인지"를 앎. 붙여넣기를 누른 때만 읽고, 비밀번호 관리 프로그램이 '기록하지 말라'고 한 글은 안 읽음
+public static class McClip {
+  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr h);
+  [DllImport("user32.dll")] static extern bool CloseClipboard();
+  [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint f);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormat(string n);
+  [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr h);
+  [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr h);
+  [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr h);
+  public const int MAX = 4000;
+  public static uint No() { try { return GetClipboardSequenceNumber(); } catch { return 0; } }
+  // 글이면 그 글, 아니면 null + 까닭
+  public static string Text(out string why) {
+    why = ""; string got = null;
+    for (int i = 0; ; i++) { if (OpenClipboard(IntPtr.Zero)) break; if (i >= 20) { why = "복사해 둔 글을 읽지 못했어요"; return null; } Thread.Sleep(40); }   // 붙여넣는 프로그램이 읽는 중
+    try {
+      IntPtr h, p; uint keep = RegisterClipboardFormat("CanIncludeInClipboardHistory"); bool hide = IsClipboardFormatAvailable(RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing")) || IsClipboardFormatAvailable(RegisterClipboardFormat("Clipboard Viewer Ignore"));
+      if (!hide && IsClipboardFormatAvailable(keep)) { h = GetClipboardData(keep); p = h == IntPtr.Zero ? IntPtr.Zero : GlobalLock(h); if (p != IntPtr.Zero) { hide = Marshal.ReadInt32(p) == 0; GlobalUnlock(h); } }
+      if (hide) { why = "비밀번호처럼 가려 달라고 표시된 글이라 적지 않았어요"; return null; }
+      if (!IsClipboardFormatAvailable(13)) { why = IsClipboardFormatAvailable(15) ? "녹화 전에 복사해 둔 파일을 붙여넣은 것이에요" : "녹화 전에 복사해 둔 그림 같은 것을 붙여넣은 것이에요"; return null; }
+      h = GetClipboardData(13); p = h == IntPtr.Zero ? IntPtr.Zero : GlobalLock(h); if (p == IntPtr.Zero) { why = "복사해 둔 글을 읽지 못했어요"; return null; }
+      try { int n = (int)Math.Min(GlobalSize(h).ToUInt64() / 2, (ulong)(MAX * 2 + 2)); got = Marshal.PtrToStringUni(p, n); } finally { GlobalUnlock(h); }
+    } finally { CloseClipboard(); }
+    int z = got.IndexOf('\0'); if (z >= 0) got = got.Substring(0, z); got = got.Replace("\r\n", "\n").Replace('\r', '\n');
+    if (got.Length > MAX) { why = "녹화 전에 복사해 둔 긴 글이라 적지 않았어요"; return null; }
+    if (got.Length == 0) { why = "복사해 둔 글이 비어 있었어요"; return null; }
+    return got;
+  }
+}
+
 public class RecHook {
   delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
   [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int id, HookProc fn, IntPtr mod, uint thread);
@@ -15346,10 +15429,11 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public IntPtr Root, Fg; public bool Pop, Bar; public int Ups, Pass = -1, Tick = Environment.TickCount; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass)
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine; public long T; public IntPtr Root, Fg; public bool Pop, Bar; public int Ups, Pass = -1, Tick = Environment.TickCount; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass)
 
   public RecCore Core;
-  public volatile bool Active;           // 기록 중(잠깐 멈춤이면 false)
+  volatile bool active; volatile uint clipAt, clipOut;   // 📋 멈출 때의 클립보드 번호 · 녹화 밖에서 복사한 것의 번호
+  public bool Active { get { return active; } set { uint n = McClip.No(); if (value && !active) { if (clipAt == 0 || n != clipAt) clipOut = n; } else if (!value && active) clipAt = n; active = value; } }   // 기록 중(잠깐 멈춤이면 false)
   public double Pics;                    // 📷 0 = 안 찍음, 그 밖 = 화면 배율 (K4)
   int shots;
   // 누르는 순간(화면이 바뀌기 전)의 둘레 360×200 을 딴 줄에서 찍고 누른 자리에 빨간 동그라미. 훅은 기다리지 않음
@@ -15542,7 +15626,7 @@ public class RecHook {
           if (eaten == vk) { if (up) eaten = 0; return new IntPtr(1); }   // 메뉴에서 고른 숫자 키: 꾹 눌러도 글자로 안 들어가게
           if (Active && down && Menu != null && Digit(vk) > 0) { eaten = vk; Choose(Digit(vk)); return new IntPtr(1); }
           if (Active && down && !IsShift(vk) && !IsCtrl(vk) && !IsAlt(vk)) Close7();
-          if (Active && (IsWin(vk) || ((GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) & 0x8000) != 0 || !Mine(GetForegroundWindow()))) {   /* 녹화 창이 앞이어도 Win+R 같은 것은 하려던 일 */ Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.T = Now; if (down) { r.Pass = NativePass(); r.Fg = GetForegroundWindow(); } q.Enqueue(r); wake.Set(); }
+          if (Active && (IsWin(vk) || ((GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) & 0x8000) != 0 || !Mine(GetForegroundWindow()))) {   /* 녹화 창이 앞이어도 Win+R 같은 것은 하려던 일 */ Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.T = Now; if (down) { r.Pass = NativePass(); r.Fg = GetForegroundWindow(); if (vk == 0x56) r.Clip = McClip.No(); } q.Enqueue(r); wake.Set(); }
         }
       }
     } catch { Errors++; }
@@ -15725,7 +15809,7 @@ public class RecHook {
   // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
   // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
   // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
-  class Fill { public McType.Fld F; public RecStep From, S, First, End, Tail, Nl; public bool Keep; /* Tail = 그 뒤 커서만 옮긴 키 · Keep = 그것을 남김(곧바로 복사·잘라내기 같은 키가 옴) */ public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Flip; public string Last, Val, Was; public int Due, KeyAt, Seg, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip 이면 한/영 거꾸로)
+  class Fill { public McType.Fld F; public RecStep From, S, First, End, Tail, Nl; public bool Keep; /* Tail = 그 뒤 커서만 옮긴 키 · Keep = 그것을 남김(곧바로 복사·잘라내기 같은 키가 옴) */ public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit; public string Last, Val, Was; public int Due, KeyAt, Seg, Flip, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip = 한/영을 어떻게 봐야 맞는지)
   McType.Fld ahead; string aheadWas; int tabDue;   // Tab 으로 막 온 고르는 칸과 그때 값 (화살표가 바꿨는지 알려고 먼저 읽어 둠)
   Fill fill, lost; readonly List<Fill> fills = new List<Fill>();   // 지금 치는 칸 · 바로 앞의 다 안 채운 날짜 칸 · 찾는 방법을 아직 세고 있는 것들
   static string Read(McType.Fld f) { return RecUia.Within<string>(delegate () { return McType.Filled(f); }, 700, null); }
@@ -15744,11 +15828,11 @@ public class RecHook {
     } catch { return -1; }
   }
   bool Moved() { foreach (Raw r in q.ToArray()) if (r.Kind == 1 || r.Kind == 4 && !r.Up && (r.Vk == 0x09 || r.Vk == 0x0D || r.Vk == 0x1B)) return true; return false; }   // 읽는 사이에 다른 칸으로 갔을 수 있음 → 지금 키보드가 있는 칸은 이 글자의 칸이 아닐 수 있음
-  static string Spell(List<List<int[]>> keys, int from, bool flip) {   // 친 글자 (flip = 한/영을 거꾸로 봄)
+  static string Spell(List<List<int[]>> keys, int from, int how) {   // 친 글자. how: 0 = 적은 대로 · 1 = 한/영을 거꾸로 · 2 = 모두 영문 · 3 = 모두 한글
     StringBuilder b = new StringBuilder();
     for (int i = from; i < keys.Count; i++) {
       Hangul h = new Hangul();
-      foreach (int[] k in keys[i]) { if (k[0] == 0x0D) h.Other("\n"); else if (k[0] == 0x08) h.Backspace(); else if ((k[3] != 0) != flip && k[0] >= 0x41 && k[0] <= 0x5A) h.Jamo(Hangul.KeyJamo((char)('a' + (k[0] - 0x41)), k[1] != 0)); else h.Other(RecCore.AsciiOf(k[0], k[1] != 0, k[2] != 0).ToString()); }
+      foreach (int[] k in keys[i]) { if (k[0] == 0x0D) h.Other("\n"); else if (k[0] == 0x08) h.Backspace(); else if ((how > 1 ? how == 3 : (k[3] != 0) != (how == 1)) && k[0] >= 0x41 && k[0] <= 0x5A) h.Jamo(Hangul.KeyJamo((char)('a' + (k[0] - 0x41)), k[1] != 0)); else h.Other(RecCore.AsciiOf(k[0], k[1] != 0, k[2] != 0).ToString()); }
       h.End(); b.Append(h.Text);
     }
     return b.ToString();
@@ -15757,10 +15841,10 @@ public class RecHook {
     if (now == null || f.F.Kind == "date") return now == "" ? null : now;
     if (f.F.Kind == "combo") {   // 고르는 칸: 접힌 채로 값이 바뀌었거나(화살표), 친 글자로 시작하는 보기가 골라짐(같은 글자를 거듭 치면 다음 것)
       now = now.Trim(); if (now.Length == 0) return null; if (f.Was != null && f.Was.Trim() != now) return RecUia.Within<bool>(delegate () { return McType.Spread(f.F.E); }, 700, true) ? null : now;
-      for (int i = 0; i < 2; i++) { string s = Spell(f.Keys, Math.Max(0, f.Keys.Count - 1), i == 1).Trim(); if (s.Length > 0 && (now.StartsWith(s, StringComparison.OrdinalIgnoreCase) || now.StartsWith(s.Substring(s.Length - 1), StringComparison.OrdinalIgnoreCase))) return now; }
+      for (int i = 0; i < 4; i++) { string s = Spell(f.Keys, Math.Max(0, f.Keys.Count - 1), i).Trim(); if (s.Length > 0 && (now.StartsWith(s, StringComparison.OrdinalIgnoreCase) || now.StartsWith(s.Substring(s.Length - 1), StringComparison.OrdinalIgnoreCase))) return now; }
       return null;
     }
-    for (int i = 0; i < 4 && now.Length > 0; i++) { string s = Spell(f.Keys, i < 2 ? 0 : f.Keys.Count - 1, i % 2 == 1); if (s.Length > 0 && McType.Equal(now, s)) { f.Fit = true; f.Seg = i < 2 ? 0 : f.Keys.Count - 1; f.Flip = i % 2 == 1; return s; } }
+    for (int i = 0; i < 8 && now.Length > 0; i++) { string s = Spell(f.Keys, i < 4 ? 0 : f.Keys.Count - 1, i % 4); if (s.Length > 0 && McType.Equal(now, s)) { f.Fit = true; f.Seg = i < 4 ? 0 : f.Keys.Count - 1; f.Flip = i % 4; return s; } }
     return null;
   }
   bool Broke(Fill f) {   // 그 Enter 가 줄바꿈이었나 (여러 줄 칸)
@@ -15771,7 +15855,7 @@ public class RecHook {
   void Leave(bool keep) {   // 그 칸에서 할 일이 끝남
     Fill f = fill; if (f == null) return; f.Keep = keep; if (f.Nl != null) Broke(f); fill = null; lost = null;
     if (f.F.Kind == "pass") f.Val = "{" + f.First.SecretVar + "}"; else {
-      string now = Read(f.F); bool fit = f.Fit, flip = f.Flip; int seg = f.Seg; f.Val = Match(f, now) ?? (f.F.Kind == "combo" && !string.IsNullOrEmpty(now) ? null : Match(f, f.Last));   // 고르는 칸이 처음 값으로 돌아왔으면 고른 것이 없음
+      string now = Read(f.F); bool fit = f.Fit; int seg = f.Seg, flip = f.Flip; f.Val = Match(f, now) ?? (f.F.Kind == "combo" && !string.IsNullOrEmpty(now) ? null : Match(f, f.Last));   // 고르는 칸이 처음 값으로 돌아왔으면 고른 것이 없음
       if (f.Val == null && fit && f.F.Kind != "date" && f.F.Kind != "combo" && string.IsNullOrEmpty(now)) f.Val = Spell(f.Keys, seg, flip);   // 치자마자 Enter 로 저장해 칸이 비워졌거나 없어짐: 바로 앞까지 그대로 들어가고 있었음
     }
     if (f.Val == null) { if (f.F.Kind == "date") lost = f; } else if (f.Got) Fold(f); else fills.Add(f);
@@ -15932,6 +16016,12 @@ public class RecHook {
     } catch { }
     return fallback;
   }
+  // 지금 치는 글자가 한글인지. 한/영을 누른 뒤에는 정말 바뀌었는지 봄 (한국어 자판이 아닌 창·영문만 받는 칸에서는 눌러도 안 바뀜)
+  bool turned;
+  bool HangulNow() {
+    bool h = hangul; for (int i = 0; ; i++) { h = QueryHangul(hangul); if (PendingHangulToggles() % 2 == 1) h = !h; if (h == hangul || !turned || i >= 5) break; Thread.Sleep(30); }   // 그 창이 한/영 키를 아직 못 받았을 수 있음 → 조금 뒤 다시
+    turned = false; return h;
+  }
   static bool IsShift(int vk) { return vk == 0x10 || vk == 0xA0 || vk == 0xA1; }
   static bool IsCtrl(int vk) { return vk == 0x11 || vk == 0xA2 || vk == 0xA3; }
   static bool IsAlt(int vk) { return vk == 0x12 || vk == 0xA4 || vk == 0xA5; }
@@ -15943,6 +16033,17 @@ public class RecHook {
   void Dragged(Raw up) {   // 끌기: 누른 창과, 놓은 곳이 다른 창이면 그 창도 (제목 줄을 끌면 창이 따라 움직임 → 누를 때의 창으로 잼)
     RecStep s = Core.Latest; if (s == null || s.Type != "drag" || downAt == null) return; s.At = downAt; IntPtr r = RootAt(up.X, up.Y); if (r == down.Root) return;
     McBase b = OursAt(r) ? null : BaseAt(r, up.X, up.Y); if (b == null) b = new McBase(); else if (b.App == downAt.App && b.Title == downAt.Title) return; s.At2 = b;
+  }
+  // 📋 Ctrl+V: 녹화하는 동안 복사한 것이면 키 그대로(재생 때도 새로 복사하니까), 녹화 전에 복사해 둔 것이면 그 글을 적음 (Y3-B)
+  void Pasted(Raw r) {
+    string why = "", text = null; bool old = r.Clip != 0 && r.Clip == clipOut;
+    int st = r.Pass; if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1);
+    if (st != 1 && old) {
+      if (st < 0) why = "비밀번호 칸인지 확인하지 못해 복사해 둔 글을 적지 않았어요";
+      else { text = McClip.Text(out why); if (text != null && McClip.No() != r.Clip) { text = null; why = "녹화 전에 복사해 둔 글이에요"; } }
+      if (text == null) why += " — 실행할 때는 그때 복사돼 있는 것이 들어가요";
+    }
+    Core.Paste(r.T, text, st == 1, why);
   }
   void Handle(Raw r) {
     if (r.Kind == 5 || r.Kind == 6) {   // 🎯 가리키기 (F8 이면 더 오래 기다려 줌 — 뒤따르는 클릭이 없으니까)
@@ -16016,7 +16117,7 @@ public class RecHook {
     if (IsWin(vk)) { if (!win) soloWin = true; win = true; return; }
     soloAlt = soloWin = false;
     if (vk == 0x14) { caps = !caps; return; }
-    if (vk == 0x15) { hangul = !hangul; return; }
+    if (vk == 0x15) { hangul = !hangul; turned = true; return; }
     if (Ignored(vk)) return;
     DayOff();
     if (sw != null && sw.Held) { if (alt && (vk == 0x09 || vk == 0x0D || vk == 0x1B || vk == 0x20 || (vk >= 0x25 && vk <= 0x28))) return; Released(); }   // 창 고르는 화면에서 고르는 키 (Tab 을 거듭·화살표·Esc)
@@ -16024,12 +16125,10 @@ public class RecHook {
     bool tabbing = vk == 0x09 && alt && !ctrl && !win;   // 단축키는 모두 키 그대로 적고, 창 차례에 따라 가는 곳이 달라지는 Alt+Tab 만 따로 봄
     if (!tabbing && !win && OursAt(r.Fg)) return;
     McTop newly = tabbing ? null : Newly(r.Fg); RecStep had = Core.Latest; if (newly != null) { Leave(); Core.EndText(); }
-    bool pw = false, pwUnk = false;
+    bool pw = false, pwUnk = false; if (turned && Core.InText && vk >= 0x41 && vk <= 0x5A && !ctrl && !alt && !win) hangul = HangulNow();   // 치던 중에 한/영을 누름
     bool plain = !ctrl && !alt && !win, printable = plain && RecCore.AsciiOf(vk, shift, caps) != '\0', inText = Core.InText, first = printable && !inText; McType.Fld g = null;
     if (first) {   // 글자 구간을 새로 시작: 지금 한/영 상태(남은 한/영 키만큼 뒤집어 보정)와 비밀번호 칸인지 확인
-      bool h = QueryHangul(hangul);
-      if (PendingHangulToggles() % 2 == 1) h = !h;
-      hangul = h;
+      hangul = HangulNow();
       int st = r.Pass; if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1); if (st < 0 && !Moved()) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 1500, -1);   // 오류·시간 초과 = 모름
       if (Core.UseNames && st >= 0 && !Moved()) g = Grab();
       if (Moved()) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
@@ -16039,7 +16138,7 @@ public class RecHook {
     if (vk == 0x1B && fill != null && fill.F.Kind == "combo") fill = null;   // Esc 는 고른 것을 무름
     try { McTop hm = McWin.Now(r.Fg); if (hm == null) Core.HomeAt("", ""); else Core.HomeAt(hm.App, hm.Title); } catch { Core.HomeAt("", ""); }   // 🏠 (Y3)
     bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
-    Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
+    if (vk == 0x56 && ctrl && !alt && !win && !shift) Pasted(r); else Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
     TypedKey(vk, first, printable, inText, g);
     if (tabbing) Switching(Core.Latest, true, r.Fg, null);
     if (newly != null && Core.Latest != null && Core.Latest != had) { Core.PutWin(Core.Latest, newly); onTop = GetAncestor(newly.H, 3); }
@@ -16097,11 +16196,20 @@ public class RecPlayer {
   }
   bool SetClip(string s) { for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); return true; } catch { Thread.Sleep(150); } } return false; }
   // 글자 넣기: 매크로의 TypeText 와 같은 규칙(McType). 돌려주는 글: "" = 됨 · "+…" = 됐지만 알릴 것 · 그 밖 = 못 넣은 까닭
+  bool keep;   // 📋 뒤에 붙여넣기(Ctrl+V)가 있음 → 복사해 둔 것이 없어지지 않게 글자는 키보드로 (매크로의 clipPlan 과 같은 뜻)
+  static bool Keep(RecStep[] a, int i) {
+    for (int k = i + 1; k < a.Length; k++) {
+      if (a[k].Type == "text" && a[k].Clip) return false; if (a[k].Type == "webclick" && a[k].Act == "" && a[k].Target != null) { string n = a[k].Target.Name.Trim(); if (n.StartsWith("붙여넣기")) return true; if (n.StartsWith("복사") || n.StartsWith("잘라내기")) return false; }
+      if (a[k].Type != "hotkey") continue;
+      foreach (int[] c in a[k].Chords) { bool ct = Array.IndexOf(c, 0x11) >= 0 || Array.IndexOf(c, 0xA2) >= 0 || Array.IndexOf(c, 0xA3) >= 0; int z = c[c.Length - 1]; if ((ct && z == 0x56) || (!ct && z == 0x2D && c.Length > 1)) return true; if ((ct && (z == 0x43 || z == 0x58 || z == 0x2D)) || z == 0x2C || (!ct && z == 0x2E && c.Length > 1)) return false; }
+    }
+    return false;
+  }
   string Put(string s, AutomationElement only) {   // only = 이 칸에 키보드가 있을 때만(아니면 "~")
     McType.Quit = Quit;
     TyBox b = McType.FrontIsWeb() ? McType.LookIn(6000) : new TyBox(); if (only != null && !McType.Still(only)) return "~";
     if (b.Kind == "part") return McType.Part(b, s);
-    if (b.Keys) { McType.Type(s); return McType.Typed(b, s); }
+    if (b.Keys || (keep && s.IndexOf('\n') < 0)) { McType.Type(s); return b.Kind == "" ? "" : McType.Typed(b, s); }
     if (!SetClip(s)) return s.IndexOf('\n') < 0 && McType.Type(s) ? "" : "클립보드를 쓸 수 없어요";   // 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
     Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 });
     string why = b.Kind != "" ? McType.After(b, s) : "";
@@ -16137,7 +16245,7 @@ public class RecPlayer {
       for (int i = 0; i < steps.Length; i++) {
         RecStep s = steps[i];
         if (stop || F9()) { Status = "멈췄어요 (" + i + "/" + steps.Length + ")"; return; }
-        Status = "재생 " + (i + 1) + "/" + steps.Length + ": " + RecCore.Describe(s);
+        Status = "재생 " + (i + 1) + "/" + steps.Length + ": " + RecCore.Describe(s); keep = Keep(steps, i);
         switch (s.Type) {
           case "click": { int[] q = Moved(s.At, s.X, s.Y); Click(q[0], q[1], s.Button, s.Double); break; }
           case "webclick": {
@@ -16185,7 +16293,7 @@ public class RecPlayer {
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
             string off = AtHome(s.App, s.Title, true); if (off != "") { Status = "멈췄어요: " + RecCore.Describe(s) + " — " + off; return; }
-            string why = stop ? "" : Put(s.Text, null);
+            string why = stop ? "" : s.Clip ? (SetClip(s.Text.Replace("\n", "\r\n")) ? "" : "클립보드를 쓸 수 없어요") : Put(s.Text, null); if (s.Clip && why == "" && !stop) { Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 }); }
             if (stop) { Status = "멈췄어요"; return; }
             if (why.StartsWith("+")) note = " — " + (i + 1) + "번째 입력: " + why.Substring(1); else if (why != "") { Status = "글자를 못 넣어 멈췄어요: " + why; return; }
             break;
@@ -18089,9 +18197,11 @@ function recordedHere(o) {
     const nm = cleanVarName(v && v.name);
     if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
   });
+  let put = 0, clips = 0; const mine = new Set(add);
+  walkOn(cur.steps, x => { if (mine.has(x) && x.type === 'text' && x.clip === true) { if (put < 0) { x.type = 'hotkey'; x.preset = 'paste'; ['text', 'clip', 'how'].forEach(k => delete x[k]); } else clips++; } else put = clipUse(x) < 0 ? -1 : put; });   // 📋 이 작업방의 앞 동작이 복사한 것이면 그때 복사한 것을 붙여넣음
   save(); renderAll();
   if (at) { unfoldTo(first.id); const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
-  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
+  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}${clips ? ` · 📋 미리 복사해 두었던 글 ${clips}개는 그 글 그대로 넣어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
 }
 function importDesignText(text) {
   const o = parseDesignText(text);

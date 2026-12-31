@@ -12,13 +12,14 @@ function runSafe(l) { let y = false; walkOn(l.steps, s => { if (s.type === 'url'
 
 /* 이번에 들어갈 값 · 되돌리기 어려운 단추 · 하는 일의 수. 아는 {변수}는 채워서(날짜는 지금 돌리면 들어갈 값), 모르는 것은 {이름} 그대로 */
 function runLook(l, now) {
-  const V = new Map(), hide = new Set(secretVarNames(l)), left = new Set(daysLeft(l).map(x => x.id)), rows = [], press = []; let acts = 0;
+  const V = new Map(), hide = new Set(secretVarNames(l)), left = new Set(daysLeft(l).map(x => x.id)), rows = [], press = []; let acts = 0, put = false;
   (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V.set(n, String(v.value ?? '')); });
   const fill = t => String(t ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => (hide.has(k) ? '●●●●' : V.has(k) ? V.get(k) : m)), add = (s, name, v) => rows.push({ id: s.id, name, v: String(v).replace(/\s+/g, ' ').trim() || '(비움)', left: left.has(s.id) });
   walkOn(flatCalls(l).steps, s => {
     if (isRowsLoop(s)) { V.set(rowsVar(s), '(엑셀 줄 번호)'); if (cleanVarName(s.rowVar)) V.set(cleanVarName(s.rowVar), `(엑셀 ${rowsCol(s)}열)`); rowsCols(s).forEach(c => V.set(c.name, `(엑셀 ${c.col}열)`)); return; }
     if (s.type === 'setvar') { const n = cleanVarName(s.name); if (n) { if (s.from === 'date') V.set(n, flowDate(s.datePart, s.dateOffset, now, s.dateBase)); else if (s.from === 'text') V.set(n, fill(s.value)); else if (s.from === 'ask') V.set(n, '(실행할 때 물어요)'); else V.delete(n); } return; }
     if (isReadStep(s)) { V.delete(cleanVarName(s.readTo)); return; }
+    const cu = clipUse(s); if (cu > 0 && !put && s.type === 'hotkey') add(s, '붙여넣기 (Ctrl+V)', '실행할 때 복사돼 있는 것'); if (cu < 0) put = true;   // 📋
     if (['none', 'gone', 'move'].includes(s.act) || !RUN_ACT.has(s.type) || (s.type === 'aiask' && s.who === 'human')) return;
     acts++;
     if (isSetStep(s)) { const k = setKind(s), v = fill(s.value), on = setOnOff(v); add(s, sayWhat(s).replace(/^'([\s\S]+)' 칸$/, '$1'), setMasked(s) ? '●●●●' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v); }

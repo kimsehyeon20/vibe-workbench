@@ -61,12 +61,13 @@ function Keys([string]$s){ $v = @(foreach($k in $s.ToLower() -split '\+'){ if($V
 $HL = 'r', 'R', 's', 'e', 'E', 'f', 'a', 'q', 'Q', 't', 'T', 'd', 'w', 'W', 'c', 'z', 'x', 'v', 'g'; $HM = 'k', 'o', 'i', 'O', 'j', 'p', 'u', 'P', 'h', 'hk', 'ho', 'hl', 'y', 'n', 'nj', 'np', 'nl', 'b', 'm', 'ml', 'l'
 $HF = '', 'r', 'R', 'rt', 's', 'sw', 'sg', 'e', 'f', 'fr', 'fa', 'fq', 'ft', 'fx', 'fv', 'fg', 'a', 'q', 'qt', 't', 'T', 'd', 'w', 'c', 'z', 'x', 'v', 'g'
 function One([char]$c){ $k = [See]::VkKeyScanW($c); if($k -eq -1){ return $false }; $s = ($k -shr 8) -band 1; if($s){ [See]::Down(0x10) }; [See]::Down($k -band 0xFF); [See]::Up($k -band 0xFF); if($s){ [See]::Up(0x10) }; return $true }
+function HanOn(){ return ([Ime]::State() -match '0412') -and [Ime]::On() }   # 한국어 자판이 아닌 창은 늘 영문
 function TypeText([string]$s){   # 사람처럼 자판으로: 한글은 두벌식 자모를 하나씩, 한/영은 필요할 때 바꿈
   $han = $s -match '[가-힣]'; if($han -and [Ime]::State() -notmatch '0412'){ [void][Ime]::Korean() }; $bad = ''
   foreach($c in $s.Replace('\n', "`n").Replace('\t', "`t").ToCharArray()){
-    $u = [int]$c; if($u -ge 0xAC00 -and $u -le 0xD7A3){ if(-not [Ime]::On()){ [See]::Down(0x15); [See]::Up(0x15); Start-Sleep -Milliseconds 120 }; $u -= 0xAC00; foreach($k in ($HL[[math]::Floor($u / 588)] + $HM[[math]::Floor(($u % 588) / 28)] + $HF[$u % 28]).ToCharArray()){ [void](One $k) }; continue }
+    $u = [int]$c; if($u -ge 0xAC00 -and $u -le 0xD7A3){ if(-not (HanOn)){ [See]::Down(0x15); [See]::Up(0x15); Start-Sleep -Milliseconds 120 }; $u -= 0xAC00; foreach($k in ($HL[[math]::Floor($u / 588)] + $HM[[math]::Floor(($u % 588) / 28)] + $HF[$u % 28]).ToCharArray()){ [void](One $k) }; continue }
     if($c -eq "`n"){ [See]::Down(0x0D); [See]::Up(0x0D); continue }; if($c -eq "`t"){ [See]::Down(9); [See]::Up(9); continue }
-    if([char]::IsLetter($c) -and [Ime]::On()){ [See]::Down(0x15); [See]::Up(0x15); Start-Sleep -Milliseconds 120 }
+    if([char]::IsLetter($c) -and (HanOn)){ [See]::Down(0x15); [See]::Up(0x15); Start-Sleep -Milliseconds 120 }
     if(-not (One $c)){ $bad += $c }
   }
   if($bad){ return " (자판에 없는 글자는 못 침: $bad)" }; return ''

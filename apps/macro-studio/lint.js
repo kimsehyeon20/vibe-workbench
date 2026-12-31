@@ -23,11 +23,16 @@ function lintNoTwice(s) {
 function lintRun(l) {
   const out = [];
   let schedTold = false;
+  const keep = clipPlan(l.steps, new Set(secretVarNames(l))); let put = false;   // 📋 복사해 둔 것 (Y3)
   const add = (s, level, title, why, fix) => out.push({ id: s.id, level, title, why, fix, desc: stepType(s).label + ' — ' + stepDesc(s) });
   const visit = (all, inRepeat) => {
     const arr = all.filter(x => !isOff(x));   // ⏸ 꺼 둔 동작(묶음이면 안까지)은 안 봄 — 앞뒤 동작도 꺼 둔 것을 빼고 셈 (고치기는 진짜 목록 all 에)
     arr.forEach((s, i) => {
       const next = arr[i + 1], prev = arr[i - 1];
+      // 0) 📋 복사와 붙여넣기 사이에서 클립보드를 써 버림 · 복사한 적이 없는데 붙여넣음
+      const cu = clipUse(s);
+      if (keep.get(s.id) === 'lose') { const c = !textRefs(isSetStep(s) ? s.value : s.text).some(k => secretVarNames(l).includes(k)) && !/[\r\n]/.test(String((isSetStep(s) ? s.value : s.text) ?? '')); add(s, 'warn', '복사해 둔 것이 없어져요', `이 동작이 글자를 넣으면서 클립보드를 써요. 그래서 앞에서 복사·잘라내기 한 것(파일도)이 없어지고, 뒤의 붙여넣기에는 다른 것이 들어가요. ${c ? '키보드로 치게 바꿔요.' : '이 동작을 복사하기 앞이나 붙여넣은 뒤로 옮기세요.'}`, c ? () => { s.how = 'keys'; } : null); }
+      if (cu > 0 && !put && s.type === 'hotkey') { put = true; add(s, 'tip', '실행할 때 복사돼 있는 것을 붙여넣어요', '앞에 복사하는 동작이 없어요. 매크로를 켜기 전에 넣을 것을 복사해 두세요. 늘 같은 글이면 이 동작을 "글자 입력"으로 바꾸고 그 글을 적으세요.', null); } else if (cu < 0) put = true;
       // 1) 녹화한 좌표 클릭 → 이름(숨은 이름·옆 글자)으로 찾기
       if (s.type === 'click' && lintKnown(s)) {
         const w = recBest(s.rec), how = WAY_RO[w ? w.by : 'name'];
