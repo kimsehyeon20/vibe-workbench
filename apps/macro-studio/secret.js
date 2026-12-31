@@ -111,18 +111,23 @@ function secLine() {
 /* ---------- 🔌 에이전트 연결: 어떤 AI·주소·모델·키 (내용은 desk.js 의 deskAiHtml) ---------- */
 function agentTop() {   // 맨 위 단추의 글자
   const b = document.querySelector('#desk-bar [data-desk="agent"]'), a = desk.ai || {}; if (!b) return;
-  b.innerHTML = a.has ? `🔌 연결됨<small>${escapeHtml(String(a.model || DESK_KIND_S[a.kind] || '').slice(0, 22))}</small>` : a.set ? '🔌 키 다시 넣기' : '🔌 AI 에이전트 연결'; b.classList.toggle('on', !!a.has);
+  b.innerHTML = a.has ? `🔌 연결됨<small>${escapeHtml(String(a.model || DESK_KIND_S[a.kind] || '').slice(0, 22))}</small>` : typeof agt === 'object' && agt.on ? '🔌 에이전트 켜짐' : a.set ? '🔌 키 다시 넣기' : '🔌 AI 에이전트 연결'; b.classList.toggle('on', !!a.has);
   b.title = a.has ? '어떤 AI 에 연결했는지 보고 바꾸기' : 'AI 로 매크로를 만들고 고치려면 여기서 API 를 연결하세요 (없어도 녹화·실행은 다 돼요)';
 }
 function agentOpen() {
   if (document.querySelector('.agent-box')) return;
   const d = document.createElement('dialog'); d.className = 'ask-box agent-box'; d.setAttribute('aria-labelledby', 'agent-t'); desk.aiEdit = false; desk.aiKind = ''; desk.aiModels = null; desk.aiSay = null;
-  d.innerHTML = '<h3 id="agent-t">🔌 AI 에이전트 연결</h3><p>말로 부탁하면 매크로를 만들고 고쳐 줄 <b>AI</b> 를 이어 두는 곳이에요. <b>연결하지 않아도 녹화·고치기·실행은 다 돼요.</b></p><details class="agent-what"><summary>API 키가 뭔가요? 어디서 받나요? 돈이 드나요?</summary><p><b>API 키</b> = AI 회사가 주는 긴 비밀번호 같은 거예요. 이 프로그램이 그 AI 에게 물어볼 때 "이 사람 것으로 물어요"라고 보여 줘요.</p><p><b>받는 곳</b> — 회사에서 쓰는 AI 면 전산·AI 담당자에게 "API 주소와 키"를 물어보세요. 개인이 쓰는 Claude 는 platform.claude.com 에서 만들어요(채팅 구독과는 따로예요).</p><p><b>요금</b> — 말로 부탁할 때마다 그 AI 회사에 쓴 만큼 나가요. 만들어 둔 매크로를 실행하는 데는 안 나가요(AI 에게 묻는 동작을 넣은 것은 빼고요).</p></details><div class="agent-body"></div><p class="agent-say" id="agent-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" id="agent-close" data-a="no">닫기</button></div>';
+  d.innerHTML = '<h3 id="agent-t">🔌 AI 에이전트 연결</h3><p>말로 부탁하면 매크로를 만들고 고쳐 줄 <b>AI</b> 를 이어 두는 곳이에요. <b>연결하지 않아도 녹화·고치기·실행은 다 돼요.</b></p><div class="agent-tabs" role="tablist" aria-label="잇는 방법"><button type="button" role="tab" data-tab="api">이 프로그램 안에서 부탁하기<small>AI 회사의 API 키가 있어야 해요</small></button><button type="button" role="tab" data-tab="mcp">Claude Code · Codex 에서 부탁하기<small>키 없이 — 그 AI 가 이 프로그램을 써요</small></button></div><details class="agent-what"><summary>API 키가 뭔가요? 어디서 받나요? 돈이 드나요?</summary><p><b>API 키</b> = AI 회사가 주는 긴 비밀번호 같은 거예요. 이 프로그램이 그 AI 에게 물어볼 때 "이 사람 것으로 물어요"라고 보여 줘요.</p><p><b>받는 곳</b> — 회사에서 쓰는 AI 면 전산·AI 담당자에게 "API 주소와 키"를 물어보세요. 개인이 쓰는 Claude 는 platform.claude.com 에서 만들어요(채팅 구독과는 따로예요).</p><p><b>요금</b> — 말로 부탁할 때마다 그 AI 회사에 쓴 만큼 나가요. 만들어 둔 매크로를 실행하는 데는 안 나가요(AI 에게 묻는 동작을 넣은 것은 빼고요).</p></details><div class="agent-body"></div><p class="agent-say" id="agent-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" id="agent-close" data-a="no">닫기</button></div>';
   const end = () => { d.querySelectorAll('input[type="password"]').forEach(x => { x.value = ''; }); d.close(); d.remove(); desk.aiEdit = false; agentTop(); if (typeof aiRender === 'function' && document.getElementById('ai-body')) { aiReq(); aiRender(); } };
   d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const b = d.querySelector('#desk-ai-save'); if (b) b.click(); } });
-  d.querySelector('[data-a="no"]').onclick = end; document.body.append(d); agentDraw(); d.showModal(); const f = d.querySelector('#desk-ai-k') || d.querySelector('button'); if (f) f.focus();
+  d.querySelector('[data-a="no"]').onclick = end; agt.tab = agt.on && !(desk.ai || {}).has ? 'mcp' : 'api'; d.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { agt.tab = b.dataset.tab; agentSay(''); agentDraw(); }; b.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const o = d.querySelector(`[data-tab]:not([data-tab="${b.dataset.tab}"])`); o.focus(); o.click(); } }; });
+  document.body.append(d); agentDraw(); d.showModal(); const f = d.querySelector('#desk-ai-k') || d.querySelector('button'); if (f) f.focus();
 }
-function agentDraw() { const b = document.querySelector('.agent-body'); if (b) { b.innerHTML = deskAiHtml(); deskAiBind(); } agentTop(); }
+function agentDraw() {
+  const b = document.querySelector('.agent-body'); if (!b) { agentTop(); return; }
+  const mcp = agt.tab === 'mcp', d = b.closest('dialog'); d.querySelectorAll('[data-tab]').forEach(x => { const on = x.dataset.tab === agt.tab; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; }); d.querySelector('.agent-what').hidden = mcp;
+  b.innerHTML = mcp ? agtHtml() : deskAiHtml(); if (mcp) agtBind(); else deskAiBind(); agentTop();
+}
 function agentSay(t, kind) { const e = document.getElementById('agent-say'); if (e) { e.textContent = t || ''; e.className = 'agent-say' + (kind ? ' ' + kind : ''); } }
 
 /* 동작을 고치면(묻는 동작을 넣거나 지우면) 🔒 줄도 따라 바뀜 */

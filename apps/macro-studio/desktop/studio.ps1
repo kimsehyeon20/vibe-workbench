@@ -43,7 +43,7 @@ function SameFile([string]$p, [byte[]]$b){
   return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($p)) -ceq [Convert]::ToBase64String($b)
 }
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
+$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images|look)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
 function LoopDir([string]$f){ if($f -cnotmatch '\Amacro-[0-9]{1,6}\z'){ throw "작업방 폴더 이름이 이상해요: $f" }; return (Join-Path $Root $f) }
 function TextOf($m){   # 나눠 보낸 글이면 합침
   $k = [string]$m.key; if($k -eq ''){ return [string]$m.text }
@@ -53,6 +53,7 @@ function TextOf($m){   # 나눠 보낸 글이면 합침
 
 # ---------- 작업방 ----------
 function DoHello($m){
+  $script:agent = $false
   $ws = Join-Path $Prog 'workspace.json'; $from = 'workspace'
   if($m.alt -eq $true -and (Test-Path -LiteralPath $ws)){   # 작업방 파일이 깨졌음: 따로 남기고 프로그램이 남긴 가장 최근 판으로
     [System.IO.File]::Copy($ws, (Join-Path $Prog 'workspace.bad.json'), $true); [System.IO.File]::Delete($ws)
@@ -565,6 +566,50 @@ function WatchTick($out){
   $s = J @{ ev = 'watch'; list = (WatchSay) }; if($s -cne $script:wsaid -and ($script:wsaid -ne '' -or $script:watch.Count)){ $script:wsaid = $s; [void]$out.Add($s) }
 }
 
+# ---------- 🔌 AI 에이전트가 이 프로그램을 쓰기 (MCP): 연결 프로그램(mcp.ps1)과 program\agent 폴더의 쪽지로만 주고받음. 하는 일은 모두 화면(mcp.js)이 함 ----------
+$Box = Join-Path $Prog 'agent'; $script:agent = $false; $script:look = $null
+function DoAgent($m){
+  $on = Join-Path $Box 'on.txt'
+  switch -CaseSensitive ([string]$m.what){
+    'look'  { }
+    'set'   { if($m.on -eq $true){ WriteSafe $on (Bytes 'AI 에이전트 연결이 켜져 있어요. 끄려면 프로그램의 [🔌 AI 에이전트 연결]에서.' $true) } elseif(Test-Path -LiteralPath $on){ [System.IO.File]::Delete($on) } }
+    'ready' { $script:agent = $true }
+    'front' { & $script:Back; return @{} }
+    default { throw ('모르는 부탁이에요: ' + [string]$m.what) }
+  }
+  return @{ on = (Test-Path -LiteralPath $on -PathType Leaf); cmd = $psExe; args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Prog 'mcp.ps1')) }
+}
+function DoAgentAns($m){
+  $n = [string]$m.for; if($n -cnotmatch '\A[0-9a-f]{32}\z'){ throw '쪽지 이름이 이상해요' }
+  WriteSafe (Join-Path $Box ($n + '.ans')) (Bytes (TextOf $m) $false); return @{}
+}
+function AgentTick($out){   # 새 쪽지 → 화면으로. 오래된 것은 치움
+  if(-not $script:agent -or -not [System.IO.Directory]::Exists($Box)){ return }
+  $on = [System.IO.File]::Exists((Join-Path $Box 'on.txt'))
+  foreach($p in [System.IO.Directory]::GetFiles($Box)){
+    if([System.IO.Path]::GetFileName($p) -cnotmatch '\A([0-9a-f]{32})\.(ask|ans|tmp|ans\.tmp)\z'){ continue }; $n = $Matches[1]; $k = $Matches[2]
+    try {
+      $i = New-Object System.IO.FileInfo $p; $old = ([DateTime]::UtcNow - $i.LastWriteTimeUtc).TotalSeconds
+      if($k -cne 'ask'){ if($old -gt 600){ [System.IO.File]::Delete($p) }; continue }
+      $t = $null; if($on -and $i.Length -le 2000000 -and $old -lt 120){ $t = ReadText $p }
+      [System.IO.File]::Delete($p); if($t){ $q = $t | ConvertFrom-Json; $w = [string]$q.who; [void]$out.Add((J @{ ev = 'agent'; id2 = $n; who = $w.Substring(0, [Math]::Min(60, $w.Length)); raw = [string]$q.raw })) }
+    } catch {}   # 잠깐 잠겨 있음 → 다음에
+  }
+}
+function DoLook($m, $id){   # 👁 떠 있는 창들과 한 창의 단추·칸 이름 (tools\look.ps1). 답은 나중에
+  $f = Join-Path (Join-Path $Root 'tools') 'look.ps1'; if($script:look){ throw '지금 창을 읽고 있어요. 끝난 뒤에 다시 하세요.' }
+  if(-not (Test-Path -LiteralPath $f)){ throw "창을 읽는 도구가 없어요: $f" }
+  $t = [string]$m.title; $live = Join-Path (Join-Path $Data 'live') ([guid]::NewGuid().ToString('N') + '.json'); WriteSafe $live (Bytes (J @{ title = $t.Substring(0, [Math]::Min(200, $t.Length)); text = ($m.text -eq $true) }) $false)
+  $p = StartPs $f (' -Live "' + $live + '"') 'Minimized'; try { [void]$p.Handle } catch {}
+  $script:look = @{ proc = $p; live = $live; id = $id; t0 = (Get-Date) }
+}
+function LookTick($out){
+  $w = $script:look; if(-not $w){ return }; $late = ((Get-Date) - $w.t0).TotalSeconds -gt 40; if(-not $w.proc.HasExited -and -not $late){ return }
+  $script:look = $null; $o = @{ id = $w.id; ok = $true; text = '' }
+  if($late){ try { $w.proc.Kill() } catch {}; $o = @{ id = $w.id; ok = $false; err = '윈도우가 40초 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.' } } else { try { $o.text = [string](ReadText $w.live) } catch {} }
+  try { [System.IO.File]::Delete($w.live) } catch {}; [void]$out.Add((J $o))
+}
+
 # ---------- 화면의 말 받기 ----------
 function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
   $id = 0
@@ -577,6 +622,9 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'web.done' { $r = DoWebDone }
       'put'      { $r = DoPut $m }
       'keep'     { $r = DoKeep $m }
+      'agent'    { $r = DoAgent $m }
+      'agent.ans' { $r = DoAgentAns $m }
+      'look'     { DoLook $m $id; return '' }
       'run'      { $r = DoRun $m }
       'run.stop' { $r = DoRunStop }
       'log.read' { $r = DoLogRead $m }
@@ -627,6 +675,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
     }
   }
   try { WatchTick $out } catch {}   # 🚦 때문에 실행 끝남 같은 말이 막히지 않게
+  try { AgentTick $out; LookTick $out } catch {}
   if(SecTidy){ $o = SecSay; $o.ev = 'sec'; [void]$out.Add((J $o)) }   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()

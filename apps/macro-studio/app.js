@@ -16528,6 +16528,102 @@ function genImageCapturer(names, imgDir) {
 }
 /* 이미지 관리 (tools\images.ps1): 공용 폴더의 이미지 목록·있음/없음, 이름 정해 미리 찍기·다시 찍기·삭제.
    macros.json 에서 모든 작업방이 쓰는 이미지 이름을 모아 보여줌. PS·파이썬 묶음 공통(둘 다 공용 폴더를 읽음) */
+/* 👁 창 보기 (X1): AI 에이전트가 "지금 떠 있는 창에 어떤 단추·칸이 있나"를 물을 때 PC 프로그램이 창 없이 돌림 (mcp.js look_window).
+   읽기만 함 — 누르거나 앞으로 가져오지 않음. 칸에 적힌 값은 읽지 않고, 화면의 글은 사람이 '값도 보여 주기'를 켠 때만. 이름·옆 글자·몇 번째는 매크로가 찾는 부품(McNear·McPage) 그대로라 그대로 적으면 맞음 */
+const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public class Seen { public string K = "", Name = "", Id = ""; public bool Gray, Off; public int Nth, Of; public List<NearLabel> Near = new List<NearLabel>(); }
+  public static int More = 0; public static List<string> Words = new List<string>();
+  static string Cut(string s) { s = System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); return s.Length > 120 ? s.Substring(0, 120) + "…" : s; }
+  public static List<Seen> Show(AutomationElement top, string auto, int most, int ms, bool words) {
+    List<Seen> o = new List<Seen>(); More = 0; Words.Clear(); if (top == null) return o;
+    int t0 = Environment.TickCount, lists = 0; Scan s = Read(top); List<int> pick = new List<int>();
+    Dictionary<string, List<int>> same = new Dictionary<string, List<int>>();   // 눈에 보이는 같은 종류·같은 이름
+    for (int c = 0; c < s.C.Count; c++) {
+      string n = Cut(s.CE[c].Cached.Name); if (n.Length == 0 || s.C[c][4] == 1) continue;
+      string k = s.C[c][5] + "|" + n; List<int> l; if (!same.TryGetValue(k, out l)) same[k] = l = new List<int>(); l.Add(c);
+    }
+    for (int off = 0; off < 2; off++) for (int c = 0; c < s.C.Count; c++) {   // 보이는 것 먼저 채우고 남으면 화면 밖
+      int k = s.C[c][5]; if (s.C[c][4] != off) continue;
+      if (k > RADIO + 2 && Cut(s.CE[c].Cached.Name).Length == 0) continue;   // 이름 없는 링크·메뉴·목록 줄은 가리킬 수 없음
+      if (pick.Count >= most || (k >= LIST && ++lists > 20)) { More++; continue; }
+      pick.Add(c);
+    }
+    pick.Sort();
+    foreach (int c in pick) {
+      Seen x = new Seen(); int[] r = s.C[c]; x.K = KIND[r[5]].Length > 0 ? KIND[r[5]] : "any"; x.Name = Cut(s.CE[c].Cached.Name); x.Gray = r[6] == 0; x.Off = r[4] == 1;
+      if (x.Name.Length > 0) {
+        List<int> l; if (!x.Off && same.TryGetValue(r[5] + "|" + x.Name, out l) && l.Count > 1) {
+          List<int[]> at = new List<int[]>(); foreach (int i in l) at.Add(new int[] { (s.C[i][0] + s.C[i][2]) / 2, (s.C[i][1] + s.C[i][3]) / 2, s.C[i][1], s.C[i][3], i });
+          x.Of = l.Count; x.Nth = RowOrder(at).IndexOf(l.IndexOf(c)) + 1;
+        }
+      } else if (Environment.TickCount - t0 < ms) {
+        try { string id = (s.CE[c].Current.AutomationId ?? "").Trim(); if (id.Length <= 200 && !System.Text.RegularExpressions.Regex.IsMatch(id, auto, System.Text.RegularExpressions.RegexOptions.IgnoreCase)) x.Id = id; } catch { }
+        foreach (NearLabel L in Labels(s, c)) if (x.Near.Count < 2) { if (L.Sure) x.Near.Insert(0, L); else x.Near.Add(L); }
+        if (r[5] > RADIO && x.Id.Length == 0 && x.Near.Count == 0) { More++; continue; }
+      }
+      o.Add(x);
+    }
+    if (words) for (int t = 0; t < s.T.Count && Words.Count < 150; t++) { string w = Cut(s.Raw[t]); if (s.T[t][4] == 0 && w.Length > 0 && !Words.Contains(w)) Words.Add(w); }
+    return o;
+  }
+}`;
+function genLook() {
+  return [
+    '# -*- 창 보기 -*-  (떠 있는 창 이름 + 한 창의 단추·칸 이름. 읽기만 하고 아무것도 누르거나 바꾸지 않아요 · 프로그램의 [🔌 AI 에이전트 연결]이 씀)',
+    'param([string]$Live)   # 부탁({title,text})이 든 파일. 답도 여기에',
+    "$ErrorActionPreference = 'Stop'",
+    'function Done($o){ [System.IO.File]::WriteAllText($Live, ($o | ConvertTo-Json -Compress -Depth 6), (New-Object System.Text.UTF8Encoding $false)); exit 0 }',
+    'function WinRow($w, $on){ $u = [McView]::Clean($w.Url); $t = $w.Title; if($t.Length -gt 100){ $t = $t.Substring(0, 100) + \'…\' }; return @{ title = $t; app = $w.App; url = $u; min = [bool]$w.Min; on = $on } }',
+    'function LookAt($title, $words){',
+    '  $all = @([McWin]::All() | Where-Object { -not [McView]::Ours($_.Title) }); $webs = [McView]::Webs(1500, 8)',
+    '  foreach($w in $all){ foreach($b in $webs){ if($b.H -eq $w.H){ $w.Url = $b.Url } } }',
+    '  $w = $null; $say = \'\'; $low = $title.Trim().ToLowerInvariant()',
+    "  if($low -ne ''){",
+    '    foreach($x in $all){ if($null -eq $w -and $x.Title.ToLowerInvariant().Contains($low)){ $w = $x } }',
+    '    foreach($x in $all){ if($null -eq $w -and ($x.Url.ToLowerInvariant().Contains($low) -or $x.App.ToLowerInvariant() -eq $low)){ $w = $x } }',
+    "    if($null -eq $w){ $say = \"'\" + $title + \"' 이(가) 든 창이 없어요. 위의 제목 가운데서 고르거나, 사용자에게 그 화면을 열어 달라고 하세요.\" }",
+    '  } else {',
+    '    if($webs.Count -gt 0){ foreach($x in $all){ if($x.H -eq $webs[0].H){ $w = $x } } } else { $f = [McView]::Front(); if($null -ne $f){ foreach($x in $all){ if($x.H -eq $f.H){ $w = $x } } } }',
+    '  }',
+    '  $items = @(); $lines = @(); $more = 0',
+    "  if($null -ne $w -and $w.Min){ $say = '그 창은 아래로 내려가 있어(최소화) 안을 읽을 수 없어요. 사용자에게 창을 띄워 달라고 하세요.' }",
+    '  elseif($null -ne $w){',
+    '    $web = [McView]::IsWeb($w.App); $top = [System.Windows.Automation.AutomationElement]::FromHandle($w.H); $got = $null; $try = 0; $page = $null',
+    '    while($true){   # 브라우저는 처음 물으면 아직 안 알려 주기도 함 → 잠깐 뒤 다시',
+    '      $page = [McPage]::In($top); if($null -ne $page){ $got = [McNear]::Show($page, ' + psStr(AUTO_ID) + ', 250, 8000, $words) }',
+    '      $try++; if(($null -ne $got -and $got.Count -ge 3) -or $try -ge $(if($web){ 8 } else { 2 })){ break }; Start-Sleep -Milliseconds 600',
+    '    }',
+    '    if($null -eq $page){ $say = \'페이지가 아직 안 보여요 (여는 중일 수 있어요). 잠시 뒤 다시 하세요.\' }',
+    "    elseif([McPage]::Alert){ $say = '지금 브라우저 알림 창이 떠 있어 그 창만 보여요.' }",
+    "    elseif($got.Count -eq 0){ $say = '이 창에서는 단추·칸을 하나도 못 읽었어요. 관리자 권한으로 켠 창이거나 그림으로 그린 화면일 수 있어요 — 사용자에게 [● 녹화]로 그 부분을 녹화해 달라고 하세요.' }",
+    '    if($null -ne $got){',
+    '      $more = [McNear]::More; $lines = @([McNear]::Words | ForEach-Object { [string]$_ })',
+    '      $items = @($got | ForEach-Object { $i = @{ k = $_.K; name = $_.Name }; if($_.Id -ne \'\'){ $i.id = $_.Id }; if($_.Gray){ $i.gray = $true }; if($_.Off){ $i.off = $true }; if($_.Of -gt 1){ $i.nth = $_.Nth; $i.of = $_.Of }; if($_.Near.Count -gt 0){ $i.near = @($_.Near | ForEach-Object { @{ text = $_.Text; side = $_.Side; nth = $_.Nth } }) }; $i })',
+    '    }',
+    '  }',
+    '  $rows = @(); foreach($x in $all){ if($rows.Count -lt 20){ $rows += (WinRow $x ($null -ne $w -and $x.H -eq $w.H)) } }',
+    '  return @{ wins = $rows; items = $items; more = $more; say = $say; lines = $lines }',
+    '}',
+    '$step = \'\'',
+    'try {',
+    '  $q = [System.IO.File]::ReadAllText($Live) | ConvertFrom-Json',
+    ...psDpiFix(),
+    '  try { [DpiFix]::Apply() } catch {}',
+    "  $step = 'uia'; Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; try { Add-Type -AssemblyName WindowsBase } catch {}; " + UIA_WAKE,
+    "  $lookCs = @'",
+    NEAR_USING,
+    ...PAGE_CS.split('\n'),
+    ...VIEW_CS.split('\n'),
+    ...LOOK_CS.split('\n'),
+    "'@",
+    '  ' + PS_NEAR_ADD.replace('$nearCs', '$lookCs') + "; $step = 'read'",
+    '  Done (LookAt ([string]$q.title) ($q.text -eq $true))',
+    '} catch {',
+    "  $m = ([string]$_.Exception.Message -split \"`r?`n\")[0]; if($m.Length -gt 160){ $m = $m.Substring(0, 160) }",
+    "  Done @{ err = $(if($step -eq 'uia'){ '이 PC 에서는 화면의 단추·칸을 이름으로 읽을 수 없어요 (회사 보안 설정일 수 있어요 — 전산 담당자에게 물어보세요): ' } else { '창을 읽다가 멈췄어요. 화면이 바뀌는 중일 수 있으니 다시 해 보세요: ' }) + $m }",
+    '}',
+  ].join('\n');
+}
+
 function genImageManager() {
   return [
     '# -*- 이미지 관리 -*-  (공용 이미지 폴더: 쓰는 이미지 목록·있음/없음, 미리 찍기·다시 찍기·삭제)',
@@ -17280,6 +17376,7 @@ function packFiles(built, chain = [], lang = 'ps', loops = state.loops) {   // l
     T('tools/pc-check.ps1', genPcCheck(), true),
     T('tools/auto.ps1', genAuto().replace(/\n/g, '\r\n'), true),
     T('tools/images.ps1', genImageManager(), true),
+    T('tools/look.ps1', genLook().replace(/\r?\n/g, '\r\n'), true),
     T('tools/macros.json', JSON.stringify({ kind: 'macro-studio-pack', v: 1, app: APP_VERSION, built: built || '', pack: chain[chain.length - 1] || '', chain, macros: list }, null, 1)),
     // 받을 때마다 새 이름(덮어써지지 않게) → 웹 데이터를 잃어도 가장 최근 것으로 복원
     T(`tools/backup-${(built || '').replace(/[^0-9]/g, '').replace(/^(\d{8})(\d{4}).*$/, '$1-$2') || 'latest'}.json`, JSON.stringify({ ...state, packedAt: built || state.packedAt, packIds: chain.length ? chain : state.packIds }, null, 1)),

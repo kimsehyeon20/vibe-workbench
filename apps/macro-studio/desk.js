@@ -41,7 +41,7 @@ function deskOnMessage(m) {
     if (m.ok) w.yes(m); else w.no(Object.assign(new Error(m.err || '알 수 없는 오류'), { why: m.why || '', plain: true }));
     return;
   }
-  const f = { log: deskLog, 'run.end': deskRunEnd, rec: deskRecLive, 'rec.end': deskRecEnd, 'pick.end': deskPickEnd, bye: deskBye, sec: x => secGot(x), watch: x => watchGot(x), 'watch.end': () => setTimeout(deskLasts, 300) }[m.ev];
+  const f = { log: deskLog, 'run.end': deskRunEnd, rec: deskRecLive, 'rec.end': deskRecEnd, 'pick.end': deskPickEnd, bye: deskBye, sec: x => secGot(x), watch: x => watchGot(x), 'watch.end': () => setTimeout(deskLasts, 300), agent: x => agtGot(x) }[m.ev];
   if (f) f(m);
 }
 
@@ -97,7 +97,7 @@ async function deskRun(mode = 'run', told) {   // told = 방금 창에서 골라
   if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   if (!l.steps.length) { toast('먼저 ● 녹화하거나 동작을 추가하세요'); return; }
   if (real && hasIssues(l) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
-  if (mode === 'run') { const a = await askRun(l); if (!a || !state.loops.includes(l)) return; if (activeId !== l.id) { activeId = l.id; renderAll(); } if (a === 'dry') return deskRun('dry', true); if (desk.run || desk.rec) return; }   // ▶ 진짜로 하기 전에 한 번 (ask.js)
+  if (mode === 'run' && told !== 'agent') { const a = await askRun(l); if (!a || !state.loops.includes(l)) return; if (activeId !== l.id) { activeId = l.id; renderAll(); } if (a === 'dry') return deskRun('dry', true); if (desk.run || desk.rec) return; }   // ▶ 진짜로 하기 전에 한 번 (ask.js)
   if ((mode === 'dry' || mode === 'step') && !told && (!await askFirst(mode) || desk.run || desk.rec)) return;   // 처음 한 번: 무엇이 뜨고 무엇을 누르나 (ask.js)
   const sec = await secReady(l, l.steps, mode).catch(e => { toast(e.message); return null; }); if (!sec || desk.run || desk.rec) return;   // 🔒 모자란 암호만 물음 (secret.js)
   if (mode === 'run') runNew.delete(l.id);
@@ -138,12 +138,12 @@ function deskLead(l, steps) {
 }
 /* 일부만 실행할 때도 앞에 켜 둔 🧹 는 같이 (안 그러면 [이 동작만]이 공지 창에 막힘) */
 function deskGuards(l, steps) { const has = new Set(), out = []; walkSteps(steps, x => has.add(x.id)); let on = true; walkOn(l.steps, x => { if (x.id === steps[0].id) on = false; if (on && isGuard(x) && !has.has(x.id) && !guardIssue(x)) out.push({ ...JSON.parse(JSON.stringify(x)), id: 'partvar8' + out.length }); }); return out; }
-async function deskPart(id, onward, look) {
+async function deskPart(id, onward, look, okd) {   // okd = 벌써 허락받음 (에이전트의 부탁, mcp.js)
   const l = activeLoop(); if (desk.run || desk.rec) { toast(desk.run ? '지금 돌고 있는 매크로가 있어요' : '녹화를 먼저 끝내세요'); return; }
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
   if (!onward) { delete steps[0].off; if (DESK_ALONE[steps[0].type]) { toast('이 동작은 혼자서는 할 일이 없어요'); return; } }
   if (anyStep(steps, stepIssue) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
-  if (!look && onward) { const a = await askRun(l, steps, Array.isArray(onward) ? `고른 ${steps.length}개만` : onward === 'to' ? `${stepNo(steps[steps.length - 1].id, l.steps)}까지` : `${stepNo(steps[0].id, l.steps)}부터 끝까지`); if (!a || desk.run || desk.rec || activeLoop() !== l) return; }
+  if (!look && onward && !okd) { const a = await askRun(l, steps, Array.isArray(onward) ? `고른 ${steps.length}개만` : onward === 'to' ? `${stepNo(steps[steps.length - 1].id, l.steps)}까지` : `${stepNo(steps[0].id, l.steps)}부터 끝까지`); if (!a || desk.run || desk.rec || activeLoop() !== l) return; }
   const pre = [];
   for (const n of deskNeedVars(l, steps)) {
     const day = dayVar(l, n); if (day) { pre.push({ ...JSON.parse(JSON.stringify(day)), id: 'partvar' + pre.length }); continue; }
@@ -571,6 +571,7 @@ async function deskBoot() {
     if (web && o) deskOfferWeb(web); else if (web) await deskCall('web.done');
     deskBar();
     await deskPut([]);   // 공용 도구(녹화기·메뉴)
+    agtStart();   // 🔌 이 PC 의 AI 에이전트가 부탁한 것을 이제부터 받음 (켜 둔 때만, mcp.js)
     deskIconSoon();
   } catch (e) { desk.msg = { kind: 'bad', text: 'PC 쪽과 연결하지 못했어요: ' + e.message }; deskBar(); deskShow(); }
 }
@@ -586,7 +587,7 @@ function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 �
 
 /* ---------- PC 프로그램 zip 만들기: 웹 첫 화면(index.html + site.js)의 [프로그램 받기]가 이 화면을 숨은 틀로 열어 deskZip() 을 부름 ---------- */
 const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서는 app/index.html
-const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'first.html', 'practice.html',
+const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'mcp.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'first.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
 const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -597,7 +598,7 @@ function deskSite() { return String(location.origin || '').startsWith('http') ? 
 function deskCrlf(b) { return utf8(new TextDecoder('utf-8', { ignoreBOM: true }).decode(b).replace(/\r?\n/g, '\r\n')); }   // 저장소는 줄바꿈을 LF 로 바꿔 두므로 받을 때 윈도우 줄바꿈으로(.bat 은 LF 면 윈도우에서 어긋남). BOM 은 그대로
 async function deskZipFiles(get) {   // get(경로) → Uint8Array
   const R = 'macro-studio/', P = R + 'program/', out = [{ name: R, data: null }, { name: P, data: null }, { name: P + 'app/', data: null }, { name: P + 'lib/', data: null }];
-  const all = [['desktop/MacroStudio.pyw', R + 'MacroStudio.pyw'], ['desktop/STUDIO.bat', R + 'STUDIO.bat'], ['desktop/studio.ps1', P + 'studio.ps1'], ['desktop/studio.py', P + 'studio.py'], ...DESK_LIB.map(n => ['desktop/lib/' + n, P + 'lib/' + n]), ...DESK_APP.map(n => [n, P + 'app/' + (n === DESK_PAGE ? 'index.html' : n)])];
+  const all = [['desktop/MacroStudio.pyw', R + 'MacroStudio.pyw'], ['desktop/STUDIO.bat', R + 'STUDIO.bat'], ['desktop/studio.ps1', P + 'studio.ps1'], ['desktop/studio.py', P + 'studio.py'], ['desktop/mcp.py', P + 'mcp.py'], ['desktop/mcp.ps1', P + 'mcp.ps1'], ['desktop/mcp-tools.json', P + 'mcp-tools.json'], ...DESK_LIB.map(n => ['desktop/lib/' + n, P + 'lib/' + n]), ...DESK_APP.map(n => [n, P + 'app/' + (n === DESK_PAGE ? 'index.html' : n)])];
   const got = await Promise.all(all.map(([from]) => get(from)));
   all.forEach(([from, name], i) => out.push({ name, data: from === DESK_PAGE ? utf8(deskIndex(new TextDecoder().decode(got[i]))) : /\.(bat|ps1)$/.test(from) ? deskCrlf(got[i]) : got[i] }));
   if (state.loops.some(l => l.steps.length)) { ensureFolders(); out.push({ name: P + 'from-web.json', data: utf8(JSON.stringify(state)) }); }

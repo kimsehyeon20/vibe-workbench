@@ -334,25 +334,8 @@ function aiSpecText(spec = aiStepSpec()) {
     return `- ${t} — ${TYPES[t].label}${cl}${lines.length ? '\n' + lines.join('\n') : ''}`;
   }).join('\n') + `\n- 모든 동작 공통:\n${Object.entries(AI_COMMON).map(([k, f]) => `    ${k}: ${fmt(f)}`).join('\n')}`;
 }
-function aiSystemPrompt(spec = aiStepSpec()) {
-  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
-매크로는 PC 에서 AI 없이(토큰 0) 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
-
-# 답하는 법
-- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 문장 목록), "ops": 바꿀 목록}.
-- 지금 작업방의 동작은 S1, S2 … 손잡이로 가리킵니다. 새로 만드는 동작에는 tmp 로 N1, N2 … 를 붙이고, 뒤의 op 에서 그 이름으로 가리킬 수 있습니다.
-- ops 종류:
-  insert {tmp, ref, where, list, step}: ref(손잡이 또는 "ROOT") 기준으로 새 동작을 넣음. where=before|after(ref 의 앞/뒤), first_in|last_in(ref 묶음의 list 안 맨 앞/끝, ref="ROOT" 면 작업방 맨 앞/끝). list 는 묶음 안일 때 children|elseChildren, 아니면 "children".
-  update {target, set:[{k,v}]}: 칸 값만 바꿈(종류는 못 바꿈).
-  replace {target, step}: 동작을 통째로 바꿈(묶음끼리면 안의 동작 유지).
-  delete {target} · unwrap {target}(묶음을 풀고 안의 동작을 그 자리에) · move {target, ref, where, list}
-  wrap {targets:[같은 목록의 손잡이들], tmp, step(repeat·if·group)}: 동작들을 반복문·조건·이름 묶음으로 감쌈.
-  set_var {name, value} · remove_var {name} · rename_loop {name}
-- step = {type, fields:[{k, v}]}. v 는 항상 문자열("3", "true", "left"). 적지 않은 칸은 기본값이 됩니다.
-- 바꿀 필요가 없는 동작은 건드리지 말고, 가장 적은 op 로 답하세요.
-
-# 지켜야 할 것
-- 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
+function aiRules() {   // AI 도우미와 AI 에이전트(mcp.js 의 guide)가 같은 규칙을 봄
+  return `- 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
 - 녹화한 좌표 동작(click·drag·move)은 녹화한 창을 따라가며 실행됩니다. 좌표 숫자를 바꾸면 화면 자리 고정으로 바뀌니, 부탁받지 않은 좌표는 그대로 두세요.
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
@@ -377,7 +360,27 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
 - 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.
-- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
+- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).`;
+}
+function aiSystemPrompt(spec = aiStepSpec()) {
+  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
+매크로는 PC 에서 AI 없이(토큰 0) 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
+
+# 답하는 법
+- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 문장 목록), "ops": 바꿀 목록}.
+- 지금 작업방의 동작은 S1, S2 … 손잡이로 가리킵니다. 새로 만드는 동작에는 tmp 로 N1, N2 … 를 붙이고, 뒤의 op 에서 그 이름으로 가리킬 수 있습니다.
+- ops 종류:
+  insert {tmp, ref, where, list, step}: ref(손잡이 또는 "ROOT") 기준으로 새 동작을 넣음. where=before|after(ref 의 앞/뒤), first_in|last_in(ref 묶음의 list 안 맨 앞/끝, ref="ROOT" 면 작업방 맨 앞/끝). list 는 묶음 안일 때 children|elseChildren, 아니면 "children".
+  update {target, set:[{k,v}]}: 칸 값만 바꿈(종류는 못 바꿈).
+  replace {target, step}: 동작을 통째로 바꿈(묶음끼리면 안의 동작 유지).
+  delete {target} · unwrap {target}(묶음을 풀고 안의 동작을 그 자리에) · move {target, ref, where, list}
+  wrap {targets:[같은 목록의 손잡이들], tmp, step(repeat·if·group)}: 동작들을 반복문·조건·이름 묶음으로 감쌈.
+  set_var {name, value} · remove_var {name} · rename_loop {name}
+- step = {type, fields:[{k, v}]}. v 는 항상 문자열("3", "true", "left"). 적지 않은 칸은 기본값이 됩니다.
+- 바꿀 필요가 없는 동작은 건드리지 말고, 가장 적은 op 로 답하세요.
+
+# 지켜야 할 것
+${aiRules()}
 
 # 동작 종류와 칸
 ${aiSpecText(spec)}`;
