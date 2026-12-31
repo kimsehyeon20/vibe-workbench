@@ -145,7 +145,7 @@ namespace System.Windows.Automation {
       DataItem = new ControlType("DataItem"), Custom = new ControlType("Custom"), Pane = new ControlType("Pane"), Window = new ControlType("Window"),
       Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List"), Spinner = new ControlType("Spinner"), DataGrid = new ControlType("DataGrid"),
       HeaderItem = new ControlType("HeaderItem"), StatusBar = new ControlType("StatusBar"), Slider = new ControlType("Slider"), ProgressBar = new ControlType("ProgressBar"), Tree = new ControlType("Tree"),
-      Menu = new ControlType("Menu"), MenuBar = new ControlType("MenuBar"), Tab = new ControlType("Tab");
+      Menu = new ControlType("Menu"), MenuBar = new ControlType("MenuBar"), Tab = new ControlType("Tab"), ScrollBar = new ControlType("ScrollBar");
     public static ControlType FakeByName(string n) {
       foreach (System.Reflection.FieldInfo fi in typeof(ControlType).GetFields())
         if (fi.IsStatic && fi.FieldType == typeof(ControlType) && fi.Name == n) return (ControlType)fi.GetValue(null);
