@@ -28,7 +28,7 @@ const PC = () => {   // 가짜 PC 쪽: 정해 둔 일에 그럴듯하게 답함 
     if (m.do === 'ai.set') { has = { has: true, kind: m.kind, base: m.base || 'https://ai.example/v1', model: m.model }; ok({ ai: has }); return; } if (m.do === 'ai.clear') { has = { has: false }; ok({ ai: has }); return; }
     if (m.do === 'ai.call') { const q = R(), l = activeLoop(), ans = { summary: BAD, todo: [BAD], ops: [{ op: 'insert', tmp: 'N1', ref: 'ROOT', where: 'last_in', list: 'children', step: { type: 'wait', fields: [{ k: 'sec', v: '2' }] } }, ...(l.steps.length && R() < 0.5 ? [{ op: 'delete', target: 'S1' }] : [])] };
       if (q < 0.15) give({ id: m.id, ok: false, why: 'net', err: '연결 안 됨 ' + BAD }, slow()); else if (q < 0.3) ok({ status: [401, 403, 404, 429, 500][Math.floor(R() * 5)], type: 'text/html', body: BAD }); else if (q < 0.4) ok({ status: 200, type: 'text/html', body: '<html>로그인' }); else ok({ status: 200, type: 'application/json', body: JSON.stringify({ choices: [{ message: { content: q < 0.5 ? '모르겠어요 ' + BAD : JSON.stringify(ans) } }] }) }); return; }
-    ok(m.do === 'put' ? { wrote: true } : ['when', 'watch', 'runs'].includes(m.do) ? { list: [] } : {}); } } };
+    ok(m.do === 'put' ? { wrote: true } : m.do === 'keep' ? { name: m.name, dir: '내가 만든 파일' } : ['when', 'watch', 'runs'].includes(m.do) ? { list: [] } : {}); } } };
 };
 const MONKEY = async ([seed, K]) => {
   let a = seed * 2654435761 >>> 0; const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__rnd = rnd;

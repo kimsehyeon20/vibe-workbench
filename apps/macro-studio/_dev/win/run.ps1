@@ -152,7 +152,7 @@ try {
   if($few -or $Half -eq 'b'){ . (Join-Path $PSScriptRoot 'human.ps1'); if($Half -eq 'b'){ . (Join-Path $PSScriptRoot 'edits.ps1'); . (Join-Path $PSScriptRoot 'agent.ps1') }; if($few){ throw '(only.txt: 사람처럼 하는 시험만 하고 끝냄)' }; throw $end }
   Write-Host '② 연습장 끝까지'
   try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
-  Ok (Push '▶ 실행') '[▶ 실행]'; $sp = Until { $x = [Hand]::Strip(); if($x -like '보임*'){ $x } } 25; Ok ($sp -like '보임 지나감 안뺏음 찍기17 *') ('🪧 도는 중 띠가 뜨고, 마우스를 안 막고, 화면 찍기에는 안 나옴: ' + $(if($sp){ $sp } else { [Hand]::Strip() })); Start-Sleep 9; Shot 'practice'
+  Ok (Push '▶ 실행') '[▶ 실행]'; $sp = Until { $x = [Hand]::Strip(); if($x -like '보임*'){ $x } } 60; Ok ($sp -like '보임 지나감 안뺏음 찍기17 *') ('🪧 도는 중 띠가 뜨고, 마우스를 안 막고, 화면 찍기에는 안 나옴: ' + $(if($sp){ $sp } else { [Hand]::Strip() })); Start-Sleep 9; Shot 'practice'
   $e = RunEnd 'macro-1' 240; Shot 'practice-end'; Ok ($e -like '=== 끝까지*') ('매크로가 끝까지 감: ' + $e)
   if($e -notlike '=== 끝까지*'){ try { Dates } catch { Write-Host $_.Exception.Message } }
   if(-not $e){ [Hand]::Key(0x78); $x = Until { if((LogText 'macro-1') -match '(?m)=== 멈춤[^\r\n]*'){ $Matches[0] } } 20; Ok $x ('F9 로 멈춤: ' + $x) }

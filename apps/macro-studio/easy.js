@@ -168,7 +168,7 @@ function stepMenuDo(k, id) {
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#st-menu') && !(menuAt && menuAt.matches('button') && menuAt.contains(e.target))) stepMenuClose(); }, true);
 window.addEventListener('scroll', () => { const b = menuAt; if (b && Math.abs(b.getBoundingClientRect().top - menuTop) > 24) stepMenuClose(); }, { passive: true, capture: true });   // 정말 움직였을 때만 (누르기 직전 스크롤이 늦게 알려져도 닫히지 않게)
- window.addEventListener('resize', () => stepMenuClose());
+ let menuWide = innerWidth + 'x' + innerHeight; window.addEventListener('resize', () => { const n = innerWidth + 'x' + innerHeight; if (n !== menuWide) { menuWide = n; stepMenuClose(); } });   // 크기가 그대로인 알림(창을 다시 띄울 때)에는 안 닫힘
 
 /* ---------- ↶ 되돌리기 / ↷ 다시 (F8): 이 창을 연 뒤 고친 것 50번까지. 더 예전은 🕘 바꾼 기록 ---------- */
 const undo = { loop: '', last: '', past: [], next: [], varAt: 0 };

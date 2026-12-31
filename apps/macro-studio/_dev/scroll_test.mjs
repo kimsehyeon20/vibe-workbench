@@ -261,7 +261,7 @@ if (T.py) {
     'build(' + JSON.stringify([W, D, B('b', 700, 2000, 'offscreen')]) + ', "D")',
     'try: print("restart", "NO", fmt(g["find_web"]("상신", "exact", "button", "", 1, 2, 0.7, 1)))',
     'except g["_Restart"]: print("restart RESTART")',
-    'print("log", "/".join(LOG[:1]))',
+    'print("log", "/".join([x for x in LOG if "찾아본 창" not in x][:1]) + "|" + str(any(x.startswith("   → 찾아본 창: 전자결재 - Chrome") for x in LOG)))',
   ].join('\n');
   // runPy 는 표준 입력을 안 주므로 시나리오를 파일로
   const data = path.join(out, 'sc.json'); fs.writeFileSync(data, JSON.stringify(SC.map(([k, nodes, o]) => [k, [W, D, ...nodes], o, call(o)])));
@@ -270,7 +270,7 @@ if (T.py) {
   for (const [key, , , want, desc] of SC) judge('파이썬', key, g[key], want, desc);
   eq(g.athalf, '740,892,39,6', '파이썬: 녹화한 자리로 찾은 것도 보이는 부분의 가운데');
   eq(g.restart, 'RESTART', '파이썬: 자리가 멈추길 기다리는 동안의 F10(다시 시작)을 삼키지 않음');
-  eq(g.log, '   → 화면 밖이라 스크롤함', '파이썬: 스크롤한 것을 실행 기록에');
+  eq(g.log, '   → 화면 밖이라 스크롤함|True', '파이썬: 스크롤한 것과 못 찾은 창을 실행 기록에');
 }
 for (const L of [T.pwsh && 'PS', T.py && '파이썬'].filter(Boolean)) {
   const W1 = k => why[L + k] || '';

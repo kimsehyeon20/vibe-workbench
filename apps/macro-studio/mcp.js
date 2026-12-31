@@ -164,7 +164,7 @@ function agtSig(l, steps) {   // 진짜로 돌리면 하는 일 가운데 조심
 function agtRunText(l, text, mode, secs, name) {   // 끝난 실행 → 에이전트에게 줄 글
   const p = rlParse(text), r = p.runs[p.runs.length - 1]; if (!r) return `${name}: 검은 창이 동작을 하나도 하기 전에 닫혔어요. 백신이나 회사 보안 설정이 막았을 수 있어요 — 사용자에게 프로그램의 [더 보기] → PC 점검을 부탁하세요.`;
   const got = deskTally(text, r, mode), m = deskEndMsg(l, r, name, secs ? `${secs}초` : ''), sum = rlSummary({ runs: [r], bad: 0 }, l), bad = []; let good = 0;
-  r.stat.forEach(st => { const o = got.get(st.id) || {}, h = agtS(l, st.id); if (!h) return; if (o.k === 'ok' && !st.err && !st.note && !st.now) { good++; return; } const a = sum.all.find(z => z.id === st.id), t = a && a.step ? a.step.type : ''; bad.push(`- ${h} ${(DESK_RES[o.k] || ['·'])[0]} ${st.err ? (state.agentShow === true ? st.errMsg : rlWhy(st.errMsg, t)) : (DESK_RES[o.k] || ['', ''])[1]}${st.now ? ` · 지금 화면의 비슷한 이름: ${st.now}` : ''}${a && a.advice[0] && o.k !== 'ok' ? ` → ${a.advice[0].replace(/<[^>]+>/g, '')}` : ''}`); });
+  r.stat.forEach(st => { const o = got.get(st.id) || {}, h = agtS(l, st.id); if (!h) return; if (o.k === 'ok' && !st.err && !st.note && !st.now) { good++; return; } const a = sum.all.find(z => z.id === st.id), t = a && a.step ? a.step.type : ''; bad.push(`- ${h} ${(DESK_RES[o.k] || ['·'])[0]} ${st.err ? (state.agentShow === true ? st.errMsg : rlWhy(st.errMsg, t)) : (DESK_RES[o.k] || ['', ''])[1]}${st.err && st.at ? ` · 찾아본 창: ${st.at}` : ''}${st.now ? ` · 지금 화면의 비슷한 이름: ${st.now}` : ''}${a && a.advice[0] && o.k !== 'ok' ? ` → ${a.advice[0].replace(/<[^>]+>/g, '')}` : ''}`); });
   const tip = !bad.length ? '' : mode === 'dry' ? '시험은 누르지 않아서, 앞 동작을 눌러야 나오는 화면의 것은 못 찾는 게 정상이에요.' : '고친 뒤 그 동작부터 다시 해 보려면 run_room mode=real from=손잡이.';
   return agtHide(l, [m.text, good ? `문제없던 동작 ${good}개` : '', bad.length ? `살펴볼 동작:\n${bad.join('\n')}` : '', m.ans ? `화면의 답: ${m.ans.t}` : '', tip].filter(Boolean).join('\n'));
 }
@@ -172,7 +172,7 @@ function agtNow() {   // 아직 안 끝났을 때
   const j = agt.job, r = desk.run; if (j && j.at === 'ask' && !r) return `사용자가 프로그램 창에서 허락하기를 기다리고 있어요 ("${j.l.name}"). wait_run 으로 이어서 기다리세요.`;
   if (!r) return '지금 돌고 있는 매크로가 없어요.';
   const l = state.loops.find(x => x.id === r.loopId), n = rlParse(r.text).runs.slice(-1)[0], st = n && n.last, at = l && r.cur ? agtS(l, r.cur) : '';
-  return agtHide(l || activeLoop(), `아직 도는 중이에요 ("${l ? l.name : ''}")${n ? ` · 동작 ${n.count}개째` : ''}${at ? ` · 지금 ${at}` : ''}.${r.bad && st && st.err ? ` 그 동작에서 막혀 사람을 기다리고 있어요: ${rlWhy(st.errMsg, '')}. 고치려면 stop_run 으로 멈춘 뒤 고치세요.` : ' wait_run 으로 이어서 기다리세요.'}`);
+  return agtHide(l || activeLoop(), `아직 도는 중이에요 ("${l ? l.name : ''}")${n ? ` · 동작 ${n.count}개째` : ''}${at ? ` · 지금 ${at}` : ''}.${r.bad && st && st.err ? ` 그 동작에서 막혀 사람을 기다리고 있어요${st.at ? ` (찾아본 창: ${st.at})` : ''}: ${rlWhy(st.errMsg, '')}. 고치려면 stop_run 으로 멈춘 뒤 고치세요.` : ' wait_run 으로 이어서 기다리세요.'}`);
 }
 async function agtWait(ms) {
   const j = agt.job, t = Date.now(), ran = desk.run; while (Date.now() - t < ms) { if (j ? j.at === 'end' : !desk.run) break; await agtNap(100); }
