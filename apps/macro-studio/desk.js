@@ -270,7 +270,7 @@ function deskRecLive(m) {   // 녹화 중에 화면이 새로 열렸으면(새�
   try { const o = JSON.parse(m.text); if (Array.isArray(o.lines)) { if (!desk.rec) desk.rec = { loopId: activeLoop().id, lines: [] }; desk.rec.lines = o.lines.map(String); deskBar(); } } catch { /* 쓰는 중이던 파일 */ }
 }
 function deskRecEnd(m) {
-  const r = desk.rec || (desk.ready && m.text ? { loopId: activeLoop().id } : null); if (!r) return; desk.rec = null;
+  const r = desk.rec || (desk.ready && m.text ? { loopId: activeLoop().id } : null); if (!r) return; desk.rec = null; desk.msgAt = Date.now();   // 녹화하는 동안 예약으로 돈 결과가 녹화 안내를 덮지 않게
   const o = m.text ? parseDesignText(m.text) : null, st = o && o.recorded === true && o.loop && Array.isArray(o.loop.steps) ? o.loop.steps : [];
   walkSteps(st, s => { if (/^macro-\d{1,6}$/.test(m.folder || '') && /^[0-9a-f]{10}$/.test(s.pic || '')) s.pic = m.folder + '/' + s.pic; else delete s.pic; });   // 📷 그림은 그 작업방 폴더에 (K4)
   if (!st.length) { desk.msg = m.code ? { kind: 'bad', text: '녹화 창이 오류로 닫혔어요. [더 보기] → PC 점검으로 확인하세요.' } : { kind: '', text: '녹화한 동작이 없어요' }; deskBar(); return; }
