@@ -149,7 +149,7 @@ try {
   Ok ((Ws).loops[0].name -eq '연습장') '웹에서 만든 작업방이 들어옴'
   if(-not (Until { $x = Win '매크로 설계소'; if($x){ Part $x '▶ 실행' 'Button' } } 30)){ Ok $false '창 안의 단추가 보임'; throw '창 안을 볼 수 없어 여기서 멈춤' }
   $only = Join-Path $PSScriptRoot 'only.txt'; $few = Test-Path -LiteralPath $only; $end = '(뒤쪽 절반을 마침)'
-  if($few -or $Half -eq 'b'){ . (Join-Path $PSScriptRoot 'human.ps1'); if($Half -eq 'b'){ . (Join-Path $PSScriptRoot 'edits.ps1') }; if($few){ throw '(only.txt: 사람처럼 하는 시험만 하고 끝냄)' }; throw $end }
+  if($few -or $Half -eq 'b'){ . (Join-Path $PSScriptRoot 'human.ps1'); if($Half -eq 'b'){ . (Join-Path $PSScriptRoot 'edits.ps1'); . (Join-Path $PSScriptRoot 'agent.ps1') }; if($few){ throw '(only.txt: 사람처럼 하는 시험만 하고 끝냄)' }; throw $end }
   Write-Host '② 연습장 끝까지'
   try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
   Ok (Push '▶ 실행') '[▶ 실행]'; $sp = Until { $x = [Hand]::Strip(); if($x -like '보임*'){ $x } } 25; Ok ($sp -like '보임 지나감 안뺏음 찍기17 *') ('🪧 도는 중 띠가 뜨고, 마우스를 안 막고, 화면 찍기에는 안 나옴: ' + $(if($sp){ $sp } else { [Hand]::Strip() })); Start-Sleep 9; Shot 'practice'
@@ -265,7 +265,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok (Until { Part (EdgeWin) '*저장 2 · 알림 2 · 취소 0*' } 10) '재생해도 저장·알림이 한 번씩 더'
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   Home
-  . (Join-Path $PSScriptRoot 'human.ps1')
+  . (Join-Path $PSScriptRoot 'human.ps1'); if($How -eq 'own'){ $agOne = $true; . (Join-Path $PSScriptRoot 'agent.ps1') }
   Write-Host '⑤ 바탕화면 아이콘 · 단축키'
   $desk = [Environment]::GetFolderPath('DesktopDirectory'); $lnk = Join-Path $desk '아이콘 시험.lnk'; function Lnk(){ $k = (New-Object -ComObject Shell.Application).NameSpace($desk).ParseName((Split-Path -Leaf $lnk)).GetLink; $s = ''; $n = $k.GetIconLocation([ref]$s); return @{ TargetPath = $k.Path; Arguments = $k.Arguments; Hotkey = $k.Hotkey; WindowStyle = $k.ShowCommand; IconLocation = "$s,$n"; WorkingDirectory = $k.WorkingDirectory } }   # WScript.Shell 은 한글 윈도우가 아니면 한글 이름의 바로 가기를 못 읽음
   Ok (Push '아이콘 시험*') '[아이콘 시험] 작업방 고르기'; Start-Sleep 1; $w = Win '매크로 설계소'; Mid (Part $w '아이콘 시험*' 'Button'); $r = (Part $w '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
