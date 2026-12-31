@@ -2893,12 +2893,14 @@ function bindFields() {
       if (!why) { renderSheetBody(); return; }
       const b = box(); if (b) { b.hidden = false; b.querySelector('[data-tgterr]').textContent = why; }
     };
-    const pickT = body.querySelector('[data-act="pick-target"]'), d0 = draft;   // 🖥️ PC 프로그램: 바로 가리켜서 받기
-    if (pickT) pickT.onclick = () => deskPick(text => { if (draft === d0) use(text); });
+    const pickT = body.querySelector('[data-act="pick-target"]'), d0 = draft, id0 = editingId;   // 🖥️ PC 프로그램: 바로 가리켜서 받기
+    if (pickT) pickT.onclick = () => deskPick(text => {   // 고르는 사이 [저장]으로 닫았으면 draft 가 작업방의 동작 그 자체라, 넣으면 저장도 표시도 없이 바뀜 → 열려 있는 그 동작에만
+      if (!$('#sheet').hidden && (draft === d0 || (id0 != null && editingId === id0 && draft.type === d0.type))) use(text); else toast('고르는 사이 편집 창이 닫혀서 넣지 않았어요 — 그 동작을 다시 열고 [🎯 화면에서 집기]를 누르세요');
+    });
     pasteT.onclick = async () => {
       const d = draft; let text = null;
       try { text = await navigator.clipboard.readText(); } catch { /* 막혔거나 못 읽는 브라우저 → 직접 붙여넣기 */ }
-      if (draft !== d) return;   // 기다리는 사이 다른 동작을 열었음
+      if (draft !== d || $('#sheet').hidden) return;   // 기다리는 사이 다른 동작을 열었거나 닫았음
       if (text != null) { use(text); return; }
       const b = box(); if (!b) return;
       b.hidden = false; b.querySelector('[data-tgterr]').textContent = '클립보드를 바로 읽을 수 없어요 — 아래 칸에 붙여넣으세요 (Ctrl+V · 폰은 길게 눌러 붙여넣기).';
@@ -9774,6 +9776,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        return None',
     '    c = _uia.GetFocusedControl(); top = c.GetTopLevelControl() if c else None',
     `    skip = lambda w: re.search('${WEB_NOWIN}', ' ' + (w.ClassName or '') + ' ')`,
+    '    top = _web_front(top, skip)',
     '    if top and not skip(top): _desk_at[0] = -1.0; return top   # top 이 없음 = 모름 (창이 막 바뀌는 중 · Win+D 뒤 아무 창도 앞이 아님): 바탕화면처럼 셈',
     '    t = time.monotonic()',
     '    if _desk_at[0] < 0 or t - _desk_at[1] > 5: _desk_at[0] = t',
@@ -9785,6 +9788,18 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     "            if w.Name and not w.IsOffscreen and not skip(w) and not re.search('^매크로 설계소|— 매크로 설계소$', w.Name): see.append(w)",
     '        except Exception: pass',
     "    return next((w for w in see if re.match('Chrome_WidgetWin_|MozillaWindowClass', w.ClassName or '')), see[0] if see else top)",
+    '_web_told = [None]',
+    'def _web_front(top, skip):   # 글쇠가 있다는 곳이 맨 앞 창과 다른 프로그램이면 맨 앞 창이 맞음 (창을 닫은 바로 뒤 옛 창을 알려 주기도 함). 같은 프로그램의 메뉴·작은 창은 그대로',
+    '    try:',
+    '        import ctypes; u = ctypes.WinDLL("user32"); H = ctypes.c_void_p; u.GetForegroundWindow.restype = u.GetAncestor.restype = H; u.GetAncestor.argtypes = [H, ctypes.c_uint]; u.GetWindowThreadProcessId.argtypes = [H, H]',
+    '        def pid(h): d = ctypes.c_ulong(0); u.GetWindowThreadProcessId(h, ctypes.byref(d)); return d.value',
+    '        f = u.GetForegroundWindow(); t = top.NativeWindowHandle if top else 0',
+    '        if not f or not t or pid(f) == pid(t): return top',
+    '        w = _uia.ControlFromHandle(u.GetAncestor(f, 2) or f)',
+    "        if not w or not w.Name or skip(w) or re.search('^매크로 설계소|— 매크로 설계소$', w.Name): return top",
+    '        if _web_told[0] != (t, f): _web_told[0] = (t, f); run_log("   → 글쇠가 있다는 창(" + str(top.Name)[:40] + ")이 맨 앞이 아니라, 맨 앞 창(" + w.Name[:40] + ")에서 찾아요")',
+    '        return w',
+    '    except Exception: return top',
     `_WEB_NOPAGE = ${pyJ(WEB_NOPAGE)}; _WEB_ONLYWIN = ${pyJ(WEB_ONLYWIN)}`,
     'def _in_win(do):   # 이 안에서 부른 찾기는 브라우저 창 전체에서 (탭·주소창·새로 고침)',
     "    _web_zone[0] = 'win'",
@@ -9852,12 +9867,17 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '    _web_seen[0] = -1; y = _web_alike() if _web_near[0] == "" or _web_near[0].endswith("기준 글자가 창에 안 보여요") else ""',
     '    _web_at(); return _web_near[0] + y',
     '_web_seen = [-1]',
+    'def _web_fore():   # 맨 앞 창의 제목 (모르면 "")',
+    '    try:',
+    '        import ctypes; u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = ctypes.c_void_p; b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(ctypes.c_void_p(u.GetForegroundWindow()), b, 300); return b.value.strip()',
+    '    except Exception: return ""',
     'def _web_at():   # 어느 창에서 찾다가 못 찾았나 (PS WebAt 과 같음)',
     '    try:',
     '        w = _web_top(_web_ask[0][3])',
     '        if not w: return',
     '        t = (w.Name or "").strip() or "이름 없는 창 " + str(w.ClassName)',
     '        t = "찾아본 창: " + (t[:80] + "…" if len(t) > 80 else t) + (" (안의 것 " + str(_web_seen[0]) + "개)" if _web_seen[0] >= 0 else "")',
+    '        f = _web_fore(); t += " · 맨 앞 창: " + f[:80] if f and f != (w.Name or "").strip() else ""   # 다른 창이 맨 앞이면 그것도',
     '        print("   (" + t + ")"); run_log("   → " + t)',
     '    except Exception: pass',
     '# 이름으로 못 찾았을 때 화면에 있는 것을 알려 주기만 함 (저절로 누르지 않음). 규칙은 PS WebAlike 와 같음 (L4)',

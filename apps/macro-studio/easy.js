@@ -107,11 +107,13 @@ function sheetSync() {   // 편집 칸을 연 동안 그 동작이 밖에서 바
   if (r.step === draft || JSON.stringify(r.step) === JSON.stringify(origDraft)) return;
   const dirty = sheetDirty(), now = JSON.parse(JSON.stringify(r.step));
   if (!dirty) draft = JSON.parse(JSON.stringify(now));
-  else for (const k of new Set([...Object.keys(origDraft), ...Object.keys(now)])) if (JSON.stringify(origDraft[k]) !== JSON.stringify(now[k])) { if (k in now) draft[k] = JSON.parse(JSON.stringify(now[k])); else delete draft[k]; }
+  else sheetMerge(draft, origDraft, now);
   origDraft = now; cleanDraft = dirty ? '' : JSON.stringify(draft); sheetRedraw();
 }
+function sheetMerge(d, was, now) { for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (JSON.stringify(was[k]) !== JSON.stringify(now[k])) { if (k in now) d[k] = JSON.parse(JSON.stringify(now[k])); else delete d[k]; } }   // 밖에서 바뀐 칸만 d 에
 function sheetBack(keep) {   // 닫은 편집 창을 고치던 그대로 다시 열어 저장. 그사이 다른 동작을 열었으면 그것부터 저장(안 그러면 두 동작의 내용이 섞임), 저장을 취소하면 열린 채로 남음
   if (!sheetLeave()) return; const a = keep.addTarget; openStepSheet(keep.editingId, a.parentId, a.key, a.after);
+  const r = keep.editingId == null ? null : locate(keep.editingId); if (r) { const now = JSON.parse(JSON.stringify(r.step)); sheetMerge(keep.draft, keep.origDraft, now); keep.origDraft = now; }   // 닫아 둔 사이 안의 동작을 밖으로 옮겼으면 옛 목록이 되살아나 같은 동작이 둘이 됐음
   draft = keep.draft; origDraft = keep.origDraft; addTarget = a; kindOpen = false; cleanDraft = ''; renderSheetBody(); document.getElementById('sheet-save').click(); if (document.getElementById('sheet').hidden) editingId = null;
 }
 function sheetClose() {
