@@ -8505,7 +8505,9 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '$script:webSeen = -1',
     'function WebAt(){   # 어느 창에서 찾다가 못 찾았나 (엉뚱한 창이 앞에 있었는지 사람과 AI 가 알게)',
     "  try { $w = WebTopWindow ([string]$script:webAsk[3]); if($null -eq $w){ return }; $t = ([string]$w.Current.Name).Trim(); if($t -eq ''){ $t = '이름 없는 창 ' + $w.Current.ClassName }; if($t.Length -gt 80){ $t = $t.Substring(0, 80) + '…' }",
-    "    $t = '찾아본 창: ' + $t + $(if($script:webSeen -ge 0){ ' (안의 것 ' + $script:webSeen + '개)' } else { '' }); Write-Host ('   (' + $t + ')'); RunLog ('   → ' + $t) } catch {}",
+    "    $t = '찾아본 창: ' + $t + $(if($script:webSeen -ge 0){ ' (안의 것 ' + $script:webSeen + '개)' } else { '' }); $f = ''; try { $f = [U]::FrontName() } catch {}",
+    "    if($f -ne '' -and $f -cne ([string]$w.Current.Name).Trim()){ if($f.Length -gt 80){ $f = $f.Substring(0, 80) }; $t += ' · 맨 앞 창: ' + $f }   # 다른 창이 맨 앞이면 그것도",
+    "    Write-Host ('   (' + $t + ')'); RunLog ('   → ' + $t) } catch {}",
     '}',
     '# 이름으로 못 찾았을 때 화면에 있는 것을 알려 주기만 함 (저절로 누르지 않음): 같은 이름이 모자람 · 종류가 달라짐 · 비슷한 이름. 규칙은 파이썬 _web_alike 와 같음 (L4)',
     'function AlikeKey([string]$s){ return [regex]::Replace($s.ToLowerInvariant(), "[\\W_]+", "") }',
@@ -9776,7 +9778,6 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        return None',
     '    c = _uia.GetFocusedControl(); top = c.GetTopLevelControl() if c else None',
     `    skip = lambda w: re.search('${WEB_NOWIN}', ' ' + (w.ClassName or '') + ' ')`,
-    '    top = _web_front(top, skip)',
     '    if top and not skip(top): _desk_at[0] = -1.0; return top   # top 이 없음 = 모름 (창이 막 바뀌는 중 · Win+D 뒤 아무 창도 앞이 아님): 바탕화면처럼 셈',
     '    t = time.monotonic()',
     '    if _desk_at[0] < 0 or t - _desk_at[1] > 5: _desk_at[0] = t',
@@ -9788,18 +9789,6 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     "            if w.Name and not w.IsOffscreen and not skip(w) and not re.search('^매크로 설계소|— 매크로 설계소$', w.Name): see.append(w)",
     '        except Exception: pass',
     "    return next((w for w in see if re.match('Chrome_WidgetWin_|MozillaWindowClass', w.ClassName or '')), see[0] if see else top)",
-    '_web_told = [None]',
-    'def _web_front(top, skip):   # 글쇠가 있다는 곳이 맨 앞 창과 다른 프로그램이면 맨 앞 창이 맞음 (창을 닫은 바로 뒤 옛 창을 알려 주기도 함). 같은 프로그램의 메뉴·작은 창은 그대로',
-    '    try:',
-    '        import ctypes; u = ctypes.WinDLL("user32"); H = ctypes.c_void_p; u.GetForegroundWindow.restype = u.GetAncestor.restype = H; u.GetAncestor.argtypes = [H, ctypes.c_uint]; u.GetWindowThreadProcessId.argtypes = [H, H]',
-    '        def pid(h): d = ctypes.c_ulong(0); u.GetWindowThreadProcessId(h, ctypes.byref(d)); return d.value',
-    '        f = u.GetForegroundWindow(); t = top.NativeWindowHandle if top else 0',
-    '        if not f or not t or pid(f) == pid(t): return top',
-    '        w = _uia.ControlFromHandle(u.GetAncestor(f, 2) or f)',
-    "        if not w or not w.Name or skip(w) or re.search('^매크로 설계소|— 매크로 설계소$', w.Name): return top",
-    '        if _web_told[0] != (t, f): _web_told[0] = (t, f); run_log("   → 글쇠가 있다는 창(" + str(top.Name)[:40] + ")이 맨 앞이 아니라, 맨 앞 창(" + w.Name[:40] + ")에서 찾아요")',
-    '        return w',
-    '    except Exception: return top',
     `_WEB_NOPAGE = ${pyJ(WEB_NOPAGE)}; _WEB_ONLYWIN = ${pyJ(WEB_ONLYWIN)}`,
     'def _in_win(do):   # 이 안에서 부른 찾기는 브라우저 창 전체에서 (탭·주소창·새로 고침)',
     "    _web_zone[0] = 'win'",
@@ -10517,6 +10506,8 @@ function genPS1(l, opts = {}) {
   P.push('  static ' + SCAN_CS);
   P.push('  public static void Key(int v, bool up) { keybd_event((byte)v, KeyS(v), KeyF(v) | (up ? 2u : 0u), 0); }   // 진짜 자판처럼 (화살표·Home·End 는 확장 키로: NumLock 이 켜져 있어도 Shift+화살표가 됨)');
   P.push('  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();');
+  P.push('  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder b, int n);');
+  P.push('  public static string FrontName() { System.Text.StringBuilder b = new System.Text.StringBuilder(300); GetWindowText(GetForegroundWindow(), b, 300); return b.ToString().Trim(); }   // 맨 앞 창의 제목');
   P.push('  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);');
   P.push('  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);');
   P.push('  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);');
@@ -10547,7 +10538,7 @@ function genPS1(l, opts = {}) {
   P.push('  }');
   P.push('  // 오류 때: 실행 창을 맨 위에 보이게(키보드 포커스는 안 뺏음). 그 전에 앞에 있던 창을 돌려줌');
   P.push('  static bool wasMin = false;');
-  P.push('  static IntPtr Con() { IntPtr h = GetConsoleWindow(); if (h == IntPtr.Zero) return h; IntPtr o = GetAncestor(h, 3); return o != IntPtr.Zero ? o : h; }');
+  P.push('  public static IntPtr Con() { IntPtr h = GetConsoleWindow(); if (h == IntPtr.Zero) return h; IntPtr o = GetAncestor(h, 3); return o != IntPtr.Zero ? o : h; }');
   P.push('  public static IntPtr ShowCon() {');
   P.push('    IntPtr prevWin = GetForegroundWindow(), h = Con();');
   P.push('    try { if (h != IntPtr.Zero) { wasMin = IsIconic(h); if (wasMin) ShowWindow(h, 4); SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x53); } } catch { }');
@@ -16988,9 +16979,25 @@ const STRIP_CS = String.raw`public class McStrip {   // 도는 동안 화면 맨
     SetTimer(h, new IntPtr(1), 1000, IntPtr.Zero); PostMessageW(h, 0x8001, IntPtr.Zero, IntPtr.Zero);
     MSG m; while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) DispatchMessageW(ref m);
   }
+  // Win+D 로 바탕화면을 봤다가 되돌리면 윈도우가 앞에 있던 창을 이 띠 바로 밑에 끼우면서 '항상 위'로 만들어 버림 → 바탕화면을 다녀온 창이 새로 '항상 위'가 돼 있으면 풂 (처음부터 '항상 위'였거나 바탕화면과 상관없이 바뀐 창은 그대로)
+  static readonly System.Collections.Generic.Dictionary<IntPtr, bool> seen = new System.Collections.Generic.Dictionary<IntPtr, bool>();   // 보통 창으로 본 앞 창 → 그 뒤 바탕화면을 다녀왔나
+  public static bool Down(IntPtr h, string cls, bool top) {
+    if (cls == "Progman" || cls == "WorkerW") { foreach (IntPtr k in new System.Collections.Generic.List<IntPtr>(seen.Keys)) seen[k] = true; return false; }
+    bool back; seen.TryGetValue(h, out back); if (!top || back) seen[h] = false; return top && back;
+  }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  static void Low() {
+    try {
+      IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero || h == U.Con()) return; System.Text.StringBuilder c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
+      if (Down(h, c.ToString(), (GetWindowLong(h, -20) & 8) != 0)) SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x4013);
+    } catch { }
+  }
   static string Text() { lock (key) { if (head == "") return ""; int s = unchecked(Environment.TickCount - tick) / 1000; return head + (s >= 3 && !wait ? " · " + s + "초째" : "") + tail; } }
   static IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l) {
     try {
+      if (m == 0x8001 || m == 0x113 || m == 0x10) Low();
       if (m == 0x8001 || m == 0x113) {
         string s = Text(); if (m == 0x113 && s == shown) return IntPtr.Zero; shown = s; if (s == "") { ShowWindow(h, 0); return IntPtr.Zero; }
         RC r = new RC(); IntPtr dc = GetDC(h), old = SelectObject(dc, font); DrawTextW(dc, s, -1, ref r, 0xC20); SelectObject(dc, old); ReleaseDC(h, dc);
@@ -17045,6 +17052,14 @@ function pyStripFns(l) {
     'def strip_off():',
     '    _strip["on"] = False; _strip["gone"] = True',
     '    if _strip["win"]: _strip["win"](0x10)',
+    '_strip_seen = {}   # 보통 창으로 본 앞 창 → 그 뒤 바탕화면을 다녀왔나',
+    "def _strip_down(h, cls, top):   # Win+D 로 바탕화면을 봤다가 되돌리면 윈도우가 앞에 있던 창을 이 띠 바로 밑에 끼우면서 '항상 위'로 만들어 버림 → 바탕화면을 다녀온 창이 새로 '항상 위'가 돼 있으면 풂 (처음부터 '항상 위'였거나 바탕화면과 상관없이 바뀐 창은 그대로)",
+    '    if cls in ("Progman", "WorkerW"):',
+    '        for k in _strip_seen: _strip_seen[k] = True',
+    '        return False',
+    '    back = _strip_seen.get(h, False)',
+    '    if not top or back: _strip_seen[h] = False',
+    '    return top and back',
     'def _strip_text():',
     '    s = int(time.monotonic() - _strip["t"])',
     '    return "" if not _strip["head"] else _strip["head"] + (" · " + str(s) + "초째" if s >= 3 and not _strip["wait"] else "") + _strip["tail"]',
@@ -17064,9 +17079,18 @@ function pyStripFns(l) {
     '    Beg = f(u, "BeginPaint", P, P, ctypes.POINTER(PT)); End = f(u, "EndPaint", I, P, ctypes.POINTER(PT)); Fill = f(u, "FillRect", I, P, R, P); Draw = f(u, "DrawTextW", I, P, W, I, R, U); GetDC = f(u, "GetDC", P, P); Rel = f(u, "ReleaseDC", I, P, P)',
     '    Cap = f(g, "GetDeviceCaps", I, P, I); Brush = f(g, "CreateSolidBrush", P, U); Del = f(g, "DeleteObject", I, P); Sel = f(g, "SelectObject", P, P, P); Col = f(g, "SetTextColor", U, P, U); Bk = f(g, "SetBkMode", I, P, I); Font = f(g, "CreateFontW", P, I, I, I, I, I, U, U, U, U, U, U, U, U, W)',
     '    dc = GetDC(None); dpi = max(96, Cap(dc, 90)); Rel(None, dc); font = Font(-15 * dpi // 96, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Malgun Gothic")',
+    '    Fg = f(u, "GetForegroundWindow", P); Cls = f(u, "GetClassNameW", I, P, W, I); Lng = f(u, "GetWindowLongW", ctypes.c_long, P, I)',
+    '    def low():',
+    '        try:',
+    '            h = Fg()',
+    '            if not h or h == _con(): return',
+    '            b = ctypes.create_unicode_buffer(64); Cls(h, b, 64)',
+    '            if _strip_down(h, b.value, bool(Lng(h, -20) & 8)): Pos(h, P(-2), 0, 0, 0, 0, 0x4013)',
+    '        except Exception: pass',
     '    def width(dc): r = t.RECT(); Draw(dc, _strip["shown"], -1, ctypes.byref(r), 0xC20); return min(Met(0) * 9 // 10, r.right + 36 * dpi // 96)',
     '    def proc(h, m, w, l):',
     '        try:',
+    '            if m in (0x8001, 0x113, 0x10): low()',
     '            if m in (0x8001, 0x113):',
     '                s = _strip_text()',
     '                if m == 0x113 and s == _strip["shown"]: return 0',

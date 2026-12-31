@@ -62,7 +62,7 @@ function rlParse(text) {
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
     else if (msg.startsWith('→ 다시 시도')) st.retry++;
-    else if (msg.startsWith('→ 찾아본 창: ')) st.at = msg.slice(9).slice(0, 120);   // 못 찾았을 때 어느 창에서 찾았나 (WebAt)
+    else if (msg.startsWith('→ 찾아본 창: ')) st.at = msg.slice(9).slice(0, 220);   // 못 찾았을 때 어느 창에서 찾았나 (WebAt)
     else if (msg.startsWith('→ 지금 이름: 「')) st.now = msg.slice(10, -1).slice(0, 60);   // 🔁 이름이 바뀐 단추 (ALT_NEW) — 사람이 맞다고 한 것만 아래 [고침] 에서 씀
     else if (/^→ 화면의 답(\(살펴볼 것\))?: /.test(msg)) { const m = /^→ 화면의 답(\(살펴볼 것\))?: ([\s\S]*)$/.exec(msg); st.ans = m[2].slice(0, 200); (cur.ans = cur.ans || []).push({ t: st.ans, bad: !!m[1], id: st.id }); }   // 💬 저장·등록 뒤 화면에 나온 말
     else if (msg.startsWith('→ 누른 뒤 화면에 새로 나온 말이 없어요')) { cur.mute = (cur.mute || 0) + 1; cur.muteId = st.id; }
