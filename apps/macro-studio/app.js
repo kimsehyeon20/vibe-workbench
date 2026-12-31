@@ -1250,7 +1250,7 @@ function migrateStep(s) {
   }
   if (s.type === 'scene') {   // 🚩 시작 화면 (J1)
     if (!['web', 'app', 'desktop'].includes(s.on)) s.on = 'web'; if (!['fix', 'ask', 'new'].includes(s.diff) || (s.diff === 'new' && s.on !== 'web')) s.diff = 'fix';
-    s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; if (s.max !== true) delete s.max;
+    s.url = String(s.url ?? ''); s.win = String(s.win ?? ''); s.fit = s.fit === true; if (s.max !== true) delete s.max; if (s.mid !== true || s.on !== 'web') delete s.mid;
     ['x', 'y', 'w', 'h'].forEach(k => { if (s[k] != null && s[k] !== '' && !Number.isFinite(Number(s[k]))) delete s[k]; });
   }
   if (s.button != null && btnOf(s) !== s.button) s.button = 'left';   // 불러온·공유받은 설계도의 이상한 단추 값
@@ -6864,11 +6864,13 @@ const PAGE_CS = String.raw`public static class McPage {
   }
 }`;
 /* ===== 🚩 시작 화면 (J1) · 어느 웹 페이지인지 (J2) =====
+   #낱말(쪽 안의 메뉴·탭)은 따로 견줌: 다르면 1(주소만 같음). 적어 둔 주소에 # 이 없으면 안 봄, 끝이 # 뿐이면 '메뉴를 안 고른 처음 화면'
    주소 규칙은 세 곳이 같음: 여기(urlClean·urlSame) · C# McView(녹화기·무설치 매크로) · 파이썬 _url_*. 표 하나로 같이 시험함(scene_test) */
 const URL_BAD1 = 'token|session|passw|pwd|secret|saml|signature|jwt|credential|nonce|auth(?!or)|(?:api|access|private)key';   // 이름에 이런 말이 든 값 = 로그인 표 → 안 적음
 const URL_BAD2 = '^(?:sess(?:id)?|otp.*|ticket|sid|key|pw|sig|hash|sso|uid|(?:user|usr|emp|member|login|sabun)(?:id|no|nm|name|cd)?)$';
 const URL_NUM = '(?:[0-9][^0-9]*){3}';   // 숫자가 셋 넘게 든 칸 = 문서 번호로 봄 → 달라도 같은 화면
 const URL_RE1 = new RegExp(URL_BAD1), URL_RE2 = new RegExp(URL_BAD2), URL_REN = new RegExp(URL_NUM);
+const URL_TAG = /^#[\p{L}\p{N}_.~%-]{0,80}$/u;
 function urlDec(s) { s = String(s); try { if (!/%(?![0-9a-f]{2})/i.test(s)) return decodeURIComponent(s); } catch { /* 한글(EUC-KR) 주소 */ } return s.replace(/%[0-9a-f]{2}/gi, '?'); }
 function urlBad(n, v) { n = urlDec(n).toLowerCase().replace(/[-_.]/g, ''); v = urlDec(v); return URL_RE1.test(n) || URL_RE2.test(n) || ((v.length >= 20 || /^[0-9]{10,}$/.test(v)) && !v.includes('00000')); }   // 긴 값 = 표·전화번호일 수 있음 (0 으로 채운 메뉴 번호는 아님)
 function urlPairs(q) { return q.split('&').filter(p => { const i = p.indexOf('='); return p !== '' && !(i < 0 ? urlBad(p, p) : urlBad(p.slice(0, i), p.slice(i + 1))); }).join('&'); }
@@ -6879,23 +6881,24 @@ function urlClean(u) {
   host = host.slice(host.lastIndexOf('@') + 1).toLowerCase(); if (!host && sc !== 'file') return '';
   path = path.replace(/;([^=;\/]*)=?([^;\/]*)/g, (a, n, v) => (urlBad(n, v) ? '' : a));
   const q = urlPairs((m[3] || '').slice(1)), k = f.indexOf('?');
-  if (!/^#[\/!]/.test(f)) f = ''; else if (k >= 0) { const w = urlPairs(f.slice(k + 1)); f = f.slice(0, k) + (w ? '?' + w : ''); }
+  if (!/^#[\/!]/.test(f)) f = URL_TAG.test(f) && !urlBad(f.slice(1), '') && !urlBad('', f.slice(1)) ? f : ''; else if (k >= 0) { const w = urlPairs(f.slice(k + 1)); f = f.slice(0, k) + (w ? '?' + w : ''); }
   return sc + '://' + host + path + (q ? '?' + q : '') + f;
 }
 function urlParts(u) {
   const m = /^(https?|file):\/\/([^\/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(urlClean(u)); if (!m) return null;
-  const f = m[5] || '', k = f.indexOf('?'), seg = s => s.split('/').map(x => urlDec(x).toLowerCase()).filter(x => x !== '' && x !== '!');
-  return { host: (m[1] === 'file' ? 'file:' : '') + m[2].replace(/^www\./, ''), seg: [...seg(m[3]), '#', ...seg(k < 0 ? f : f.slice(0, k))], q: [...(m[4] || '').split('&'), ...(k < 0 ? '' : f.slice(k + 1)).split('&')].filter(x => x !== '').map(urlDec) };
+  const t = /^[^#]*#(?![\/!])(.*)$/.exec(urlClean(u)), tag = t ? urlDec(t[1]).toLowerCase() : null;
+  const f = t ? '' : m[5] || '', k = f.indexOf('?'), seg = s => s.split('/').map(x => urlDec(x).toLowerCase()).filter(x => x !== '' && x !== '!');
+  return { tag: tag === 'top' ? '' : tag, host: (m[1] === 'file' ? 'file:' : '') + m[2].replace(/^www\./, ''), seg: [...seg(m[3]), '#', ...seg(k < 0 ? f : f.slice(0, k))], q: [...(m[4] || '').split('&'), ...(k < 0 ? '' : f.slice(k + 1)).split('&')].filter(x => x !== '').map(urlDec) };
 }
 /* 같은 쪽인가: 2 = 적어 둔 ? 값까지 같음 · 1 = 주소만 같음 · 0 = 다름 · -1 = 모름(못 읽음) */
 function urlSame(want, got) {
   if (!String(got ?? '').trim()) return -1;
   const a = urlParts(want), b = urlParts(got); if (!a || !b || a.host !== b.host || a.seg.length !== b.seg.length) return 0;
-  let r = 2;
+  let r = a.tag === null || a.tag === (b.tag || '') ? 2 : 1;
   for (let i = 0; i < a.seg.length; i++) if (a.seg[i] !== b.seg[i]) { if (!URL_REN.test(a.seg[i]) || !URL_REN.test(b.seg[i])) return 0; r = 1; }
   return a.q.some(x => !b.q.includes(x)) ? 1 : r;
 }
-function urlSay(u, n = 60) { const c = urlClean(u); if (!c) return sayCut(u, n); const t = urlDec(/^[a-z]+:\/\/([^?]*)/.exec(c)[1]).replace(/^www\./, '').replace(/\/$/, ''); return sayCut(c.startsWith('file:') ? t.split('/').pop() : t, n); }
+function urlSay(u, n = 60) { const c = urlClean(u); if (!c) return sayCut(u, n); const t = urlDec(/^[a-z]+:\/\/([^?]*)/.exec(c)[1] + (/\?[^#]*(#.+)$/.exec(c) || ['', ''])[1].replace(/\?.*$/, '')).replace(/^www\./, '').replace(/#$/, '').replace(/\/$/, ''); return sayCut(c.startsWith('file:') ? t.split('/').pop() : t, n); }
 
 const VIEW_CS = String.raw`public class McTop { public IntPtr H; public string Title = "", App = "", Url = "", Cls = ""; public bool Min, Max, Up; public int X, Y, W, Ht; }
 public class McBase { public string App = "", Title = "", In = ""; public int[] R, P; }   // 누른 자리의 창 (P2): R = 배율·안쪽 네모, In·P = 그 안의 큰 칸
@@ -7105,13 +7108,14 @@ public static class McView {
     host = host.Substring(host.LastIndexOf('@') + 1).ToLowerInvariant(); if (host.Length == 0 && sc != "file") return "";
     path = System.Text.RegularExpressions.Regex.Replace(path, ";([^=;/]*)=?([^;/]*)", delegate (System.Text.RegularExpressions.Match a) { return Bad(a.Groups[1].Value, a.Groups[2].Value) ? "" : a.Value; }, CI);
     string q = m.Groups[3].Success ? Pairs(m.Groups[3].Value.Substring(1)) : "";
-    if (!Is(f, "^#[/!]")) f = ""; else if (k >= 0) { string w = Pairs(f.Substring(k + 1)); f = f.Substring(0, k) + (w.Length > 0 ? "?" + w : ""); }
+    if (!Is(f, "^#[/!]")) f = Is(f, "^#[\\p{L}\\p{N}_.~%-]{0,80}$") && !Bad(f.Substring(1), "") && !Bad("", f.Substring(1)) ? f : ""; else if (k >= 0) { string w = Pairs(f.Substring(k + 1)); f = f.Substring(0, k) + (w.Length > 0 ? "?" + w : ""); }
     return sc + "://" + host + path + (q.Length > 0 ? "?" + q : "") + f;
   }
   static void Seg(List<string> o, string s) { foreach (string x in s.Split('/')) { string d = Dec(x).ToLowerInvariant(); if (d.Length > 0 && d != "!") o.Add(d); } }
+  static string Tag(string u) { string c = Clean(u); int i = c.IndexOf('#'); if (i < 0 || Is(c.Substring(i), "^#[/!]")) return null; string t = Dec(c.Substring(i + 1)).ToLowerInvariant(); return t == "top" ? "" : t; }   // 쪽 안의 메뉴 (#결재함). null = 적혀 있지 않음
   static string Parts(string u, List<string> seg, List<string> q) {   // 돌려주는 것 = 사이트 이름 (null = 주소가 아님)
     System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(Clean(u), "^(https?|file)://([^/?#]*)([^?#]*)(?:[?]([^#]*))?(?:#(.*))?$", CI); if (!m.Success) return null;
-    string f = m.Groups[5].Value; int k = f.IndexOf('?');
+    string f = Is(m.Groups[5].Value, "^[/!]") ? m.Groups[5].Value : ""; int k = f.IndexOf('?');
     Seg(seg, m.Groups[3].Value); seg.Add("#"); Seg(seg, k < 0 ? f : f.Substring(0, k));
     foreach (string x in (m.Groups[4].Value + "&" + (k < 0 ? "" : f.Substring(k + 1))).Split('&')) if (x.Length > 0) q.Add(Dec(x));
     string h = m.Groups[2].Value; return (m.Groups[1].Value == "file" ? "file:" : "") + (h.StartsWith("www.", StringComparison.Ordinal) ? h.Substring(4) : h);
@@ -7121,7 +7125,7 @@ public static class McView {
     if ((got ?? "").Trim().Length == 0) return -1;
     List<string> a = new List<string>(), b = new List<string>(), p = new List<string>(), q = new List<string>(); string h = Parts(want, a, p), g = Parts(got, b, q);
     if (h == null || g == null || h != g || a.Count != b.Count) return 0;
-    int r = 2;
+    string t = Tag(want); int r = t == null || t == (Tag(got) ?? "") ? 2 : 1;
     for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) { if (!Is(a[i], "__NUM__") || !Is(b[i], "__NUM__")) return 0; r = 1; }
     foreach (string x in p) if (!q.Contains(x)) return 1;
     return r;
@@ -8211,6 +8215,7 @@ function needsNear(steps) { return needsRow(steps) || anyStep(steps, s => (isWeb
 function needsAlt(steps) { return anyStep(steps, s => altWays(s).length > 0); }
 /* 이 매크로가 창·주소를 보나 (🚩 시작 화면 · 자리로 누르기 전에 같은 쪽인지) */
 let genView = false;
+function sceneDiff(s) { const d = SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix'; return d === 'fix' && s.mid === true && s.on === 'web' ? 'mid' : d; }   // mid = 이어서 녹화한 것이 다른 페이지에서 시작함
 function needsView(steps) { return anyStep(steps, s => s.type === 'scene' || pageGuard(s) !== ''); }
 /* 🌐 자리(X·Y)로만 누르는 동작: 그 자리에 무엇이 있는지 모르므로, 녹화한 웹 페이지가 맞는지 먼저 봄 (J2). 돌려줌 = 봐야 할 주소 ('' = 안 봄) */
 const SPOT_KEYS = '화면을 맞춘 뒤 F8 = 다시 보기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
@@ -8474,6 +8479,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     '}',
     "function SceneWeb($url, $diff, $place, $again){   # $again = 멈췄다가 다시 봄: 주소만 같아도 됨",
     '  $l = @([McView]::Webs(2500, 8))',
+    "  if($diff -eq 'mid'){ for($i = 0; $i -lt 16; $i++){ if(@($l | Where-Object { [McView]::Same($url, $_.Url) -eq 2 }).Count){ break }; WaitMs 500; $l = @([McView]::Webs(300, 8)) } }   # 앞 동작이 연 페이지가 아직 뜨는 중일 수 있음",
     "  if($diff -ne 'new' -or $again){",
     "    foreach($w in $l){ if([McView]::Same($url, $w.Url) -eq 2){ return (SceneUp $w $place '이미 떠 있는 웹 페이지') } }",
     "    if($diff -eq 'ask' -or $diff -eq 'part' -or $again){ foreach($w in $l){ if([McView]::Same($url, $w.Url) -eq 1){ return (SceneUp $w $place '이미 떠 있는 웹 페이지') } } }",
@@ -8587,20 +8593,24 @@ const PY_URL = [   // 주소 규칙 (웹 urlClean·urlSame, C# McView 와 같게
   "    if not host and sc != 'file': return ''",
   "    path = re.sub(r';([^=;/]*)=?([^;/]*)', lambda a: '' if _url_bad(a.group(1), a.group(2)) else a.group(0), path)",
   "    q = _url_pairs((m.group(3) or '')[1:]); k = f.find('?')",
-  "    if not re.search(r'^#[/!]', f): f = ''",
+  "    if not re.search(r'^#[/!]', f): f = f if re.search(r'^#[\\w.~%-]{0,80}\\Z', f) and not _url_bad(f[1:], '') and not _url_bad('', f[1:]) else ''",
   "    elif k >= 0: w = _url_pairs(f[k + 1:]); f = f[:k] + ('?' + w if w else '')",
   "    return sc + '://' + host + path + ('?' + q if q else '') + f",
+  'def _url_tag(u):   # 쪽 안의 메뉴 (#결재함). None = 적혀 있지 않음',
+  "    c = url_clean(u); i = c.find('#')",
+  "    if i < 0 or re.search(r'^#[/!]', c[i:]): return None",
+  "    t = _url_dec(c[i + 1:]).lower(); return '' if t == 'top' else t",
   'def _url_parts(u):',
   "    m = re.search(r'^(https?|file)://([^/?#]*)([^?#]*)(?:\\?([^#]*))?(?:#(.*))?\\Z', url_clean(u))",
   '    if not m: return None',
-  "    f = m.group(5) or ''; k = f.find('?'); seg = lambda s: [x for x in (_url_dec(y).lower() for y in s.split('/')) if x not in ('', '!')]",
+  "    f = m.group(5) or ''; f = f if re.search(r'^[/!]', f) else ''; k = f.find('?'); seg = lambda s: [x for x in (_url_dec(y).lower() for y in s.split('/')) if x not in ('', '!')]",
   "    h = m.group(2); h = h[4:] if h.startswith('www.') else h",
   "    return ('file:' if m.group(1) == 'file' else '') + h, seg(m.group(3)) + ['#'] + seg(f if k < 0 else f[:k]), [_url_dec(x) for x in ((m.group(4) or '') + '&' + ('' if k < 0 else f[k + 1:])).split('&') if x]",
   'def url_same(want, got):   # 2 = 적어 둔 ? 값까지 같음 · 1 = 주소만 같음 · 0 = 다름 · -1 = 모름(못 읽음)',
   "    if not str(got or '').strip(): return -1",
   '    a = _url_parts(want); b = _url_parts(got)',
   '    if not a or not b or a[0] != b[0] or len(a[1]) != len(b[1]): return 0',
-  '    r = 2',
+  "    t = _url_tag(want); r = 2 if t is None or t == (_url_tag(got) or '') else 1",
   '    for x, y in zip(a[1], b[1]):',
   '        if x != y:',
   '            if not _URL_NUM.search(x) or not _URL_NUM.search(y): return 0',
@@ -8842,6 +8852,9 @@ function pySceneFns() {
     '    return _scene_type(url)',
     'def _scene_web(url, diff, place, again):   # again = 멈췄다가 다시 봄: 주소만 같아도 됨',
     '    l = _view_webs(2.5, 8)',
+    "    for _ in range(16 if diff == 'mid' else 0):   # 앞 동작이 연 페이지가 아직 뜨는 중일 수 있음",
+    '        if any(url_same(url, w.url) == 2 for w in l): break',
+    '        _scene_wait(0.5); l = _view_webs(0.3, 8)',
     "    if diff != 'new' or again:",
     '        for w in l:',
     "            if url_same(url, w.url) == 2: return _scene_up(w, place, '이미 떠 있는 웹 페이지')",
@@ -9124,7 +9137,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '      $cur = $walker.GetParent($cur)',
     '    }',
     '    if($null -eq $pick -and ([string]$e.Current.Name).Trim() -ne ""){ $pick = $e }',
-    '    if($null -eq $pick -or ([string]$pick.Current.Name).Trim().ToLower() -ne $t){ return $null }',
+    "    if($null -eq $pick -or $(if($ctype -eq 'tab'){ (TabName $pick.Current.Name) -ne (TabName $t) } else { ([string]$pick.Current.Name).Trim().ToLower() -ne $t })){ return $null }",
     '    $kind = WebKind $pick.Current.ControlType',
     "    if(WebNum $pick){ $kind = 'edit' }",
     "    if([string]$ctype -ne 'any' -and $kind -ne [string]$ctype){ return $null }",
@@ -9148,6 +9161,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  }',
     '  @($row | Sort-Object X, Y, I)',
     '}',
+    `function TabName($s){ return ([regex]::Replace([string]$s, ${psStr(TAB_MEM)}, '')).Trim() }   # 엣지·크롬이 탭 이름 뒤에 붙이는 메모리 숫자를 뺌`,
     '# 요소 종류(앱의 CTYPE·녹화기 KindOf·파이썬 _WEB_TYPES 와 같은 이름) ↔ UI Automation 종류',
     'function WebTypes(){ $CT = [System.Windows.Automation.ControlType]; return @{ button = $CT::Button; link = $CT::Hyperlink; edit = $CT::Edit; menuitem = $CT::MenuItem; tab = $CT::TabItem; listitem = $CT::ListItem; checkbox = $CT::CheckBox; radio = $CT::RadioButton; treeitem = $CT::TreeItem; combobox = $CT::ComboBox } }',
     'function WebKind($ct){ $t = WebTypes; foreach($k in $t.Keys){ if($t[$k] -eq $ct){ return $k } }; return "any" }',
@@ -9184,6 +9198,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '  $AE = [System.Windows.Automation.AutomationElement]',
     '  $CT = [System.Windows.Automation.ControlType]',
     '  $types = WebTypes',
+    "  $isTab = $ctype -eq 'tab' -and $match -eq 'exact'; if($isTab){ $t = TabName $t }",
     '  $noWin = $false; $sc = 0; $n = 0; $cond = $null; $top = $null; $w0 = $null; $werr = ""',
     '  for($k = 0; $k -lt $retries; $k++){',
     '    Pump',
@@ -9194,7 +9209,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '      if($null -ne $top){ $script:webNear = ""',
     "        $conds = New-Object 'System.Collections.Generic.List[System.Windows.Automation.Condition]'",
     "        if($match -eq 'id'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $t)) }",
-    "        elseif($match -ne 'has'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
+    "        elseif($match -ne 'has' -and -not $isTab){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
     "        if($ctype -eq 'edit'){ $conds.Add([System.Windows.Automation.OrCondition]::new([System.Windows.Automation.Condition[]]@([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $CT::Edit), [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $CT::Spinner)))) }   # 숫자 칸(Spinner)은 아래에서 WebNum 으로 거름",
     '        elseif($types.ContainsKey([string]$ctype)){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $types[[string]$ctype])) }',
     '        $cond = if($conds.Count -eq 0){ [System.Windows.Automation.Condition]::TrueCondition } elseif($conds.Count -eq 1){ $conds[0] } else { [System.Windows.Automation.AndCondition]::new($conds.ToArray()) }',
@@ -9209,6 +9224,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '          $n++',
     '          try {',
     "            if($match -eq 'has' -and -not ([string]$e.Current.Name).ToLowerInvariant().Contains($t.ToLowerInvariant())){ continue }",
+    '            if($isTab -and (TabName $e.Current.Name) -ne $t){ continue }',
     "            if($ctype -eq 'edit' -and $e.Current.ControlType -eq $CT::Spinner -and -not (WebNum $e)){ continue }",
     ...(set ? ["            if(($ctype -eq 'field' -or $ctype -eq 'input') -and -not [McType]::Takes($e, $ctype -eq 'input')){ continue }   # 값 넣기: 같은 이름의 이름표·제목은 안 셈"] : []),
     '            $en = [bool]$e.Current.IsEnabled   # 화면 밖·회색(못 누름)은 세지 않음 — 까닭을 알려 주려고 따로 셈',
@@ -10535,6 +10551,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '        if not p: break',
     "        if p.ControlTypeName == 'EditControl': return False",
     '    return True',
+    `def _tab_name(s): return re.sub(${pyJ(TAB_MEM)}, '', s or '').strip()   # 엣지·크롬이 탭 이름 뒤에 붙이는 메모리 숫자를 뺌`,
     'def web_at_point(name, ctype, win, x, y):   # 🎯 녹화한 자리: PS WebAtPoint 와 같은 규칙 (이름·종류·쓸 수 있음·찾는 창이 같을 때만 그 요소의 가운데)',
     '    if not _uia: return None',
     '    t = str(name).strip().lower()',
@@ -10549,7 +10566,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '            if (cur.ControlTypeName in _WEB_ACT or _web_num(cur)) and (cur.Name or "").strip(): pick = cur; break',
     '            cur = cur.GetParentControl()',
     '        if not pick and (e.Name or "").strip(): pick = e',
-    '        if not pick or (pick.Name or "").strip().lower() != t: return None',
+    "        if not pick or ((pick.Name or '').strip().lower() if ctype != 'tab' else _tab_name(pick.Name).lower()) != (t if ctype != 'tab' else _tab_name(t)): return None",
     "        kind = 'edit' if _web_num(pick) else next((k for k, v in _WEB_TYPES.items() if v == pick.ControlTypeName), 'any')",
     "        if ctype != 'any' and kind != ctype: return None",
     '        if not pick.IsEnabled or pick.IsOffscreen: return None',
@@ -10597,7 +10614,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       '        nth = 1; key = _near_key(t)   # 옆 글자의 답은 많아야 하나',
       `        if not key: _last_err[0] = "notfound"; ${look ? '_find_ex[0] = True; ' : ''}_web_near[0] = " — 기준 글자가 비었거나 기호뿐이에요"; return None`,
     ] : []),
-    "    want = _WEB_TYPES.get(ctype)",
+    "    want = _WEB_TYPES.get(ctype); is_tab = ctype == 'tab' and match == 'exact'; t = _tab_name(t) if is_tab else t",
     '    no_win = False; sc = 0; top = w0 = None; hits = []; err = ""',
     ...(genGuard ? ['    k = -1', '    while k < retries - 1:', '        k += 1'] : ['    for k in range(retries):']),
     `        control(); _find_ex[0] = False; _web_off[0] = _web_gray[0] = 0${look === 'if' ? '; _web_on[0] = False; _web_far[0] = 0' : ''}`,
@@ -10616,7 +10633,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     ...(genRow ? ['                walk = () if near else _uia.WalkControl(top, maxDepth=0xFFFF)', '                if line and not near: walk = _row_only(walk, top, t, match, want, ctype)', '                for i, (c, _d) in enumerate(walk):']
       : [`                for i, (c, _d) in enumerate(${near ? '() if near else ' : ''}_uia.WalkControl(top, maxDepth=0xFFFF)):`]),
     '                    try:   # 페이지가 바뀌며 요소 하나가 사라져도(COM 오류) 그 요소만 건너뜀',
-    "                        nm = (c.AutomationId if match == 'id' else c.Name) or \"\"",
+    "                        nm = (c.AutomationId if match == 'id' else c.Name) or \"\"; nm = _tab_name(nm) if is_tab else nm",
     "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()): continue   # 똑같이 = 요소 이름 그대로(앞뒤 칸도)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
     "                        if match == 'id' and nm != t: continue   # 숨은 이름은 대소문자까지",
     "                        if want and c.ControlTypeName != want and not (ctype == 'edit' and _web_num(c)): continue",
@@ -12230,7 +12247,7 @@ function psImgFuncs() {
 function genPSStep(s) { const h = s.type === 'text' || s.type === 'hotkey' ? homeOf(s) : null, L = genPSStep0(s); return h && L.length ? [`if(HomeKey ${psStr(h.app)} ${psStr(h.key)}){   # 🏠 녹화한 창에서만`, ...L.map(x => '  ' + x), '}'] : L; }
 function genPSStep0(s) {
   switch (s.type) {
-    case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix')} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
+    case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(sceneDiff(s))} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
     case 'url': return [`OpenUrl ${psFill(s.url)}`];
     case 'move': { const a = winAt(s); return [a ? `$at = ${psAt(a, a.xy, 1)}; MoveMouse $at[0] $at[1]` : `MoveMouse ${num(s.x)} ${num(s.y)}`]; }
     case 'click': {
@@ -14165,7 +14182,7 @@ function genPYStep(s) { const h = s.type === 'text' || s.type === 'hotkey' ? hom
 function genPYStep0(s) {
   const J = pyJ;
   switch (s.type) {
-    case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(SCENE_DIFF[s.diff] || s.diff === 'part' ? s.diff : 'fix')}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
+    case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(sceneDiff(s))}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
     case 'url': return [`webbrowser.open(${pyFill(s.url)})`];
     case 'move': { const a = winAt(s); return [`pyautogui.moveTo(*_xy(${a ? '*' + pyAt(a, a.xy, 1) : `${num(s.x)}, ${num(s.y)}`}), duration=0.2)`]; }
     case 'click': {
@@ -14294,6 +14311,7 @@ function genPYCond(s, c) {
 /* ===== 동작 녹화 (tools\\record.ps1): 사람이 한 클릭·키 입력을 기록 → 웹으로 가져가 고치기 =====
    RecCore = 윈도우 API 없는 순수 계산(한글 두벌식 조합·동작 만들기·설계도 JSON) / RecUia·RecHook·RecPlayer = 윈도우 전용.
    C# 5 문법(윈도우 PowerShell 5.1 컴파일러). String.raw 라 C# 글자 그대로 — 여기엔 백틱·${ 를 쓰지 않음 */
+const TAB_MEM = ' - [^-]*(?:메모리 사용량|[Mm]emory usage)[^-]* - [0-9.,]+ ?[KMGTkmgt]?[Bb] *$';   // 엣지·크롬이 탭 이름 뒤에 붙이는 것 (녹화기·PS TabName·파이썬 _tab_name)
 const REC_CS = String.raw`using System;
 using System.Collections.Generic;
 using System.Text;
@@ -14586,6 +14604,7 @@ public class RecCore {
       int k = textStep == null ? -1 : Steps.IndexOf(textStep); if (k >= a && k <= b) { EndTextNoLock(); a = Steps.IndexOf(first); b = Steps.IndexOf(end); if (a < 0 || b < a) return false; }
       string sec = "", note = ""; for (int i = a; i <= b; i++) { RecStep q = Steps[i]; if (q.Type != "text" && q.Type != "hotkey" && q.Type != "wait") return false; if (q.SecretVar.Length > 0) { sec = q.SecretVar; note = q.Note; } }
       if (click != null && click.Target != null && click.Target.Back && !(click.Lead && start != null)) click = null;   // 뒤 창을 앞으로 가져온 누르기는 남김
+      if (click != null && Opens(click, t)) click = null;   // 눌러야 비로소 입력칸이 되는 칸(표의 칸을 두 번 누르기): 누르기를 남겨야 다시 할 때도 칸이 열림
       RecStep h = click ?? first; int s = a; double wait = 0;
       if (click != null) { s = Steps.IndexOf(from ?? click); if (s < 0 || s > Steps.IndexOf(click) || Steps.IndexOf(click) > a) return false; }
       else {   // 앞의 Tab 은 이 칸으로 오려던 것 → 값 넣기가 칸을 스스로 찾으므로 지움
@@ -14599,6 +14618,11 @@ public class RecCore {
       if (h.Target != null && h.Target.Title.Length > 0 && t != h.Target) { t = t.Copy(); t.Title = h.Target.Title; }   // 누른 때의 창 제목 (시작 화면을 이것으로 고름)
       h.Type = "webclick"; h.Act = "set"; h.Button = "left"; h.Double = h.Lead = false; h.Target = t; h.X = x; h.Y = y; h.Want = value; h.Text = ""; h.SecretVar = sec; h.Note = note; return true;
     }
+  }
+  // 이 누르기가 입력칸을 열었나: 누른 것이 그 입력칸도 그 칸의 이름표도 아님
+  static bool Opens(RecStep c, RecTarget t) {
+    RecTarget k = c.Target; if (k == null) return c.Double; if (k == t || k.CType == "edit" || k.CType == "combobox") return false;
+    return c.Double || k.Findable && !(k.Name.Length > 0 && t != null && k.Name == t.Name);
   }
   // 칸 안에서 글자를 고치는 키 (커서 옮기기·지우기·모두 고르기·되돌리기). num = 날짜·숫자 칸(↑↓ 로 값이 바뀜)
   public static bool EditKey(int vk, bool ctrl, bool alt, bool win, bool num) {
@@ -14822,6 +14846,7 @@ public class RecCore {
     textStep = null; han = null; pwSeg = false;
   }
   public void EndText() { lock (Gate) { EndTextNoLock(); } }
+  public bool Retext(RecStep s, string was, string now) { lock (Gate) { if (s == null || Steps.IndexOf(s) < 0 || now.Length == 0) return false; if (s == textStep) EndTextNoLock(); if (s.Type != "text" || s.Text != was || s.SecretVar.Length > 0) return false; s.Text = now; return true; } }   // 칸에 실제로 들어간 글로 고침
   void RemoveStepNoLock(RecStep s) {
     int i = Steps.IndexOf(s); if (i < 0) return;
     Steps.RemoveAt(i);
@@ -14994,7 +15019,7 @@ public class RecCore {
   static string SceneJson(McTop w) {
     string head = "{\"id\":" + J(NewId()) + ",\"type\":\"scene\",\"diff\":\"fix\",";
     if (w == null) return head + "\"on\":\"desktop\",\"url\":\"\",\"win\":\"\",\"fit\":false}";
-    string u = McView.IsWeb(w.App) ? McView.Clean(w.Url) : ""; bool web = McView.IsWeb(w.App);
+    string u = McView.IsWeb(w.App) ? McView.Clean(w.Url) : ""; bool web = McView.IsWeb(w.App); if (u.Length > 0 && u.IndexOf('#') < 0 && w.Url.IndexOf('#') < 0) u += "#";   // 끝의 # = 쪽 안의 메뉴를 안 고른 처음 화면 (McView.Same)
     return head + (u.Length > 0 && u.Length <= 1000 ? "\"on\":\"web\",\"url\":" + J(u) + ",\"win\":" + J(Key(w.Title, true)) : "\"on\":\"app\",\"url\":\"\",\"win\":" + J(KeyOf(w.App, w.Title)))
       + ",\"fit\":true,\"max\":" + (w.Max ? "true" : "false") + ",\"x\":" + w.X + ",\"y\":" + w.Y + ",\"w\":" + w.W + ",\"h\":" + w.Ht + "}";
   }
@@ -15137,6 +15162,8 @@ public static class RecUia {
   public static List<AutomationElement> Visible(AutomationElement top, string name, string kind, bool has) { return Look(top, name, kind, has).Hits; }
   // 한 번 본 것: 누를 수 있게 보이는 것(순서대로) · 보이지만 회색 · 화면 밖(회색도 셈, One = 마지막으로 본 화면 밖 요소 — 쓸 수 있을 때만)
   public class Seen { public List<AutomationElement> Hits = new List<AutomationElement>(), All = new List<AutomationElement>(); public int Off, Gray, Rows = -1; public AutomationElement One; }   // All = 화면 밖·회색까지 이름이 같은 것 모두 · Rows = 그 줄의 것이 몇 개(-1 = 줄로 안 찾음)
+  // 엣지·크롬은 탭 이름 뒤에 ' - 메모리 사용량 - 83.4 MB' 를 붙임 → 볼 때마다 달라 이름으로 못 씀
+  public static string TabName(string s) { return System.Text.RegularExpressions.Regex.Replace(s ?? "", " - [^-]*(?:메모리 사용량|[Mm]emory usage)[^-]* - [0-9.,]+ ?[KMGTkmgt]?[Bb] *$", "").Trim(); }
   public static Seen Look(AutomationElement top, string name, string kind, bool has) { return Look(top, name, kind, has, false); }
   public static Seen Look(AutomationElement top, string name, string kind, bool has, bool id) { return Look(top, name, kind, has, id, "", 0); }
   // id = 이름 대신 숨은 이름(AutomationId)가 똑같은 것 (대소문자까지) — 나머지 규칙은 이름과 같음
@@ -15148,7 +15175,8 @@ public static class RecUia {
     ControlType ct = TypeOf(kind);
     Condition tc = ct == null ? null : new PropertyCondition(AutomationElement.ControlTypeProperty, ct);
     if (kind == "edit") tc = new OrCondition(tc, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner));   // 숫자 칸(Spinner)은 아래에서 Num 으로 거름
-    if (has) cond = tc ?? Condition.TrueCondition;
+    bool tab = kind == "tab" && !has && !id; if (tab) t = TabName(t);
+    if (has || tab) cond = tc ?? Condition.TrueCondition;
     else {
       Condition nc = id ? new PropertyCondition(AutomationElement.AutomationIdProperty, t) : new PropertyCondition(AutomationElement.NameProperty, t, PropertyConditionFlags.IgnoreCase);
       cond = tc != null ? new AndCondition(nc, tc) : nc;
@@ -15156,7 +15184,7 @@ public static class RecUia {
     List<int[]> items = new List<int[]>(); List<AutomationElement> els = new List<AutomationElement>();
     int n = 0;
     foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, cond)) try {
-      if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(t.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue;
+      if (has && (e.Current.Name ?? "").ToLowerInvariant().IndexOf(t.ToLowerInvariant(), StringComparison.Ordinal) < 0) continue; if (tab && !string.Equals(TabName(e.Current.Name), t, StringComparison.OrdinalIgnoreCase)) continue;
       if (kind == "edit" && e.Current.ControlType == ControlType.Spinner && !McNear.Num(e)) continue;
       seen.All.Add(e);
     } catch { }
@@ -15367,8 +15395,23 @@ public static class RecUia {
     return e;
   }
   static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live) { return Of(e, x, y, box, live, false); }
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int StyleOf(IntPtr h, int i);
+  // 윈도우 11 탐색기의 오른쪽 단추 메뉴·엣지 메뉴: 그 자리를 물으면 'PopupHost' 같은 창 껍데기가 답함 → 껍데기 안에서 그 자리의 가장 작은 '누를 수 있는' 것
+  public static AutomationElement Inside(AutomationElement e, int x, int y) {
+    try {
+      ControlType c = e.Current.ControlType; if (c != ControlType.Pane && c != ControlType.Window && c != ControlType.Menu && c != ControlType.Custom && c != ControlType.Group) return e;
+      AutomationElement top = TopOf(e); int h = top.Current.NativeWindowHandle; if (h == 0 || !Popup(new IntPtr(h))) return e;
+      double area = double.MaxValue; AutomationElement best = null; System.Windows.Point q = new System.Windows.Point(x, y);
+      foreach (AutomationElement k in top.FindAll(TreeScope.Descendants, Condition.TrueCondition)) try {
+        System.Windows.Rect r = k.Current.BoundingRectangle; if (r.IsEmpty || !r.Contains(q) || r.Width * r.Height > area || !Actionable(k) || (k.Current.Name ?? "").Trim().Length == 0 || k.Current.IsOffscreen) continue;
+        best = k; area = r.Width * r.Height;
+      } catch { }
+      return best ?? e;
+    } catch { return e; }
+  }
+  public static Func<IntPtr, bool> Popup = delegate (IntPtr h) { int s = StyleOf(h, -16); return (s & 0x80000000) != 0 && (s & 0xC00000) != 0xC00000; };   // 떠 있는 창이고 제목 줄이 없음
   static RecTarget Of(AutomationElement e, int x, int y, RecTarget[] box, object live, bool quick) {   // quick = 이름까지만
-    e = Whole(e); AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
+    e = Inside(Whole(e), x, y); AutomationElement cur = e, pick = null, first = null;   // first = 처음 만난 누를 수 있는 요소 (이름이 없을 수 있음)
     TreeWalker w = TreeWalker.ControlViewWalker;
     for (int d = 0; d < 6 && cur != null; d++) {
       string nm = cur.Current.Name ?? "";
@@ -15389,7 +15432,7 @@ public static class RecUia {
       Offset(t, pick, x, y);
       string raw = pick.Current.Name ?? "";
       t.Name = raw.Trim(); t.Padded = raw != t.Name;
-      t.CType = KindOf(pick);
+      t.CType = KindOf(pick); if (t.CType == "tab") t.Name = TabName(t.Name);
       if (t.Name.Length > 0 && t.Name.Length <= 60 && !t.Padded) {   // 아니면 몇 번째를 셀 수 없어 좌표로
         if (box != null) Interlocked.Exchange(ref box[0], t.Copy()); if (quick) return t;   // 세다가 시간이 다 되거나 화면이 바뀌어도 무엇을 눌렀는지는 남게 (RecHook 이 멈춰 있을 때 센 것과 맞춰 봄)
         Seen seen = Look(top, t.Name, t.CType, false);
@@ -15998,6 +16041,20 @@ public class RecHook {
     }
     return b.ToString();
   }
+  class Nat { public IntPtr H; public RecStep S; public readonly List<List<int[]>> Keys = new List<List<int[]>>(); public int At, Flip = -1; public bool Seen; }
+  Nat nat;   // 지금 치는 기본 입력칸의 글자
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] static extern IntPtr AskText(IntPtr h, uint msg, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr res);
+  static IntPtr NativeBox() { if (NativePass() != 0) return IntPtr.Zero; GUITI g = new GUITI(); g.size = Marshal.SizeOf(typeof(GUITI)); if (!GetGUIThreadInfo(0, ref g)) return IntPtr.Zero; StringBuilder b = new StringBuilder(80); ClassOf(g.focus, b, 80); string c = b.ToString(); return c == "Edit" || c.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase) || c.StartsWith("WindowsForms10.EDIT", StringComparison.OrdinalIgnoreCase) ? g.focus : IntPtr.Zero; }
+  public static int Which(List<List<int[]>> keys, string now) {   // 칸의 글에 친 글자가 어떻게 들어 있나: 0 = 적은 대로 · 1~3 = Spell 의 how · -1 = 안 보임
+    for (int i = 0; i < 4; i++) { string s = Spell(keys, 0, i); if (s.Length > 0 && (now ?? "").IndexOf(s, StringComparison.Ordinal) >= 0) return i; } return -1;
+  }
+  static void NatLook(Nat n) { try { StringBuilder b = new StringBuilder(200001); IntPtr r; if (AskText(n.H, 0x0D, new IntPtr(200000), b, 2, 400, out r) == IntPtr.Zero) return; int k = Which(n.Keys, b.ToString()); if (k >= 0) n.Flip = k; } catch { } }
+  void NatEnd() { Nat n = nat; if (n == null) return; nat = null; if (!n.Seen) NatLook(n); if (n.Flip > 0) Core.Retext(n.S, Spell(n.Keys, 0, 0), Spell(n.Keys, 0, n.Flip)); }
+  void Natived(int vk, bool first, bool printable, bool known) {   // 키를 적은 뒤. known = 비밀번호 칸이 아니고 웹의 칸도 아님
+    RecStep s = Core.Latest; if (first) { NatEnd(); IntPtr h = known && s != null && s.Type == "text" && Core.InText ? NativeBox() : IntPtr.Zero; if (h != IntPtr.Zero) { nat = new Nat(); nat.H = h; nat.S = s; nat.Keys.Add(new List<int[]>()); } }
+    if (nat == null) return; if (s != nat.S || !Core.InText || !(printable || vk == 0x08)) { NatEnd(); return; }
+    nat.Keys[0].Add(new int[] { vk, shift ? 1 : 0, caps ? 1 : 0, hangul ? 1 : 0 }); nat.At = Environment.TickCount; nat.Seen = false;
+  }
   static string Match(Fill f, string now) {   // 칸에 든 것이 친 글자면 그 글자, 아니면 null. 모두 고르고 다시 쳤으면 마지막 토막
     if (now == null || f.F.Kind == "date") return now == "" ? null : now;
     if (f.F.Kind == "combo") {   // 고르는 칸: 접힌 채로 값이 바뀌었거나(화살표), 친 글자로 시작하는 보기가 골라짐(같은 글자를 거듭 치면 다음 것)
@@ -16014,6 +16071,7 @@ public class RecHook {
   }
   void Leave() { Leave(false); }
   void Leave(bool keep) {   // 그 칸에서 할 일이 끝남
+    if (!keep) NatEnd();
     Fill f = fill; if (f == null) return; f.Keep = keep; if (f.Nl != null) Broke(f); fill = null; lost = null;
     if (f.F.Kind == "pass") f.Val = "{" + f.First.SecretVar + "}"; else {
       string now = Read(f.F); bool fit = f.Fit; int seg = f.Seg, flip = f.Flip; f.Val = Match(f, now) ?? (f.F.Kind == "combo" && !string.IsNullOrEmpty(now) ? null : Match(f, f.Last));   // 고르는 칸이 처음 값으로 돌아왔으면 고른 것이 없음
@@ -16024,6 +16082,7 @@ public class RecHook {
   void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.Keep || f.Tail == null ? f.End : f.Tail, f.Val, t, f.At[0], f.At[1]); }
   void Fills(bool end) {
     if (tabDue != 0 && !end && fill == null && deal == null && q.Count == 0 && Environment.TickCount - tabDue >= 0) { tabDue = 0; McType.Fld a = Grab(); if (a != null && a.Kind == "combo") { aheadWas = Read(a); if (aheadWas != null && !Moved()) ahead = a; } }
+    if (end) NatEnd(); else if (nat != null && !nat.Seen && q.Count == 0 && Environment.TickCount - nat.At >= 150) { NatLook(nat); nat.Seen = true; }
     if (fill != null && end) Leave();
     else if (fill != null && Environment.TickCount - fill.Due >= 0) {
       if (fill.Nl != null) { if (!Broke(fill)) Leave(); }
@@ -16329,7 +16388,7 @@ public class RecHook {
     try { McTop hm = McWin.Now(r.Fg); if (hm == null) Core.HomeAt("", ""); else Core.HomeAt(hm.App, hm.Title); } catch { Core.HomeAt("", ""); }   // 🏠 (Y3)
     bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
     if (vk == 0x56 && ctrl && !alt && !win && !shift) Pasted(r); else Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
-    TypedKey(vk, first, printable, inText, g);
+    TypedKey(vk, first, printable, inText, g); Natived(vk, first, printable, first && g == null && !pw && !pwUnk);
     if (tabbing) Switching(Core.Latest, true, r.Fg, null);
     if (newly != null && Core.Latest != null && Core.Latest != had) { Core.PutWin(Core.Latest, newly); onTop = GetAncestor(newly.H, 3); }
     ahead = null; tabDue = vk == 0x09 && plain && !shift && Core.UseNames ? (Environment.TickCount + 60) | 1 : 0;
@@ -18387,10 +18446,16 @@ function restoreAll(o, outside) {   // outside = 밖에서 들여온 백업 (프
 }
 function recCount(steps) { return steps.filter(x => x && x.type !== 'scene').length; }   // 사람이 한 동작 수 (녹화기가 적은 🚩 시작 화면은 빼고)
 /* 녹화를 지금 작업방에: 📌 자리(정해 뒀으면)나 끝에. 되돌리기 알림까지 */
+/* 이 목록이 끝났을 때 보고 있을 웹 페이지 (모르면 '') */
+function lastUrl(steps) { let u = ''; walkOn(steps, s => { const v = s.type === 'url' || (s.type === 'scene' && s.on === 'web') ? s.url : s.type === 'scene' || s.type === 'win' ? ' ' : (s.rec && s.rec.url) || ''; if (v) u = v; }); return urlClean(u); }
 function recordedHere(o) {
   const cur = activeLoop(), n = recCount(o.loop.steps), at = recAtInfo(cur);
   const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt;
-  const rl = JSON.parse(JSON.stringify(o.loop)); if (at || cur.steps.length) rl.steps = rl.steps.filter(x => !x || x.type !== 'scene');   // 🚩 시작 화면은 작업방의 첫 녹화에만 (이어서·끼워 넣은 녹화가 도중에 화면을 되돌리지 않게)
+  const rl = JSON.parse(JSON.stringify(o.loop)), here = at || !cur.steps.length ? null : lastUrl(cur.steps); let moved = '';
+  if (at || cur.steps.length) rl.steps = rl.steps.filter(x => {   // 🚩 시작 화면은 작업방의 첫 녹화에만 (이어서·끼워 넣은 녹화가 도중에 화면을 되돌리지 않게). 끝에 이어 붙이는데 앞에서 보던 웹 페이지와 다르면 남김 — 안 그러면 엉뚱한 페이지에서 이어 함
+    if (!x || x.type !== 'scene') return true; if (at || x.on !== 'web' || !urlClean(x.url) || urlSame(x.url, here || 'about:blank') === 2) return false;
+    x.mid = true; x.fit = false; moved = x.url; return true;
+  });
   const flag = rl.steps.some(x => x && x.type === 'scene');
   const reads = recReadPrep(rl, varNames(cur, true)), asked = recSecretPrep(rl, varNames(cur, true));   // 비밀번호 자리 → 맨 앞에서 가려서 묻기 (이름이 겹치면 새 번호)
   const add = rl.steps;
@@ -18406,7 +18471,7 @@ function recordedHere(o) {
   walkOn(cur.steps, x => { if (mine.has(x) && x.type === 'text' && x.clip === true) { if (put < 0) { x.type = 'hotkey'; x.preset = 'paste'; ['text', 'clip', 'how'].forEach(k => delete x[k]); } else clips++; } else put = clipUse(x) < 0 ? -1 : put; });   // 📋 이 작업방의 앞 동작이 복사한 것이면 그때 복사한 것을 붙여넣음
   save(); renderAll();
   if (at) { unfoldTo(first.id); const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
-  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}${clips ? ` · 📋 미리 복사해 두었던 글 ${clips}개는 그 글 그대로 넣어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
+  toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${moved ? ` · 🚩 앞 동작과 다른 웹 페이지(${urlSay(moved, 40)})라 그 페이지로 가는 줄도 넣었어요` : flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}${clips ? ` · 📋 미리 복사해 두었던 글 ${clips}개는 그 글 그대로 넣어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
 }
 function importDesignText(text) {
   const o = parseDesignText(text);
