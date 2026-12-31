@@ -122,14 +122,14 @@ function judge(x, n, c, g) {
   const id = `${NAME[x]} ${n}/${c.k} ${JSON.stringify(c.value)}`, w = c.want;
   if (!g) { ok(false, id + ' 답이 없음'); return; }
   if (process.env.SHOW) console.log(id, JSON.stringify(g));
-  const say = String(g.r).split(' ¦ '), kind = w.say[0], word = w.say.slice(1);
+  const all = String(g.r).split(' ¦ '), say = all.filter(t => !/^[WL]: +(?:→ |\()찾아본 창: 시험 - Edge \(안의 것 \d+개\)\)?$/.test(t)), kind = w.say[0], word = w.say.slice(1);
   for (const [k, v] of Object.entries(w.v || {})) eq(g.v[k], v, `${id} 든 값(${k})`);
   if (w.none) eq(g.ev, '', id + ' 사이트가 본 것 없음'); else if (w.ev !== undefined) eq(g.ev, w.ev, id + ' 사이트가 본 것');
   if (w.act) eq(g.act, w.act, id + ' 키보드가 있는 칸'); if (w.read) eq(g.read, w.want, id + ' ' + w.read);
   if (!w.say) eq(say, ['OK'], id + ' 조용히 됨');
   else if (w.say === 'SECRET') eq(say, ['OK', 'SECRET'], id + ' 비밀 값 길로');
   else if (kind === '+') ok(say.length === 3 && say[0] === 'OK' && say[1].startsWith('W:[주의] ') && say[1].includes(word) && say[2] === 'L:   → ' + say[1].slice(2), id + ' 됐지만 알림 한 번: ' + g.r);
-  else ok(say[0].startsWith(kind === '!' ? 'NO:set:' : 'NO:notfound:') && say[0].includes(word) && (w.seen ? say.length === 2 && say[1].startsWith('W:   (있는 보기: ') && say[1].includes(w.seen) : say.length === 1 || /보기가|라디오가/.test(say[0])) && !say.some(t => t.startsWith('L:')) && !say[0].includes('홍길동'), id + ' 까닭: ' + g.r);
+  else ok(say[0].startsWith(kind === '!' ? 'NO:set:' : 'NO:notfound:') && say[0].includes(word) && (w.seen ? say.length === 2 && say[1].startsWith('W:   (있는 보기: ') && say[1].includes(w.seen) : say.length === 1 || /보기가|라디오가/.test(say[0])) && !say.some(t => t.startsWith('L:')) && !say[0].includes('홍길동'), id + ' 까닭: ' + g.r), ok(!say[0].startsWith('NO:notfound:') || all.length === say.length + 2 || /보기가|라디오가|회색/.test(say[0]), id + ' 못 찾으면 찾아본 창을 화면과 기록에: ' + g.r);
 }
 async function live(pw) {
   const er = fakeUser32(out); if (er) { notes.push('가짜 user32 를 못 만들어 화면 시험 건너뜀'); return; }

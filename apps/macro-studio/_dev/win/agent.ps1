@@ -23,6 +23,8 @@ try {
     if(Test-Path -LiteralPath (Join-Path $Out 'agent-real.txt')){
       $b = Until { $q = Win '매크로 설계소'; if($q){ Part $q '*허락하고 실행' 'Button' } } 30; Ok $b '진짜 실행 전에 허락을 묻는 창이 뜸'; Ok (Until { [string](Front) -eq '매크로 설계소' } 5) ("묻는 창이 맨 앞으로 (맨 앞: '" + (Front) + "')"); Shot 'agent-ask'
       if($b){ $t = (Names (Win '매크로 설계소') 'Claude Code|에이전트$|2 인사팀') -join ' / '; Ok ($t -match 'Claude Code' -and $t -match '2 인사팀') "누가 무엇을 넣는지 보여 줌: $t"; Inv $b } } }
+  function Log1(){ return ((@((Id $ed 'log').Current.Name) + @((Id $ed 'log').FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
+  Write-Host "  [가려진 채로 읽으면] $(Log1)"; if(Get-Command Raise -ErrorAction SilentlyContinue){ Raise $ed } else { try { $ed.SetFocus() } catch {} }; Start-Sleep 1; Write-Host "  [앞으로 꺼내 읽으면] $(Log1)"
   $x = Until { $y = (@((Id $ed 'log').Current.Name) + @((Id $ed 'log').FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join ''; if($y -match '1건'){ $y } } 10; Ok ($x -like '*담은 것 에이전트/2 인사팀/1200/비밀값/1/둘째 줄 |*') "화면에 담긴 것: $x"; Shot 'agent-did'
   $rm = (Ws).loops[-1]; Ok ($rm.name -eq '에이전트가 만든 것' -and @($rm.steps).Count -eq 7) ('작업방에 저장됨: ' + $rm.name + ' · ' + @($rm.steps).Count); Ok (@(Get-ChildItem -LiteralPath (Join-Path $App 'program\agent')).Count -eq 1) '쪽지가 안 남음'
   if(-not $agOne){

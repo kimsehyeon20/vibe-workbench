@@ -131,7 +131,7 @@ document.addEventListener('keydown', e => {
   if (mod && !e.altKey && !e.shiftKey) {
     if (k === 'a' && activeLoop().steps.length) go(() => pickSet(activeLoop().steps.map(s => s.id)));
     else if (k === 'v' && pick.clip) go(() => pickPaste(ids));
-    else if (!ids.length || String(getSelection())) return;   // 긁어 둔 글자가 있으면 그 글자 복사
+    else if (!ids.length || dragText()) return;   // 긁어 둔 글자가 있으면 그 글자 복사
     else if (k === 'c' || k === 'x') go(() => pickCopy(ids, k === 'x')); else if (k === 'd') go(() => pickDup(ids)); else if (k === '/') go(() => pickOff(ids));
     return;
   }
@@ -389,9 +389,10 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
   }
   return false;
 }
+function dragText() { const s = getSelection(); return s && !s.isCollapsed ? String(s) : ''; }   // 화면에서 긁어 둔 글자. 글자 칸 안에 골라진 것(새 작업방의 이름 칸 — 칸을 떠나도 남음)은 아님: 크롬은 그때 isCollapsed
 document.addEventListener('contextmenu', e => {
   const t = e.target; if (e.defaultPrevented || e.shiftKey || dragId || t.closest('input, textarea, select, a[href], dialog, [contenteditable]') || qa('.sheet:not([hidden])').some(x => x.contains(t) || x.id !== 'sheet' || !sheetDocked())) return;
-  if (String(getSelection()) && !t.closest('.step-head, .room')) return;   // 긁어 둔 글자는 원래 메뉴로 복사
+  if (dragText() && !t.closest('.step-head, .room')) return;   // 긁어 둔 글자는 원래 메뉴로 복사
   if (!q1('#sheet').hidden && sheetDocked() && !sheetCommit()) return;
   const key = e.button !== 2 && !e.clientX && !e.clientY, r = t.getBoundingClientRect(); if (ctxMenu(t, key ? { x: r.left + 12, y: r.bottom } : { x: e.clientX, y: e.clientY })) e.preventDefault();   // 글쇠(메뉴 키·Shift+F10)로도
 });
