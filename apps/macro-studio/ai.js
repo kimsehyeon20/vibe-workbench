@@ -543,6 +543,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const given = new Set((o.step.fields || []).map(p => p && p.k));
         ['note', 'confirm', 'off'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인·꺼 둠은 유지
         if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
+        if (s.type === old.type) { if (old.home) s.home = old.home; if (old.anyWin === true) s.anyWin = true; }   // 🏠 녹화한 창에서만
         if (s.type === old.type && old.at) s.at = old.at;   // 🪟 좌표가 그대로일 때만 창을 따라감 (winAt)
         const p = where(work.steps, old); p.arr[p.idx] = s;
         H.forEach((v, k) => { if (v === old) H.set(k, s); });

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
-export const PS_WEB_FNS = ['WebTopWindow', 'InWin', 'InRow', 'RowWhy', 'RowOnly', 'WebRoot', 'WebPop', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAt', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'Half', 'NumStr', 'SetVar', 'ReadPut'];
+export const PS_WEB_FNS = ['HomeName', 'HomeNo', 'HomeWin', 'HomeStill', 'HomeKey', 'HomeHit', 'WebTopWindow', 'InWin', 'InRow', 'RowWhy', 'RowOnly', 'WebRoot', 'WebPop', 'WebGeo', 'OffAt', 'WebTypes', 'WebKind', 'WebNum', 'WebSettle', 'WebSpot', 'WebScroll', 'WebWhy', 'WebAt', 'AlikeKey', 'AlikeScore', 'WebAlike', 'WebAtPoint', 'WebOrder', 'NearWhy', 'WebBlind', 'FindWeb', 'WebHas', 'ReadWeb', 'Half', 'NumStr', 'SetVar', 'ReadPut'];
 
 const runs = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).status === 0; } catch { return false; } };
 export function tools() {
@@ -38,6 +38,7 @@ export function pyWebBlock(py) {
   const h = /\ndef web_has\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)); if (h) b += h.index + h[0].length - 1;   // 조건: 웹 요소가 있나 (D21)
   if (py.slice(0, a).includes('_web_el = [None]')) num = '_web_el = [None]\n' + num;   // 값 넣기(D19)가 있을 때
   if (py.slice(0, a).includes('_web_many = [False]')) num = '_web_many = [False]\n' + num;   // 다른 방법으로 찾기(D20)가 있을 때
+  const hm = /^_home = \[None\];[\s\S]*?^def home_hit\([^\n]*\n(?: [^\n]*\n)+/m.exec(py); if (hm) num = 'import sys\n' + hm[0] + num;   // 🏠 녹화한 창에서만 (Y3)
   return a > 0 && b > a ? num + py.slice(a, b) + '\n' : '';
 }
 
@@ -82,7 +83,7 @@ export function runPs(out, pwsh, PS, lines, tag = 'ps') {
     'function Pump {}', 'function WaitMs($ms) { [FakeUia]::Pass([int]$ms) }', '$script:LOG = @()', 'function RunLog($m){ $script:LOG += $m }', 'function FailShot(){}', 'function RunEnd($w){}', 'function RunDie($e){}',
     'function WebNow { return [FakeUia]::Now() }',   // 시계는 가짜 (WaitMs 가 돌림)
     '$script:movedAt = -100000; $script:webOff = 0; $script:webGray = 0; $script:webShown = $false; $script:webNear = ""; $script:nearReady = $' + (nearOnly ? 'true' : 'false') + '; $webZone = "page"; $webRow = $null; $script:NOPAGE = "[쪽 없음]"; $script:ONLYWIN = "[창에만]"',   // 생성 파일의 웹 찾기 머리에서 정하는 값 (D16)
-    '$script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:MacroVars = @{}',   // 글자 읽기 (D13)
+    '$script:homeAt = $null; $script:homeWhy = ""; $script:homeLax = @{}; $script:actAt = -100000; $script:webText = ""; $script:webCell = $false; $script:MacroVars = @{}',   // 글자 읽기 (D13)
     "function Fmt($r){ if($null -eq $r){ 'NONE' } else { (@($r) | ForEach-Object { '' + $_ }) -join ',' } }",
     ...PS_WEB_FNS.map(n => psFn(PS, n)),
     ...lines,
@@ -135,10 +136,16 @@ const FAKE_WIN = `public static class McWin {
   public static void Set(int h, string t, string a, bool min, bool up) { McTop w = new McTop(); w.H = new IntPtr(h); w.Title = t; w.App = a; w.Min = min; w.Up = up; w.W = 800; w.Ht = 600; Wins.Add(w); }
 /*FIND*/
   static McTop At(IntPtr h) { return Wins.Find(delegate (McTop w) { return w.H == h; }); }
-  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; o.Add(v); } return o; }
+  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; v.Cls = w.Cls; o.Add(v); } return o; }
   public static bool Up(IntPtr h) { McTop w = At(h); w.Min = false; Wins.Remove(w); Wins.Insert(0, w); Log.Add("up " + NAMES[h.ToInt32()]); return true; }
   public static int Place(IntPtr h, bool max, int x, int y, int w, int ht) { Log.Add("place " + (max ? 1 : 0) + " " + x + " " + y + " " + w + " " + ht); return 1; }
   public static string Title(IntPtr h) { McTop w = At(h); return w == null ? "" : w.Title; }
+  // 🏠 녹화한 창에서만 (Y3): 앞 창 = 내려가 있지 않은 첫 창(NoFront 면 바탕화면). 덮은 창은 시험이 정함. 규칙(Same·Home·Hard)은 진짜 그대로
+  public static bool NoFront; public static int Over = 0, Con9 = -1;
+  public static McTop Now() { return NoFront ? null : Wins.Find(delegate (McTop w) { return !w.Min; }); }
+  public static McTop Now(IntPtr h) { return At(h); }
+  public static IntPtr Cover(int x, int y) { return new IntPtr(Over); }
+  public static bool Drop(IntPtr c) { if (c.ToInt32() != Con9) return false; Over = 0; Log.Add("drop"); return true; }
   public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }
   public static Dictionary<int, string> NAMES = new Dictionary<int, string>();
   // 🪟 창을 따라가는 자리 (P2): 안쪽 네모·배율·큰 칸·가려졌나를 시험이 정함. 계산(Near·Spot·Fit)은 진짜 그대로
