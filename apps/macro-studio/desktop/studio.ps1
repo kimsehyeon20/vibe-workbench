@@ -709,6 +709,16 @@ using System; using System.Runtime.InteropServices;
 public class StudioWin {
   [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+  public static bool Front(IntPtr h) {   // 매크로가 만지던 창이 앞이면 윈도우가 가끔 안 비켜 줌 → Alt 를 살짝 눌러(메뉴는 안 열리게 빈 키를 섞어) 권리를 얻고 앞으로 (studio.py front_right 와 같음)
+    for (int i = 0; i < 3 && GetForegroundWindow() != h; i++) {
+      keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
+      if (i > 0) System.Threading.Thread.Sleep(60); SetForegroundWindow(h);
+    }
+    return GetForegroundWindow() == h;
+  }
   delegate bool Each(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr p);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -771,7 +781,7 @@ $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp
 $script:was = 'Normal'
 $script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized' }
-$script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate() }
+$script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150
 $timer.Add_Tick({ try { foreach($x in (Poll)){ Send $x }; if($script:quit -and ($script:bye -or (Get-Date) -gt $script:quit)){ $script:done = $true; $form.Close() } } catch {} })
