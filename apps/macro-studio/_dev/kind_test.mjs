@@ -22,7 +22,7 @@ const T = tools();
 
 // 정답표: 종류 이름 → UI Automation 종류, 한국어 이름
 const KIND = { button: 'Button', link: 'Hyperlink', edit: 'Edit', menuitem: 'MenuItem', tab: 'TabItem', listitem: 'ListItem', checkbox: 'CheckBox', radio: 'RadioButton', treeitem: 'TreeItem', combobox: 'ComboBox' };
-const LABEL = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '콤보 상자' };
+const LABEL = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '고르는 칸' };
 
 // app.js + ai.js (+ 편집 화면을 그려 보는 손잡이 — ai_test·wait_test 와 같은 방법)
 const joined = path.join(out, 'app+ai.js');
@@ -64,7 +64,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'cell', 'text', 'table']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자·표 ' + f.e.join(','));
   ok(Object.entries(LABEL).filter(([k]) => k !== 'any').every(([k, v]) => f.h.includes(`${k}(${v})`)), 'AI: 종류 설명에 새 종류 ' + f.h);
   ok(K.aiParseVal(f, 'treeitem').v === 'treeitem' && !!K.aiParseVal(f, 'tree').err, 'AI: 새 종류는 받고 모르는 값은 거절');
-  ok(K.aiSpecText().includes('combobox(콤보 상자)'), 'AI 지시문에 새 종류');
+  ok(K.aiSpecText().includes('combobox(고르는 칸)'), 'AI 지시문에 새 종류');
   K.setDraft(web());
   const wh = K.fieldsFor('webclick');
   ok(Object.entries(LABEL).every(([k, v]) => wh.includes(v) && wh.includes(`"${k}"`)), '편집 화면(웹 요소): 종류 칩 11개');
@@ -74,7 +74,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   K.setDraft(click(false)); const hf = K.fieldsFor('click');
   ok(/뒤에 있던 창/.test(hb) && /창 앞으로/.test(hb) && hb.includes('(탭)'), '편집 화면(클릭): 뒤 창을 눌러 좌표로 녹화했다고 알림');
   ok(!/뒤에 있던 창/.test(hf) && hf.includes('(탭)'), '편집 화면(클릭): 앞 창이면 그 말 없음');
-  ok(fs.readFileSync(path.join(here, '../guide.html'), 'utf8').includes('메뉴 항목·탭·목록 항목·체크박스·라디오·트리 항목·콤보 상자'), '안내서에 새 종류');
+  ok(fs.readFileSync(path.join(here, '../guide.html'), 'utf8').includes('메뉴 항목·탭·목록 항목·체크박스·라디오·트리 항목·고르는 칸'), '안내서에 새 종류');
 }
 
 /* ---------- 3) 녹화기 코드 모양: 뒤 창 클릭 · 스레드 DPI (윈도우 함수라 실행은 윈도우에서) ---------- */
@@ -269,7 +269,7 @@ if (T.pwsh) {
       <div aria-hidden="true"><button>숨김 단추</button></div>
     </div>`, [
       '단추|저장|button', '탭|설정|tab', '메뉴 항목|파일|menuitem', '링크|도움말|link', '목록 항목|서울|listitem', '트리 항목|문서함|treeitem', '트리 항목|받은 문서|treeitem',
-      '체크박스|약관에 동의|checkbox', '라디오|남자|radio', '콤보 상자|지역|combobox', '콤보 상자|주소 자동완성|combobox', '입력칸|검색어|edit', '입력칸|이메일|edit',
+      '체크박스|약관에 동의|checkbox', '라디오|남자|radio', '고르는 칸|지역|combobox', '고르는 칸|주소 자동완성|combobox', '입력칸|검색어|edit', '입력칸|이메일|edit',
       '체크박스|알림 받기|checkbox', '입력칸|받는 사람|edit', '체크박스|전체 선택|checkbox', '이름표|음량|any']],
     // 예전에 되던 것은 그대로
     ['old', `<title>주문 - 사내</title><button aria-label="가이드"><svg></svg></button><input type="submit" value="보내기"><a href="#">홈</a>

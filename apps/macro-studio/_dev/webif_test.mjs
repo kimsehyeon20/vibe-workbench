@@ -57,8 +57,8 @@ const FIND = [
   ['종류를 안 가리면 글자도', PAGE(el('x', 'Text', '다음', 300, 400)), q({ ctype: 'any' }), 1, 0],
   ['포함', PAGE(el('b', 'Button', '다음 쪽', 300, 400)), q({ match: 'has' }), 1, 0],
   ['똑같이는 포함이 아님', PAGE(el('b', 'Button', '다음 쪽', 300, 400)), q(), 0, 300],
-  ['칸 번호', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnNext', match: 'id', ctype: 'any' }), 1, 0],
-  ['칸 번호는 대소문자까지', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnnext', match: 'id', ctype: 'any' }), 0, 300],
+  ['숨은 이름', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnNext', match: 'id', ctype: 'any' }), 1, 0],
+  ['숨은 이름은 대소문자까지', PAGE(el('b', 'Button', '', 300, 400, 'aid=btnNext')), q({ name: 'btnnext', match: 'id', ctype: 'any' }), 0, 300],
   ['옆 글자', PAGE(LAB(), CELL()), qn(), 1, 0],
   ['옆 글자: 회색 칸은 있음', PAGE(LAB(), CELL('disabled')), qn(), 1, 0],
   ['옆 글자: 회색 칸은 못 누름', PAGE(LAB(), CELL('disabled')), qn(able), 0, 300],
@@ -182,13 +182,13 @@ const V = [100, 200], many = (v, n) => Array.from({ length: n }, () => v), Y = [
 // [이름, 설계도, 대본(V = 보이고 켜짐 · none · ex = 응답 없음 · off = 화면 밖 · gray = 회색 · nowin), 키, 입력된 글, 본 횟수, 기록에 있어야 할 말]
 const PAGER = [{ id: 'r', type: 'repeat', count: 5, indexVar: '쪽', children: [say('t', '{쪽}쪽'), IF({ op: 'gray' }, [{ id: 'b', type: 'break' }], [])] }, say('e', '끝')];
 const MACRO = [
-  ['있으면: 있음', LOOP([IF()]), [V], [], Y, 1, "웹 요소 '다음': 있음"],
-  ['있으면: 없음', LOOP([IF()]), ['none', 'none'], [], N, 2, "웹 요소 '다음': 없음"],
-  ['없으면: 없음', LOOP([IF({ op: 'no' })]), ['none', 'none'], [], Y, 2, "웹 요소 '다음': 없음"],
+  ['있으면: 있음', LOOP([IF()]), [V], [], Y, 1, "'다음' 단추: 있음"],
+  ['있으면: 없음', LOOP([IF()]), ['none', 'none'], [], N, 2, "'다음' 단추: 없음"],
+  ['없으면: 없음', LOOP([IF({ op: 'no' })]), ['none', 'none'], [], Y, 2, "'다음' 단추: 없음"],
   ['없으면: 있음', LOOP([IF({ op: 'no' })]), [V], [], N, 1],
   ['있으면: 회색', LOOP([IF()]), ['gray'], [], Y, 1],
-  ['누를 수 있으면: 회색', LOOP([IF({ op: 'able' })]), ['gray', 'gray'], [], N, 2, "웹 요소 '다음': 없거나 회색이라 누를 수 없음"],
-  ['누를 수 있으면: 화면 밖', LOOP([IF({ op: 'able' })]), ['off'], [], Y, 1, "웹 요소 '다음': 누를 수 있음"],
+  ['누를 수 있으면: 회색', LOOP([IF({ op: 'able' })]), ['gray', 'gray'], [], N, 2, "'다음' 단추: 없거나 회색이라 누를 수 없음"],
+  ['누를 수 있으면: 화면 밖', LOOP([IF({ op: 'able' })]), ['off'], [], Y, 1, "'다음' 단추: 누를 수 있음"],
   ['누를 수 없으면: 회색', LOOP([IF({ op: 'gray' })]), ['gray', 'gray'], [], Y, 2],
   ['누를 수 없으면: 켜져 있음', LOOP([IF({ op: 'gray' })]), [V], [], N, 1],
   ['응답 없음 → F7 = 없는 것으로 (있으면)', LOOP([IF()]), many('ex', 15), ['f7'], N, 15, '조건을 확인할 수 없어요 (F7 = 없는 것으로 보고 진행)'],
@@ -292,17 +292,17 @@ if (ONLY.includes('ui')) {
   ok(J.ahkSkips(LOOP([IF()])).join('|').includes('조건(웹 요소)') && J.ahkLostExit(LOOP(PAGER)) === true, 'AHK 받기 전 안내: 건너뜀 목록·빠져나갈 길이 없어짐');
   // 목록 글
   eq([IF(), IF({ op: 'no' }), IF({ op: 'able' }), IF({ op: 'gray' }), IF({ ...NEAR, nth: 2, op: 'gray' }), IF({ by: 'id', aid: 'btn', op: 'yes', ctype: 'any' }), IF({ win: '결재' })].map(s => G.stepDesc(s).split(' → ')[0]),
-    ["웹 요소 '다음'(단추) 이(가) 있으면", "웹 요소 '다음'(단추) 이(가) 없으면", "웹 요소 '다음'(단추) 을(를) 누를 수 있으면", "웹 요소 '다음'(단추) 을(를) 누를 수 없으면", "'의견' 오른쪽 입력칸 2번째 을(를) 누를 수 없으면", G.stepDesc(IF({ by: 'id', aid: 'btn', op: 'yes', ctype: 'any' })).split(' → ')[0], G.stepDesc(IF({ win: '결재' })).split(' → ')[0]], '목록 글');
-  ok(/btn/.test(G.stepDesc(IF({ by: 'id', aid: 'btn', ctype: 'any' }))) && J.docBuild(LOOP([IF()])) && String(J.docBuild(LOOP([IF()])).html || J.docBuild(LOOP([IF()]))).includes('있으면'), '목록 글: 칸 번호 · 설명서에도');
+    ["'다음' 단추가 있으면", "'다음' 단추가 없으면", "'다음' 단추를 누를 수 있으면", "'다음' 단추를 누를 수 없으면", "'의견' 오른쪽 입력칸 2번째를 누를 수 없으면", G.stepDesc(IF({ by: 'id', aid: 'btn', op: 'yes', ctype: 'any' })).split(' → ')[0], G.stepDesc(IF({ win: '결재' })).split(' → ')[0]], '목록 글');
+  ok(/btn/.test(G.stepDesc(IF({ by: 'id', aid: 'btn', ctype: 'any' }))) && J.docBuild(LOOP([IF()])) && String(J.docBuild(LOOP([IF()])).html || J.docBuild(LOOP([IF()]))).includes('있으면'), '목록 글: 숨은 이름 · 설명서에도');
   // 검사
   const is = o => G.stepIssue(IF(o)) || '';
   eq([is({}), is({ op: 'able' }), is(NEAR), is({ by: 'id', aid: 'x', ctype: 'any', op: 'able' }), is({ ...NEAR, op: 'able', ctype: 'any' })], ['', '', '', '', ''], '검사: 괜찮은 것');
-  ok(/요소 이름/.test(is({ name: ' ' })) && /칸 번호/.test(is({ by: 'id' })) && /기준 글자/.test(is({ by: 'near' })) && /글자나 숫자/.test(is({ ...NEAR, near: '***' })) && /종류를 고르세요/.test(is({ op: 'able', ctype: 'any' })) && /종류를 고르세요/.test(is({ op: 'gray', ctype: undefined })) && is({ op: 'yes', ctype: 'any' }) === '', '검사: 빈 칸·기호뿐·종류를 안 고른 "누를 수"');
+  ok(/요소 이름/.test(is({ name: ' ' })) && /숨은 이름/.test(is({ by: 'id' })) && /기준 글자/.test(is({ by: 'near' })) && /글자나 숫자/.test(is({ ...NEAR, near: '***' })) && /종류를 고르세요/.test(is({ op: 'able', ctype: 'any' })) && /종류를 고르세요/.test(is({ op: 'gray', ctype: undefined })) && is({ op: 'yes', ctype: 'any' }) === '', '검사: 빈 칸·기호뿐·종류를 안 고른 "누를 수"');
   // 불러오기 정리
   const tidy = o => { const s = IF(o); G.migrateStep(s); const { id, type, children, elseChildren, ...r } = s; return r; };
   eq(tidy({ by: 'zz', op: '==', match: '?', ctype: '??', nth: 3, aid: 'x', near: 'y', side: 'left', wayNth: {} }), { what: 'web', name: '다음', match: 'exact', ctype: 'any', win: '', op: 'yes' }, '정리: 이름');
   eq(tidy({ ...NEAR, side: '위', nth: '0', match: 'has' }), { what: 'web', match: 'exact', ctype: 'edit', win: '', op: 'yes', by: 'near', near: '의견', side: 'right', nth: 1 }, '정리: 옆 글자');
-  eq(tidy({ by: 'id', aid: ' btn ', nth: 2, op: 'gray' }), { what: 'web', match: 'exact', ctype: 'button', win: '', op: 'gray', by: 'id', aid: 'btn' }, '정리: 칸 번호');
+  eq(tidy({ by: 'id', aid: ' btn ', nth: 2, op: 'gray' }), { what: 'web', match: 'exact', ctype: 'button', win: '', op: 'gray', by: 'id', aid: 'btn' }, '정리: 숨은 이름');
   { const s = { id: 'v', type: 'if', what: 'var', varName: '값', read: 'text', op: 'has', value: '1', name: '다음', by: 'id', aid: 'x', ctype: 'button', win: 'w', nth: 2, children: [], elseChildren: [] }; G.migrateStep(s); eq(['name', 'by', 'aid', 'ctype', 'win', 'nth'].filter(k => k in s), [], '정리: 다른 조건으로 바꾸면 웹 칸이 안 남음'); }
   { const s = { ...IF(), code: 'x' }; G.migrateStep(s); const a = JSON.stringify(s); G.migrateStep(s); eq(JSON.stringify(s), a, '정리: 두 번 해도 같음'); }
   // 흐름 보기
@@ -311,10 +311,10 @@ if (ONLY.includes('ui')) {
   eq([['yes', '있음'], ['yes', '없음'], ['no', '없음'], ['no', '있음'], ['able', '누를 수 있음'], ['able', '누를 수 없음'], ['gray', '누를 수 없음'], ['gray', '누를 수 있음']].map(([op, a]) => fl(LOOP([IF({ op })]), [a]).trace.some(t => t.id === 'y')), [true, false, true, false, true, false, true, false], '흐름 보기: 어느 쪽으로');
   { const r = fl(LOOP(PAGER), ['누를 수 있음', '누를 수 없음']); eq([r.end, r.trace.filter(t => t.id === 't').length], ['done', 2], '흐름 보기: 마지막 쪽에서 빠져나감'); }
   // 미리보기
-  { const seen = []; const keep = { badge: G.badge, setCap: G.setCap }; G.badge = t => seen.push(t); G.setCap = () => {}; try { G.doStepPreview(IF(), true); } catch (e) { ok(false, '미리보기 오류 ' + e.message); } Object.assign(G, keep); ok(/웹 요소/.test(seen[0] || ''), '미리보기: ' + seen[0]); }
+  { const seen = []; const keep = { badge: G.badge, setCap: G.setCap }; G.badge = t => seen.push(t); G.setCap = () => {}; try { G.doStepPreview(IF(), true); } catch (e) { ok(false, '미리보기 오류 ' + e.message); } Object.assign(G, keep); ok(/단추·칸 있나/.test(seen[0] || ''), '미리보기: ' + seen[0]); }
   // 점검: 없는 변수
   ok(J.lintRun(LOOP([IF({ name: '{없는것}' })])).some(x => /없는것/.test(x.title)), '점검: 조건의 없는 변수');
-  // 실행 기록 보기의 까닭
+  // 지난 기록 보기의 까닭
   for (const x of ['py', 'ps']) for (const [n, word] of [['응답 없음 → F7 = 없는 것으로 (있으면)', '조건으로 볼 것을 확인하지 못함'], ['찾을 이름이 빈 변수 → 안 찾고 물음', '찾을 이름이 비어 있음'], ['맨 앞 창을 모름 → 물음', '찾을 창이 앞에 없음']]) {
     const g = LOGS[x + n], m = g && /\[오류\] (.*)/.exec(g.text); if (g) ok(!!m && J.rlWhy(m[1]).includes(word), `기록 보기 까닭(${x}) ${n}: ${m && J.rlWhy(m[1])}`);
   }
@@ -332,7 +332,7 @@ if (ONLY.includes('ui')) {
   { const r = run([{ id: 'v', type: 'if', what: 'var', varName: '값', read: 'text', op: 'has', value: '1', children: [say('y', 'a')], elseChildren: [] }], [{ op: 'update', target: 'S1', set: F({ what: 'web', name: '확인', ctype: 'button', op: 'yes' }) }]); ok(!r.errs && r.work.steps[0].what === 'web' && r.work.steps[0].name === '확인' && r.work.steps[0].children.length === 1, 'AI: 변수 조건을 웹 조건으로 고침 ' + JSON.stringify(r.errs || '')); }
   // 설명·안내서
   const has = (f, w) => fs.readFileSync(path.join(here, '..', f), 'utf8').includes(w);
-  ok(has('help.js', '웹 요소가 있는지') && has('guide.html', '웹 요소가 있는지'), '도움말·안내서에 웹 요소 조건');
+  ok(has('help.js', '웹 화면에 단추·칸이 있는지') && has('guide.html', '웹 화면에 단추·칸이 있는지'), '도움말·안내서에 웹 요소 조건');
 }
 
 /* ---------- 4) 편집 창 (폰 폭) ---------- */
@@ -349,7 +349,7 @@ if (ONLY.includes('ui') && pw) {
     await tap('ctype', 'button'); ok(!/요소 종류를 고르세요/.test(await text()), '편집 창: 종류를 고르면 알림이 사라짐');
     await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden);
     { const { children, ...s } = await saved(); eq([s.what, s.name, s.op, s.ctype, 'nth' in s, 'by' in s, children.length], ['web', '다음', 'gray', 'button', false, false, 1], '편집 창: 저장된 값(안의 동작은 그대로)'); }
-    ok(/'다음'\(단추\) 을\(를\) 누를 수 없으면/.test(await p.textContent('#steps')), '목록에 보임');
+    ok(/'다음' 단추를 누를 수 없으면/.test(await p.textContent('#steps')), '목록에 보임');
     await open(); await tap('by', 'near'); await p.fill('#sheet-body [data-k="near"]', '의견'); await tap('side', 'below'); await tap('ctype', 'edit'); await p.fill('#sheet-body [data-k="nth"]', '2'); ok(await wide(), '편집 창: 옆 글자도 안 넘침'); if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, 'webif2.png'), fullPage: true });
     await p.click('#sheet-save'); await p.waitForFunction(() => document.querySelector('#sheet').hidden);
     { const s = await saved(); eq([s.by, s.near, s.side, s.nth, s.op, 'name' in s, 'wayNth' in s], ['near', '의견', 'below', 2, 'gray', false, false], '편집 창: 옆 글자로 바꿔 저장'); }

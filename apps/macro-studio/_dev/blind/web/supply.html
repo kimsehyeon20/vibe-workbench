@@ -1,0 +1,32 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>비품 신청 - 한울 업무포털</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 "Malgun Gothic",sans-serif;color:#222;background:#eef1f5}
+header{background:#1f3b63;color:#fff;padding:10px 22px;display:flex;gap:26px;align-items:center}header b{font-size:17px}header nav a{color:#cfdcf0;text-decoration:none;margin-right:18px}header nav a.on{color:#fff;font-weight:bold}header .me{margin-left:auto;color:#cfdcf0}
+main{max-width:960px;margin:18px auto;padding:0 14px}section{background:#fff;border:1px solid #d7dce4;border-radius:4px;padding:16px 20px;margin-bottom:14px}h1{font-size:18px;margin:0 0 12px}h2{font-size:15px;margin:0 0 8px}
+form{display:grid;grid-template-columns:90px 1fr 90px 1fr;gap:10px 14px;align-items:center}label{text-align:right;color:#445}input,select{height:32px;border:1px solid #b6bfcc;border-radius:3px;padding:0 8px;font:inherit;width:100%}.wide{grid-column:2/5}
+.bar{grid-column:1/5;text-align:center;margin-top:6px}button{height:34px;min-width:92px;border:1px solid #9aa6b8;border-radius:3px;background:#f5f7fa;font:inherit;cursor:pointer}button.main{background:#2563b8;border-color:#2563b8;color:#fff;font-weight:bold}
+.d{display:flex;gap:4px}.d button{min-width:34px;height:32px;padding:0}#pick{position:absolute;background:#fff;border:1px solid #8a97ab;box-shadow:0 4px 14px #0003;padding:8px;z-index:9}#pick .h{display:flex;justify-content:space-between;align-items:center;font-weight:bold;margin-bottom:4px}#pick .h button{min-width:30px;height:26px}#pick table{width:auto}#pick td{padding:0}#pick td button{min-width:32px;width:32px;height:28px;border:0;background:none}#pick td button:hover{background:#dfe9f8}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #dde2ea;padding:6px 8px;text-align:center}th{background:#f2f5f9}#msg{min-height:22px;color:#17713a;font-weight:bold;text-align:center}#msg.bad{color:#c0262d}
+</style></head><body>
+<header><b>한울 업무포털</b><nav><a>공지</a><a>근태</a><a class="on" href="/supply">비품 신청</a><a>결재함</a></nav><span class="me">생산1팀 · 김하나</span></header>
+<main><section><h1>비품 신청서</h1>
+<form id="f" autocomplete="off" onsubmit="return false">
+<label for="day">신청일</label><span class="d"><input type="text" id="day" placeholder="YYYY-MM-DD"><button type="button" class="cal" data-for="day" aria-label="달력">📅</button></span><label for="team">부서</label><select id="team"><option value="">선택</option><option>생산1팀</option><option>생산2팀</option><option>품질팀</option><option>물류팀</option></select>
+<label for="who">신청자</label><input id="who" type="text"><label for="item">품목</label><select id="item"><option value="">선택</option><option>장갑</option><option>마스크</option><option>귀마개</option><option>보안경</option></select>
+<label for="cnt">수량</label><input id="cnt" type="text" inputmode="numeric"><label for="need">필요일</label><span class="d"><input type="text" id="need" placeholder="YYYY-MM-DD"><button type="button" class="cal" data-for="need" aria-label="달력">📅</button></span>
+<label for="why">사유</label><input class="wide" id="why" type="text">
+<div class="bar"><button type="button" id="clear">초기화</button> <button type="button" class="main" id="save">저장</button></div></form><p id="msg"></p></section>
+<section><h2>오늘 신청 내역 <span id="n"></span></h2><table><thead><tr><th>접수번호</th><th>신청일</th><th>부서</th><th>신청자</th><th>품목</th><th>수량</th><th>필요일</th><th>사유</th></tr></thead><tbody id="rows"></tbody></table></section></main>
+<script>
+const $=q=>document.querySelector(q),F=['day','team','who','item','cnt','need','why'],N={day:'신청일',team:'부서',who:'신청자',item:'품목',cnt:'수량'};
+const show=async()=>{const l=await(await fetch('/rows')).json();$('#n').textContent='('+l.length+'건)';$('#rows').innerHTML='';for(const r of l){const t=$('#rows').insertRow();for(const k of ['no',...F])t.insertCell().textContent=r[k]||''}};
+const say=(t,b)=>{$('#msg').textContent=t;$('#msg').className=b?'bad':''};
+$('#clear').onclick=()=>{F.forEach(k=>$('#'+k).value='');say('')};
+$('#save').onclick=async()=>{for(const k in N)if(!$('#'+k).value.trim())return say(N[k]+' 을(를) 입력하세요.',1);if(!/^\d{4}-\d{2}-\d{2}$/.test($('#day').value.trim()))return say('신청일은 2026-01-01 꼴로 입력하세요.',1);if(!/^\d+$/.test($('#cnt').value.trim()))return say('수량은 숫자로 입력하세요.',1);
+ say('저장하는 중…');const o={};F.forEach(k=>o[k]=$('#'+k).value.trim());const r=await(await fetch('/save',{method:'POST',body:JSON.stringify(o)})).json();F.forEach(k=>$('#'+k).value='');say('저장되었습니다. 접수번호 '+r.no);show()};
+let box=null,at,Y,M;const p2=n=>String(n).padStart(2,'0');
+const draw=()=>{const n=new Date(Y,M,0).getDate(),w=new Date(Y,M-1,1).getDay();let c='<tr>'+[...'일월화수목금토'].map(t=>'<th>'+t).join('')+'<tr>'+'<td>'.repeat(w);for(let d=1;d<=n;d++)c+=((w+d-1)%7===0&&d>1?'<tr>':'')+'<td><button type="button" data-d="'+d+'">'+d+'</button>';box.innerHTML='<div class="h"><button type="button" data-go="-1" aria-label="이전달">‹</button><span>'+Y+'년 '+M+'월</span><button type="button" data-go="1" aria-label="다음달">›</button></div><table>'+c+'</table>'};
+document.addEventListener('click',e=>{const b=e.target.closest('.cal');if(b){const same=box&&at===b.dataset.for;if(box){box.remove();box=null}if(same)return;at=b.dataset.for;const f=$('#'+at),m=/(\d{4})-(\d{2})/.exec(f.value),t=new Date();Y=m?+m[1]:t.getFullYear();M=m?+m[2]:t.getMonth()+1;box=document.createElement('div');box.id='pick';const r=f.getBoundingClientRect();box.style.left=r.left+scrollX+'px';box.style.top=r.bottom+scrollY+2+'px';document.body.append(box);draw();return}
+ if(!box)return;const g=e.target.closest('[data-go]'),d=e.target.closest('[data-d]');if(g){M+=+g.dataset.go;if(M<1){M=12;Y--}if(M>12){M=1;Y++}draw()}else if(d){$('#'+at).value=Y+'-'+p2(M)+'-'+p2(d.dataset.d);box.remove();box=null}else if(!box.contains(e.target)&&!(e.target instanceof Element&&!e.target.isConnected)){box.remove();box=null}});
+const conf=()=>fetch('/conf').then(r=>r.json()).then(c=>{if(c.save&&$('#save').textContent!==c.save)$('#save').textContent=c.save}).catch(()=>{});conf();setInterval(conf,1500);show();
+</script></body></html>

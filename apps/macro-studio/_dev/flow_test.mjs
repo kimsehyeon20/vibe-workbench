@@ -1,4 +1,4 @@
-// 개발용: 🧪 흐름 따라가 보기(flow.js) 점검.  node apps/macro-studio/_dev/flow_test.mjs [출력폴더]
+// 개발용: 🔀 흐름 따라가 보기(flow.js) 점검.  node apps/macro-studio/_dev/flow_test.mjs [출력폴더]
 // 1) 조건·반복·빠져나가기·멈춤·확인·변수 채우기를 답을 바꿔 가며 따라가기
 // 2) 비교 규칙이 생성 파이썬(PURE 부분: read_number·text_cond)과 같은지 같은 입력으로 맞춰 보기
 import fs from 'node:fs';

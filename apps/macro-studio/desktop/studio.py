@@ -29,7 +29,9 @@ WIN = os.name == 'nt'
 TITLE = '매크로 설계소'
 RUN_ARG = {'run': '', 'part': '', 'look': ' -Dry', 'dry': ' -Dry', 'step': ' -Step', 'capture': ' -Capture', 'editvars': ' -EditVars'}
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
+KEEP_DIR = '내가 만든 파일'
+KEEP_OK = re.compile(r'[^\\/:*?"<>|\x00-\x1f. ][^\\/:*?"<>|\x00-\x1f]{0,90}\.(?:html|json)')
+PUT_OK = re.compile(r'START\.bat|README\.txt|tools/(?:menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images|look)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(?:RUN\.bat|macro\.ps1|part\.ps1|macro\.py)')
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8'}
 
 
@@ -194,11 +196,11 @@ class Win:
     def start_ps(self, file, extra, style, env=None):
         return self.start('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), os.path.dirname(file), style, env)
 
-    def ask_ps(self, file, extra):   # 창 없이 돌리고 끝날 때까지 기다림
+    def ask_ps(self, file, extra, secs=60):   # 창 없이 돌리고 끝날 때까지 기다림
         try:
-            subprocess.run('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), cwd=os.path.dirname(file), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=60)
+            subprocess.run('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), cwd=os.path.dirname(file), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=secs)
         except subprocess.TimeoutExpired:
-            raise RuntimeError('윈도우가 1분 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.')
+            raise RuntimeError('윈도우가 %s 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.' % ('1분' if secs == 60 else '%d초' % secs))
         except OSError as e:   # 회사 정책이 PowerShell 을 막은 PC: 긴 명령줄 대신 까닭만
             raise RuntimeError('윈도우 PowerShell 을 열지 못했어요 — 회사 보안 설정이 막았을 수 있어요. 전산 담당자에게 물어보세요. (코드 %s)' % (getattr(e, 'winerror', None) or e.errno))
 
@@ -489,6 +491,7 @@ class Studio:
         self.sec, self.hours = {}, 12   # 🔒 기억한 암호 {(작업방, 이름): (잠근 글, 넣은 때)} — 메모리에만. ('', 'api') = 저장하지 않기로 한 API 키
         self.watch, self.wq, self.wrun = {}, [], None   # 🚦 지켜볼 것 {작업방 폴더: …} · 시작을 기다리는 것 · 지금 저절로 도는 것 (P4). 메모리에만
         self.wgot, self.wbusy, self.wnext, self.wsaid, self.every = None, False, 0, '[]', 3.0
+        self.agent, self.looking = False, False   # 🔌 화면이 AI 에이전트의 부탁을 받을 준비가 됐나 · 창을 읽는 중인가
         self.lock = threading.RLock()
 
     def loop_dir(self, f):
@@ -524,6 +527,7 @@ class Studio:
 
     # --- 작업방 ---
     def do_hello(self, m, i):
+        self.agent = False
         ws, frm, bd = os.path.join(self.prog, 'workspace.json'), 'workspace', os.path.join(self.prog, 'backup')
         if m.get('alt') is True and os.path.isfile(ws):   # 작업방 파일이 깨졌음: 따로 남기고 프로그램이 남긴 가장 최근 판으로
             os.replace(ws, os.path.join(self.prog, 'workspace.bad.json'))
@@ -572,6 +576,26 @@ class Studio:
                     return {'wrote': False}
         write_safe(p, b)
         return {'wrote': True}
+
+    def do_keep(self, m, i):   # 📄 설명서·백업처럼 사람이 쓸 파일 → '내가 만든 파일' 폴더 (어디 있는지 모르는 일이 없게). 같은 이름이 있고 내용이 다르면 (2)
+        n = S(m, 'name')
+        if not KEEP_OK.fullmatch(n):
+            raise Bad('쓸 수 없는 파일 이름이에요: ' + n[:60])
+        b = self.text_of(m).encode('utf-8')
+        a, x = os.path.splitext(n)
+        for k in range(1, 100):
+            f = a + (' (%d)' % k if k > 1 else '') + x
+            p = os.path.join(self.root, KEEP_DIR, f)
+            if not os.path.exists(p):
+                write_safe(p, b)
+                break
+            if os.path.isfile(p) and os.path.getsize(p) == len(b):
+                with open(p, 'rb') as g:
+                    if g.read() == b:
+                        break
+        else:
+            raise Bad('같은 이름의 파일이 너무 많아요. ' + KEEP_DIR + ' 폴더를 정리해 주세요.')
+        return {'name': f, 'dir': KEEP_DIR}
 
     # --- 실행 ---
     def log_path(self, d):
@@ -624,11 +648,12 @@ class Studio:
             self.win.stop(self.run['proc'])
         return {}
 
-    def do_log_read(self, m, i):   # 가장 최근 실행 기록 (끝 1MB)
-        a = newest(os.path.join(self.loop_dir(S(m, 'folder')), '실행기록'), '', '.log')
+    def do_log_read(self, m, i):   # 실행 기록 하나 (끝 1MB). name 이 목록에 없거나 비었으면 가장 최근 것. names = 고를 수 있는 날짜들
+        a = newest(os.path.join(self.loop_dir(S(m, 'folder')), '실행기록'), '', '.log')[:60]
         if not a:
-            return {'text': ''}
-        return {'text': read_new({'log': a[0], 'pos': max(0, os.path.getsize(a[0]) - 1000000)}), 'name': os.path.basename(a[0])}
+            return {'text': '', 'names': []}
+        p = next((x for x in a if os.path.basename(x) == S(m, 'name')), a[0])
+        return {'text': read_new({'log': p, 'pos': max(0, os.path.getsize(p) - 1000000)}), 'name': os.path.basename(p), 'names': [os.path.basename(x) for x in a]}
 
     def do_runs(self, m, i):   # 작업방마다 마지막 실행 기록의 끝부분 (L2). 화면이 읽어 ✔·⚠ 로 보여 줌
         out, have = [], S(m, 'have')
@@ -694,7 +719,7 @@ class Studio:
         return u if re.fullmatch(r'https://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*', u) else ''
 
     def link_out(self, u):   # 새 창으로 열리는 링크: 이 창은 그대로 두고 평소 쓰는 브라우저로 (안내서·연습장은 프로그램 폴더의 파일로)
-        m = re.match(re.escape(self.url) + r'(guide|practice)\.html(?:\Z|[?#])', u)
+        m = re.match(re.escape(self.url) + r'(guide|first|practice)\.html(?:\Z|[?#])', u)
         if m:
             self.win.open(os.path.join(self.prog, 'app', m.group(1) + '.html'))
         elif re.match(r'https?://', u) and not u.startswith(self.url):
@@ -716,6 +741,8 @@ class Studio:
             p = self.loop_dir(S(m, 'folder'))
             if S(m, 'what') == 'log':
                 p = os.path.join(p, '실행기록')
+        elif S(m, 'what') == 'keep':
+            p = os.path.join(p, KEEP_DIR)
         if not os.path.isdir(p):
             raise Bad('아직 폴더가 없어요. 한 번 실행하면 생겨요.')
         self.win.open(p)
@@ -877,7 +904,7 @@ class Studio:
     def do_ai_call(self, m, i):   # 보내기만 하고, 답은 poll 이 받아서 돌려줌 (창이 안 멈추게)
         c = self.ai_load()
         if not c or not self.ai_key(c):
-            raise Bad('API 키를 먼저 넣어 주세요. ([🔌 에이전트 연결])')
+            raise Bad('API 키를 먼저 넣어 주세요. ([🔌 AI 에이전트 연결])')
         body, url, key = self.text_of(m).encode('utf-8'), self.ai_url(c, S(m, 'path')), self.win.unlock(self.ai_key(c))
         h = {}
         if c.get('kind') == 'anthropic':
@@ -1104,9 +1131,88 @@ class Studio:
             self.wsaid = s
             self.due.append({'ev': 'watch', 'list': self.watch_say()})
 
+    # --- 🔌 AI 에이전트가 이 프로그램을 쓰기 (MCP): 연결 프로그램(mcp.py)과 program\\agent 폴더의 쪽지로만 주고받음. 하는 일은 모두 화면(mcp.js)이 함 ---
+    def do_agent(self, m, i):
+        what, box = S(m, 'what'), os.path.join(self.prog, 'agent')
+        on = os.path.join(box, 'on.txt')
+        if what == 'set':
+            if m.get('on') is True:
+                write_safe(on, 'AI 에이전트 연결이 켜져 있어요. 끄려면 프로그램의 [🔌 AI 에이전트 연결]에서.'.encode('utf-8-sig'))
+            elif os.path.isfile(on):
+                os.remove(on)
+        elif what == 'ready':
+            self.agent = True
+        elif what == 'front':
+            self.win.back()
+            return {}
+        elif what != 'look':
+            raise Bad('모르는 부탁이에요: ' + what)
+        py = os.path.join(os.path.dirname(os.path.abspath(sys.executable or '')), 'python.exe')   # 이 창을 연 파이썬 (pythonw 는 말을 주고받지 못함)
+        return {'on': os.path.isfile(on), 'cmd': py if os.path.isfile(py) else sys.executable, 'args': [os.path.join(self.prog, 'mcp.py')]}
+
+    def do_agent_ans(self, m, i):
+        n = S(m, 'for')
+        if not re.fullmatch(r'[0-9a-f]{32}', n):
+            raise Bad('쪽지 이름이 이상해요')
+        write_safe(os.path.join(self.prog, 'agent', n + '.ans'), self.text_of(m).encode('utf-8'))
+        return {}
+
+    def agent_tick(self):   # 새 쪽지 → 화면으로. 오래된 것은 치움
+        if not self.agent:
+            return
+        box, now = os.path.join(self.prog, 'agent'), time.time()
+        try:
+            a = os.listdir(box)
+        except OSError:
+            return
+        for n in a:
+            x = re.fullmatch(r'([0-9a-f]{32})\.(ask|ans|tmp|ans\.tmp)', n)
+            if not x:
+                continue
+            p = os.path.join(box, n)
+            try:
+                s = os.stat(p)
+                if x.group(2) != 'ask':
+                    if now - s.st_mtime > 600:
+                        os.remove(p)
+                    continue
+                t = read_text(p) if 'on.txt' in a and s.st_size <= 2000000 and now - s.st_mtime < 120 else None
+                os.remove(p)
+                q = json.loads(t) if t else None
+            except (OSError, ValueError):   # 잠깐 잠겨 있음 → 다음에
+                continue
+            if isinstance(q, dict):
+                self.due.append({'ev': 'agent', 'id2': x.group(1), 'who': S(q, 'who')[:60], 'raw': S(q, 'raw')})
+
+    def do_look(self, m, i):   # 👁 떠 있는 창들과 한 창의 단추·칸 이름 (tools\\look.ps1). 창 없이 돌고 답은 나중에
+        f = os.path.join(self.root, 'tools', 'look.ps1')
+        if self.looking:
+            raise Bad('지금 창을 읽고 있어요. 끝난 뒤에 다시 하세요.')
+        if not os.path.isfile(f):
+            raise Bad('창을 읽는 도구가 없어요: ' + f)
+        live = os.path.join(self.data, 'live', uuid.uuid4().hex + '.json')
+        write_safe(live, J({'title': S(m, 'title')[:200], 'text': m.get('text') is True}).encode('ascii'))
+        self.looking = True
+
+        def go():
+            try:
+                self.win.ask_ps(f, ' -Live "%s"' % live, 40)
+                r = {'ok': True, 'text': read_text(live) or ''}
+            except Exception as e:
+                r = {'ok': False, 'err': str(e) or type(e).__name__}
+            try:
+                os.remove(live)
+            except OSError:
+                pass
+            r['id'] = i
+            self.looking = False
+            self.late.append(r)
+        threading.Thread(target=go, daemon=True).start()
+        return None
+
     # --- 화면의 말 받기 ---
     DO = {'hello': do_hello, 'part': do_part, 'ws.save': do_ws_save, 'web.done': do_web_done, 'put': do_put, 'run': do_run, 'run.stop': do_run_stop, 'log.read': do_log_read,
-          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'watch': do_watch, 'runs': do_runs, 'link': do_link,
+          'rec': lambda self, m, i: self.record(False, m), 'pic': do_pic, 'keep': do_keep, 'agent': do_agent, 'agent.ans': do_agent_ans, 'look': do_look, 'pick': lambda self, m, i: self.record(True), 'tool': do_tool, 'open': do_open, 'icon': do_icon, 'when': do_icon, 'watch': do_watch, 'runs': do_runs, 'link': do_link,
           'sec': do_sec, 'ai.set': do_ai_set, 'ai.clear': do_ai_clear, 'ai.call': do_ai_call, 'ai.abort': do_ai_abort, 'bye': lambda self, m, i: {}}
 
     def handle(self, raw):   # → 답(JSON). 나중에 답할 것(AI)은 ''
@@ -1176,6 +1282,10 @@ class Studio:
             try:
                 self.watch_tick()
             except Exception:   # 🚦 때문에 실행 끝남 같은 말이 막히지 않게
+                pass
+            try:
+                self.agent_tick()
+            except Exception:
                 pass
             if self.sec_tidy():   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
                 out.append(dict(self.sec_say(), ev='sec'))

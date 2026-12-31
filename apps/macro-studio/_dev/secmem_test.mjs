@@ -5,7 +5,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { loadApp } from './harness.mjs'; import { tools } from './uia_harness.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..'), out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'secmem-test-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}\n   나온 것 ${JSON.stringify(a)}\n   바란 것 ${JSON.stringify(b)}`);
-const T = tools(), PW = 'Pw=1 한"\'$x`', L = (id, name, folder, o) => ({ id, name, folder, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps: [{ id: id + '1', type: 'wait', sec: 0 }], ...o });
+const T = tools(), PW = 'Pw=1 한"\'$x`', L = (id, name, folder, o) => ({ id, name, folder, delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], askRun: false, steps: [{ id: id + '1', type: 'wait', sec: 0 }], ...o });
 const t = (id, text) => ({ id, type: 'text', text }), ask = (id, name, o) => ({ id, type: 'setvar', name, from: 'ask', secret: true, value: '', askText: name + '?', ...o }), SV = (name, value = '') => ({ name, value, secret: true });
 
 /* ---------- ① 저장하는 모양 ---------- */
@@ -87,7 +87,7 @@ if (pw) {
   const br = await pw.chromium.launch(), p = await (await br.newContext({ viewport: { width: 1264, height: 820 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); p.setDefaultTimeout(6000);
   await p.route('**/*', q => { const u = new URL(q.request().url()), f = path.join(app, decodeURIComponent(u.pathname)); return u.host === 'macro-studio.example' && fs.existsSync(f) && fs.statSync(f).isFile() ? q.fulfill({ path: f }) : q.abort(); });
   await p.clock.install({ time: new Date('2026-12-23T19:10:00+09:00') });
-  const ws = { screen: { w: 1920, h: 1080 }, loops: [L('A', '로그인', 'macro-1', { vars: [SV('비밀번호'), { name: '사번', value: '1234' }], steps: [t('a1', '{사번}'), ask('a2', '아이디'), t('a3', '{아이디}'), t('a4', '{비밀번호}'), { id: 'a5', type: 'wait', sec: 0 }] }), L('B', '메일', 'macro-2', { vars: [SV('비밀번호')], steps: [t('b1', '{비밀번호}')] }), L('C', '문자', 'macro-3', { steps: [ask('c1', '인증번호'), t('c2', '{인증번호}'), { id: 'c3', type: 'wait', sec: 0 }] }), L('D', '보통', 'macro-4')] };
+  const ws = { screen: { w: 1920, h: 1080 }, saw: { dry: 1, step: 1 }, loops: [L('A', '로그인', 'macro-1', { vars: [SV('비밀번호'), { name: '사번', value: '1234' }], steps: [t('a1', '{사번}'), ask('a2', '아이디'), t('a3', '{아이디}'), t('a4', '{비밀번호}'), { id: 'a5', type: 'wait', sec: 0 }] }), L('B', '메일', 'macro-2', { vars: [SV('비밀번호')], steps: [t('b1', '{비밀번호}')] }), L('C', '문자', 'macro-3', { steps: [ask('c1', '인증번호'), t('c2', '{인증번호}'), { id: 'c3', type: 'wait', sec: 0 }] }), L('D', '보통', 'macro-4')] };
   await p.addInitScript(ws => {   // PC 대역: 암호는 여기(window.__mem)에만
     const ls = []; window.__sent = []; window.__mem = {}; window.__ev = o => ls.forEach(f => f({ data: o })); window.__h = 12;
     window.__list = () => Object.entries(window.__mem).map(([k, x]) => ({ room: k.split('|')[0], name: k.split('|')[1], left: window.__h < 0 ? -1 : (window.__h * 3600 || 600) - Math.floor((Date.now() - x.at) / 1000) }));

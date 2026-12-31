@@ -10,7 +10,8 @@ class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 �
     def start_ps(self, file, extra, style, env=None):
         out('@' + json.dumps({'start': file, 'extra': extra, 'style': style, 'key': bool((env or os.environ).get('ANTHROPIC_API_KEY')), 'ai': (env or os.environ).get('MACRO_AI', ''), 'secret': self.unlock((env or os.environ).get('MACRO_SECRET', ''))}))
         return subprocess.Popen([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL)
-    def ask_ps(self, file, extra):   # 진짜 studio.ps1 의 -Icon 을 그대로 돌리되, 바탕화면·.lnk 만 대역으로 (desk_icon.ps1)
+    def ask_ps(self, file, extra, secs=60):   # 진짜 studio.ps1 의 -Icon 을 그대로 돌리되, 바탕화면·.lnk 만 대역으로 (desk_icon.ps1)
+        if file.endswith('look.ps1'): subprocess.run([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL, timeout=secs); return   # 👁 창 보기 (X1)
         t = open(file, encoding='utf-8-sig').read(); cut = "if($Icon -ne ''){"; assert t.count(cut) == 1; f = os.path.join(tempfile.mkdtemp(prefix='icon-'), 'studio.ps1')
         with open(f, 'w', encoding='utf-8-sig') as w: w.write(t.replace(cut, ". '%s'\n%s" % (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'desk_icon.ps1'), cut)))
         r = subprocess.run([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', f] + shlex.split(extra), capture_output=True, text=True, timeout=60, env={**os.environ, 'LOCALAPPDATA': data}); out('@' + json.dumps({'start': 'icon', 'extra': extra, 'said': (r.stdout + r.stderr).strip()}))

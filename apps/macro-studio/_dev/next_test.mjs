@@ -3,7 +3,7 @@
 // - 생성 모양: PS 반복문은 for(continue 해도 횟수가 오름), 반복문 밖은 주석(밖의 continue = F10 재실행 루프가 처음부터 다시),
 //   찾기는 깃발만 세우고 찾기 while 을 나온 뒤 continue, 반복문 밖 찾기는 일시정지처럼. 파이썬·AHK 도 같은 규칙.
 // - 파이썬(가짜 PC)·PS(pwsh, 가짜 찾기)로 실제 실행: 같은 설계도 → 같은 기록 값·클릭 수·실행 기록.
-// - 흐름 보기·미리보기·편집 검사·AI 스펙·설명서·실행 기록 보기도 같은 뜻인지.
+// - 흐름 보기·미리보기·편집 검사·AI 스펙·설명서·지난 기록 보기도 같은 뜻인지.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,7 +68,7 @@ const CASES = [
   const wp = pyf.slice(pyf.indexOf('find_web('), pyf.indexOf('#a")'));
   ok(/_nx = True; break/.test(wp) && /if _nx: _skip_rounds\[0\] \+= 1; run_log\("   → 건너뜀: 이번 바퀴\(" \+ str\(_ri0 \+ 1\) \+ "번째\) — 다음 바퀴로"\); continue/.test(wp) && wp.indexOf('V["찾음"] = "1" if _p else "0"') < wp.indexOf('if _nx:'), '파이썬 찾기 next: 깃발 → 결과 변수 0 → 기록 → continue');
   ok(pyf.includes('_skip_rounds = [0]') && pyf.includes('_skip_rounds[0] = 0') && pyf.includes('if _skip_rounds[0]: print("[주의] 못 찾아 건너뛴 바퀴: "'), '파이썬: 셈 시작·끝 요약');
-  ok(ahkf.includes('MsgBox("') && /; \[웹 요소 찾아 클릭\] 은 \.ahk 에서 안 돼/.test(ahkf) && /ExitApp/.test(ahkf.slice(ahkf.indexOf('[웹 요소 찾아 클릭]'))), 'AHK: 웹 찾기 next 는 .ahk 에서 못 해 멈춤 창(넘어가지 않음)');
+  ok(ahkf.includes('MsgBox("') && /; \[단추·링크 누르기\] [은는] \.ahk 에서 안 돼/.test(ahkf) && /ExitApp/.test(ahkf.slice(ahkf.indexOf('[단추·링크 누르기]'))), 'AHK: 웹 찾기 next 는 .ahk 에서 못 해 멈춤 창(넘어가지 않음)');
   const li = WS([rep('r', 2, '줄', [{ id: 'g', type: 'imgclick', img: '단추', area: 'screen', nth: 1, act: 'click', retries: 1, every: 0.1, notfound: 'next', tol: 25, sim: 100, saveTo: '봄' }, add('a', '{줄}')]), { id: 'g2', type: 'imgclick', img: '단추', area: 'screen', nth: 1, act: 'click', retries: 1, every: 0.1, notfound: 'next', tol: 25, sim: 100 }]);
   const ahki = G.genAHK(li);
   ok(ahki.includes('SkipRounds := 0') && /break {3}; 못 찾으면 이번 바퀴 건너뛰기/.test(ahki) && /MacroVars\["봄"\] := found \? "1" : "0"\n {4}if !found \{\n {8}SkipRounds \+= 1\n {8}Sleep 10\n {8}continue/.test(ahki.replace(/\r/g, '')) && ahki.includes('MsgBox "매크로가 끝났어요." . (SkipRounds ?'), 'AHK 이미지 찾기 next: 결과 변수 → 셈 → continue · 끝 창에 건너뛴 바퀴');
@@ -92,13 +92,13 @@ CASES.forEach(([nm, l, finds, keys, typed, nClick], i) => {
   const got = r.calls.filter(c => c[0] === 'copy').map(c => c[1]), clicks = r.calls.filter(c => c[0] === 'click').length;
   results.py[i] = { got, clicks, log: r.log, stdout: r.stdout };
   ok(JSON.stringify(got) === JSON.stringify(typed) && clicks === nClick, `파이썬 ${nm}: 입력 ${JSON.stringify(got)} (기대 ${JSON.stringify(typed)}) · 클릭 ${clicks} (기대 ${nClick})`);
-  ok(!r.calls.some(c => c[0] === 'keys') && /=== 끝까지/.test(r.log) && (r.stdout.match(/처음부터 다시/g) || []).length === 0, `파이썬 ${nm}: 끝까지·처음부터 다시 안 함·남은 키 없음`);
+  ok(!r.calls.some(c => c[0] === 'keys') && /=== 끝까지/.test(r.log) && (r.stdout.match(/처음부터 다시 실행/g) || []).length === 0, `파이썬 ${nm}: 끝까지·처음부터 다시 안 함·남은 키 없음`);
 });
 {
   const a = results.py[3], b = results.py[5], c = results.py[6], e = results.py[0];
-  if (a) ok(a.log.includes('→ 건너뜀: 이번 바퀴(3번째) — 다음 바퀴로') && a.log.includes('[오류] 웹 요소') && a.log.includes('[요약] 못 찾아 건너뛴 바퀴: 1번') && a.stdout.includes('[주의] 못 찾아 건너뛴 바퀴: 1번') && a.stdout.includes('-> 이번 바퀴를 건너뛰어요'), '파이썬: 실행 기록·화면에 건너뜀·요약');
+  if (a) ok(a.log.includes('→ 건너뜀: 이번 바퀴(3번째) — 다음 바퀴로') && a.log.includes('[오류] \'') && a.log.includes('[요약] 못 찾아 건너뛴 바퀴: 1번') && a.stdout.includes('[주의] 못 찾아 건너뛴 바퀴: 1번') && a.stdout.includes('-> 이번 바퀴를 건너뛰어요'), '파이썬: 실행 기록·화면에 건너뜀·요약');
   if (b) ok(b.log.includes('→ 건너뜀: 이번 바퀴(1번째)') && (b.log.match(/→ 확인/g) || []).length === 1, '파이썬: 확인 붙은 찾기 — 못 찾은 바퀴는 묻지 않고 건너뜀, 찾은 바퀴만 물음');
-  if (c) ok(c.log.includes('[오류] 웹 요소') && c.log.includes('건너뜀(F7)') && !c.log.includes('→ 건너뜀: 이번 바퀴') && !c.log.includes('[요약]'), '파이썬: 반복문 밖 찾기 next = 일시정지(F7 로 건너뜀)');
+  if (c) ok(c.log.includes('[오류] \'') && c.log.includes('건너뜀(F7)') && !c.log.includes('→ 건너뜀: 이번 바퀴') && !c.log.includes('[요약]'), '파이썬: 반복문 밖 찾기 next = 일시정지(F7 로 건너뜀)');
   if (e) ok(!e.log.includes('[요약]') && !e.stdout.includes('건너뛴 바퀴'), '파이썬: 다음 바퀴로 동작은 "못 찾아 건너뛴 바퀴"로 안 셈');
 }
 
@@ -114,9 +114,9 @@ if (pwsh) {
     ok(/^END$/m.test(r.log) && /=== 끝까지/.test(r.log) && !r.log.includes('KEYS empty') && (r.log.match(/^▶|OUT ▶/gm) || []).length < 80, `PS ${nm}: 끝까지·처음부터 다시 안 함·남은 키 없음`);
   });
   const a = results.ps[3], b = results.ps[5], c = results.ps[6], e = results.ps[0];
-  if (a) ok(a.log.includes('→ 건너뜀: 이번 바퀴(3번째) — 다음 바퀴로') && a.log.includes('[오류] 웹 요소') && a.log.includes('[요약] 못 찾아 건너뛴 바퀴: 1번') && a.log.includes('OUT [주의] 못 찾아 건너뛴 바퀴: 1번') && a.log.includes('-> 이번 바퀴를 건너뛰어요'), 'PS: 실행 기록·화면에 건너뜀·요약');
+  if (a) ok(a.log.includes('→ 건너뜀: 이번 바퀴(3번째) — 다음 바퀴로') && a.log.includes('[오류] \'') && a.log.includes('[요약] 못 찾아 건너뛴 바퀴: 1번') && a.log.includes('OUT [주의] 못 찾아 건너뛴 바퀴: 1번') && a.log.includes('-> 이번 바퀴를 건너뛰어요'), 'PS: 실행 기록·화면에 건너뜀·요약');
   if (b) ok(b.log.includes('→ 건너뜀: 이번 바퀴(1번째)') && (b.log.match(/^KEY 2$/gm) || []).length === 1, 'PS: 확인 붙은 찾기 — 못 찾은 바퀴는 묻지 않고 건너뜀, 찾은 바퀴만 물음');
-  if (c) ok(c.log.includes('[오류] 웹 요소') && c.log.includes('건너뜀(F7)') && !c.log.includes('→ 건너뜀: 이번 바퀴') && !c.log.includes('[요약]'), 'PS: 반복문 밖 찾기 next = 일시정지(F7 로 건너뜀)');
+  if (c) ok(c.log.includes('[오류] \'') && c.log.includes('건너뜀(F7)') && !c.log.includes('→ 건너뜀: 이번 바퀴') && !c.log.includes('[요약]'), 'PS: 반복문 밖 찾기 next = 일시정지(F7 로 건너뜀)');
   if (e) ok(/^NAPS 1$/m.test(e.log) && !e.log.includes('[요약]'), 'PS: 다음 바퀴로 = 잠깐 쉬고(1번) 다음 바퀴, 못 찾은 셈엔 안 들어감');
   // 두 언어가 같은 결과
   CASES.forEach(([nm], i) => { if (results.py[i] && results.ps[i]) ok(JSON.stringify(results.py[i].got) === JSON.stringify(results.ps[i].got) && results.py[i].clicks === results.ps[i].clicks, `PS = 파이썬: ${nm}`); });
@@ -142,7 +142,7 @@ if (pwsh) {
   ok(flat2.map(s => s.id).join(' ') === 'n0 w0 t', '미리보기: 반복문 밖 다음 바퀴로는 그냥 지나감');
 }
 
-/* ---------- 5) 편집 검사 · 설명 · 설명서 · AI · 실행 기록 보기 ---------- */
+/* ---------- 5) 편집 검사 · 설명 · 설명서 · AI · 지난 기록 보기 ---------- */
 {
   const lo = CASES[6][1], li = CASES[3][1];
   G.refreshOrphans(lo);
@@ -163,12 +163,12 @@ if (pwsh) {
   const mo = { id: 'm', type: 'webclick', name: 'x', notfound: 'next' }, mi = { id: 'm2', type: 'imgclick', img: 'a', notfound: 'next' }, mn = { id: 'm3', type: 'next' };
   G.migrateStep(mo); G.migrateStep(mi); G.migrateStep(mn);
   ok(mo.notfound === 'next' && mi.notfound === 'next' && mn.type === 'next', '불러오기 정리(migrateStep)가 next 를 그대로 둠');
-  if (results.py[3]) {   // 파이썬 실제 실행 기록(3바퀴 중 3번째 못 찾음)을 웹 [실행 기록 보기]로
+  if (results.py[3]) {   // 파이썬 실제 실행 기록(3바퀴 중 3번째 못 찾음)을 웹 [지난 기록 보기]로
     const p = T.rlParse(results.py[3].log), sum = T.rlSummary(p, li);
     const w = (sum.all || []).find(a => a.id === 'w') || {};
-    ok(p.runs.length === 1 && p.runs[0].result === 'done' && w.runs === 3 && w.err === 1 && w.skipRound === 1 && w.skip === 0, '실행 기록 보기: 찾기 3번 중 못 찾음 1·바퀴 건너뜀 1(F7 건너뜀과 따로), 끝까지 ' + JSON.stringify(w).slice(0, 200));
-    ok((w.advice || []).some(x => x.includes('그 바퀴(엑셀이면 그 줄)를 건너뛰고')) && !(w.advice || []).some(x => x.startsWith('F7로')), '실행 기록 보기: 바퀴 건너뜀 조언(F7 문구 아님)');
-  } else ok(false, '실행 기록 보기: 파이썬 기록 없음');
+    ok(p.runs.length === 1 && p.runs[0].result === 'done' && w.runs === 3 && w.err === 1 && w.skipRound === 1 && w.skip === 0, '지난 기록 보기: 찾기 3번 중 못 찾음 1·바퀴 건너뜀 1(F7 건너뜀과 따로), 끝까지 ' + JSON.stringify(w).slice(0, 200));
+    ok((w.advice || []).some(x => x.includes('그 바퀴(엑셀이면 그 줄)를 건너뛰고')) && !(w.advice || []).some(x => x.startsWith('F7로')), '지난 기록 보기: 바퀴 건너뜀 조언(F7 문구 아님)');
+  } else ok(false, '지난 기록 보기: 파이썬 기록 없음');
 }
 
 console.log(`다음 바퀴로 시험: ${pass} 통과 / ${fail} 실패  (${psNote} → ${out})`);

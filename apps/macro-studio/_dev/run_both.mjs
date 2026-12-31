@@ -70,6 +70,7 @@ const psMake = (l, keys, finds, dir) => {   // 돌릴 .ps1 만 만듦 → { sp: 
     '$script:naps = 0',
     'function Start-Sleep { param($Milliseconds, $Seconds) if($Milliseconds -eq 10){ $script:naps++ } }',
     'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function WaitMan {}', 'function FocusConsole {}',
+    'function AfterSnap($a){}', 'function AfterSay($a, $b, $c){}',
     "function ClickAt($x,$y,$b,$d){ RunLog ('CLICK ' + $x + ',' + $y) }",
     "function MoveMouse($x,$y){ RunLog ('MOVE ' + $x + ',' + $y) }",
     "function TypeText($t){ RunLog ('TYPE ' + $t) }",

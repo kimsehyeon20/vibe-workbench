@@ -156,6 +156,8 @@ function aiStepSpec() {
       file: { t: 'str', d: '', sec: true, h: 'mode=rows: 엑셀 파일 경로(비우면 열린 파일)' }, sheet: { t: 'str', d: '', h: 'mode=rows: 시트(비우면 앞 시트)' },
       col: { t: 'str', d: 'A', h: 'mode=rows: 끝을 볼 열(이 열이 빈 칸이면 끝)' },
       rowVar: { t: 'str', d: '값', h: 'mode=rows: 그 열 값을 담을 변수(비우면 안 씀)' },
+      cols: { t: 'str', d: '', h: 'mode=rows: 같은 줄의 다른 열도 변수에. 열=이름 "B=신청자, F=신청일(날짜), G=금액(숫자)" — (날짜)는 2026-01-12 로, (숫자)는 쉼표·원 빼고' },
+      most: { t: 'int', d: '', h: 'mode=rows: 이번에 할 줄 수(비우면 끝까지)' },
       mark: { t: 'str', d: '', h: 'mode=rows: 줄마다 결과(완료·실패·건너뜀·확인 필요)를 저절로 적을 빈 열(예: H, col 과 다르게). 다시 실행하면 완료가 아닌 줄만 함' },
       rowFail: { t: 'enum', e: ['stop', 'next'], d: 'stop', h: 'mode=rows: 한 줄이 안 되면. next=묻지 않고 그 줄만 실패로 적고 다음 줄(맨 앞에 scene 이나 url 을 두기)' },
     },
@@ -332,25 +334,8 @@ function aiSpecText(spec = aiStepSpec()) {
     return `- ${t} — ${TYPES[t].label}${cl}${lines.length ? '\n' + lines.join('\n') : ''}`;
   }).join('\n') + `\n- 모든 동작 공통:\n${Object.entries(AI_COMMON).map(([k, f]) => `    ${k}: ${fmt(f)}`).join('\n')}`;
 }
-function aiSystemPrompt(spec = aiStepSpec()) {
-  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
-매크로는 PC 에서 AI 없이(토큰 0) 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
-
-# 답하는 법
-- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 문장 목록), "ops": 바꿀 목록}.
-- 지금 작업방의 동작은 S1, S2 … 손잡이로 가리킵니다. 새로 만드는 동작에는 tmp 로 N1, N2 … 를 붙이고, 뒤의 op 에서 그 이름으로 가리킬 수 있습니다.
-- ops 종류:
-  insert {tmp, ref, where, list, step}: ref(손잡이 또는 "ROOT") 기준으로 새 동작을 넣음. where=before|after(ref 의 앞/뒤), first_in|last_in(ref 묶음의 list 안 맨 앞/끝, ref="ROOT" 면 작업방 맨 앞/끝). list 는 묶음 안일 때 children|elseChildren, 아니면 "children".
-  update {target, set:[{k,v}]}: 칸 값만 바꿈(종류는 못 바꿈).
-  replace {target, step}: 동작을 통째로 바꿈(묶음끼리면 안의 동작 유지).
-  delete {target} · unwrap {target}(묶음을 풀고 안의 동작을 그 자리에) · move {target, ref, where, list}
-  wrap {targets:[같은 목록의 손잡이들], tmp, step(repeat·if·group)}: 동작들을 반복문·조건·이름 묶음으로 감쌈.
-  set_var {name, value} · remove_var {name} · rename_loop {name}
-- step = {type, fields:[{k, v}]}. v 는 항상 문자열("3", "true", "left"). 적지 않은 칸은 기본값이 됩니다.
-- 바꿀 필요가 없는 동작은 건드리지 말고, 가장 적은 op 로 답하세요.
-
-# 지켜야 할 것
-- 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
+function aiRules() {   // AI 도우미와 AI 에이전트(mcp.js 의 guide)가 같은 규칙을 봄
+  return `- 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
 - 녹화한 좌표 동작(click·drag·move)은 녹화한 창을 따라가며 실행됩니다. 좌표 숫자를 바꾸면 화면 자리 고정으로 바뀌니, 부탁받지 않은 좌표는 그대로 두세요.
 - 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
@@ -370,12 +355,32 @@ function aiSystemPrompt(spec = aiStepSpec()) {
 - 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 에 있는 변수는 이미 실행할 때 사람이 넣는 암호이니 다시 묻거나 값을 정하지 말고 {이름} 으로 쓰기만 하세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
 - 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
-- 엑셀 목록을 한 줄씩이면 repeat mode=rows 하나로(col=A, indexFrom=2, indexVar=줄, rowVar=값) — 클립보드·창 전환·빈칸 검사(if·break)를 넣지 마세요. 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar(from=excel, cell=B{줄}), 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
+- 엑셀 목록을 한 줄씩이면 repeat mode=rows 하나로(col=A, indexFrom=2, indexVar=줄, rowVar=값) — 클립보드·창 전환·빈칸 검사(if·break)를 넣지 마세요. 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar 말고 cols, 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
 - 오래 걸리는 목록·상신처럼 두 번 하면 안 되는 목록은 repeat 의 mark(결과를 적을 빈 열)를 정하세요: 끝난 줄은 다시 안 하고, 되돌릴 수 없는 단추는 누르기 직전에 저절로 표시해요. 상태를 읽고 쓰는 setvar·if·excel 을 따로 만들지 마세요. 한 줄이 실패해도 계속하려면 rowFail=next.
 - 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
 - 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.
-- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).
+- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).`;
+}
+function aiSystemPrompt(spec = aiStepSpec()) {
+  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
+매크로는 PC 에서 AI 없이(토큰 0) 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
+
+# 답하는 법
+- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 문장 목록), "ops": 바꿀 목록}.
+- 지금 작업방의 동작은 S1, S2 … 손잡이로 가리킵니다. 새로 만드는 동작에는 tmp 로 N1, N2 … 를 붙이고, 뒤의 op 에서 그 이름으로 가리킬 수 있습니다.
+- ops 종류:
+  insert {tmp, ref, where, list, step}: ref(손잡이 또는 "ROOT") 기준으로 새 동작을 넣음. where=before|after(ref 의 앞/뒤), first_in|last_in(ref 묶음의 list 안 맨 앞/끝, ref="ROOT" 면 작업방 맨 앞/끝). list 는 묶음 안일 때 children|elseChildren, 아니면 "children".
+  update {target, set:[{k,v}]}: 칸 값만 바꿈(종류는 못 바꿈).
+  replace {target, step}: 동작을 통째로 바꿈(묶음끼리면 안의 동작 유지).
+  delete {target} · unwrap {target}(묶음을 풀고 안의 동작을 그 자리에) · move {target, ref, where, list}
+  wrap {targets:[같은 목록의 손잡이들], tmp, step(repeat·if·group)}: 동작들을 반복문·조건·이름 묶음으로 감쌈.
+  set_var {name, value} · remove_var {name} · rename_loop {name}
+- step = {type, fields:[{k, v}]}. v 는 항상 문자열("3", "true", "left"). 적지 않은 칸은 기본값이 됩니다.
+- 바꿀 필요가 없는 동작은 건드리지 말고, 가장 적은 op 로 답하세요.
+
+# 지켜야 할 것
+${aiRules()}
 
 # 동작 종류와 칸
 ${aiSpecText(spec)}`;
@@ -408,7 +413,7 @@ function aiParseAnswer(text) {
 /* ---------- 위험 표시: AI 가 넣거나 바꾼 동작 중 사람이 꼭 봐야 하는 것 ---------- */
 const AI_RISKY_TEXT = /(powershell|cmd(\.exe)?\b|\bdel\b|\brmdir\b|\bformat\b|reg\s+(add|delete)|shutdown|invoke-|iex\b|curl\b|wget\b|\bstart\s+http)/i;
 function aiRiskOf(s) {
-  if (s.type === 'url' || (s.type === 'scene' && s.on === 'web')) return '주소 열기';
+  if (s.type === 'url' || (s.type === 'scene' && s.on === 'web')) return '웹 주소 열기';
   if (s.type === 'hotkey') {
     const combo = s.preset === 'custom' ? String(s.combo || '') : '';
     if (s.preset === 'winr' || s.preset === 'close' || /win/i.test(combo) || /alt\s*\+\s*f4/i.test(combo)) return '창 닫기·실행 창 같은 단축키';
@@ -645,7 +650,7 @@ const ai = {
   shot: null,      // 📷 붙인 화면 사진 { loopId, img, w, h, box: [가린 네모] } — 사람이 고른 것만, API 키 방식에서만
 };
 const AI_LOG_REQ = '이 실행 기록에서 자주 멈춘 동작을 고쳐 줘.';
-function aiAttachLog(log) {   // 실행 기록 보기의 [이 기록으로 고쳐 달라기]
+function aiAttachLog(log) {   // 지난 기록 보기의 [이 기록으로 고쳐 달라기]
   ai.log = log; if (!String(ai.lastReq || '').trim()) ai.lastReq = AI_LOG_REQ;
   const t = document.getElementById('ai-req'); if (t) t.value = ai.lastReq;
   aiOpen(); aiStatus('실행 기록 요약을 붙였어요. "보낼 내용 보기"에서 확인할 수 있어요.', 'ok');
@@ -787,14 +792,14 @@ function aiDraw() {
       <option value="off"${hm === 'off' ? ' selected' : ''}>그대로 멈춤 (F8 다시 찾기 / F7 건너뛰기)</option>
       <option value="human"${hm === 'human' ? ' selected' : ''}>+ F6 = 마우스로 누를 자리 가리키기</option>
       <option value="ai"${hm === 'ai' ? ' selected' : ''}>+ F6 = AI 가 화면에서 찾기 (안 되면 마우스로)</option></select></label>
-      <p class="hint">"못 찾으면 일시정지"인 찾기 동작에 적용돼요. 찾은 자리로 마우스를 옮겨 보여 주고 <b>엔터를 눌러야</b> 눌러요. 이번 실행에만 쓰고 <code>heal.json</code>·실행 기록에 남기니, 그걸 보고 웹에서 그 동작을 고치면 다음엔 안 멈춰요. AI 는 화면 전체를 Anthropic 으로 보내요(키가 없거나 막히면 마우스로). 바꾼 뒤엔 <b>PC로 다시 받기</b>.</p></div>`;
+      <p class="hint">"못 찾으면 일시정지"인 찾기 동작에 적용돼요. 찾은 자리로 마우스를 옮겨 보여 주고 <b>엔터를 눌러야</b> 눌러요. 이번 실행에만 쓰고 <code>heal.json</code>·실행 기록에 남기니, 그걸 보고 그 동작을 고치면 다음엔 안 멈춰요. AI 는 화면 전체를 Anthropic 으로 보내요(키가 없거나 막히면 마우스로). 바꾼 뒤엔 <b>PC로 다시 받기</b>.</p></div>`;
   h += `<details class="ai-help"><summary>어떻게 쓰나요? · 안전 장치</summary>
       <ul>
         <li><b>미리보기 후 [적용]</b>을 눌러야 바뀌어요. 적용 뒤에도 [AI 변경 되돌리기]로 돌아갈 수 있어요(다음 AI 변경 전까지).</li>
         <li>AI 는 <b>좌표·그림·화면 영역을 모르니</b> 비워 두고 "할 일"에 적어요. 빨간 경고가 남은 동작은 PC 의 START 메뉴 [좌표 찾기]·[영역 선택]·[이미지 찍기]로 채우세요.</li>
         <li>입력 글자·값·파일 경로·주소는 <b>⟦가림N⟧ 으로 가려서</b> 보내고, 변수는 이름만 보내요.</li>
         <li>📒 실행 기록을 붙이면 <b>횟수와 정해 둔 까닭 말만</b> 보내요. 화면 사진은 <b>API 키 방식에서 직접 고른 것만</b>, 가린 채로 보내요.</li>
-        <li>AI 가 넣은 <b>주소 열기·창 닫기·명령어 같은 글자·엑셀 저장</b>은 빨갛게 표시하고 <b>실행 전 확인</b>을 켜 둬요.</li>
+        <li>AI 가 넣은 <b>웹 주소 열기·창 닫기·명령어 같은 글자·엑셀 저장</b>은 빨갛게 표시하고 <b>실행 전 확인</b>을 켜 둬요.</li>
         <li>모르는 종류·칸·값이 하나라도 있으면 <b>통째로 거절</b>해요(키 방식은 한 번 다시 고쳐 달라고 요청해요).</li>
       </ul></details>`;
   body.innerHTML = h;
@@ -923,7 +928,7 @@ async function aiSend() {
   const inDesk = typeof deskOn === 'function' && deskOn();
   const req = aiReq();
   if (!req) { aiStatus('먼저 무엇을 하고 싶은지 적어 주세요', 'warn'); return; }
-  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus(inDesk ? '먼저 [🔌 에이전트 연결]에서 AI 를 연결하세요 (없으면 "키 없이" 방식)' : 'API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); if (inDesk) agentOpen(); return; }
+  if (inDesk ? !desk.ai.has : !ai.key) { aiStatus(inDesk ? '먼저 [🔌 AI 에이전트 연결]에서 AI 를 연결하세요 (없으면 "키 없이" 방식)' : 'API 키를 넣어 주세요 (없으면 "키 없이" 방식)', 'warn'); if (inDesk) agentOpen(); return; }
   const p = aiPrepare(), shot = aiShotOf(p.l), model = inDesk ? desk.ai.model || (desk.ai.kind === 'openai' ? '' : aiModel()) : (document.getElementById('ai-model') || {}).value || aiModel();
   const system = aiSystemPrompt(p.spec), schema = aiSchema(p.spec);
   ai.pending = null; aiRenderPreview();
@@ -1017,7 +1022,7 @@ function aiApply() {
   ai.pending = null; if (had) ai.log = null; if (aiShotOf(l)) ai.shot = null;   // 고친 뒤엔 지난 기록 → 다음 요청에 또 딸려 가지 않게
   save(); renderAll();
   toastAction('AI 제안을 적용했어요', '되돌리기', aiUndo);
-  aiRender(); aiStatus('적용했어요. 빨간 표시가 남은 동작은 채워 주세요.' + (had ? ' 다시 한 번 실행해 보고, 새 기록으로 확인하세요(📒 실행 기록 보기에 ✏️ 고침 표시).' : ''), 'ok');
+  aiRender(); aiStatus('적용했어요. 빨간 표시가 남은 동작은 채워 주세요.' + (had ? ' 다시 한 번 실행해 보고, 새 기록으로 확인하세요(📒 지난 기록 보기에 ✏️ 고침 표시).' : ''), 'ok');
 }
 function aiUndo() {
   const u = ai.undo; if (!u) return;

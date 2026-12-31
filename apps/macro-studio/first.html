@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>첫 녹화 연습 — 비품 신청</title>
+<!-- 🎓 첫 녹화 연습 (W3): 프로그램의 [3분 연습하기]가 여는 아주 작은 신청 화면. 내가 한 번 하는 것을 녹화하고, 매크로가 한 번 더 하는 것을 표에서 봄.
+     한 파일(바깥 주소·글꼴·요청 없음). 적은 것은 이 페이지 밖으로 안 나가고, 새로 고치면 사라짐. 긴 시험용 화면은 practice.html -->
+<style>
+  :root { color-scheme: light dark; --bg: #f3f5f8; --card: #fff; --line: #cfd6e0; --ink: #1d2430; --sub: #5a6474; --acc: #2f6fd6; --ok: #1f7a45; --okbg: #e6f5ec; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14181e; --card: #1d232b; --line: #3a4452; --ink: #e6eaf0; --sub: #a3adbb; --acc: #79a8ff; --ok: #6fd79b; --okbg: #1b2f25; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 20px 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: var(--sub); font-size: .92rem; margin: 0 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+  .card ol { margin: 0; padding-left: 1.3rem; }
+  .f { display: flex; align-items: center; gap: 12px; margin: 10px 0; } .f label { width: 4rem; font-weight: 650; }
+  input { flex: 1; min-width: 0; max-width: 20rem; font: inherit; padding: .5rem .7rem; border: 1px solid var(--sub); border-radius: 8px; background: var(--card); color: var(--ink); }
+  button { font: inherit; font-weight: 650; padding: .6rem 1.3rem; border-radius: 10px; border: 0; background: var(--acc); color: #fff; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { color: #10151c; } }
+  :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+  #say { min-height: 1.6em; font-weight: 650; margin: 12px 0 0; } #say.y { color: var(--ok); background: var(--okbg); border-radius: 8px; padding: 6px 10px; }
+  table { border-collapse: collapse; width: 100%; } th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>비품 신청 (연습용)</h1>
+  <p class="sub">진짜 신청이 아니에요. 여기 적은 것은 이 화면에만 남고, 새로 고치면 사라져요.</p>
+  <div class="card">
+    <ol>
+      <li>먼저 <b>매크로 설계소 창</b>으로 돌아가 빨간 <b>● 녹화</b>를 누르세요. 그러면 이 화면이 다시 보여요.</li>
+      <li><b>품목</b>에 볼펜, <b>수량</b>에 10 을 적고 <b>[신청하기]</b>를 누르세요.</li>
+      <li><b>F9</b> 를 눌러 녹화를 끝내세요. 매크로 설계소가 다시 뜨고 다음 할 일이 나와요.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <div class="f"><label for="item">품목</label><input id="item" autocomplete="off" spellcheck="false"></div>
+    <div class="f"><label for="count">수량</label><input id="count" autocomplete="off" inputmode="numeric" spellcheck="false"></div>
+    <button id="send" type="button">신청하기</button>
+    <p id="say" role="status"></p>
+  </div>
+  <div class="card">
+    <b>지금까지 신청한 것</b>
+    <table><thead><tr><th>번호</th><th>품목</th><th>수량</th><th>들어온 시각</th></tr></thead><tbody id="rows"><tr><td colspan="4">아직 없어요</td></tr></tbody></table>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id); let n = 0;
+$('send').onclick = () => {
+  const item = $('item').value.trim(), count = $('count').value.trim(), miss = !item ? 'item' : !count ? 'count' : '';
+  if (miss) { $('say').className = ''; $('say').textContent = miss === 'item' ? '품목을 적어 주세요.' : '수량을 적어 주세요.'; $(miss).focus(); return; }
+  if (!n) $('rows').textContent = '';
+  n++; const tr = document.createElement('tr'); [n, item, count, new Date().toLocaleTimeString('ko-KR')].forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); }); $('rows').append(tr);
+  $('item').value = ''; $('count').value = ''; $('say').className = 'y';
+  $('say').textContent = n === 1 ? '✔ 1번째 신청이 들어갔어요. 녹화 중이면 이제 F9 를 누르세요.' : `✔ ${n}번째 신청이 들어갔어요. 매크로가 대신 넣은 것이면 성공이에요!`;
+};
+</script>
+</body>
+</html>

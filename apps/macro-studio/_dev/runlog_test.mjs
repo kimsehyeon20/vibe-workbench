@@ -1,4 +1,4 @@
-// 개발용: 📒 실행 기록 보기(runlog.js) 점검.  node apps/macro-studio/_dev/runlog_test.mjs [출력폴더]
+// 개발용: 📒 지난 기록 보기(runlog.js) 점검.  node apps/macro-studio/_dev/runlog_test.mjs [출력폴더]
 // 생성 코드가 동작 줄에 #id 를 남기는지, 파이썬 run_log·error_pause 를 실제로 돌려 만든 기록을 웹 쪽이 제대로 읽는지.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +46,7 @@ def hide_console(st): pass
 BELL = []
 def call_man(say=''): BELL.append('온')
 def man_came(): BELL.append('감')
+def strip_log(m): pass
 exec(open(sys.argv[1], encoding='utf-8').read())
 D = json.loads(sys.argv[2])
 ans = iter(['s', '', 'q'])
@@ -94,15 +95,15 @@ const s2 = T.rlSummary(T.rlParse(logText), L2);
 ok(s2.all.find(x => x.id === 'w1').advice.some(x => x.includes('못 찾았어요(지웠거나')), '지운 동작은 그렇다고 알려 줌');
 // 🧭 웹 요소를 못 찾은 까닭(매크로가 오류 글 끝에 붙임)에 맞는 조언 — 까닭 글은 생성된 파이썬 web_why 를 그대로 돌려 얻음 (PS 와 같은지는 scroll_test)
 try {
-  const why = JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', '_web_shown = [False]; _web_gray = [0]; _web_off = [0]; _web_near = [""]', 'def _web_alike(): return ""', /def web_why\(xy=False\):[\s\S]*?\n    return _web_near\[0\]\n/.exec(py.replace(/\r/g, ''))[0],
+  const why = JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', '_web_shown = [False]; _web_gray = [0]; _web_off = [0]; _web_near = [""]; _web_seen = [0]', 'def _web_at(): pass', 'def _web_alike(): return ""', /def web_why\(xy=False\):[\s\S]*?\n    _web_at\(\); return _web_near\[0\] \+ y\n/.exec(py.replace(/\r/g, ''))[0],
     'r = {"none": web_why()}', '_web_off[0] = 2; r["off"] = web_why()', '_web_gray[0] = 1; r["gray"] = web_why()', '_web_shown[0] = True; r["shown"] = web_why(); r["shownxy"] = web_why(True)', 'print(json.dumps(r))'].join('\n')], { encoding: 'utf8' }));
   const rec = { name: '상신', ctype: 'button', nth: 1, count: 1, off: 0 };
   const adv = (k, o = {}, name = '상신') => T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 웹 요소  #w1\n10:00:09\t[오류] 웹 요소 '${name}' 을(를) 창에서 찾을 수 없어요 (8번 시도)${why[k]}\n10:00:10\t→ 다시 시도(F8)\n10:00:11\t=== 끝까지\n`), { ...L, steps: [{ id: 'w1', type: 'webclick', name, ...F(o) }] }).all[0].advice;
   const has = (list, ...re) => re.every(r => list.some(x => r.test(x))), no = (list, ...re) => re.every(r => !list.some(x => r.test(x)));
   const n = adv('none'), s1 = adv('shown'), s2 = adv('shownxy', { rec }), g = adv('gray'), o1 = adv('off', { nth: 2 }), o2 = adv('off', { act: 'none' }), lg = adv('shown', {}, '가'.repeat(200));
-  ok([n, s1, s2, g, o1, o2, lg].every(x => /^1번 중 1번 못 찾았어요\. /.test(x[0])), '못 찾은 횟수는 늘 먼저');
-  ok(why.none === '' && has(n, /화면이 늦게 뜨면/, /단추 이름이 바뀌었으면: .*🎯 가리키기/, /F6/), '까닭 없음: 다시 찾기·🎯 가리키기·F6 ' + JSON.stringify(n));
-  ok(has(s1, /스크롤해 보여 주고 물었어요.*🎯 가리키기.*묻지 않고 눌러요/) && no(s1, /늦게 뜨면/, /이름이 바뀌었으면/, /F6/) && s1.length === 1, '스크롤해 보여 주고 물음 → 🎯 가리킨 대상을 붙여넣으면 안 물음 ' + JSON.stringify(s1));
+  ok([n, s1, s2, g, o1, o2, lg].every(x => /^못 찾았어요\. /.test(x[0])), '못 찾은 횟수는 늘 먼저');
+  ok(why.none === '' && has(n, /화면이 늦게 뜨면/, /단추 이름이 바뀌었으면: .*🎯 화면에서 집기/, /F6/), '까닭 없음: 다시 찾기·🎯 화면에서 집기·F6 ' + JSON.stringify(n));
+  ok(has(s1, /스크롤해 보여 주고 물었어요.*🎯 화면에서 집기.*묻지 않고 눌러요/) && no(s1, /늦게 뜨면/, /이름이 바뀌었으면/, /F6/) && s1.length === 1, '스크롤해 보여 주고 물음 → 🎯 화면에서 집으면 안 물음 ' + JSON.stringify(s1));
   ok(has(s2, /뒤에 화면 자리\(X·Y·네모\)로 하는 동작이 있어서/) && no(s2, /🎯/), '이미 가리킨 대상인데 뒤에 X·Y 동작이 있어 물음 → 그 동작을 이름으로 ' + JSON.stringify(s2));
   ok(has(g, /회색\(아직 못 누름\)이었어요.*빠뜨린 입력/) && no(g, /🎯/, /화면 밖/), '회색이었음 → 앞 입력 확인 ' + JSON.stringify(g));
   ok(has(o1, /화면 밖에 있었는데 어느 것인지.*🖲️ 스크롤 동작을 넣고.*몇 번째/) && has(o2, /'찾기만'은 화면에 보이는지를.*🖲️ 스크롤 동작을 넣으세요/) && no(o2, /몇 번째/), '화면 밖인데 스크롤 안 함 → 앞에 스크롤 ' + JSON.stringify([o1, o2]));
@@ -112,9 +113,9 @@ try {
   const fn = /def _near_why\(a, match\):[\s\S]*?\n    return " — [^\n]*\n/.exec(pyN)[0], blank = /_web_near\[0\] = ("[^"]+")/.exec(pyN)[1];
   Object.assign(why, JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', fn, `print(json.dumps({"many": _near_why((None, None, 2, 0, 2, 0), "below"), "nocell": _near_why((None, None, 1, 0, 0, 0), "below"), "nolabel": _near_why((None, None, 0, 0, 0, 0), "below"), "badlabel": ${blank}, "hit": _near_why((1, None, 1, 0, 0, 0), "below")}))`].join('\n')], { encoding: 'utf8' })));
   const na = k => adv(k, { ...NS }, '성명'), NA = Object.fromEntries(['many', 'nocell', 'nolabel', 'badlabel'].map(k => [k, na(k)]));
-  ok(why.hit === '' && Object.values(NA).every(x => x.length === 1 && /^1번 중 1번 못 찾았어요\. /.test(x[0]) && !/단추 이름이 바뀌었으면|F6으로/.test(x[0])), '옆 글자: 까닭이 있으면 그것만 ' + JSON.stringify(NA));
+  ok(why.hit === '' && Object.values(NA).every(x => x.length === 1 && /^못 찾았어요\. /.test(x[0]) && !/단추 이름이 바뀌었으면|F6으로/.test(x[0])), '옆 글자: 까닭이 있으면 그것만 ' + JSON.stringify(NA));
   ok(/같은 기준 글자가 여러 곳에 있어 어느 칸인지 몰라 누르지 않았어요/.test(NA.many[0]) && /기준 글자는 보였는데 그 아래에 맞는 칸이 없었어요/.test(NA.nocell[0]) && /기준 글자가 화면에 안 보였어요/.test(NA.nolabel[0]) && /기준 글자가 비었거나 기호뿐이었어요/.test(NA.badlabel[0]), '옆 글자: 여러 곳·칸 없음·글자 없음·빈 글자에 맞는 조언');
-  ok(has(T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 웹 요소  #w1\n10:00:09\t[오류] 웹 요소를 창에서 찾을 수 없어요 (8번 시도)\n10:00:11\t=== 끝까지\n`), { ...L, steps: [{ ...NS, by: 'id', aid: 'empNm', near: undefined, side: undefined }] }).all[0].advice, /칸 번호\(id\)가 바뀌었으면: .*🎯 가리키기/), '칸 번호로 못 찾음 → 번호가 바뀌었는지');
+  ok(has(T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 웹 요소  #w1\n10:00:09\t[오류] 웹 요소를 창에서 찾을 수 없어요 (8번 시도)\n10:00:11\t=== 끝까지\n`), { ...L, steps: [{ ...NS, by: 'id', aid: 'empNm', near: undefined, side: undefined }] }).all[0].advice, /숨은 이름\(id\)가 바뀌었으면: .*🎯 화면에서 집기/), '숨은 이름으로 못 찾음 → 번호가 바뀌었는지');
   const err = T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 글자  #t1\n10:00:09\t[오류] ${'나'.repeat(500)}\n`), L).all[0].advice[0];
   ok(/오류로 멈췄어요: 나{160}\.$/.test(err), '긴 오류 글은 160자까지만 보여 줌 ' + err.length);
 } catch (e) { ok(false, '까닭별 조언: ' + e.message); }
@@ -125,5 +126,5 @@ ok(T.rlParse('').runs.length === 0 && T.rlParse('그냥 글').bad === 1, '빈 �
 { const real = '08:00:00\t[시험 실행] 누르기·입력·쓰기는 하지 않음\n08:00:00\t=== 시작: 시험\n08:00:01\t▶ 클릭  #c\n08:00:02\t=== 끝까지\n08:05:00\t[한 단계씩]\n08:05:00\t=== 시작: 시험\n08:05:01\t=== 끝까지\n';
   const rp = T.rlParse(real); ok(rp.runs.length === 2 && rp.runs[0].dry && !rp.runs[1].dry && rp.runs[0].count === 1, 'PC 가 찍는 순서([시험 실행] 이 === 시작 앞)·[한 단계씩] 줄은 빈 실행을 안 만듦 ' + JSON.stringify(rp.runs.map(r => [r.dry, r.count]))); }
 
-console.log(`실행 기록 보기 점검: ${pass} 통과 / ${fail} 실패`);
+console.log(`지난 기록 보기 점검: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

@@ -37,7 +37,7 @@ for (const t of G.__t.TEMPLATES) {
     ok(r.acts.length === 0, `${t.id}: 시험 실행인데 실제로 누름 ${JSON.stringify(r.acts.slice(0, 5))}`);
     const logDir = path.join(dir, '실행기록'); const log = fs.existsSync(logDir) ? fs.readdirSync(logDir).filter(f => f.endsWith('.log')).map(f => fs.readFileSync(path.join(logDir, f), 'utf8')).join('') : '';
     ok(/\[시험 실행\]/.test(log), `${t.id}: 기록에 시험 실행`);
-    if (t.id === 'downloads-sort') ok((log.match(/\[시험\] 파일 /g) || []).length === 3 && /=== 끝까지/.test(log), '파일 정리 견본: [시험] 파일 줄 3개가 기록에, 끝까지');
+    if (t.id === 'downloads-sort') ok((log.match(/\[시험\] 파일은 /g) || []).length === 3 && /=== 끝까지/.test(log), '파일 정리 견본: [시험] 파일 줄 3개가 기록에, 끝까지');
   } catch (e) { ok(false, `${t.id}: ${String(e.stderr || e.stdout || e.message).slice(-700)}`); }
   try {   // 보통 실행도 실행 오류(Traceback) 없이 (가짜 PC 라 찾기는 못 찾고 멈춤까지)
     fs.rmSync(path.join(dir, '실행기록'), { recursive: true, force: true });

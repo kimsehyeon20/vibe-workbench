@@ -51,6 +51,10 @@ if($part -match '7'){ try {
   # 일부만
   Inv (Id $ed 'reset'); Start-Sleep -Milliseconds 500; Play '처음부터 여기까지(금액)' { Menu "'금액' 칸" '처음부터 여기까지' } '담은 것 없음 | 지금 abc/2 인사팀/2500//0/memo'
   Play '이 동작만(담기)' { Menu "'담기'" '이 동작만 해 보기' } '1건 | 담은 것 abc/2 인사팀/2500//0/memo |'
+  # 👀 어디인지 보기: 안 누르고 그 자리에 빨간 동그라미(지름 120~300 의 작은 창)가 잠깐
+  $c0 = Count $dir '=== 끝까지'; $p0 = Pg; Menu "'담기'" '어디인지 보기'
+  $g = Until { foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ $r = $w.Current.BoundingRectangle; if($w.Current.ClassName -like 'WindowsForms10*' -and $r.Width -ge 100 -and $r.Width -le 320 -and [Math]::Abs($r.Width - $r.Height) -lt 4){ return "$([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2)) 지름 $([int]$r.Width)" } } } 60
+  Shot 'look-ring'; Ok $g "빨간 동그라미가 뜸: $g"; Ok (Until { (Count $dir '=== 끝까지') -gt $c0 } 30) '보기가 끝남'; Ok ((Pg) -eq $p0) '누르지는 않음'
   Menu "'담기'" '복제'; Same '성명←abc · 비고←memo · 부서←2 인사팀 · 금액←2500 · 참조←x1 · (끔)긴급←1 · 담기 · 담기' '복제'
   Again '복제한 것까지 실행' '2건 | 담은 것 abc/2 인사팀/2500/x1/0/memo ; ///'
   $rm = (Ws).loops[-1]; Write-Host ('  [작업방] ' + $rm.name)
@@ -110,7 +114,12 @@ if($part -match '0'){ try {
   function Ready(){   # 녹화 앞과 재생 앞을 같게: 메모장은 새로, 웹 쪽은 처음으로·원래 크기로·맨 앞으로
     foreach($x in @(Get-Process notepad, charmap -ErrorAction SilentlyContinue)){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null }; foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.ClassName -eq 'CabinetWClass'){ $w.GetCurrentPattern($wp).Close() } }
     Start-Sleep 1; Start-Process notepad.exe; [void](Until { @(Get-Process notepad).Count } 10); Start-Sleep 1; $ks.GetCurrentPattern($wp).SetWindowVisualState('Normal'); $t = $ks.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(200, 60); $t.Resize(1400, 900); Raise $ks; Start-Sleep 1; Inv (Id $ks 'reset'); [System.Windows.Forms.Clipboard]::Clear(); Start-Sleep -Milliseconds 500 }
-  function Did([string]$say){ Write-Host "  한 일: $say → $(Kp) · 앞 창 '$(Front)'" }
+  # 웹 창이 '항상 위'가 되는 순간을 잡음 (매크로가 남의 창을 항상 위로 바꾸면 그 뒤로 다른 창이 다 가려짐)
+  if(-not ('Tp' -as [type])){ Add-Type 'using System; using System.Text; using System.Runtime.InteropServices; public class Tp { [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder b, int n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder b, int n);
+    public static bool On(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; }
+    public static string List() { StringBuilder o = new StringBuilder(); int n = 0; for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && n < 14; h = GetWindow(h, 2)) { if (!IsWindowVisible(h)) continue; n++; StringBuilder t = new StringBuilder(60), c = new StringBuilder(60); GetWindowText(h, t, 60); GetClassName(h, c, 60); o.Append("\n      " + (On(h) ? "[위] " : "     ") + c + " " + t); } return o.ToString(); } }' }
+  $script:topWas = $false; function Tops([string]$at){ try { $t = [Tp]::On([IntPtr]$ks.Current.NativeWindowHandle) } catch { return }; if($t -ne $script:topWas){ $script:topWas = $t; Write-Host ('  ' + [DateTime]::Now.ToString('HH:mm:ss.f') + " [웹 창 항상 위: $t] $at" + [Tp]::List()) } }
+  function Did([string]$say){ Tops $say; Write-Host "  한 일: $say → $(Kp) · 앞 창 '$(Front)'" }
   function AltTo([string]$cls){   # 바로 앞에 쓰던 창이 그 창이 되게 해 두고 Alt+Tab 한 번 (Alt+Tab 목록은 쓴 차례라 밖에서 셀 수 없음)
     foreach($w in $AE::RootElement.FindAll($TS::Children, $all)){ if($w.Current.Name -ne '' -and $w.Current.ClassName -like $cls){ Raise $w; Raise $ks; Start-Sleep 1; [Hand]::Tabs(1); return } }; Write-Host "  (Alt+Tab 으로 갈 창이 없음: $cls)" }
   function Cnt(){ $b = Until { $x = Id $ks 'count'; if(Seen $x){ $x } } 8; if($b){ Mid $b } else { Write-Host '  (세기 단추가 안 보임)' } }
@@ -133,9 +142,9 @@ if($part -match '0'){ try {
   [Hand]::Hold(0x12, 0x73); Start-Sleep 1; Did "Alt+F4 (문자표 $(@(Get-Process charmap -ErrorAction SilentlyContinue).Count)개)"; [Hand]::Hold(0x5B, 0x45); [void](Until { Win2 'CabinetWClass' } 10); Start-Sleep 2; Did 'Win+E'; [Hand]::Hold(0x12, 0x73); Start-Sleep 2; Did 'Alt+F4'; Cnt; Did '세기'
   $hw = Kp; $hn = Nt; Ok ($hw -match '이름 abc / 부서명 def / 메모 one⏎twotwo$' -and $hn -eq 'note1') "손으로 한 결과: $hw · 메모장 $hn"; Shot 'keys-hand'; RecOff '단축키'; Ready
   Ok (-not @(StepsOf | Where-Object { [string]$_.text -match 'zq' }).Count) '우리 프로그램 창에서 친 것은 안 적힘'
-  $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = Until { if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 240; Shot 'keys-replay'
+  $c0 = Count $dir '=== (끝까지|멈춤|끝냄|오류)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = Until { Tops '재생 중'; if((Count $dir '=== (끝까지|멈춤|끝냄|오류)') -gt $c0){ @([regex]::Matches((LogText $dir), '=== (끝까지|멈춤|끝냄|오류)[^\r\n]*'))[-1].Value } } 240; Shot 'keys-replay'
   if($e -notlike '=== 끝까지*'){ Tail $dir 60; try { Look '단축키' } catch {}; [Hand]::Key(0x78); Start-Sleep 4 } else { Tail $dir 80 }; Ok ($e -like '=== 끝까지*') "끝까지: $e"; $x = Kp; $n = Nt
-  Ok ($x -eq $hw) "웹 쪽이 손으로 한 것과 같음: $x"; Ok ($n -eq $hn) "메모장도 같음: $n"; Ok (@(Get-Process charmap -ErrorAction SilentlyContinue).Count -eq 0 -and -not (Win2 'CabinetWClass')) '연 창(문자표·탐색기)이 다 닫힘'
+  Ok ($x -eq $hw) "웹 쪽이 손으로 한 것과 같음: $x"; Ok ($n -eq $hn) "메모장도 같음: $n"; Ok (@(Get-Process charmap -ErrorAction SilentlyContinue).Count -eq 0 -and -not (Win2 'CabinetWClass')) '연 창(문자표·탐색기)이 다 닫힘'; Tops '재생 뒤'; Ok (-not $script:topWas) "매크로가 웹 창을 '항상 위'로 바꾸지 않음"
 } catch { & $stop $_ } }
 
 if($part -match '1'){ try {
@@ -186,12 +195,14 @@ if($part -match '2'){ try {
   function Put2([string]$id, [string]$t){ $e = Until { $x = Id (App) $id; if(Seen $x){ $x } } 10; Set-Clipboard -Value $t; Mid $e; [Hand]::Hold(0x11, 0x41); [Hand]::Hold(0x11, 0x56); Start-Sleep 1 }
   function Say2(){ $e = Id (App) 'when-say'; return ((@($e.Current.Name) + @($e.FindAll($TS::Descendants, $all) | ForEach-Object { $_.Current.Name })) -join '') }
   function Auto2(){ return (Count $dir '\[저절로\]') }
-  function Open2(){ Fore; $r = (Part (App) '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); $i = Until { Part (App) '*파일·창이 생기면*' 'MenuItem' } 8; Ok $i '[▶ 실행] 우클릭 → 🚦 파일·창이 생기면'; Mid $i; Ok (Until { Id (App) 'when-say' } 10) '대화상자' }
+  function Open2(){ Fore; $r = (Part (App) '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); $i = Until { Part (App) '*파일·창이 생기면*' 'MenuItem' } 8
+    if(-not $i){ Shot 'no-menu'; Write-Host ("  [메뉴가 안 뜸] ▶ 실행 $r · 앞 창 '" + (Front) + "' · 그 자리의 것 '" + $AE::FromPoint((New-Object System.Windows.Point(($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)))).Current.Name + "' · 메뉴 " + ((Names (App) '실행|메뉴|다시|복사' | Select-Object -First 12) -join ' / ')); [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); $i = Until { Part (App) '*파일·창이 생기면*' 'MenuItem' } 8; Write-Host ('  [한 번 더 누르니] ' + $(if($i){ '뜸' } else { '안 뜸' })) }
+    Ok $i '[▶ 실행] 우클릭 → 🚦 파일·창이 생기면'; Mid $i; Ok (Until { Id (App) 'when-say' } 10) '대화상자' }
   Fore; [Hand]::Key(0x78); Start-Sleep 2; Ok (Until { Part (App) '+ 새 작업방' 'Button' } 6) '프로그램 창에서 F9 를 눌러도 엣지의 읽기 화면으로 안 바뀜'; Shot 'f9'
   $n0 = Note2 $f0; Ok $n0 '메모장'; NewRoom '지켜보기'; $dir = [string](Ws).loops[-1].folder; RecOn; if((Front) -notlike 'w0*'){ Raise $n0 }; Start-Sleep 3; Off; $now = Get-Date; $d1 = '{0}/{1:00}/01' -f $now.Year, $now.Month; $d2 = '{0}-{1:00}-{2:00}' -f $now.Year, $now.Month, $now.Day; $dayW = "ok$d1 $d2 "
-  foreach($c in $dayW.ToCharArray()){ if($c -eq '/'){ [Hand]::Key(0xBF) } elseif($c -eq '-'){ [Hand]::Key(0xBD) } else { Typ ([string]$c) } }; Start-Sleep 1; [Hand]::Hold(0x11, 0x53); Start-Sleep 1; RecOff '지켜보기'
-  # 📅 녹화한 날짜 둘을 실행하는 날로: 녹화 끝 알림의 단추 → 고른 그대로 [바꾸기]
-  Ok (Push '*실행하는 날로 바꾸기') '녹화 끝 알림의 [📅 실행하는 날로 바꾸기]'; Start-Sleep 1; Shot 'days'; Ok (Push '바꾸기') '날짜 창의 [바꾸기]'; $s = Until { $x = @((Ws).loops[-1].steps | Where-Object { $_.type -eq 'setvar' -and $_.from -eq 'date' }); if($x.Count){ ,$x } } 20; $tx = @((Ws).loops[-1].steps | Where-Object { $_.type -eq 'text' })[0].text
+  foreach($c in $dayW.ToCharArray()){ if($c -eq '/'){ [Hand]::Key(0xBF) } elseif($c -eq '-'){ [Hand]::Key(0xBD) } else { Typ ([string]$c) } }; Start-Sleep 1; [Hand]::Hold(0x11, 0x53); Start-Sleep 1; RecOff '지켜보기' -Days
+  # 📅 녹화한 날짜 둘을 실행하는 날로: 녹화가 끝나면 저절로 뜨는 창 → 고른 그대로 [바꾸기]
+  Ok (Until { Part (App) '나중에' 'Button' } 10) '녹화가 끝나니 날짜를 묻는 창이 뜸'; Shot 'days'; Ok (Push '바꾸기') '날짜 창의 [바꾸기]'; $s = Until { $x = @((Ws).loops[-1].steps | Where-Object { $_.type -eq 'setvar' -and $_.from -eq 'date' }); if($x.Count){ ,$x } } 20; $tx = @((Ws).loops[-1].steps | Where-Object { $_.type -eq 'text' })[0].text
   Ok ($tx -match '^ok\{[^}]+\} \{[^}]+\} $') ("날짜 자리에 변수: '$tx' ← " + (@($s | ForEach-Object { "$($_.name)=$($_.dateBase)$($_.dateOffset)/$($_.datePart)" }) -join ' · '))
   Open2; Start-Sleep 1; Write-Host ('  [처음 폴더] ' + (Id (App) 'watch-dir').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value); Put2 'watch-dir' $wd; Put2 'watch-pat' '*.txt'; $s = Until { $x = Say2; if($x -like '*old.txt*'){ $x } } 10; Ok $s "적은 대로 살펴봄: $(Say2)"
   $b = Until { Part (App) '맨 앞에*' 'Button' } 6; Mid $b; Start-Sleep 1; Ok (Push '켜기') '[켜기]'; $w = Until { (Ws).loops[-1].watch } 40; Ok ($w -and $w.dir -eq $wd -and $w.pat -eq '*.txt') ('켜짐: ' + (ConvertTo-Json $w -Compress)); Write-Host ('  [동작] ' + (@((Ws).loops[-1].steps | ForEach-Object { $_.type + $(if($_.url){ '=' + $_.url }) }) -join ' · ')); Start-Sleep 7; Ok ((Auto2) -eq 0) '이미 있던 파일은 안 함'

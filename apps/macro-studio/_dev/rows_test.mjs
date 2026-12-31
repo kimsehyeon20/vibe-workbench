@@ -4,7 +4,7 @@
 //   못 읽으면 멈춰 묻기: F8 다시 읽기 / F7 반복 끝(빈 줄로 봄). 다음 바퀴로·빠져나가기·찾기의 이번 바퀴 건너뛰기가 그대로(줄 번호도 오름),
 //   실행 기록 "이번 바퀴(N번째, R줄)", 확인 창 "(반복 N번째, R줄)". .ahk 는 0번 + 안내.
 // - 파이썬(가짜 PC + 가짜 excel_get)·PS(pwsh + 가짜 ExcelGet)로 실제 실행: 같은 설계도 → 같은 입력·같은 칸 읽기 순서·같은 클릭 수.
-// - 흐름 보기·미리보기·편집 화면·저장 정리·편집 검사·목록 설명·점검(lint)·설명서·AI 스펙·견본·도움말·실행 기록 보기도 같은 뜻인지.
+// - 흐름 보기·미리보기·편집 화면·저장 정리·편집 검사·목록 설명·점검(lint)·설명서·AI 스펙·견본·도움말·지난 기록 보기도 같은 뜻인지.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -53,6 +53,11 @@ const CASES = [
   ['확인 붙은 찾기: 확인 글자에 줄 번호', WS([rows('r', {}, [web('w', { confirm: true, notfound: 'pause' }), add('a', '{줄}={값}')]), say('t', '[{기록}]')]),
     { A2: '가' }, {}, [V, V], ['f8'], ['[2=가,]'], R('A2', 'A3'), 1],   // 확인 뒤 한 번 더 찾아 자리가 같은지 봄
   ['안전장치(시험에선 3줄): 빈 칸이 안 나와도 끝', WS([rows('r', {}, [add('a', '{줄}')]), say('t', '[{기록}]')]), { A2: '1', A3: '2', A4: '3', A5: '4', A6: '5' }, {}, [], [], ['[2,3,4,]'], R('A2', 'A3', 'A4'), 0],
+  ['같은 줄의 다른 열(글자·날짜·숫자)도 읽어 이름으로 · 앞뒤 빈칸 뗌', WS([rows('r', { rowVar: '번호', cols: 'B=신청자, d=신청일(날짜), E=금액 (숫자)' }, [add('a', '{줄}{번호}/{신청자}/{신청일}/{금액}')]), say('t', '[{기록}]')]),
+    { A2: '가', B2: ' 김 ', 'D2:day': '2026-01-12', 'E2:num': '1200', A3: '나', B3: '이' }, {}, [], [], ['[2가/김/2026-01-12/1200,3나/이//,]'], R('A2', 'B2', 'D2:day', 'E2:num', 'A3', 'B3', 'D3:day', 'E3:num', 'A4'), 0],
+  ['다른 열을 못 읽음 → F8 다시 읽기, 그 칸부터', WS([rows('r', { cols: 'B=신청자' }, [add('a', '{값}{신청자}')]), say('t', '[{기록}]')]), { A2: '가', B2: '김' }, { B2: 1 }, [], ['f8'], ['[가김,]'], R('A2', 'B2', 'B2', 'A3'), 0],
+  ['다른 열을 못 읽음 → F7 반복 끝 (그 줄은 안 함)', WS([rows('r', { cols: 'B=신청자' }, [add('a', '{값}{신청자}')]), say('t', '[{기록}]')]), { A2: '가', B2: '김', A3: '나' }, { B3: 1 }, [], ['f7'], ['[가김,]'], R('A2', 'B2', 'A3', 'B3'), 0],
+  ['이번에는 1줄만', WS([rows('r', { most: 1, cols: 'B=신청자' }, [add('a', '{줄}{신청자}')]), say('t', '[{기록}]')]), { A2: '가', B2: '김', A3: '나' }, {}, [], [], ['[2김,]'], R('A2', 'B2', 'A3'), 0],
 ];
 const CAP = 11;
 const capPS = s => s.replace(`-ge ${T.ROWS_MAX})`, '-ge 3)');   // 안전장치를 3줄로 줄여 시험 (10000줄을 실제로 돌지 않게)
@@ -75,6 +80,13 @@ const capPY = s => s.replace(`range(${T.ROWS_MAX + 1})`, 'range(4)').replace(`>=
   ok(ahk.includes('엑셀 줄마다 반복 — 0번 돌아요(안에 담은 동작도 안 함)') && G.ahkUnsupported(l).includes('엑셀 줄마다 반복 — 0번 돌아요(안에 담은 동작도 안 함)'), 'AHK: 시작할 때 못 하는 동작 목록에');
   const ahk9 = G.genAHK(CASES[9][1]);
   ok(/Loop 2 \{/.test(ahk9) && ahk9.includes('; [📗 엑셀 줄마다 반복]'), 'AHK: 바깥 횟수 반복은 그대로, 안의 엑셀 줄마다만 건너뜀');
+  // 여러 열 · 몇 줄까지 (W4)
+  const mc = rows('r', { cols: ' b = 신청자 ,C:부서,D=신청일( 날짜 ), 엉뚱, E=신청자', most: '3', mark: 'H' }, [say('t', '{신청자}')]), ms = JSON.parse(JSON.stringify(mc)); G.migrateStep(ms);
+  ok(ms.cols === 'B=신청자, C=부서, D=신청일(날짜)' && ms.most === 3, '여러 열: 저장 모양 정리 (이상한 것·겹친 이름은 뺌) ' + ms.cols);
+  ok(['신청자', '부서', '신청일'].every(n => G.varNames(WS([mc])).includes(n)), '여러 열: 변수 이름 목록에');
+  ok(/ \{신청자\} \{부서\} \{신청일\} · 이번엔 3줄만/.test(G.stepDesc(mc)), '여러 열: 설명 글 ' + G.stepDesc(mc));
+  ok(!G.stepIssue(mc) && /겹쳐요/.test(G.stepIssue(rows('r', { cols: 'B=값' }, [say('t', '1')])) || '') && /값을 읽는 열/.test(G.stepIssue(rows('r', { cols: 'H=비고', mark: 'H' }, [say('t', '1')])) || ''), '여러 열: 이름 겹침·결과 열 겹침을 알려 줌');
+  ok(!/\$rx0|\$rn0/.test(ps) && !/_rx0|_rn0/.test(py), '여러 열·몇 줄까지를 안 쓰면 매크로가 그대로');
   // 비밀번호 같은 이름의 값 변수는 실행 창에 (가림)
   const sec = WS([rows('r', { rowVar: '비밀번호' }, [say('t', '{비밀번호}')])]);
   ok(G.genPS1(sec).includes("'  {비밀번호} = (가림)'") && G.genPY(sec).includes('"  {비밀번호} = (가림)"') && !G.genPS1(sec).includes("'  {비밀번호} = ' + $rv0"), '값 변수가 비밀번호 같은 이름이면 실행 창에 (가림)');
@@ -135,9 +147,9 @@ const STUB = [
   'def find_web(*a, **k):   # 시험용: 대본대로 찾음',
   '    import fakefind; v = fakefind.take()',
   "    _last_err[0] = '' if v else 'notfound'; return v",
-  'def excel_get(f, sh, cell):   # 시험용: 가짜 엑셀 (진짜처럼 _last_err·_xl_msg 를 채움)',
+  'def excel_get(f, sh, cell, how=""):   # 시험용: 가짜 엑셀 (진짜처럼 _last_err·_xl_msg 를 채움)',
   '    import fakefind; _last_err[0] = ""; _xl_msg[0] = ""',
-  '    v = fakefind.xget(f, sh, cell)',
+  '    v = fakefind.xget(f, sh, cell + (":" + how if how else ""))',
   '    if v is None: _last_err[0] = "excel"; _xl_msg[0] = "가짜 실패 " + cell',
   '    return v',
   '',
@@ -215,7 +227,7 @@ if (pwsh) {
     const keyBit = { f7: 1, f8: 2, f9: 4, f10: 8, f6: 16 };
     const script = [
       `$script:logf = ${q(logf)}`,
-      "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
+      'function AfterSnap($a){}', 'function AfterSay($a, $b, $c){}', "function RunLog($m){ [System.IO.File]::AppendAllText($script:logf, ([string]$m + \"`n\")) }", 'function FailShot(){}', "function RunEnd($w){ RunLog ('=== 멈춤: ' + $w) }", 'function RunDie($e){}',
       'function Write-Host { param([Parameter(Position=0)]$Object, $ForegroundColor, [switch]$NoNewline) RunLog (\'OUT \' + [string]$Object) }',
       'function Start-Sleep { param($Milliseconds, $Seconds) }',
       'function Pump {}', 'function StepGate { $true }', 'function WaitMs($ms) {}', 'function WaitMan {}', 'function FocusConsole {}',
@@ -230,7 +242,7 @@ if (pwsh) {
       `$script:cells = Get-Content -Raw -Encoding UTF8 ${q(cf)} | ConvertFrom-Json`,
       '$script:fails = @{}',
       ...Object.entries(fails || {}).map(([c, n]) => `$script:fails[${q(c)}] = ${n}`),
-      "function ExcelGet($f, $sh, $cell){ $script:lastErr = ''; $script:xlMsg = ''; RunLog ('XL ' + $f + '|' + $sh + '|' + $cell); if($script:fails.ContainsKey($cell) -and $script:fails[$cell] -gt 0){ $script:fails[$cell]--; $script:lastErr = 'excel'; $script:xlMsg = '가짜 실패 ' + $cell; return $null }; $v = $script:cells.$cell; if($null -eq $v){ return '' }; return [string]$v }",
+      "function ExcelGet($f, $sh, $cell, $as){ if($as){ $cell = $cell + ':' + $as }; $script:lastErr = ''; $script:xlMsg = ''; RunLog ('XL ' + $f + '|' + $sh + '|' + $cell); if($script:fails.ContainsKey($cell) -and $script:fails[$cell] -gt 0){ $script:fails[$cell]--; $script:lastErr = 'excel'; $script:xlMsg = '가짜 실패 ' + $cell; return $null }; $v = $script:cells.$cell; if($null -eq $v){ return '' }; return [string]$v }",
       '$script:keys = New-Object System.Collections.Queue',
       ...keys.map(k => `$script:keys.Enqueue(${keyBit[k]})`),
       "function TakeKey($bit){ if($bit -eq 0){ return $false }; if($script:keys.Count -eq 0){ RunLog 'KEYS empty'; exit 3 }; if($script:keys.Peek() -eq $bit){ $null = $script:keys.Dequeue(); RunLog ('KEY ' + $bit); return $true }; return $false }",
@@ -316,7 +328,7 @@ if (pwsh) {
   ok(d.mode === 'rows' && d.rowVar === '값' && d.indexFrom === 2 && d.indexVar === '줄' && d.col === 'A', '저장(AI): mode=rows 만 와도 기본값');
 }
 
-/* ---------- 5) 목록 설명 · 편집 검사 · 옮기기 · 변수 · 점검 · 설명서 · AI · 견본 · 도움말 · 실행 기록 보기 ---------- */
+/* ---------- 5) 목록 설명 · 편집 검사 · 옮기기 · 변수 · 점검 · 설명서 · AI · 견본 · 도움말 · 지난 기록 보기 ---------- */
 {
   ok(G.stepDesc(rows('r', {}, [add('a', '1')])) === '📗 엑셀 A열 2줄부터 빈 칸까지 반복 (동작 1개) · {줄} {값}', '목록 설명: 기본');
   ok(G.stepDesc(rows('r', { alias: '한 줄씩', file: 'C:\\업무\\명단.xlsx', sheet: '1월', col: 'b', indexFrom: 3, rowVar: '' }, [add('a', '1'), add('b', '2')])) === '[한 줄씩] 📗 엑셀 명단.xlsx › 1월 › B열 3줄부터 빈 칸까지 반복 (동작 2개) · {줄}', '목록 설명: 별명·파일 이름만·시트·열·첫 줄·값 변수 없음');
@@ -375,12 +387,12 @@ if (pwsh) {
   ok(/repeat: +\['같은 일을 여러 번 — 📗 엑셀 줄마다/.test(help) && guide.includes('반복 방식 <b>📗 엑셀 줄마다</b>') && guide.includes('<b>F7</b> 이 반복 끝내기'), '도움말·안내서: 엑셀 줄마다');
   T.setDraft({ type: 'setvar', name: '값', from: 'excel', cell: 'B{줄}' });
   ok(G.fieldsFor('setvar').includes('<b>📗 엑셀 줄마다</b>를 쓰세요'), '엑셀 칸 값 안내: 한 줄씩이면 엑셀 줄마다');
-  // 실행 기록 보기: 못 읽어 F7 로 끝냄 = 이 반복의 오류·건너뜀, 찾기 next = 그 찾기의 바퀴 건너뜀
+  // 지난 기록 보기: 못 읽어 F7 로 끝냄 = 이 반복의 오류·건너뜀, 찾기 next = 그 찾기의 바퀴 건너뜀
   const rl = (i, id) => { const p = results.py[i]; if (!p) return null; const sum = T.rlSummary(T.rlParse(p.log), CASES[i][1]); return (sum.all || []).find(a => a.id === id) || {}; };
   const a6 = rl(6, 'r');
-  if (a6) ok(a6.err === 1 && a6.skip === 1 && a6.advice.some(t => t.startsWith('엑셀 칸을 1번 못 읽어 멈췄어요: 가짜 실패 A3')) && a6.advice.some(t => t.startsWith('F7로 1번 반복을 일찍 끝냈어요')), '실행 기록 보기: 못 읽음·F7 = 이 반복의 오류·반복 끝 ' + JSON.stringify(a6.advice));
+  if (a6) ok(a6.err === 1 && a6.skip === 1 && a6.advice.some(t => t.startsWith('엑셀 칸을 1번 못 읽어 멈췄어요: 가짜 실패 A3')) && a6.advice.some(t => t.startsWith('F7로 1번 반복을 일찍 끝냈어요')), '지난 기록 보기: 못 읽음·F7 = 이 반복의 오류·반복 끝 ' + JSON.stringify(a6.advice));
   const a4 = rl(4, 'w');
-  if (a4) ok(a4.skipRound === 1 && a4.advice.some(t => t.startsWith('못 찾아 1번 그 바퀴(엑셀이면 그 줄)')), '실행 기록 보기: 찾기 next = 그 줄 건너뜀');
+  if (a4) ok(a4.skipRound === 1 && a4.advice.some(t => t.startsWith('못 찾아 1번 그 바퀴(엑셀이면 그 줄)')), '지난 기록 보기: 찾기 next = 그 줄 건너뜀');
 }
 
 console.log(`엑셀 줄마다 시험: ${pass} 통과 / ${fail} 실패  (${psNote} → ${out})`);

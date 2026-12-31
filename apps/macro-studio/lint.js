@@ -1,5 +1,5 @@
 'use strict';
-/* ===== 🩺 튼튼하게 점검: 잘 깨지는 모양을 찾아 한 번에 고치기 =====
+/* ===== 🩺 문제 될 곳 찾기: 잘 깨지는 모양을 찾아 한 번에 고치기 =====
    UiPath Workflow Analyzer·Power Automate 의 "흐름 검사"처럼, 실행 전에 약한 곳을 규칙으로 찾음(AI 없음, 돈 0).
    규칙은 _dev/HANDOFF·설계 검토에서 나온 실패 모양들: 좌표 클릭, 고정 대기, 페이지 뜨기 전 입력,
    되돌릴 수 없는 동작 확인 없음, 못 찾고 넘어간 뒤 입력, 비밀번호를 파일에 적음, 끝나지 않는 반복 등.
@@ -10,7 +10,7 @@ const LINT_SECRET = /(비밀\s*번호|비번|암호|password|passwd|pin\b|인증
 const LINT_DOWN = /다운로드|내려\s*받기|엑셀\s*(저장|받기)|download|export/i;   // 누르면 파일이 내려오는 단추
 const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 
-// 그 동작이 무엇을 누르는지 말해 주는 글자. 칸 번호(id)로 찾으면 id + 녹화 때 본 이름, 옆 글자면 그 이름표(칸의 뜻)
+// 그 동작이 무엇을 누르는지 말해 주는 글자. 숨은 이름(id)로 찾으면 id + 녹화 때 본 이름, 옆 글자면 그 이름표(칸의 뜻)
 function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name' ? String(s.name || '') : webText(s) + ' ' + String((s.rec || {}).name || '')) : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
 // 되돌릴 수 없는 동작인지 볼 글자: 옆 글자는 누를 것의 이름이 아니라 이름표라 뺌 ('확정일' 오른쪽 입력칸을 누르는 건 괜찮음) — 단추·링크를 누를 때만 봄
 function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
@@ -28,7 +28,7 @@ function lintRun(l) {
     const arr = all.filter(x => !isOff(x));   // ⏸ 꺼 둔 동작(묶음이면 안까지)은 안 봄 — 앞뒤 동작도 꺼 둔 것을 빼고 셈 (고치기는 진짜 목록 all 에)
     arr.forEach((s, i) => {
       const next = arr[i + 1], prev = arr[i - 1];
-      // 1) 녹화한 좌표 클릭 → 이름(칸 번호·옆 글자)으로 찾기
+      // 1) 녹화한 좌표 클릭 → 이름(숨은 이름·옆 글자)으로 찾기
       if (s.type === 'click' && lintKnown(s)) {
         const w = recBest(s.rec), how = WAY_RO[w ? w.by : 'name'];
         add(s, 'tip', `좌표 대신 ${how} 찾게 하기`, `녹화할 때 누른 요소 ${w && w.by !== 'name' ? wayWord({ ...w, one: false }) : `'${String(s.rec.name).slice(0, 30)}'`} 가 기록돼 있어요. ${how} 찾으면 창 위치·화면 크기가 바뀌어도 찾아요.`,
@@ -38,16 +38,16 @@ function lintRun(l) {
             Object.assign(s, w, { id });
           });
       }
-      // 1-2) 이름이 여러 개인데 녹화 때 본 칸 번호(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
+      // 1-2) 이름이 여러 개인데 녹화 때 본 숨은 이름(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
       if (s.type === 'webclick' && webBy(s) === 'name' && s.rec && !isReadStep(s)) {
         const w = recBest(s.rec), n = recWays(s.rec).find(x => x.by === 'name');
-        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 칸 번호(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 칸 번호 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
+        if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 숨은 이름(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 숨은 이름 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
           () => { Object.assign(s, waySet(w, s.rec)); webTidy(s); });
       }
-      // 1-3) 저절로 붙은 칸 번호(id): 페이지를 새로 열면 바뀜
+      // 1-3) 저절로 붙은 숨은 이름(id): 페이지를 새로 열면 바뀜
       if (s.type === 'webclick' && idStatHtml(s)) {
         const w = stepWays(s).find(x => x.by !== 'id' && (Array.isArray(s.rec.read) && isReadStep(s) ? true : x.by === 'name' ? x.one : x.sure));
-        add(s, 'warn', '칸 번호(id)가 저절로 붙은 것 같아요', `id '${webText(s).trim().slice(0, 40)}' 는 페이지를 새로 열 때마다 바뀌는 모양이라 다음엔 못 찾을 수 있어요. ${w ? `녹화 때 본 ${wayWord({ ...w, one: false })} 로 바꿔요.` : '이름이나 옆 글자로 찾게 바꾸세요.'}`,
+        add(s, 'warn', '숨은 이름(id)가 저절로 붙은 것 같아요', `id '${webText(s).trim().slice(0, 40)}' 는 페이지를 새로 열 때마다 바뀌는 모양이라 다음엔 못 찾을 수 있어요. ${w ? `녹화 때 본 ${wayWord({ ...w, one: false })} 로 바꿔요.` : '이름이나 옆 글자로 찾게 바꾸세요.'}`,
           w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
@@ -69,7 +69,7 @@ function lintRun(l) {
       // 4-2) 예약 시작 + 실행 전 확인 → 자리에 없으면 그 동작에서 계속 기다림 (작업방마다 한 번만)
       if (s.confirm && !schedTold && typeof hhmmParts === 'function' && (hhmmParts(l.startAt) || l.when)) {
         schedTold = true;
-        add(s, 'tip', '예약 시작인데 실행 전 확인이 있어요', `${l.when ? '정해진 시각에 저절로 시작해도 이 동작에서 사람을 기다려요 — 10분 동안 아무도 없으면 거기서 끝내요.' : `${l.startAt}에 혼자 시작해도 이 동작에서 사람이 F8(실행)·F7(건너뛰기)을 누를 때까지 기다려요. [⏰ 저절로 실행]으로 돌리면 10분 동안 아무도 없을 때 끝내요.`} 자리에 없을 때 돌릴 거면 믿을 만해진 뒤 확인을 끄세요.`, null);
+        add(s, 'tip', '정한 시각에 시작하는데 실행 전 확인이 있어요', `${l.when ? '정해진 시각에 저절로 시작해도 이 동작에서 사람을 기다려요 — 10분 동안 아무도 없으면 거기서 끝내요.' : `${l.startAt}에 혼자 시작해도 이 동작에서 사람이 F8(실행)·F7(건너뛰기)을 누를 때까지 기다려요. [⏰ 예약 실행]으로 돌리면 10분 동안 아무도 없을 때 끝내요.`} 자리에 없을 때 돌릴 거면 믿을 만해진 뒤 확인을 끄세요.`, null);
       }
       // 5) 못 찾으면 넘어감 + 다음이 입력 (사라질 때까지 기다리기: 끝내 안 사라지고 넘어가면 아직 처리 중인 화면에 입력)
       if (LINT_FIND.has(s.type) && (s.act === 'click' || s.act === 'gone') && s.notfound === 'continue' && next && (next.type === 'text' || next.type === 'hotkey' || next.type === 'imgpaste')) {
@@ -104,7 +104,7 @@ function lintRun(l) {
       // 5-5b) 📊 표 (D18): 쪽을 넘기는 반복에서 옛 쪽을 또 읽음 · 표가 한 칸에 다 들어감 · 돌 때마다 같은 자리에 덮어씀
       const pressed = x => x && !isOff(x) && (x.type === 'click' || x.type === 'hotkey' || (LINT_FIND.has(x.type) && x.act === 'click'));
       if (inRepeat && isTableRead(s) && s.fresh !== true && arr.some(pressed)) {
-        add(s, 'warn', '넘기기 전 쪽의 표를 또 읽을 수 있어요', '반복 안에서 누르고 표를 읽어요. 다음 쪽이 늦게 뜨면 같은 쪽이 두 번 들어가요. "지난번과 달라질 때까지 기다리기"를 켜요. 끝내 안 달라지면 마지막 쪽이니, "그냥 넘어가기" + 결과 변수(예: 읽음)와 조건 "읽음 = 0 → 반복 빠져나가기"로 끝내세요.',
+        add(s, 'warn', '넘기기 전 쪽의 표를 또 읽을 수 있어요', '반복 안에서 누르고 표를 읽어요. 다음 쪽이 늦게 뜨면 같은 쪽이 두 번 들어가요. "지난번과 달라질 때까지 기다리기"를 켜요. 끝내 안 달라지면 마지막 쪽이니, "그냥 넘어가기" + 결과 변수(예: 읽음)와 조건 "읽음 = 0 → 반복 끝내기"로 끝내세요.',
           () => { s.fresh = true; s.fill = true; });
       } else if (inRepeat && isTableRead(s) && s.fresh === true && s.fill !== true && arr.some(pressed)) {
         add(s, 'warn', '빈 표가 잠깐 보이면 한 쪽을 건너뛸 수 있어요', '다음 쪽을 불러오는 동안 표가 비었다가 채워지는 화면이면, 빈 표를 읽고 그 쪽을 지나쳐요. "줄이 뜰 때까지 기다리기"도 켜요.', () => { s.fill = true; });
@@ -129,7 +129,7 @@ function lintRun(l) {
       // 5-7) ✍️ 입력칸을 누르고 글자를 침 → 한 동작으로 (원래 글자에 덧붙지 않고, 칸이 화면을 다시 그려도 됨). 뒤가 키·글자면 커서 자리에 기대는 것이라 그대로
       if (s.type === 'webclick' && s.act === 'click' && (s.button || 'left') === 'left' && !s.double && next && next.type === 'text' && String(next.text ?? '') !== '' && !(arr[i + 2] && ['text', 'hotkey', 'imgpaste', 'readput'].includes(arr[i + 2].type))
         && (['edit', 'combobox'].includes(s.ctype) || ((s.ctype || 'any') === 'any' && READ_FIELDS.includes((s.rec || {}).ctype)))) {
-        add(s, 'tip', '✍️ 웹 칸에 값 넣기 한 동작으로', '칸을 누르고 글자를 치는 두 동작을 하나로 합쳐요. 원래 있던 글자 뒤에 덧붙지 않고 바꿔 쓰고, 들어갔는지 확인하고, 이미 그 값이면 그대로 둬요.',
+        add(s, 'tip', '✍️ 칸에 값 넣기 한 동작으로', '칸을 누르고 글자를 치는 두 동작을 하나로 합쳐요. 원래 있던 글자 뒤에 덧붙지 않고 바꿔 쓰고, 들어갔는지 확인하고, 이미 그 값이면 그대로 둬요.',
           () => {
             const at = all.indexOf(next); if (at < 0) return;   // 그사이 다른 고치기로 없어졌으면 그대로
             Object.assign(s, { act: 'set', value: String(next.text) }, typeHow(next) ? { how: next.how } : {}, next.confirm === true ? { confirm: true } : {});
@@ -145,7 +145,7 @@ function lintRun(l) {
       // 21) 🧹 뜰 때도 있고 안 뜰 때도 있는 창 (Q2): 늘 누르게 녹화됨 · 너무 뒤에 켬 · 같은 단추를 누르는 동작이 따로 있음
       if (s.type === 'webclick' && s.notfound !== 'continue' && webBy(s) === 'name') {
         const g = guardFrom(s), shut = next && next.type === 'webclick' && /^(닫기|close|×|x)$/i.test(webText(next).trim()) && typeof guardFrom(next) === 'object' ? next : null;
-        if (typeof g === 'object' && guardSafe(g)) add(s, 'tip', '뜰 때만 누르게 하세요', `'${webText(s).trim().slice(0, 20)}'은(는) 안 뜨는 날도 있어요. 안 뜨면 찾다가 멈춰요. [고치기]는 🧹 갑자기 뜨는 창 치우기로 바꿔 맨 앞에 둬요 — 뜰 때만 닫아요.`,
+        if (typeof g === 'object' && guardSafe(g)) add(s, 'tip', '뜰 때만 누르게 하세요', `'${webText(s).trim().slice(0, 20)}'은(는) 안 뜨는 날도 있어요. 안 뜨면 찾다가 멈춰요. [고치기]는 🧹 뜨는 창 치우기로 바꿔 맨 앞에 둬요 — 뜰 때만 닫아요.`,
           () => { if (locateIn(l.steps, s.id)) guardMake(l, shut && locateIn(l.steps, shut.id) ? shut.id : s.id); });
       }
       if (isGuard(s) && !guardIssue(s)) {
@@ -187,7 +187,7 @@ function lintRun(l) {
         const asks = inn.filter(isSecAsk).map(x => cleanVarName(x.name)), secs = new Set(secretVarNames(l).filter(n => !asks.includes(n))), pw = inn.findIndex(x => textRefs(x.type === 'text' ? x.text : isSetStep(x) ? x.value : '').some(n => secs.has(n))), then = pw < 0 ? null : inn.slice(pw + 1).find(again);
         if (then && !after) add(inn[pw], 'warn', '틀린 암호를 되풀이할 수 있어요', `암호를 넣은 뒤 "${stepSay(then).t.slice(0, 40)}"에서 안 되면 묶음 '${groupName(s)}'의 처음부터 다시 해서, 같은 암호를 또 넣어요. 암호가 틀렸다면 계정이 잠길 수 있어요. 로그인은 묶음 밖에 두세요. [고치기]는 "처음부터 다시"를 꺼요.`, () => { delete s.tries; });
         const first = (s.children || []).find(x => !isOff(x));
-        if (!after && !then && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
+        if (!after && !then && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '다시 시작할 화면을 정해 두세요', '안 되면 이 묶음의 처음부터 다시 하는데, 그때 화면이 처음과 다르면 또 안 돼요. 묶음 맨 앞에 🚩 시작 화면 맞추기나 🌐 웹 주소 열기를 두면 늘 같은 화면에서 시작해요.', null);
       }
       // 18) 🛡 되돌릴 수 없는 단추(상신·결재·저장·전송…) 바로 앞에서, 앞에서 읽은 값을 넣고 확인 없이 누름 → ✅ 값 확인을 알려 줌 (듀엣 2-b, 정보만)
       if (lintNoTwice(s) && s.type !== 'hotkey') {
@@ -204,7 +204,7 @@ function lintRun(l) {
       }
       // 7) 끝나지 않는 반복 (📗 엑셀 줄마다는 빈 칸에서 끝나 해당 없음)
       if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && !anyStep(s.children || [], x => x.type === 'break' || x.type === 'stop' || (x.type === 'call' && [...callRooms([x])].some(id => anyStep(state.loops.find(t => t.id === id).steps, y => y.type === 'stop'))))) {
-        add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 빠져나가기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 빠져나가기를 넣으세요.', null);
+        add(s, 'tip', '끝나지 않는 반복이에요', '반복 안에 "반복 끝내기"·"멈춤"이 없어 F9 로만 끝나요. 감시용이면 괜찮고, 아니면 조건 + 반복 끝내기를 넣으세요.', null);
       }
       // 15) 📗 엑셀 줄마다 반복 안에서 반복이 이미 읽은 칸(끝을 볼 열 + 이번 줄)을 다시 읽음 → 반복의 값 변수를 쓰면 돼요
       if (isRowsLoop(s)) {
@@ -235,7 +235,7 @@ function lintRun(l) {
         }
         const over = mk && inBook.find(x => x.type === 'excel' && colsOf(x).includes(mk));
         if (over) add(over, 'warn', '결과를 적는 열과 같아요', `감싼 📗 엑셀 줄마다가 ${mk}열에 완료·실패를 적는데 이 동작도 ${mk}열에 적어요. 그러면 다시 실행할 때 끝난 줄을 못 알아봐요. 다른 열에 적으세요.`);
-        if (rowsNext(s) && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '줄마다 같은 화면에서 시작하게 하세요', '한 줄이 안 되면 다음 줄로 넘어가는데, 그때 화면이 그 줄의 도중이면 다음 줄도 안 돼요. 안의 맨 앞에 🚩 시작 화면 맞추기나 🌐 주소 열기를 두면 줄마다 같은 화면에서 시작해요.', null);
+        if (rowsNext(s) && first && !['scene', 'url', 'win', 'call'].includes(first.type)) add(s, 'tip', '줄마다 같은 화면에서 시작하게 하세요', '한 줄이 안 되면 다음 줄로 넘어가는데, 그때 화면이 그 줄의 도중이면 다음 줄도 안 돼요. 안의 맨 앞에 🚩 시작 화면 맞추기나 🌐 웹 주소 열기를 두면 줄마다 같은 화면에서 시작해요.', null);
       }
       // 16) 예전 모양 "멈출 때까지 + 번호 변수 + 엑셀 칸 읽기 + 비었으면 빠져나가기" → 📗 엑셀 줄마다 한 동작으로 (같은 뜻: F7 로 못 읽은 칸도 빈 칸 → 끝)
       if (s.type === 'repeat' && !isRowsLoop(s) && repCount(s) === 0 && cleanVarName(s.indexVar)) {
@@ -276,7 +276,7 @@ function lintRun(l) {
       }
       // 19) Alt+Tab: 창이 떠 있는 차례에 따라 가는 곳이 달라짐 (녹화는 '창 앞으로'로 적지만, 직접 넣은 것·예전 녹화)
       if (s.type === 'hotkey' && s.preset === 'alttab') {
-        add(s, 'tip', 'Alt+Tab 대신 창 이름으로', 'Alt+Tab 은 "바로 전에 쓰던 창"으로 가요. 그날 창을 연 차례가 다르면 다른 창에 글자를 치게 돼요. 🪟 창 활성화 동작에 창 제목을 적으면 늘 그 창으로 가고, 없으면 멈춰 물어요.', null);
+        add(s, 'tip', 'Alt+Tab 대신 창 이름으로', 'Alt+Tab 은 "바로 전에 쓰던 창"으로 가요. 그날 창을 연 차례가 다르면 다른 창에 글자를 치게 돼요. 🪟 창을 앞으로 동작에 창 제목을 적으면 늘 그 창으로 가고, 없으면 멈춰 물어요.', null);
       }
       // 8) 반복 안에서 화면을 AI 로
       if (s.type === 'aiask' && inRepeat && s.who !== 'human' && s.see !== 'none') {
@@ -295,7 +295,7 @@ function lintRun(l) {
     (VAR_FIELDS[s.type] || []).forEach(k => { for (const m of String(s[k] ?? '').matchAll(/\{([^{}\s]{1,40})\}/g)) if (!known.has(cleanVarName(m[1]))) miss.add(m[1]); });
     if (!miss.size) return;
     const near = [...miss].map(m => [...known].find(k => k.replace(/\s/g, '') === m.replace(/\s/g, '') || k.includes(m) || m.includes(k))).filter(Boolean);
-    add(s, 'warn', `없는 변수 {${[...miss].join('}, {')}}`, `이 이름의 변수를 어디서도 정하지 않아 실행할 때 글자 그대로 들어가요.${near.length ? ` 혹시 {${near.join('}, {')}} 인가요?` : ''} ${known.size ? `지금 변수: {${[...known].slice(0, 8).join('}, {')}}` : '변수 칸에서 만들거나 📦 변수에 값 저장 동작을 앞에 넣으세요.'}`, null);
+    add(s, 'warn', `없는 변수 {${[...miss].join('}, {')}}`, `이 이름의 변수를 어디서도 정하지 않아 실행할 때 글자 그대로 들어가요.${near.length ? ` 혹시 {${near.join('}, {')}} 인가요?` : ''} ${known.size ? `지금 변수: {${[...known].slice(0, 8).join('}, {')}}` : '변수 칸에서 만들거나 📦 값 담아 두기 동작을 앞에 넣으세요.'}`, null);
   });
   // 9) 메모가 거의 없는 긴 매크로
   let total = 0, noted = 0; walkOn(l.steps, s => { total++; if (cleanNote(s.note)) noted++; });
@@ -312,14 +312,14 @@ function lintInjectUI() {
   const warn = document.getElementById('step-warn');
   if (warn && warn.parentNode) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'mini wide'; b.id = 'lint-open'; b.textContent = '🩺 튼튼하게 점검 — 잘 깨지는 곳 찾아 고치기';
+    b.type = 'button'; b.className = 'mini wide'; b.id = 'lint-open'; b.textContent = '🩺 문제 될 곳 찾기 — 잘 깨지는 곳 찾아 고치기';
     warn.parentNode.insertBefore(b, warn.nextSibling);
     b.onclick = lintOpen;
   }
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'lint-bg'; bg.hidden = true;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'lint-sheet'; sh.hidden = true;
   sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true');
-  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span>🩺 튼튼하게 점검</span><button class="mini ghost" id="lint-close" type="button">닫기</button></div><div class="sheet-body" id="lint-body"></div>`;
+  sh.innerHTML = `<div class="sheet-grip"></div><div class="sheet-head"><span>🩺 문제 될 곳 찾기</span><button class="mini ghost" id="lint-close" type="button">닫기</button></div><div class="sheet-body" id="lint-body"></div>`;
   document.body.append(bg, sh);
   bg.onclick = lintClose; document.getElementById('lint-close').onclick = lintClose;
 }

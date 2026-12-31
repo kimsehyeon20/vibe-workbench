@@ -6,7 +6,7 @@
 
 /* ---------- 종류 고르기 (F3): 하고 싶은 일의 말로 ---------- */
 const KINDS = [
-  ['자주 쓰는 것', [['webclick', '단추·링크 누르기', '웹 화면에서 이름으로 찾아요'], ['webset', '칸에 값 넣기', '글자·날짜·목록·체크박스'], ['text', '글자 입력하기', '지금 커서가 있는 곳에'],
+  ['자주 쓰는 것', [['webclick', '단추·링크 누르기', '웹 화면에서 — 이름으로 찾아 눌러요'], ['webset', '칸에 값 넣기', '웹 화면에서 — 칸을 찾아 글자·날짜·목록·체크를 넣어요'], ['text', '글자 입력하기', '메모장·엑셀 등 — 지금 커서가 있는 곳에 그대로 쳐요'],
     ['hotkey', '단축키 누르기', '복사·붙여넣기·창 닫기'], ['url', '웹 주소 열기', '파일도 열 수 있어요'], ['wait', '기다리기', '몇 초 · 내려받기 끝날 때까지 · 몇 시까지']]],
   ['화면에서 찾기·읽기', [['webread', '웹 글자 읽기', '접수번호·건수·표 → 변수'], ['imgclick', '그림 찾아 누르기', '이름이 없는 단추에'], ['textclick', '보이는 글자 찾아 누르기', '브라우저가 아닌 프로그램에'],
     ['readput', '영역 글자 읽어 넣기', '네모 안의 글자·숫자'], ['win', '창을 앞으로', '제목으로 찾아요'], ['guard', '뜨는 창 치우기', '공지·광고가 뜰 때만 닫아요 — 맨 앞에 하나'], ['scene', '시작 화면 맞추기', '맨 앞에 — 웹 페이지·창·바탕화면'], ['scroll', '스크롤하기', '위·아래로'], ['click', '화면 자리 누르기', '좌표 — 이름·그림이 안 될 때'], ['drag', '끌어서 놓기', '시작 자리 → 끝 자리'], ['move', '마우스 옮기기', '누르지 않고 올려 두기']]],
@@ -71,6 +71,7 @@ function sheetFold(body) {
     else if (el.matches('.field')) { head.push(el); continue; }   // 제목만 있는 줄은 다음 칸을 따라감
     if (hide) out.push(...head, el); head = [];
   }
+  const fd = body.querySelector('[data-find]'); if (fd) fd.ontoggle = () => { findOpen = fd.open; };
   if (out.length) {
     const d = document.createElement('details'); d.className = 'adv'; d.open = advOpen || ADV_BAD.test(stepIssue(draft) || '');
     d.innerHTML = `<summary>🔧 자세한 설정 <small>${escapeHtml(advSay(draft))}</small></summary>`; d.append(...out);
@@ -85,7 +86,7 @@ function sheetFold(body) {
   });
 }
 /* 고치다가 닫거나 다른 동작으로 갈 때 (F7·F8) */
-function sheetDocked() { return !!window.matchMedia && window.matchMedia('(min-width: 980px)').matches; }
+function sheetDocked() { return document.documentElement.classList.contains('wide') || !!window.matchMedia && window.matchMedia('(min-width: 860px)').matches; }
 function sheetDirty() { return !document.getElementById('sheet').hidden && (editingId == null ? !kindOpen : JSON.stringify(draft) !== cleanDraft); }
 function sheetLeave() { if (!sheetDirty()) return true; document.getElementById('sheet-save').click(); return document.getElementById('sheet').hidden; }   // 안 저장됐으면(묶음을 비우게 되는데 취소) 그대로 머묾
 /* 나란히 뜬 편집 칸은 막는 창이 아님 → 목록·실행·AI·다른 작업방을 누르기 직전에, 연 채로 저장. 안 그러면 [실행]이 옛 값으로 돌고, 나중의 [저장]이 그사이 바뀐 것을 덮음 */
@@ -106,11 +107,13 @@ function sheetSync() {   // 편집 칸을 연 동안 그 동작이 밖에서 바
   if (r.step === draft || JSON.stringify(r.step) === JSON.stringify(origDraft)) return;
   const dirty = sheetDirty(), now = JSON.parse(JSON.stringify(r.step));
   if (!dirty) draft = JSON.parse(JSON.stringify(now));
-  else for (const k of new Set([...Object.keys(origDraft), ...Object.keys(now)])) if (JSON.stringify(origDraft[k]) !== JSON.stringify(now[k])) { if (k in now) draft[k] = JSON.parse(JSON.stringify(now[k])); else delete draft[k]; }
+  else sheetMerge(draft, origDraft, now);
   origDraft = now; cleanDraft = dirty ? '' : JSON.stringify(draft); sheetRedraw();
 }
+function sheetMerge(d, was, now) { for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (JSON.stringify(was[k]) !== JSON.stringify(now[k])) { if (k in now) d[k] = JSON.parse(JSON.stringify(now[k])); else delete d[k]; } }   // 밖에서 바뀐 칸만 d 에
 function sheetBack(keep) {   // 닫은 편집 창을 고치던 그대로 다시 열어 저장. 그사이 다른 동작을 열었으면 그것부터 저장(안 그러면 두 동작의 내용이 섞임), 저장을 취소하면 열린 채로 남음
   if (!sheetLeave()) return; const a = keep.addTarget; openStepSheet(keep.editingId, a.parentId, a.key, a.after);
+  const r = keep.editingId == null ? null : locate(keep.editingId); if (r) { const now = JSON.parse(JSON.stringify(r.step)); sheetMerge(keep.draft, keep.origDraft, now); keep.origDraft = now; }   // 닫아 둔 사이 안의 동작을 밖으로 옮겼으면 옛 목록이 되살아나 같은 동작이 둘이 됐음
   draft = keep.draft; origDraft = keep.origDraft; addTarget = a; kindOpen = false; cleanDraft = ''; renderSheetBody(); document.getElementById('sheet-save').click(); if (document.getElementById('sheet').hidden) editingId = null;
 }
 function sheetClose() {
@@ -122,6 +125,7 @@ function sheetClose() {
 /* ---------- 줄마다 ⋯ 메뉴 (F6) ---------- */
 let menuTop = 0;
 let menuAt = null;   // 메뉴가 붙은 단추나 줄
+const menuPt = { x: -99, y: -99 }; document.addEventListener('pointerdown', e => { menuPt.x = e.clientX; menuPt.y = e.clientY; }, true);
 function stepMenuClose() { const m = document.getElementById('st-menu'); if (!m) return; m.remove(); document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]').forEach(b => b.removeAttribute('aria-expanded')); document.querySelectorAll('.menu-on').forEach(b => b.classList.remove('menu-on')); menuAt = null; }
 /* 메뉴 하나 띄우기 (⋯ 단추·우클릭 공용, K8). items: null = 줄 긋기 · [할 일, 그림, 말, 글쇠?]. el = 붙을 단추나 줄, at = 마우스 자리 {x, y} (없으면 el 아래) */
 function popMenu(items, el, at, label, run, id) {
@@ -130,10 +134,11 @@ function popMenu(items, el, at, label, run, id) {
   m.innerHTML = items.map(x => (x ? `<button type="button" role="menuitem" data-do="${x[0]}"${x[0] === 'del' ? ' class="danger"' : ''}><span aria-hidden="true">${x[1]}</span>${escapeHtml(x[2])}${x[3] ? `<kbd>${x[3]}</kbd>` : ''}</button>` : '<hr>')).join('');
   document.body.append(m); menuAt = el; if (at) el.classList.add('menu-on'); else el.setAttribute('aria-expanded', 'true');
   const b = el.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth, vh = document.documentElement.clientHeight, vw = document.documentElement.clientWidth; menuTop = b.top;
-  const x = at ? (at.x + w > vw - 8 ? at.x - w : at.x) : b.right - w, y = at ? (at.y + h > vh - 8 ? Math.min(at.y, vh - 8) - h : at.y) : b.bottom + 4 + h > vh ? b.top - h - 4 : b.bottom + 4;
+  const x = at ? (at.x + w > vw - 8 ? at.x - w : at.x) : b.right - w, y = at ? (at.y + h > vh - 8 ? Math.min(at.y, vh - 8) - h - 10 : at.y) : b.bottom + 4 + h > vh ? b.top - h - 4 : b.bottom + 4;
   m.style.left = Math.max(8, Math.min(x, vw - w - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, vh - h - 8)) + 'px';
+  const t0 = performance.now(), p0 = at || { x: menuPt.x, y: menuPt.y };   // 메뉴를 연 자리에서 손을 안 옮기고 바로 또 누른 [지우기]는 잘못 누른 것 (W3)
   const back = () => { stepMenuClose(); if (document.contains(el) && el.tabIndex >= 0) el.focus(); };
-  m.onclick = e => { const q = e.target.closest('[data-do]'); if (!q) return; stepMenuClose(); run(q.dataset.do); };
+  m.onclick = e => { const q = e.target.closest('[data-do]'); if (!q || (q.dataset.do === 'del' && e.detail && performance.now() - t0 < 700 && Math.abs(e.clientX - p0.x) + Math.abs(e.clientY - p0.y) < 12)) return; stepMenuClose(); run(q.dataset.do); };
   m.onkeydown = e => { const f = [...m.querySelectorAll('button')], i = f.indexOf(document.activeElement); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); f[(i + (e.key === 'ArrowDown' ? 1 : -1) + f.length) % f.length].focus(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); back(); } };
   m.oncontextmenu = e => e.preventDefault();
   m.querySelector('button').focus({ preventScroll: true }); return m;
@@ -165,7 +170,7 @@ function stepMenuDo(k, id) {
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#st-menu') && !(menuAt && menuAt.matches('button') && menuAt.contains(e.target))) stepMenuClose(); }, true);
 window.addEventListener('scroll', () => { const b = menuAt; if (b && Math.abs(b.getBoundingClientRect().top - menuTop) > 24) stepMenuClose(); }, { passive: true, capture: true });   // 정말 움직였을 때만 (누르기 직전 스크롤이 늦게 알려져도 닫히지 않게)
- window.addEventListener('resize', () => stepMenuClose());
+ let menuWide = innerWidth + 'x' + innerHeight; window.addEventListener('resize', () => { const n = innerWidth + 'x' + innerHeight; if (n !== menuWide) { menuWide = n; stepMenuClose(); } });   // 크기가 그대로인 알림(창을 다시 띄울 때)에는 안 닫힘
 
 /* ---------- ↶ 되돌리기 / ↷ 다시 (F8): 이 창을 연 뒤 고친 것 50번까지. 더 예전은 🕘 바꾼 기록 ---------- */
 const undo = { loop: '', last: '', past: [], next: [], varAt: 0 };
@@ -194,8 +199,44 @@ document.addEventListener('keydown', e => {
 });
 undoSync();
 
-/* ---------- 🎓 처음 연습 (F10): 견본을 찾아 들어가지 않고 바로 ---------- */
+/* ---------- 🎓 첫 녹화 연습 (F10 → W3): 다 만들어진 긴 목록을 구경하는 대신, 작은 연습 화면(first.html)에서 직접 녹화하고 돌리고 값을 바꿔 봄 ----------
+   l.drill = 1 시작 · 2 한 번 돌려 봄 · 3 값을 바꿔 다시 돌려 봄(끝). 어디까지 했는지는 동작 목록과 실행 결과를 보고 스스로 앎 */
+const drillOpened = new Set(), drillVals = new Map();
+function drillSig(l) { const a = []; walkSteps(l.steps, s => { a.push([s.type, s.value, s.text]); }); return JSON.stringify(a); }
+function drillHas(l) { let y = false; walkOn(l.steps, s => { if (s.type !== 'scene') y = true; }); return y; }
+function drillAt(l) { return l.drill >= 3 ? 5 : l.drill === 2 ? 4 : drillHas(l) ? 3 : drillOpened.has(l.id) ? 2 : 1; }   // 지금 할 차례 (5 = 다 함)
+function drillStart() {
+  let l = state.loops.find(x => x.drill && x.drill < 3) || null;
+  if (!l) { const now = activeLoop(); if (!now.steps.length && state.loops.length === 1 && !now.drill) { l = now; } else { let name = '첫 녹화 연습', i = 2; while (state.loops.some(x => x.name === name)) name = `첫 녹화 연습 ${i++}`; l = { id: uid(), name, delay: 3, gap: 0.5, startAt: '', imgDir: 'images', vars: [], steps: [] }; state.loops.push(l); ensureFolders(); } l.drill = 1; if (l === now) l.name = '첫 녹화 연습'; }
+  activeId = l.id; save(); renderAll(); const c = document.getElementById('drill'); if (c) c.scrollIntoView({ block: 'nearest' });
+}
+function drillRan(l) {   // 끝까지 돌았을 때 (desk.js 의 deskRunEnd)
+  if (!l.drill || l.drill >= 3 || !drillHas(l)) return; const sig = drillSig(l), was = drillVals.get(l.id);
+  if (l.drill === 1) l.drill = 2; else if (was === undefined || was !== sig) l.drill = 3; drillVals.set(l.id, sig); save(); drillShow();
+}
+function drillShow() {
+  const box = document.getElementById('drill'); if (!box) return; const l = activeLoop(), on = !!l.drill && typeof deskOn === 'function' && deskOn(), at = on ? drillAt(l) : 0;
+  box.hidden = !on; document.body.classList.toggle('drilling', on);
+  document.querySelectorAll('#desk-bar .drill-hint').forEach(b => b.classList.remove('drill-hint')); const busy = desk.run || desk.rec;
+  if (on && !busy) { const b = document.querySelector(`#desk-bar [data-desk="${{ 2: 'rec', 3: 'run' }[at] || 'x'}"]`); if (b) b.classList.add('drill-hint'); }
+  if (!on) { box.textContent = ''; return; }
+  const L = [['연습 화면 열기', '인터넷 창에 작은 신청 화면이 떠요. 진짜 신청이 아니에요.<br><button type="button" class="mini" data-drill="open">🌐 연습 화면 열기</button>'],
+    ['직접 녹화하기', '위의 빨간 <b>● 녹화</b>를 누르고 → 연습 화면으로 가서 품목·수량을 적고 <b>[신청하기]</b> → <kbd>F9</kbd>.<br><button type="button" class="mini ghost" data-drill="open">🌐 연습 화면 다시 열기</button>'],
+    ['돌려 보기', '아래에 내가 한 일이 한 줄씩 적혔어요. 이제 <b>▶ 실행</b>을 누르면 매크로가 <b>똑같이 한 번 더</b> 해요. 연습 화면의 표에 한 줄이 늘면 성공이에요.'],
+    ['값만 바꿔 다시', '목록에서 <b>수량</b> 줄을 눌러 숫자를 바꾸고 저장한 뒤, 다시 <b>▶ 실행</b>해 보세요. 표에 새 숫자가 들어가요.']];
+  box.innerHTML = `<div class="drill-top"><b>🎓 첫 녹화 연습</b><span>${at > 4 ? '다 했어요' : `${at} / 4`}</span><button type="button" class="mini ghost" data-drill="end">${at > 4 ? '닫기' : '그만 보기'}</button></div>`
+    + `<ol>${L.map(([t, d], i) => `<li class="${i + 1 < at ? 'done' : i + 1 === at ? 'now' : ''}"${i + 1 === at ? ' aria-current="step"' : ''}><b>${i + 1 < at ? '✔ ' : ''}${t}</b>${i + 1 === at ? `<p>${d}</p>` : ''}</li>`).join('')}</ol>`
+    + (at > 4 ? '<p class="drill-end">🎉 <b>회사 일도 똑같아요</b> — 새 작업방을 만들고, 평소처럼 하면서 녹화하고, 돌려 보고, 값을 고치면 돼요.</p><div class="ai-row"><button type="button" class="mini" data-drill="mine">＋ 내 업무 녹화할 작업방 만들기</button><button type="button" class="mini ghost" data-drill="long">🎯 긴 연습 매크로 구경하기</button></div>' : '');
+  box.onclick = async ev => {
+    const b = ev.target.closest('[data-drill]'); if (!b) return; const k = b.dataset.drill;
+    if (k === 'open') { try { await deskCall('link', { url: new URL('first.html', location.href).href }); drillOpened.add(l.id); drillShow(); } catch (x) { toast(x.message); } }
+    else if (k === 'end') { delete l.drill; save(); drillShow(); toast('연습 안내를 닫았어요 — 작업방은 그대로 있어요'); }
+    else if (k === 'mine') { delete l.drill; document.getElementById('add-loop').click(); }
+    else if (k === 'long') tplCreate('practice');
+  };
+}
 document.getElementById('start-practice').onclick = () => {
-  const l = tplCreate('practice'); if (!l) return;
-  toast(typeof deskOn === 'function' && deskOn() ? '연습 작업방을 만들었어요 — 위의 [▶ 실행]을 눌러 보세요' : '연습 작업방을 만들었어요 — 동작을 눌러 어떻게 생겼는지 보세요');
+  if (typeof deskOn === 'function' && deskOn()) { drillStart(); return; }
+  if (tplCreate('practice')) toast('연습 작업방을 만들었어요 — 동작을 눌러 어떻게 생겼는지 보세요');
 };
+if (typeof renderSteps === 'function') { const rs1 = renderSteps; renderSteps = function () { const r = rs1.apply(this, arguments); if (typeof desk !== 'undefined') drillShow(); return r; }; }

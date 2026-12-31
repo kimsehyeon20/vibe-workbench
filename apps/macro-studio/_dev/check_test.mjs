@@ -84,7 +84,7 @@ C.forEach(([nm, l, keys, want, has, hasnt], i) => {
   });
 }
 
-/* ---------- 1-c) 실행 기록 보기: 확인 틀림은 '일부러 멈춤'이 아니라 ⚠ ---------- */
+/* ---------- 1-c) 지난 기록 보기: 확인 틀림은 '일부러 멈춤'이 아니라 ⚠ ---------- */
 {
   const p = T.rlParse('09:00:00\t=== 시작: x\n09:00:01\t▶ 확인: 변수 {금액}(숫자)가 "990" 같음인지 → 틀리면 멈춤  #c\n09:00:01\t[오류] [확인 틀림] 변수 {금액}(숫자)가 "990" 같음인지 · 지금: "1,000"\n09:00:03\t=== 멈춤: 종료(F9)\n');
   ok(/"errMsg":"\[확인 틀림\] 변수/.test(JSON.stringify(p, (k, v) => (v instanceof Map ? Object.fromEntries(v) : v))), '기록 읽기: 까닭 글이 [확인 틀림] 으로 시작');
@@ -96,7 +96,7 @@ C.forEach(([nm, l, keys, want, has, hasnt], i) => {
 {
   const l = WS([ck('c', { value: '990' })]), ps = G.genPS1(l), py = G.genPY(l), ahk = G.genAHK(l);
   ok(/# ✅ 확인: 변수 \{금액\}\(숫자\)가 "990" 같음인지/.test(ps) && /\$ckt\d+ = 0\s*\n\s*while\(\$true\)\{/.test(ps) && /if\(\(ErrorPause \$why \$null \$null 'F8 = 다시 확인 \/ F7 = 무시하고 진행 \/ F9 = 종료'\) -eq 'skip'\)\{ break \}/.test(ps), 'PS: 확인 고리 + 멈춤');
-  ok(/\$why = '\[확인 틀림\] ' \+ /.test(ps), 'PS: 멈춤 까닭이 [확인 틀림] 으로 시작 (실행 기록 보기가 ⚠ 로 셈)');
+  ok(/\$why = '\[확인 틀림\] ' \+ /.test(ps), 'PS: 멈춤 까닭이 [확인 틀림] 으로 시작 (지난 기록 보기가 ⚠ 로 셈)');
   ok(/if\(\$ck\d+\)\{ Write-Host '   ✅ 확인 맞음'/.test(ps) && /' · 지금: "' \+ \(\[string\]\$txt\)\.Trim\(\) \+ '"'/.test(ps), 'PS: 맞음 줄 + 지금 값');
   ok(!/GroupAgain/.test(G.genPS1(WS([grp('g', 3, [ck('c')])]))) || !/GroupAgain[^\n]*\$ck/.test(G.genPS1(WS([grp('g', 3, [ck('c')])]))), 'PS: 확인은 묶음 다시를 안 부름');
   ok(/_ckt\d+ = 0\r?\n\s*while True:/.test(py) && /if error_pause\(_why, keys="F8 = 다시 확인/.test(py), '파이썬: 확인 고리 + 멈춤');

@@ -1,6 +1,6 @@
 /* 매크로 설계소 — 웹 첫 화면: 프로그램 받기 + 도움말. 만드는 일은 모두 프로그램 안에서 (H).
    zip 을 만드는 코드는 만들기 화면(studio.html)에만 있음 → 받기를 누를 때 숨은 틀로 열어 deskZip() 을 부름. 밖으로 보내는 것 없음 */
-const VER = '2026.12.28';   // app.js 의 APP_VERSION 과 같게 (site_test 가 봄)
+const VER = '2026.12.31';   // app.js 의 APP_VERSION 과 같게 (site_test 가 봄)
 const PY = '3.14.11-1';   // 같이 드는 파이썬 묶음의 번호 = pyrt/lock.json 의 id (pyrt_test 가 봄)
 const $ = id => document.getElementById(id), WIN = /Windows/.test(navigator.userAgent);
 const HERE = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -26,7 +26,7 @@ async function part(name, size, say) {   // 배포할 때 pyrt/build.mjs 가 조
 }
 let busy = false;
 async function job(b, work) {   // 받기 단추 하나를 누른 동안: 다른 받기 단추도 잠그고, 끝나면 되돌림
-  if (busy) return; busy = true; const B = document.querySelectorAll('#get, #get-ai, #get-light, #note button'), was = b.textContent;
+  if (busy) return; busy = true; const B = document.querySelectorAll('#get, #get2, #get-ai, #get-light, #note button'), was = b.textContent;
   B.forEach(x => { x.disabled = true; }); b.textContent = '파일 모으는 중…';
   try { await work(t => { b.textContent = t; }); } catch (e) { toast('파일을 모으지 못했어요: ' + e.message); } finally { busy = false; B.forEach(x => { x.disabled = false; }); b.textContent = was; }
 }
@@ -36,9 +36,10 @@ const get = (light, b = $(light ? 'get-light' : 'get')) => job(b, async say => {
     if (typeof f.contentWindow.deskZip !== 'function') throw new Error('새로 고침한 뒤 다시 눌러 주세요');
     const name = light ? 'macro-studio-app-light.zip' : 'macro-studio-app.zip';
     save(name, await f.contentWindow.deskZip(light ? null : await part('python', 58e6, say)), 'application/zip');
-    toast(`${name}을 받았어요. 압축을 풀고 STUDIO.bat을 두 번 누르세요`);
+    toast(`${name}을 받았어요. 압축을 풀고 STUDIO.bat을 두 번 누르세요`); if (WIN) next();
   } finally { f.remove(); }
 });
+function next() { const u = $('unzip'); document.querySelectorAll('#install .steps')[0].classList.add('got'); u.scrollIntoView({ block: 'center' }); }   // 받은 다음 할 일(2번)을 바로 보여 줌
 const getAi = () => job($('get-ai'), async say => {   // ② AI 연결 부품만
   save('macro-studio-ai.zip', await part('ai', 7e6, say), 'application/zip');
   toast('macro-studio-ai.zip을 받았어요. 압축을 풀어 나온 macro-studio 폴더를 쓰던 폴더 위에 끌어다 놓으세요');
@@ -49,6 +50,8 @@ async function send() { if (navigator.share) { try { await navigator.share({ tit
 
 /* ---------- 위쪽 알림: 프로그램의 [새 판 확인] · 예전 공유 링크 ---------- */
 function note(html, on) { const n = $('note'); n.innerHTML = html; n.hidden = false; const b = n.querySelector('button'); if (b && on) b.onclick = on; }
+/* 접힌 칸으로 가는 줄: 그 칸을 펴고 감 */
+function unfold() { const d = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); } }
 function notes() {
   const m = /[?&]have=([0-9.\-]{1,20})(?:&|$)/.exec(location.search), py = /[?&]py=([0-9.\-]{1,20})(?:&|$)/.exec(location.search);   // py = 그 프로그램에 같이 든 파이썬 묶음의 번호
   const light = !py || py[1] === PY;   // 파이썬은 그대로 둬도 되면 가벼운 쪽으로
@@ -58,8 +61,8 @@ function notes() {
 }
 
 /* ---------- 시작 ---------- */
-$('ver').textContent = VER; $('get').onclick = () => get(false); $('get-light').onclick = () => get(true); $('get-ai').onclick = getAi; $('send').onclick = send;
-$('it-url').textContent = 'https://github.com/' + (location.hostname.split('.')[0] || '') + '/' + (location.pathname.split('/')[1] || '');
+$('ver').textContent = VER; $('get').onclick = () => get(false); $('get2').onclick = e => get(false, e.currentTarget); $('get-light').onclick = () => get(true); $('get-ai').onclick = getAi; $('send').onclick = send;
+const SRC = 'https://github.com/' + (location.hostname.split('.')[0] || '') + '/' + (location.pathname.split('/')[1] || ''); $('it-url').textContent = SRC; document.querySelector('.src').href = SRC;
 $('it-copy').onclick = () => copy($('it').innerText.trim(), '글을 복사했어요');
 if (!WIN) { $('send').hidden = false; $('send').className = 'main'; $('get').className = 'sub'; $('get').textContent = '이 기기에 받아 두기'; $('get-note').textContent = '윈도우 PC에서 쓰는 프로그램이에요. PC에서 이 주소를 열어 받으세요.'; document.querySelector('.get').prepend($('send')); }
 { const n = rooms(), p = $('mine');
@@ -67,4 +70,4 @@ if (!WIN) { $('send').hidden = false; $('send').className = 'main'; $('get').cla
     p.innerHTML = WIN ? `이 브라우저에 만들어 둔 작업방 ${n}개도 프로그램에 같이 담겨요. <button type="button">파일로만 받기</button>` : `이 기기에서 만들어 둔 작업방이 ${n}개 있어요. <button type="button">파일로 받기</button> → PC 프로그램의 [불러오기]에서 여세요.`;
     p.hidden = false; p.querySelector('button').onclick = () => { save('macro-studio-backup.json', kept(), 'application/json'); toast('작업방을 파일로 받았어요. 프로그램의 [더 보기] → [불러오기]에서 여세요'); };
   } }
-notes(); addEventListener('hashchange', notes);
+notes(); unfold(); addEventListener('hashchange', () => { notes(); unfold(); });

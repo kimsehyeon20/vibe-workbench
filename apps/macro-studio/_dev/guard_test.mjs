@@ -41,7 +41,7 @@ const CASES = [
   ['자리 동작 앞: 치우기만', PAGE(...POP()), [guard()], 'step', GONE(1), { click: 'c1', focus: 'd' }],
   ['눌러도 안 닫히면 그만둠', PAGE(...POP()), [guard()], 'find', {}, { r: 'p1', click: Array(J.GUARD_SAME).fill('c1').join(' '), log: "[주의] '닫기' 을(를) 여러 번 눌러도 계속 보여서 이제 안 눌러요" }],
   ['이름으로만 (오늘 하루 보지 않기 단추)', PAGE(...POP(1, { text: '공지', close: '오늘 하루 보지 않기' })), [guard({ name: '오늘 하루 보지 않기', only: '' })], 'find', GONE(1), { r: 'b', click: 'c1' }],
-  ['칸 번호로', PAGE(...POP(1, { close: '', fl: 'aid=popClose' })), [guard({ by: 'id', aid: 'popClose' })], 'find', GONE(1), { r: 'b', click: 'c1', log: "칸 번호 'popClose'" }],
+  ['숨은 이름으로', PAGE(...POP(1, { close: '', fl: 'aid=popClose' })), [guard({ by: 'id', aid: 'popClose' })], 'find', GONE(1), { r: 'b', click: 'c1', log: "숨은 이름 'popClose'" }],
   ['두 가지 창: 저마다의 🧹', PAGE(...POP(1), ...POP(2, { text: '만족도 조사', close: '나중에 하기' })), [guard(), guard({ id: 'g2', name: '나중에 하기', only: '' })], 'find', { ...GONE(1), ...GONE(2) }, { r: 'b', click: 'c2 c1' }],
   ['화면에 안 보이는(숨긴) 창은 그대로', PAGE(...POP().map(n => [...n.slice(0, 8), n[8] + ' offscreen'])), [guard()], 'step', {}, { click: '' }],
   ['시험 실행: 한 번만 눌러 본 척하고 끔', PAGE(...POP()), [guard()], 'find', {}, { r: 'p1', click: 'c1' }, { dry: true }],
@@ -110,16 +110,16 @@ if (got.ps && got.py) CASES.forEach(([n], i) => eq(got.py['c' + i], got.ps['c' +
   const main = ps.slice(ps.lastIndexOf('InitVars'));
   eq((main.match(/GuardStep \$\w+/g) || []), ['GuardStep $false', 'GuardStep $true', 'GuardStep $true'], 'PS: 클릭·글자·키 앞에서만 봄'); eq((py.slice(py.indexOf("if __name__ ==") > 0 ? py.indexOf('add_guard("') : 0).match(/guard_step\((True|False)\)/g) || []).slice(0, 3), ['guard_step(False)', 'guard_step(True)', 'guard_step(True)'], '파이썬: 같은 자리');
   ok(/InitVars\r?\n\s*\$script:Guards = @\(\)/.test(ps) && /_guards\.clear\(\)/.test(py), 'F10 이면 처음부터');
-  ok(J.ahkSkips(mix).some(x => /치우기/.test(x)), 'AHK 안내', J.ahkSkips(mix)); ok(/\[갑자기 뜨는 창 치우기\] 는 \.ahk/.test(G.genAHK(mix)), 'AHK 주석');
+  ok(J.ahkSkips(mix).some(x => /치우기/.test(x)), 'AHK 안내', J.ahkSkips(mix)); ok(/\[뜨는 창 치우기\] 는 \.ahk/.test(G.genAHK(mix)), 'AHK 주석');
 }
 /* ---------- 3) 화면 · 점검 · 설명 · 흐름 · AI · 기록 ---------- */
 {
   const I = o => J.guardIssue(guard(o));
   ok(!I({}) && !I({ name: '오늘 하루 보지 않기', only: '' }) && !I({ name: '다시 보지 않음', only: '' }) && !I({ name: '나중에 하기', only: '' }) && !I({ name: '하루 동안 닫기', only: '' }) && !I({ name: '확인', only: '만족도 조사' }), '쓸 수 있는 것');
-  for (const [o, w] of [[{ only: '' }, '보일 때만'], [{ name: '×', only: ' ' }, '보일 때만'], [{ name: '확인', only: '' }, '보일 때만'], [{ name: '다시 보기', only: '' }, '보일 때만'], [{ name: '오늘 보고서', only: '' }, '보일 때만'], [{ by: 'id', aid: 'x', only: '' }, '보일 때만'], [{ only: '닫' }, '다른 글자'], [{ name: '상신' }, '되돌릴 수 없는'], [{ name: '오늘 하루 닫기 저장' }, '되돌릴 수 없는'], [{ by: 'id', aid: 'x', rec: { name: '삭제' } }, '되돌릴 수 없는'], [{ name: '{이름}' }, '{변수}'], [{ only: '{이름}' }, '{변수}'], [{ name: ' ' }, '이름을'], [{ by: 'id', aid: '' }, '칸 번호']]) ok((I(o) || '').includes(w), '못 쓰는 것: ' + S(o), I(o) || '(됨)');
-  ok(!I({ by: 'id', aid: 'x', only: '', rec: { name: '오늘 하루 보지 않기' } }), '칸 번호도 녹화한 이름이 뜨는 창의 것이면 됨');
+  for (const [o, w] of [[{ only: '' }, '보일 때만'], [{ name: '×', only: ' ' }, '보일 때만'], [{ name: '확인', only: '' }, '보일 때만'], [{ name: '다시 보기', only: '' }, '보일 때만'], [{ name: '오늘 보고서', only: '' }, '보일 때만'], [{ by: 'id', aid: 'x', only: '' }, '보일 때만'], [{ only: '닫' }, '다른 글자'], [{ name: '상신' }, '되돌릴 수 없는'], [{ name: '오늘 하루 닫기 저장' }, '되돌릴 수 없는'], [{ by: 'id', aid: 'x', rec: { name: '삭제' } }, '되돌릴 수 없는'], [{ name: '{이름}' }, '{변수}'], [{ only: '{이름}' }, '{변수}'], [{ name: ' ' }, '이름을'], [{ by: 'id', aid: '' }, '숨은 이름']]) ok((I(o) || '').includes(w), '못 쓰는 것: ' + S(o), I(o) || '(됨)');
+  ok(!I({ by: 'id', aid: 'x', only: '', rec: { name: '오늘 하루 보지 않기' } }), '숨은 이름도 녹화한 이름이 뜨는 창의 것이면 됨');
   const n = J.normalize({ loops: [JSON.parse(S(LOOP([{ id: 'g', type: 'guard', by: 'x', name: 5, only: 7, ctype: 'zz', confirm: true }])))], screen: { w: 1, h: 1 }, myKeys: [] }).loops[0].steps[0]; eq([n.by, n.name, n.only, n.ctype, n.confirm], ['name', '5', '7', 'any', undefined], '불러온 이상한 값');
-  ok(/갑자기 뜨는 창 치우기: '닫기'.*'오늘 하루'/.test(G.stepDesc(guard())), '설명', G.stepDesc(guard())); ok(/끝까지/.test(J.docFlags(guard()).join()), '설명서 표시');
+  ok(/뜨는 창 치우기: '닫기'.*'오늘 하루'/.test(G.stepDesc(guard())), '설명', G.stepDesc(guard())); ok(/끝까지/.test(J.docFlags(guard()).join()), '설명서 표시');
   // 녹화한 것 → 🧹
   const day = web('오늘 하루 보지 않기', { id: 'd', ctype: 'checkbox' }), shut = web('닫기', { id: 'c', ctype: 'button' }), sc = { id: 's0', type: 'scene', on: 'web', url: 'https://a.b' };
   let l = LOOP([sc, web('조회'), day, shut, say('가')]), g = J.guardMake(l, 'c'); eq([l.steps.map(s => s.type), g.name, g.only, J.guardIssue(g)], [['scene', 'guard', 'webclick', 'text'], '닫기', '오늘 하루 보지 않기', null], '닫기를 바꾸면 앞의 오늘 하루가 "보일 때만"으로');

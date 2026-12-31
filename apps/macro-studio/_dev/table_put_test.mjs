@@ -177,7 +177,7 @@ function ps() {
   return spawnSync(T.pwsh, ['-NoProfile', '-NonInteractive', '-File', f], { encoding: 'utf8', timeout: 110000, maxBuffer: 1 << 28 });
 }
 function py() {
-  const PY = G.genPY(LOOP([X({})])).replace(/\r/g, ''), a = PY.indexOf('# ===== 엑셀 칸에 입력'), b = PY.indexOf('def excel_get(', a), ind = s => s.split('\n').map(x => '            ' + x).join('\n');
+  const PY = G.genPY(LOOP([X({})])).replace(/\r/g, ''), a = PY.indexOf('# ===== 엑셀에 넣기'), b = PY.indexOf('def excel_get(', a), ind = s => s.split('\n').map(x => '            ' + x).join('\n');
   fs.writeFileSync(path.join(out, 'fx_block.py'), PY.slice(a, b));
   const dry = G.genPY(LOOP([X({})]), { dry: true }).split('\n').find(x => x.includes('g["excel_table"] = lambda')).trim().replace('g["excel_table"] = ', '');
   const f = path.join(out, 'put.py'); fs.writeFileSync(f, FAKE_PY + [`import datetime, os, re, time`, PY.match(/^def half\(.*$/m)[0], `sys.stdout.reconfigure(encoding='utf-8'); _out = sys.stdout; time.sleep = lambda s: None; _last_err = ['']; V = {}; LOG = []; KEYS = []`, `exec(open(${JSON.stringify(path.join(out, 'fx_block.py'))}, encoding='utf-8').read())`,

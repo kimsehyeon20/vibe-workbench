@@ -4,7 +4,7 @@
 //   끝내 안 사라지면 '끝내 안 사라지면' 처리(일시정지 F8 다시 기다리기 / 넘어가기 / 이번 바퀴 건너뛰기 / 멈춤), 결과 변수 0.
 //   누르지 않음: 클릭·마우스 이동·녹화한 자리·F6 고치기·글자 기억이 없음. 실행 전 확인은 기다리기 전에 묻고, 건너뛰면 결과 0.
 // - 파이썬(가짜 PC)·PS(pwsh, 가짜 찾기)로 실제 실행: 같은 설계도 → 같은 입력·찾은 횟수. 진짜 찾기 함수의 '예외 = findEx' 도 따로 실행.
-// - 흐름 보기·미리보기·편집 화면·편집 검사·점검(lint)·설명서·AI 스펙·도움말·실행 기록 보기가 같은 뜻인지.
+// - 흐름 보기·미리보기·편집 화면·편집 검사·점검(lint)·설명서·AI 스펙·도움말·지난 기록 보기가 같은 뜻인지.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -188,11 +188,11 @@ const PY = results.py;
 if (PY[0]) ok(PY[0].stdout.includes('사라졌어요 (3번째 확인)') && PY[0].calls.filter(c => c[0] === 'sleep' && c[1] === 0.1).length === 2, '파이썬: 3번째에 사라짐 — 사이에 0.1초씩 2번 쉼');
 if (PY[1]) ok(PY[1].log.includes("[오류] 이미지 '로딩중' 이(가) 화면에 아직 보여요 (3번 확인)") && PY[1].stdout.includes('-> F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료'), '파이썬: 아직 보여요 + 다시 기다리기 키 안내');
 if (PY[2]) ok(PY[2].log.includes("[오류] 글자 '처리중' 이(가) 화면에 아직 보여요 (2번 확인)") && PY[2].stdout.includes('사라졌어요 (2번째 확인)'), '파이썬: F8 → 처음부터 다시 기다려 2번째에 사라짐');
-if (PY[3]) ok(/\[주의\] 웹 요소 '처리중' 이\(가\) 창에 아직 보여요 \(2번 확인\) -> 넘어가요/.test(PY[3].stdout), '파이썬: 넘어가기 안내');
+if (PY[3]) ok(/\[주의\] '처리중' 이\(가\) 창에 아직 보여요 \(2번 확인\) -> 넘어가요/.test(PY[3].stdout), '파이썬: 넘어가기 안내');
 if (PY[4]) ok(PY[4].log.includes('→ 건너뜀: 이번 바퀴(2번째) — 다음 바퀴로') && PY[4].log.includes('[요약] 안 사라져 건너뛴 바퀴: 1번') && PY[4].stdout.includes('[주의] 안 사라져 건너뛴 바퀴: 1번'), '파이썬: 2번째 바퀴 건너뜀·끝 요약(안 사라져)');
 if (PY[5]) ok(/매크로를 멈춰요/.test(PY[5].stdout + PY[5].log) && !PY[5].calls.some(c => c[0] === 'copy'), '파이썬: 멈춤 — 뒤 동작 안 함');
 if (PY[6]) ok(/\[오류\] 이미지 '로딩중' 파일이 없어요/.test(PY[6].log) && !PY[6].stdout.includes('다시 기다리기'), '파이썬: 파일 없음 — 바로 알림(다시 기다리기 안내 없음)');
-if (PY[7]) ok(PY[7].stdout.includes("웹 요소 '처리중' 이(가) 사라졌는지 확인하지 못했어요 (브라우저가 응답하지 않아요)"), '파이썬: 응답 없음은 사라짐이 아님');
+if (PY[7]) ok(PY[7].stdout.includes("'처리중' 이(가) 사라졌는지 확인하지 못했어요 (브라우저가 응답하지 않아요)"), '파이썬: 응답 없음은 사라짐이 아님');
 if (PY[11]) ok(PY[11].log.includes('찾을 이름이 비었어요'), '파이썬: 빈 이름 알림');
 
 /* ---------- 3) PowerShell: pwsh 로 실제 실행 (가짜 찾기·키) ---------- */
@@ -257,11 +257,11 @@ if (pwsh) {
   if (P[0]) ok(P[0].log.includes('OUT    사라졌어요 (3번째 확인)') && (P[0].log.match(/^WAIT 100$/gm) || []).length === 2, 'PS: 3번째에 사라짐 — 사이에 0.1초씩 2번 쉼');
   if (P[1]) ok(P[1].log.includes("[오류] 이미지 '로딩중' 이(가) 화면에 아직 보여요 (3번 확인)") && P[1].log.includes('HINT F8 = 다시 기다리기 / F7 = 이 동작 건너뛰기 / F9 = 종료'), 'PS: 아직 보여요 + 다시 기다리기 키 안내');
   if (P[2]) ok(P[2].log.includes("[오류] 글자 '처리중' 이(가) 화면에 아직 보여요 (2번 확인)") && P[2].log.includes('OUT    사라졌어요 (2번째 확인)'), 'PS: F8 → 처음부터 다시 기다려 2번째에 사라짐');
-  if (P[3]) ok(/OUT \[주의\] 웹 요소 '처리중' 이\(가\) 창에 아직 보여요 \(2번 확인\) -> 넘어가요/.test(P[3].log), 'PS: 넘어가기 안내');
+  if (P[3]) ok(/OUT \[주의\] '처리중' 이\(가\) 창에 아직 보여요 \(2번 확인\) -> 넘어가요/.test(P[3].log), 'PS: 넘어가기 안내');
   if (P[4]) ok(P[4].log.includes('→ 건너뜀: 이번 바퀴(2번째) — 다음 바퀴로') && P[4].log.includes('[요약] 안 사라져 건너뛴 바퀴: 1번') && P[4].log.includes('OUT [주의] 안 사라져 건너뛴 바퀴: 1번'), 'PS: 2번째 바퀴 건너뜀·끝 요약(안 사라져)');
   if (P[5]) ok(/매크로를 멈춰요/.test(P[5].log) && !/^TYPE /m.test(P[5].log) && !/^END$/m.test(P[5].log), 'PS: 멈춤 — 뒤 동작 안 함');
   if (P[6]) ok(/\[오류\] 이미지 '로딩중' 파일이 없어요: C:\\img\\로딩중\.png/.test(P[6].log) && /^HINT $/m.test(P[6].log), 'PS: 파일 없음 — 바로 알림(다시 기다리기 안내 없음)');
-  if (P[7]) ok(P[7].log.includes("웹 요소 '처리중' 이(가) 사라졌는지 확인하지 못했어요 (브라우저가 응답하지 않아요)"), 'PS: 응답 없음은 사라짐이 아님');
+  if (P[7]) ok(P[7].log.includes("'처리중' 이(가) 사라졌는지 확인하지 못했어요 (브라우저가 응답하지 않아요)"), 'PS: 응답 없음은 사라짐이 아님');
   if (P[11]) ok(P[11].log.includes('[오류] 찾을 이름이 비었어요 — {변수} 값을 확인하세요 (사라졌는지 알 수 없어요)'), 'PS: 빈 이름 알림');
   if (P[9]) ok((P[9].log.match(/^KEY 1$/gm) || []).length === 1 && !/^\[오류\]/m.test(P[9].log), 'PS: 확인 F7 — 찾지도 묻지도 않고 0');
   CASES.forEach(([nm], i) => { if (PY[i] && P[i]) ok(JSON.stringify(PY[i].got) === JSON.stringify(P[i].got) && PY[i].nFind === P[i].nFind, `PS = 파이썬: ${nm}`); });
@@ -452,12 +452,12 @@ if (pwsh) {
   ok(/act=gone\(사라질 때까지 기다리기/.test(T.aiSystemPrompt(spec)), 'AI 안내문: 처리중 표시엔 act=gone');
   const help = fs.readFileSync(path.join(here, '../help.js'), 'utf8'), guide = fs.readFileSync(path.join(here, '../guide.html'), 'utf8'), app = fs.readFileSync(path.join(here, '../app.js'), 'utf8');
   ok(help.includes('사라질 때까지') && guide.includes('사라질 때까지 기다리기') && /<b>사라질 때까지 기다리기<\/b>\(누르지 않음\)/.test(app), '도움말·안내서·앱 안 설명에 사라질 때까지');
-  // 실행 기록 보기: 파이썬 실제 실행 기록 → '못 찾음'이 아니라 '안 사라짐'으로 조언
+  // 지난 기록 보기: 파이썬 실제 실행 기록 → '못 찾음'이 아니라 '안 사라짐'으로 조언
   const rl = (i, id) => { if (!PY[i]) return null; const sum = T.rlSummary(T.rlParse(PY[i].log), CASES[i][1]); return (sum.all || []).find(a => a.id === id) || {}; };
   const a4 = rl(4, 'g'), a1 = rl(1, 'g');
-  if (a4) ok(a4.runs === 3 && a4.err === 1 && a4.skipRound === 1 && a4.advice.some(x => x.startsWith('3번 중 1번 끝내 안 사라졌어요')) && a4.advice.some(x => x.startsWith('안 사라져 1번 그 바퀴')) && !a4.advice.some(x => x.includes('못 찾')), '실행 기록 보기(반복 안 건너뛰기): 안 사라짐 조언 ' + JSON.stringify(a4.advice));
-  if (a1) ok(a1.err === 1 && a1.skip === 1 && a1.advice.some(x => x.includes('끝내 안 사라졌어요')) && !a1.advice.some(x => x.includes('AI 도우미') || x.includes('못 찾았어요')), '실행 기록 보기(일시정지 F7): F6 고치기 권유 없음 ' + JSON.stringify(a1.advice));
-  if (!a4 || !a1) ok(false, '실행 기록 보기: 파이썬 기록 없음');
+  if (a4) ok(a4.runs === 3 && a4.err === 1 && a4.skipRound === 1 && a4.advice.some(x => x.startsWith('3번 중 1번 끝내 안 사라졌어요')) && a4.advice.some(x => x.startsWith('안 사라져 1번 그 바퀴')) && !a4.advice.some(x => x.includes('못 찾')), '지난 기록 보기(반복 안 건너뛰기): 안 사라짐 조언 ' + JSON.stringify(a4.advice));
+  if (a1) ok(a1.err === 1 && a1.skip === 1 && a1.advice.some(x => x.includes('끝내 안 사라졌어요')) && !a1.advice.some(x => x.includes('AI 도우미') || x.includes('못 찾았어요')), '지난 기록 보기(일시정지 F7): F6 고치기 권유 없음 ' + JSON.stringify(a1.advice));
+  if (!a4 || !a1) ok(false, '지난 기록 보기: 파이썬 기록 없음');
 }
 
 console.log(`사라질 때까지 시험: ${pass} 통과 / ${fail} 실패  (${psNote} → ${out})`);

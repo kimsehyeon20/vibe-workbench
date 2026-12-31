@@ -1,4 +1,4 @@
-// 개발용: 🧷 이름 없는 칸 찾기(D14 — 칸 번호(id)·옆 글자) 시험.  node apps/macro-studio/_dev/near_test.mjs [출력폴더]
+// 개발용: 🧷 이름 없는 칸 찾기(D14 — 숨은 이름(id)·옆 글자) 시험.  node apps/macro-studio/_dev/near_test.mjs [출력폴더]
 // 고친 문제: EP 표 양식(<th>성명</th><td><input id="empNm"></td>)의 입력칸은 이름이 없어 녹화가 X·Y 좌표가 됐음 → 창 크기·스크롤이 바뀌면 틀림.
 // 규칙: 녹화기·PS 는 같은 C#(McNear) 글자 그대로, 파이썬 _near_* 는 옮긴 것 → 여기서 무작위 배치로 세 언어와 "따로 쓴 정답 계산기"(oracle)를 견줌.
 // 시험: 1) 글자 열쇠·쓸 만한 id (JS·PS·파이썬·C#)  2) 정해 둔 표 양식  3) 무작위 배치  4) 스크롤·사라질 때까지·까닭 (FindWeb·find_web)
@@ -364,7 +364,7 @@ if (T.cs) {
       const by = o.by || 'name', text = by === 'id' ? o.aid : by === 'near' ? o.near : o.name;
       eq([by, text, o.nth, o.ctype, o._find], [w[0], w[1], w[2], w[3], true], `녹화 ${k}: 무엇으로 찾나`);
       if (by === 'near') eq(o.side, w[5][0].side, `녹화 ${k}: 어느 쪽`);
-      if (w[4] !== null) eq([o.rec.aid, o.rec.aidN, o.rec.aidI, o.rec.aidOff].filter(v => v !== undefined), w[4], `녹화 ${k}: 칸 번호 셈`); else if (['near', 'auto', 'from', 'dom'].includes(k)) eq(o.rec.aid, undefined, `녹화 ${k}: 쓸 만하지 않은 id 는 안 적음`);
+      if (w[4] !== null) eq([o.rec.aid, o.rec.aidN, o.rec.aidI, o.rec.aidOff].filter(v => v !== undefined), w[4], `녹화 ${k}: 숨은 이름 셈`); else if (['near', 'auto', 'from', 'dom'].includes(k)) eq(o.rec.aid, undefined, `녹화 ${k}: 쓸 만하지 않은 id 는 안 적음`);
       if (w[5] !== null) eq(o.rec.near || [], w[5], `녹화 ${k}: 확인한 기준 글자`);
       eq(got['p_' + k], w.play, `재생 ${k}: 그 칸의 가운데 · 화면이 옮겨져도`);
       delete o._find; delete o._say; WEB[k] = o;

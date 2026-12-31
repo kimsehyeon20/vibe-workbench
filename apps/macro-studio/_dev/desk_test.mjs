@@ -44,7 +44,8 @@ const root = path.join(box, 'macro-studio'), prog = path.join(root, 'program');
   ok(!/[^\x20-\x7E\r\n]/.test(bat) && !/[^\r]\n/.test(bat) && /program\\studio\.ps1/.test(bat), 'STUDIO.bat 은 영문만 + CRLF');
   const sha = { 'Microsoft.Web.WebView2.Core.dll': 'e0d7ce1a7cd11f5ba3ca15986eef8fee405b40b72aa69d0fa98030baa910b9e7', 'Microsoft.Web.WebView2.WinForms.dll': '8427511721a4cb7ada8d0e4466a46ef34106a20f9dfdf51f3ff0b12d969ec494', 'WebView2Loader.dll': 'aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3' };
   for (const [n, h] of Object.entries(sha)) ok(crypto.createHash('sha256').update(read('desktop/lib/' + n)).digest('hex') === h, `${n} 은 마이크로소프트가 준 1.0.4402.50 그대로`);
-  ok(files.every(f => !/[^\x20-\x7E]/.test(f.name)), 'zip 안 이름은 영문만');
+  ok(files.filter(f => /[^\x20-\x7E]/.test(f.name)).map(f => f.name).join() === 'macro-studio/처음 읽어 주세요.txt', 'zip 안 이름은 영문만 (읽어 주세요 하나만 한글)');
+  { const b = fs.readFileSync(path.join(root, '처음 읽어 주세요.txt')), s = b.toString('utf8'); ok(b[0] === 0xEF && !/[^\r]\n/.test(s) && /STUDIO\.bat 을 두 번/.test(s) && /Windows의 PC 보호/.test(s) && !/START\.bat|undefined|https?:/.test(s), '한글 설명: 여는 법·파란 창·폴더 안 (메모장에서 안 깨지게)'); }
   ok(JSON.parse(fs.readFileSync(path.join(prog, 'from-web.json'), 'utf8')).loops[0].name === '웹에서 만든 것', '지금 작업방도 같이');
   const psTxt = ps.toString('utf8'), dpi = [...read('app.js').toString('utf8').split('function psDpiFix()')[1].split('];')[0].matchAll(/^    '(.*)',$/gm)].map(m => m[1]).join('\r\n');
   ok(dpi.length > 300 && psTxt.includes(dpi), 'DPI 맞추기는 매크로·녹화기와 같은 글');
@@ -135,6 +136,10 @@ async function bridge() {
   await no({ do: 'run', folder: 'macro-1', mode: '-Command calc' }, 'run 방법', /모르는 실행/); await no({ do: 'run', folder: 'macro-7', mode: 'run' }, '없는 작업방', /실행 파일이 없어요/);
   for (const n of ['../x', 'record', 'calc', '']) await no({ do: 'tool', name: n }, 'tool ' + n, /모르는 도구/);
   await no({ do: 'open', folder: '../..' }, 'open');
+  { const K = path.join(R, '내가 만든 파일'), k = (name, text) => H.ask({ do: 'keep', name, text }); await no({ do: 'open', what: 'keep' }, '아직 만든 파일이 없음', /아직 폴더가 없어요/);   // 📄 설명서·백업이 가는 곳
+    const a = await k('비품 신청-설명서.html', '<b>한</b>'), b = await k('비품 신청-설명서.html', '<b>한</b>'), c = await k('비품 신청-설명서.html', '<b>두</b>'); ok(a.ok && a.dir === '내가 만든 파일' && a.name === '비품 신청-설명서.html' && b.name === a.name && c.name === '비품 신청-설명서 (2).html' && fs.readFileSync(path.join(K, a.name), 'utf8') === '<b>한</b>' && fs.readFileSync(path.join(K, c.name), 'utf8') === '<b>두</b>' && fs.readdirSync(K).length === 2, '내가 만든 파일: 덮지 않고 (2) ' + JSON.stringify([a, b, c]));
+    for (const n of ['../x.html', 'a/b.html', 'a\\b.json', 'x.bat', 'x.html.exe', '.x.html', ' x.html', 'x.html\n', 'C:x.html', 'x.htm', '', 'x'.repeat(120) + '.html']) await no({ do: 'keep', name: n, text: 'a' }, 'keep ' + JSON.stringify(n), /쓸 수 없는/);
+    if (PY) await H.ask({ do: 'open', what: 'keep' }); if (PY) ok(String(H.win.pop()).replace(/\\/g, '/').endsWith('/내가 만든 파일'), '그 폴더 열기'); }
   await no({ do: 'open', what: 'site', ver: '1.0' }, '받은 곳을 모름', /주소를 몰라요/); const sf = path.join(R, 'program/site.txt');
   for (const u of ['http://x.com/', 'file:///c:/x', 'https://x.com/a?b=1', 'https://x.com/ calc', 'https://x.com']) { fs.writeFileSync(sf, u); await no({ do: 'open', what: 'site', ver: '1.0' }, '받은 곳 ' + u, /주소를 몰라요/); }
   fs.writeFileSync(sf, 'https://a.github.io/vibe/apps/macro-studio/'); await no({ do: 'open', what: 'site', ver: '1&x=1' }, '이상한 판', /주소를 몰라요/); await H.ask({ do: 'open', what: 'site', ver: '2026.12.23-1' });
@@ -150,6 +155,9 @@ $b = $u.GetBytes("10:00:01\`t▶ 한글 이름  #abc\`r\`n"); A $b[0..14]; Start
   ok(end && end.code === 3 && end.mode === 'dry' && logs === '10:00:01\t▶ 한글 이름  #abc\r\n10:00:02\t=== 끝까지\r\n', '새 줄만, 글자 안 깨짐: ' + JSON.stringify([end, logs]));
   ok(H.starts[0].start === pf && H.starts[0].extra === ' -Dry' && H.starts[0].style === 'Normal' && H.starts[0].key === false && H.win.join() === 'hide,back', '시험 실행 인자·창 내렸다 올리기 ' + JSON.stringify([H.starts, H.win]));
   r = await H.ask({ do: 'log.read', folder: 'macro-1' }); ok(/옛것/.test(r.text) && /끝까지\r\n$/.test(r.text), '가장 최근 기록 읽기');
+  { const ld = path.join(R, 'macro-1/실행기록'), nw = r.name; fs.writeFileSync(path.join(ld, '2020-01-02.log'), '\ufeff10:00:00\t=== 시작: 옛날\r\n'); fs.writeFileSync(path.join(R, 'macro-1/secret.log'), '10:00:00\t밖\r\n');
+    r = await H.ask({ do: 'log.read', folder: 'macro-1', name: '2020-01-02.log' }); ok(r.name === '2020-01-02.log' && /^10:00:00\t=== 시작: 옛날/.test(r.text) && Array.isArray(r.names) && r.names[0] === nw && r.names.at(-1) === '2020-01-02.log', '날짜를 골라 읽기 ' + JSON.stringify([r.name, r.names]));
+    for (const bad of ['../secret.log', '..\\secret.log', 'x', '']) { r = await H.ask({ do: 'log.read', folder: 'macro-1', name: bad }); ok(r.ok && r.name === nw && !/밖/.test(r.text), '목록에 없는 이름은 최근 것 ' + bad); } fs.rmSync(path.join(ld, '2020-01-02.log')); r = await H.ask({ do: 'log.read', folder: 'macro-77' }); ok(r.ok && r.text === '' && Array.isArray(r.names) && r.names.length === 0, '기록 없는 방 ' + JSON.stringify(r)); H.win = []; r = await H.ask({ do: 'link', url: 'https://macro-studio.example/first.html' }); ok(r.ok && H.win.join() === path.join(R, 'program/app/first.html'), '연습 화면은 파일로 ' + H.win); H.win = []; }
   // AI 설정·요청
   await no({ do: 'ai.call', path: '/v1/messages', text: '{}' }, '키 없이', /키를 먼저/);
   for (const b of ['http://example.com/v1', 'ftp://x', 'javascript:1', 'https://a:b@x.com', 'https://x.com/#a', '주소', '']) await no({ do: 'ai.set', kind: 'openai', base: b, k: 'sk-1' }, 'AI 주소 ' + b, /주소/);
@@ -197,11 +205,40 @@ $b = $u.GetBytes("10:00:01\`t▶ 한글 이름  #abc\`r\`n"); A $b[0..14]; Start
   H.end();
 }
 
+/* ---------- ②-b 🔌 에이전트 연결(MCP)의 쪽지 + 👁 창 보기: 두 프로그램이 똑같이 ---------- */
+async function agentBox() {
+  const R = path.join(out, 'g', '매크로 설계소'), DD = path.join(out, 'g', 'data'), P = path.join(R, 'program'), box = path.join(P, 'agent'); fs.rmSync(path.join(out, 'g'), { recursive: true, force: true });
+  fs.mkdirSync(P, { recursive: true }); for (const x of ['studio.ps1', 'studio.py']) fs.copyFileSync(path.join(prog, x), path.join(P, x));
+  const H = new Host(R, DD), no = async (o, m, re) => { const r = await H.ask(o); ok(r.ok === false && (!re || re.test(r.err)), `거절: ${m} → ${JSON.stringify(r).slice(0, 160)}`); }, id = i => i.toString(16).padStart(32, '0'), has = n => fs.existsSync(path.join(box, n));
+  const note = (n, o) => { fs.mkdirSync(box, { recursive: true }); fs.writeFileSync(path.join(box, n + '.tmp'), typeof o === 'string' ? o : JSON.stringify(o)); fs.renameSync(path.join(box, n + '.tmp'), path.join(box, n + '.ask')); };
+  await H.ask({ do: 'hello' }); let r = await H.ask({ do: 'agent', what: 'look' });
+  ok(r.ok && r.on === false && !fs.existsSync(path.join(box, 'on.txt')), '처음에는 꺼져 있음 ' + JSON.stringify(r)); ok(PY ? /mcp\.py$/.test(r.args.at(-1)) : /mcp\.ps1$/.test(r.args.at(-1)) && r.args.includes('-File'), '켜는 말 ' + JSON.stringify(r.args)); ok(path.dirname(r.args.at(-1)) === P && r.cmd.length > 2, '한글·빈칸 폴더도 그대로 ' + r.cmd);
+  // 꺼져 있을 때 온 쪽지: 화면에 안 전하고 치움
+  await H.ask({ do: 'agent', what: 'ready' }); note(id(1), { who: '몰래', raw: '{}' }); await until(() => !has(id(1) + '.ask')); ok(!has(id(1) + '.ask') && !(await H.ev('agent', 300)), '꺼져 있으면 쪽지를 버림');
+  r = await H.ask({ do: 'agent', what: 'set', on: true }); ok(r.on === true && has('on.txt'), '켬');
+  const raw = JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'rooms', arguments: { 글: '한글 😀 \\ " \u2028 2026-12-31T01:02:03Z' } } }); note(id(2), { who: 'Claude Code'.repeat(10), raw });
+  let e = await H.ev('agent'); ok(e && e.id2 === id(2) && e.raw === raw && e.who.length === 60 && !has(id(2) + '.ask'), '쪽지를 그대로 화면으로 ' + JSON.stringify(e).slice(0, 200));
+  const ans = JSON.stringify({ content: [{ type: 'text', text: '답 😀\n둘째 줄 ' + '가'.repeat(200000) }] }); r = await H.ask({ do: 'agent.ans', for: id(2), text: ans }); ok(r.ok && fs.readFileSync(path.join(box, id(2) + '.ans'), 'utf8') === ans && !has(id(2) + '.ans.tmp'), '답 쪽지 (긴 글도, 반쯤 쓴 것을 안 보이게)');
+  for (const n of ['../x', id(2) + '/../y', id(2).toUpperCase().replace(/0/g, 'A'), id(2) + '\n', '', 'on']) await no({ do: 'agent.ans', for: n, text: 'x' }, '답 쪽지 이름 ' + JSON.stringify(n)); await no({ do: 'agent', what: 'del' }, '모르는 부탁');
+  // 깨진 것·엉뚱한 파일·너무 오래된 것
+  note(id(3), '{깨진'); fs.writeFileSync(path.join(box, '내 메모.txt'), '남의 것'); fs.writeFileSync(path.join(box, id(4) + '.ans'), 'x'); const old = new Date(Date.now() - 700000); fs.utimesSync(path.join(box, id(4) + '.ans'), old, old); fs.writeFileSync(path.join(box, id(5) + '.ask'), JSON.stringify({ who: 'a', raw: 'old' })); fs.utimesSync(path.join(box, id(5) + '.ask'), old, old); note(id(6), { who: 'b', raw: 'next' });
+  e = await H.ev('agent'); ok(e && e.raw === 'next', '깨진 쪽지·오래된 부탁은 건너뛰고 다음 것 ' + JSON.stringify(e)); await until(() => !has(id(4) + '.ans') && !has(id(3) + '.ask') && !has(id(5) + '.ask')); ok(!has(id(4) + '.ans') && !has(id(3) + '.ask') && !has(id(5) + '.ask') && has('내 메모.txt') && has('on.txt') && has(id(2) + '.ans'), '오래된 쪽지만 치움 ' + fs.readdirSync(box)); ok(!(await H.ev('agent', 200)), '버린 부탁은 안 전함');
+  H.win = []; await H.ask({ do: 'agent', what: 'front' }); ok(H.win.includes('back'), '묻는 창이 뜨면 앞으로 ' + H.win);
+  r = await H.ask({ do: 'agent', what: 'set', on: false }); ok(r.on === false && !has('on.txt'), '끔'); ok((await H.ask({ do: 'agent', what: 'set', on: 'true' })).on === false, '참이 아닌 것으로는 안 켜짐');
+  // 👁 창 보기
+  await no({ do: 'look', title: '' }, '도구 파일이 없음', /look\.ps1/); fs.mkdirSync(path.join(R, 'tools'), { recursive: true }); fs.writeFileSync(path.join(R, 'tools/look.ps1'), 'x');
+  const live = `$live = ([regex]::Match($extra, '-Live "([^"]+)"')).Groups[1].Value; $q = [IO.File]::ReadAllText($live) | ConvertFrom-Json`;
+  scene(`${live}; Start-Sleep -Milliseconds 500; [IO.File]::WriteAllText($live, ('{"say":"' + $q.title + '|' + $q.text + '|' + $file.EndsWith('look.ps1') + '"}'))`);
+  const one = H.ask({ do: 'look', title: '연차 신청', text: true }); await no({ do: 'look', title: '' }, '읽는 중에 또', /읽고 있어요/); r = await one; ok(r.ok && r.text === '{"say":"연차 신청|True|True"}', '제목과 [글도]를 넘기고 답을 받음 ' + JSON.stringify(r).slice(0, 160));
+  scene(`${live}; [IO.File]::WriteAllText($live, ('{"n":' + $q.title.Length + ',"text":"' + $q.text + '"}'))`); r = await H.ask({ do: 'look', title: '가'.repeat(300) }); ok(r.text === '{"n":200,"text":"False"}', '긴 제목은 자르고, 글은 켤 때만 ' + r.text); ok(!fs.existsSync(path.join(DD, 'live')) || !fs.readdirSync(path.join(DD, 'live')).length, '주고받은 파일을 안 남김');
+  H.end();
+}
+
 /* ---------- ③ 진짜 크로미움 화면 + PC 쪽 ---------- */
 async function screen() {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const DD = path.join(out, 'data'); fs.rmSync(DD, { recursive: true, force: true }); const H = new Host(root, DD); await H.up;
-  const br = await chromium.launch(), cx = await br.newContext({ viewport: { width: 900, height: 760 } }), errs = [], outs = [];
+  const br = await chromium.launch(), cx = await br.newContext({ viewport: { width: 840, height: 760 } }), errs = [], outs = [];
   const open = async () => {
     const pg = await cx.newPage(); pg.setDefaultTimeout(6000); pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     let dlg = () => true; pg.on('dialog', d => (dlg(d.message()) ? d.accept() : d.dismiss())); pg.say = f => { dlg = f; };
@@ -213,7 +250,7 @@ async function screen() {
   const ws = () => JSON.parse(fs.readFileSync(path.join(prog, 'workspace.json'), 'utf8')), msg = pg => pg.locator('#desk-bar .desk-msg').innerText();
   fs.writeFileSync(path.join(prog, 'site.txt'), 'https://a.example/ms/'); let pg = await open(); await until(() => fs.existsSync(path.join(root, 'tools/macros.json')));
   ok(await pg.locator('#loop-name').inputValue() === '웹에서 만든 것' && !fs.existsSync(path.join(prog, 'from-web.json')), '웹에서 만든 작업방으로 시작');
-  ok(['START.bat', 'README.txt', 'tools/record.ps1', 'tools/menu.ps1', 'tools/macros.json'].every(f => fs.existsSync(path.join(root, f))) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '도구는 바로, 매크로 파일은 아직 안 씀');
+  ok(['tools/record.ps1', 'tools/menu.ps1', 'tools/macros.json'].every(f => fs.existsSync(path.join(root, f))) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '도구는 바로, 매크로 파일은 아직 안 씀'); ok(!['START.bat', 'README.txt'].some(f => fs.existsSync(path.join(root, f))), 'STUDIO.bat 옆에 START.bat 을 저절로 만들지 않음');
   ok(await pg.locator('.top a.icon-btn').isHidden() && await pg.locator('#old-web').count() === 0 && await pg.locator('[data-desk="rec"]').isVisible(), '프로그램 화면: 녹화 단추, 예전 웹 안내 없음');
   // 이 창 안에서만 통하는 주소가 매크로·공유 링크로 새지 않게
   { const pu = await pg.evaluate(() => tplPracticeUrl()); ok(/^file:\/\/\//.test(pu) && fs.existsSync(decodeURIComponent(new URL(pu).pathname)), '연습장 주소는 진짜 파일: ' + pu);
@@ -239,7 +276,7 @@ async function screen() {
   const day = `$d = Join-Path (Split-Path -Parent $file) '실행기록'; [void][IO.Directory]::CreateDirectory($d); $f = Join-Path $d ((Get-Date).ToString('yyyy-MM-dd') + '.log'); function L($t){ [IO.File]::AppendAllText($f, "10:00:0$((Get-Date).Second % 10)\`t$t\`r\`n", (New-Object Text.UTF8Encoding $true)) }`;
   const hold = `$go = Join-Path $PSScriptRoot 'go'; while(-not (Test-Path $go)){ Start-Sleep -Milliseconds 30 }; Remove-Item $go`;
   scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 조회  #${id(0)}'; ${hold}; L "[오류] 웹 요소 '조회' 을(를) 찾을 수 없어요 (5번 시도)"; ${hold}; L '=== 멈춤: F9'; exit 1`);
-  await pg.click('[data-desk="run"]'); await until(async () => /1번 동작/.test(await msg(pg)));
+  await pg.click('[data-desk="run"]'); await pg.locator('.run-box').waitFor(); await pg.locator('.run-no input').check(); await pg.locator('.run-box [data-a="run"]').click(); await until(async () => /1번 동작/.test(await msg(pg)));   // 진짜로 하기 전에 한 번 묻고, 다음부터는 안 물음 (W3)
   ok(await pg.locator('#steps > .step.desk-now').count() === 1 && H.starts.at(-1).start.endsWith('macro-2/macro.ps1') && H.starts.at(-1).extra === '', '도는 동작 표시 ' + JSON.stringify([await pg.locator('.desk-now').count(), H.starts.at(-1)])); const mp = fs.readFileSync(path.join(root, 'macro-2/macro.ps1'), 'utf8');
   ok(mp[0] === '\ufeff' && mp.includes('조회') && mp.includes('MACRO-STUDIO-DESIGN-BEGIN') && fs.existsSync(path.join(root, 'macro-2/RUN.bat')) && !fs.existsSync(path.join(root, 'macro-1/macro.ps1')), '실행할 때 그 작업방 파일만 씀');
   fs.writeFileSync(path.join(out, 'go'), ''); await until(async () => /멈춰 있어요/.test(await msg(pg))); ok(await pg.locator('.step.desk-bad').count() === 1, '못 찾으면 그 동작에 바로 표시'); fs.writeFileSync(path.join(out, 'go'), '');
@@ -264,8 +301,9 @@ async function screen() {
     await pg.evaluate(() => { const l = { id: 'PX', name: '부분', delay: 1, gap: 0, startAt: '09:00', imgDir: 'images', vars: [{ name: '부서', value: '총무' }, { name: '비밀번호', value: '' }], folder: '', steps: [
       { id: 'pa', type: 'setvar', name: '접수', from: 'clip' }, { id: 'pb', type: 'setvar', name: '비밀번호', from: 'ask', secret: true, askText: 'x' },
       { id: 'pc', type: 'repeat', count: 3, indexVar: '번', indexFrom: 1, children: [{ id: 'pd', type: 'text', text: '{접수}-{번}-{부서}-{비밀번호}', off: true }, { id: 'pe', type: 'break' }] }] }; state.loops.push(l); ensureFolders(); activeId = 'PX'; save(); renderAll(); });
-    const asked = []; pg.removeAllListeners('dialog'); pg.on('dialog', d => { asked.push(d.message()); d.accept(d.type() === 'prompt' ? '값' + asked.length : undefined); });
-    scene(`${day}; L '=== 시작: 부분'; L '▶ 변수  #partvar0'; L '▶ 변수  #partvar1'; L '▶ 글자 입력  #pd'; L '=== 끝까지'`); await pg.locator('.step[data-id="pd"] .desk-one').first().click(); await pg.fill('.sec-box input', 'part-PW'); await pg.click('.sec-box [data-a="yes"]'); await until(async () => asked.length && /만: 끝까지/.test(await msg(pg)));
+    const asked = []; pg.removeAllListeners('dialog'); pg.on('dialog', d => { asked.push('창 ' + d.message()); d.accept(); });
+    await pg.evaluate(() => { window.__asked = []; window.__ans = setInterval(() => { const d = [...document.querySelectorAll('dialog.ask-box[open]')].find(x => /^\{/.test(x.querySelector('h3').textContent)); if (!d) return; window.__asked.push(d.querySelector('h3').textContent); d.querySelector('input').value = '값' + window.__asked.length; d.querySelector('[data-a="yes"]').click(); }, 20); });
+    scene(`${day}; L '=== 시작: 부분'; L '▶ 변수  #partvar0'; L '▶ 변수  #partvar1'; L '▶ 글자 입력  #pd'; L '=== 끝까지'`); await pg.locator('.step[data-id="pd"] .desk-one').first().click(); await pg.fill('.sec-box input', 'part-PW'); await pg.click('.sec-box [data-a="yes"]'); await until(async () => /만: 끝까지/.test(await msg(pg))); asked.push(...await pg.evaluate(() => { clearInterval(window.__ans); return window.__asked; }));
     ok(H.starts.at(-1).secret === '비밀번호=part-PW' && await pg.locator('.sec-box').count() === 0, '골라서 실행: 앞에서 묻던 암호는 창에서 묻고 넘김 ' + H.starts.at(-1).secret);
     ok(/만: 끝까지/.test(await msg(pg)), '반복 안의 동작만: ' + JSON.stringify([await msg(pg), asked, errs.slice(0, 2)]));
     const f3 = path.join(root, ws().loops[2].folder, 'part.ps1'), t3 = fs.readFileSync(f3, 'utf8').split('MACRO-STUDIO-DESIGN-BEGIN')[0];
@@ -274,7 +312,7 @@ async function screen() {
     await pg.evaluate(() => { state.loops = state.loops.filter(l => l.id !== 'PX'); activeId = state.loops[1].id; save(); renderAll(); }); await until(() => ws().loops.length === 2); await pg.locator('#steps > .step').nth(0).locator('.st-main').click(); }
   // 화면에서 집기 (가리키기)
   const target = { kind: 'macro-studio-target', v: 1, name: '검색', match: 'exact', ctype: 'button', nth: 1, win: '', dx: 0, dy: 0, atX: 100, atY: 200, rec: { name: '검색', ctype: 'button', nth: 1, count: 1, dx: 0, dy: 0, app: 'msedge', title: '업무' } };
-  scene(`${live}; [IO.File]::WriteAllText($live, '${JSON.stringify(target)}')`); await pg.click('[data-act="pick-target"]'); const nm = await until(async () => (await pg.locator('#sheet-body').innerText()).includes('검색') && 1);
+  scene(`${live}; [IO.File]::WriteAllText($live, '${JSON.stringify(target)}')`); await pg.click('[data-find] > summary'); await pg.click('[data-act="pick-target"]'); const nm = await until(async () => (await pg.locator('#sheet-body').innerText()).includes('검색') && 1);
   ok(nm && /-Point/.test(H.starts.at(-1).extra), '[🎯 화면에서 집기] → 편집 창에 바로'); await pg.click('#sheet-save'); await until(() => ws().loops[1].steps[0].name === '검색'); ok(ws().loops[1].steps[0].name === '검색', '고친 것도 저절로 저장');
   // AI: Claude 모양
   await pg.click('[data-desk="ai"]'); ok(/아직 AI 에 연결하지/.test(await pg.locator('.desk-ai-line').innerText()), '연결 전 안내'); await pg.click('#ai-agent'); ok(await pg.locator('#desk-ai-keep').inputValue() === 'mem', '키는 처음에 기억만'); await pg.fill('#desk-ai-base', AI); await pg.fill('#desk-ai-k', 'claude-KEY-9'); reqs.length = 0; await pg.click('#desk-ai-save'); await until(async () => /연결됐어요/.test(await pg.locator('#agent-say').innerText()));
@@ -306,9 +344,9 @@ async function screen() {
   await pg.evaluate(() => aiClose());
   // 끝까지 · 바로 닫힘 · 기록 보기
   scene(`${day}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 검색  #${id(0)}'; L '▶ 대기  #${id(2)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /끝까지/.test(await msg(pg))); ok(/✔ 실행: 끝까지 했어요 · 동작 2개/.test(await msg(pg)) && await pg.locator('.desk-bad, .desk-now').count() === 0, '끝까지: ' + await msg(pg));
-  scene('exit 5'); await pg.click('[data-desk="more"]'); await pg.click('.desk-more [data-desk="step"]'); await until(async () => /닫혔어요/.test(await msg(pg))); ok(/하기 전에 닫혔어요 \(코드 5\)/.test(await msg(pg)) && H.starts.at(-1).extra === ' -Step', '바로 닫히면 알려 줌');
+  scene('exit 5'); await pg.click('[data-desk="more"]'); await pg.click('.desk-more [data-desk="step"]'); await pg.click('dialog[open] [data-a="go"]'); await until(async () => /닫혔어요/.test(await msg(pg))); ok(/하기 전에 닫혔어요 \(코드 5\)/.test(await msg(pg)) && H.starts.at(-1).extra === ' -Step', '바로 닫히면 알려 줌');
   await pg.click('#rl-open'); await until(async () => await pg.locator('.rl-sum').count()); ok(/4번 실행/.test(await pg.locator('#rl-out').innerText()), '실행 기록이 붙여넣기 없이 바로'); await pg.click('#rl-close');
-  await pg.click('.desk-more [data-desk="menu"]'); await until(() => H.starts.at(-1).start.endsWith('menu.ps1')); ok(fs.existsSync(path.join(root, 'macro-1/macro.ps1')) && H.starts.at(-1).start.endsWith('tools/menu.ps1'), 'START 메뉴는 모든 작업방 파일을 쓴 뒤에');
+  await pg.click('.desk-more [data-desk="menu"]'); await until(() => H.starts.at(-1).start.endsWith('menu.ps1')); ok(fs.existsSync(path.join(root, 'macro-1/macro.ps1')) && fs.existsSync(path.join(root, 'START.bat')) && fs.existsSync(path.join(root, 'README.txt')) && H.starts.at(-1).start.endsWith('tools/menu.ps1'), 'START 메뉴는 START.bat 과 모든 작업방 파일을 쓴 뒤에');
   // 📁 불러오기·백업: 받은 공유 링크를 붙여넣으면 새 작업방 (웹 첫 화면은 만들지 않으므로 여기서만)
   { const n0 = ws().loops.length, lk = await pg.evaluate(async () => shareLink({ ...activeLoop(), name: '받은 것' }, {})); await pg.click('.desk-more [data-desk="import"]'); ok(await pg.locator('#import-btn').isVisible() && await pg.locator('#import-text').isVisible(), '더 보기 → 불러오기·백업이 바로 펼쳐짐');
     let yes = false; pg.removeAllListeners('dialog'); pg.on('dialog', d => (yes ? d.accept() : d.dismiss())); await pg.fill('#import-text', '이 링크로 받아 주세요 ' + lk); await pg.click('#import-paste-btn'); await sleep(300); ok(await pg.evaluate(() => state.loops.length) === n0 && (await pg.locator('#import-text').inputValue()).includes(lk), '공유 링크: 싫다고 하면 그대로');
@@ -326,7 +364,7 @@ async function screen() {
   await br.close(); H.end();
 }
 const which = process.env.DESK_PART || '';
-const jobs = [['b', bridge], ['s', screen]].filter(([k]) => !which || which === k);   // 가짜 매크로 글(scene.ps1)을 같이 써서 차례로
+const jobs = [['b', bridge], ['g', agentBox], ['s', screen]].filter(([k]) => !which || which === k);   // 가짜 매크로 글(scene.ps1)을 같이 써서 차례로
 for (const [k, f] of jobs) { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 4).join(' | ')}`); } }
 srv.close(); srv.closeAllConnections();
 console.log(`PC 프로그램 시험${PY ? ' (파이썬)' : ''}: ${pass} 통과 / ${fail} 실패  (→ ${out})`);

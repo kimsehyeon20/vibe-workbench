@@ -43,7 +43,7 @@ function SameFile([string]$p, [byte[]]$b){
   return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($p)) -ceq [Convert]::ToBase64String($b)
 }
 # 화면이 쓸 수 있는 파일은 이것뿐 (이미지·variables.txt·실행기록·녹화·프로그램 자신은 못 건드림)
-$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
+$PutOk = '\A(START\.bat|README\.txt|tools/(menu|find-xy|pick-region|ocr-test|record|pc-check|auto|images|look)\.ps1|tools/macros\.json|macro-[0-9]{1,6}/(RUN\.bat|macro\.ps1|part\.ps1|macro\.py))\z'
 function LoopDir([string]$f){ if($f -cnotmatch '\Amacro-[0-9]{1,6}\z'){ throw "작업방 폴더 이름이 이상해요: $f" }; return (Join-Path $Root $f) }
 function TextOf($m){   # 나눠 보낸 글이면 합침
   $k = [string]$m.key; if($k -eq ''){ return [string]$m.text }
@@ -53,6 +53,7 @@ function TextOf($m){   # 나눠 보낸 글이면 합침
 
 # ---------- 작업방 ----------
 function DoHello($m){
+  $script:agent = $false
   $ws = Join-Path $Prog 'workspace.json'; $from = 'workspace'
   if($m.alt -eq $true -and (Test-Path -LiteralPath $ws)){   # 작업방 파일이 깨졌음: 따로 남기고 프로그램이 남긴 가장 최근 판으로
     [System.IO.File]::Copy($ws, (Join-Path $Prog 'workspace.bad.json'), $true); [System.IO.File]::Delete($ws)
@@ -83,6 +84,18 @@ function DoPut($m){
   $b = Bytes (TextOf $m) ($m.bom -eq $true); $p = Join-Path $Root $n.Replace('/', [string][System.IO.Path]::DirectorySeparatorChar)
   if(SameFile $p $b){ return @{ wrote = $false } }
   WriteSafe $p $b; return @{ wrote = $true }
+}
+
+$KeepDir = '내가 만든 파일'; $KeepOk = '\A[^\\/:*?"<>|\x00-\x1f. ][^\\/:*?"<>|\x00-\x1f]{0,90}\.(html|json)\z'
+function DoKeep($m){   # 📄 설명서·백업처럼 사람이 쓸 파일 → '내가 만든 파일' 폴더 (어디 있는지 모르는 일이 없게). 같은 이름이 있고 내용이 다르면 (2)
+  $n = [string]$m.name; if($n -cnotmatch $KeepOk){ throw ('쓸 수 없는 파일 이름이에요: ' + $n.Substring(0, [Math]::Min(60, $n.Length))) }
+  $b = Bytes (TextOf $m) $false; $x = [System.IO.Path]::GetExtension($n); $a = $n.Substring(0, $n.Length - $x.Length); $d = Join-Path $Root $KeepDir
+  for($k = 1; $k -lt 100; $k++){
+    $f = $a + $(if($k -gt 1){ " ($k)" } else { '' }) + $x; $p = Join-Path $d $f
+    if(-not (Test-Path -LiteralPath $p)){ WriteSafe $p $b; return @{ name = $f; dir = $KeepDir } }
+    if(SameFile $p $b){ return @{ name = $f; dir = $KeepDir } }
+  }
+  throw ('같은 이름의 파일이 너무 많아요. ' + $KeepDir + ' 폴더를 정리해 주세요.')
 }
 
 # ---------- 실행 ----------
@@ -133,10 +146,11 @@ function DoRunStop(){   # 검은 창만 끄면 그 안의 파이썬이 계속 �
   }
   return @{}
 }
-function DoLogRead($m){   # 가장 최근 실행 기록 (끝 1MB)
-  $d = Join-Path (LoopDir ([string]$m.folder)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return @{ text = '' } }
-  $f = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending)[0]; if(-not $f){ return @{ text = '' } }
-  $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 1000000) }; return @{ text = (ReadNew $st); name = $f.Name }
+function DoLogRead($m){   # 실행 기록 하나 (끝 1MB). name 이 목록에 없거나 비었으면 가장 최근 것. names = 고를 수 있는 날짜들
+  $d = Join-Path (LoopDir ([string]$m.folder)) '실행기록'; if(-not (Test-Path -LiteralPath $d)){ return @{ text = ''; names = @() } }
+  $a = @(Get-ChildItem -LiteralPath $d -Filter '*.log' | Sort-Object Name -Descending | Select-Object -First 60); if($a.Count -eq 0){ return @{ text = ''; names = @() } }
+  $f = @($a | Where-Object { $_.Name -ceq [string]$m.name })[0]; if(-not $f){ $f = $a[0] }
+  $st = @{ log = $f.FullName; pos = [Math]::Max(0, $f.Length - 1000000) }; return @{ text = (ReadNew $st); name = $f.Name; names = @($a | ForEach-Object { $_.Name }) }
 }
 
 # ---------- 녹화·가리키기 ----------
@@ -297,7 +311,7 @@ function DoTool($m){
 function OpenUrl([string]$u){ Start-Process $u }
 function Site(){ $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); if($u -match '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z'){ return $u }; return '' }   # 이 프로그램을 받은 곳
 function LinkOut([string]$u){   # 새 창으로 열리는 링크: 이 창은 그대로 두고 평소 쓰는 브라우저로 (안내서·연습장은 프로그램 폴더의 파일로)
-  if($u -cmatch '\Ahttps://macro-studio\.example/(guide|practice)\.html(\z|[?#])'){ OpenUrl (Join-Path (Join-Path $Prog 'app') ($Matches[1] + '.html')) }
+  if($u -cmatch '\Ahttps://macro-studio\.example/(guide|first|practice)\.html(\z|[?#])'){ OpenUrl (Join-Path (Join-Path $Prog 'app') ($Matches[1] + '.html')) }
   elseif($u -match '\Ahttps?://' -and -not $u.StartsWith($AppUrl)){ OpenUrl $u }
 }
 function DoOpen($m){
@@ -305,7 +319,7 @@ function DoOpen($m){
     $u = Site; $v = [string]$m.ver; if($u -eq '' -or $v -notmatch '\A[0-9.\-]{1,20}\z'){ throw '받은 곳의 주소를 몰라요. 프로그램을 받았던 웹 페이지를 직접 여세요.' }
     $own = ([string](ReadText (Join-Path $Prog 'python\pack.txt'))).Trim(); OpenUrl ($u + '?have=' + $v + $(if($own -match '\A[0-9.\-]{1,20}\z'){ '&py=' + $own } else { '' })); return @{}   # 같이 든 파이썬 묶음의 번호 (V2)
   }
-  $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } }
+  $p = $Root; if([string]$m.folder -ne ''){ $p = LoopDir ([string]$m.folder); if([string]$m.what -eq 'log'){ $p = Join-Path $p '실행기록' } } elseif([string]$m.what -eq 'keep'){ $p = Join-Path $p $KeepDir }
   if(-not (Test-Path -LiteralPath $p)){ throw '아직 폴더가 없어요. 한 번 실행하면 생겨요.' }
   Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $p + '"') -ErrorAction Stop; return @{}
 }
@@ -397,7 +411,7 @@ function Http(){
   $script:http = $c; return $c
 }
 function DoAiCall($m, [int]$id){   # 보내기만 하고, 답은 Poll 이 받아서 돌려줌 (창이 안 멈추게)
-  $c = AiLoad; if(-not $c -or (AiKey $c) -eq ''){ throw 'API 키를 먼저 넣어 주세요. ([🔌 에이전트 연결])' }
+  $c = AiLoad; if(-not $c -or (AiKey $c) -eq ''){ throw 'API 키를 먼저 넣어 주세요. ([🔌 AI 에이전트 연결])' }
   $body = TextOf $m; $url = AiUrl $c ([string]$m.path); $cl = Http
   $q = New-Object System.Net.Http.HttpRequestMessage $(if($body -eq ''){ [System.Net.Http.HttpMethod]::Get } else { [System.Net.Http.HttpMethod]::Post }), $url
   $key = OpenText (AiKey $c)
@@ -552,6 +566,50 @@ function WatchTick($out){
   $s = J @{ ev = 'watch'; list = (WatchSay) }; if($s -cne $script:wsaid -and ($script:wsaid -ne '' -or $script:watch.Count)){ $script:wsaid = $s; [void]$out.Add($s) }
 }
 
+# ---------- 🔌 AI 에이전트가 이 프로그램을 쓰기 (MCP): 연결 프로그램(mcp.ps1)과 program\agent 폴더의 쪽지로만 주고받음. 하는 일은 모두 화면(mcp.js)이 함 ----------
+$Box = Join-Path $Prog 'agent'; $script:agent = $false; $script:look = $null
+function DoAgent($m){
+  $on = Join-Path $Box 'on.txt'
+  switch -CaseSensitive ([string]$m.what){
+    'look'  { }
+    'set'   { if($m.on -is [bool] -and $m.on){ WriteSafe $on (Bytes 'AI 에이전트 연결이 켜져 있어요. 끄려면 프로그램의 [🔌 AI 에이전트 연결]에서.' $true) } elseif(Test-Path -LiteralPath $on){ [System.IO.File]::Delete($on) } }
+    'ready' { $script:agent = $true }
+    'front' { & $script:Back; return @{} }
+    default { throw ('모르는 부탁이에요: ' + [string]$m.what) }
+  }
+  return @{ on = (Test-Path -LiteralPath $on -PathType Leaf); cmd = $psExe; args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Prog 'mcp.ps1')) }
+}
+function DoAgentAns($m){
+  $n = [string]$m.for; if($n -cnotmatch '\A[0-9a-f]{32}\z'){ throw '쪽지 이름이 이상해요' }
+  WriteSafe (Join-Path $Box ($n + '.ans')) (Bytes (TextOf $m) $false); return @{}
+}
+function AgentTick($out){   # 새 쪽지 → 화면으로. 오래된 것은 치움
+  if(-not $script:agent -or -not [System.IO.Directory]::Exists($Box)){ return }
+  $on = [System.IO.File]::Exists((Join-Path $Box 'on.txt'))
+  foreach($p in [System.IO.Directory]::GetFiles($Box)){
+    if([System.IO.Path]::GetFileName($p) -cnotmatch '\A([0-9a-f]{32})\.(ask|ans|tmp|ans\.tmp)\z'){ continue }; $n = $Matches[1]; $k = $Matches[2]
+    try {
+      $i = New-Object System.IO.FileInfo $p; $old = ([DateTime]::UtcNow - $i.LastWriteTimeUtc).TotalSeconds
+      if($k -cne 'ask'){ if($old -gt 600){ [System.IO.File]::Delete($p) }; continue }
+      $t = $null; if($on -and $i.Length -le 2000000 -and $old -lt 120){ $t = ReadText $p }
+      [System.IO.File]::Delete($p); if($t){ $q = $t | ConvertFrom-Json; $w = [string]$q.who; [void]$out.Add((J @{ ev = 'agent'; id2 = $n; who = $w.Substring(0, [Math]::Min(60, $w.Length)); raw = [string]$q.raw })) }
+    } catch {}   # 잠깐 잠겨 있음 → 다음에
+  }
+}
+function DoLook($m, $id){   # 👁 떠 있는 창들과 한 창의 단추·칸 이름 (tools\look.ps1). 답은 나중에
+  $f = Join-Path (Join-Path $Root 'tools') 'look.ps1'; if($script:look){ throw '지금 창을 읽고 있어요. 끝난 뒤에 다시 하세요.' }
+  if(-not (Test-Path -LiteralPath $f)){ throw "창을 읽는 도구가 없어요: $f" }
+  $t = [string]$m.title; $live = Join-Path (Join-Path $Data 'live') ([guid]::NewGuid().ToString('N') + '.json'); WriteSafe $live (Bytes (J @{ title = $t.Substring(0, [Math]::Min(200, $t.Length)); text = ($m.text -is [bool] -and $m.text) }) $false)
+  $p = StartPs $f (' -Live "' + $live + '"') 'Minimized'; try { [void]$p.Handle } catch {}
+  $script:look = @{ proc = $p; live = $live; id = $id; t0 = (Get-Date) }
+}
+function LookTick($out){
+  $w = $script:look; if(-not $w){ return }; $late = ((Get-Date) - $w.t0).TotalSeconds -gt 40; if(-not $w.proc.HasExited -and -not $late){ return }
+  $script:look = $null; $o = @{ id = $w.id; ok = $true; text = '' }
+  if($late){ try { $w.proc.Kill() } catch {}; $o = @{ id = $w.id; ok = $false; err = '윈도우가 40초 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.' } } else { try { $o.text = [string](ReadText $w.live) } catch {} }
+  try { [System.IO.File]::Delete($w.live) } catch {}; [void]$out.Add((J $o))
+}
+
 # ---------- 화면의 말 받기 ----------
 function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
   $id = 0
@@ -563,6 +621,10 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'ws.save'  { $r = DoWsSave $m }
       'web.done' { $r = DoWebDone }
       'put'      { $r = DoPut $m }
+      'keep'     { $r = DoKeep $m }
+      'agent'    { $r = DoAgent $m }
+      'agent.ans' { $r = DoAgentAns $m }
+      'look'     { DoLook $m $id; return '' }
       'run'      { $r = DoRun $m }
       'run.stop' { $r = DoRunStop }
       'log.read' { $r = DoLogRead $m }
@@ -571,6 +633,7 @@ function Handle([string]$raw){   # → 답(JSON). 나중에 답할 것(AI)은 ''
       'pick'     { $r = DoRec $true }
       'tool'     { $r = DoTool $m }
       'open'     { $r = DoOpen $m }
+      'link'     { LinkOut ([string]$m.url); $r = @{} }
       'icon'     { $r = DoIcon $m }
       'when'     { $r = DoWhen $m }
       'watch'    { $r = DoWatch $m }
@@ -612,6 +675,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
     }
   }
   try { WatchTick $out } catch {}   # 🚦 때문에 실행 끝남 같은 말이 막히지 않게
+  try { AgentTick $out; LookTick $out } catch {}
   if(SecTidy){ $o = SecSay; $o.ev = 'sec'; [void]$out.Add((J $o)) }   # 🔒 시간이 지나 잊음 → 화면의 '기억 중' 표시도 바꿈
   foreach($k in @($script:asks.Keys)){ if($script:asks[$k].task.IsCompleted){ $a = $script:asks[$k]; $script:asks.Remove($k); $o = $null; try { $o = AiReply $k $a } catch { $o = @{ id = $k; ok = $false; why = 'net'; err = $_.Exception.Message } }; [void]$out.Add((J $o)) } }
   return ,$out.ToArray()
@@ -645,6 +709,16 @@ using System; using System.Runtime.InteropServices;
 public class StudioWin {
   [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+  public static bool Front(IntPtr h) {   // 매크로가 만지던 창이 앞이면 윈도우가 가끔 안 비켜 줌 → Alt 를 살짝 눌러(메뉴는 안 열리게 빈 키를 섞어) 권리를 얻고 앞으로 (studio.py front_right 와 같음)
+    for (int i = 0; i < 3 && GetForegroundWindow() != h; i++) {
+      keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
+      if (i > 0) System.Threading.Thread.Sleep(60); SetForegroundWindow(h);
+    }
+    return GetForegroundWindow() == h;
+  }
   delegate bool Each(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr p);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -707,7 +781,7 @@ $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp
 $script:was = 'Normal'
 $script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized' }
-$script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate() }
+$script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150
 $timer.Add_Tick({ try { foreach($x in (Poll)){ Send $x }; if($script:quit -and ($script:bye -or (Get-Date) -gt $script:quit)){ $script:done = $true; $form.Close() } } catch {} })

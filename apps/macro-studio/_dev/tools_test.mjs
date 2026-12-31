@@ -1,4 +1,4 @@
-// 개발용: 📚 견본(templates.js) · 🩺 튼튼하게 점검(lint.js) 점검.  node apps/macro-studio/_dev/tools_test.mjs [출력폴더]
+// 개발용: 📚 견본(templates.js) · 🩺 문제 될 곳 찾기(lint.js) 점검.  node apps/macro-studio/_dev/tools_test.mjs [출력폴더]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

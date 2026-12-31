@@ -16,6 +16,7 @@ class Fake(M.Win):
     def window(self): return True if os.environ.get('OTHER') else M.Win.window(self)
     def start_ps(self, file, extra, style, env=None):
         out({'start': file, 'extra': extra, 'style': style}); return subprocess.Popen([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL)
+    def ask_ps(self, file, extra, secs=60): subprocess.run([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL, timeout=secs)
     def open(self, u): out({'win': u})
     def hide(self): out({'win': 'hide'})
     def back(self): out({'win': 'back'})

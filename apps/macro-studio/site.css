@@ -35,11 +35,21 @@ h2 { font-size: 24px; letter-spacing: -.025em; margin: 46px 0 14px; }
 .steps li:first-child { border-top: 0; }
 .steps li::before { content: counter(n); position: absolute; left: 0; top: 14px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .steps p { margin: 2px 0 0; color: var(--text-2); }
+/* 받은 뒤: 1번은 했다는 표시 */
+.steps.got > li:first-child::before { content: "✔"; background: var(--accent); color: var(--on); } .steps.got > #unzip { background: var(--tint); border-radius: 14px; border-top-color: transparent; padding-right: 14px; } .steps.got > #unzip::before { left: 8px; background: var(--surface); }
+.steps li > button.main { margin-top: 12px; } .steps code { white-space: nowrap; }
+/* 처음 열 때 뜨는 윈도우의 파란 창: 그림(글자만 있는 가짜)과 까닭 */
+.blue { display: flex; gap: 16px; align-items: flex-start; margin-top: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.blue > div:last-child { flex: 1; min-width: 0; } .blue p { margin: 8px 0 0; } .blue p b { color: var(--text); }
+.mock { flex: 0 0 210px; min-height: 172px; display: flex; flex-direction: column; background: #0b5cad; color: #fff; padding: 12px; font-size: 11.5px; line-height: 1.5; border-radius: 4px; }
+.mock b { font-size: 15px; font-weight: 500; } .mock span { margin-top: 6px; } .mock u { margin-top: 8px; align-self: flex-start; font-weight: 700; outline: 2px solid #ffd75e; outline-offset: 3px; border-radius: 2px; } .mock i { margin-top: auto; padding-top: 14px; display: flex; justify-content: flex-end; gap: 6px; font-style: normal; } .mock em { font-style: normal; border: 1px solid #fff; padding: 2px 10px; } .mock em:first-child { outline: 2px solid #ffd75e; outline-offset: 2px; }
+@media (max-width: 620px) { .blue { flex-direction: column; } .mock { flex: none; width: 210px; } }
 code { font: .92em ui-monospace, Consolas, monospace; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--text); }
 kbd { font: .9em ui-monospace, Consolas, monospace; background: var(--surface); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; color: var(--text); }
 details { border-top: 1px solid var(--line); } details:last-of-type { border-bottom: 1px solid var(--line); }
 summary { cursor: pointer; padding: 14px 0; font-weight: 600; }
-details > p { margin: 0 0 16px; color: var(--text-2); }
+details > p { margin: 0 0 16px; color: var(--text-2); } details > .mine { margin-top: 0 !important; } details > .steps { margin-bottom: 14px; }
+h2 + ol + details { margin-top: 18px; }
 blockquote { margin: 0 0 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; white-space: pre-line; font-size: 14.5px; }
 details > button { margin-bottom: 18px; min-height: 44px; padding: 10px 18px; }
 .links { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; }

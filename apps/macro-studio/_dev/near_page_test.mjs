@@ -3,7 +3,7 @@
 //   1) 양식 6가지 × 창 크기·화면 배율 5가지: 첫 크기에서 녹화기 C#(RecUia.Capture)로 칸마다 녹화 → 기대한 방법·기준 글자인가 → 다른 크기에서 매크로(PS·파이썬)와 녹화기가 그 칸을 찾나.
 //      엉뚱한 칸을 고르는 일은 0 이어야 함(못 찾음은 안전, 하지만 덫이 없는 양식에선 그것도 0)
 //   2) F12 도우미: 같은 양식의 소스만 보고 짐작한 옆 글자가 진짜 배치에서도 그 칸인가 (틀린 짐작 0)
-//   3) 편집 창(폰 폭 390): 찾는 방법 바꾸기·녹화 때 본 방법·칸 번호 경고·저장하면 정리·[찾기로 바꾸기]·F12 도우미 단추
+//   3) 편집 창(폰 폭 390): 찾는 방법 바꾸기·녹화 때 본 방법·숨은 이름 경고·저장하면 정리·[찾기로 바꾸기]·F12 도우미 단추
 // 도구가 없으면 그 부분만 건너뜀
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +25,7 @@ if (!pw) { console.log('이름 없는 칸 진짜 화면 시험: 0 통과 / 0 실
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }), T = tools(), notes = [];
 const web = (id, o) => Object.assign({ id, type: 'webclick', name: '', match: 'exact', ctype: 'edit', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 2, every: 0.7, notfound: 'pause', saveTo: '' }, o);
 
-/* ---------- 양식 ---------- c('열쇠', '기대', 속성) = 칸. 기대 = 방법|글자|쪽|몇 번째 (near) · id|칸 번호 · name|이름 · xy(못 정함 → 좌표) */
+/* ---------- 양식 ---------- c('열쇠', '기대', 속성) = 칸. 기대 = 방법|글자|쪽|몇 번째 (near) · id|숨은 이름 · name|이름 · xy(못 정함 → 좌표) */
 const WANT = {}, c = (k, want, attrs = '', tag = 'input') => { WANT[k] = want; return `<${tag} data-k="${k}" ${attrs}>` + (tag === 'input' ? '' : `</${tag}>`); };
 const sel = (k, want, attrs = '') => { WANT[k] = want; return `<select data-k="${k}" ${attrs}><option>선택</option><option>1 총무팀</option><option>2 인사팀</option></select>`; };
 const CSS = `<style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 sans-serif}input,select,textarea{font:inherit;padding:3px 6px;border:1px solid #999}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}th{background:#eef;width:110px;white-space:nowrap}.req{color:red}.hint{color:#777;font-size:12px}.blind{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>`;
@@ -165,16 +165,16 @@ async function sheet() {
     // 방법 바꾸기: 처음 고르는 방법은 녹화 때 본 것으로 채우고, 돌아오면 그대로
     const before = JSON.stringify(await saved(0)); await open('w1'); await flat('이름');
     eq(await p.$$eval('[data-way]', L => L.map(b => b.textContent)), ["이름 '저장' 2번째", "id 'btnSave' · 하나뿐", "'결재' 오른쪽 · 하나뿐", "'도움말' 아래 2번째 · 이름표가 아닐 수 있음"], '편집 창: 녹화 때 본 방법 네 가지'); eq(await on(), [true, false, false, false], '편집 창: 지금 방법에 표시');
-    await by('id'); eq(await d(), { by: 'id', name: '저장', aid: 'btnSave', near: undefined, side: undefined, nth: 1 }, '편집 창: 칸 번호를 고르면 녹화 때 본 id'); await flat('칸 번호');
+    await by('id'); eq(await d(), { by: 'id', name: '저장', aid: 'btnSave', near: undefined, side: undefined, nth: 1 }, '편집 창: 숨은 이름을 고르면 녹화 때 본 id'); await flat('숨은 이름');
     await by('near'); eq(await d(), { by: 'near', name: '저장', aid: 'btnSave', near: '결재', side: 'right', nth: 1 }, '편집 창: 옆 글자를 고르면 녹화 때 본 진짜 이름표'); await flat('옆 글자');
     await by('name'); const back = await d(); eq([back.by, back.name, back.nth], ['name', '저장', 2], '편집 창: 이름으로 돌아오면 이름·몇 번째 그대로'); await keep();
     eq(JSON.parse(JSON.stringify(Object.entries(await saved(0)).filter(([k]) => k !== 'by').sort())), Object.entries(JSON.parse(before)).filter(([k]) => k !== 'by').sort(), '편집 창: 방법을 바꿨다 돌아와 저장하면 처음 그대로');
     // 녹화 때 본 방법 단추 → 저장하면 안 쓰는 칸은 지움
     await open('w1'); await way(3); eq([await on(), await d()], [[false, false, false, true], { by: 'near', name: '저장', near: '도움말', side: 'below', nth: 2 }], '편집 창: 녹화 때 본 다른 글자로'); await keep();
     const w1 = await saved(0); eq([w1.by, w1.near, w1.side, w1.nth, w1.name || '', 'aid' in w1, 'wayNth' in w1, w1.rec.aid], ['near', '도움말', 'below', 2, '', false, false, 'btnSave'], '편집 창: 저장하면 쓰는 방법만 남음'); ok((await row('w1')).includes("'도움말' 아래"), '편집 창: 목록에도 그 방법 ' + await row('w1'));
-    await open('w1'); await way(1); await keep(); const w1b = await saved(0); eq([w1b.by, w1b.aid, w1b.nth, 'near' in w1b, 'side' in w1b], ['id', 'btnSave', 1, false, false], '편집 창: 옆 글자에서 칸 번호로'); ok((await row('w1')).includes('(btnSave) 누르기'), '편집 창: 목록에 id ' + await row('w1'));
+    await open('w1'); await way(1); await keep(); const w1b = await saved(0); eq([w1b.by, w1b.aid, w1b.nth, 'near' in w1b, 'side' in w1b], ['id', 'btnSave', 1, false, false], '편집 창: 옆 글자에서 숨은 이름으로'); ok((await row('w1')).includes("'저장' 단추 누르기"), '편집 창: 목록에는 녹화 때 본 이름표로 ' + await row('w1'));
     // 손으로 적기: 저절로 붙은 번호 경고 · 빈 글자
-    await open('w2'); await by('id'); await p.fill('[data-k="aid"]', 'ext-gen1045'); ok(/저절로 붙은 번호/.test(await p.innerText('[data-idstat]')), '편집 창: 저절로 붙은 번호를 적으면 바로 알려 줌'); await flat('경고');
+    await open('w2'); await by('id'); await p.fill('[data-k="aid"]', 'ext-gen1045'); ok(/저절로 붙은 이름/.test(await p.innerText('[data-idstat]')), '편집 창: 저절로 붙은 번호를 적으면 바로 알려 줌'); await flat('경고');
     await p.fill('[data-k="aid"]', 'empNm'); eq(await p.innerText('[data-idstat]'), '', '편집 창: 좋은 번호면 경고가 사라짐'); await keep(); const w2 = await saved(1); eq([w2.by, w2.aid, 'near' in w2, 'side' in w2, w2.name || ''], ['id', 'empNm', false, false, ''], '편집 창: 적은 번호로 저장');
     await open('w3'); await by('near'); await p.fill('[data-k="near"]', ' 부서 '); await p.click('[data-group="side"] [data-value="below"]'); await keep(); const w3 = await saved(2); eq([w3.by, String(w3.near).trim(), w3.side, w3.name || ''], ['near', '부서', 'below', ''], '편집 창: 옆 글자·쪽을 골라 저장');
     await open('w3'); await p.fill('[data-k="near"]', '*'); await keep(); ok(/기준 글자로 못 써요/.test(await row('w3')), '편집 창: 기호만 적으면 목록에 경고 ' + await row('w3'));
@@ -186,16 +186,16 @@ async function sheet() {
     const target = JSON.stringify({ kind: 'macro-studio-target', v: 1, name: '', by: 'near', near: '사번', side: 'right', match: 'exact', ctype: 'edit', win: '', nth: 1, dx: 0, dy: 0, atX: 700, atY: 300, rec: { name: '', ctype: 'edit', nth: 0, count: 0, off: 0, dx: 0, dy: 0, app: 'msedge', title: '인사', near: [{ t: '사번', side: 'right', nth: 1, one: true, sure: true }] } });
     await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: () => Promise.reject(new Error('막힘')) } }));
     await open('w2'); const w2d = await d(); await p.click('[data-act="paste-target"]'); await p.fill('[data-tgtin]', target); await p.waitForSelector('.tgt-note'); const note = await p.innerText('.tgt-note');
-    ok(/칸 번호\(id\): empNm → \(안 씀\)/.test(note) && /옆 글자: \(안 씀\) → '사번' 오른쪽/.test(note), '편집 창: 가리킨 대상의 방법이 다르면 무엇이 무엇으로 바뀌는지 ' + note.replace(/\n/g, ' ')); eq((await d()).near, '사번', '편집 창: 가리킨 옆 글자가 들어감'); await flat('가리킨 대상');
+    ok(/숨은 이름\(id\): empNm → \(안 씀\)/.test(note) && /옆 글자: \(안 씀\) → '사번' 오른쪽/.test(note), '편집 창: 가리킨 대상의 방법이 다르면 무엇이 무엇으로 바뀌는지 ' + note.replace(/\n/g, ' ')); eq((await d()).near, '사번', '편집 창: 가리킨 옆 글자가 들어감'); await flat('가리킨 대상');
     await p.click('[data-act="undo-target"]'); eq(await d(), w2d, '편집 창: 되돌리면 처음 그대로'); await p.click('#sheet-close');
     // F12 도우미 카드
     await p.click('.fold.analyze > summary');
     const f12 = async h => { await p.fill('#html-input', h); await p.click('#analyze-btn'); return p.$$eval('#analyze-result .an-item', L => L.map(x => x.querySelector('.an-tag').textContent + '|' + x.querySelector('.an-text').textContent)); };
-    eq(await f12('<table><tr><th>성명 <span>*</span></th><td><input id="empNm"></td><th>금액</th><td><input type="number" id="ext-gen1045"></td></tr></table>'), ["입력칸|id empNm ('성명' 옆)", "입력칸|'성명' 오른쪽", "입력칸|'금액' 오른쪽"], 'F12: 이름 없는 칸은 칸 번호·옆 글자로 (저절로 붙은 번호는 빼고)');
+    eq(await f12('<table><tr><th>성명 <span>*</span></th><td><input id="empNm"></td><th>금액</th><td><input type="number" id="ext-gen1045"></td></tr></table>'), ["입력칸|id empNm ('성명' 옆)", "입력칸|'성명' 오른쪽", "입력칸|'금액' 오른쪽"], 'F12: 이름 없는 칸은 숨은 이름·옆 글자로 (저절로 붙은 번호는 빼고)');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'F12: 옆으로 안 넘침');
     const n0 = await p.evaluate(() => state.loops[0].steps.length); await p.locator('#analyze-result .an-add').nth(0).click(); await p.locator('#analyze-result .an-add').nth(2).click();
     const [s1, s2] = await p.evaluate(n => state.loops[0].steps.slice(n), n0); eq([s1.by, s1.aid, s1.name, s1.ctype, s1.nth, s2.by, s2.near, s2.side, s2.name, s2.ctype, s2.nth], ['id', 'empNm', '', 'edit', 1, 'near', '금액', 'right', '', 'edit', 1], 'F12: 단추를 누르면 그 방법의 동작이 생김');
-    eq(await f12('<tr><th>기간</th><td><input size="9"> ~ <input size="9"></td><th>일수</th><td><input> 일</td><th>연락처</th><td><select><option>010</option></select></td></tr>'), ["입력칸|'기간' 오른쪽", "입력칸|'기간' 오른쪽 2번째", "입력칸|'일수' 오른쪽", "콤보 상자|'연락처' 오른쪽"], 'F12: 표의 한 줄(<tr>)만 붙여넣어도');
+    eq(await f12('<tr><th>기간</th><td><input size="9"> ~ <input size="9"></td><th>일수</th><td><input> 일</td><th>연락처</th><td><select><option>010</option></select></td></tr>'), ["입력칸|'기간' 오른쪽", "입력칸|'기간' 오른쪽 2번째", "입력칸|'일수' 오른쪽", "고르는 칸|'연락처' 오른쪽"], 'F12: 표의 한 줄(<tr>)만 붙여넣어도');
     eq(await f12('<div class="f"><div class="l">제목</div><input></div>'), ["입력칸|'제목' 아래"], 'F12: 이름표가 위에 있는 칸'); eq(await f12('<div><input type="radio">국내 <input type="radio">해외</div>'), ["라디오|'국내' 왼쪽", "라디오|'해외' 왼쪽"], 'F12: 글자가 뒤에 오는 라디오');
     eq(await f12('<div style="position:absolute;left:9px">성명</div><input style="position:absolute;left:99px">'), [], 'F12: 자리를 직접 준 화면은 짐작하지 않음');
     eq(errs, [], '편집 창: 화면 오류 없음');

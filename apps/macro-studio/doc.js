@@ -19,6 +19,7 @@ function docFlags(s) {
   if (s.type === 'excel' && s.save) f.push('💾 엑셀 저장');
   if (isReadStep(s) && s.fresh === true) f.push('🔄 지난번과 달라질 때까지 기다림');
   if (groupTries(s) > 1) f.push(`🔄 안 되면 묶음의 처음부터 다시 (모두 ${groupTries(s)}번까지)`);
+  if (rowsCols(s).length) f.push('📗 같이 읽는 열: ' + rowsCols(s).map(c => `${c.col} = ${c.name}`).join(' · '));
   if (rowsMark(s)) f.push(`✅ 줄마다 결과를 ${rowsMark(s)}열에 적음 · 완료한 줄은 다시 안 함`);
   if (rowsNext(s)) f.push('⏭ 한 줄이 안 되면 그 줄만 넘기고 다음 줄');
   if (isRowsLoop(s)) f.push('📗 빈 칸에서 끝 · 못 읽으면 멈춰 물음(F7 = 반복 끝)');
@@ -45,7 +46,7 @@ function docBuild(l, opts = {}) {
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
   const name = String(l.name || '작업방');
   const needs = [];
-  if (needsWeb(l.steps)) needs.push('웹 요소 이름 찾기: 브라우저(엣지·크롬)가 앞에 떠 있어야 해요');
+  if (needsWeb(l.steps)) needs.push('웹 화면 단추·칸 찾기: 브라우저(엣지·크롬)가 앞에 떠 있어야 해요');
   if (needsOcr(l.steps)) needs.push('화면 글자 읽기(OCR): 화면 배율·글꼴이 만들 때와 비슷해야 잘 읽어요');
   const imgs = typeof imgNames === 'function' ? imgNames(l) : [];
   if (imgs.length) needs.push(`미리 찍어 둘 그림 ${imgs.length}개: ${imgs.slice(0, 12).join(', ')}${imgs.length > 12 ? ' …' : ''} (이미지 폴더)`);
@@ -79,9 +80,9 @@ ${aiScreen.length ? `<div class="warn">🤖 화면을 Anthropic(Claude) 으로 �
 <h2>필요한 것</h2>
 ${needs.length ? `<ul>${needs.map(x => `<li>${docEsc(x)}</li>`).join('')}</ul>` : '<p>윈도우 PC 만 있으면 돼요.</p>'}
 <h2>변수</h2>
-${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>' : ''}</tr>${vars.map(v => `<tr><td>{${docEsc(cleanVarName(v.name))}}</td>${opts.values ? `<td>${v.secret === true ? '🔒 실행할 때 넣음 (저장 안 함)' : docEsc(v.value ?? '')}</td>` : ''}</tr>`).join('')}</table>${opts.values ? '' : '<p class="n">값은 뺐어요. PC 에선 START 메뉴 [변수 고치기]로 바꿔요.</p>'}` : '<p>작업방 변수가 없어요.</p>'}
+${vars.length ? `<table><tr><th>이름</th>${opts.values ? '<th>처음 값</th>' : ''}</tr>${vars.map(v => `<tr><td>{${docEsc(cleanVarName(v.name))}}</td>${opts.values ? `<td>${v.secret === true ? '🔒 실행할 때 넣음 (저장 안 함)' : docEsc(v.value ?? '')}</td>` : ''}</tr>`).join('')}</table>${opts.values ? '' : '<p class="n">값은 뺐어요. 프로그램 오른쪽의 📦 변수에서 바꿔요.</p>'}` : '<p>작업방 변수가 없어요.</p>'}
 <h2>돌리는 법</h2>
-<ol><li><b>매크로 설계소</b> 프로그램을 열고 이 작업방 고르기 (프로그램 없이 돌리려면 폴더의 <b>START.bat</b>)</li><li>처음이면 <b>더 보기 → 시험 실행</b> (찾고 마우스만 옮기고 누르기·입력·쓰기는 안 함)</li><li><b>▶ 실행</b> (매일 돌리려면 <b>START 메뉴 → 매일 자동 실행</b>)</li>
+<ol><li><b>매크로 설계소</b> 프로그램을 열고 왼쪽에서 이 작업방 고르기</li><li>처음이면 <b>🧪 시험 실행</b> (찾고 마우스만 옮기고 누르기·입력·쓰기는 안 함)</li><li><b>▶ 실행</b> → 이번에 들어갈 값을 보고 <b>진짜로 실행</b> (매일 돌리려면 <b>더 보기 → ⏰ 예약 실행</b>)</li>
 <li>도는 중: <b>F8</b> 일시정지·다시 찾기, <b>F7</b> 건너뛰기, <b>F9</b> 끝내기, 급하면 마우스를 화면 왼쪽 위 구석으로</li><li>무슨 일이 있었는지는 작업방 폴더의 <b>실행기록\\날짜.log</b> (<b>더 보기 → 📒 실행 기록</b>으로 살펴보기)${l.noShot === true ? '' : ', 오류로 멈춘 화면은 <b>실행기록\\사진</b> (이 PC 안에만, 최근 30장)'}</li></ol>
 </body></html>`;
 }
@@ -111,7 +112,9 @@ function docInjectUI() {
       if (!a) return;
       if (a === true) { toast('그림을 모으는 중…'); pics = await docPicLoad(keys); }
     }
-    download(`${nm}-설명서.html`, docBuild(l, { pics }), 'text/html;charset=utf-8');
+    const file = `${nm}-설명서.html`, html = docBuild(l, { pics });
+    if (desk.on) try { await deskKeep(file, html, '설명서를'); toast(pics && !pics.size ? '그림 파일이 없어 글만 넣었어요' : pics ? `설명서를 저장했어요 (그림 ${pics.size}장${pics.size < keys.length ? `, ${keys.length - pics.size}장은 파일이 없음` : ''}) — 남에게 주기 전에 열어서 확인하세요` : '설명서를 저장했어요 — [📂 저장한 폴더 열기]로 볼 수 있어요'); return; } catch (e) { toast(e.message); }
+    download(file, html, 'text/html;charset=utf-8');
     toast(pics && !pics.size ? '그림 파일이 없어 글만 넣었어요' : pics ? `설명서를 내려받았어요 (그림 ${pics.size}장${pics.size < keys.length ? `, ${keys.length - pics.size}장은 파일이 없음` : ''}) — 남에게 주기 전에 열어서 확인하세요` : '설명서를 내려받았어요 — 열어서 인쇄하거나 메일에 붙이세요');
   };
 }

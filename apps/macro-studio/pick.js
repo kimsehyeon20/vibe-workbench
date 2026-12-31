@@ -131,7 +131,7 @@ document.addEventListener('keydown', e => {
   if (mod && !e.altKey && !e.shiftKey) {
     if (k === 'a' && activeLoop().steps.length) go(() => pickSet(activeLoop().steps.map(s => s.id)));
     else if (k === 'v' && pick.clip) go(() => pickPaste(ids));
-    else if (!ids.length || String(getSelection())) return;   // 긁어 둔 글자가 있으면 그 글자 복사
+    else if (!ids.length || dragText()) return;   // 긁어 둔 글자가 있으면 그 글자 복사
     else if (k === 'c' || k === 'x') go(() => pickCopy(ids, k === 'x')); else if (k === 'd') go(() => pickDup(ids)); else if (k === '/') go(() => pickOff(ids));
     return;
   }
@@ -159,12 +159,24 @@ function askBox({ title, lines = [], yes = '확인', danger = false, mid = '' })
   });
 }
 
+/* 값 하나 묻기 (브라우저 물음 창은 제목이 '127.0.0.1:… 내용' 이라 놀람) → Promise<string|null> */
+function askText({ title, lines = [], value = '', yes = '확인' }) {
+  return new Promise(done => {
+    const d = document.createElement('dialog'); d.className = 'ask-box'; d.setAttribute('aria-labelledby', 'ask-t');
+    d.innerHTML = `<h3 id="ask-t">${escapeHtml(title)}</h3>${lines.map(x => `<p>${escapeHtml(x)}</p>`).join('')}<label class="field"><span class="sr-only">${escapeHtml(title)}</span><input type="text" autocomplete="off"></label><div class="ask-row"><button type="button" class="btn secondary" data-a="no">취소</button><button type="button" class="btn" data-a="yes">${escapeHtml(yes)}</button></div>`;
+    const i = q1('input', d), end = v => { if (!d.isConnected) return; d.close(); d.remove(); done(v); }; i.value = value;
+    d.addEventListener('cancel', e => { e.preventDefault(); end(null); }); d.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && e.target === i && !e.isComposing) { e.preventDefault(); end(i.value); } });
+    d.onclick = e => { const b = e.target.closest('[data-a]'); if (b) end(b.dataset.a === 'yes' ? i.value : null); };
+    document.body.append(d); d.showModal(); i.focus(); i.select();
+  });
+}
+
 /* ---------- 작업방 ---------- */
 const roomBusy = id => (typeof desk === 'object' && desk.run && desk.run.loopId === id ? '지금 돌고 있는 작업방이라' : typeof desk === 'object' && desk.rec && desk.rec.loopId === id ? '녹화하고 있는 작업방이라' : '');
 function roomGo(id) { if (id !== activeId && loopBy(id)) { activeId = id; renderAll(); } }
 function roomDup(id) {
   const src = loopBy(id); if (!src) return; const copy = JSON.parse(JSON.stringify(src));
-  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; delete copy.when; delete copy.watch; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
+  copy.id = uid(); copy.name = src.name + ' 복사'; copy.folder = ''; delete copy.icon; delete copy.when; delete copy.watch; delete copy.askRun; delete copy.drill; copy.steps = freshSteps(copy.steps);   // 복제본은 새 PC 폴더 (이미지는 따로 찍어요)
   state.loops.splice(state.loops.indexOf(src) + 1, 0, copy); ensureFolders(); activeId = copy.id; save(); renderAll(); toast('작업방을 복제했어요');
 }
 async function roomDel(id) {
@@ -174,14 +186,14 @@ async function roomDel(id) {
   const ok = await askBox({ title: `"${name}" 작업방을 지울까요?`, yes: '지우기', danger: true, lines: [
     n || v ? `안의 ${[n ? `동작 ${n}개` : '', v ? `변수 ${v}개` : ''].filter(Boolean).join('와 ')}도 함께 지워져요.` : '비어 있는 작업방이에요.',
     ...(by.length ? [`⚠ 이 작업방을 불러 쓰는 작업방이 있어요: ${by.slice(0, 5).map(x => `"${x.name || '이름 없음'}"`).join(', ')}${by.length > 5 ? ` 외 ${by.length - 5}개` : ''}. 지우면 그쪽 실행이 그 자리에서 멈춰요.`] : []),
-    ...(l.icon ? ['🖥️ 바탕화면 아이콘(단축키)도 함께 지워요.'] : []), ...(l.when ? [`⏰ 저절로 실행(${whenSay(whenOf(l))})도 함께 꺼요.`] : []), ...(l.watch ? [`🚦 저절로 실행(${watchSay(l.watch)})도 함께 꺼요.`] : []),
+    ...(l.icon ? ['🖥️ 바탕화면 아이콘(단축키)도 함께 지워요.'] : []), ...(l.when ? [`⏰ 예약 실행(${whenSay(whenOf(l))})도 함께 꺼요.`] : []), ...(l.watch ? [`🚦 저절로 실행(${watchSay(l.watch)})도 함께 꺼요.`] : []),
     `PC의 macro-studio\\${l.folder} 폴더(찍은 그림·실행 기록)는 그대로 남아요. 필요 없으면 직접 지우세요.`, ...(n && typeof histRevive === 'function' ? ['잘못 지웠으면 바로 [되돌리기]를 누르거나, 한 달 안에 [🕘 바꾼 기록]에서 되살리세요.'] : [])] });
   const i = state.loops.indexOf(l); if (!ok || i < 0 || state.loops.length <= 1 || roomBusy(id)) return;
   if (activeId === id && !q1('#sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
   if (typeof histCapture === 'function') histCapture(); const was = activeId;   // 마지막 모습을 기록에 남기고 지움
   if (l.icon) { deskCall('icon', { what: 'del', folder: l.folder }).catch(e => toast('바탕화면 아이콘은 못 지웠어요 — 직접 지우세요: ' + e.message)); delete l.icon; }
   if ((desk.sec || []).some(x => x.room === id)) secCall({ what: 'clear', room: id }).catch(() => {});   // 🔒 (M1)
-  if (l.when) { deskCall('when', { what: 'del', folder: l.folder }).catch(e => toast('저절로 실행을 끄지 못했어요 — ' + e.message)); delete l.when; } delete l.watch;
+  if (l.when) { deskCall('when', { what: 'del', folder: l.folder }).catch(e => toast('예약 실행을 끄지 못했어요 — ' + e.message)); delete l.when; } delete l.watch;
   state.loops.splice(i, 1); if (activeId === id) activeId = state.loops[Math.min(i, state.loops.length - 1)].id; save(); renderAll();
   toastAction(`"${name.slice(0, 30)}" 작업방을 지웠어요`, '되돌리기', () => { if (loopBy(id)) return; state.loops.splice(Math.min(i, state.loops.length), 0, l); if (was === id) activeId = id; save(); renderAll(); });
 }
@@ -192,13 +204,14 @@ function roomIcon(id) {
   const d = document.createElement('dialog'); d.className = 'ask-box icon-box'; d.setAttribute('aria-labelledby', 'icon-t');
   d.innerHTML = `<h3 id="icon-t">🖥️ 바탕화면 아이콘 · 단축키</h3><p>프로그램을 안 열어도 이 매크로가 바로 돌아요. 고치면 아이콘에도 저절로 들어가요.</p>
     <label class="field"><span>아이콘 이름</span><input type="text" id="icon-name" maxlength="60" disabled></label>
-    <label class="field"><span>단축키</span><select id="icon-key" disabled></select></label>
+    <label class="field"><span>단축키 (고르면 어느 창에서든 눌러 바로 실행)</span><select id="icon-key" disabled></select></label>
     <p id="icon-say" role="status">바탕화면을 보는 중…</p>
     <div class="ask-row"><button type="button" class="btn secondary" data-a="no">닫기</button><button type="button" class="btn secondary" data-a="del" hidden>아이콘 지우기</button><button type="button" class="btn" data-a="yes" disabled>만들기</button></div>`;
   const el = s => d.querySelector(s), say = el('#icon-say'), end = () => { d.close(); d.remove(); }, lock = on => d.querySelectorAll('input, select, [data-a="del"], [data-a="yes"]').forEach(x => { x.disabled = on; });
   const fill = r => {
     const me = r.list.find(x => x.folder === l.folder), used = new Map(r.busy.map(k => [k, '다른 아이콘'])); r.list.forEach(x => { if (x !== me && x.key) used.set(x.key, x.name); });
-    const free = [...'1234567890'].find(k => !used.has(k)) || '', now = me ? me.key : free;
+    const now = me ? me.key : '';   // 처음엔 '없음': 고르지 않은 단축키가 걸려 놀라지 않게 (W4)
+   
     el('#icon-name').value = me ? me.name : l.name || '매크로'; el('#icon-key').innerHTML = '<option value="">없음 (아이콘만)</option>' + [...'1234567890'].map(k => `<option value="${k}"${used.has(k) ? ' disabled' : ''}${k === now ? ' selected' : ''}>Ctrl + Alt + ${k}${used.has(k) ? ` — ${escapeHtml(used.get(k))}` : ''}</option>`).join('');
     el('[data-a="del"]').hidden = !me; el('[data-a="yes"]').textContent = me ? '바꾸기' : '만들기'; roomIconSync(r); lock(false);
   };
@@ -219,7 +232,7 @@ function roomRename(id) {
 function roomMenu(id, el, at) {
   const l = loopBy(id); if (!l) return; const i = state.loops.indexOf(l), on = inDesk(), clip = pickClipN(), run = on && l.steps.length, can = id !== activeId && callCan().includes(l);
   popMenu([...(run ? [['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], null] : []), ['name', '✎', '이름 바꾸기', 'F2'], ['dup', '⧉', '복제'], ...(i > 0 ? [['up', '↑', '위로']] : []), ...(i < state.loops.length - 1 ? [['down', '↓', '아래로']] : []), null,
-    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '정해진 시각에 저절로 …'], ['watch', '🚦', '파일·창이 생기면 저절로 …'], ['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
+    ...(can ? [['call', '🧩', '지금 작업방에서 불러 실행하기']] : []), ...(clip ? [['paste', '📥', `복사한 동작 ${clip}개를 맨 끝에 붙여넣기`]] : []), ...(on ? [['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '예약 실행 (정해진 시각에 저절로) …'], ['watch', '🚦', '파일·창이 생기면 저절로 …'], ['folder', '📁', 'PC 폴더 열기']] : []), null, ['del', '🗑', '작업방 지우기']], el, at, `${l.name || '작업방'} — 할 일`, k => {
     if (k === 'run' || k === 'dry') { roomGo(id); deskRun(k); } else if (k === 'name') roomRename(id); else if (k === 'dup') roomDup(id); else if (k === 'up' || k === 'down') roomMove(id, k === 'up' ? -1 : 1);
     else if (k === 'call') callPut(id); else if (k === 'paste') { roomGo(id); pickPaste([], loopBy(id)); } else if (k === 'icon') roomIcon(id); else if (k === 'when') roomWhen(id); else if (k === 'watch') roomWatch(id); else if (k === 'folder') deskCall('open', { folder: l.folder }).catch(e => toast(e.message)); else if (k === 'del') roomDel(id);
   });
@@ -233,7 +246,7 @@ function railMenu(el, at) {   // 작업방 줄의 빈 곳
 
 /* ---------- 변수 ---------- */
 const VAR_BARE = new Set(['saveTo', 'varName', 'indexVar', 'rowVar', 'readTo']);   // {} 없이 이름만 적는 칸
-function varUses(n) { const out = []; walkSteps(activeLoop().steps, s => { const t = JSON.stringify({ ...s, children: 0, elseChildren: 0, rec: 0 }); if (t.includes(`{${n}}`) || [...VAR_BARE].some(k => cleanVarName(s[k]) === n) || (s.type === 'setvar' && cleanVarName(s.name) === n)) out.push(s.id); }); return out; }
+function varUses(n) { const out = []; walkSteps(activeLoop().steps, s => { const t = JSON.stringify({ ...s, children: 0, elseChildren: 0, rec: 0 }); if (t.includes(`{${n}}`) || [...VAR_BARE].some(k => cleanVarName(s[k]) === n) || rowsCols(s).some(c => c.name === n) || (s.type === 'setvar' && cleanVarName(s.name) === n)) out.push(s.id); }); return out; }
 function varMenu(v, el, at) {
   const n = cleanVarName(v.name); if (!n) { toast('먼저 변수 이름을 적으세요'); return; } const use = varUses(n);
   popMenu([['copy', '📋', `{${n}} 복사`], ['type', '⌨️', '이 값을 입력하는 동작 넣기'], ['lock', '🔒', v.secret === true ? '보통 변수로 (값을 적어 두기)' : '암호로 두기 (저장 안 함)'], ...(use.length ? [['uses', '🔎', `이 변수를 쓰는 동작 ${use.length}개 고르기`]] : []), null, ['del', '🗑', '변수 지우기']], el, at, `변수 ${n}`, async k => {
@@ -326,7 +339,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('click', e => { if (e.detail !== 2) return; const w = e.target.closest('.room'); if (w && e.target.closest('.chip')) roomRename(w.dataset.loop); });   // dblclick 은 첫 누름에 작업방이 바뀌어 다시 그려지면 안 옴 → 누른 횟수로
 
-/* 창 밖에서 끌어온 것: 매크로 파일 = 불러오기 · 웹 주소 = 🌐 주소 열기 · 글자 = ⌨️ 글자 입력 */
+/* 창 밖에서 끌어온 것: 매크로 파일 = 불러오기 · 웹 주소 = 🌐 웹 주소 열기 · 글자 = ⌨️ 글자 입력 */
 let dragOwn = false; document.addEventListener('dragstart', () => { dragOwn = true; }); document.addEventListener('dragend', () => { dragOwn = false; });   // 이 화면 안의 글자를 끄는 것은 원래대로
 const dropWhat = d => { const t = [...((d && d.types) || [])]; return t.includes('Files') ? 'file' : t.includes('text/uri-list') ? 'url' : t.includes('text/plain') ? 'text' : ''; };
 function veil(on) { let v = q1('#drop-veil'); if (!on) { if (v) v.remove(); return; } if (!v) { v = document.createElement('div'); v.id = 'drop-veil'; v.innerHTML = '<b>📁 여기에 놓으면 불러와요</b><span>백업(.json) · 받은 매크로(.ps1 .py .ahk)</span>'; document.body.append(v); } }
@@ -342,7 +355,7 @@ document.addEventListener('drop', e => {
   if (k === 'file') { const f = [...e.dataTransfer.files]; if (f.length !== 1 || !/\.(json|ps1|py|ahk|txt)$/i.test(f[0].name) || f[0].size > 30e6) { toast(f.length > 1 ? '파일을 하나씩 놓으세요' : '이 앱에서 받은 .json · .ps1 · .py · .ahk 파일만 불러올 수 있어요'); return; } const r = new FileReader(); r.onload = () => importDesignText(String(r.result)); r.readAsText(f[0]); return; }
   const s = p && spotList(p); if (!s) return; const raw = k === 'url' ? String(e.dataTransfer.getData('text/uri-list')).split(/\r?\n/).find(x => x && x[0] !== '#') || '' : String(e.dataTransfer.getData('text/plain')).trim();
   const web = /^https?:\/\/\S+$/i.test(raw); if (!raw || (k === 'url' && !web) || raw.length > 4000) { toast(k === 'url' ? 'http 로 시작하는 주소만 넣을 수 있어요' : raw ? '글자가 너무 길어요 (4000자까지)' : '글자가 없어요'); return; }
-  pickPut(activeLoop(), s.arr, s.at, [web ? newStep('url', { url: raw }) : newStep('text', { text: raw })], [], web ? '🌐 주소 열기 동작을 넣었어요' : '⌨️ 글자 입력 동작을 넣었어요');
+  pickPut(activeLoop(), s.arr, s.at, [web ? newStep('url', { url: raw }) : newStep('text', { text: raw })], [], web ? '🌐 웹 주소 열기 동작을 넣었어요' : '⌨️ 글자 입력 동작을 넣었어요');
 });
 
 /* ---------- 우클릭 ---------- */
@@ -355,8 +368,8 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
     else { if (pick.ids.size) pickClear(); stepMenu(headEl(id) && t.closest('#steps') ? headEl(id) : h, id, at); } return true;
   }
   const b = t.closest('[data-desk="run"], [data-desk="rec"], #add-step'); if (b && !b.disabled) {
-    if (b.id === 'add-step') popMenu([['url', '🌐', '웹 주소 열기'], ['webclick', '🧭', '웹 요소 누르기'], ['webset', '✍️', '웹 칸에 값 넣기'], ['text', '⌨️', '글자 입력'], ['hotkey', '🎹', '키 누르기'], ['wait', '⏱', '기다리기'], ['repeat', '🔁', '반복'], ['if', '❓', '조건'], null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
-    else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '정해진 시각에 저절로 …'], ['watch', '🚦', '파일·창이 생기면 저절로 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : k === 'when' ? roomWhen(activeLoop().id) : k === 'watch' ? roomWatch(activeLoop().id) : deskRun(k)));
+    if (b.id === 'add-step') popMenu([...['url', 'webclick', 'webset', 'text', 'hotkey', 'wait', 'repeat', 'if'].map(k => [k, k === 'webset' ? SET_TYPE.ico : TYPES[k].ico, kindInfo(k)[1]]), null, ['', '⋯', '전부 보기']], b, at, '자주 넣는 동작', k => { openStepSheet(null); if (k) setType(k); });
+    else if (b.dataset.desk === 'run') popMenu([['run', '▶', '실행'], ['dry', '🧪', '시험 실행 (안 누르고 찾기만)'], ['step', '👣', '한 단계씩'], null, ['icon', '🖥️', '바탕화면 아이콘 · 단축키 …'], ['when', '⏰', '예약 실행 (정해진 시각에 저절로) …'], ['watch', '🚦', '파일·창이 생기면 저절로 …']], b, at, '실행하는 법', k => (k === 'icon' ? roomIcon(activeLoop().id) : k === 'when' ? roomWhen(activeLoop().id) : k === 'watch' ? roomWatch(activeLoop().id) : deskRun(k)));
     else { const a = pickNow().pop(), l = activeLoop(); popMenu([['end', '●', l.steps.length ? '맨 끝에 이어서 녹화' : '녹화'], ...(a ? [['after', '📌', `${stepNo(a, l.steps)} 동작 뒤에 녹화해 넣기`]] : []), ['new', '＋', '새 작업방에 녹화']], b, at, '녹화하는 법', k => { if (k === 'new') q1('#add-loop').click(); recAt = k === 'after' ? { loopId: l.id, id: a, before: false } : null; renderSteps(); deskRec(); }); }
     return true;
   }
@@ -376,9 +389,10 @@ function ctxMenu(t, at) {   // 있으면 띄우고 true
   }
   return false;
 }
+function dragText() { const s = getSelection(); return s && !s.isCollapsed ? String(s) : ''; }   // 화면에서 긁어 둔 글자. 글자 칸 안에 골라진 것(새 작업방의 이름 칸 — 칸을 떠나도 남음)은 아님: 크롬은 그때 isCollapsed
 document.addEventListener('contextmenu', e => {
   const t = e.target; if (e.defaultPrevented || e.shiftKey || dragId || t.closest('input, textarea, select, a[href], dialog, [contenteditable]') || qa('.sheet:not([hidden])').some(x => x.contains(t) || x.id !== 'sheet' || !sheetDocked())) return;
-  if (String(getSelection()) && !t.closest('.step-head, .room')) return;   // 긁어 둔 글자는 원래 메뉴로 복사
+  if (dragText() && !t.closest('.step-head, .room')) return;   // 긁어 둔 글자는 원래 메뉴로 복사
   if (!q1('#sheet').hidden && sheetDocked() && !sheetCommit()) return;
   const key = e.button !== 2 && !e.clientX && !e.clientY, r = t.getBoundingClientRect(); if (ctxMenu(t, key ? { x: r.left + 12, y: r.bottom } : { x: e.clientX, y: e.clientY })) e.preventDefault();   // 글쇠(메뉴 키·Shift+F10)로도
 });
@@ -398,8 +412,9 @@ function paneUI() {
   }); paneApply();
 }
 /* 🖱 무엇을 어디에서 할 수 있는지 한눈에 (오른쪽 칸) */
-const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·바탕화면 아이콘·저절로 실행·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩·바탕화면 아이콘·저절로 실행'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
-  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['글쇠', 'Ctrl+C·X·V·D·/ · Del · ↑↓ · Alt+↑↓ · F2 · Ctrl+Z']];
+const MOUSE_MAP = [['작업방 이름', '우클릭 = 실행·이름·복제·바탕화면 아이콘·예약 실행·지우기 · 두 번 누르기 = 이름 · 끌기 = 순서'], ['작업방 → 동작 목록', '끌어다 놓기 = 그 작업방을 불러 실행하는 동작 🧩'], ['동작 줄', '우클릭 = 할 일 · 끌기 = 옮기기 · Ctrl·Shift+누르기 = 여러 개 고르기'], ['동작 → 왼쪽 작업방', '끌어다 놓기 = 그 작업방으로 (Ctrl = 복사)'], ['● 녹화 · + 동작 추가', '줄 사이에 끌어다 놓기 = 그 자리에 · 우클릭 = 고르는 법'], ['▶ 실행', '우클릭 = 시험 실행·한 단계씩·바탕화면 아이콘·예약 실행'], ['변수 ⠿', '값 칸에 끌어다 놓기 = {이름} 넣기 · 줄 사이 = 입력하는 동작'],
+  ['인터넷 창의 주소·글자', '목록에 끌어다 놓기 = 웹 주소 열기·글자 입력'], ['매크로·백업 파일', '창에 끌어다 놓기 = 불러오기'], ['줄 앞의 작은 그림', '마우스를 올리기 = 녹화할 때 누른 곳 📷'], ['실행 기록 줄', '우클릭 = 고치기·여기부터·복사'], ['칸 사이 경계', '끌기 = 크기 · 두 번 누르기 = 처음대로'], ['키보드 — 줄', '↑ ↓ = 줄 고르기 · Enter = 고른 줄의 값 고치기 · Alt+↑ ↓ = 줄 옮기기 · Del = 지우기 · Ctrl+Z = 되돌리기'],
+  ['키보드 — 고친 뒤', 'Enter 나 Ctrl+S = 저장 · Ctrl+Enter = 저장하고 실행 창 열기 · Esc = 닫기'], ['키보드 — 여럿', 'Ctrl+C·X·V = 복사·잘라내기·붙이기 · Ctrl+D = 복제 · Ctrl+/ = 끄기·켜기 · F2 = 작업방 이름'], ['키보드 — 도는 동안', 'F8 = 잠깐 멈춤·다시 가기 · F9 = 끝내기']];
 /* 📷 줄의 그림 위에 마우스를 잠깐 두면 녹화할 때 누른 곳이 보임 (K4) */
 let peekT = 0;
 function peekOff() { clearTimeout(peekT); const b = document.getElementById('pic-peek'); if (b) b.remove(); }
@@ -415,7 +430,7 @@ document.addEventListener('mousedown', peekOff, true); document.addEventListener
 const pickWide0 = deskWide;
 deskWide = function (on) {
   pickWide0(on); paneUI(); const h = q1('#side .side-hi');
-  if (h && !q1('.mouse-map')) { const d = document.createElement('details'); d.className = 'mouse-map'; d.innerHTML = `<summary>🖱 마우스·글쇠로 빨리 하기</summary><dl>${MOUSE_MAP.map(([a, b]) => `<dt>${escapeHtml(a)}</dt><dd>${escapeHtml(b)}</dd>`).join('')}</dl>`; h.append(d); }
+  if (h && !q1('.mouse-map')) { const d = document.createElement('details'); d.className = 'mouse-map'; d.innerHTML = `<summary>🖱 마우스·키보드로 빨리 하기</summary><dl>${MOUSE_MAP.map(([a, b]) => `<dt>${escapeHtml(a)}</dt><dd>${escapeHtml(b)}</dd>`).join('')}</dl>`; h.append(d); }
 };
 const paneAll0 = renderAll; renderAll = function () { paneAll0(); paneApply(); };   // 백업을 불러오면 칸 크기도
 if (inDesk()) deskWide(deskIsWide());   // desk.js 가 먼저 펼친 넓은 배치에 경계·안내를 붙임

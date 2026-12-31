@@ -24,11 +24,11 @@ const PC = () => {   // 가짜 PC 쪽: 정해 둔 일에 그럴듯하게 답함 
       if (m.do === 'rec') [1, 2, 3].forEach(k => give({ ev: 'rec', text: k === 2 ? '{"lines":["쓰는 중' : JSON.stringify({ lines: Array(k).fill('🎯 ' + BAD) }) }, wait * k / 4));
       setTimeout(() => { busy = ''; const none = R() < 0.3; give(m.do === 'rec' ? { ev: 'rec.end', code: none && R() < 0.5 ? 1 : 0, text: none ? null : DESIGN([step, { type: 'text', text: '가 "나" $x' }, { type: 'wait', sec: 1 }]) }
         : { ev: 'pick.end', code: 0, text: none ? null : JSON.stringify({ kind: 'macro-studio-target', v: 1, name: '검색', match: 'exact', ctype: 'button', nth: 1, win: '', dx: 0, dy: 0, atX: 100, atY: 200, rec: { name: '검색', ctype: 'button', nth: 1, count: 1, dx: 0, dy: 0, app: 'msedge', title: '업무' } }) }); }, wait + 2); return; }
-    if (m.do === 'log.read') { ok({ text: R() < 0.2 ? '' : `10:00:00\t=== 시작: x\r\n10:00:01\t▶ ${BAD} #zz\r\n10:00:02\t=== 끝까지\r\n`, name: 'a.log' }); return; }
+    if (m.do === 'log.read') { ok({ text: R() < 0.2 ? '' : `10:00:00\t=== 시작: x\r\n10:00:01\t▶ ${BAD} #zz\r\n10:00:02\t=== 끝까지\r\n`, name: 'a.log', names: R() < 0.3 ? [] : ['a.log', '2026-12-29.log', BAD] }); return; }
     if (m.do === 'ai.set') { has = { has: true, kind: m.kind, base: m.base || 'https://ai.example/v1', model: m.model }; ok({ ai: has }); return; } if (m.do === 'ai.clear') { has = { has: false }; ok({ ai: has }); return; }
     if (m.do === 'ai.call') { const q = R(), l = activeLoop(), ans = { summary: BAD, todo: [BAD], ops: [{ op: 'insert', tmp: 'N1', ref: 'ROOT', where: 'last_in', list: 'children', step: { type: 'wait', fields: [{ k: 'sec', v: '2' }] } }, ...(l.steps.length && R() < 0.5 ? [{ op: 'delete', target: 'S1' }] : [])] };
       if (q < 0.15) give({ id: m.id, ok: false, why: 'net', err: '연결 안 됨 ' + BAD }, slow()); else if (q < 0.3) ok({ status: [401, 403, 404, 429, 500][Math.floor(R() * 5)], type: 'text/html', body: BAD }); else if (q < 0.4) ok({ status: 200, type: 'text/html', body: '<html>로그인' }); else ok({ status: 200, type: 'application/json', body: JSON.stringify({ choices: [{ message: { content: q < 0.5 ? '모르겠어요 ' + BAD : JSON.stringify(ans) } }] }) }); return; }
-    ok(m.do === 'put' ? { wrote: true } : {}); } } };
+    ok(m.do === 'put' ? { wrote: true } : m.do === 'keep' ? { name: m.name, dir: '내가 만든 파일' } : ['when', 'watch', 'runs', 'icon'].includes(m.do) ? { list: [], busy: [] } : {}); } } };
 };
 const MONKEY = async ([seed, K]) => {
   let a = seed * 2654435761 >>> 0; const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__rnd = rnd;
@@ -43,7 +43,7 @@ const MONKEY = async ([seed, K]) => {
   const check = deep => {
     const W = document.documentElement; if (W.scrollWidth > innerWidth + 1) bad.push(`옆으로 넘침 ${W.scrollWidth} > ${innerWidth}`);
     if (window.__xss || document.querySelector('[onerror]')) { bad.push('넣은 글이 코드로 돎'); window.__xss = 0; }
-    const ids = []; state.loops.forEach(l => walkSteps(l.steps, s => ids.push(s.id))); if (new Set(ids).size !== ids.length) bad.push('동작 번호가 겹침'); if (!state.loops.length || !state.loops.some(l => l.id === activeId)) bad.push('연 작업방이 없음');
+    const ids = []; state.loops.forEach(l => walkSteps(l.steps, s => ids.push(s.id))); if (new Set(ids).size !== ids.length) { const w = []; state.loops.forEach(l => walkSteps(l.steps, s => { if (ids.indexOf(s.id) !== ids.lastIndexOf(s.id)) w.push(`${l.name.slice(0, 8)}:${s.id}:${s.type}`); })); bad.push('동작 번호가 겹침 ' + w.slice(0, 8).join(' ') + ` (창 ${document.getElementById('sheet').hidden ? '닫힘' : '열림'})`); } if (!state.loops.length || !state.loops.some(l => l.id === activeId)) bad.push('연 작업방이 없음');
     const t = document.body.innerText.replace(/\{[^}]*\}/g, ''); const m = /[^\n]*(?:\bundefined\b|\bNaN\b|\[object )[^\n]*/.exec(t); if (m) bad.push('이상한 글: ' + m[0].slice(0, 120));
     const open = [...document.querySelectorAll('[role="dialog"], .sheet')].filter(e => !e.hidden && e.checkVisibility()); if (!open.length) { const w = document.documentElement.classList.contains('wide'), e = w ? document.querySelector('main.wrap') : document.body, o = getComputedStyle(e).overflowY; if (w ? !/auto|scroll/.test(o) : o === 'hidden') bad.push('창이 없는데 화면이 안 움직임'); }   // 넓은 배치는 창 전체가 아니라 가운데 표가 움직임
     if (!deep) return;
@@ -73,7 +73,7 @@ const MONKEY = async ([seed, K]) => {
   await new Promise(r => setTimeout(r, 30)); if (!bad.length) check(true);
   if (!bad.length && deskOn()) {   // PC 프로그램: 다 가라앉으면 녹화·실행이 끝나 있고, PC 에 저장된 것 = 지금 것
     for (let t = 0; t < 40 && (desk.run || desk.rec || desk.pick || !(await deskFlush())); t++) await new Promise(r => setTimeout(r, 50));
-    if (desk.run || desk.rec || desk.pick) bad.push('실행·녹화가 끝났는데 도는 중으로 남음'); else if (window.__ws !== JSON.stringify(state)) bad.push('PC 에 저장된 것과 지금 것이 다름'); check(true);
+    if (desk.run || desk.rec || desk.pick) bad.push('실행·녹화가 끝났는데 도는 중으로 남음'); else if (window.__ws !== JSON.stringify(state)) { const o = [], df = (a, b, p) => { if (o.length > 3 || JSON.stringify(a) === JSON.stringify(b)) return; if (a && b && typeof a === 'object' && typeof b === 'object') { new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => df(a[k], b[k], p + '.' + k)); return; } o.push(`${p}: ${String(JSON.stringify(a)).slice(0, 60)} → ${String(JSON.stringify(b)).slice(0, 60)}`); }; df(JSON.parse(window.__ws || '{}'), JSON.parse(JSON.stringify(state)), ''); bad.push('PC 에 저장된 것과 지금 것이 다름 ' + (o.join(' | ') || '(차례만 다름)')); } check(true);
   }
   return { bad, calls: window.__calls || {}, trail: trail.slice(-(window.__tail || 9)), noid: (() => { const r = []; state.loops.forEach(l => walkSteps(l.steps, s => { if (!s.id) r.push(JSON.stringify(s).slice(0, 200)); })); return r; })(), n: trail.length, used: Object.keys(used).length, kinds: (() => { const k = {}; state.loops.forEach(l => walkSteps(l.steps, s => { k[s.type] = (k[s.type] || 0) + 1; })); return k; })(), nl: state.loops.length, top: Object.entries(used).sort((x, y) => y[1] - x[1]).slice(0, 8).map(x => x.join('×')), loops: state.loops.map(l => ({ ps: genPS1(l), py: genPY(l), ahk: genAHK(l) })) };
 };

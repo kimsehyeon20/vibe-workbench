@@ -104,4 +104,9 @@ if (tools().cs && gcc) {
 /* ---------- 3) 녹화기 화면 ---------- */
 ok(/public class RecPop : System\.Windows\.Forms\.Form \{[\s\S]{0,300}0x08000000 \| 0x80 \| 0x8/.test(CS) && !/\$pop\.TopMost/.test(REC) && !/\$pop\.(Activate|ShowDialog)/.test(REC), '메뉴 창은 앞으로 나오지 않음 (TopMost 속성은 창을 앞으로 가져와서 안 씀)');
 ok(REC.includes('PopTick') && REC.includes('$hook.Choose([int]$sender.Tag)') && REC.includes('$pop.Dispose()') && /F7 = 마우스 아래 것 읽기·확인·기다리기·올리기/.test(REC) && /\$n -le 5;/.test(REC) && /지금 글자가 맞는지 확인/.test(REC), '타이머가 메뉴를 보이고 숨김 · 안내 글');
+{   // 프로그램에서 연 녹화 창의 말 (W3-d): 진짜로 눌린다 · 버리기는 이번 것만 · 집기는 안 눌러짐
+  const live = REC.slice(REC.indexOf('if($fromApp){', REC.indexOf('$bDrop')- 900)), drop = /\$bDrop[\s\S]{0,900}/.exec(REC)[0];
+  ok(/누르는 것은 진짜로 눌려요\. 저장·상신은 해도 될 때만/.test(REC), '녹화 중: 진짜로 눌린다고 알림'); ok(/전부터 있던 동작은 그대로 있어요/.test(drop), '버리기: 전부터 있던 것은 남는다고 알리고 물음');
+  ok(/화면에서 집기 — 매크로 설계소/.test(live) && /눌러지지 않아요/.test(live), '집기 창: 이름이 단추와 같고, 안 눌러진다고 알림'); ok(/"고른 줄 지우기"/.test(REC) && /"녹화 버리기"/.test(REC), '지우기와 버리기를 말로 나눔');
+}
 console.log(`녹화 중 F7 메뉴 점검: ${pass} 통과 / ${fail} 실패  (${notes.join(' · ')})`); process.exit(fail ? 1 : 0);

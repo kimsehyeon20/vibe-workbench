@@ -29,6 +29,6 @@ ok(h.includes('<div class="b">맞으면</div>') && h.includes('<div class="b">�
 ok(h.includes('화면을 Anthropic(Claude) 으로 보내는 동작이 1개') && h.includes('사람이 확인하는 곳'), 'AI 화면 경고·확인 목록');
 ok(h.includes('{한도}') && !h.includes('비밀-1234'), '변수 값은 기본으로 뺌');
 ok(G.__t.docBuild(L, { values: true }).includes('비밀-1234'), '값 넣기 선택');
-ok(h.includes('웹 요소 이름 찾기') && h.includes('Claude API 키') && h.includes('D:\\받음'), '필요한 것');
+ok(h.includes('웹 화면 단추·칸 찾기') && h.includes('Claude API 키') && h.includes('D:\\받음'), '필요한 것');
 console.log(`설명서 점검: ${pass} 통과 / ${fail} 실패  (→ ${out}/doc.html)`);
 process.exit(fail ? 1 : 0);

@@ -69,8 +69,8 @@ async function screen() {
   const open = async id => { await room(id).click({ button: 'right' }); await item('icon').click(); };
   await open('B'); ok(await dlg.count() === 0 && /먼저/.test(await toast()), '빈 작업방은 아이콘을 안 만듦');
   await open('A'); await p.waitForFunction(() => !document.querySelector('#icon-key').disabled);
-  eq(await p.evaluate(() => [document.querySelector('#icon-name').value, document.querySelector('#icon-key').value, document.querySelector('#icon-key option[value="1"]').disabled, document.querySelector('.icon-box [data-a="del"]').hidden, /F9/.test(document.querySelector('#icon-say').textContent)]), ['아침 보고', '2', true, true, true], '처음: 작업방 이름 · 비어 있는 첫 숫자 · 쓰는 숫자는 못 고름');
-  await p.fill('#icon-name', '보고 <1>'); await dlg.locator('[data-a="yes"]').click(); await dlg.waitFor({ state: 'detached' });
+  eq(await p.evaluate(() => [document.querySelector('#icon-name').value, document.querySelector('#icon-key').value, document.querySelector('#icon-key option[value="1"]').disabled, document.querySelector('.icon-box [data-a="del"]').hidden, /F9/.test(document.querySelector('#icon-say').textContent)]), ['아침 보고', '', true, true, true], '처음: 작업방 이름 · 단축키 없음 · 쓰는 숫자는 못 고름');
+  await p.selectOption('#icon-key', '2'); await p.fill('#icon-name', '보고 <1>'); await dlg.locator('[data-a="yes"]').click(); await dlg.waitFor({ state: 'detached' });
   const mk = (await sent({ d: 'icon', w: 'make' }))[0]; eq([mk.folder, mk.name, mk.key], ['macro-1', '보고 <1>', '2'], '만들기 부탁'); ok((await p.evaluate(() => window.__sent.findIndex(m => m.do === 'put') < window.__sent.findIndex(m => m.what === 'make') && window.__sent.some(m => m.do === 'put'))), '실행 파일을 먼저 넣고 아이콘을 만듦');
   eq([await room('A').locator('.room-icon').textContent(), await room('A').locator('.room-icon').getAttribute('title'), await p.evaluate(() => loopBy('A').icon)], ['🖥️2', '바탕화면 아이콘 · Ctrl+Alt+2', '2'], '작업방에 배지'); ok(/Ctrl\+Alt\+2/.test(await toast()), '다 되면 무엇을 누르면 되는지: ' + await toast());
   // 고치면 저절로 다시 넣기 (한 번만, 다른 작업방은 안 넣음)
