@@ -572,7 +572,7 @@ function DoAgent($m){
   $on = Join-Path $Box 'on.txt'
   switch -CaseSensitive ([string]$m.what){
     'look'  { }
-    'set'   { if($m.on -eq $true){ WriteSafe $on (Bytes 'AI 에이전트 연결이 켜져 있어요. 끄려면 프로그램의 [🔌 AI 에이전트 연결]에서.' $true) } elseif(Test-Path -LiteralPath $on){ [System.IO.File]::Delete($on) } }
+    'set'   { if($m.on -is [bool] -and $m.on){ WriteSafe $on (Bytes 'AI 에이전트 연결이 켜져 있어요. 끄려면 프로그램의 [🔌 AI 에이전트 연결]에서.' $true) } elseif(Test-Path -LiteralPath $on){ [System.IO.File]::Delete($on) } }
     'ready' { $script:agent = $true }
     'front' { & $script:Back; return @{} }
     default { throw ('모르는 부탁이에요: ' + [string]$m.what) }
@@ -599,7 +599,7 @@ function AgentTick($out){   # 새 쪽지 → 화면으로. 오래된 것은 치�
 function DoLook($m, $id){   # 👁 떠 있는 창들과 한 창의 단추·칸 이름 (tools\look.ps1). 답은 나중에
   $f = Join-Path (Join-Path $Root 'tools') 'look.ps1'; if($script:look){ throw '지금 창을 읽고 있어요. 끝난 뒤에 다시 하세요.' }
   if(-not (Test-Path -LiteralPath $f)){ throw "창을 읽는 도구가 없어요: $f" }
-  $t = [string]$m.title; $live = Join-Path (Join-Path $Data 'live') ([guid]::NewGuid().ToString('N') + '.json'); WriteSafe $live (Bytes (J @{ title = $t.Substring(0, [Math]::Min(200, $t.Length)); text = ($m.text -eq $true) }) $false)
+  $t = [string]$m.title; $live = Join-Path (Join-Path $Data 'live') ([guid]::NewGuid().ToString('N') + '.json'); WriteSafe $live (Bytes (J @{ title = $t.Substring(0, [Math]::Min(200, $t.Length)); text = ($m.text -is [bool] -and $m.text) }) $false)
   $p = StartPs $f (' -Live "' + $live + '"') 'Minimized'; try { [void]$p.Handle } catch {}
   $script:look = @{ proc = $p; live = $live; id = $id; t0 = (Get-Date) }
 }

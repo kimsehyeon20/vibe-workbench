@@ -205,6 +205,35 @@ $b = $u.GetBytes("10:00:01\`t▶ 한글 이름  #abc\`r\`n"); A $b[0..14]; Start
   H.end();
 }
 
+/* ---------- ②-b 🔌 에이전트 연결(MCP)의 쪽지 + 👁 창 보기: 두 프로그램이 똑같이 ---------- */
+async function agentBox() {
+  const R = path.join(out, 'g', '매크로 설계소'), DD = path.join(out, 'g', 'data'), P = path.join(R, 'program'), box = path.join(P, 'agent'); fs.rmSync(path.join(out, 'g'), { recursive: true, force: true });
+  fs.mkdirSync(P, { recursive: true }); for (const x of ['studio.ps1', 'studio.py']) fs.copyFileSync(path.join(prog, x), path.join(P, x));
+  const H = new Host(R, DD), no = async (o, m, re) => { const r = await H.ask(o); ok(r.ok === false && (!re || re.test(r.err)), `거절: ${m} → ${JSON.stringify(r).slice(0, 160)}`); }, id = i => i.toString(16).padStart(32, '0'), has = n => fs.existsSync(path.join(box, n));
+  const note = (n, o) => { fs.mkdirSync(box, { recursive: true }); fs.writeFileSync(path.join(box, n + '.tmp'), typeof o === 'string' ? o : JSON.stringify(o)); fs.renameSync(path.join(box, n + '.tmp'), path.join(box, n + '.ask')); };
+  await H.ask({ do: 'hello' }); let r = await H.ask({ do: 'agent', what: 'look' });
+  ok(r.ok && r.on === false && !fs.existsSync(path.join(box, 'on.txt')), '처음에는 꺼져 있음 ' + JSON.stringify(r)); ok(PY ? /mcp\.py$/.test(r.args.at(-1)) : /mcp\.ps1$/.test(r.args.at(-1)) && r.args.includes('-File'), '켜는 말 ' + JSON.stringify(r.args)); ok(path.dirname(r.args.at(-1)) === P && r.cmd.length > 2, '한글·빈칸 폴더도 그대로 ' + r.cmd);
+  // 꺼져 있을 때 온 쪽지: 화면에 안 전하고 치움
+  await H.ask({ do: 'agent', what: 'ready' }); note(id(1), { who: '몰래', raw: '{}' }); await until(() => !has(id(1) + '.ask')); ok(!has(id(1) + '.ask') && !(await H.ev('agent', 300)), '꺼져 있으면 쪽지를 버림');
+  r = await H.ask({ do: 'agent', what: 'set', on: true }); ok(r.on === true && has('on.txt'), '켬');
+  const raw = JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'rooms', arguments: { 글: '한글 😀 \\ " \u2028 2026-12-31T01:02:03Z' } } }); note(id(2), { who: 'Claude Code'.repeat(10), raw });
+  let e = await H.ev('agent'); ok(e && e.id2 === id(2) && e.raw === raw && e.who.length === 60 && !has(id(2) + '.ask'), '쪽지를 그대로 화면으로 ' + JSON.stringify(e).slice(0, 200));
+  const ans = JSON.stringify({ content: [{ type: 'text', text: '답 😀\n둘째 줄 ' + '가'.repeat(200000) }] }); r = await H.ask({ do: 'agent.ans', for: id(2), text: ans }); ok(r.ok && fs.readFileSync(path.join(box, id(2) + '.ans'), 'utf8') === ans && !has(id(2) + '.ans.tmp'), '답 쪽지 (긴 글도, 반쯤 쓴 것을 안 보이게)');
+  for (const n of ['../x', id(2) + '/../y', id(2).toUpperCase().replace(/0/g, 'A'), id(2) + '\n', '', 'on']) await no({ do: 'agent.ans', for: n, text: 'x' }, '답 쪽지 이름 ' + JSON.stringify(n)); await no({ do: 'agent', what: 'del' }, '모르는 부탁');
+  // 깨진 것·엉뚱한 파일·너무 오래된 것
+  note(id(3), '{깨진'); fs.writeFileSync(path.join(box, '내 메모.txt'), '남의 것'); fs.writeFileSync(path.join(box, id(4) + '.ans'), 'x'); const old = new Date(Date.now() - 700000); fs.utimesSync(path.join(box, id(4) + '.ans'), old, old); fs.writeFileSync(path.join(box, id(5) + '.ask'), JSON.stringify({ who: 'a', raw: 'old' })); fs.utimesSync(path.join(box, id(5) + '.ask'), old, old); note(id(6), { who: 'b', raw: 'next' });
+  e = await H.ev('agent'); ok(e && e.raw === 'next', '깨진 쪽지·오래된 부탁은 건너뛰고 다음 것 ' + JSON.stringify(e)); await until(() => !has(id(4) + '.ans') && !has(id(3) + '.ask') && !has(id(5) + '.ask')); ok(!has(id(4) + '.ans') && !has(id(3) + '.ask') && !has(id(5) + '.ask') && has('내 메모.txt') && has('on.txt') && has(id(2) + '.ans'), '오래된 쪽지만 치움 ' + fs.readdirSync(box)); ok(!(await H.ev('agent', 200)), '버린 부탁은 안 전함');
+  H.win = []; await H.ask({ do: 'agent', what: 'front' }); ok(H.win.includes('back'), '묻는 창이 뜨면 앞으로 ' + H.win);
+  r = await H.ask({ do: 'agent', what: 'set', on: false }); ok(r.on === false && !has('on.txt'), '끔'); ok((await H.ask({ do: 'agent', what: 'set', on: 'true' })).on === false, '참이 아닌 것으로는 안 켜짐');
+  // 👁 창 보기
+  await no({ do: 'look', title: '' }, '도구 파일이 없음', /look\.ps1/); fs.mkdirSync(path.join(R, 'tools'), { recursive: true }); fs.writeFileSync(path.join(R, 'tools/look.ps1'), 'x');
+  const live = `$live = ([regex]::Match($extra, '-Live "([^"]+)"')).Groups[1].Value; $q = [IO.File]::ReadAllText($live) | ConvertFrom-Json`;
+  scene(`${live}; Start-Sleep -Milliseconds 500; [IO.File]::WriteAllText($live, ('{"say":"' + $q.title + '|' + $q.text + '|' + $file.EndsWith('look.ps1') + '"}'))`);
+  const one = H.ask({ do: 'look', title: '연차 신청', text: true }); await no({ do: 'look', title: '' }, '읽는 중에 또', /읽고 있어요/); r = await one; ok(r.ok && r.text === '{"say":"연차 신청|True|True"}', '제목과 [글도]를 넘기고 답을 받음 ' + JSON.stringify(r).slice(0, 160));
+  scene(`${live}; [IO.File]::WriteAllText($live, ('{"n":' + $q.title.Length + ',"text":"' + $q.text + '"}'))`); r = await H.ask({ do: 'look', title: '가'.repeat(300) }); ok(r.text === '{"n":200,"text":"False"}', '긴 제목은 자르고, 글은 켤 때만 ' + r.text); ok(!fs.existsSync(path.join(DD, 'live')) || !fs.readdirSync(path.join(DD, 'live')).length, '주고받은 파일을 안 남김');
+  H.end();
+}
+
 /* ---------- ③ 진짜 크로미움 화면 + PC 쪽 ---------- */
 async function screen() {
   const { chromium } = createRequire(import.meta.url)('playwright');
@@ -335,7 +364,7 @@ async function screen() {
   await br.close(); H.end();
 }
 const which = process.env.DESK_PART || '';
-const jobs = [['b', bridge], ['s', screen]].filter(([k]) => !which || which === k);   // 가짜 매크로 글(scene.ps1)을 같이 써서 차례로
+const jobs = [['b', bridge], ['g', agentBox], ['s', screen]].filter(([k]) => !which || which === k);   // 가짜 매크로 글(scene.ps1)을 같이 써서 차례로
 for (const [k, f] of jobs) { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 4).join(' | ')}`); } }
 srv.close(); srv.closeAllConnections();
 console.log(`PC 프로그램 시험${PY ? ' (파이썬)' : ''}: ${pass} 통과 / ${fail} 실패  (→ ${out})`);

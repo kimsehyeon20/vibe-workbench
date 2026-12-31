@@ -200,7 +200,7 @@ class Win:
         try:
             subprocess.run('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), cwd=os.path.dirname(file), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=secs)
         except subprocess.TimeoutExpired:
-            raise RuntimeError('윈도우가 %d초 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.' % secs)
+            raise RuntimeError('윈도우가 %s 넘게 답이 없어요. 잠시 뒤 다시 해 보세요.' % ('1분' if secs == 60 else '%d초' % secs))
         except OSError as e:   # 회사 정책이 PowerShell 을 막은 PC: 긴 명령줄 대신 까닭만
             raise RuntimeError('윈도우 PowerShell 을 열지 못했어요 — 회사 보안 설정이 막았을 수 있어요. 전산 담당자에게 물어보세요. (코드 %s)' % (getattr(e, 'winerror', None) or e.errno))
 

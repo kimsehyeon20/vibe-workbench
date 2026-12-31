@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const g = fs.readFileSync(path.join(dir, 'guide.html'), 'utf8');
-const app = ['index.html', 'studio.html', 'app.js', 'templates.js', 'lint.js', 'flow.js', 'runlog.js', 'history.js', 'share.js', 'doc.js', 'ai.js', 'desk.js', 'easy.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'help.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const app = ['index.html', 'studio.html', 'app.js', 'templates.js', 'lint.js', 'flow.js', 'runlog.js', 'history.js', 'share.js', 'doc.js', 'ai.js', 'desk.js', 'easy.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'mcp.js', 'help.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
 const ids = new Set([...g.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
@@ -27,7 +27,7 @@ for (const t of must) { ok(g.includes(t), '안내서에 ' + t); ok(app.includes(
 ok(/<h2 id="fix">[\s\S]{0,160}<tr id="stopped"[\s\S]{0,700}<tr id="value"/.test(g), '안 될 때 맨 위 = 멈춘 순간 할 일, 값만 바꾸기');
 ok(!/더 보기 → (🧪 )?시험 실행|우클릭 → 정해진 시각에|무엇으로 찾나요 →/.test(g + app.replace(/^\s*\/\/.*$/gm, '')), '옛 화면의 길 안내가 남아 있지 않음');
 // 녹화·실행·고치기는 프로그램에서만 함 → 안내서·설명이 예전 "웹에서 만들어 PC 로 받기" 길로 보내지 않음
-for (const f of ['guide.html', 'templates.js', 'runlog.js', 'history.js', 'doc.js', 'help.js', 'easy.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js']) { const s = fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\s*(\/\/|\/\*|   ).*$/gm, '').replace(/웹에서 읽은 표/g, '');
+for (const f of ['guide.html', 'templates.js', 'runlog.js', 'history.js', 'doc.js', 'help.js', 'easy.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'secret.js', 'mcp.js']) { const s = fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\s*(\/\/|\/\*|   ).*$/gm, '').replace(/웹에서 읽은 표/g, '');
   const bad = s.match(/PC로 (다시 )?받[^\n]{0,30}|웹에서[^\n]{0,30}|웹의 (📒|🕘|🧪|PC)[^\n]{0,30}|시험판|이 브라우저[^\n]{0,20}/); ok(!bad, f + ' 에 예전 길: ' + (bad && bad[0])); }
 // 💡 동작별 도움말(help.js): 모든 동작 종류에 있고, 안내서의 있는 곳을 가리킴
 { const appSrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), helpSrc = fs.readFileSync(path.join(dir, 'help.js'), 'utf8'), easySrc = fs.readFileSync(path.join(dir, 'easy.js'), 'utf8');

@@ -16530,31 +16530,47 @@ function genImageCapturer(names, imgDir) {
    macros.json 에서 모든 작업방이 쓰는 이미지 이름을 모아 보여줌. PS·파이썬 묶음 공통(둘 다 공용 폴더를 읽음) */
 /* 👁 창 보기 (X1): AI 에이전트가 "지금 떠 있는 창에 어떤 단추·칸이 있나"를 물을 때 PC 프로그램이 창 없이 돌림 (mcp.js look_window).
    읽기만 함 — 누르거나 앞으로 가져오지 않음. 칸에 적힌 값은 읽지 않고, 화면의 글은 사람이 '값도 보여 주기'를 켠 때만. 이름·옆 글자·몇 번째는 매크로가 찾는 부품(McNear·McPage) 그대로라 그대로 적으면 맞음 */
-const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public class Seen { public string K = "", Name = "", Id = ""; public bool Gray, Off; public int Nth, Of; public List<NearLabel> Near = new List<NearLabel>(); }
+const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public class Seen { public string K = "", Name = "", Id = ""; public bool Gray, Off, Part; public int Nth, Of, X, Y; public List<NearLabel> Near = new List<NearLabel>(); }
   public static int More = 0; public static List<string> Words = new List<string>();
   static string Cut(string s) { s = System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); return s.Length > 120 ? s.Substring(0, 120) + "…" : s; }
+  static string Full(AutomationElement e) { return (e.Cached.Name ?? "").Trim(); }   // 매크로는 이름을 한 글자도 안 바꾸고 견줌 → 안의 빈칸도 그대로
+  static string Line(string s) { string b = ""; foreach (string x in s.Split('\r', '\n')) if (x.Trim().Length > b.Length) b = x.Trim(); return b.Length > 60 ? b.Substring(0, 60).Trim() : b; }   // 여러 줄이거나 아주 긴 이름은 그 일부만 (match=has)
+  static void Any(AutomationElement top, AutomationElement me, Seen x) {   // 종류를 못 고르는 것(나눔 단추 등)은 매크로가 이름만으로 찾음 → 같은 이름의 글자·칸까지 똑같이 셈
+    if (x.Off || x.Gray) return;
+    try {
+      List<int[]> at = new List<int[]>(); int mine = -1;
+      foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, me.Cached.Name, PropertyConditionFlags.IgnoreCase))) {
+        System.Windows.Rect r = e.Current.BoundingRectangle; if (e.Current.IsOffscreen || !e.Current.IsEnabled || r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
+        if (Automation.Compare(e, me)) mine = at.Count;
+        at.Add(new int[] { (int)Math.Floor(r.X + r.Width / 2), (int)Math.Floor(r.Y + r.Height / 2), (int)Math.Floor(r.Y), (int)Math.Floor(r.Y + r.Height), at.Count });
+      }
+      if (mine >= 0 && at.Count > 1) { x.Of = at.Count; x.Nth = RowOrder(at).IndexOf(mine) + 1; }
+    } catch { }
+  }
   public static List<Seen> Show(AutomationElement top, string auto, int most, int ms, bool words) {
     List<Seen> o = new List<Seen>(); More = 0; Words.Clear(); if (top == null) return o;
     int t0 = Environment.TickCount, lists = 0; Scan s = Read(top); List<int> pick = new List<int>();
-    Dictionary<string, List<int>> same = new Dictionary<string, List<int>>();   // 눈에 보이는 같은 종류·같은 이름
+    Dictionary<string, List<int>> same = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);   // 매크로가 세는 것: 눈에 보이고 누를 수 있는 같은 종류·같은 이름 (대소문자 안 가림)
     for (int c = 0; c < s.C.Count; c++) {
-      string n = Cut(s.CE[c].Cached.Name); if (n.Length == 0 || s.C[c][4] == 1) continue;
+      string n = Full(s.CE[c]); if (n.Length == 0 || s.C[c][4] == 1 || s.C[c][6] == 0) continue;
       string k = s.C[c][5] + "|" + n; List<int> l; if (!same.TryGetValue(k, out l)) same[k] = l = new List<int>(); l.Add(c);
     }
     for (int off = 0; off < 2; off++) for (int c = 0; c < s.C.Count; c++) {   // 보이는 것 먼저 채우고 남으면 화면 밖
       int k = s.C[c][5]; if (s.C[c][4] != off) continue;
-      if (k > RADIO + 2 && Cut(s.CE[c].Cached.Name).Length == 0) continue;   // 이름 없는 링크·메뉴·목록 줄은 가리킬 수 없음
+      if (k > RADIO + 2 && Full(s.CE[c]).Length == 0) continue;   // 이름 없는 링크·메뉴·목록 줄은 가리킬 수 없음
       if (pick.Count >= most || (k >= LIST && ++lists > 20)) { More++; continue; }
       pick.Add(c);
     }
     pick.Sort();
     foreach (int c in pick) {
-      Seen x = new Seen(); int[] r = s.C[c]; x.K = KIND[r[5]].Length > 0 ? KIND[r[5]] : "any"; x.Name = Cut(s.CE[c].Cached.Name); x.Gray = r[6] == 0; x.Off = r[4] == 1;
+      Seen x = new Seen(); int[] r = s.C[c]; x.K = KIND[r[5]].Length > 0 ? KIND[r[5]] : "any"; x.Name = Full(s.CE[c]); x.Gray = r[6] == 0; x.Off = r[4] == 1; x.X = (r[0] + r[2]) / 2; x.Y = (r[1] + r[3]) / 2;
       if (x.Name.Length > 0) {
-        List<int> l; if (!x.Off && same.TryGetValue(r[5] + "|" + x.Name, out l) && l.Count > 1) {
+        List<int> l; if (x.K == "any") Any(top, s.CE[c], x);
+        else if (!x.Off && !x.Gray && same.TryGetValue(r[5] + "|" + x.Name, out l) && l.Count > 1) {
           List<int[]> at = new List<int[]>(); foreach (int i in l) at.Add(new int[] { (s.C[i][0] + s.C[i][2]) / 2, (s.C[i][1] + s.C[i][3]) / 2, s.C[i][1], s.C[i][3], i });
           x.Of = l.Count; x.Nth = RowOrder(at).IndexOf(l.IndexOf(c)) + 1;
         }
+        if (x.Name.Length > 120 || x.Name != (s.CE[c].Cached.Name ?? "") || x.Name.IndexOfAny(new char[] { '\r', '\n' }) >= 0) { x.Name = Line(x.Name); x.Part = true; }
       } else if (Environment.TickCount - t0 < ms) {
         try { string id = (s.CE[c].Current.AutomationId ?? "").Trim(); if (id.Length <= 200 && !System.Text.RegularExpressions.Regex.IsMatch(id, auto, System.Text.RegularExpressions.RegexOptions.IgnoreCase)) x.Id = id; } catch { }
         foreach (NearLabel L in Labels(s, c)) if (x.Near.Count < 2) { if (L.Sure) x.Near.Insert(0, L); else x.Near.Add(L); }
@@ -16597,7 +16613,7 @@ function genLook() {
     "    elseif($got.Count -eq 0){ $say = '이 창에서는 단추·칸을 하나도 못 읽었어요. 관리자 권한으로 켠 창이거나 그림으로 그린 화면일 수 있어요 — 사용자에게 [● 녹화]로 그 부분을 녹화해 달라고 하세요.' }",
     '    if($null -ne $got){',
     '      $more = [McNear]::More; $lines = @([McNear]::Words | ForEach-Object { [string]$_ })',
-    '      $items = @($got | ForEach-Object { $i = @{ k = $_.K; name = $_.Name }; if($_.Id -ne \'\'){ $i.id = $_.Id }; if($_.Gray){ $i.gray = $true }; if($_.Off){ $i.off = $true }; if($_.Of -gt 1){ $i.nth = $_.Nth; $i.of = $_.Of }; if($_.Near.Count -gt 0){ $i.near = @($_.Near | ForEach-Object { @{ text = $_.Text; side = $_.Side; nth = $_.Nth } }) }; $i })',
+    '      $items = @($got | ForEach-Object { $i = @{ k = $_.K; name = $_.Name }; if($_.Id -ne \'\'){ $i.id = $_.Id }; if($_.Gray){ $i.gray = $true }; if($_.Off){ $i.off = $true }; if($_.Part){ $i.part = $true }; if($_.Of -gt 1){ $i.nth = $_.Nth; $i.of = $_.Of }; if($_.Near.Count -gt 0){ $i.near = @($_.Near | ForEach-Object { @{ text = $_.Text; side = $_.Side; nth = $_.Nth } }) }; $i })',
     '    }',
     '  }',
     '  $rows = @(); foreach($x in $all){ if($rows.Count -lt 20){ $rows += (WinRow $x ($null -ne $w -and $x.H -eq $w.H)) } }',

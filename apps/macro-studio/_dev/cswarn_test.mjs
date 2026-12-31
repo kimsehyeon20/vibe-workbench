@@ -40,6 +40,7 @@ const au = csBlocks(G.genAuto()).map((c, i) => ['저절로 실행 ' + (i + 1), c
     ...['', 'type', 'date', 'check', 'radio', 'list'].map(h => ['값 넣기 ' + (h || '저절로'), web({ act: 'set', value: '1', ctype: 'edit', how: h })]), ['값 넣고 키', web({ act: 'set', value: '1', ctype: 'edit' }), null, { id: 'k', type: 'hotkey', key: 'enter' }]];
   let n = 0; for (const [say, s, vars, more] of ONE) for (const c of csBlocks(G.genPS1({ ...LOOP([{ id: 'x', ...s }, ...(more ? [more] : [])]), vars: vars || [] }))) if (!had.has(c)) { had.add(c); n++; blocks.push([`동작 하나(${say})`, c]); }
   ok(n >= 3, '동작 하나짜리에서 다른 모양의 C# 을 찾음: ' + n); }
+const lk = csBlocks(G.genLook()).map((c, i) => ['창 보기 ' + (i + 1), c]); ok(lk.some(([, c]) => c.includes('class Seen')), '창 보기(look.ps1)의 C# 도 봄'); blocks.push(...lk);
 const st = csBlocks(fs.readFileSync(path.join(here, '../desktop/studio.ps1'), 'utf8')).map((c, i) => ['프로그램 ' + (i + 1), c]); ok(st.some(([, c]) => c.includes('class StudioLink')), '프로그램(studio.ps1)의 C# 도 봄: ' + st.length); blocks.push(...st);
 
 // 이름이 Main 이면 그것만으로 경고(CS0028). mcs 는 라이브러리일 때 안 알려 주므로 글자로 봄
