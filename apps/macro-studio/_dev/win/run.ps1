@@ -161,7 +161,7 @@ try {
   Ok (Until { [Hand]::Strip() -eq '없음' } 5) '끝나면 띠가 없어짐'
   try {   # 띠가 어떻게 보이나: 화면 찍기에 나오게 바꿔 한 번 띄워 사진으로
     $sf = Get-ChildItem -LiteralPath (Join-Path $App 'macro-1') -Filter '*.ps1' | Where-Object { [System.IO.File]::ReadAllText($_.FullName, $utf8).Contains('public class McStrip') } | Select-Object -First 1
-    if($sf){ $st = [System.IO.File]::ReadAllText($sf.FullName, $utf8); $i = $st.IndexOf('public class McStrip'); $cs = $st.Substring($i, $st.IndexOf("`n`"@", $i) - $i).Replace('(h, 0x11)', '(h, 0)')
+    if($sf){ $st = [System.IO.File]::ReadAllText($sf.FullName, $utf8); $i = $st.IndexOf('public class McStrip'); $cs = $st.Substring($i, $st.IndexOf("`n`"@", $i) - $i).Replace('(h, 0x11)', '(h, 0)').Replace('U.Con()', 'IntPtr.Zero')
       Add-Type -TypeDefinition ("using System; using System.Runtime.InteropServices;`n" + $cs + "`npublic struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x, y; }")
       [McStrip]::Start($false); [McStrip]::Say("3/9번 · '수량' 칸 ← 20", '   |   매크로가 하는 중 — 마우스·키보드는 쉬어 주세요 · F9 = 끝내기', $false); Start-Sleep 5; Shot 'strip-run'; [McStrip]::Say('✋ 매크로가 멈춰서 기다려요 — 검은 창을 보세요', '', $true); Start-Sleep 1; $sp = [Hand]::Strip(); Shot 'strip-wait'; [McStrip]::Stop(); Start-Sleep 1; Ok ($sp -like '보임 지나감*' -and [Hand]::Strip() -eq '없음') ('무설치 띠: ' + $sp) }
   } catch { Ok $false ('무설치 띠를 못 띄움: ' + $_.Exception.Message) }
