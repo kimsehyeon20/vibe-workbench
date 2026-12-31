@@ -17,6 +17,12 @@ function rlEnd(run) {
 }
 
 /* 로그 글 → 실행(run) 목록. 각 실행: { name, start, end, result: done|stopped|cut, stopReason, steps(실행 순서), stat: Map(key → 동작별 집계) } */
+/* 엑셀 반복을 다 못 돌고 끝난 실행 → '📗 16줄 했음 · 실패 1 · 엑셀 19번째 줄에서 멈춤' */
+function rlRows(r) {
+  if (r.rows || !r.rowN || r.rowEnd) return r.rows || '';
+  const n = r.rowN - (r.rowOpen ? 1 : 0) - (r.rowBad || 0) - (r.rowChk || 0);
+  return `📗 ${n > 0 ? `${n}줄 ${r.dry ? '봤음' : '했음'}` : '다 한 줄 없음'}${r.rowBad ? ` · 실패 ${r.rowBad}` : ''}${r.rowChk ? ` · 확인 필요 ${r.rowChk}` : ''} · 엑셀 ${r.rowAt}번째 줄${r.rowOpen ? '에서' : '까지 하고'} ${r.dry || r.result !== 'stopped' ? '끝남' : '멈춤'}`;
+}
 function rlParse(text) {
   const runs = []; let cur = null, bad = 0, pendDry = false, pend = {};   // [시험 실행] 줄은 '=== 시작' 앞에 찍힘 → 다음 실행에 붙임
   const newRun = (name, t) => { cur = { name, start: t, end: '', result: 'cut', stopReason: '', dry: pendDry, ...pend, count: 0, last: null, stat: new Map(), events: 0 }; runs.push(cur); };
@@ -42,7 +48,9 @@ function rlParse(text) {
     if (msg.startsWith('=== 끝까지')) { cur.result = 'done'; cur.end = t; return; }
     if (msg.startsWith('=== 멈춤')) { cur.result = 'stopped'; cur.end = t; cur.stopReason = msg.replace(/^=== 멈춤:?\s*/, ''); return; }
     cur.end = t;
-    if (msg.startsWith('[요약] 📗 ')) { cur.rows = msg.slice(5).slice(0, 120); return; }   // 줄마다 결과 (Q3): 완료 12 · 실패 2
+    if (msg.startsWith('[요약] 📗 ')) { cur.rows = msg.slice(5).slice(0, 120); cur.rowEnd = true; return; }   // 줄마다 결과 (Q3): 완료 12 · 실패 2
+    const rw = /^📗 (?:(\d+)줄(?:: (.*))?$|[A-Z]+\d+ 칸이 비어 반복을 끝내요|이번에는 \d+줄만)/.exec(msg);   // 📗 지금 몇 번째 줄 (W4 평가 46: 멈췄을 때 '16줄 완료 · 17번째 줄에서 멈춤')
+    if (rw) { if (!rw[1]) { cur.rowEnd = true; if (!cur.rows && cur.rowN) cur.rows = `📗 ${cur.rowN}줄`; } else if (rw[2] === undefined) { cur.rowN = (cur.rowN || 0) + 1; cur.rowAt = Number(rw[1]); cur.rowOpen = true; } else { const k = /^실패/.test(rw[2]) ? 'rowBad' : /→ 확인 필요/.test(rw[2]) ? 'rowChk' : /^확인 필요라/.test(rw[2]) ? 'rowOld' : ''; if (k) cur[k] = (cur[k] || 0) + 1; cur.rowOpen = false; if (/^확인 필요라/.test(rw[2])) cur.rowAsk = true; } return; }
     if (msg.startsWith('[치움]')) { cur.guard = (cur.guard || 0) + 1; return; }   // 🧹 갑자기 뜬 창을 눌러 치움 (Q2)
     if (msg.startsWith('▶')) {
       const body = msg.replace(/^▶\s*/, ''), im = /\s+#([0-9A-Za-z_-]+)$/.exec(body);
@@ -73,7 +81,7 @@ function rlParse(text) {
     else if (msg.startsWith('[AI]')) st.ai++;
     else if (msg.startsWith('[사람]')) st.human++;
   });
-  return { runs, bad };
+  runs.forEach(r => { r.rows = rlRows(r); }); return { runs, bad };
 }
 
 /* 2026.12 까지의 말 → 지금 말: 웹 요소 '저장'(단추) → '저장' 단추 · 웹 요소 (id 'x') → 칸 (id 'x') */

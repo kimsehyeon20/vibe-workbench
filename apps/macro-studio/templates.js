@@ -16,25 +16,24 @@ function tplPracticeUrl() { if (typeof deskOn === 'function' && deskOn()) return
 const TEMPLATES = [
   {
     id: 'excel-to-web', ico: '📗→🌐', name: '엑셀 목록을 웹 양식에 한 줄씩 입력',
-    desc: '엑셀 A열을 2번째 줄부터 한 칸씩 읽어 브라우저 입력칸에 넣고 저장, 옆 칸에 "완료"를 적어요. 빈 칸을 만나면 끝나요. 파일·칸 옆의 이름표만 채우면 돼요.',
+    desc: '엑셀 한 줄에 한 건씩 웹 양식에 넣고 저장해요. 엑셀의 머리글 줄과 첫 줄을 붙여넣으면 열마다 넣을 칸을 만들어 줘요. 한 건을 이미 녹화했다면 견본 대신 그 작업방에서 "📗 엑셀 목록으로 여러 번"을 누르세요.',
     vars: [],
     steps: () => [
-      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝 — 파일을 적거나 엑셀에 열어 두세요', children: [
+      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', mark: 'H', note: '{줄} = 2, 3, 4 … · {값} = 그 줄 A열 값 (1번째 줄은 머리글). A열이 빈 칸이면 끝. 결과(완료·실패)는 비어 있는 H열에 — 엑셀은 열어 두거나 파일을 적으세요', children: [
         { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부를 적으세요 (예: 그룹웨어)' },
         tplSet('', '{값}', { note: '값을 넣을 칸 옆의 이름표 (예: 성명). 글자·날짜·고르는 칸·체크박스 다 돼요 — 원래 있던 글자는 바꿔 써요' }),
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
-        { type: 'excel', file: '', sheet: '', pos: 'cell', cell: 'B{줄}', col: 'B', src: 'text', value: '완료', save: false, note: '옆 칸에 완료 표시 (다시 돌릴 때 어디까지 했는지 보여요)' },
       ] },
     ],
   },
   {
     id: 'excel-to-web-resume', ico: '📗→🌐✔', name: '엑셀 목록 입력 — 한 줄은 건너뛰고, 실패는 표시하고 계속',
-    desc: '엑셀 A열을 한 줄씩 웹 양식에 넣고, B열에 결과(완료·실패·확인 필요)를 저절로 적어요. 안 되는 줄은 그 줄만 넘기고 계속하니 밤새 돌려도 한 줄 때문에 멈추지 않아요. 다시 돌리면 완료가 아닌 줄만 해요.',
+    desc: '엑셀을 한 줄씩 웹 양식에 넣고, 빈 열에 결과(완료·실패·확인 필요)를 저절로 적어요. 안 되는 줄은 그 줄만 넘기고 계속하니 밤새 돌려도 한 줄 때문에 멈추지 않아요. 다시 돌리면 완료가 아닌 줄만 해요.',
     vars: [],
     steps: () => [
-      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', mark: 'B', rowFail: 'next', note: 'A열 값을 한 줄씩. 결과는 B열에 저절로 — B열을 비워 두세요. 파일을 적거나 엑셀에 열어 두세요', children: [
+      { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', mark: 'H', rowFail: 'next', note: 'A열 값을 한 줄씩. 결과는 H열에 저절로 — H열을 비워 두세요(다른 빈 열로 바꿔도 돼요). 파일을 적거나 엑셀에 열어 두세요', children: [
         { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },
-        { type: 'url', url: 'https://', note: '줄마다 새로 시작할 입력 화면의 주소 (앞 줄이 도중에 안 됐어도 처음 화면부터)' },
+        { type: 'scene', on: 'web', url: 'https://', win: '', diff: 'new', fit: false, note: '줄마다 새로 시작할 입력 화면의 주소 (앞 줄이 도중에 안 됐어도 처음 화면부터, 쓰던 탭에서 다시 열어요)' },
         tplSet('', '{값}', { note: '값을 넣을 칸 옆의 이름표 (예: 성명) — 못 넣으면 이 줄은 실패로 적고 다음 줄' }),
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
       ] },
@@ -288,7 +287,7 @@ function tplOpen() {
   if (ms) ms.onclick = () => { const it = tplMineAdd(activeLoop(), document.getElementById('tpl-mine-vals').checked); if (!it) { toast('저장하지 못했어요 (브라우저 저장 공간)'); return; } toast(`"${it.name}" 을(를) 내 견본으로 저장했어요`); tplOpen(); };
   body.querySelectorAll('[data-tpl]').forEach(b => {
     b.onclick = () => {
-      const l = tplCreate(b.dataset.tpl); if (!l) return;
+      const l = tplCreate(b.dataset.tpl); if (!l) return; if (/^excel-to-web/.test(b.dataset.tpl) && typeof rowsOpen === 'function') setTimeout(() => rowsOpen(l), 0);   // 머리글을 붙여넣어 칸부터 (rows.js)
       tplClose();
       let n = 0; walkOn(l.steps, s => { if (stepIssue(s)) n++; }); toast(`"${l.name}" 작업방을 만들었어요 — ${n ? `빨간 표시 ${n}곳을 채우세요` : '채울 곳 없이 바로 돌려 볼 수 있어요'}`);
     };

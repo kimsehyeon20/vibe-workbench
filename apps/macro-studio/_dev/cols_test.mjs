@@ -1,6 +1,6 @@
 // 개발용: 📗 한 줄에서 여러 열 읽기(W4) 시험.  node apps/macro-studio/_dev/cols_test.mjs [출력폴더]
 // 1) 칸 값을 읽는 모양: 그대로 · (날짜) 2026-01-12 · (숫자) ₩1,200,000 → 1200000 — 만들어진 매크로의 ExcelGet / excel_get 을 그대로 떼어 가짜 칸에서 돌려 둘이 같은지
-// 2) 📗 엑셀 목록으로 여러 번 (sheet.js): 붙여넣은 머리글 읽기 · 칸 짝짓기 · 녹화한 동작을 반복으로 감싸기
+// 2) 📗 엑셀 목록으로 여러 번(rows.js)은 rowsui_test.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
