@@ -1,8 +1,15 @@
 # apps/macro-studio 를 진짜 윈도우에서 사람처럼 써 보는 시험 (배포와 무관, 비밀 값 없음, 저장소에 아무것도 안 씀)
 name: 매크로 설계소 — 윈도우 시험
 
+run-name: ${{ inputs.id && format('자유 사용 {0}', inputs.id) || '' }}
+
 on:
   workflow_dispatch:
+    inputs:   # 비우면 아래 7대 시험. script 를 주면 그 대본대로 한 대만 만지고 화면 사진을 기록에 적음 (_dev/win/free.mjs 가 부름)
+      script: { description: '대본 (gzip + base64)', required: false, default: '' }
+      id: { description: '이름표', required: false, default: '' }
+      how: { description: 'py 또는 ps', required: false, default: 'py' }
+      state: { description: '이어서 쓸 작업방 (gzip + base64)', required: false, default: '' }
   pull_request:
     paths: ['apps/macro-studio/**', '.github/workflows/macro-studio-windows.yml']
 
@@ -10,11 +17,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: macro-studio-windows-${{ github.ref }}
+  group: macro-studio-windows-${{ github.ref }}${{ inputs.id }}
   cancel-in-progress: true
 
 jobs:
+  free:
+    if: ${{ inputs.script }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: 빌린 윈도우 준비
+        shell: powershell
+        run: |
+          New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name ApplicationLocaleValue -Value 'ko' -PropertyType String -Force | Out-Null
+          Set-Culture ko-KR; Set-WinHomeLocation -GeoId 134; Set-TimeZone -Id 'Korea Standard Time'
+          if(Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue){ Set-DisplayResolution -Width 1440 -Height 900 -Force }
+          node apps/macro-studio/_dev/blind/make_box.mjs apps/macro-studio "$env:RUNNER_TEMP\box"
+          if($LASTEXITCODE){ exit 1 }
+          Move-Item -LiteralPath "$env:RUNNER_TEMP\box\바탕 화면\macro-studio" -Destination ([Environment]::GetFolderPath('DesktopDirectory'))
+      - name: 대본대로 만지기
+        shell: powershell
+        env:
+          SCRIPT: ${{ inputs.script }}
+          STATE: ${{ inputs.state }}
+          HOW: ${{ inputs.how }}
+        run: |
+          $f = "$env:RUNNER_TEMP\script.txt"; $m = New-Object System.IO.Compression.GZipStream (New-Object System.IO.MemoryStream (,[Convert]::FromBase64String($env:SCRIPT))), ([System.IO.Compression.CompressionMode]::Decompress); $o = [System.IO.File]::Create($f); $m.CopyTo($o); $o.Close()
+          powershell -NoProfile -ExecutionPolicy Bypass -STA -File apps\macro-studio\_dev\win\free.ps1 -App (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'macro-studio') -Out "$env:RUNNER_TEMP\free" -Script $f -How $env:HOW -State $env:STATE
+      - name: 사진 내보내기
+        if: always()
+        shell: powershell
+        run: node apps/macro-studio/_dev/win/free.mjs emit "$env:RUNNER_TEMP\free"
   windows:
+    if: ${{ !inputs.script }}
     runs-on: windows-latest
     timeout-minutes: 35
     strategy:
