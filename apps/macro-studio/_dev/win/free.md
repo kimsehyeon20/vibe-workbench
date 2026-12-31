@@ -11,7 +11,7 @@
 | `paste 글` | 복사해서 붙여넣기 |
 | `key ctrl+s` · `key alt+tab` · `key win+d` · `key f9` · `key tab tab enter` | 키 |
 | `wait 3` · `waitfor "글자" 20` | 기다리기 · 그 글자가 보일 때까지 |
-| `open https://…` · `open notepad` · `open "바탕화면\폴더"` | 엣지·프로그램·폴더 열기 |
+| `open https://…` · `open 업무포털`(연습용 회사 화면) · `open notepad` · `open "바탕화면\폴더"` | 엣지·프로그램·폴더 열기 |
 | `look` · `look 100 200 400 300` | 사진 찍기 · 그 부분만 |
 | `windows` · `list "창 제목 일부"` | 떠 있는 창들 · 그 창 안에 보이는 단추·글과 자리 |
 | `file "바탕화면\a.txt"` · `mkfile "바탕화면\a.csv" "이름\t수량\n장갑\t20"` · `clip` | 파일·폴더 내용 보기 · 글 파일 만들기 · 복사된 글 보기 |

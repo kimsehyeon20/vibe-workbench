@@ -1,6 +1,6 @@
 ﻿# 개발용: 진짜 윈도우를 '대본'대로 만지고, 동작마다 화면 사진을 돌려줌 (자유 사용 평가 · 버그 다시 겪어 보기). free.mjs 가 GitHub 의 빌린 윈도우에서 돌림
 # - 대본 한 줄 = 손동작 하나. 마우스·키보드를 진짜로 움직이므로 쓰고 있는 PC 에서는 돌리지 말 것. 명령 설명은 free.md
-param([string]$App, [string]$Out, [string]$Script, [string]$How = 'py', [string]$State = '')
+param([string]$App, [string]$Out, [string]$Script, [string]$How = 'py', [string]$State = $env:STATE)
 $ErrorActionPreference = 'Stop'; [void][System.IO.Directory]::CreateDirectory($Out); [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -95,7 +95,7 @@ function Act([string]$line){
     'wait' { Start-Sleep -Milliseconds ([int]([double]$a[0] * 1000)); return '' }
     'waitfor' { $sec = $(if($a.Count -gt 1){ [double]$a[1] } else { 20 }); $t0 = [DateTime]::Now; while(([DateTime]::Now - $t0).TotalSeconds -lt $sec){ $e = $null; try { $e = Find $a[0] '' } catch {}; if($e){ return (" → {0:0.0}초 만에 보임" -f ([DateTime]::Now - $t0).TotalSeconds) }; Start-Sleep -Milliseconds 400 }; return " → ✗ $sec 초를 기다려도 안 보임" }
     'program' { return (StartApp) }
-    'open' { $t = Path1 $a[0]; if($t -match '^https?://'){ Start-Process msedge -ArgumentList ('"' + $t + '"') } else { if($a.Count -gt 1){ Start-Process -FilePath $t -ArgumentList (($a[1..9] | Where-Object { $_ } | ForEach-Object { '"' + (Path1 $_) + '"' }) -join ' ') } else { Start-Process -FilePath $t } }; Start-Sleep 2; return '' }
+    'open' { $t = $(if($a[0] -eq '업무포털'){ $k = [Uri](Join-Path (Split-Path -Parent $PSScriptRoot) 'blind\web\office.html'); $k.AbsoluteUri } else { Path1 $a[0] }); if($t -match '^(https?|file)://'){ Start-Process msedge -ArgumentList ('"' + $t + '"') } else { if($a.Count -gt 1){ Start-Process -FilePath $t -ArgumentList (($a[1..9] | Where-Object { $_ } | ForEach-Object { '"' + (Path1 $_) + '"' }) -join ' ') } else { Start-Process -FilePath $t } }; Start-Sleep 2; return '' }
     'windows' { $o = ''; foreach($w in (Wins)){ try { $r = Rect $w; if($w.Current.Name -and $r){ $o += "`n      '" + $w.Current.Name + "' (" + [int]$r.X + ', ' + [int]$r.Y + ') ' + [int]$r.Width + 'x' + [int]$r.Height } } catch {} }; return $o }
     'list' { $o = ''; $k = 0; foreach($w in (Wins)){ try { if($w.Current.Name -notlike ('*' + $a[0] + '*')){ continue }; $o += "`n    [창] '" + $w.Current.Name + "'"; foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($k -lt 260 -and $e.Current.Name.Trim() -and (Vis $e)){ $r = Rect $e; $k++; $nm = $e.Current.Name; if($nm.Length -gt 90){ $nm = $nm.Substring(0, 90) + '…' }; $o += "`n      " + (Kind $e) + " '" + ($nm -replace '\s+', ' ') + "' (" + [int]($r.X + $r.Width / 2) + ', ' + [int]($r.Y + $r.Height / 2) + ')' + $(if(-not $e.Current.IsEnabled){ ' 회색' }) } } catch {} } } catch {} }; return $o }
     'clip' { return ' → 복사해 둔 글: ' + [System.Windows.Forms.Clipboard]::GetText() }

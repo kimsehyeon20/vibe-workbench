@@ -23,6 +23,6 @@ const lines = log.split('\n').map(l => l.replace(/^\ufeff?\d{4}-\d\d-\d\dT[\d:.]
 for (const l of lines) { const m = /^@@F (\S+) (\d+) (\S+)$/.exec(l); if (m) (parts[m[1]] = parts[m[1]] || [])[+m[2]] = m[3]; }
 const hidden = path.join(path.dirname(path.resolve(b)), '.keep', path.basename(b)); let n = 0;
 for (const [k, v] of Object.entries(parts)) { const f = Buffer.from(k, 'base64').toString('utf8'), d = Buffer.from(v.join(''), 'base64'), p = f.startsWith('keep/') ? path.join(hidden, f.slice(5)) : path.join(b, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, /\.jpg$/.test(f) ? d : zlib.gunzipSync(d)); if (/\.jpg$/.test(f)) n++; }
-const i = lines.indexOf('@@LOG'), j = lines.indexOf('@@END'), text = i < 0 ? '대본을 시작하지 못했어요. 기록 끝:\n' + lines.slice(-40).join('\n') : lines.slice(i + 1, j < 0 ? undefined : j).filter(l => !/^@@F /.test(l)).join('\n');
+const i = lines.indexOf('@@LOG'), j = lines.indexOf('@@END'), text = i < 0 ? '대본을 시작하지 못했어요. 기록 끝:\n' + lines.slice(0, lines.findIndex(l => /^##\[error\]/.test(l)) + 1 || undefined).slice(-25).join('\n') : lines.slice(i + 1, j < 0 ? undefined : j).filter(l => !/^@@F /.test(l)).join('\n');
 fs.writeFileSync(path.join(b, 'log.txt'), text + '\n'); fs.mkdirSync(hidden, { recursive: true }); fs.writeFileSync(path.join(hidden, 'run.txt'), `${run.id} ${job.id} ${job.conclusion} ${Math.round((Date.now() - t0) / 1000)}초\n`);
 console.log(text + `\n\n(사진 ${n}장: ${path.resolve(b)}/001.jpg … · ${Math.round((Date.now() - t0) / 1000)}초 걸림)`);
