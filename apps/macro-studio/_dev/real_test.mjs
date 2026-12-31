@@ -1,7 +1,7 @@
 // 개발용: 🎯 한 일 = 다시 한 일, 작은 것들 (Y3-D).  node apps/macro-studio/_dev/real_test.mjs [출력폴더]
 // 두 번 눌러 여는 칸 · 떠 있는 메뉴(PopupHost) · 브라우저 탭 이름의 메모리 숫자 · 입력기가 거짓말한 글자 · 이어서 녹화한 것이 다른 페이지일 때
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
-import { loadApp } from './harness.mjs'; import { tools, runPs, runPy, runCs, psTree, keyed, here } from './uia_harness.mjs';
+import { loadApp } from './harness.mjs'; import { tools, psFn, runPs, runPy, runCs, psTree, keyed, here } from './uia_harness.mjs';
 
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'real-')); fs.mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0; const notes = [], ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
@@ -37,6 +37,39 @@ if (T.pwsh) {
   TABS.forEach(([k, n, , w]) => eq(g[k], w, `파이썬 탭 '${n}' ${g[k] === undefined ? r.err.slice(-300) : ''}`)); eq(g.at, '60', '파이썬 녹화한 자리의 탭');
 }
 
+/* ---------- 페이지 안의 다른 것이 덮은 단추 ---------- */
+const PAGE = more => [['', 'w', 'Window', '창', 0, 0, 1000, 800, ''], ['w', 'd', 'Document', '결재', 0, 50, 1000, 750, ''], ['d', 'g', 'Group', '', 0, 100, 1000, 300, ''], ['g', 'b', 'Button', '승인', 100, 200, 100, 40, ''], ['b', 'bt', 'Text', '승인', 120, 210, 60, 20, ''], ...more];
+const OVER = [['free', [], ''], ['pop', [['d', 'm', 'Group', '공지', 50, 150, 400, 300, ''], ['m', 'x', 'Button', '닫기', 90, 190, 200, 60, '']], "'닫기'"], ['noname', [['d', 'm', 'Group', '', 50, 150, 400, 300, '']], '다른 것'], ['again', [['d', 'b2', 'Button', '승인', 100, 200, 100, 40, '']], ''], ['veil', [['d', 'v', 'Document', '막', 0, 50, 1000, 750, '']], "'막'"], ['beside', [['d', 'm', 'Button', '반려', 210, 200, 100, 40, '']], '']];
+const CLICK = { id: 'a', type: 'webclick', name: '승인', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 1, every: 0, notfound: 'pause', atX: 150, atY: 220, rec: { name: '승인', ctype: 'button', nth: 1, count: 1, off: 0, dx: 0, dy: 0, zone: 'page', url: 'https://ep.kr/a', app: 'msedge', title: '결재' } };
+const OPS = G.genPS1(LOOP([CLICK])), OPY = G.genPY(LOOP([CLICK]));
+ok(OPS.includes('function PageOver') && OPY.includes('def page_over') && !G.genPS1(LOOP([{ ...CLICK, rec: { ...CLICK.rec, zone: '' } }])).includes('PageOver') && !G.genPY(LOOP([{ ...CLICK, ctype: 'checkbox' }])).includes('page_over'), '녹화한 페이지 안의 누르기에만 (체크 칸·창 밖은 빼고)');
+if (T.pwsh) {
+  const fn = n => psFn(OPS, n), r = runPs(out, T.pwsh, OPS, [fn('PageOver'), fn('PageClear'), 'function DrySay($m){}', "function ErrorPause($w){ $script:LOG += $w; return 'skip' }",
+    ...OVER.map(([k, m]) => `${psTree(PAGE(m), 'd')}; $script:webEl = [FakeUia]::At('b'); '${k} ' + (PageOver 150 220)`),
+    `${psTree(PAGE(OVER[1][1]), 'd')}; $script:webEl = [FakeUia]::At('b'); $script:LOG = @(); 'ask ' + (PageClear 150 220) + '|' + ($script:LOG -join ';')`, "$script:LOG = @(); 'go ' + (PageClear 150 220 $false) + '|' + ($script:LOG -join ';')", "$script:webEl = $null; 'none ' + (PageClear 150 220)"], 'over'), g = keyed(r.out);
+  OVER.forEach(([k, , w]) => eq(g[k] || '', w, `무설치 덮임 ${k} ${g[k] === undefined ? r.err.slice(0, 300) : ''}`));
+  eq([g.ask, g.go, g.none], ["False|누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요", "False|[주의] 누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요", 'True'], '무설치: 덮여 있으면 안 누르고 묻기·건너뛰기');
+}
+{
+  const block = OPY.slice(OPY.indexOf('def page_over('), OPY.indexOf('\n\n', OPY.indexOf('def page_clear('))).split(/\n(?=\S)/).filter(x => /^(def page_|# =====)/.test(x)).join('\n');
+  const r = runPy(out, T.py || 'python3', OPY, [`exec(${JSON.stringify(block)}, g)`, "g['error_pause'] = lambda w, keys='': (LOG.append(w), 'skip')[1]", ...OVER.map(([k, m]) => `build(${JSON.stringify(PAGE(m))}, 'd'); g['_web_el'][0] = fake_uia._S['ids']['b']; print('${k}', g['page_over'](150, 220))`),
+    `build(${JSON.stringify(PAGE(OVER[1][1]))}, 'd'); g['_web_el'][0] = fake_uia._S['ids']['b']; LOG.clear(); print('ask', g['page_clear'](150, 220), LOG[0], sep='|')`, "LOG.clear(); print('go', g['page_clear'](150, 220, False), LOG[0], sep='|')"].join('\n'), 'over'), g = keyed(r.out.replace(/^(ask|go)\|/gm, '$1 '));
+  OVER.forEach(([k, , w]) => eq(g[k] || '', w, `파이썬 덮임 ${k} ${g[k] === undefined ? r.err.slice(-300) : ''}`));
+  eq([g.ask, g.go], ["False|누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요", "False|[주의] 누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요"], '파이썬: 덮여 있으면 안 누르고 묻기·건너뛰기');
+}
+
+/* ---------- 헛복사 · 끝났을 때 남은 대화 창 ---------- */
+{
+  const copy = { id: 'k', type: 'hotkey', preset: 'copy', copied: true }, own = { ...copy, preset: 'paste' }, p = G.genPS1(LOOP([copy])), y = G.genPY(LOOP([copy]));
+  ok(/\$cn = ClipNow[\s\S]*Copied \$cn/.test(p) && /_cn = clip_now\(\)[\s\S]*copied\(_cn\)/.test(y), '녹화할 때 복사가 됐던 Ctrl+C 는 이번에도 됐는지 봄'); ok(!G.genPS1(LOOP([own])).includes('ClipNow') && !G.genPY(LOOP([{ ...copy, copied: undefined }])).includes('clip_now()\n'), '붙여넣기·표시 없는 것에는 없음');
+  ok(p.includes('[McWin]::Left()') && y.includes('        left_note()') && !G.genPS1(LOOP([copy]), { part: true }).includes('[McWin]::Left()'), '끝에 남은 대화 창 알림 (이 동작만 실행할 때는 없음)');
+  X.migrateStep(own); const junk = { ...copy, copied: 'yes' }; X.migrateStep(junk); eq(junk.copied, undefined, '엉뚱한 값은 지움');
+  const cut = n => new RegExp('^def ' + n + '\\([^\\n]*\\n(?: [^\\n]*\\n)+', 'm').exec(y)[0];
+  const code = `import time as real\nclass time:\n    now = 0.0\n    monotonic = staticmethod(lambda: time.now)\n    @staticmethod\n    def sleep(s): time.now += s\nseq = [5, 5, 5, 6]\ndef clip_now(): return seq.pop(0) if len(seq) > 1 else seq[0]\n` + cut('copied') + `\nprint(copied(5), copied(0)); seq[:] = [5]; print(copied(5), round(time.now, 1))`;
+  const r = spawnSync(T.py || 'python3', ['-c', code], { encoding: 'utf8' }); eq(r.stdout.trim(), 'True True\nFalse 3.2', '파이썬 복사됐나: 번호가 바뀌면 됨 · 3초까지 ' + r.stderr.slice(-200));
+  if (T.pwsh) { const q = runPs(out, T.pwsh, OPS, ['$script:DryRun = $false; $script:seq = 0', psFn(p, 'Copied'), 'function ClipNow(){ $script:seq++; return $(if($script:seq -gt 3){ 6 } else { 5 }) }', "'a ' + (Copied 5) + (Copied 0)", "function ClipNow(){ 5 }; 'b ' + (Copied 5)"], 'copied'), g = keyed(q.out); eq([g.a, g.b], ['TrueTrue', 'False'], '무설치 복사됐나 ' + q.err.slice(0, 200)); }
+}
+
 /* ---------- ③ 녹화기 ---------- */
 if (!T.cs) notes.push('mono 없음: 녹화기 건너뜀');
 else {
@@ -52,12 +85,18 @@ else {
   static string Pop(bool popup, int x, int y) {
     FakeUia.Reset(); FakeUia.Add("", "p", "Pane", "PopupHost", 100, 100, 200, 300, ""); FakeUia.Add("p", "m", "Menu", "", 100, 100, 200, 300, ""); FakeUia.Add("m", "i1", "MenuItem", "Rename", 100, 100, 200, 30, ""); FakeUia.Add("m", "i2", "MenuItem", "Delete", 100, 130, 200, 30, ""); FakeUia.Add("m", "i3", "MenuItem", "숨은 것", 100, 130, 200, 20, "offscreen"); FakeUia.Add("i2", "t", "Text", "Delete 글", 110, 135, 50, 20, "");
     RecUia.Popup = delegate (IntPtr h) { return popup; }; return RecUia.Inside(FakeUia.At("p"), x, y).Current.Name;
+  }
+  // 진짜 윈도우 11: 메뉴 껍데기가 그것을 띄운 탐색기 창 '안'에 나옴
+  static string Owned(int x, int y) {
+    FakeUia.Reset(); FakeUia.Add("", "x", "Window", "서류 - 파일 탐색기", 0, 0, 900, 700, ""); FakeUia.Add("x", "f", "ListItem", "초안.txt", 100, 100, 300, 30, ""); FakeUia.Add("x", "p", "Pane", "PopupHost", 100, 100, 200, 300, ""); FakeUia.At("p").FakeHandle = 77; FakeUia.Add("p", "i1", "MenuItem", "Rename", 100, 100, 200, 30, "");
+    RecUia.Popup = delegate (IntPtr h) { return h.ToInt32() == 77; }; return RecUia.Inside(FakeUia.At("p"), x, y).Current.Name + "," + RecUia.Inside(FakeUia.At("x"), x, y).Current.Name;
   }`;
   const r = runCs(out, G.REC_CS, D, [
     ['cell2', 'return Cell("17", "any", "", true);'], ['cell1', 'return Cell("17", "any", "수량", false);'], ['unknown2', 'return Cell("", "", "수량", true);'], ['label', 'return Cell("수량", "any", "수량", false);'], ['same', 'return Cell("수량", "edit", "수량", false);'], ['word', 'return Cell("수량", "edit", "수량", true);'], ['unknown1', 'return Cell("", "", "수량", false);'],
     ['tab', 'return RecUia.TabName("받은 편지함 - 메모리 사용량 - 83.4 MB") + "|" + RecUia.TabName("A - B - Memory usage - 1,024 MB") + "|" + RecUia.TabName("메모리 사용량 - 안내") + "|" + RecUia.TabName(null);'],
     ['look', 'FakeUia.Reset(); FakeUia.Add("", "w", "Window", "창", 0, 0, 900, 600, ""); FakeUia.Add("w", "a", "TabItem", "일정 - 메모리 사용량 - 3 MB", 0, 0, 50, 20, ""); FakeUia.Add("w", "b", "TabItem", "일정 - 메모리 사용량 - 9.1 MB", 60, 0, 50, 20, ""); FakeUia.Add("w", "c", "TabItem", "메일", 120, 0, 50, 20, ""); return "" + RecUia.Look(FakeUia.At("w"), "일정", "tab", false).Hits.Count + RecUia.Look(FakeUia.At("w"), "메일", "tab", false).Hits.Count + RecUia.Look(FakeUia.At("w"), "없음", "tab", false).Hits.Count;'],
     ['pop', 'return Pop(true, 150, 115) + "|" + Pop(true, 120, 145) + "|" + Pop(true, 150, 350) + "|" + Pop(false, 150, 115);'],
+    ['owned', 'return Owned(150, 115);'], ['key', 'return RecCore.Key("*메모.txt - Notepad", false) + "|" + RecCore.Key("● a.js - b - Visual Studio Code", false) + "|" + RecCore.Key("*제목 없음 - 메모장", false) + "|" + RecCore.KeyOf("notepad", "*메모.txt - 메모장") + "|" + McWin.Flat("*메모.txt - Notepad") + "|" + McWin.Flat("● a.js") + "|" + McWin.Flat("a * b");'],
     ['which', 'return "" + RecHook.Which(Keys("qjsgh", 1), "번호") + RecHook.Which(Keys("qjsgh", 1), "앞 글\\r\\nqjsgh") + RecHook.Which(Keys("qjsgh", 0), "번호:") + RecHook.Which(Keys("ab", 0), "다른 글") + RecHook.Which(Keys("ab", 0), null);'],
     ['retext', 'RecCore c = new RecCore(); RecStep s = new RecStep(); s.Type = "text"; s.Text = "번호"; c.Steps.Add(s); string o = "" + c.Retext(s, "번호", "qjsgh") + s.Text + c.Retext(s, "번호", "x") + s.Text; s.SecretVar = "비밀번호"; return o + c.Retext(s, "qjsgh", "y") + s.Text;'],
   ], 'real');
@@ -65,6 +104,7 @@ else {
   eq(g.cell2, 'webclick*2:17 / webclick:=123', '표의 칸을 두 번 눌러 연 입력칸: 두 번 누르기가 남음'); eq(g.cell1, 'webclick:17 / webclick:수량=123', '한 번 눌러 열리는 칸도'); eq(g.unknown2, 'click*2 / webclick:수량=123', '무엇인지 모르고 두 번 누른 것');
   eq([g.label, g.same, g.word, g.unknown1], ['webclick:수량=123', 'webclick:수량=123', 'webclick:수량=123', 'webclick:수량=123'], '이름표·입력칸 자체를 누른 것은 전처럼 한 줄');
   const mem = /const TAB_MEM = '(.*?)';/.exec(app); ok(!!mem && G.REC_CS.includes('"' + mem[1] + '"'), '탭 이름 규칙이 녹화기에도 같음'); eq(g.tab, '받은 편지함|A - B|메모리 사용량 - 안내|', '탭 이름'); eq(g.look, '210', '녹화기도 메모리 숫자를 빼고 셈'); eq(g.pop, 'Rename|Delete|PopupHost|PopupHost', '떠 있는 메뉴의 진짜 항목 (제목 줄이 있는 창은 그대로)');
+  eq(g.owned, 'Rename,서류 - 파일 탐색기', '탐색기 창 안에 나오는 메뉴 껍데기'); eq(g.key, '메모.txt|a.js|제목 없음|메모.txt|메모.txt - notepad|a.js|a * b', '제목 앞의 저장 안 됨 표시(*·●)는 빼고 적고 견줌');
   eq(g.which, '011-1-1', '칸에 실제로 들어간 것: 한글·영문'); eq(g.retext, 'TrueqjsghFalseqjsghFalseqjsgh', '글 고치기 (비밀번호는 안 건드림)');
 }
 console.log(`한 일 = 다시 한 일 시험: ${pass} 통과 / ${fail} 실패  ${notes.join(' · ')}  (→ ${out})`); process.exitCode = fail ? 1 : 0;

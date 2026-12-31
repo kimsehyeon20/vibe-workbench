@@ -7,7 +7,7 @@ import os from 'node:os';
 import net from 'node:net';
 import http from 'node:http';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process'; import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { loadApp } from './harness.mjs';
 
@@ -103,6 +103,11 @@ try {
   await pg.evaluate(async () => { while (desk.lastBusy) await new Promise(r => setTimeout(r, 30)); await deskLasts(); }); ok(await pg.evaluate(() => { const l = state.loops[1], x = deskLast.get(l.folder); return !!x && x.kind === 'ok' && +x.at > desk.t0; }) && /녹화한 동작 3개/.test(await msg(pg)), '녹화하는 동안 예약으로 돈 결과가 녹화 안내(날짜·두 번 넣기 조심)를 안 덮음 ' + await msg(pg)); await pg.evaluate(() => { activeLoop().steps.splice(3); save(); renderAll(); });
   await until(async () => H.has('win').at(-1) === 'back'); await pg.evaluate(i => { activeId = state.loops[1].id; renderAll(); }); scene(`${L}; L '=== 시작: 작업방 2'; L '▶ 웹 요소 조회  #${id(0)}'; L '=== 끝까지'`); await pg.click('[data-desk="run"]'); await until(async () => /끝까지/.test(await msg(pg))); ok(/✔ 실행: 끝까지 했어요/.test(await msg(pg)), '새로 고침 뒤에도 실행·결과 ' + await msg(pg));
   await pg.goto('about:blank'); await sleep(3200); ok(!H.dead, '화면이 잠깐 끊겨도 창이 있으면 안 꺼짐'); await pg.goto(base + '/'); await until(() => pg.evaluate(() => desk.ready)); ok(!H.dead && await pg.locator('#desk-bar').count() === 1, '다시 이어짐'); await pg.evaluate(() => { activeId = state.loops[1].id; renderAll(); });
+  // 화면 파일 하나가 안 읽히면 (진짜 윈도우에서 6번에 1번: inDesk is not defined) 저절로 다시 읽음 · 끝내 안 되면 까닭을 말하고 못 만지게
+  { const n = errs.length, sha = 'sha256-' + createHash('sha256').update(/const DESK_AGAIN = '(.*?)';\n/.exec(read('desk.js').toString('utf8'))[1]).digest('base64'), page = fs.readFileSync(path.join(prog, 'app/index.html'), 'utf8'); ok(read('desk.js').toString('utf8').includes(`const DESK_AGAIN_SHA = '${sha}'`) && page.includes(`script-src 'self' '${sha}';`) && !page.includes('@AGAIN'), '다시 읽는 한 줄의 지문이 맞음 ' + sha);
+    let miss = 2; await pg.route('**/pick.js*', r => miss-- > 0 ? r.abort() : r.continue()); await pg.goto(base + '/').catch(() => {}); ok(await until(() => pg.evaluate(() => desk.ready && typeof roomMenu === 'function' && !document.body.inert && !sessionStorage.getItem('ms-again'))) && miss < 0, '두 번 못 읽어도 저절로 다시 읽어 멀쩡히 켜짐');
+    await pg.unroute('**/pick.js*'); await pg.route('**/pick.js*', r => r.abort()); await pg.goto(base + '/').catch(() => {}); ok(await until(() => pg.evaluate(() => document.body.inert && /파일을 다 읽지 못했어요 \(pick\.js\).*다시 여세요/.test(document.body.innerText)), 16000), '끝내 못 읽으면 까닭을 말하고 못 만지게 ' + await pg.evaluate(() => document.body.innerText.slice(0, 200)).catch(e => e.message));
+    await pg.unroute('**/pick.js*'); await pg.goto(base + '/'); ok(await until(() => pg.evaluate(() => desk.ready && !document.body.inert)), '다시 열면 멀쩡함'); errs.length = n; await pg.evaluate(() => { activeId = state.loops[1].id; renderAll(); }); }
   // 끊겼다 이어져도 못 받은 것부터
   { const n0 = await raw(port, { path: '/ev', h: { ...C, 'last-event-id': '0' }, first: 1 }); ok(/id: 1\n/.test(n0.b) && /"ev":/.test(n0.b), '다시 이으면 지난 것부터 ' + n0.b.slice(0, 80)); }
   // 큰 작업방: 나눠 보내는 자리에 이모지가 걸려도

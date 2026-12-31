@@ -1421,8 +1421,15 @@ class Web(http.server.BaseHTTPRequestHandler):
         n = 'index.html' if u.path == '/' else urllib.parse.unquote(u.path[1:])
         if n not in a.files:
             return self.reply(404, b'')
-        with open(a.files[n], 'rb') as f:
-            b = f.read()
+        for i in range(20):   # 갓 풀린 파일을 백신이 잠깐 붙잡고 있을 수 있음
+            try:
+                with open(a.files[n], 'rb') as f:
+                    b = f.read()
+                break
+            except OSError:
+                if i == 19:
+                    return self.reply(503, b'')
+                time.sleep(0.1)
         if n == 'index.html':
             b = b.replace(b'<script src="app.js', b'<script src="host.js"></script>\n<script src="app.js', 1)
             a.new_page()
@@ -1469,6 +1476,7 @@ class Web(http.server.BaseHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128   # 기본 5: 창이 파일 스무 개를 한꺼번에 달라고 하면 느린 PC 에서 넘쳐 하나쯤 못 읽음
     allow_reuse_address = not WIN   # 윈도우에서는 켜면 다른 프로그램과 포트를 같이 쓰게 됨
 
     def server_bind(self):

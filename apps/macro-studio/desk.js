@@ -563,7 +563,10 @@ async function deskBoot() {
   let warn = null;
   try {
     let h = await deskCall('hello'), o = null;
-    if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));   // 이 파일 뒤에 읽히는 것(pick·when·secret)까지 다 읽은 뒤에
+    if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
+    if (window.deskAgain) return;   // 못 읽은 파일이 있어 화면을 다시 읽는 중
+    if (window.deskLost) throw new Error(`프로그램 파일을 다 읽지 못했어요 (${window.deskLost})`);
+    try { sessionStorage.removeItem('ms-again'); } catch { /* */ }   // 이 파일 뒤에 읽히는 것(pick·when·secret)까지 다 읽은 뒤에
     const read = t => { try { const x = JSON.parse(t); return x && Array.isArray(x.loops) && x.loops.length ? x : null; } catch { return null; } };
     if (h.text) { o = read(h.text); if (!o) { h = await deskCall('hello', { alt: true }); o = read(h.text || ''); warn = { kind: 'bad', text: '작업방 파일이 깨져 있어 ' + (o ? '가장 최근 백업으로 열었어요' : '새로 시작해요') + ' (깨진 파일은 program 폴더에 workspace.bad.json 으로 남겼어요)' }; } }
     const web = h.web ? read(h.web) : null;
@@ -576,7 +579,7 @@ async function deskBoot() {
     await deskPut([]);   // 공용 도구(녹화기·메뉴)
     agtStart();   // 🔌 이 PC 의 AI 에이전트가 부탁한 것을 이제부터 받음 (켜 둔 때만, mcp.js)
     deskIconSoon();
-  } catch (e) { desk.msg = { kind: 'bad', text: 'PC 쪽과 연결하지 못했어요: ' + e.message }; deskBar(); deskShow(); }
+  } catch (e) { desk.msg = { kind: 'bad', text: 'PC 쪽과 연결하지 못했어요: ' + e.message + ' — 이 창을 닫고 프로그램을 다시 여세요' }; deskBar(); deskShow(); if (!desk.ready) document.body.inert = true; }   // 저장이 안 되는 화면에서 일하지 않게
 }
 function deskShow() { document.documentElement.classList.remove('desk-wait'); }   // "여는 중…" 걷기 (deskIndex 가 붙여 둠): 작업방을 읽기 전의 빈 화면에서 엉뚱한 단추를 누르지 않게
 function deskOfferWeb(web) {   // 웹에서 만든 것과 PC 에 있던 것이 둘 다 있음 → 묻고 새 작업방으로 더함 (덮어쓰지 않음)
@@ -593,9 +596,12 @@ const DESK_PAGE = 'studio.html';   // 만들기 화면. 프로그램 안에서�
 const DESK_APP = [DESK_PAGE, 'app.js', 'easy.js', 'ai.js', 'templates.js', 'lint.js', 'runlog.js', 'flow.js', 'share.js', 'doc.js', 'history.js', 'help.js', 'a11y.js', 'desk.js', 'pick.js', 'when.js', 'watch.js', 'dates.js', 'ask.js', 'rows.js', 'secret.js', 'mcp.js', 'style.css', 'ai.css', 'icon.svg', 'guide.html', 'first.html', 'practice.html',
   'vendor/anthropic-sdk-1.17.0.mjs', 'vendor/LICENSE-anthropic-sdk.txt', 'vendor/LICENSE-MIT-anthropic-sdk.txt'];
 const DESK_LIB = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENSE.txt', 'NOTICE.txt'];
-const DESK_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const DESK_CSP = "default-src 'self'; script-src 'self' '@AGAIN'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+/* 화면 파일 하나가 안 읽히면(느린 PC·백신이 붙잡음) 반쯤 켜진 채 멈춤 → 저절로 네 번까지 다시 읽음 (2026-12-31 진짜 윈도우에서 6번에 1번). 보안 규칙(CSP)에 지문으로 허락한 이 한 줄만 화면 안에서 돎 */
+const DESK_AGAIN = '(function(){var k="ms-again",n=+(sessionStorage.getItem(k)||0);addEventListener("error",function(e){var t=e.target,u=t&&(t.src||t.href);if(!u||window.deskLost||!/^(SCRIPT|LINK)$/.test(t.tagName))return;window.deskLost=u.split("/").pop().split("?")[0];if(n<4){window.deskAgain=true;sessionStorage.setItem(k,n+1);setTimeout(function(){location.reload()},300+700*n)}},true)})()';
+const DESK_AGAIN_SHA = 'sha256-hTdtQhR7pgq3duM989e7CTxYOhn2DVWPee9SsMDF0lw=';   // 위 글의 지문. 글을 고치면 같이 고침 (pyhost_test 가 맞춰 봄)
 function deskIndex(html) {   // 프로그램 안: 밖의 글꼴·주소 없이, 안에 든 코드만 돌게
-  return html.replace(/<html\b/, '<html class="desk-wait"').replace(/<link [^>]*https:\/\/cdn[^>]*>\s*/g, '').replace(/<link rel="manifest"[^>]*>\s*/, '').replace(/<meta charset="[^"]*">/i, m => `${m}\n<meta http-equiv="Content-Security-Policy" content="${DESK_CSP}">`);
+  return html.replace(/<html\b/, '<html class="desk-wait"').replace(/<link [^>]*https:\/\/cdn[^>]*>\s*/g, '').replace(/<link rel="manifest"[^>]*>\s*/, '').replace(/<meta charset="[^"]*">/i, m => `${m}\n<meta http-equiv="Content-Security-Policy" content="${DESK_CSP.replace('@AGAIN', DESK_AGAIN_SHA)}">\n<script>${DESK_AGAIN}</script>`);
 }
 function deskSite() { return String(location.origin || '').startsWith('http') ? location.origin + location.pathname.replace(/(index|studio)\.html$/, '') : ''; }
 function deskCrlf(b) { return utf8(new TextDecoder('utf-8', { ignoreBOM: true }).decode(b).replace(/\r?\n/g, '\r\n')); }   // 저장소는 줄바꿈을 LF 로 바꿔 두므로 받을 때 윈도우 줄바꿈으로(.bat 은 LF 면 윈도우에서 어긋남). BOM 은 그대로

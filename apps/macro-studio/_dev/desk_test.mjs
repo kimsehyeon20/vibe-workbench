@@ -38,7 +38,7 @@ const root = path.join(box, 'macro-studio'), prog = path.join(root, 'program');
   ok(need.length > 10 && need.every(n => D.DESK_APP.includes(n)), '화면이 쓰는 파일이 zip 에 다 있음: ' + need.filter(n => !D.DESK_APP.includes(n)));
   ok(!/https?:\/\//.test(pk) && !/manifest/.test(pk), '프로그램 화면에 바깥 주소·manifest 없음');
   ok(pk.includes('http-equiv="Content-Security-Policy"') && !/script-src[^;]*unsafe|connect-src[^;]*https/.test(pk), 'CSP: 안에 든 코드만, 밖으로 요청 없음');
-  ok(!/<script(?![^>]*\ssrc=)/.test(pk) && !/\son[a-z]+="/.test(pk), '안에 적힌 스크립트 없음(CSP 에 막힐 것 없음)');
+  ok((pk.match(/<script(?![^>]*\ssrc=)/g) || []).length === 1 && pk.indexOf('<script>(function(){var k="ms-again"') > 0 && !/\son[a-z]+="/.test(pk), '안에 적힌 스크립트는 지문으로 허락한 한 줄(못 읽은 파일 다시 읽기)뿐');
   const ps = fs.readFileSync(path.join(prog, 'studio.ps1')), bat = fs.readFileSync(path.join(root, 'STUDIO.bat')).toString('latin1');   // 받은 zip 안의 것
   ok(ps[0] === 0xEF && ps[1] === 0xBB && !/[^\r]\n/.test(ps.toString('latin1')), '받은 studio.ps1 은 BOM + CRLF'); ok(ps.toString('latin1').replace(/\r\n/g, '\n') === asSite('desktop/studio.ps1').toString('latin1') && (bat.match(/\r\n/g) || []).length > 8, '줄바꿈 말고는 그대로');
   ok(!/[^\x20-\x7E\r\n]/.test(bat) && !/[^\r]\n/.test(bat) && /program\\studio\.ps1/.test(bat), 'STUDIO.bat 은 영문만 + CRLF');
