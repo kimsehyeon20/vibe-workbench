@@ -43,7 +43,7 @@
 - 사람 넷: A 총무 이주임(받는 페이지 → 받기 → 풀기 → 켜기 → 첫 사용) · B 생산지원 박대리(매일 하는 신청을 맡김 → 돌림 → 수량만 30으로 → [저장]이 [등록]으로 바뀐 날 → 매일 8시) · C 신입 최사원(말뜻을 누르기 전에 짐작) · D 야간조 정반장(급하고 설명을 안 읽음, 작은 모델).
 - **가짜 PC** = `_dev/blind/` (Xvfb 화면 + openbox + 작업 표시줄 + 크로뮴 둘). 진짜인 것: 프로그램 화면과 `studio.py`, 녹화 엔진(REC_CS 를 mono 로), 만들어진 매크로(같은 설계도의 파이썬판). 흉내인 것: 윈도우 훅·UIA 나무(`dom_nodes.mjs`)·작업 스케줄러·바탕화면 아이콘·"Windows의 PC 보호" 창. **진짜 윈도우에서의 동작은 `_dev/win` 시험이 맡고, 여기서는 알아보기 쉬운지만 봄.**
 - 켜기: `export BLIND_DIR=<빈 폴더>` → `bash _dev/blind/eval.sh b1 2 <앱을 얼려 둔 사본> ready '{"4":{"save":"등록"}}'` → `node _dev/blind/mkprompt.mjs b1 B` → 새 에이전트에게 `$BLIND_DIR/u/b1/지시.md` 를 읽고 그대로 하라고만 함(의도·분야 설명 금지). C 는 띄우기 전에 `prep.sh c1`. 설치부터 하는 A 는 `ready` 대신 `site=<배포본 폴더>`(그 안에 `apps/macro-studio/` = `dist`).
-- 숫자: `node _dev/blind/score.mjs $BLIND_DIR/box/<이름>` (과제마다 동작 수·헛누름·회색 단추·도움말·저장된 줄). 필요한 것: Xvfb, openbox, tint2, xterm, xdotool, wmctrl, xclip, imagemagick, mono, gcc, python3-tk(3.12).
+- 숫자: `node _dev/blind/score.mjs $BLIND_DIR/box/<이름>` (과제마다 동작 수·헛누름·회색 단추·도움말·저장된 줄). 필요한 것: Xvfb, openbox, tint2, xterm, xdotool, wmctrl, xclip, imagemagick, x11-utils(xprop·xwininfo — 없으면 창을 못 알아봐 녹화가 조용히 비어 버림), mono, gcc, python3-tk(3.12).
 - **한계(보고에 꼭 적기)**: 평가자는 사람이 아니라 AI 이고, 녹화·실행은 리눅스 대역임.
 
 | 번호 | 할 일 | 상태 |

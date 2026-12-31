@@ -178,6 +178,13 @@ class Win:
     def screen(self):
         return (self.u.GetSystemMetrics(0), self.u.GetSystemMetrics(1)) if WIN else (0, 0)
 
+    def area(self):   # 창을 놓을 수 있는 자리(왼쪽 위, 너비·높이) = 화면에서 작업 표시줄을 뺀 것
+        if WIN:
+            r = (ctypes.c_long * 4)()
+            if self.u.SystemParametersInfoW(0x30, 0, r, 0) and r[2] > r[0] and r[3] > r[1]:
+                return r[0], r[1], r[2] - r[0], r[3] - r[1]
+        return (0, 0) + tuple(self.screen())
+
     def say(self, t):
         if WIN:
             self.u.MessageBoxW(None, t, TITLE, 0x10040)   # 앞으로 + 알림 그림
@@ -324,22 +331,25 @@ class Win:
         if not exe:   # 엣지도 크롬도 없으면 평소 쓰는 브라우저의 탭으로
             self.open(url)
             return
-        w, h = self.size()
+        x, y, w, h = self.size()
         self.fresh = time.monotonic() + 60
-        self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
+        self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--window-position=%d,%d' % (x, y), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
                                       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] + self.more())
 
     def more(self):
         return []
 
-    def size(self):   # 넓은 배치(1100 넘음)가 되는 크기. 작은 화면이면 화면 안에 들어가게 (브라우저는 확대 비율을 뺀 크기로 셈)
-        w, h = self.screen(); k = 1.0
+    def size(self):   # 넓은 배치(1100 넘음)가 되는 크기로 가운데에. 작은 화면이면 작업 표시줄에 안 가리게 (브라우저는 확대 비율을 뺀 크기로 셈)
+        x, y, w, h = self.area(); k = 1.0
         if WIN:
             try:
                 k = max(1.0, self.u.GetDpiForSystem() / 96.0)
             except Exception:
                 pass   # 옛 윈도우 10 이전
-        return min(1280, int(w / k)) if w else 1280, min(860, int(h / k) - 40) if h else 860
+        if not w or not h:
+            return 0, 0, 1280, 860
+        x, y, w, h = int(x / k), int(y / k), int(w / k), int(h / k); a, b = min(1280, w), min(860, h)
+        return x + (w - a) // 2, y + (h - b) // 2, a, b
 
     def window(self):   # 우리 창 찾기: 우리가 켠 브라우저의 창, 없으면 제목으로 (한 번 우리 창을 봤으면 그 뒤로는 제목만 같은 다른 폴더의 창을 안 봄)
         if not WIN:

@@ -2,7 +2,7 @@
 //   node free.mjs run <대본.txt> <결과 폴더> [py|ps] [이어서 할 workspace.json]   → 돌리고 끝날 때까지 기다렸다가 사진·기록을 풀어 놓음
 //   node free.mjs emit <폴더>   → (빌린 PC 에서) 사진·파일을 글자로 바꿔 기록에 적기
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { execFileSync } from 'node:child_process';
-const [cmd, a, b, how = 'py', state] = process.argv.slice(2), REPO = 'kimsehyeon20/vibe-workbench', REF = process.env.FREE_REF || 'claude/macro-recorder', WF = 'macro-studio-windows.yml';
+const [cmd, a, b, how = 'py', state] = process.argv.slice(2), REPO = 'kimsehyeon20/vibe-workbench', REF = process.env.FREE_REF || 'claude/macro-free', WF = 'macro-studio-windows.yml';
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 if (cmd === 'emit') {
   if (fs.existsSync(a)) for (const f of walk(a)) { const s = (/\.jpg$/.test(f) ? fs.readFileSync(f) : zlib.gzipSync(fs.readFileSync(f))).toString('base64'), n = Buffer.from(path.relative(a, f).replace(/\\/g, '/')).toString('base64'); for (let i = 0, k = 0; i < s.length; i += 12000, k++) console.log(`@@F ${n} ${k} ${s.slice(i, i + 12000)}`); }
