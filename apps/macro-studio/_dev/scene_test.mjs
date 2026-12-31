@@ -110,6 +110,15 @@ const CASES = {
   win_unsure: [[W(1, 'b.txt - 메모장', 'notepad'), W(2, 'c.txt - 메모장', 'notepad')], win('a.txt', 'notepad'), null, ['skip'], ["ask 제목에 'a.txt' 이(가) 든 창이 없어요"]],   // 둘 중 무엇인지 모름 → 물음
   win_go: [[W(1, 'b.txt - 메모장', 'notepad')], win('Excel', '', { miss: 'go' }), null, [], []],
   win_ours: [[W(1, '매크로 설계소', 'msedge'), W(2, '매크로 목록', 'msedge')], win('매크로'), null, [], ['up 2']],
+  // 🪟 브라우저 창: 녹화할 때 보던 주소까지 (Y3-F). 예전에는 제목이 다르면 같은 프로그램의 아무 창으로 가서 엉뚱한 쪽지에 적었음
+  winu_same: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' }), W(2, '목록 (3)', 'msedge', { url: EP })], win('목록 - Edge', 'msedge', { url: EP }), null, [], ['up 2']],
+  winu_two: [[W(1, '목록 (새 제목)', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP })], win('목록', 'msedge', { url: EP }), null, [], ['up 1']],
+  winu_two2: [[W(1, '다른 제목', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP })], win('목록', 'msedge', { url: EP }), null, [], ['up 2']],   // 같은 주소가 둘이면 제목도 맞는 것
+  winu_title: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' }), W(2, '목록', 'msedge', { url: 'https://ep.example.com/list?m=9' })], win('목록', 'msedge', { url: EP }), null, [], ['up 2']],   // 주소는 달라졌어도 제목이 그 창
+  winu_open: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'msedge', { url: EP }), EP, [], ['open', 'up 9']],   // 하나뿐인 다른 페이지로 가지 않고 그 주소를 엶
+  winu_none: [[W(1, '메모장', 'notepad')], win('목록', 'msedge', { url: EP }), EP, [], ['open', 'up 9']],
+  winu_login: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'msedge', { url: EP }), LOGIN, ['skip'], ['open', "ask '목록' 창이 없어 주소를 열었는데 다른 화면이에요 (로그인 화면이면 로그인한 뒤 F8) — 있어야 할 주소: " + EP]],
+  winu_go: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'whale', { url: EP, miss: 'go' }), EP, [], []],
   // 자리로 누르는 동작
   click_ok: [[W(2, '목록', 'msedge', { url: EP + '&p=3' })], click(), null, [], ['click']],
   click_other: [[W(2, '로그인', 'msedge', { url: LOGIN })], click(), null, ['skip'], ['ask 녹화할 때와 다른 화면이라|' + LOGIN]],
@@ -123,8 +132,8 @@ const same = (name, got, lang) => {
 };
 const tree = l => l.flatMap(w => [['', 'w' + w.n, 'Window', w.title, 0, 0, 800, 600, 'cls=' + (/msedge|chrome|firefox/.test(w.app) ? 'Chrome_WidgetWin_1' : 'Notepad')], ...(/msedge|chrome|firefox/.test(w.app) ? [['w' + w.n, 'd' + w.n, 'Document', w.title, 0, 80, 800, 520, 'fw=Chrome ' + (w.url ? 'val=' + encodeURIComponent(w.url) : 'noval')]] : [])]);
 const psList = a => (a.length === 1 ? `@(,${a[0]})` : `@(${a.join(', ')})`);   // PowerShell 은 하나짜리 목록을 풀어 버림
-const fast = s => s.replace('$(if($go){ 3000 } else { 10000 })', '400').replace(/\$max = 20000/g, '$max = 2200').replace('$max = 8000', '$max = 1500').replace('-gt 3000){ return', '-gt 600){ return').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
-const all = G.genPS1(LOOP([web(), click()])), FN = ['SceneNow', 'SceneUp', 'SceneSite', 'SceneTab', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
+const fast = s => s.replace('$(if($web){ 5000 } elseif($go){ 3000 } else { 10000 })', '400').replace('Webs(2000, 8)', 'Webs(300, 8)').replace(/\$max = 20000/g, '$max = 2200').replace('$max = 8000', '$max = 1500').replace('-gt 3000){ return', '-gt 600){ return').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
+const all = G.genPS1(LOOP([web(), click(), win('x', 'msedge', { url: EP })])), FN = ['SceneNow', 'SceneUp', 'SceneSite', 'SceneTab', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
 ok(/\/\/ WIN-BEGIN[\s\S]*DllImport[\s\S]*\/\/ WIN-END/.test(G.REC_CS) && /WIN-BEGIN/.test(all), '창 다루기 부분을 가짜로 바꿀 수 있음');
 
 if (T.pwsh) {
@@ -153,7 +162,7 @@ if (T.pwsh) {
 }
 
 if (T.py) {
-  const py = G.genPY(LOOP([web(), click()])), real = (from, to) => { const i = py.indexOf(from); return py.slice(i, py.indexOf(to, i)); }, a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
+  const py = G.genPY(LOOP([web(), click(), win('x', 'msedge', { url: EP })])), real = (from, to) => { const i = py.indexOf(from); return py.slice(i, py.indexOf(to, i)); }, a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
   const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, () => `class _Top:
     def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""
 ${real('def _win_flat(', 'def _win_until(')}def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (0, 0, 800, 600)) for w in WINS]
@@ -163,7 +172,7 @@ def _win_place(h, big, x, y, w, ht): LOG.append('place %d %d %d %d %d' % (1 if b
 def _win_clear():
     for w in WINS: w['min'] = True
     LOG.append('clear')
-${real('def activate_window(', '# ===== 클립보드').replace('>= (3 if go else 10);', '>= 0.4;')}
+${real('def activate_window(', '# ===== 클립보드').replace('>= (5 if web else 3 if go else 10);', '>= 0.4;').replace('_view_webs(2, 8)', '_view_webs(0.3, 8)')}
 `).replace('most = 8 if tab else 20', 'most = 1.5 if tab else 2.2').replace('- t0 > 3: return False', '- t0 > 0.6: return False').replace('still >= 10)', 'still >= 0.9)').replace('still >= 10:', 'still >= 0.9:').replace('still >= 3)', 'still >= 0.7)').replace('_view_webs(2.5, 8)', '_view_webs(0.3, 8)').replace('range(20)', 'range(2)').replace(/_view_read\(w, 1\.[25]\)/g, '_view_read(w, 0.2)').replace(/_scene_wait\(0\.[357]\)/g, '_scene_wait(0.1)');
   fs.writeFileSync(path.join(out, 'block.py'), block);
   const calls = {}; for (const [n, [, step]] of Object.entries(CASES)) calls[n] = G.genPY(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(scene\(|if page_check|activate_window\()/.test(x)).replace(/pyautogui\.click.*$/, "LOG.append('click')");
@@ -232,9 +241,11 @@ if (T.cs) {
   // 첫 클릭은 늘 '뒤 창'(녹화 창이 맨 앞) — 시작 화면으로 앞에 오는 창이면 이름으로 적음 (r19 에서 확인)
   const lead = (title, at, before = '') => [`${tr(E)} ${wins(E)} RecCore c = new RecCore(); ${at ? 'c.StartScene();' : ''} ${before} for (int i = 0; i < 2; i++) { RecTarget t = new RecTarget(); t.Title = ${qCs(title)}; t.Name = "조회"; t.CType = "button"; t.Nth = t.Count = 1; t.Back = true; c.MouseClick(1000 + i * 5000, 1050 + i * 5000, 5, 5, "left", t); } return c.ToJson("x", 1, 1) + "\u0001" + RecCore.Describe(c.Steps.Find(delegate (RecStep s) { return s.Type == "click"; }));`];
   const leads = { lead: [lead(E[1].title, true), 'scene:- webclick:- click:true', false], leadno: [lead(E[1].title, false), 'click:true click:true', true], leadaway: [lead('다른 창', true), 'scene:- click:true click:true', true], leadkey: [lead(E[1].title, true, 'c.KeyPress(500, 0x41, false, false, false, false, false, false, false);'), 'scene:- text:- click:true click:true', true] };
-  const r = runCs(out, swapWin(G.REC_CS), '', [...Object.entries(leads).map(([k, [[c]]]) => [k, c]), ...Object.entries(cs).map(([k, [c]]) => [k, c])], 'scene');
+  const put = i => `${tr(E)} ${wins(E)} RecCore c = new RecCore(); RecTarget t = new RecTarget(); t.Title = "x"; c.MouseClick(1000, 1050, 5, 5, "left", t); c.PutWin(c.Steps[0], McWin.All()[${i}]); System.Threading.Thread.Sleep(1200); return c.ToJson("x", 1, 1);`;   // 🪟 창 앞으로: 브라우저면 보던 주소도
+  const r = runCs(out, swapWin(G.REC_CS), '', [['putweb', put(1)], ['putapp', put(2)], ...Object.entries(leads).map(([k, [[c]]]) => [k, c]), ...Object.entries(cs).map(([k, [c]]) => [k, c])], 'scene');
   ok(r.compiled, '녹화기 C# 컴파일: ' + (r.err || ''));
   if (r.compiled) for (const [k, [, want, says]] of Object.entries(leads)) { const [j, d = ''] = String(r.got[k]).split('\u0001'); let s = []; try { s = JSON.parse(j).loop.steps.filter(x => x.type !== 'wait'); } catch { /* 아래에서 다름 */ } eq(s.map(x => x.type + ':' + (x.rec?.back ?? '-')).join(' '), want, '첫 클릭 ' + k + ' ' + (s.length ? '' : r.got[k])); ok(/뒤 창을 눌러/.test(d) === says, '녹화 창의 글 ' + k + ': ' + d); if (k === 'lead') eq([s[1].name, s[1].atX, s[1].retries], ['조회', 5, 8], '이름·녹화한 자리 다 적음'); }
+  if (r.compiled) for (const [k, want] of [['putweb', ['목록', 'msedge', EP + '#']], ['putapp', ['재고.xlsx', 'excel', undefined]]]) { let w = {}; try { w = JSON.parse(r.got[k]).loop.steps.find(x => x.type === 'win'); } catch { /* 아래에서 다름 */ } eq([w.title, w.app, w.url], want, '녹화기 창 앞으로 ' + k + ' ' + String(r.got[k]).slice(0, 200)); }
   if (r.compiled) for (const [k, [, want]] of Object.entries(cs)) {
     let o = null; try { o = JSON.parse(r.got[k]); } catch { ok(false, `녹화기 ${k}: ${r.got[k]}`); continue; }
     if (k === 'long') { const r = o.loop.steps[0].rec || {}; eq([o.loop.steps[0].type, r.url, r.title, r.name], ['click', 'https://ep.example.com/list', '목록', ''], '녹화기: 이름을 못 쓰는 곳도 어느 페이지였는지는 적고, 그 글자는 안 적음'); ok(X.pageGuard(o.loop.steps[0]) === 'https://ep.example.com/list', '그 클릭은 페이지를 보고 누름'); continue; }

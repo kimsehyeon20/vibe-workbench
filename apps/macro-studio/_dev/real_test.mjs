@@ -7,7 +7,8 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'real-')); 
 let pass = 0, fail = 0; const notes = [], ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
 const LOOP = steps => ({ id: 'L', name: '방', delay: 0, gap: 0, startAt: '', imgDir: 'images', vars: [], steps });
 const app = fs.readFileSync(path.join(here, '..', 'app.js'), 'utf8'), joined = path.join(out, 'joined.js');
-fs.writeFileSync(joined, app + '\n;var X = { recordedHere, activeLoop, lastUrl, migrateStep, sceneDiff, STATE: () => state };');
+const js = f => fs.readFileSync(path.join(here, '..', f), 'utf8');
+fs.writeFileSync(joined, app + '\n' + js('lint.js') + '\n' + js('runlog.js') + '\n;var X = { recordedHere, activeLoop, lastUrl, migrateStep, sceneDiff, stepIssue, lintNoTwice, lintRun, rlAlike, STATE: () => state };');
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [LOOP([])], activeId: 'L' }, joined), X = G.X || G, T = tools();
 
 /* ---------- ① 이어서 녹화 ---------- */
@@ -107,4 +108,22 @@ else {
   eq(g.owned, 'Rename,서류 - 파일 탐색기', '탐색기 창 안에 나오는 메뉴 껍데기'); eq(g.key, '메모.txt|a.js|제목 없음|메모.txt|메모.txt - notepad|a.js|a * b', '제목 앞의 저장 안 됨 표시(*·●)는 빼고 적고 견줌');
   eq(g.which, '011-1-1', '칸에 실제로 들어간 것: 한글·영문'); eq(g.retext, 'TrueqjsghFalseqjsghFalseqjsgh', '글 고치기 (비밀번호는 안 건드림)');
 }
+/* ---------- 브라우저 창 앞으로: 보던 주소 (Y3-F) · 자리로만 기억한 것 · 이미 들어간 것 · 이름 바꾸기 권유 ---------- */
+{
+  const w = o => ({ id: 'w', type: 'win', title: '목록', app: 'msedge', url: 'https://ep.kr/list?m=1#', ...o }), ps = o => G.genPS1(LOOP([w(o)])), py = o => G.genPY(LOOP([w(o)]));
+  ok(ps().includes("ActivateWin '목록' 'msedge' $false 'https://ep.kr/list?m=1#'") && ps().includes('function SceneWeb') && py().includes('activate_window("목록", "msedge", False, "https://ep.kr/list?m=1#")') && py().includes('def _scene_web('), '주소가 적힌 창 앞으로: 주소를 넘기고 여는 부품도');
+  ok(!ps({ url: undefined }).includes('SceneWeb') && !py({ url: undefined }).includes('_scene_web') && !ps({ miss: 'go' }).includes('SceneWeb'), '주소가 없거나 "없어도 계속"이면 예전 그대로');
+  eq([X.stepIssue(w()), X.stepIssue(w({ url: 'ep.kr' })), X.stepIssue(w({ url: '{주소}' }))], [null, '주소는 https:// 로 시작하게 적으세요', null], '주소 모양'); const e = w({ url: '  ' }); X.migrateStep(e); eq(e.url, undefined, '빈 주소는 지움');
+  eq(room([w()], [scene('https://ep.kr/list?m=1#'), tap('https://ep.kr/list?m=1#')]), ['win', 'webclick'], '그 창을 보다가 이어서 녹화하면 시작 화면을 또 안 넣음');
+  if (X.lintNoTwice) {
+    const p = (name, o) => X.lintNoTwice({ id: 'a', type: 'webclick', name, ctype: 'link', act: 'click', ...o });
+    eq(['전자결재', '승인 대기', '발주 내역', '결재함', '승인', '전자결재 상신', '발주', '주문내역 삭제', '결재하기', '승인 문서 제출', '저장'].filter(n => p(n)), ['승인', '전자결재 상신', '발주', '주문내역 삭제', '결재하기', '승인 문서 제출', '저장'], '보러 가는 메뉴는 되돌리기 어려운 단추가 아님');
+    const L = s => X.lintRun({ ...LOOP([s]), vars: [] }).map(x => x.level + ' ' + x.title); ok(L({ id: 'd', type: 'drag', x1: 1, y1: 2, x2: 30, y2: 40 }).includes('warn 자리(X·Y)로만 기억한 끌기예요') && L({ id: 'c', type: 'click', x: 5, y: 6 }).includes('warn 자리(X·Y)로만 기억한 누르기예요'), '자리로만 기억한 것 알림 ' + JSON.stringify(L({ id: 'd', type: 'drag', x1: 1, y1: 2, x2: 30, y2: 40 })));
+  } else ok(false, 'lint.js 를 같이 못 읽음');
+  if (X.rlAlike) {
+    const s = { id: 'a', type: 'webclick', name: '장갑 몇 개를 발주할까요?', ctype: 'edit', act: 'set' }, m = n => X.rlAlike({ errMsg: `'${s.name}' 칸을 못 찾았어요 — 비슷한 이름이 보여요: 「${n}」` }, s).length;
+    eq([m('귀마개 몇 개를 발주할까요?'), m('장갑 수량')], [0, 1], '다른 것을 묻는 창의 말로 바꾸라고 하지 않음');
+  } else ok(false, 'runlog.js 를 같이 못 읽음');
+}
+
 console.log(`한 일 = 다시 한 일 시험: ${pass} 통과 / ${fail} 실패  ${notes.join(' · ')}  (→ ${out})`); process.exitCode = fail ? 1 : 0;

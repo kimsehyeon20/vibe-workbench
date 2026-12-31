@@ -162,8 +162,8 @@ function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림�
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
   $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
-  $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
-  & $script:Hide; return @{}
+  $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }   # 녹화는 준비가 끝나면 창을 내림 (Poll): 먼저 내리면 느린 PC 에서 녹화 창이 뜨기 전에 한 일이 통째로 빠짐
+  if($point){ & $script:Hide }; return @{}
 }
 
 function DoPic($m){   # 📷 녹화할 때 누른 곳의 그림 하나
@@ -669,7 +669,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   if($script:rec){
     $st = $script:rec; $gone = $st.proc.HasExited; $t = $null; try { $t = ReadText $st.live } catch {}
     if($gone -and $null -eq $t -and $st.wait -lt 40 -and (Test-Path -LiteralPath $st.live)){ $st.wait++; $gone = $false }   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
-    if(-not $gone -and $t -and $t -ne $st.seen){ $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
+    if(-not $gone -and $t -and $t -ne $st.seen){ if($st.seen -eq '' -and $st.ev -eq 'rec'){ & $script:Hide }; $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
     if($gone){
       $code = 0; try { $code = [int]$st.proc.ExitCode } catch {}
       try { if(Test-Path -LiteralPath $st.live){ [System.IO.File]::Delete($st.live) } } catch {}

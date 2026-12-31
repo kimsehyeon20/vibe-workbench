@@ -713,7 +713,8 @@ class Studio:
         live = os.path.join(d, uuid.uuid4().hex + '.json')
         p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.MIN)
         self.rec = {'proc': p, 'live': live, 'seen': '', 'wait': 0, 'ev': 'pick' if point else 'rec', 'folder': folder}
-        self.win.hide()
+        if point:   # 녹화는 준비가 끝나면 내림 (tick): 먼저 내리면 느린 PC 에서 녹화 창이 뜨기 전에 한 일이 통째로 빠짐
+            self.win.hide()
         return {}
 
     def do_pic(self, m, i):   # 📷 녹화할 때 누른 곳의 그림 하나
@@ -1293,6 +1294,8 @@ class Studio:
                     rc['wait'] += 1
                     code = None
                 if code is None and t and t != rc['seen']:
+                    if not rc['seen'] and rc['ev'] == 'rec':
+                        self.win.hide()
                     rc['seen'] = t
                     out.append({'ev': rc['ev'], 'text': t})
                 if code is not None:

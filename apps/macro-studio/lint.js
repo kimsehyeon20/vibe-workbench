@@ -16,8 +16,10 @@ function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name'
 function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
 function lintKnown(s) { return !!s.rec && (String(s.rec.name || '').trim() !== '' || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
 // 두 번 하면 안 되는(되돌릴 수 없는) 동작: 보내기·결재·저장 같은 이름을 누름 · 창 닫기 · 엑셀 저장
+// '전자결재'·'발주 내역'·'승인 대기' 처럼 보러 가는 메뉴·탭의 이름은 빼고 봄 ('전자결재 상신'은 남음)
+const LINT_PLACE = /전자\s*결재|(결재|승인|등록|주문|발주|구매|전송|발송|제출|저장)\s*(함|대기|문서|목록|현황|내역|상태|이력|번호|관리)(?![가-힣])/g;
 function lintNoTwice(s) {
-  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s) + ' ' + String(s.note || '')))
+  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s).replace(LINT_PLACE, ' ') + ' ' + String(s.note || '')))
     || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
 }
 function lintRun(l) {
@@ -42,6 +44,10 @@ function lintRun(l) {
             Object.keys(s).forEach(k => delete s[k]);
             Object.assign(s, w, { id });
           });
+      }
+      // 1-1) 자리(X·Y)로만 기억한 누르기·끌기
+      if ((s.type === 'click' && !lintKnown(s)) || (s.type === 'drag' && !grabEnds(s).length)) {
+        const w = winAt(s); add(s, w ? 'tip' : 'warn', `자리(X·Y)로만 기억한 ${s.type === 'drag' ? '끌기' : '누르기'}예요`, `무엇을 ${s.type === 'drag' ? '끄는지' : '누르는지'} 이름을 몰라요. ${w ? '창을 옮기면 따라가지만, 창 크기나 그 안의 내용이 달라지면' : '창 자리나 화면 크기, 내용이 달라지면'} 엉뚱한 곳을 ${s.type === 'drag' ? '끌어요' : '눌러요'}. 그것이 단추나 목록이면 이 동작을 열어 [🎯 화면에서 집기]로 이름을 집고, 아니면 맨 앞에 🚩 시작 화면 맞추기(창 크기까지)를 두세요.`, null);
       }
       // 1-2) 이름이 여러 개인데 녹화 때 본 숨은 이름(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
       if (s.type === 'webclick' && webBy(s) === 'name' && s.rec && !isReadStep(s)) {

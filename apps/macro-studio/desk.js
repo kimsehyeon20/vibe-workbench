@@ -143,6 +143,7 @@ async function deskPart(id, onward, look, okd) {   // okd = 벌써 허락받음 
   const steps = JSON.parse(JSON.stringify(deskSlice(l, id, onward))); if (!steps.length) return;
   const one = okd === 'one'; if (one) walkSteps(steps, x => { if (isRowsLoop(x)) x.most = 1; });   // 📗 첫 한 줄만 (W4 평가 47): 엑셀 반복마다 한 줄
   if (!onward) { delete steps[0].off; if (DESK_ALONE[steps[0].type]) { toast('이 동작은 혼자서는 할 일이 없어요'); return; } }
+  const miss = !onward && stepIssue(steps[0]); if (miss) { toast('이 동작은 아직 실행할 수 없어요 — ' + miss); openStepSheet(id); return; }
   if (anyStep(steps, stepIssue) && !confirm('입력이 빠진 동작(빨간 ⚠)이 있어요. 그대로 실행할까요?')) return;
   if (!look && onward && !okd) { const a = await askRun(l, steps, Array.isArray(onward) ? `고른 ${steps.length}개만` : onward === 'to' ? `${stepNo(steps[steps.length - 1].id, l.steps)}까지` : `${stepNo(steps[0].id, l.steps)}부터 끝까지`); if (!a || desk.run || desk.rec || activeLoop() !== l) return; }
   const pre = [];
@@ -267,7 +268,7 @@ async function deskRec() {
 }
 function deskRecLive(m) {   // 녹화 중에 화면이 새로 열렸으면(새로 고침) desk.rec 이 없음 → 여기서 이어받아 녹화한 것을 안 버림
   if (!desk.ready) return;
-  try { const o = JSON.parse(m.text); if (Array.isArray(o.lines)) { if (!desk.rec) desk.rec = { loopId: activeLoop().id, lines: [] }; desk.rec.lines = o.lines.map(String); deskBar(); } } catch { /* 쓰는 중이던 파일 */ }
+  try { const o = JSON.parse(m.text); if (Array.isArray(o.lines)) { if (!desk.rec) desk.rec = { loopId: activeLoop().id, lines: [] }; desk.rec.on = true; desk.rec.lines = o.lines.map(String); deskBar(); } } catch { /* 쓰는 중이던 파일 */ }
 }
 function deskRecEnd(m) {
   const r = desk.rec || (desk.ready && m.text ? { loopId: activeLoop().id } : null); if (!r) return; desk.rec = null; desk.msgAt = Date.now();   // 녹화하는 동안 예약으로 돈 결과가 녹화 안내를 덮지 않게
@@ -434,7 +435,8 @@ function deskBar() {
   if (desk.more) h += `<div class="desk-more">${DESK_MORE.concat(wide ? [['ai', '🤖 AI로 고치기', '말로 부탁하기', 'tight'], ['agent', '🔌 AI 에이전트 연결', 'AI 를 이어 두기', 'tight']] : []).filter(x => !wide || !['dry', 'step'].includes(x[0])).map(([k, t, d, c]) => `<button type="button" class="mini ghost${c ? ' ' + c : ''}" data-desk="${k}"${busy ? ' disabled' : ''}>${t}<small>${d}</small></button>`).join('')}</div>`;
   h += '<div class="desk-msg" role="status">';
   if (desk.err) h += `<p class="bad">⚠ ${escapeHtml(desk.err)}</p>`;
-  if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 <b>글자를 읽거나 기다리기</b> 넣기</p><p class="why">저장·상신을 누르면 <b>진짜로 들어가요</b>.${c.had ? ` 이미 있는 동작 ${c.had}개는 그대로 두고 ${recAt ? '고른 자리에' : '뒤에'} 붙여요.` : ''}</p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
+  if (c && !c.on) h += '<p><b>🎥 녹화 창을 여는 중이에요</b> — 조금만 기다리세요. <b>이 창이 내려가면</b> 시작하세요.</p><p class="why">보통 2~5초, 느린 PC는 더 걸려요. 그 전에 한 일은 녹화되지 않아요.</p>';
+  else if (c) h += `<p><b>● 녹화 중</b> — 평소처럼 하세요. <b>F9 = 끝</b> · F8 = 잠깐 멈춤 · F7 = 마우스 아래 <b>글자를 읽거나 기다리기</b> 넣기</p><p class="why">저장·상신을 누르면 <b>진짜로 들어가요</b>.${c.had ? ` 이미 있는 동작 ${c.had}개는 그대로 두고 ${recAt ? '고른 자리에' : '뒤에'} 붙여요.` : ''}</p>${c.lines.length ? `<ol start="${Math.max(1, c.lines.length - 4)}">${c.lines.slice(-5).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
   else if (r) { const L = state.loops.find(x => x.id === r.loopId) || activeLoop(), no = r.cur ? stepNo(r.cur, L.steps) : ''; h += `<p><b>▶ ${L === activeLoop() ? '' : `"${escapeHtml(String(L.name || '작업방').slice(0, 24))}" `}${r.what ? r.what + ' 실행' : DESK_MODE[r.mode]} 중</b>${no ? ` — ${no} 동작${r.mode === 'part' || r.mode === 'look' ? '' : ` / 모두 ${L.steps.length}개`}${r.bad ? '에서 멈춰 있어요 (검은 창을 보세요)' : ''}` : ''} · <b>F9 = 끝내기</b> <button type="button" class="mini ghost" data-desk="stop">강제로 끝내기</button></p>${DESK_NOW[r.mode] ? `<p class="why">${DESK_NOW[r.mode]}</p>` : ''}`; }
   else if (!m && desk.ready && activeLoop().steps.length) h += roomFirst(activeLoop()) ? `<p class="idle">👋 <b>이 PC에서 아직 안 돌려 본 작업방이에요.</b> ${escapeHtml(roomSay(activeLoop()))} 처음이면 <b>🧪 시험 실행</b>(안 누름) → <b>👣 한 단계씩</b>(진짜로, 하나씩) → <b>▶ 실행</b> 차례가 안전해요.</p>` : `<p class="idle">▶ 실행 = 진짜로 함 · 🧪 시험 실행 = 안 누르고 찾기만 · 👣 한 단계씩 = 진짜로, 하나씩 · 고치면 저절로 저장</p>`;
   else if (m) {

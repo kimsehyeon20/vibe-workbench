@@ -131,6 +131,7 @@ function rlRenamed(a, step) {
   const h = a && a.alt && a.alt[a.alt.length - 1]; if (!h || !h.now || !step || step.type !== 'webclick' || webBy(step) !== 'name' || !step.rec || /[{}]/.test(h.now + webText(step)) || webText(step).trim() !== String(step.rec.name || '').trim() || webText(step).trim() === h.now || altSay(step) !== h.from) return [];
   return [{ set: { name: h.now, rec: { ...step.rec, name: h.now } }, label: `「${h.now}」 ${josa(h.now, '으로', '로').trim()} 이름 바꾸기` }];
 }
+const RL_SAID = /[?？]|(까요|니다|세요|어요|아요|해요|예요|네요)\s*[.!]?$/;   // 알림 창의 물음·말: 단추 이름이 바뀐 게 아니라 다른 것을 묻는 창 (장갑 → 귀마개 몇 개를 발주할까요?)
 function rlAlike(a, step) {
   const re = rlRenamed(a, step); if (re.length) return re;
   if (!a || !step || step.type !== 'webclick' || !a.errMsg) return [];
@@ -138,7 +139,7 @@ function rlAlike(a, step) {
   if (!m || by === 'id' || /\{[^{}]+\}/.test(now) || !a.errMsg.includes(`'${now}'`)) return [];
   const names = m[2].match(/[^「」]+(?=」)/g);
   if (m[1].startsWith('이름은')) { const k = Object.keys(CTYPE).find(x => CTYPE[x] === names[0]); return k && by === 'name' && k !== step.ctype ? [{ set: { ctype: k }, label: `「${CTYPE[k]}」 종류로 바꾸기` }] : []; }
-  return names.map(n => ({ set: by === 'near' ? { near: n } : { name: n }, label: `「${n}」 이름으로 바꾸기` }));
+  return names.filter(n => !RL_SAID.test(n)).map(n => ({ set: by === 'near' ? { near: n } : { name: n }, label: `「${n}」 이름으로 바꾸기` }));
 }
 function rlUseAlike(at, x) { openStepSheet(at); if (!draft || !x) return; Object.assign(draft, x.set); renderSheetBody(); toast('바꿔 뒀어요 — 맞는지 보고 [저장]을 누르세요'); }
 /* 동작별 고칠 거리 (규칙, AI 없음) */
@@ -181,7 +182,7 @@ function rlAdvice(a, step, l) {
         : /같은 기준 글자가 여러 곳에 있고/.test(a.errMsg) ? 'many' : /기준 글자는 보이는데/.test(a.errMsg) ? 'nocell' : /기준 글자가 창에 안 보여요/.test(a.errMsg) ? 'nolabel' : /기준 글자가 비었거나/.test(a.errMsg) ? 'badlabel' : / — 비슷한 이름이 보여요: 「/.test(a.errMsg) ? 'alike' : / — 이름은 같은데 종류가 달라졌어요/.test(a.errMsg) ? 'kind' : / — 같은 이름은 지금 \d+개뿐이에요/.test(a.errMsg) ? 'few' : '';   // 🧷 옆 글자 (NearWhy)
       const PICK = "이 동작을 열어 [🎯 화면에서 집기]로 그 단추를 다시 집으세요(F8)";
       out.push(`${of}못 찾았어요. ` + ({
-        pop: '알림 창(확인·취소 창)이 떠 있어서 그 뒤 화면을 못 봤어요. 그 창의 [확인]을 누르는 동작을 이 동작 앞에 넣거나, 순서를 바꾸세요.',
+        pop: '알림 창(확인·취소 창)이 떠 있어서 그 뒤 화면을 못 봤어요. 그 창이 아직 떠 있을 수 있으니 먼저 가서 무엇을 묻는지 보세요. 녹화할 때와 다른 것을 물으면 앞 동작이 다른 줄·단추를 누른 거예요 — [취소]하고 앞 동작을 고치세요. 늘 뜨는 안내 창이면 그 창을 닫는 동작을 이 동작 앞에 넣으세요.',
         shown: '마지막엔 단추가 화면 밖에 있어서 스크롤해 보여 주고 물었어요. ' + (webSure(step) ? '뒤에 화면 자리(X·Y·네모)로 하는 동작이 있어서 저절로 누르지 않은 거예요 — 그 동작을 이름으로 찾기로 바꾸면 묻지 않아요.' : `늘 그 단추가 맞으면: ${PICK} — 그 이름이 하나뿐이면 다음부터 묻지 않고 눌러요.`),
         gray: "마지막엔 단추가 보이지만 회색(아직 못 누름)이었어요. 앞에서 빠뜨린 입력이 없는지 보고, 처리가 오래 걸리는 화면이면 '다시 찾기 횟수'를 늘리세요.",
         off: '마지막엔 화면 밖에 있었는데 ' + (step.act === 'none' ? "'찾기만'은 화면에 보이는지를 보는 동작이라 스크롤하지 않았어요. 이 동작 앞에 🖲️ 스크롤 동작을 넣으세요." : "어느 것인지 확실하지 않거나 물어볼 수 없어서 스크롤하지 않았어요. 이 동작 앞에 🖲️ 스크롤 동작을 넣고, 같은 이름이 여러 개면 '몇 번째'를 확인하세요."),
