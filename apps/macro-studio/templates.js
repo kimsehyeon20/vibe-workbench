@@ -32,7 +32,6 @@ const TEMPLATES = [
     vars: [],
     steps: () => [
       { type: 'repeat', mode: 'rows', alias: '한 줄씩', file: '', sheet: '', col: 'A', indexFrom: 2, indexVar: '줄', rowVar: '값', mark: 'H', rowFail: 'next', note: 'A열 값을 한 줄씩. 결과는 H열에 저절로 — H열을 비워 두세요(다른 빈 열로 바꿔도 돼요). 파일을 적거나 엑셀에 열어 두세요', children: [
-        { type: 'win', title: '', note: '입력할 브라우저 창 제목 일부 (예: 그룹웨어)' },
         { type: 'scene', on: 'web', url: 'https://', win: '', diff: 'new', fit: false, note: '줄마다 새로 시작할 입력 화면의 주소 (앞 줄이 도중에 안 됐어도 처음 화면부터, 쓰던 탭에서 다시 열어요)' },
         tplSet('', '{값}', { note: '값을 넣을 칸 옆의 이름표 (예: 성명) — 못 넣으면 이 줄은 실패로 적고 다음 줄' }),
         tplWeb('저장', { ctype: 'button', confirm: true, note: '저장 단추 — 처음엔 확인을 켜 두고, 잘 되면 끄세요' }),
