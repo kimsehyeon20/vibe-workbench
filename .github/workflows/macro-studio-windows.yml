@@ -37,7 +37,8 @@ jobs:
           if(Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue){ Set-DisplayResolution -Width 1440 -Height 900 -Force }
           node apps/macro-studio/_dev/blind/make_box.mjs apps/macro-studio "$env:RUNNER_TEMP\box"
           if($LASTEXITCODE){ exit 1 }
-          Move-Item -LiteralPath "$env:RUNNER_TEMP\box\바탕 화면\macro-studio" -Destination ([Environment]::GetFolderPath('DesktopDirectory'))
+          Get-ChildItem "$env:RUNNER_TEMP\box\*\macro-studio" -Directory | Move-Item -Destination ([Environment]::GetFolderPath('DesktopDirectory'))
+          if(-not (Test-Path (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'macro-studio'))){ exit 1 }
       - name: 대본대로 만지기
         shell: powershell
         env:

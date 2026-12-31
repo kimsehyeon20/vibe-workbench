@@ -18,7 +18,7 @@ while (!run && Date.now() - t0 < 180000) { await sleep(6000); run = JSON.parse(a
 if (!run) { console.log('윈도우 PC 를 못 빌렸어요 (3분을 기다려도 안 생김)'); process.exit(1); }
 let job = null; while (Date.now() - t0 < 24 * 60000) { await sleep(9000); job = JSON.parse(await more(() => gh(`repos/${REPO}/actions/runs/${run.id}/jobs`))).jobs.find(j => j.status === 'completed' && j.conclusion !== 'skipped'); if (job) break; }
 if (!job) { console.log('24분이 지나도 안 끝났어요. 실행 번호 ' + run.id); process.exit(1); }
-let log = ''; for (let i = 0; i < 12; i++) { await sleep(i ? 8000 : 4000); try { log = gh(`repos/${REPO}/actions/jobs/${job.id}/logs`); if (/@@F /.test(log)) break; } catch { /* 아직 */ } }
+let log = ''; for (let i = 0; i < 12; i++) { await sleep(i ? 8000 : 4000); try { log = gh(`repos/${REPO}/actions/jobs/${job.id}/logs`); if (/Complete job|Cleaning up orphan/.test(log)) break; } catch { /* 아직 */ } }
 const lines = log.split('\n').map(l => l.replace(/^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z /, '').replace(/\r$/, '')), parts = {};
 for (const l of lines) { const m = /^@@F (\S+) (\d+) (\S+)$/.exec(l); if (m) (parts[m[1]] = parts[m[1]] || [])[+m[2]] = m[3]; }
 const hidden = path.join(path.dirname(path.resolve(b)), '.keep', path.basename(b)); let n = 0;

@@ -15,6 +15,8 @@ public class See {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e); [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);
   public struct P { public int x, y; }
+  [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint a, int p, IntPtr v, uint f);
+  public static bool Scale(int step) { return SystemParametersInfoW(0x9F, step, IntPtr.Zero, 1); }   // 화면 배율: 권장에서 몇 칸 위 (100 → 125 → 150)
   public static string At(int x, int y) { P p; p.x = x; p.y = y; StringBuilder s = new StringBuilder(300); GetWindowTextW(GetAncestor(WindowFromPoint(p), 2), s, 300); return s.ToString(); }
   static bool Ext(int v) { return (v >= 0x21 && v <= 0x28) || v == 0x2D || v == 0x2E || (v >= 0x5B && v <= 0x5D); }
   public static void Down(int v) { keybd_event((byte)v, (byte)MapVirtualKey((uint)v, 0), Ext(v) ? 1u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(35); }
@@ -99,6 +101,8 @@ function Act([string]$line){
     'clip' { return ' → 복사해 둔 글: ' + [System.Windows.Forms.Clipboard]::GetText() }
     'mkfile' { $f = Path1 $a[0]; [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $f)); [System.IO.File]::WriteAllText($f, ([string]$a[1]).Replace('\n', "`r`n").Replace('\t', "`t"), (New-Object System.Text.UTF8Encoding $true)); return '' }
     'file' { $f = Path1 $a[0]; if(Test-Path -LiteralPath $f -PathType Container){ return "`n      " + ((Get-ChildItem -LiteralPath $f | ForEach-Object { $_.LastWriteTime.ToString('MM-dd HH:mm') + '  ' + $(if($_.PSIsContainer){ '[폴더] ' } else { '' + $_.Length + '바이트 ' }) + $_.Name }) -join "`n      ") }; if(-not (Test-Path -LiteralPath $f)){ return ' → 그런 파일·폴더가 없어요' }; $s = New-Object System.IO.FileStream $f, 'Open', 'Read', 'ReadWrite'; $r = New-Object System.IO.StreamReader $s, $utf8; try { $x = $r.ReadToEnd() } finally { $r.Close() }; if($x.Length -gt 6000){ $x = $x.Substring(0, 6000) + ' …(뒤 생략)' }; return "`n      " + ($x -replace '\r?\n', "`n      ") }
+    'scale' { $k = @(100, 125, 150, 175, 200).IndexOf([int]$a[0]); $r = [See]::Scale($k); Start-Sleep 3; return " → $r" }
+    'winpos' { foreach($w in (Wins)){ try { if($w.Current.Name -like ('*' + $a[0] + '*')){ $v = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern); $v.SetWindowVisualState('Normal'); Start-Sleep -Milliseconds 300; $v = $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $v.Resize([double]$a[3], [double]$a[4]); $v.Move([double]$a[1], [double]$a[2]); return '' } } catch { return ' → ✗ ' + $_.Exception.Message } }; return ' → ✗ 그런 창이 없어요' }
     'close' { foreach($w in (Wins)){ try { if($w.Current.Name -like ('*' + $a[0] + '*')){ $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); return '' } } catch {} }; return ' → ✗ 그런 창이 없어요' }
     { $_ -in 'look', 'note' } { return '' }
     default { return " → ✗ 모르는 명령" }
@@ -107,6 +111,8 @@ function Act([string]$line){
 Write-Host '@@LOG'; $t0 = [DateTime]::Now; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Write-Host "화면 $($b.Width)x$($b.Height)"
 if($State){ $d = Join-Path $App 'program'; [void][System.IO.Directory]::CreateDirectory($d); $m = New-Object System.IO.Compression.GZipStream (New-Object System.IO.MemoryStream (,[Convert]::FromBase64String($State))), ([System.IO.Compression.CompressionMode]::Decompress); $r = New-Object System.IO.StreamReader $m, $utf8; [System.IO.File]::WriteAllText((Join-Path $d 'workspace.json'), $r.ReadToEnd(), $utf8); Write-Host '(지난번에 만든 것을 이어서 씀)' }
 $lines = @([System.IO.File]::ReadAllText($Script, $utf8) -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_[0] -ne '#' })
+if($lines.Count -and $lines[0] -eq 'nohelp'){   # 평가용: 도움말·안내서로 가는 길을 화면에서 뺌
+  $f = Join-Path $App 'program\app\style.css'; [System.IO.File]::AppendAllText($f, "`n#help-btn, .start-more, a[href*='guide.html'], #start-practice { display: none !important }`n", $utf8); Get-ChildItem -LiteralPath $App -Filter '*.txt' | Remove-Item; $lines = @($lines | Select-Object -Skip 1) }
 if($lines.Count -and $lines[0] -ne 'nostart'){ Write-Host ('[000] program' + (StartApp) + ' · ' + (Shot)) } else { $lines = @($lines | Select-Object -Skip 1) }
 foreach($line in $lines){
   if(([DateTime]::Now - $t0).TotalSeconds -gt 600){ Write-Host '(10분이 넘어 여기서 끊음)'; break }
