@@ -1345,12 +1345,12 @@ class Studio:
 HOST_JS = r'''"use strict";
 /* studio.py 가 끼우는 다리: desk.js 가 쓰는 chrome.webview 와 같은 모양 */
 (() => {
-  const ls = [], q = []; let busy = false, leaving = false;
+  const ls = [], q = []; let busy = false, leaving = false, at = 0;
   const give = o => { for (const f of ls) f({ data: o }); };
   async function pump() {   // 온 차례대로 하나씩 (나눠 보낸 글이 뒤섞이지 않게)
     if (busy) return; busy = true;
     while (q.length) {
-      const raw = q[0]; let o = null;
+      const raw = q[0]; let o = null; at = performance.now();
       try {
         const r = await fetch("do", { method: "POST", headers: { "content-type": "application/json" }, body: raw, keepalive: leaving && new Blob([raw]).size < 60000 });
         if (r.status === 200) o = await r.json(); else if (r.status !== 204) throw new Error(r.status);
@@ -1370,11 +1370,12 @@ HOST_JS = r'''"use strict";
     const a = e.target.closest && e.target.closest("a[href]"); if (!a || a.hasAttribute("download") || !/^https?:$/.test(a.protocol)) return;
     if (a.target === "_blank" || a.origin !== location.origin || a.pathname !== location.pathname) { e.preventDefault(); out(a.href); }
   }, true);
-  /* 닫기 직전에 고친 것까지 저장. 크거나 아직 보내는 중이면, 또는 매크로가 도는 중이면 한 번 물음 */
+  /* 닫기 직전에 고친 것까지 저장. 크거나 아직 보내는 중이면, 또는 매크로가 도는 중이면 한 번 물음.
+     보낸 지 0.3초가 지난 것은 이미 이 PC 의 서버가 받았고, 창이 닫혀도 2초 넘게 더 살아 마저 함 → 답이 늦을 뿐이므로 안 물음 (느린 PC: 저장이 끝났는데도 "나갈까요?") */
   const look = s => { if (s.length > 20000) return false; const m = JSON.parse(s); return ["runs", "log.read", "pic"].includes(m.do) || (["when", "watch", "sec"].includes(m.do) && ["list", "look", "places"].includes(m.what)); };   // 읽기만 하는 부탁: 끊겨도 잃는 것이 없음
   addEventListener("beforeunload", e => {
     if (typeof desk !== "object") return;
-    const had = q.length, busy = q.some(s => !look(s)); leaving = true; if (desk.dirty) deskFlush(); setTimeout(() => { leaving = false; }, 1000);
+    const had = q.length, busy = q.some((s, i) => !look(s) && (i || performance.now() - at < 300)); leaving = true; if (desk.dirty) deskFlush(); setTimeout(() => { leaving = false; }, 1000);
     if (busy || (q.length > had && (had || q.length > 1 || new Blob([q[0]]).size >= 60000)) || desk.run || desk.rec) { e.preventDefault(); e.returnValue = ""; }
   });
 })();
