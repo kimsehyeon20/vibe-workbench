@@ -16860,7 +16860,8 @@ public class RecHook {
     if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
     earTh = new Thread(Listen); earTh.IsBackground = true; earTh.Priority = ThreadPriority.Highest; earTh.Start();
     worker = new Thread(Work); worker.IsBackground = true; worker.Start();
-    eyeTh = new Thread(Eye); eyeTh.IsBackground = true; eyeTh.Start();
+    eyeTh = new Thread(Eye); eyeTh.IsBackground = true; eyeTh.Start(); slowAt = 0;
+    for (int i = 0; i < 3; i++) { Thread t = new Thread(Peeker); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start(); }
     return true;
   }
   // 훅은 저만의 줄기에서 받음: 윈도우는 훅의 답이 0.3~1초 늦으면 그 클릭·키를 훅 없이 그냥 지나가게 함 → 화면(목록 그리기·파일 쓰기)이 바쁜 느린 PC 에서도 안 놓치게
@@ -16940,7 +16941,7 @@ public class RecHook {
     Active = false; Close7();
     if (hookTh != null) { for (int i = 0; i < 150; i++) { if (hookId != 0) PostThreadMessage(hookId, 0x12, IntPtr.Zero, IntPtr.Zero); if (hookTh.Join(20)) break; } hookTh = null; hookId = 0; }   // 0x12 = WM_QUIT (받을 준비가 되기 전이면 안 가므로 끝날 때까지 다시)
     quit = true; wake.Set();
-    if (worker != null) { worker.Join(4000); worker = null; } look.Set(); eyeTh = null;
+    if (worker != null) { worker.Join(4000); worker = null; } look.Set(); eyeTh = null; peek.Release(3);
     if (earTh != null) { for (int i = 0; i < 50; i++) { uint id = earId; if (id != 0) PostThreadMessage(id, 0x12, IntPtr.Zero, IntPtr.Zero); if (earTh.Join(20)) break; } earTh = null; }
   }
   public bool Installed { get { return hMouse != IntPtr.Zero; } }
@@ -17069,11 +17070,14 @@ public class RecHook {
     bool again = heldX != int.MinValue && Math.Abs(heldX - r.X) <= 8 && Math.Abs(heldY - r.Y) <= 8 && r.Tick - heldAt <= dblMs + 200; heldX = r.X; heldY = r.Y; heldAt = r.Tick;
     RecPress o = still; r.Known = o = Ready(o, r) ? o : Ready(r.Was, r) ? r.Was : null;
     if (o != null) { int at = o.T2 != 0 ? o.T2 : o.T0; Raw q = ready; if (q != null && q.X == r.X && q.Y == r.Y && q.Tick - at > 0) at = q.Tick; r.Old = r.Tick - at > 300; }
-    return !again && !r.Bar && r.Tick - When(r) < 150;
+    if (slowAt != 0 && r.Tick - slowAt > 10000) slowAt = 0; return !again && !r.Bar && slowAt == 0 && r.Tick - When(r) < 150;
   }
   static bool Ready(RecPress o, Raw r) { return o != null && Math.Abs(o.X - r.X) <= 8 && Math.Abs(o.Y - r.Y) <= 8 && o.From - r.Prev >= 0 && r.Tick - o.T0 >= 0 && (!o.Web || o.T2 != 0) && (o.Full != null || o.Box[0] != null); }
+  // 물음은 미리 띄워 둔 줄기 셋이 함 (훅 안에서 줄기를 새로 띄우면 바쁜 PC 에서 그것만으로 늦음). 그래도 0.2초 넘게 걸렸으면 10초 동안은 안 붙잡음 — 사람의 누름을 굼뜨게 하지 않게
+  readonly ConcurrentQueue<Raw> peeks = new ConcurrentQueue<Raw>(); readonly Semaphore peek = new Semaphore(0, 1000000); int slowAt;
+  void Peeker() { RecUia.DpiThread(); while (!quit) { peek.WaitOne(1000); Raw n; while (peeks.TryDequeue(out n)) { Raw r = n; See(r, delegate () { r.Hold.Set(); }); } } }
   void Look(Raw r) {
-    Thread t = new Thread(delegate () { RecUia.DpiThread(); See(r, delegate () { r.Hold.Set(); }); }); t.IsBackground = true; t.Start(); r.Hold.WaitOne(120); r.Freed = true;
+    int t0 = Environment.TickCount; peeks.Enqueue(r); peek.Release(); r.Hold.WaitOne(120); r.Freed = true; if (Environment.TickCount - t0 >= 200) slowAt = Environment.TickCount | 1;
   }
   void See(Raw r, Action tell) { try { r.Early = r.Known != null && tell != null ? RecUia.Within<RecPress>(delegate () { return RecUia.Again(r.Known, r.X, r.Y, r.Old, delegate () { return r.Freed; }); }, 700, null) : RecUia.Early(r.X, r.Y, delegate () { return ups == r.Ups; }, tell); } catch { } r.Looked = true; if (tell != null) tell(); }
   // 작업 줄기가 앞의 일(느린 화면의 칸 읽기)에 밀려 있으면 누른 바로 그때 대신 물어 둠 — 늦게 물으면 누르자마자 닫힌 목록·메뉴 밑의 것이 답함 (7대 시험: 고른 [김영희 대리]가 밑의 '본문' 으로 적힘)

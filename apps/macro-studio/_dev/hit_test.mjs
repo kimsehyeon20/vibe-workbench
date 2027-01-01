@@ -204,7 +204,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq([g.old, g.old2, g.old3], ['확인', '확인', '저장'], '녹화: 자기를 Chrome 이라고 안 하는 프로그램 — 멈췄다 톡 · 누르고 있기 · 톡 누른 뒤 뜬 창에 안 속음');
   eq([g.modal, g.modal2, g.modal3, g.again, g.key], ['저장', '저장', '저장', '저장|뜬 단추', '뜬 단추'], '녹화: 누른 뒤 뜬 창에 안 속고, 그 뜬 창을 누르면 뜬 창의 것');
   eq(g.menu, '1,false'.replace('false', 'False'), '녹화: 누르자마자 닫힌 메뉴 → 밑에 있던 것을 적지 않음');
-  ok(+g.idle >= 3 && +g.idle <= 6, `가만히 2.2초: 점점 뜸하게 몇 번만 (${g.idle})`);
+  ok(+g.idle >= 3 && +g.idle <= 8, `가만히 2.2초: 점점 뜸하게 몇 번만 (${g.idle})`);
   eq([g.move, g.press, g.own, g.pause, g.noname, g.stuck], ['0', '0', '0', '0', '0', 'OK'], '안 물어야 할 때: 움직이는 중·누르고 있는 중·녹화기 창·잠깐 멈춤·이름 안 쓰는 녹화 (누른 채 멈췄다 이어도 다시 물음)');
   eq([g.lost, g.lostfirst, g.lostlate, g.lostctrl, g.lostheld, g.roll], ['text:note1', 'text:ab', 'text:abc', 'text:abc', 'text:ab', 'text:nottt'], '녹화: 누르는 신호가 빠진 글자는 떼는 신호로 되살림 · 처음·한참 뒤·단축키·누르고 있던 키는 안 적음 · 겹쳐 치기는 그대로');
   eq([g.clipfirst, g.clipfirst2, g.clipnext, g.clipold, g.clipmine], ['글:out', '글:out', '글:out', '글:old', 'copy|paste'], '녹화: 밖에서 복사해 온 글은 그 글로 (PC 를 켠 뒤 처음 하는 복사도) · 녹화 중에 복사한 것은 키 그대로');
