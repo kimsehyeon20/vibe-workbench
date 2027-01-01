@@ -4326,7 +4326,7 @@ function psTypeSecretFns() {
   return [
     'function TypeSecret($s){   # 비밀 값 입력: 클립보드 기록에 안 남게 붙여넣고 바로 비움',
     '  if("$s" -eq ""){ return }',
-    '  $ok = $false',
+    '  $ok = $false; try { [McPaste]::Keep() } catch {}',
     '  for($i = 0; $i -lt 5 -and -not $ok; $i++){',
     '    try {',
     '      $d = New-Object System.Windows.Forms.DataObject',
@@ -4337,7 +4337,7 @@ function psTypeSecretFns() {
     '  }',
     "  if(-not $ok){ Write-Host '[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요' -ForegroundColor Yellow; return }",
     "  Start-Sleep -Milliseconds 90; PasteSeen { Keys '^v' } $null $true; Start-Sleep -Milliseconds 400   # 붙여넣기를 다 읽을 때까지",
-    "  try { if([System.Windows.Forms.Clipboard]::ContainsData('ExcludeClipboardContentFromMonitorProcessing')){ [System.Windows.Forms.Clipboard]::Clear() } } catch {}   # 그사이 다른 걸 복사했으면 그대로 둠",
+    "  try { if([System.Windows.Forms.Clipboard]::ContainsData('ExcludeClipboardContentFromMonitorProcessing')){ [System.Windows.Forms.Clipboard]::Clear(); [McPaste]::Mine() } } catch {}   # 그사이 다른 걸 복사했으면 그대로 둠",
     '  ShotSecret',
     '}',
   ];
@@ -6293,6 +6293,14 @@ public static class McType {
     while ((e = TreeWalker.RawViewWalker.GetParent(e)) != null) if (e.Current.ControlType == ControlType.Document) return false;
     return true;
   }
+  public static bool Taps(AutomationElement e, bool space) {   // 키보드가 글자를 안 받는 곳에 있음(체크·스위치·단추·화면 바탕): 누른 글자 키는 글자가 아니라 그 키 (Z2-B. 빈칸을 붙여넣으면 체크가 안 바뀜). space = 빈칸 키: 탭·메뉴·목록·고르는 칸에서도 누르는 키
+    try {
+      if (e == null) return false; ControlType t = e.Current.ControlType; bool web = e.Current.FrameworkId == "Chrome";
+      if (t == ControlType.Button || t == ControlType.Hyperlink || t == ControlType.CheckBox || t == ControlType.RadioButton || t == ControlType.SplitButton) return true;
+      if (space && (t == ControlType.TabItem || t == ControlType.MenuItem || t == ControlType.ListItem || t == ControlType.TreeItem || (web && t == ControlType.ComboBox && !Writes(e)))) return true;
+      return web && Nowhere(e, t);
+    } catch { return false; }
+  }
   static bool Inner(AutomationElement e) { return TreeWalker.RawViewWalker.GetFirstChild(e) != null; }   // 안에 요소가 있음 = 서식 있는 편집 칸(contenteditable): 글자가 안쪽 요소로 들고 값은 빈 채로 보일 수 있어 안 봄
   // 바로 안의 숫자 조각들 (기본 보기에 없는 껍데기 묶음은 건너봄, 파이썬 _ty_clock 과 같은 규칙).
   // FindAll(Children) 은 껍데기 묶음에 물으면 진짜 엣지에서 맨 앞 조각(월)을 빠뜨림(둘만 줌 → 주 칸으로 잘못 앎) → 전체 보기로 하나씩 넘겨 가며 봄
@@ -6989,6 +6997,49 @@ const PASTE_CS = String.raw`public static class McPaste {
   [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int i);
   [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, System.Text.StringBuilder l, uint f, uint ms, out IntPtr r);
   static IntPtr H; static bool box; static string was, now; static int n, t0, t1;
+  // 글자를 넣느라 클립보드를 쓰기 전에 사람이 복사해 둔 것을 들고 있다가(Keep) 끝나면 돌려놓음(Back). 그사이 새로 복사된 것이 있으면 그대로 둠 (Z2-B)
+  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr h);
+  [DllImport("user32.dll")] static extern bool EmptyClipboard();
+  [DllImport("user32.dll")] static extern bool CloseClipboard();
+  [DllImport("user32.dll")] static extern uint EnumClipboardFormats(uint f);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClipboardFormatNameW(uint f, System.Text.StringBuilder b, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint f);
+  [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint f, IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint e, string c, string t, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+  [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+  [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr h);
+  [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint f, UIntPtr n);
+  static readonly string[] KEEP = { "HTML Format", "Rich Text Format", "Preferred DropEffect", "Csv", "XML Spreadsheet", "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "Clipboard Viewer Ignore" };
+  static System.Collections.Generic.List<uint> keptF; static System.Collections.Generic.List<byte[]> keptB; static uint mine; static int mineAt;
+  static IntPtr Open() { IntPtr w = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); for (int i = 0; i < 20; i++) { if (OpenClipboard(w)) return w; System.Threading.Thread.Sleep(30); } DestroyWindow(w); return IntPtr.Zero; }   // 주인 창이 없으면 넣기가 거절됨
+  static void Shut(IntPtr w) { CloseClipboard(); DestroyWindow(w); }
+  public static void Keep() {
+    uint no = GetClipboardSequenceNumber(); if (keptF != null && no == mine) return; keptF = null; if (no == 0) return;
+    IntPtr w = Open(); if (w == IntPtr.Zero) return;
+    try {
+      System.Collections.Generic.List<uint> all = new System.Collections.Generic.List<uint>(), fs = new System.Collections.Generic.List<uint>(); System.Collections.Generic.List<byte[]> bs = new System.Collections.Generic.List<byte[]>(); long sum = 0;
+      for (uint f = 0; (f = EnumClipboardFormats(f)) != 0; ) { System.Text.StringBuilder b = new System.Text.StringBuilder(200); if (f >= 0xC000) GetClipboardFormatNameW(f, b, 200); if (f == 13 || f == 15 || f == 8 || Array.IndexOf(KEEP, b.ToString()) >= 0) all.Add(f); }
+      if (all.Contains(13)) all.Remove(8);   // 글이 있으면 그림 꼴은 안 들고 있음 (엑셀은 표를 그림으로도 만듦)
+      foreach (uint f in all) {
+        IntPtr h = GetClipboardData(f); long z = h == IntPtr.Zero ? 0 : (long)GlobalSize(h).ToUInt64(); if (z == 0 || (sum += z) > 80000000) continue;
+        IntPtr p = GlobalLock(h); if (p == IntPtr.Zero) continue; byte[] b = new byte[z]; Marshal.Copy(p, b, 0, (int)z); GlobalUnlock(h); fs.Add(f); bs.Add(b);
+      }
+      keptF = fs; keptB = bs;
+    } finally { Shut(w); }
+  }
+  public static void Mine() { if (keptF != null) { mine = GetClipboardSequenceNumber(); mineAt = Environment.TickCount; } }
+  public static void Back() {
+    System.Collections.Generic.List<uint> fs = keptF; keptF = null; if (fs == null) return;
+    int d = Environment.TickCount - mineAt; if (d >= 0 && d < 800) System.Threading.Thread.Sleep(800 - d);   // 느린 프로그램이 마지막 글을 아직 읽는 중일 수 있음
+    if (GetClipboardSequenceNumber() != mine) return; IntPtr w = Open(); if (w == IntPtr.Zero) return;
+    try {
+      EmptyClipboard();
+      for (int i = 0; i < fs.Count; i++) { byte[] b = keptB[i]; IntPtr h = GlobalAlloc(0x42, new UIntPtr((ulong)b.Length)), p = h == IntPtr.Zero ? h : GlobalLock(h); if (p == IntPtr.Zero) continue; Marshal.Copy(b, 0, p, b.Length); GlobalUnlock(h); SetClipboardData(fs[i], h); }
+    } finally { Shut(w); keptB = null; }
+  }
   static string Read() {   // 글 칸의 글 (길이|앞 6만 자). 바빠서 못 읽으면 null
     IntPtr r; if (SendMessageTimeoutW(H, 14, IntPtr.Zero, null, 2, 300, out r) == IntPtr.Zero) return null;
     System.Text.StringBuilder b = new System.Text.StringBuilder(Math.Min(Math.Max((int)r, 0), 60000) + 2); int len = (int)r;
@@ -7002,9 +7053,9 @@ const PASTE_CS = String.raw`public static class McPaste {
   }
   public static int Step() {   // 0 = 더 기다림 · 1 = 받음(또는 알 수 없음) · 2 = 창이 너무 오래 바쁨 · 3 = 받을 틈이 있었는데 글이 그대로
     IntPtr r; int t = Environment.TickCount; if (H == IntPtr.Zero) return 1;
-    if (n < 8) { if (SendMessageTimeoutW(H, 0, IntPtr.Zero, null, 2, 250, out r) != IntPtr.Zero) { n++; t1 = Environment.TickCount; } else { int e = Marshal.GetLastWin32Error(); if (e == 5 || e == 1400) return 1; } return t - t0 > 30000 ? 2 : 0; }   // 창이 닫혔거나 말을 걸 수 없는 창이면 그냥 지나감
+    if (n < 8) { if (SendMessageTimeoutW(H, 0, IntPtr.Zero, null, 2, 250, out r) != IntPtr.Zero) { n++; t1 = Environment.TickCount; } else { int e = Marshal.GetLastWin32Error(); if (e == 5 || e == 1400) return 1; } if (t - t0 > 30000) { keptF = null; return 2; } return 0; }   // 창이 닫혔거나 말을 걸 수 없는 창이면 그냥 지나감
     if (!box) return 1;
-    now = Read(); if (now == null) return t - t0 > 30000 ? 2 : 0;
+    now = Read(); if (now == null) { if (t - t0 <= 30000) return 0; keptF = null; return 2; }   // 아직 못 받은 글을 바꿔치기하지 않게 돌려놓지 않음
     return now != was ? 1 : t - t1 > 3000 ? 3 : 0;
   }
   public static bool Has(string s) { return Flat(now).Contains(Flat(s)); }
@@ -11601,7 +11652,7 @@ function genPS1(l, opts = {}) {
   P.push('}');
   P.push('function Keys($s){ [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 90 }');
   P.push(...PS_PASTE);
-  P.push('function SetClip($s){ for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value (([string]$s) -replace "(?<!`r)`n", "`r`n") -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
+  P.push('function SetClip($s){ try { [McPaste]::Keep() } catch {}; for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value (([string]$s) -replace "(?<!`r)`n", "`r`n") -ErrorAction Stop; try { [McPaste]::Mine() } catch {}; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
   P.push('function GetClip(){ for($i=0;$i -lt 5;$i++){ try { return [string](Get-Clipboard -Raw -ErrorAction Stop) } catch { Start-Sleep -Milliseconds 150 } }; return "" }');
   if (!typing) P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; PasteSeen { Keys "^v" } $s } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
   const tneed = textNeeds(l, genSecrets);
@@ -11840,7 +11891,7 @@ function genPS1(l, opts = {}) {
   if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
   if (opts.look) P.push(`if($null -ne $script:Spot${steps0Move(l.steps) ? ' -or $true' : ''}){ McSpot }   # 👀 찾은 자리에 빨간 동그라미`);
   if (!opts.part && (genView || needsWin(l.steps))) P.push("if(-not $script:DryRun){ try { $t = ''; for($i = 0; $i -lt 10; $i++){ $t = [McWin]::Left(); if($t -eq ''){ break }; Start-Sleep -Milliseconds 150 }; if($t -ne ''){ $m = '   → [주의] ' + " + psStr(LEFT_SAY[0]) + " + $t + " + psStr(LEFT_SAY[1]) + '; Write-Host $m -ForegroundColor Yellow; RunLog $m } } catch {} }');
-  P.push('RunLog "=== 끝까지 실행했어요"');
+  P.push('try { [McPaste]::Back() } catch {}   # 글자를 넣느라 쓴 클립보드를 사람이 복사해 둔 것으로'); P.push('RunLog "=== 끝까지 실행했어요"');
   P.push("if($script:DryRun){ Write-Host '   시험이라 누르거나 넣은 것은 없어요.' -ForegroundColor Cyan }");
   P.push('Write-Host "✅ 매크로가 끝났어요."');
   if (pack) P.push('if($env:MACRO_STUDIO -eq "icon"){ try { [console]::Beep(1175, 120) } catch {} }');
@@ -12989,7 +13040,10 @@ function genPY(l, opts = {}) {
   P.push('        except Exception: pass');
   P.push('');
   P.push('# ===== 클립보드 (한글 입력은 붙여넣기로) =====');
+  P.push(...PY_KEEP);
   P.push('def set_clip(s):');
+  P.push('    clip_keep(); ok = _put_clip(s); clip_mine(); return ok');
+  P.push('def _put_clip(s):');
   P.push("    s = str(s); s = s.replace('\\r\\n', '\\n').replace('\\n', '\\r\\n') if sys.platform == 'win32' else s   # 옛 프로그램의 칸은 줄바꿈이 \\r\\n 이어야 줄이 바뀜");
   P.push('    try:');
   P.push('        import pyperclip; pyperclip.copy(s); return True');
@@ -13396,7 +13450,8 @@ function genPY(l, opts = {}) {
   const runBody = [
     '    try:',
     `        run_log(${pyJ('=== 시작: ' + String(l.name || '작업방').replace(/[\r\n]/g, ' '))})`,
-    '        run()',
+    '        try: run()',
+    '        finally: clip_back()',
     ...(hasNextFind(l.steps) ? [`        if _skip_rounds[0]: print("[주의] ${skipRoundWhy(l.steps)} 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번 — 실행 기록을 보세요"); run_log("[요약] ${skipRoundWhy(l.steps)} 건너뛴 바퀴: " + str(_skip_rounds[0]) + "번")`] : []),
     ...(!opts.part && (genView || needsWin(l.steps)) ? ['        left_note()'] : []),
     '        run_log("=== 끝까지 실행했어요")',
@@ -13602,6 +13657,66 @@ function pyErrMsgs(imgName) {
   if (genHome) L.push("if _last_err[0] == 'nowin' and _home[0]: _msg = _home_no(*_home[0])");
   return L;
 }
+/* 📋 사람이 복사해 둔 것을 들고 있다가 끝나면 돌려놓기 (McPaste.Keep·Mine·Back 과 같은 규칙) */
+const PY_KEEP = [
+  '_clip_kept = [None, 0, 0.0]   # 사람이 복사해 둔 것 [(종류, 내용)] · 우리가 올린 뒤의 번호 · 그때',
+  '_CLIP_KEEP = ("HTML Format", "Rich Text Format", "Preferred DropEffect", "Csv", "XML Spreadsheet", "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "Clipboard Viewer Ignore")',
+  'def _clip_dll():',
+  '    import ctypes; from ctypes import wintypes as W; u = ctypes.WinDLL("user32"); k = ctypes.WinDLL("kernel32"); V = ctypes.c_void_p; Z = ctypes.c_size_t',
+  '    for f, a, r in ((u.GetClipboardSequenceNumber, [], W.DWORD), (u.OpenClipboard, [V], W.BOOL), (u.EmptyClipboard, [], W.BOOL), (u.CloseClipboard, [], W.BOOL), (u.EnumClipboardFormats, [W.UINT], W.UINT), (u.GetClipboardFormatNameW, [W.UINT, W.LPWSTR, ctypes.c_int], ctypes.c_int),',
+  '                    (u.GetClipboardData, [W.UINT], V), (u.SetClipboardData, [W.UINT, V], V), (u.CreateWindowExW, [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD] + [ctypes.c_int] * 4 + [V] * 4, V), (u.DestroyWindow, [V], W.BOOL),',
+  '                    (k.GlobalSize, [V], Z), (k.GlobalLock, [V], V), (k.GlobalUnlock, [V], W.BOOL), (k.GlobalAlloc, [W.UINT, Z], V)): f.argtypes = a; f.restype = r',
+  '    return ctypes, u, k',
+  'def _clip_open(u):   # 주인 창이 없으면 넣기가 거절됨',
+  '    w = u.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, None, None, None, None)',
+  '    for _ in range(20):',
+  '        if u.OpenClipboard(w): return w',
+  '        time.sleep(0.03)',
+  '    u.DestroyWindow(w); return None',
+  'def clip_keep():   # 글자를 넣느라 클립보드를 쓰기 바로 앞',
+  '    if sys.platform != "win32": return',
+  '    try:',
+  '        c, u, k = _clip_dll(); no = u.GetClipboardSequenceNumber()',
+  '        if _clip_kept[0] is not None and no == _clip_kept[1]: return',
+  '        _clip_kept[0] = None; w = _clip_open(u) if no else None',
+  '        if not w: return',
+  '        try:',
+  '            fs = []; got = []; f = u.EnumClipboardFormats(0); b = c.create_unicode_buffer(200)',
+  '            while f:',
+  '                b.value = ""',
+  '                if f >= 0xC000: u.GetClipboardFormatNameW(f, b, 200)',
+  '                if f in (13, 15, 8) or b.value in _CLIP_KEEP: fs.append(f)',
+  '                f = u.EnumClipboardFormats(f)',
+  '            for f in fs:',
+  '                if f == 8 and 13 in fs: continue   # 글이 있으면 그림 꼴은 안 들고 있음 (엑셀은 표를 그림으로도 만듦)',
+  '                h = u.GetClipboardData(f); z = k.GlobalSize(h) if h else 0',
+  '                if not z or sum(len(x[1]) for x in got) + z > 80000000: continue',
+  '                p = k.GlobalLock(h)',
+  '                if p: got.append((f, c.string_at(p, z))); k.GlobalUnlock(h)',
+  '            _clip_kept[0] = got',
+  '        finally: u.CloseClipboard(); u.DestroyWindow(w)',
+  '    except Exception: _clip_kept[0] = None',
+  'def clip_mine():   # 올린 바로 뒤',
+  '    if _clip_kept[0] is None: return',
+  '    try: _clip_kept[1] = _clip_dll()[1].GetClipboardSequenceNumber(); _clip_kept[2] = time.monotonic()',
+  '    except Exception: _clip_kept[0] = None',
+  'def clip_back():   # 끝날 때. 그사이 새로 복사된 것이 있으면 그대로 둠',
+  '    got = _clip_kept[0]; _clip_kept[0] = None',
+  '    if got is None: return',
+  '    try:',
+  '        time.sleep(max(0, min(0.8, 0.8 - (time.monotonic() - _clip_kept[2]))))   # 느린 프로그램이 마지막 글을 아직 읽는 중일 수 있음',
+  '        c, u, k = _clip_dll()',
+  '        if u.GetClipboardSequenceNumber() != _clip_kept[1]: return',
+  '        w = _clip_open(u)',
+  '        if not w: return',
+  '        try:',
+  '            u.EmptyClipboard()',
+  '            for f, b in got:',
+  '                h = k.GlobalAlloc(0x42, len(b)); p = k.GlobalLock(h) if h else None',
+  '                if p: c.memmove(p, b, len(b)); k.GlobalUnlock(h); u.SetClipboardData(f, h)',
+  '        finally: u.CloseClipboard(); u.DestroyWindow(w)',
+  '    except Exception: pass',
+];
 /* 📋 붙여넣기를 정말 받았나 (PASTE_CS 의 McPaste + PasteSeen 과 같은 규칙) */
 const PY_PASTE = [
   'def paste_keys(s=None, hide=False):   # 붙여넣기 키를 보내고, 앞 창이 정말 받을 때까지 기다림 (늦게 받으면 그사이 올린 다음 글이 대신 들어감). hide = 비밀 값: 칸의 글은 안 봄',
@@ -13615,6 +13730,7 @@ const PY_PASTE = [
   '        control(); time.sleep(0.01)',
   '    flat = lambda t: str(t or "").replace("\\r", "").replace("\\n", "")',
   '    if r == 1 or s is None or (r == 3 and flat(s) in flat(now[0])): return',
+  '    if r == 2: _clip_kept[0] = None   # 아직 못 받은 글을 바꿔치기하지 않게 돌려놓지 않음',
   `    m = ${pyJ(PASTE_BUSY)} if r == 2 else ${pyJ(PASTE_SAME)}; print("[주의] " + m); run_log("   → [주의] " + m)`,
   'def _paste_mark(look):   # 누르기 바로 앞에 앞 창의 칸을 봐 둠 → (한 번 보기, [칸의 글]). 한 번 보기: 0 = 더 기다림 · 1 = 받음(또는 알 수 없음) · 2 = 창이 너무 오래 바쁨 · 3 = 받을 틈이 있었는데 글이 그대로',
   '    if sys.platform != "win32" or ("_dry" in globals() and _dry["v"]): return None, [""]',
@@ -13682,17 +13798,19 @@ function pyTypeSecretFns() {
     '    except Exception:',
     '        return None',
     '    if u32.IsClipboardFormatAvailable(f) and u32.OpenClipboard(None):',
-    '        try: u32.EmptyClipboard()',
+    '        try: u32.EmptyClipboard(); return True',
     '        finally: u32.CloseClipboard()',
-    '    return True',
+    '    return False',
     'def type_secret(s):   # 비밀 값 입력: 클립보드 기록에 안 남게 붙여넣고 바로 비움',
     '    s = str(s)',
     '    if not s: return',
-    '    r = _clip_secret(s)',
+    '    clip_keep(); r = _clip_secret(s)',
     '    if r is None: r = set_clip(s)',
     '    if not r: print("[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요"); return',
     '    time.sleep(0.09); paste_keys(hide=True); time.sleep(0.4)   # 붙여넣기를 다 읽을 때까지',
-    '    if _clip_clear_secret() is None and get_clip() == s: set_clip("")',
+    '    gone = _clip_clear_secret()',
+    '    if gone is None and get_clip() == s: set_clip("")',
+    '    if gone: clip_mine()',
     '    shot_secret()',
   ];
 }
@@ -14873,7 +14991,7 @@ public class RecStep {
   public int KeyVk;
   public RecPic Pic;
   public bool Copied;                  // 📋 이 Ctrl+C·X 뒤에 정말 복사됐음 → 재생에서 아무것도 안 복사되면 멈춤 (Y3)
-  public bool Clip;                    // 📋 녹화 전에 복사해 둔 글을 Ctrl+V 로 붙여넣은 것 (Y3-B): Text 를 붙여넣기로 넣음
+  public bool Clip;                    // 📋 녹화 밖에서 복사해 둔 글을 Ctrl+V 로 붙여넣은 것 (Y3-B): Text 를 붙여넣기로 넣음
   public string SecretVar = "";   // 기록하지 않은 글자(비밀번호 칸 또는 칸 종류를 모름) 대신 넣은 {변수} 이름
 }
 
@@ -15308,6 +15426,7 @@ public class RecCore {
       Hotkey(t, vk, ctrl, alt, shift, win);
     }
   }
+  public void Tap(long t, int vk, bool shift) { lock (Gate) { Hotkey(t, vk, false, false, shift, false); } }   // 글자를 안 받는 곳에서 누른 글자 키 (Z2-B)
   void TypeKey(long t, int vk, bool shift, bool caps, bool hangul, bool password, bool unknown) {
     if (textStep == null) {
       RecStep s = Homed(new RecStep()); s.Type = "text";
@@ -16111,12 +16230,12 @@ public static class McClip {
       IntPtr h, p; uint keep = RegisterClipboardFormat("CanIncludeInClipboardHistory"); bool hide = IsClipboardFormatAvailable(RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing")) || IsClipboardFormatAvailable(RegisterClipboardFormat("Clipboard Viewer Ignore"));
       if (!hide && IsClipboardFormatAvailable(keep)) { h = GetClipboardData(keep); p = h == IntPtr.Zero ? IntPtr.Zero : GlobalLock(h); if (p != IntPtr.Zero) { hide = Marshal.ReadInt32(p) == 0; GlobalUnlock(h); } }
       if (hide) { why = "비밀번호처럼 가려 달라고 표시된 글이라 적지 않았어요"; return null; }
-      if (!IsClipboardFormatAvailable(13)) { why = IsClipboardFormatAvailable(15) ? "녹화 전에 복사해 둔 파일을 붙여넣은 것이에요" : "녹화 전에 복사해 둔 그림 같은 것을 붙여넣은 것이에요"; return null; }
+      if (!IsClipboardFormatAvailable(13)) { why = IsClipboardFormatAvailable(15) ? "녹화 밖에서 복사해 둔 파일을 붙여넣은 것이에요" : "녹화 밖에서 복사해 둔 그림 같은 것을 붙여넣은 것이에요"; return null; }
       h = GetClipboardData(13); p = h == IntPtr.Zero ? IntPtr.Zero : GlobalLock(h); if (p == IntPtr.Zero) { why = "복사해 둔 글을 읽지 못했어요"; return null; }
       try { int n = (int)Math.Min(GlobalSize(h).ToUInt64() / 2, (ulong)(MAX * 2 + 2)); got = Marshal.PtrToStringUni(p, n); } finally { GlobalUnlock(h); }
     } finally { CloseClipboard(); }
     int z = got.IndexOf('\0'); if (z >= 0) got = got.Substring(0, z); got = got.Replace("\r\n", "\n").Replace('\r', '\n');
-    if (got.Length > MAX) { why = "녹화 전에 복사해 둔 긴 글이라 적지 않았어요"; return null; }
+    if (got.Length > MAX) { why = "녹화 밖에서 복사해 둔 긴 글이라 적지 않았어요"; return null; }
     if (got.Length == 0) { why = "복사해 둔 글이 비어 있었어요"; return null; }
     return got;
   }
@@ -16158,7 +16277,7 @@ public class RecHook {
 
   public RecCore Core;
   volatile bool active; volatile uint clipAt, clipOut;   // 📋 멈출 때의 클립보드 번호 · 녹화 밖에서 복사한 것의 번호
-  public bool Active { get { return active; } set { uint n = McClip.No(); if (value && !active) { if (clipAt == 0 || n != clipAt) clipOut = n; } else if (!value && active) clipAt = n; active = value; } }   // 기록 중(잠깐 멈춤이면 false)
+  public bool Active { get { return active; } set { uint n = McClip.No(); if (value && !active) { if (clipAt == 0 || n != clipAt) clipOut = n; } else if (!value && active) clipAt = n; if (value && !active) { clipNow = n; clipMine = false; } active = value; } }   // 기록 중(잠깐 멈춤이면 false)
   public double Pics;                    // 📷 0 = 안 찍음, 그 밖 = 화면 배율 (K4)
   int shots;
   // 누르는 순간(화면이 바뀌기 전)의 둘레 360×200 을 딴 줄에서 찍고 누른 자리에 빨간 동그라미. 훅은 기다리지 않음
@@ -16437,7 +16556,7 @@ public class RecHook {
       try { Hovers(end, false); } catch { Errors++; hovs.Clear(); }
       try { Swap(end); } catch { Errors++; sw = null; }
       if (end) break;
-      try { if (Active) SeeClip(); } catch { Errors++; }
+      try { if (Active) { uint n = McClip.No(); long t = Now; if (q.Count == 0) Watch(n, t); SeeClip(); } } catch { Errors++; }
       try { Rest(); Carry(); } catch { Errors++; }
     }
   }
@@ -16872,17 +16991,27 @@ public class RecHook {
   // 📋 Ctrl+V: 녹화하는 동안 복사한 것이면 키 그대로(재생 때도 새로 복사하니까), 녹화 전에 복사해 둔 것이면 그 글을 적음 (Y3-B)
   uint clipSeen; string clipWas, clipWhy = "";   // 녹화 밖에서 복사해 둔 글 (한 번 읽은 것)
   void SeeClip() {   // 기록을 켠 바로 뒤, 할 일이 없을 때
-    uint n = clipOut; if (n == 0 || n == clipSeen) return; clipSeen = n; clipWas = null; clipWhy = "녹화 전에 복사해 둔 글이에요";
+    uint n = clipOut; if (n == 0 || n == clipSeen) return; clipSeen = n; clipWas = null; clipWhy = "녹화 밖에서 복사해 둔 글이에요";
     if (McClip.No() != n) return; string why, s = McClip.Text(out why); if (McClip.No() == n) { clipWas = s; clipWhy = why; }
   }
   RecStep copy; uint copyNo; int copyAt;   // 📋 Ctrl+C·X 뒤에 정말 복사됐나 → 재생이 '아무것도 안 복사됨'을 앎
+  // 기록하는 동안 바뀐 것도(Z2-C), 녹화된 동작이 복사했을 수 없으면 밖에서 온 글: 다른 프로그램이 넣음·폰과 함께 쓰는 클립보드. 조금이라도 녹화된 동작 때문일 수 있으면 키 그대로 (재생 때 새로 복사하니까)
+  volatile uint clipNow; int clipOurs; bool clipMine;   // 지금까지 본 번호 · 녹화된 동작이 복사한 때
+  void Watch(uint n, long t) {
+    if (n == 0 || n == clipNow) return; uint was = clipNow; clipNow = n; if (was == 0 || n == clipOut) return;
+    RecStep s = Core.Latest; bool near = s != null && t - s.T1 <= 3000, key = near && s.Type == "hotkey", again = near && (key && s.Preset == "paste" || s.Type == "text" && s.Clip);
+    if (again) { if (was == clipOut) { clipOut = n; if (clipSeen == was) clipSeen = n; } return; }   // 붙여넣는 것을 보고 그 프로그램이 마저 채움
+    bool mine = near && !(key && s.Preset == "tab") && !(s.Target != null && s.Target.CType == "edit" && s.Act != "set" && s.Type == "webclick");
+    if (mine || (clipMine && Environment.TickCount - clipOurs < 5000)) { clipMine = true; if (mine) clipOurs = Environment.TickCount; }   // 복사한 것을 다른 도구가 곧바로 다시 넣는 일이 있음
+    else { clipMine = false; clipOut = n; }
+  }
   void Copying(bool end) { if (copy == null) return; if (McClip.No() != copyNo) { copy.Copied = true; copy = null; } else if (end || Environment.TickCount - copyAt > 3000) copy = null; }
   void Pasted(Raw r) {
-    string why = "", text = null; bool old = r.Clip != 0 && r.Clip == clipOut;
+    Watch(r.Clip, r.T); string why = "", text = null; bool old = r.Clip != 0 && r.Clip == clipOut;
     int st = r.Pass; if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1);
     if (st != 1 && old) {
       if (st < 0) why = "비밀번호 칸인지 확인하지 못해 복사해 둔 글을 적지 않았어요";
-      else { if (clipSeen != r.Clip) { Thread.Sleep(700); SeeClip(); } text = clipSeen == r.Clip ? clipWas : null; why = text != null ? "" : clipSeen == r.Clip ? clipWhy : "녹화 전에 복사해 둔 글이에요"; }   // 아직 못 읽었으면 그 프로그램이 다 붙여넣은 뒤에
+      else { if (clipSeen != r.Clip) { Thread.Sleep(700); SeeClip(); } text = clipSeen == r.Clip ? clipWas : null; why = text != null ? "" : clipSeen == r.Clip ? clipWhy : "녹화 밖에서 복사해 둔 글이에요"; }   // 아직 못 읽었으면 그 프로그램이 다 붙여넣은 뒤에
       if (text == null) why += " — 실행할 때는 그때 복사돼 있는 것이 들어가요";
     }
     Core.Paste(r.T, text, st == 1, why);
@@ -16979,7 +17108,7 @@ public class RecHook {
     bool tabbing = vk == 0x09 && alt && !ctrl && !win;   // 단축키는 모두 키 그대로 적고, 창 차례에 따라 가는 곳이 달라지는 Alt+Tab 만 따로 봄
     if (!tabbing && !win && OursAt(r.Fg)) return;
     McTop newly = tabbing ? null : Newly(r.Fg); RecStep had = Core.Latest; if (newly != null) { Leave(); Core.EndText(); }
-    bool pw = false, pwUnk = false; if (turned && Core.InText && vk >= 0x41 && vk <= 0x5A && !ctrl && !alt && !win) hangul = HangulNow();   // 치던 중에 한/영을 누름
+    bool pw = false, pwUnk = false, tap = false; if (turned && Core.InText && vk >= 0x41 && vk <= 0x5A && !ctrl && !alt && !win) hangul = HangulNow();   // 치던 중에 한/영을 누름
     bool plain = !ctrl && !alt && !win, printable = plain && RecCore.AsciiOf(vk, shift, caps) != '\0', inText = Core.InText, first = printable && !inText; McType.Fld g = null;
     if (first) {   // 글자 구간을 새로 시작: 지금 한/영 상태(남은 한/영 키만큼 뒤집어 보정)와 비밀번호 칸인지 확인
       hangul = HangulNow();
@@ -16987,12 +17116,13 @@ public class RecHook {
       if (Core.UseNames && st >= 0 && !Moved()) g = Grab();
       if (Moved()) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
       pw = st == 1; pwUnk = st < 0;
+      tap = st == 0 && Core.UseNames && (g == null || (g.Kind == "combo" && vk == 0x20)) && vk != 0xBC && vk != 0xBB && vk != 0x6B && !Moved() && RecUia.Within<bool>(delegate () { return McType.Taps(AutomationElement.FocusedElement, vk == 0x20); }, 700, false);   // , 와 + 는 키 이름을 나누는 글자라 그대로
     }
     else if (plain && !shift && fill == null && deal == null && vk >= 0x23 && vk <= 0x28) g = ahead;   // Tab 으로 간 목록에서 화살표·Home·End 로 고르기
     if (vk == 0x1B && fill != null && fill.F.Kind == "combo") fill = null;   // Esc 는 고른 것을 무름
     try { McTop hm = McWin.Now(r.Fg); if (hm == null) Core.HomeAt("", ""); else Core.HomeAt(hm.App, hm.Title); } catch { Core.HomeAt("", ""); }   // 🏠 (Y3)
     bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
-    if (vk == 0x56 && ctrl && !alt && !win && !shift) Pasted(r); else Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
+    if (vk == 0x56 && ctrl && !alt && !win && !shift) Pasted(r); else if (tap) Core.Tap(r.T, vk, shift); else Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
     if ((vk == 0x43 || vk == 0x58) && ctrl && !alt && !win && !shift && Core.Latest != null && Core.Latest.Type == "hotkey") { Copying(true); copy = Core.Latest; copyNo = r.Clip; copyAt = Environment.TickCount; }
     TypedKey(vk, first, printable, inText, g); Natived(vk, first, printable, first && g == null && !pw && !pwUnk);
     if (tabbing) Switching(Core.Latest, true, r.Fg, null);
@@ -19078,7 +19208,7 @@ function recordedHere(o) {
     if (nm && !(cur.vars || []).some(x => cleanVarName(x.name) === nm)) cur.vars.push({ name: nm, value: String(v.value ?? '') });
   });
   let put = 0, clips = 0; const mine = new Set(add);
-  walkOn(cur.steps, x => { if (mine.has(x) && x.type === 'text' && x.clip === true) { if (put < 0) { x.type = 'hotkey'; x.preset = 'paste'; ['text', 'clip', 'how'].forEach(k => delete x[k]); } else clips++; } else put = clipUse(x) < 0 ? -1 : put; });   // 📋 이 작업방의 앞 동작이 복사한 것이면 그때 복사한 것을 붙여넣음
+  walkOn(cur.steps, x => { if (mine.has(x) && x.type === 'text' && x.clip === true) { if (put < 0) { x.type = 'hotkey'; x.preset = 'paste'; ['text', 'clip', 'how'].forEach(k => delete x[k]); } else clips++; } else if (!mine.has(x)) put = clipUse(x) < 0 ? -1 : put; });   // 📋 이 작업방의 앞 동작이 복사한 것이면 그때 복사한 것을 붙여넣음
   save(); renderAll();
   if (at) { unfoldTo(first.id); const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
   toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${moved ? ` · 🚩 앞 동작과 다른 웹 페이지(${urlSay(moved, 40)})라 그 페이지로 가는 줄도 넣었어요` : flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}${clips ? ` · 📋 미리 복사해 두었던 글 ${clips}개는 그 글 그대로 넣어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
@@ -19675,7 +19805,7 @@ function psRunLogFns(l) {
     "    [System.IO.File]::AppendAllText($script:RunLogFile, ((Get-Date).ToString('HH:mm:ss') + \"`t\" + ([string]$msg -replace '[\\r\\n]+', ' ') + \"`r`n\"), (New-Object System.Text.UTF8Encoding $true))",
     '  } catch {}',
     '}',
-    'function RunEnd($why){ if($script:bell){ ManCame }; if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
+    'function RunEnd($why){ try { [McPaste]::Back() } catch {}; if($script:bell){ ManCame }; if($script:canRestart){ RunLog ("=== 멈춤: " + $why) } }   # 시작한 뒤에만 (예약을 기다리다 끝낸 것은 실행이 아님)',
     'function RunDie($e){   # 예상 못 한 오류로 끝날 때. 글에는 값이 섞일 수 있어 종류와 줄 번호만',
     "  RunLog ('[오류] 예상 못 한 오류 (' + $e.Exception.GetType().Name + ', ' + $e.InvocationInfo.ScriptLineNumber + '번째 줄)'); FailShot; RunEnd '예상 못 한 오류'",
     '}',

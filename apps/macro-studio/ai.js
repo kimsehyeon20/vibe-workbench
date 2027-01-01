@@ -93,7 +93,7 @@ function aiStepSpec() {
       near: { t: 'str', d: '', h: 'by=near: 칸 옆의 이름표 글자(예: 성명). 화면에 하나뿐인 글자' },
       side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
-      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' (by=near 만: 표에서 near 가 적힌 줄의 nth번째 옆 칸) / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
+      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표에서 near 줄의 nth번째. 누르기도 됨) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' }, zone: AI_ZONE,
       row: { t: 'str', d: '', h: '표·목록의 줄마다 같은 단추·칸이면 그 줄에 적힌 글자(nth 대신). act=read 엔 안 됨' },
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },

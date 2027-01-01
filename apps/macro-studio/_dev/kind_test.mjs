@@ -22,7 +22,7 @@ const T = tools();
 
 // 정답표: 종류 이름 → UI Automation 종류, 한국어 이름
 const KIND = { button: 'Button', link: 'Hyperlink', edit: 'Edit', menuitem: 'MenuItem', tab: 'TabItem', listitem: 'ListItem', checkbox: 'CheckBox', radio: 'RadioButton', treeitem: 'TreeItem', combobox: 'ComboBox' };
-const LABEL = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '고르는 칸' };
+const LABEL = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '고르는 칸', cell: '표 칸' };
 
 // app.js + ai.js (+ 편집 화면을 그려 보는 손잡이 — ai_test·wait_test 와 같은 방법)
 const joined = path.join(out, 'app+ai.js');
