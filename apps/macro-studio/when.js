@@ -103,7 +103,7 @@ async function deskLasts() {
     const r = await deskCall('runs', { folders: state.loops.filter(l => l.steps.length && l.folder).map(l => l.folder), have: '|' + [...deskLast].map(([f, x]) => `${f}:${x.name}:${x.size}`).join('|') + '|' }); let ch = false;
     r.list.forEach(x => { if (x.text === null || x.text === undefined) return; const y = lastRead(x); if (!y) return; const was = deskLast.get(x.folder); deskLast.set(x.folder, { ...y, name: x.name, size: x.size }); if (!was || was.key !== y.key || was.kind !== y.kind) ch = true; });
     deskLast.forEach(x => { if (x.kind === 'on' && Date.now() - x.seen > 18e5) { x.kind = 'bad'; ch = true; } });
-    desk.lastCh = desk.lastCh || ch; if (desk.lastCh && !dragId && !q1('#st-menu')) { desk.lastCh = false; const f = document.activeElement && document.activeElement.closest('.room'), id = f && f.dataset.loop; renderChips(); const c = id && q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c) c.focus({ preventScroll: true }); }
+    desk.lastCh = desk.lastCh || ch; if (desk.lastCh && !dragId && !desk.down && !q1('#st-menu')) { desk.lastCh = false; const f = document.activeElement && document.activeElement.closest('.room'), id = f && f.dataset.loop; renderChips(); const c = id && q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c) c.focus({ preventScroll: true }); }
     if (!desk.lastOnce) { desk.lastOnce = true; deskBar(); } deskPast();
   } catch { /* 폴더가 잠깐 잠김 → 다음에 */ }
   desk.lastBusy = false;
@@ -125,5 +125,6 @@ if (desk.on) {
   const end0 = deskRunEnd; deskRunEnd = function (m) { const r = desk.run; end0(m); desk.msgAt = Date.now(); desk.own = !!r; if (r) { const l = loopBy(r.loopId), saw = () => { const x = l && deskLast.get(l.folder); if (x) pastSeen.add(x.key); }; saw(); setTimeout(() => deskLasts().then(() => { saw(); desk.own = false; }), 200); } };
   const first = setInterval(() => { if (!desk.ready) return; clearInterval(first); deskLasts(); if (state.loops.some(l => l.when)) deskCall('when', { what: 'list' }).then(whenSync).catch(() => {}); }, 300);
   { const b = document.getElementById('loop-when'); if (b) b.onclick = () => roomWhen(activeId); }   // ⚙ 작업방 설정의 '기다렸다 시작' 옆 (W3)
+  document.addEventListener('pointerdown', () => { desk.down = true; }, true); ['pointerup', 'pointercancel'].forEach(k => document.addEventListener(k, () => { desk.down = false; if (desk.lastCh) setTimeout(deskLasts, 50); }, true));   // 누르고 있는 동안은 작업방 목록을 새로 그리지 않음 (누름이 사라짐, Y4)
   setInterval(deskLasts, 60000); window.addEventListener('focus', () => setTimeout(deskLasts, 300)); document.addEventListener('visibilitychange', () => setTimeout(deskLasts, 300));
 }

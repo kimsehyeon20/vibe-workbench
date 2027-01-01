@@ -425,6 +425,24 @@ const DESK_GAPS = [[1.5, '느리게'], [0.5, '보통'], [0.1, '빠르게']];
 const DESK_TIP = { rec: 'PC 에서 하는 것을 보고 그대로 적어요. 저장·상신을 누르면 진짜로 들어가요', run: '적어 둔 대로 진짜로 누르고 넣어요', dry: '누르거나 넣지 않고, 찾아지는지만 봐요', step: '진짜로 하되, 동작마다 멈춰 하나씩 넘겨요' };
 const DESK_MORE = [['when', '⏰ 예약 실행', '매일 정한 시각에 저절로'], ['watch', '🚦 파일·창이 생기면', '저절로 실행'], ['dry', '🧪 시험 실행', '누르지 않고 찾기만'], ['step', '👣 한 단계씩', '동작마다 멈춤'], ['capture', '📸 이미지 찍기', '찾을 그림'], ['editvars', '📦 변수 파일', '이 PC 의 값'], ['rows', '📗 엑셀 목록으로 여러 번', '한 줄에 한 건'],
   ['log', '📒 지난 기록 보기', '언제 돌았고 어디서 멈췄나'], ['menu', '🗂 START 메뉴', '이 창 없이 실행하기'], ['folder', '📁 폴더 열기', '이 작업방'], ['pc-check', '🩺 PC 점검', '무엇이 되는지'], ['doc', '📄 설명서 만들기', '인수인계·보고용 한 장'], ['tpl', '📚 견본', '새 작업방으로'], ['import', '📁 불러오기·백업', '공유 링크도'], ['site', '🔄 새 판 확인', '지금 ' + APP_VERSION]];
+/* 다시 그려도 같은 단추·줄은 그대로 두고 달라진 글자·표시만 바꿈. 통째로 새로 그리면 누르고 떼는 사이(0.1초)나 화면 읽기 프로그램이 누르는 사이에 단추가 새것이 되어 누름이 사라짐
+   (Y4: 진짜 윈도우에서 [▶ 실행]을 눌렀는데 아무 일도 없던 것 · 도는 동안 기록이 들어올 때마다 그려지는 [강제로 끝내기]) */
+function keepDraw(box, html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const key = n => (n.nodeType !== 1 ? '#' + n.nodeType : [n.nodeName, (n.getAttribute('class') || '').split(' ')[0], n.id, ...['desk', 'i', 'pic', 'log', 'id', 'drill'].map(k => n.dataset[k])].join('|'));
+  const one = (a, b) => {
+    if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; }
+    if (a.dataset.pic || (a.dataset.desk === 'agent' && a.closest('.desk-main'))) return;   // 그림은 불러 둔 채로 · 연결 단추의 글자는 agentTop 이 맡음
+    [...a.attributes].forEach(x => { if (!b.hasAttribute(x.name)) a.removeAttribute(x.name); }); [...b.attributes].forEach(x => { if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value); });
+    kids(a, b);
+  }, drop = (x, to) => { while (x && x !== to) { const n = x.nextSibling; x.remove(); x = n; } };
+  const kids = (a, b) => {
+    let x = a.firstChild;
+    [...b.childNodes].forEach(y => { const k = key(y); let z = x; while (z && key(z) !== k) z = z.nextSibling; if (!z) { a.insertBefore(y, x); return; } drop(x, z); one(z, y); x = z.nextSibling; });
+    drop(x, null);
+  };
+  kids(box, t.content);
+}
 function deskBar() {
   const s = document.getElementById('desk-bar'); if (!s) return;
   if (desk.msg && desk.msg.rec && !activeLoop().steps.length) desk.msg = null;   // 넣은 것을 다 지웠으면 '넣었어요'도 거둠
@@ -448,9 +466,9 @@ function deskBar() {
     if (m.kept) h += '<div class="ai-row"><button type="button" class="mini" data-desk="kept">📂 저장한 폴더 열기</button></div>';
     if (!fixed && (m.step || m.ai || m.dry || m.past)) h += `<div class="ai-row">${m.own ? '' : st ? '<button type="button" class="mini" data-desk="fix">✏️ 고치기</button>' : far ? `<button type="button" class="mini" data-desk="fix">✏️ "${escapeHtml(String(far.l.name || '작업방').slice(0, 16))}" 작업방에서 고치기</button>` : ''}${st && (m.err || m.alt) ? rlAlike({ errMsg: m.err, alt: m.alt }, st).map((x, i) => `<button type="button" class="mini" data-desk="alike" data-i="${i}">${escapeHtml(x.label)}</button>`).join('') : ''}${st && m.kind === 'bad' && deskCanLook(st) ? '<button type="button" class="mini" data-desk="look">👀 지금 찾아지나</button>' : ''}${st && m.onward ? '<button type="button" class="mini" data-desk="onward">⏩ 여기부터 이어서</button>' : ''}${m.ai && !far ? '<button type="button" class="mini" data-desk="aifix">🤖 AI에게 맡기기</button>' : ''}${m.day ? '<button type="button" class="mini" data-desk="day">📅 실행하는 날로 바꾸기</button>' : ''}${m.dry ? '<button type="button" class="mini" data-desk="dry">🧪 시험 실행</button>' : ''}${m.past ? '<button type="button" class="mini ghost" data-desk="log">📒 기록</button><button type="button" class="mini ghost" data-desk="pastok">닫기</button>' : ''}</div>`;
   }
-  s.innerHTML = h + '</div>'; deskPicFill(s); drillShow(); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘
+  keepDraw(s, h + '</div>'); deskPicFill(s); drillShow(); if (typeof agentTop === 'function') agentTop();   // secret.js 가 나중에 읽힘
   s.querySelectorAll('[data-desk]').forEach(b => { b.onclick = () => deskDo(b.dataset.desk, Number(b.dataset.i)); });
-  const g = document.getElementById('desk-gap'); if (g) g.onchange = () => { activeLoop().gap = Number(g.value); save(); renderSettings(); deskBar(); };
+  const g = document.getElementById('desk-gap'); if (g) g.value = String(gap); if (g) g.onchange = () => { activeLoop().gap = Number(g.value); save(); renderSettings(); deskBar(); };
 }
 function deskMoreOff(back) { if (!desk.more) return; desk.more = false; deskBar(); const b = back && document.querySelector('.desk-main [data-desk="more"]'); if (b) b.focus(); }   // 열어 둔 목록이 결과를 밀어내거나 안 닫혀 보이던 것 (Y3: 세 명)
 document.addEventListener('pointerdown', e => { if (desk.more && !e.target.closest('.desk-more, [data-desk="more"]')) deskMoreOff(); });
@@ -558,8 +576,8 @@ function deskLogUI() {
   const s = document.getElementById('desk-log'); if (!s) return;
   const L = desk.logOf && desk.logOf !== activeId && !desk.run ? [] : deskLogRows(desk.log);   // 다른 작업방의 빨간 줄이 새 방 아래에 남아 헷갈림 (Y3)
   s.classList.toggle('off', !!desk.logOff); document.documentElement.classList.toggle('log-off', !!desk.logOff);
-  s.innerHTML = `<div class="log-head"><b>실행 기록${L.length && desk.logOf && desk.logOf !== activeId ? ` <small>— "${escapeHtml(String((state.loops.find(l => l.id === desk.logOf) || {}).name || '지운 작업방').slice(0, 24))}" 작업방의 것</small>` : ''}</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
-    + (desk.logOff ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(desk.logDry && r.say === '=== 끝까지 실행했어요' ? '=== 끝까지 찾아봤어요 (시험이라 누르거나 넣은 것은 없어요)' : r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`);
+  keepDraw(s, `<div class="log-head"><b>실행 기록${L.length && desk.logOf && desk.logOf !== activeId ? ` <small>— "${escapeHtml(String((state.loops.find(l => l.id === desk.logOf) || {}).name || '지운 작업방').slice(0, 24))}" 작업방의 것</small>` : ''}</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
+    + (desk.logOff ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(desk.logDry && r.say === '=== 끝까지 실행했어요' ? '=== 끝까지 찾아봤어요 (시험이라 누르거나 넣은 것은 없어요)' : r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`));
   const ol = s.querySelector('ol'); if (ol) ol.scrollTop = ol.scrollHeight;
   s.onclick = e => { const b = e.target.closest('[data-log]'), r = e.target.closest('[data-id]'); if (b && b.dataset.log === 'fold') { desk.logOff = !desk.logOff; deskLogUI(); s.querySelector('[data-log="fold"]').focus(); } else if (b) deskOpenLog(); else if (r && stepHome(r.dataset.id)) openStepSheet(r.dataset.id); };
   s.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.id) { e.preventDefault(); openStepSheet(e.target.dataset.id); } };

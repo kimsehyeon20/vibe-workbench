@@ -111,7 +111,7 @@ function secLine() {
 /* ---------- 🔌 에이전트 연결: 어떤 AI·주소·모델·키 (내용은 desk.js 의 deskAiHtml) ---------- */
 function agentTop() {   // 맨 위 단추의 글자
   const b = document.querySelector('#desk-bar [data-desk="agent"]'), a = desk.ai || {}; if (!b) return;
-  b.innerHTML = a.has ? `🔌 연결됨<small>${escapeHtml(String(a.model || DESK_KIND_S[a.kind] || '').slice(0, 22))}</small>` : typeof agt === 'object' && agt.on ? '🔌 에이전트 켜짐' : a.set ? '🔌 키 다시 넣기' : '🔌 AI 에이전트 연결'; b.classList.toggle('on', !!a.has);
+  const h = a.has ? `🔌 연결됨<small>${escapeHtml(String(a.model || DESK_KIND_S[a.kind] || '').slice(0, 22))}</small>` : typeof agt === 'object' && agt.on ? '🔌 에이전트 켜짐' : a.set ? '🔌 키 다시 넣기' : '🔌 AI 에이전트 연결'; if (b.dataset.say !== h) { b.dataset.say = h; b.innerHTML = h; } b.classList.toggle('on', !!a.has);
   b.title = a.has ? '어떤 AI 에 연결했는지 보고 바꾸기' : 'AI 로 매크로를 만들고 고치려면 여기서 API 를 연결하세요 (없어도 녹화·실행은 다 돼요)';
 }
 function agentOpen() {

@@ -225,9 +225,9 @@ function drillShow() {
     ['직접 녹화하기', '위의 빨간 <b>● 녹화</b>를 누르고 → 연습 화면으로 가서 품목·수량을 적고 <b>[신청하기]</b> → <kbd>F9</kbd>.<br><button type="button" class="mini ghost" data-drill="open">🌐 연습 화면 다시 열기</button>'],
     ['돌려 보기', '아래에 내가 한 일이 한 줄씩 적혔어요. 이제 <b>▶ 실행</b>을 누르면 매크로가 <b>똑같이 한 번 더</b> 해요. 연습 화면의 표에 한 줄이 늘면 성공이에요.'],
     ['값만 바꿔 다시', '목록에서 <b>수량</b> 줄을 눌러 숫자를 바꾸고 저장한 뒤, 다시 <b>▶ 실행</b>해 보세요. 표에 새 숫자가 들어가요.']];
-  box.innerHTML = `<div class="drill-top"><b>🎓 첫 녹화 연습</b><span>${at > 4 ? '다 했어요' : `${at} / 4`}</span><button type="button" class="mini ghost" data-drill="end">${at > 4 ? '닫기' : '그만 보기'}</button></div>`
+  keepDraw(box, `<div class="drill-top"><b>🎓 첫 녹화 연습</b><span>${at > 4 ? '다 했어요' : `${at} / 4`}</span><button type="button" class="mini ghost" data-drill="end">${at > 4 ? '닫기' : '그만 보기'}</button></div>`
     + `<ol>${L.map(([t, d], i) => `<li class="${i + 1 < at ? 'done' : i + 1 === at ? 'now' : ''}"${i + 1 === at ? ' aria-current="step"' : ''}><b>${i + 1 < at ? '✔ ' : ''}${t}</b>${i + 1 === at ? `<p>${d}</p>` : ''}</li>`).join('')}</ol>`
-    + (at > 4 ? '<p class="drill-end">🎉 <b>회사 일도 똑같아요</b> — 새 작업방을 만들고, 평소처럼 하면서 녹화하고, 돌려 보고, 값을 고치면 돼요.</p><div class="ai-row"><button type="button" class="mini" data-drill="mine">＋ 내 업무 녹화할 작업방 만들기</button><button type="button" class="mini ghost" data-drill="long">🎯 긴 연습 매크로 구경하기</button></div>' : '');
+    + (at > 4 ? '<p class="drill-end">🎉 <b>회사 일도 똑같아요</b> — 새 작업방을 만들고, 평소처럼 하면서 녹화하고, 돌려 보고, 값을 고치면 돼요.</p><div class="ai-row"><button type="button" class="mini" data-drill="mine">＋ 내 업무 녹화할 작업방 만들기</button><button type="button" class="mini ghost" data-drill="long">🎯 긴 연습 매크로 구경하기</button></div>' : ''));
   box.onclick = async ev => {
     const b = ev.target.closest('[data-drill]'); if (!b) return; const k = b.dataset.drill;
     if (k === 'open') { try { await deskCall('link', { url: new URL('first.html', location.href).href }); drillOpened.add(l.id); drillShow(); } catch (x) { toast(x.message); } }
