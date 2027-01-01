@@ -43,6 +43,7 @@ uint32_t GetRawInputData(intptr_t h, uint32_t what, uint8_t *b, uint32_t *size, 
 void FakeRaw(int flags, int data, int x, int y, int dev, int time) { RAWIN r = { flags, data, x, y, dev, (uint32_t)time }; raws[rawN & 255] = r; rawN++; }
 void FakeStall(int on) { stall = on; }
 int IsWindowEnabled(intptr_t h) { return 1; }
+static intptr_t shut; void FakeShut(int h) { shut = h; } int IsWindowVisible(intptr_t h) { return h != shut; }   /* 닫힌 창 */
 static uint32_t hookBy;
 intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { hookBy = GetCurrentThreadId(); if (id == 14) hMouse = fn; else hKey = fn; return id; }
 int FakeApart(void) { return hookBy && hookBy != GetCurrentThreadId(); }   /* 훅을 건 줄기가 부른 줄기(화면)와 다른가 */

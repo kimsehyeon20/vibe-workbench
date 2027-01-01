@@ -54,7 +54,7 @@ if (ONLY.includes('cs')) try { gcc = spawnSync('gcc', ['-shared', '-fPIC', '-o',
 if (ONLY.includes('cs') && T.cs && gcc) {
   fs.writeFileSync(path.join(out, 'hit_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
   const body = [
-    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'void FakeHold(int vk, int down)', 'void FakeRaw(int flags, int data, int x, int y, int dev, int time)', 'int FakeMouseAt(int msg, int x, int y, int time)', 'void FakeStall(int on)', 'void FakeCopy(string s, int n)', 'void FakeClip0()', 'void FakeTime(int t)', 'void FakeWin(int under, int fg)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'void FakeHold(int vk, int down)', 'void FakeRaw(int flags, int data, int x, int y, int dev, int time)', 'int FakeMouseAt(int msg, int x, int y, int time)', 'void FakeStall(int on)', 'void FakeCopy(string s, int n)', 'void FakeClip0()', 'void FakeTime(int t)', 'void FakeWin(int under, int fg)', 'void FakeShut(int h)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
     `  static void Tree() { FakeUia.Lag = 0; FakeUia.Rough = true; ${csTree(NODES, 'doc')} }`,
     '  static void Nap(int ms) { System.Threading.Thread.Sleep(ms); }',
     '  static string Fw = "fw=Chrome"; static void Old() { Fw = "fw="; On(); foreach (string k in new string[] { "doc", "no", "ck", "tx", "far" }) FakeUia.Flags(k, Fw); FakeUia.Flags("pop", "z=5 fw="); Fw = "fw=Chrome"; }',   // 자기를 Chrome 이라고 안 하는 프로그램
@@ -72,6 +72,11 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     '  static string Said() { Nap(100); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) s += (s.Length > 0 ? "|" : "") + t.Type + ":" + t.Text; return s; }',
     '  static void Combo(int k) { FakeKey(0x11, 1); FakeHold(0x11, 1); FakeKey(k, 1); FakeKey(k, 0); FakeHold(0x11, 0); FakeKey(0x11, 0); }',
     '  static string Pastes() { Nap(900); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) if (t.Type == "text" || t.Type == "hotkey") s += (s.Length > 0 ? "|" : "") + (t.Type == "text" ? (t.Clip ? "글:" : "") + t.Text : t.Preset); return s; }',
+    // 느린 PC: 목록에서 고르자마자 닫혀, 늦게 물으면 그 밑의 것(저장)이 답함. how = 0 답이 늦음 · 1 앞의 일을 적느라 밀림 · 2 답이 늦지만 미리 봐 둠
+    '  static void ListUp() { FakeUia.Rough = false; FakeUia.Add("doc", "li", "ListItem", "김영희 대리", 590, 590, 120, 60, "z=9 fw=Chrome"); }',
+    '  static string Pick(int how) { On(); ListUp(); if (how == 2) Rest(610, 610); if (how == 1) { FakeUia.Lag = 650; Tap(900, 700, 0); Nap(120); } else { FakeUia.Lag = 400; } if (how == 1) FakeUia.Lag = 0; FakeMouse(0x201, 610, 610); Nap(80); FakeMouse(0x202, 610, 610); FakeUia.Flags("li", "dead"); Nap(1900); FakeUia.Lag = 0; hook.Stop(); return Seat(how == 1 ? 1 : 0); }',
+    // PC 가 멈칫한 사이에 친 글자 하나가 훅에 안 옴: typed = 훅에 온 글자, box = 칸에 실제로 든 글, later = 그 뒤 칸이 저절로 바뀐 글 ("" = 그대로), ms = 멈칫한 시간 (0 = 안 멈칫)
+    '  static string Slip(string typed, string box, string later, int ms) { On(); FakeUia.Rough = false; FakeUia.Add("doc", "ed", "Edit", "담당자", 400, 500, 200, 40, "fw=Chrome val="); Rest(450, 520); Real(450, 520); Show("ed"); Nap(700); Keys(typed.Substring(0, typed.Length - 1)); if (ms > 0) { FakeStall(1); Nap(ms); Go(); } Keys(typed.Substring(typed.Length - 1)); if (box != "?") FakeUia.Flags("ed", "fw=Chrome val=" + Uri.EscapeDataString(box)); Nap(700); if (later != "") FakeUia.Flags("ed", "fw=Chrome val=" + Uri.EscapeDataString(later)); Rest(610, 610); Real(610, 610); Nap(900); hook.Stop(); FakeUia.Focus = null; string s = ""; foreach (RecStep t in core.Steps) if (t.Type != "wait" && !(t.Type == "webclick" && t.Target.Name == "저장")) s += (s.Length > 0 ? "|" : "") + t.Type + ":" + (t.Type == "text" ? t.Text : t.Target.Name + "=" + t.Want) + (t.Note.Length > 0 ? "!" : ""); return s; }',
     '  static object Ready() { return typeof(RecHook).GetField("ready", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
     '  static T Field<T>(string n) { return (T)typeof(RecHook).GetField(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
     '  static int Age() { object a = Ready(); return a == null ? -1 : Environment.TickCount - (int)a.GetType().GetField("Tick").GetValue(a); }',
@@ -127,6 +132,12 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['gappad', 'On(); Real(610, 610, 0); Nap(700); Stall(); Gone(130, 130, 0); Nap(60); Go(); Nap(1700); hook.Stop(); return core.Steps.Count + "," + hook.Found;'],   // 사람의 것도 장치 번호 없이 오는 PC (터치패드)
     ['gapmine', 'On(); Nap(100); Stall(); Gone(5010, 10); Nap(60); Go(); Nap(1700); return Off() + "," + hook.Found;'],   // 녹화 창을 누른 것
     ['gapstop', 'On(); Nap(100); Stall(); Gone(130, 130); Nap(60); hook.Stop(); return core.Steps.Count + "," + hook.Found;'],   // 바로 [멈춤]
+    ['slowlist', 'return Pick(0);'], ['heldup', 'return Pick(1);'], ['slowseen', 'return Pick(2);'],
+    ['slip', 'return Slip("noe", "note", "", 450);'], ['slipko', 'return Slip("rl", "김", "김영희 대리", 450);'], ['slipno', 'return Slip("noe", "note", "", 0);'], ['slipsay', 'return Slip("noe", "다른 글", "", 950);'], ['slipshort', 'return Slip("noe", "다른 글", "", 450);'], ['slipfine', 'return Slip("note", "note", "", 950);'],
+    // 눌러서 닫힌 창(목록·물음 창)의 것을 손을 뗀 뒤에 물음 → 그 뒤에 있던 창의 것이 답함. 미리 본 것과 다른 것이 답함 (그사이 위에 뜬 창)
+    ['shutwin', 'On(); FakeUia.Rough = false; int h = FakeUia.At("doc").FakeParent.FakeHandle + 40; FakeWin(h, h); FakeUia.Lag = 120; FakeMouse(0x201, 610, 610); FakeMouse(0x202, 610, 610); FakeShut(h); FakeWin(0, 0); Nap(900); FakeUia.Lag = 0; FakeShut(0); hook.Stop(); return Seat(0);'],
+    ['undershut', 'On(); FakeUia.Rough = false; FakeUia.Lag = 120; FakeMouse(0x201, 610, 610); FakeMouse(0x202, 610, 610); Nap(900); FakeUia.Lag = 0; hook.Stop(); return Seat(0);'],
+    ['covered', 'On(); FakeUia.Rough = false; Rest(610, 610); Aged(700); FakeUia.Lag = 120; FakeMouse(0x201, 610, 610); FakeMouse(0x202, 610, 610); Modal("뜬 단추"); Nap(900); FakeUia.Lag = 0; hook.Stop(); return Seat(0);'],
     ['gapwheel', 'On(); Nap(100); Stall(); FakeCursor(610, 610); FakeRaw(0x400, -240, 610, 610, 7, Environment.TickCount); Nap(60); Go(); Nap(1700); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) if (t.Type == "scroll") s += t.Dir + t.Amount; return s;'],
     // 멈춘 창을 누르면 윈도우가 뒤에 깔린 다른 프로그램의 것을 답함 (느린 편집기를 눌렀는데 뒤의 웹 페이지로 적힘)
     ['behind', 'On(); FakeUia.Add("", "slow", "Window", "느린 창", 400, 300, 600, 500, "z=-1 fw="); System.Windows.Automation.AutomationElement w = FakeUia.At("slow"); w.FakePid = 3; FakeUia.At("doc").FakeParent.FakePid = 2; FakeWin(w.FakeHandle, w.FakeHandle); FakeUia.Under = "ok"; RecTarget a = RecUia.CaptureIn(610, 610, 1500); RecTarget c = RecUia.CaptureIn(610, 610, 1500, false, null, null); FakeUia.At("doc").FakeParent.FakePid = 1; w.FakePid = 1; RecTarget b = RecUia.CaptureIn(610, 610, 1500); FakeWin(0, 0); FakeUia.Under = ""; Off(); return (a == null ? "-" : a.Name + ":" + a.Findable + ":" + a.Url) + "|" + (c == null ? "-" : c.Name + ":" + c.Findable) + "|" + (b == null ? "-" : b.Name);'],
@@ -194,6 +205,10 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq([g.gapnone, g.gapbot, g.gapmine], [',0', ',0', ',0'], '안 채움: 훅이 멈칫한 적 없음 · 프로그램이 보낸 누름 · 녹화 창을 누른 것');
   eq([g.gappad, g.gapstop], ['2,2', '1,2'], '터치패드(장치 번호 없음)도 · 바로 멈춰도 채움');
   eq(g.gapwheel, 'down2', '훅이 놓친 휠');
+  eq([g.slowlist, g.heldup, g.slowseen], ['click:610:610:-:True:1', 'webclick:610:610:김영희 대리:False:2', 'webclick:610:610:김영희 대리:False:1'], '느린 PC 에서 고르자마자 닫힌 목록: 밑의 것을 적지 않음 — 늦게 안 것은 자리로 · 앞의 일에 밀려도 누른 그때 본 이름으로 · 미리 봐 둔 이름으로');
+  eq([g.shutwin, g.undershut, g.covered], ['click:610:610:-:True:1', 'webclick:610:610:저장:False:1', 'click:610:610:-:True:1'], '손을 뗀 뒤에야 온 답: 누른 창이 벌써 닫혔거나 미리 본 것과 다르면 자리로 · 그대로면 이름으로');
+  eq([g.slip, g.slipko], ['webclick:담당자=note', 'webclick:담당자=김'], '멈칫한 사이에 빠진 글자 하나: 칸에 실제로 든 글로 (그 뒤 골라서 다른 글이 됐어도 치고 난 바로 그때의 글로)');
+  eq([g.slipno, g.slipsay, g.slipshort, g.slipfine], ['webclick:담당자=|text:noe', 'webclick:담당자=|text:noe!', 'webclick:담당자=|text:noe', 'webclick:담당자=note'], '멈칫한 적이 없으면 친 그대로 · 오래 멈칫했는데 칸의 글로도 모르면 메모로 알림 · 맞춰 봤으면 알리지 않음');
   eq(g.behind, '느린 창:False:|느린 창:False|확인', '멈춘 창을 누르면 뒤에 깔린 다른 프로그램의 것으로 적지 않음 · 같은 프로그램이면 답 그대로');
   eq(g.hung, 'True,1,1', '멈춘 프로그램: 하나만 걸어 두고 기다리지 않음');
   eq([g.fresh, g.stale, g.key2, g.soon, g.late, g.boom], ['확인', '뜬 단추', '뜬 단추', 'True', 'True', 'True'], '미리 물은 답: 막 물은 것·오래된 것·키를 친 뒤엔 안 믿음 · 키를 치면 곧 다시 물음 · 늦은 답은 버림 · 못 물어봤으면 다시');
