@@ -67,7 +67,7 @@ if (T.pwsh) {
 {
   const copy = { id: 'k', type: 'hotkey', preset: 'copy', copied: true }, own = { ...copy, preset: 'paste' }, p = G.genPS1(LOOP([copy])), y = G.genPY(LOOP([copy]));
   ok(/\$cn = ClipNow[\s\S]*Copied \$cn/.test(p) && /_cn = clip_now\(\)[\s\S]*copied\(_cn\)/.test(y), '녹화할 때 복사가 됐던 Ctrl+C 는 이번에도 됐는지 봄'); ok(!G.genPS1(LOOP([own])).includes('ClipNow') && !G.genPY(LOOP([{ ...copy, copied: undefined }])).includes('clip_now()\n'), '붙여넣기·표시 없는 것에는 없음');
-  ok(p.includes('[McWin]::Left()') && y.includes('        left_note()') && !G.genPS1(LOOP([copy]), { part: true }).includes('[McWin]::Left()'), '끝에 남은 대화 창 알림 (이 동작만 실행할 때는 없음)');
+  ok(p.includes('[McWin]::Left()') && y.includes('        left_note()') && !G.genPS1(LOOP([copy]), { part: true }).includes('아직 안 끝났을 수'), '끝에 남은 대화 창 알림 (이 동작만 실행할 때는 없음)');
   X.migrateStep(own); const junk = { ...copy, copied: 'yes' }; X.migrateStep(junk); eq(junk.copied, undefined, '엉뚱한 값은 지움');
   const cut = n => new RegExp('^def ' + n + '\\([^\\n]*\\n(?: [^\\n]*\\n)+', 'm').exec(y)[0];
   const code = `import time as real\nclass time:\n    now = 0.0\n    monotonic = staticmethod(lambda: time.now)\n    @staticmethod\n    def sleep(s): time.now += s\nseq = [5, 5, 5, 6]\ndef clip_now(): return seq.pop(0) if len(seq) > 1 else seq[0]\n` + cut('copied') + `\nprint(copied(5), copied(0)); seq[:] = [5]; print(copied(5), round(time.now, 1))`;

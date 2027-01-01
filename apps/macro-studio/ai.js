@@ -59,7 +59,7 @@ function aiStepSpec() {
   const sp = {
     __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
-    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면: web = 그 주소가 떠 있으면 앞으로, 없으면 엶 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, folder: { t: 'str', d: '', sec: true, h: 'on=app 이고 탐색기 폴더 창이면, 그 창이 닫혀 있을 때 열 폴더 자리 (없으면 비움)' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
+    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면: web = 그 주소가 떠 있으면 앞으로, 없으면 엶 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, folder: { t: 'str', d: '', sec: true, h: 'on=app: 닫혀 있으면 열 폴더' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
     move: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' } },
     click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false }, anyPage: { t: 'bool', d: false, h: '녹화한 웹 페이지가 아니어도 누름' } },
     drag: { x1: { t: 'num', d: '' }, y1: { t: 'num', d: '' }, x2: { t: 'num', d: '' }, y2: { t: 'num', d: '' } },
@@ -68,7 +68,7 @@ function aiStepSpec() {
       combo: { t: 'str', d: '', h: 'preset=custom 일 때 "Ctrl+Shift+N" 처럼. 차례로 누르면 "Ctrl+K, Ctrl+C"' },
     },
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
-    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 말고 이것 (Alt+Tab 은 창 차례에 따라 달라짐)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' }, folder: { t: 'str', d: '', sec: true, h: '탐색기 폴더 창이면, 그 창이 닫혀 있을 때 열 폴더 자리 (없으면 비움)' } },
+    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 말고 이것 (Alt+Tab 은 창 차례에 따라 달라짐)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' }, folder: { t: 'str', d: '', sec: true, h: '닫혀 있으면 열 폴더' } },
     guard: {
       by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '뜰 때도 있고 안 뜰 때도 있는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번만' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
       only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE).filter(k => k !== 'cell'), d: 'any' }, win: { t: 'str', d: '' },

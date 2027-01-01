@@ -66,6 +66,7 @@ const FLOW = {
   lax: ['win', [W(3, '결재함 - Edge', 'msedge')], 'msedge', '한울 업무포털', '', '1', ''], lax_up: ['win', [W(3, '뉴스 - Edge', 'msedge'), W(2, '한울 업무포털 - Edge', 'msedge')], 'msedge', '한울 업무포털', '', '1', 'up 2'],
   key_ok: ['key', [W(2, '재고.txt - 메모장', 'notepad')], 'notepad', '재고.txt', '', '1', ''], key_ask: ['key', [W(3, '중요.txt - 메모장', 'notepad')], 'notepad', '재고.txt', 'skip', '0', 'ask'], key_retry: ['key', [W(3, '중요.txt - 메모장', 'notepad')], 'notepad', '재고.txt', 'show', '1', 'ask'], key_lax: ['key', [W(3, '회의방', 'talk')], 'talk', '메신저', '', '1', ''],
   hit_ok: ['hit', [box], '', '0', '', '1', ''], hit_ask: ['hit', [box, con], '', '4', 'skip', "0", 'ask'], hit_moved: ['hit', [box, con], '', '4', 'clear', '1', 'ask'], hit_ours: ['hit', [box, con], '', '4c', '', '1', 'drop'], hit_go: ['hitgo', [box, con], '', '4', '', '0', ''],
+  hit_box: ['hit', [box], '바꾸시겠습니까?', '0', 'skip', '0', 'ask'], hit_boxed: ['hit', [box], '바꾸시겠습니까?', '0', 'clear', '1', 'ask'], dry_box: ['dryhit', [box], '바꾸시겠습니까?', '0', '', '1', 'dry'],   // 저장·확인 창에 막힌 자리 (w10 #9)
   dry_none: ['drykey', [doc], 'explorer', '정리함', '', '1', 'dry'], dry_hit: ['dryhit', [box, con], '', '4', '', '1', 'dry'], still_ok: ['still', [doc, box], 'explorer', '정리함', '', '1', 'up 2'], still_no: ['still', [doc], 'explorer', '정리함', '', '0', ''],
 };
 const DIR = fs.mkdtempSync(path.join(out, '받은 것 ')), SWAP = {
@@ -116,7 +117,7 @@ if (T.pwsh) {
   const scn = G.genPS1(LOOP([{ id: 's', type: 'scene', on: 'app', win: 'x', url: '', diff: 'fix', fit: false }, web(), text()])), cs = path.join(out, 'fake.cs'); fs.writeFileSync(cs, swapWin(psFakeCs(scn)));
   const fast = s => s.replace(/-ge 1200/, '-ge 200').replace('(500 + 1500 * $up)', '(50 + 200 * $up)').replace('1500 } else { 10000', '300 } else { 700').replace('-lt 5000', '-lt 300');
   const L = ["$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(cs)}))`, 'function Pump {}', 'function WaitMs($ms){ Start-Sleep -Milliseconds 40 }', 'function RunLog($m){}', 'function Write-Host {}', "function DrySay($m){ [McWin]::Log.Add('dry') }",
-    "function ErrorPause($m, $a, $b, $k){ [McWin]::Log.Add('ask'); if($script:ans -eq 'show'){ [McWin]::Set(9, '재고.txt - 메모장', 'notepad', $false, $false); $w = [McWin]::Wins[[McWin]::Wins.Count - 1]; $null = [McWin]::Wins.Remove($w); [McWin]::Wins.Insert(0, $w); return 'retry' }; if($script:ans -eq 'clear'){ [McWin]::Over = 0; return 'retry' }; return $script:ans }",
+    "function ErrorPause($m, $a, $b, $k){ [McWin]::Log.Add('ask'); if($script:ans -eq 'show'){ [McWin]::Set(9, '재고.txt - 메모장', 'notepad', $false, $false); $w = [McWin]::Wins[[McWin]::Wins.Count - 1]; $null = [McWin]::Wins.Remove($w); [McWin]::Wins.Insert(0, $w); return 'retry' }; if($script:ans -eq 'clear'){ [McWin]::Over = 0; [McWin]::StuckBy = ''; return 'retry' }; return $script:ans }",
     '$script:homeAt = $null; $script:homeWhy = ""; $script:homeLax = @{}; $script:DryRun = $false',
     ...['HomeName', 'HomeNo', 'HomeWin', 'HomeStill', 'HomeKey', 'HomeHit'].map(n => fast(psFn(PS, n))),
     'function Wins9($l){ [McWin]::Wins.Clear(); [McWin]::NAMES.Clear(); [McWin]::Log.Clear(); foreach($w in $l){ [McWin]::Set($w[0], $w[1], $w[2], $w[3], $false); [McWin]::Wins[[McWin]::Wins.Count - 1].Cls = $w[4]; [McWin]::NAMES[$w[0]] = [string]$w[0] }; [McWin]::NAMES[9] = "9"; [McWin]::Over = 0; [McWin]::Con9 = -1; $script:homeAt = $null; $script:homeLax = @{}; $script:DryRun = $false }'];
@@ -124,7 +125,7 @@ if (T.pwsh) {
   for (const [n, [l, a, k]] of Object.entries(CASES)) L.push(`Wins9 ${w9(l)}; $g = [McWin]::Home(${qPs(a)}, ${qPs(k)}); $w = [McWin]::Want; "RULE ${n} " + $g + ' ' + $(if($null -eq $w){ 0 } else { $w.H.ToInt32() })`);
   for (const [n, [how, l, a, k, ans]] of Object.entries(FLOW)) {
     const hit = /hit/.test(how), call = how === 'win' ? `HomeWin ${qPs(a)} ${qPs(k)}` : /key/.test(how) ? `HomeKey ${qPs(a)} ${qPs(k)}` : how === 'still' ? 'HomeStill' : `HomeHit 5 5${how === 'hitgo' ? ' $false' : ''}`;
-    L.push(`Wins9 ${w9(l)}; $script:ans = ${qPs(ans)}; ${/^dry/.test(how) ? '$script:DryRun = $true; ' : ''}${hit ? `[McWin]::Over = ${parseInt(k, 10)}; ${/c$/.test(k) ? `[McWin]::Con9 = ${parseInt(k, 10)}; ` : ''}` : ''}${how === 'still' ? `$script:homeAt = @(${qPs(a)}, ${qPs(k)}); ` : ''}$g = ${call}; "FLOW ${n} " + $(if($g){ '1' } else { '0' })${how === 'win' ? ' + $(if($g){ "" } else { $script:homeWhy })' : ''} + '¦' + (([McWin]::Log | ForEach-Object { $_ }) -join ',')`);
+    L.push(`Wins9 ${w9(l)}; $script:ans = ${qPs(ans)}; ${/^dry/.test(how) ? '$script:DryRun = $true; ' : ''}${hit ? `[McWin]::StuckBy = ${qPs(a)}; [McWin]::Over = ${parseInt(k, 10)}; ${/c$/.test(k) ? `[McWin]::Con9 = ${parseInt(k, 10)}; ` : ''}` : ''}${how === 'still' ? `$script:homeAt = @(${qPs(a)}, ${qPs(k)}); ` : ''}$g = ${call}; "FLOW ${n} " + $(if($g){ '1' } else { '0' })${how === 'win' ? ' + $(if($g){ "" } else { $script:homeWhy })' : ''} + '¦' + (([McWin]::Log | ForEach-Object { $_ }) -join ',')`);
   }
   for (const [n, [a, k, u]] of Object.entries(SWAP)) L.push(`[McWin]::NoAs(); [McWin]::As(${qPs(a)}, @(${qPs(k)}), ${qPs(u)}); "SWAP ${n} " + [McWin]::Say(${qPs(a.toUpperCase())}, ${qPs(k)})`);
   L.push(`[McWin]::As('notepad', @('재고.txt'), 'C:\\b.txt'); [McWin]::As('notepad', @('재고.txt'), 'C:\\b.pdf'); "SWAP last " + [McWin]::Say('notepad', '재고.txt')`);
@@ -149,7 +150,7 @@ if (T.py) {
   fs.writeFileSync(path.join(out, 'fns.py'), PY.slice(a, b) + quick(fns ? fns[0] : ''));
   fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify({ rules: Object.entries(CASES).map(([n, c]) => [n, wins(c[0]), c[1], c[2]]), flow: Object.entries(FLOW).map(([n, c]) => [n, c[0], wins(c[1]), c[2], c[3], c[4]]), swap: Object.entries(SWAP).map(([n, c]) => [n, ...c]), after: Object.entries(AFTER).map(([n, c]) => [n, wins(c[0])]), twin: Object.entries(TWIN) }));
   fs.writeFileSync(path.join(out, 'run.py'), `import json, os, re, sys, time
-sys.dont_write_bytecode = True; sys.stdout.reconfigure(encoding='utf-8'); D = json.load(open(sys.argv[1] + '/data.json', encoding='utf-8')); WINS = []; LOG = []; POP = {}; S = {'over': 0, 'con': -1, 'ans': ''}
+sys.dont_write_bytecode = True; sys.stdout.reconfigure(encoding='utf-8'); D = json.load(open(sys.argv[1] + '/data.json', encoding='utf-8')); WINS = []; LOG = []; POP = {}; S = {'box': '', 'over': 0, 'con': -1, 'ans': ''}
 class _Top:
     def __init__(self, w): self.h = w['n']; self.title = w['title']; self.app = w['app']; self.min = w['min']; self.cls = w['cls']; self.url = w.get('url', ''); self.box = tuple(w.get('box', (0, 0, 800, 600)))
 class Sys: platform = 'win32'
@@ -160,15 +161,15 @@ def drop(c):
 def ask(m, keys=None):
     LOG.append('ask')
     if S['ans'] == 'show': WINS.insert(0, {'n': 9, 'title': '재고.txt - 메모장', 'app': 'notepad', 'min': False, 'cls': 'N'}); return 'retry'
-    if S['ans'] == 'clear': S['over'] = 0; return 'retry'
+    if S['ans'] == 'clear': S['over'] = 0; S['box'] = ''; return 'retry'
     return S['ans']
-g = {'os': os, 're': re, 'sys': Sys, 'time': time, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, '_dry': {'v': False}, '_dry_log': lambda m: LOG.append('dry'), '_win_all': lambda: [_Top(w) for w in WINS], '_win_now': lambda: next((_Top(w) for w in WINS if not w['min']), None), '_win_up': up, '_win_drop': drop, '_win_cover': lambda x, y: S['over'], '_win_pop': lambda h: POP.get(h, ''), '_win_kid': lambda f, h: False, '_uia': 1, '_view_web': lambda a: a == 'msedge', '_view_read': lambda w, s: w, 'url_same': lambda a, b: 2 if a == b else 0, '_win_title': lambda h: next((w['title'] for w in WINS if w['n'] == h), '')}
+g = {'os': os, 're': re, 'sys': Sys, 'time': time, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, '_dry': {'v': False}, '_dry_log': lambda m: LOG.append('dry'), '_win_all': lambda: [_Top(w) for w in WINS], '_win_now': lambda: next((_Top(w) for w in WINS if not w['min']), None), '_win_up': up, '_win_drop': drop, '_win_cover': lambda x, y: S['over'], '_win_stuck': lambda x, y: S['box'], '_win_pop': lambda h: POP.get(h, ''), '_win_kid': lambda f, h: False, '_uia': 1, '_view_web': lambda a: a == 'msedge', '_view_read': lambda w, s: w, 'url_same': lambda a, b: 2 if a == b else 0, '_win_title': lambda h: next((w['title'] for w in WINS if w['n'] == h), '')}
 exec(open(sys.argv[1] + '/fns.py', encoding='utf-8').read(), g)
 for n, l, a, k in D['rules']:
     WINS[:] = l; r, w = g['_win_home'](a, k); print('RULE', n, r, w.h if w else 0)
 for n, how, l, a, k, ans in D['flow']:
     WINS[:] = l; LOG.clear(); S.update(over=0, con=-1, ans=ans); g['_home'][0] = None; g['_home_lax'].clear(); g['_dry']['v'] = how.startswith('dry')
-    if 'hit' in how: S['over'] = int(k.rstrip('c')); S['con'] = S['over'] if k.endswith('c') else -1
+    if 'hit' in how: S['box'] = a; S['over'] = int(k.rstrip('c')); S['con'] = S['over'] if k.endswith('c') else -1
     if how == 'still': g['_home'][0] = (a, k)
     r = g['home_win'](a, k) if how == 'win' else g['home_key'](a, k) if 'key' in how else g['home_still']() if how == 'still' else g['home_hit'](5, 5, how != 'hitgo')
     print('FLOW', n, ('1' if r else '0' + (g['_home_why'][0] if how == 'win' else '')) + '¦' + ','.join(LOG))

@@ -150,6 +150,7 @@ const FAKE_WIN = `public static class McWin {
   static string Pop(IntPtr h) { string s; return POP.TryGetValue(h.ToInt32(), out s) ? s : ""; }
   static bool Kin3(IntPtr f, IntPtr h) { int o; return KID.TryGetValue(f.ToInt32(), out o) && o == h.ToInt32(); }
   public static void Down(IntPtr h) { At(h).Min = true; Log.Add("down " + NAMES[h.ToInt32()]); }
+  public static string StuckBy = ""; public static string Stuck(int x, int y) { return StuckBy; }
   public static IntPtr Cover(int x, int y) { return new IntPtr(Over); }
   public static bool Drop(IntPtr c) { if (c.ToInt32() != Con9) return false; Over = 0; Log.Add("drop"); return true; }
   public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }

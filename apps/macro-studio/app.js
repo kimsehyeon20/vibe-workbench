@@ -7400,6 +7400,10 @@ public static class McWin {
     f = Real(f); if (f == IntPtr.Zero) return null; McTop w = new McTop(); w.H = f; w.Cls = Cls(f); w.Title = Title(f); if (Array.IndexOf(SKIP, w.Cls) >= 0) return null;
     try { w.App = System.Diagnostics.Process.GetProcessById((int)Pid(f)).ProcessName; } catch { } return w;
   }
+  public static string Stuck(int x, int y) {   // 앞에 저장·확인 창이 떠 있고 그 자리가 그 창에 막힌 창이면 그 제목, 아니면 ""
+    string t = Left(); IntPtr f = Real(GetForegroundWindow()), o = f == IntPtr.Zero ? f : OwnerOf(f, 4); if (t == "" || o == IntPtr.Zero || IsWindowEnabled(o)) return "";
+    PT p; p.X = x; p.Y = y; IntPtr c = GetAncestor(WindowFromPoint(p), 2); for (int i = 0; i < 8 && c != IntPtr.Zero; i++) { if (c == f) return ""; c = OwnerOf(c, 4); } return t;
+  }
   public static IntPtr Cover(int x, int y) {   // 앞 창의 그 자리를 다른 창이 덮고 있으면 그 창 (0 = 괜찮음·모름)
     PT p; p.X = x; p.Y = y; IntPtr f = Real(GetForegroundWindow()), t = WindowFromPoint(p); if (f == IntPtr.Zero || t == IntPtr.Zero || Kin(t, f)) return IntPtr.Zero;
     IntPtr r = GetAncestor(t, 2), o = GetAncestor(f, 3); return r == o || GetAncestor(t, 3) == o || (GetWindowLong(r, -20) & 0x80020) == 0x80020 ? IntPtr.Zero : r;   // 0x80020 = 눌러도 뒤로 지나가는 창 (화면 워터마크 등)
@@ -8648,7 +8652,8 @@ function sceneWant(s) { return s.on === 'app' ? String(s.win || '').trim() : s.o
 function scenePlace(s) { const v = ['x', 'y', 'w', 'h'].map(k => Math.round(num(s[k]))); return s.fit === true && s.on !== 'desktop' && (s.max === true || (v[2] >= 60 && v[3] >= 40)) ? [s.max === true, ...v] : null; }
 /* 🪟 창 앞으로(win): { title, app?, miss? } — 창 목록을 보고 찾음 (내려가 있는 창·한 프로그램의 여러 창도). 없으면 멈춰 물음(miss:'go' = 알리고 계속). 옛 매크로도 같음 */
 const WIN_KEYS = '창을 띄운 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
-function needsWin(steps) { return anyStep(steps, s => s.type === 'win' || !!winAt(s) || !!homeOf(s) || copyCheck(s)); }
+function needsWin(steps) { return anyStep(steps, s => s.type === 'win' || !!winAt(s) || !!homeOf(s) || deskOf(s) || copyCheck(s)); }
+function deskOf(s) { const r = s.type === 'webclick' && s.act !== 'none' && s.act !== 'gone' && !String(s.win ?? '').trim() && s.anyWin !== true ? s.rec : null; return !!r && typeof r === 'object' && /^explorer(\.exe)?$/i.test(String(r.app ?? '').trim()) && /^program manager$/i.test(String(r.title ?? '').trim()); }   // 바탕화면의 것을 누르기: 어느 창인지는 안 보지만, 다른 창이 덮거나 막고 있는지는 봄 (w10 #9)
 /* 🏠 녹화한 창에서만 (Y3): 이름으로 누르기(rec)·글자·키(home)가 어느 프로그램의 어느 창에서 한 일이었나 → { app, key } 또는 null(안 봄).
    [찾을 창 제목]을 직접 적었거나 anyWin 이면 안 봄. 창에 상관없는 단축키(Win+…·Alt+Tab)와 시작 메뉴·작업 표시줄·바탕화면도. 옛 녹화의 누르기에도 rec 가 있어 같이 지켜짐 */
 const HOME_NOT = /^(searchhost|searchapp|searchui|startmenuexperiencehost|shellexperiencehost|textinputhost|lockapp)$/, HOME_WEB = /^(chrome|msedge|whale|brave|opera|vivaldi|firefox|iexplore)$/, HOME_NEW = /^(제목 없음|Untitled|통합 문서|Book|문서|Document|프레젠테이션|Presentation) ?\d*$/i;   // 아직 저장 안 한 새 문서
@@ -8790,8 +8795,9 @@ function pyCopyFns() {
 function psCopyStep(L) { return ['while($true){', '  $cn = ClipNow', ...L.map(x => '  ' + x), '  if(Copied $cn){ break }', `  if((ErrorPause ${psStr(COPY_NONE)} $null $null ${psStr(COPY_KEYS)}) -eq 'skip'){ break }`, '}']; }
 function pyCopyStep(L) { return ['while True:', '    _cn = clip_now()', ...L.map(x => '    ' + x), '    if copied(_cn): break', `    if error_pause(${pyJ(COPY_NONE)}, keys=${pyJ(COPY_KEYS)}) == "skip": break`]; }
 /* 🪟 끝났는데 대화 창(저장·확인)이 떠 있음: 막지는 않고 알림 */
+const BOX_SAY = ["떠 있는 창: '", "' — 답을 기다리는 창이 맨 앞에 떠 있어요. 이것에 막혔으면 먼저 처리하세요"];   // 멈췄을 때 (w10 #9)
 const LEFT_SAY = ["끝났을 때 '", "' 창이 떠 있어요 — 저장이나 확인이 아직 안 끝났을 수 있어요"];
-function needsHome(steps) { return anyStep(steps, s => !!homeOf(s)); }
+function needsHome(steps) { return anyStep(steps, s => !!homeOf(s) || deskOf(s)); }
 let genHome = false, genOne = false;   // genOne = 녹화한 창의 표가 있는 동작이 있음 (Z2-D)
 const HOME_KEYS = '그 창을 띄운 뒤 F8 = 다시 하기 / F7 = 이 동작 건너뛰기 / F9 = 종료', HOME_OVER = '덮은 창을 치운 뒤 F8 = 다시 보기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
 function psHomeFns() {
@@ -8830,11 +8836,12 @@ function psHomeFns() {
     'function HomeHit($x, $y, $ask = $true){   # 누를 자리를 다른 창이 덮고 있으면 5초까지 비키기를 기다렸다가 물음. $false = 누르지 않음',
     "  if($null -eq ('McWin' -as [type])){ return $true }; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $n = 0",
     '  while($true){',
-    '    try { $c = [McWin]::Cover([int]$x, [int]$y); if($c -eq [IntPtr]::Zero){ return $true }; $t = [McWin]::Title($c); if($n -lt 2 -and [McWin]::Drop($c)){ $n++; Start-Sleep -Milliseconds 300; continue } } catch { return $true }',
-    "    $t = $(if([string]$t -eq ''){ '이름 없는 창' } else { \"'\" + $t + \"' 창\" })",
-    "    if($script:DryRun){ DrySay ('지금은 ' + $t + '이 그 자리를 덮고 있어요 (실제 실행에서는 비킬 때까지 기다려요)'); return $true }",
+    "    $box = ''; try { $box = [McWin]::Stuck([int]$x, [int]$y) } catch {}   # 저장·확인 창에 막혀 눌러도 아무 일이 없는 자리",
+    '    if($box -eq ""){ try { $c = [McWin]::Cover([int]$x, [int]$y); if($c -eq [IntPtr]::Zero){ return $true }; $t = [McWin]::Title($c); if($n -lt 2 -and [McWin]::Drop($c)){ $n++; Start-Sleep -Milliseconds 300; continue } } catch { return $true } }',
+    "    $t = $(if($box -ne ''){ \"'\" + $box + \"' 창\" } elseif([string]$t -eq ''){ '이름 없는 창' } else { \"'\" + $t + \"' 창\" })",
+    "    if($script:DryRun){ DrySay ('지금은 ' + $t + '이 그 자리를 ' + $(if($box -ne ''){ '막고' } else { '덮고' }) + ' 있어요 (실제 실행에서는 비킬 때까지 기다려요)'); return $true }",
     '    if($sw.ElapsedMilliseconds -lt 5000){ WaitMs 250; continue }',
-    "    $why = '누를 자리를 ' + $t + '이 덮고 있어 누르지 않았어요'; if(-not $ask){ Write-Host ('[주의] ' + $why) -ForegroundColor Yellow; RunLog ('[주의] ' + $why); return $false }",
+    "    $why = $(if($box -ne ''){ $t + '이 답을 기다리며 누를 자리를 막고 있어 누르지 않았어요' } else { '누를 자리를 ' + $t + '이 덮고 있어 누르지 않았어요' }); if(-not $ask){ Write-Host ('[주의] ' + $why) -ForegroundColor Yellow; RunLog ('[주의] ' + $why); return $false }",
     `    if((ErrorPause $why $null $null ${psStr(HOME_OVER)}) -eq 'skip'){ return $false }; $sw.Restart()`,
     '  }',
     '}'];
@@ -8909,15 +8916,16 @@ function pyHomeFns() {   // psHomeFns · McWin.Home 과 같은 규칙·같은 �
     '    t0 = time.monotonic(); n = 0',
     '    while True:',
     '        try:',
-    '            c = _win_cover(int(x), int(y))',
-    '            if not c: return True',
-    '            if n < 2 and _win_drop(c): n += 1; time.sleep(0.3); continue',
-    '            t = _win_title(c)',
+    '            box = _win_stuck(int(x), int(y))   # 저장·확인 창에 막혀 눌러도 아무 일이 없는 자리',
+    '            c = None if box else _win_cover(int(x), int(y))',
+    '            if not c and not box: return True',
+    '            if c and n < 2 and _win_drop(c): n += 1; time.sleep(0.3); continue',
+    '            t = box or _win_title(c)',
     '        except (OSError, AttributeError): return True',
     `        t = "'" + t + "' 창" if t else "이름 없는 창"`,
-    '        if "_dry" in globals() and _dry["v"]: _dry_log("   [시험] 지금은 " + t + "이 그 자리를 덮고 있어요 (실제 실행에서는 비킬 때까지 기다려요)"); return True',
+    '        if "_dry" in globals() and _dry["v"]: _dry_log("   [시험] 지금은 " + t + "이 그 자리를 " + ("막고" if box else "덮고") + " 있어요 (실제 실행에서는 비킬 때까지 기다려요)"); return True',
     '        if time.monotonic() - t0 < 5: control(); time.sleep(0.25); continue',
-    '        why = "누를 자리를 " + t + "이 덮고 있어 누르지 않았어요"',
+    '        why = t + "이 답을 기다리며 누를 자리를 막고 있어 누르지 않았어요" if box else "누를 자리를 " + t + "이 덮고 있어 누르지 않았어요"',
     '        if not ask: print("[주의] " + why); run_log("[주의] " + why); return False',
     `        if error_pause(why, keys=${pyJ(HOME_OVER)}) == "skip": return False`,
     '        t0 = time.monotonic()'];
@@ -9429,6 +9437,15 @@ function pySceneFns() {
     '        if k.QueryFullProcessImageNameW(p, 0, b, ctypes.byref(n)): w.app = os.path.splitext(b.value.replace("\\\\", "/").split("/")[-1])[0]',
     '        k.CloseHandle(p)',
     '    return w',
+    'def _win_stuck(x, y):   # 앞에 저장·확인 창이 떠 있고 그 자리가 그 창에 막힌 창이면 그 제목, 아니면 ""',
+    '    t = _win_left(); u = _w32()[2]; f = _win_real(u.GetForegroundWindow()); o = u.GetWindow(f, 4) if f else None',
+    '    if not t or not o or u.IsWindowEnabled(o): return ""',
+    '    c = _win_at(x, y); c = u.GetAncestor(c, 2) if c else None',
+    '    for _ in range(8):',
+    '        if not c: break',
+    '        if c == f: return ""',
+    '        c = u.GetWindow(c, 4)',
+    '    return t',
     'def _win_cover(x, y):   # 앞 창의 그 자리를 다른 창이 덮고 있으면 그 창',
     '    u = _w32()[2]; f = _win_real(u.GetForegroundWindow()); c = _win_at(x, y)',
     '    if not f or not c or _win_kin(c, f): return None',
@@ -12047,6 +12064,7 @@ function genPS1(l, opts = {}) {
   P.push('  RunLog ("[오류] " + $msg); FailShot   # 검은 창을 앞으로 띄우기 전에 찍음');
   P.push('  Write-Host ""');
   P.push('  Write-Host ("[오류] " + $msg) -ForegroundColor Red');
+  if (genView || needsWin(l.steps)) P.push("  try { $box = [McWin]::Left(); if($box -eq '' -and $null -ne ('McPage' -as [type])){ $box = [McPage]::Asks() }; if($box -ne '' -and -not ([string]$msg).Contains($box)){ $m = " + psStr(BOX_SAY[0]) + " + $box + " + psStr(BOX_SAY[1]) + "; Write-Host ('   ' + $m) -ForegroundColor Yellow; RunLog ('   → ' + $m) } } catch {}");
   const rowRec = needsRowRec(l.steps);
   if (rowRec) P.push("  if($null -ne $script:rowRec -and $script:rowRec.Next){ $script:rowOut = $true; $script:rowWhy = $msg; throw 'RESTART' }   # 📗 안 되면 다음 줄로: 묻지 않고 줄 끝의 catch 로");
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
@@ -12525,7 +12543,7 @@ function psFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(PS
       "  Write-Host '> 묻는 동안 화면이 바뀌었어요 — 다시 찾고 다시 물어요' -ForegroundColor Yellow; RunLog '   → 묻는 동안 화면이 바뀜: 다시 찾음'",
       '}');
   }
-  if (hm) { L.push('$script:homeAt = $null'); if (s.act !== 'none') L.push(`if($null -ne $p -and -not (HomeHit ${pos}${s.notfound === 'continue' ? ' $false' : ''})){ $p = $null }`); }
+  if (hm || deskOf(s)) { L.push('$script:homeAt = $null'); if (s.act !== 'none') L.push(`if($null -ne $p -and -not (HomeHit ${pos}${s.notfound === 'continue' ? ' $false' : ''})){ $p = $null }`); }
   if (overOf(s)) { L.unshift('$script:webEl = $null'); L.push(`if($null -ne $p -and -not (PageClear ${pos}${s.notfound === 'continue' ? ' $false' : ''})){ $p = $null }`); }
   if (s.act === 'move') L.push(`if($null -ne $p){ MoveMouse ${pos} }`);
   else if (s.act === 'grab') L.push(`if($null -ne $p){ $${s.into} = @(${keep ? `(OffAt $p 0 ${dx}), (OffAt $p 1 ${dy})` : `($p[0] + ${dx}), ($p[1] + ${dy})`}) }`);
@@ -13532,6 +13550,10 @@ function genPY(l, opts = {}) {
   P.push('def _error_pause(msg, learn=None, learn_label=None, keys=None):   # learn = F6 으로 할 일 (글자를 그림으로 기억 / 누를 자리 알려 주기), keys = 찾기가 아닌 멈춤의 키 안내');
   P.push('    run_log("[오류] " + msg); fail_shot()   # 검은 창을 앞으로 띄우기 전에 찍음');
   P.push('    print(); print("[오류] " + msg)');
+  P.push('    if "_win_left" in globals():   # 저장·확인 창에 막혔으면 그 이름');
+  P.push('        try: box = _win_left() or ("_web_asks" in globals() and _web_asks()) or ""');
+  P.push('        except Exception: box = ""');
+  P.push('        if box and box not in str(msg): m = ' + pyJ(BOX_SAY[0]) + ' + box + ' + pyJ(BOX_SAY[1]) + '; print("   " + m); run_log("   → " + m)');
   P.push('    print("   -> " + (keys or "화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료"))');
   P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
   P.push('    call_man(' + pyJ(BELL_STOP) + '); st = show_console()');
@@ -14351,7 +14373,7 @@ function pyFindStep(s, conf, rnd) {   // rnd = 감싼 반복문의 몇 번째(�
       '    if _q and abs(_q[0] - _p[0]) <= 12 and abs(_q[1] - _p[1]) <= 12: _p = _q; break',
       '    print("> 묻는 동안 화면이 바뀌었어요 — 다시 찾고 다시 물어요"); run_log("   → 묻는 동안 화면이 바뀜: 다시 찾음")');
   }
-  if (hm) { L.push('_home[0] = None'); if (s.act !== 'none') L.push(`if _p and not home_hit(${x}, ${y}${s.notfound === 'continue' ? ', False' : ''}): _p = None`); }
+  if (hm || deskOf(s)) { L.push('_home[0] = None'); if (s.act !== 'none') L.push(`if _p and not home_hit(${x}, ${y}${s.notfound === 'continue' ? ', False' : ''}): _p = None`); }
   if (overOf(s)) { L.unshift('_web_el[0] = None'); L.push(`if _p and not page_clear(${x}, ${y}${s.notfound === 'continue' ? ', False' : ''}): _p = None`); }
   if (s.act === 'move') L.push(`if _p: pyautogui.moveTo(*_xy(${x}, ${y}), duration=0.2)`);
   else if (s.act === 'grab') L.push(`if _p: ${s.into} = (${x}, ${y})`);

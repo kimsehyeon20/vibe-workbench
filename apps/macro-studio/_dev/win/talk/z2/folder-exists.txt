@@ -1,0 +1,41 @@
+# 바탕화면에 새 폴더를 만들어 이름을 붙이고 옆의 파일을 누름 → 폴더가 이미 있는 날 돌리면 '폴더를 합칠까요?' 창에 막힘 (w10 #9)
+# 맞으면: 그 창 이름을 말하며 멈추고(누르지 않음), 바탕화면의 zfile.txt 는 안 골라져 있음
+mkfile "바탕화면\zfile.txt" "z"
+wait 1
+key win+d
+wait 1
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+key win+d
+wait 1
+click 700 300
+wait 1
+key ctrl+shift+n
+wait 2
+type jandocs
+wait 1
+key enter
+wait 2
+look
+click "zfile.txt"
+wait 1
+key ctrl+c
+wait 1
+key f9
+wait 3
+look
+list "매크로 설계소"
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+windows
+key f9
+wait 3
+look
+file "바탕화면"
