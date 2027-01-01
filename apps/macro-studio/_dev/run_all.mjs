@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SLOW = ['put', 'read_page', 'edit4', 'inject', 'pccheck', 'practice', 'read', 'gone', 'rows', 'next', 'webif', 'confirm', 'fuzz'];   // 오래 걸리는 것부터 시작해야 전체가 빨리 끝남
 const rank = f => { const i = SLOW.findIndex(s => f.startsWith(s + '_')); return i < 0 ? SLOW.length : i; };
-const ALONE = ['recset', 'set'];   // 진짜 브라우저의 시간에 맞춰 녹화·입력을 보는 것: 다른 시험과 겹치면 흔들림 → 맨 끝에 이 둘만
+const ALONE = ['recset', 'set', 'put'];   // 진짜 브라우저의 시간에 맞춰 녹화·입력을 보는 것: 다른 시험과 겹치면 흔들림 → 맨 끝에 이것들만 (put = 늦게 받는 칸 흉내)
 const want = process.argv.slice(2), [part, parts] = (process.env.SHARD || '1/1').split('/').map(Number);
 const all = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs') && (!want.length || want.some(w => f.includes(w)))).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
 const tests = all.filter((f, i) => i % parts === part - 1);
