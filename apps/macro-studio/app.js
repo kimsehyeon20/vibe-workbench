@@ -629,7 +629,7 @@ function grabEnd(s, k) {
 function grabEnds(s) { const a = grabEnd(s, 'src'), b = a && grabEnd(s, 'dst'); return a ? (b ? [a, b] : [a]) : []; }
 const DRAG_KEEP = ['by', 'name', 'aid', 'near', 'side', 'match', 'ctype', 'win', 'zone', 'nth', 'row', 'rowUp', 'dx', 'dy', 'rec'];
 function grabTidy(s) {   // 불러올 때·저장할 때: 쓸 수 있는 칸만
-  if (s.type !== 'drag') { delete s.src; delete s.dst; return; }
+  if (s.type !== 'drag') { if (s.src && typeof s.src === 'object') delete s.src; delete s.dst; return; }   // 엑셀 넣기(글자·클립보드)·조건(두 영역)의 src 는 글자라 그대로
   ['src', 'dst'].forEach(k => { const o = k === 'dst' && !s.src ? null : grabEnd(s, k); if (!o) { delete s[k]; return; } webTidy(o); s[k] = Object.fromEntries(DRAG_KEEP.filter(x => o[x] !== undefined).map(x => [x, o[x]])); });
 }
 function grabSay(s) { const [a, b] = grabEnds(s); return a ? { a: sayWhat(a), b: b ? sayWhat(b) : `X ${s.x2}, Y ${s.y2} 자리` } : null; }
