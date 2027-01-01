@@ -14,7 +14,7 @@ const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name' ? String(s.name || '') : webText(s) + ' ' + String((s.rec || {}).name || '')) : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
 // 되돌릴 수 없는 동작인지 볼 글자: 옆 글자는 누를 것의 이름이 아니라 이름표라 뺌 ('확정일' 오른쪽 입력칸을 누르는 건 괜찮음) — 단추·링크를 누를 때만 봄
 function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
-function lintKnown(s) { return !!s.rec && (String(s.rec.name || '').trim() !== '' || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
+function lintKnown(s) { return !!s.rec && ((String(s.rec.name || '').trim() !== '' && !(s.rec.ctype === 'any' && numText(s.rec.name))) || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
 // 두 번 하면 안 되는(되돌릴 수 없는) 동작: 보내기·결재·저장 같은 이름을 누름 · 창 닫기 · 엑셀 저장
 // '전자결재'·'발주 내역'·'승인 대기' 처럼 보러 가는 메뉴·탭의 이름은 빼고 봄 ('전자결재 상신'은 남음)
 const LINT_PLACE = /전자\s*결재|(결재|승인|등록|주문|발주|구매|전송|발송|제출|저장)\s*(함|대기|문서|목록|현황|내역|상태|이력|번호|관리)(?![가-힣])/g;
@@ -54,6 +54,10 @@ function lintRun(l) {
         const w = recBest(s.rec), n = recWays(s.rec).find(x => x.by === 'name');
         if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 숨은 이름(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 숨은 이름 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
           () => { Object.assign(s, waySet(w, s.rec)); webTidy(s); });
+      }
+      // 1-2-1) 표·글의 숫자를 이름으로 기억함: 값이 바뀌면 못 찾거나 다른 줄의 같은 숫자를 누름
+      if (s.type === 'webclick' && webBy(s) === 'name' && !isReadStep(s) && !isSetStep(s) && s.ctype === 'any' && s.match !== 'has' && !rowText(s) && numText(webText(s)) && !/[{}]/.test(webText(s))) {
+        add(s, 'warn', `숫자 '${webText(s).trim().slice(0, 20)}' ${josa(webText(s).trim().slice(0, 20), '을', '를').trim()} 이름으로 찾아요`, `화면의 숫자나 날짜가 바뀌면 못 찾고, 다른 곳에 같은 숫자가 있으면 그것을 눌러요. 표의 칸이면 이 동작을 열어 [🎯 화면에서 집기]로 그 칸을 다시 집으세요 — "그 줄의 몇 번째 칸"으로 바뀌어요.`, null);
       }
       // 1-3) 저절로 붙은 숨은 이름(id): 페이지를 새로 열면 바뀜
       if (s.type === 'webclick' && idStatHtml(s)) {

@@ -35,6 +35,7 @@ export function pyWebBlock(py) {
   let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
   const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
   if (r) { b += r.index + r[0].length - 1; num = n ? ((/^def half\(.*\r?\n/m.exec(py) || [''])[0]) + n[0] : ''; }
+  const cl = /\ndef _cell_look\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)); if (cl) b += cl.index + cl[0].length - 1;   // 표 칸 누르기 (Z1)
   const h = /\ndef web_has\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)); if (h) b += h.index + h[0].length - 1;   // 조건: 웹 요소가 있나 (D21)
   if (py.slice(0, a).includes('_web_el = [None]')) num = '_web_el = [None]\n' + num;   // 값 넣기(D19)가 있을 때
   if (py.slice(0, a).includes('_web_many = [False]')) num = '_web_many = [False]\n' + num;   // 다른 방법으로 찾기(D20)가 있을 때

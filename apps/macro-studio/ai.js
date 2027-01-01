@@ -71,7 +71,7 @@ function aiStepSpec() {
     win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 단축키 말고 이것 (Alt+Tab 은 창 차례에 따라 다른 곳으로 감)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' } },
     guard: {
       by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '뜰 때도 있고 안 뜰 때도 있는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번만' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
-      only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '' },
+      only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE).filter(k => k !== 'cell'), d: 'any' }, win: { t: 'str', d: '' },
     },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
     wait: {
@@ -93,7 +93,7 @@ function aiStepSpec() {
       near: { t: 'str', d: '', h: 'by=near: 칸 옆의 이름표 글자(예: 성명). 화면에 하나뿐인 글자' },
       side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
-      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
+      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' (by=near 만: 표에서 near 가 적힌 줄의 nth번째 옆 칸) / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' }, zone: AI_ZONE,
       row: { t: 'str', d: '', h: '표·목록의 줄마다 같은 단추·칸이면 그 줄에 적힌 글자(nth 대신). act=read 엔 안 됨' },
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },

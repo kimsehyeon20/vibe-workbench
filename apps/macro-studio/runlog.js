@@ -139,6 +139,7 @@ function rlAlike(a, step) {
   if (!m || by === 'id' || /\{[^{}]+\}/.test(now) || !a.errMsg.includes(`'${now}'`)) return [];
   const names = m[2].match(/[^「」]+(?=」)/g);
   if (m[1].startsWith('이름은')) { const k = Object.keys(CTYPE).find(x => CTYPE[x] === names[0]); return k && by === 'name' && k !== step.ctype ? [{ set: { ctype: k }, label: `「${CTYPE[k]}」 종류로 바꾸기` }] : []; }
+  if (numText(now)) return [];   // 수량·날짜가 바뀐 것: 다른 숫자 칸을 권하지 않음
   return names.filter(n => !RL_SAID.test(n)).map(n => ({ set: by === 'near' ? { near: n } : { name: n }, label: `「${n}」 이름으로 바꾸기` }));
 }
 function rlUseAlike(at, x) { openStepSheet(at); if (!draft || !x) return; Object.assign(draft, x.set); renderSheetBody(); toast('바꿔 뒀어요 — 맞는지 보고 [저장]을 누르세요'); }
@@ -191,7 +192,7 @@ function rlAdvice(a, step, l) {
         norow: "'어느 줄의 것'에 적은 글자가 있는 줄이 안 보였어요. 목록에서 빠졌거나 다른 쪽에 있는지 보세요. 줄의 글자가 바뀌었으면 이 동작을 열어 고치세요.",
         blankrow: "'어느 줄의 것'이 비었거나 기호뿐이었어요. {변수}로 적었으면 그 값이 비어 있지 않은지 보세요.",
         many: `같은 기준 글자가 여러 곳에 있어 어느 칸인지 몰라 누르지 않았어요. 이 동작을 열어 화면에 하나뿐인 글자로 바꾸거나 '요소 종류'·'찾을 창'을 좁히세요. 또는 ${PICK} — 하나뿐인 방법을 골라 줘요.`,
-        nocell: `기준 글자는 보였는데 그 ${SIDES[webSide(step)]}에 맞는 칸이 없었어요. 칸이 글자의 어느 쪽인지(오른쪽·아래·왼쪽)와 '요소 종류'를 확인하세요. 사이에 다른 글자가 있으면 그 글자를 기준으로 쓰세요.`,
+        nocell: isCellFind(step || {}) ? `'${webText(step)}' 줄은 보였는데 그 ${SIDES[webSide(step)]}에 ${Math.max(1, num(step.nth) || 1)}번째 칸이 없었어요. 표의 칸이 줄거나 바뀌었는지 보고, ${PICK}.` : `기준 글자는 보였는데 그 ${SIDES[webSide(step)]}에 맞는 칸이 없었어요. 칸이 글자의 어느 쪽인지(오른쪽·아래·왼쪽)와 '요소 종류'를 확인하세요. 사이에 다른 글자가 있으면 그 글자를 기준으로 쓰세요.`,
         nolabel: `기준 글자가 화면에 안 보였어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 글자가 바뀌었으면 ${PICK}.`,
         badlabel: '기준 글자가 비었거나 기호뿐이었어요. {변수}로 적었으면 그 값이 비어 있지 않은지 보세요.',
         alike: `화면에 비슷한 이름이 있었어요: ${(a.errMsg.split(' — 비슷한 이름이 보여요: ').pop().match(/「[^「」]+」/g) || []).join(' ')}. 단추 이름이 바뀐 것이면 그 이름으로 바꾸세요. 뜻이 다른 단추면(예: 상신 → 상신 취소) 바꾸지 마세요.`,
