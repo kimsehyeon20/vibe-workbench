@@ -1,0 +1,30 @@
+open https://example.com
+waitfor "Example Domain" 30
+key alt+tab
+wait 1
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+key ctrl+t
+wait 1
+type https://www.selenium.dev/selenium/web/web-form.html\n
+waitfor "Web form" 30
+wait 1
+click "Submit"
+wait 3
+look
+key f9
+wait 3
+look
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 25
+look
+windows
+key alt+tab
+wait 1
+look

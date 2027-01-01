@@ -1,0 +1,52 @@
+open https://www.selenium.dev/selenium/web/web-form.html
+waitfor "Web form" 30
+key alt+tab
+wait 1
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+key tab tab tab tab tab tab tab tab tab
+key space
+key tab tab
+key down
+wait 1
+key tab
+wait 1
+key space
+wait 3
+look
+key f9
+wait 3
+look
+key alt+tab
+wait 1
+key alt+left
+wait 2
+look
+key alt+tab
+wait 1
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 25
+look
+key alt+tab
+wait 1
+look
+key alt+left
+wait 2
+look
+key alt+tab
+wait 1
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 25
+look
+key alt+tab
+wait 1
+key alt+left
+wait 2
+look

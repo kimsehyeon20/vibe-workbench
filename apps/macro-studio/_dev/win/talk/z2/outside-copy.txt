@@ -1,0 +1,35 @@
+open 업무포털
+winpos "업무포털" 0 0 760 850
+click "연차 신청" "업무포털"
+wait 1
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click 300 470
+wait 1
+list "업무포털"
+paste "copied outside"
+wait 1
+click "임시 저장" "업무포털"
+wait 1
+key enter
+wait 1
+look
+key f9
+wait 3
+look
+clip
+click "홈" "업무포털"
+wait 1
+click "연차 신청" "업무포털"
+wait 1
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 22
+look
+clip

@@ -1,0 +1,57 @@
+mkfile "바탕화면\주문1.txt" "주문1 목록\n"
+mkfile "바탕화면\가게\주문1.txt" "가게 주문1\n"
+open "바탕화면\주문1.txt"
+winpos "주문1" 720 0 600 220
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click 1000 120
+key ctrl+end
+type memo\n
+key ctrl+s
+wait 1
+key f9
+wait 3
+look
+open "바탕화면\가게\주문1.txt"
+wait 1
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 16
+look
+file "바탕화면\주문1.txt"
+file "바탕화면\가게\주문1.txt"
+close "주문1"
+close "주문1"
+open 업무포털
+winpos "업무포털" 0 0 720 850
+click "재고 현황" "업무포털"
+wait 1
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click "발주" "업무포털"
+wait 1
+key enter
+wait 1
+look
+key f9
+wait 3
+look
+click "최소화" "업무포털"
+wait 1
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 22
+look
+windows

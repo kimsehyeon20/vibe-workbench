@@ -1,0 +1,44 @@
+open 업무포털
+winpos "업무포털" 0 0 760 850
+click "재고 현황" "업무포털"
+wait 1
+list "업무포털"
+click 1345 430
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 3
+dclick "17" "업무포털"
+wait 1
+type 50\n
+wait 1
+rclick "장갑" "업무포털"
+wait 1
+look
+key esc
+wait 1
+click "발주" "업무포털"
+wait 3
+look
+type 35\n
+wait 2
+look
+key f9
+wait 5
+look
+click "재고 현황" "업무포털"
+key f5
+wait 2
+click "수량" "업무포털"
+wait 1
+look
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 3
+look
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 4
+look
+wait 25
+look
+windows
+list "업무포털"
