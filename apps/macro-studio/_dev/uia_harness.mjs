@@ -119,7 +119,7 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
 }
 /* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel·ReadWay 는 값만 든 작은 클래스라 같이 */
 const FAKE_VIEW = `public static class McWin { public static List<McTop> Fake = new List<McTop>(); public static List<McTop> All() { return Fake; } }
-public static class McView { public static bool Ours(string t) { return false; } public static bool IsWeb(string a) { return a == "msedge"; } public static string Clean(string u) { return u; } public static void Read(List<McTop> l, int ms) { } public static McTop One(McTop w, int ms) { return w; } public static McTop Front() { foreach (McTop w in McWin.Fake) if (!w.Min) return w; return null; } }`;
+public static class McView { public static string Say(string u) { return u; } public static bool Ours(string t) { return false; } public static bool IsWeb(string a) { return a == "msedge"; } public static string Clean(string u) { return u; } public static void Read(List<McTop> l, int ms) { } public static McTop One(McTop w, int ms) { return w; } public static McTop Front() { foreach (McTop w in McWin.Fake) if (!w.Min) return w; return null; } }`;
 export function recCoreCs(CS) {
   const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
   return (cut > 0 ? CS.slice(0, cut) + (CS.match(/^public class (NearLabel|ReadWay|McTop|McBase) .*$/gm) || []).join('\n') + '\n' + FAKE_VIEW : CS).replace(/^using System\.Windows\.Automation;\n/m, '');

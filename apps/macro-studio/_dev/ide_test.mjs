@@ -84,7 +84,7 @@ const run = async () => {   // ③ 실행 기록 · 빠르기 · 여기까지
   await row(p, 0).locator('[data-act="menu"]').first().click(); ok(!await p.locator('#st-menu [data-do="to"]').count(), '첫 동작에는 여기까지가 없음(이것만과 같음)'); await p.keyboard.press('Escape');
   // 불러오기: 고치던 칸이 열려 있어도 오른쪽에 보임
   await row(p, 0).locator('.st-main').click(); await p.click('.desk-main [data-desk="more"]'); eq(await p.locator('.desk-more [data-desk="dry"], .desk-more [data-desk="step"]').count(), 0, '위에 있는 단추는 [더 보기]에 또 안 나옴'); await p.click('.desk-more [data-desk="import"]'); await p.waitForTimeout(400); ok(await p.locator('#import-btn').isVisible() && !await p.locator('#sheet').isVisible(), '[불러오기] → 편집 칸을 닫고 보여 줌');
-  await p.evaluate(() => { activeLoop().steps = []; save(); renderAll(); }); ok(await p.locator('.desk-main [data-desk="step"]').isDisabled() && !await p.locator('#tb-head').isVisible() && await p.locator('#start-rec').isVisible(), '빈 작업방: 시작하는 법 셋만'); await p.context().close();
+  await p.evaluate(() => { activeLoop().steps = []; save(); renderAll(); }); ok(await p.locator('.desk-main [data-desk="step"]').getAttribute('aria-disabled') === 'true' && !await p.locator('#tb-head').isVisible() && await p.locator('#start-rec').isVisible(), '빈 작업방: 시작하는 법 셋만'); await p.context().close();
 };
 for (const [n, f] of [['표', table], ['배치', layout], ['실행', run]]) { try { await f(); } catch (e) { fail++; console.log(`✗ ${n}: ${String(e.message).split('\n').slice(0, 4).join(' | ')} @${(/ide_test\.mjs:(\d+)/.exec(e.stack) || [])[1]}`); } }
 eq(errs, [], '화면 오류 없음'); await br.close();

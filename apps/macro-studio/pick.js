@@ -122,6 +122,10 @@ document.addEventListener('click', e => {
   e.preventDefault(); e.stopPropagation();
 }, true);
 
+/* 고치는 칸의 첫 칸에 글쇠를 둠: 줄을 두 번 누르거나 종류를 고른 뒤 바로 칠 수 있게 (Y3) */
+function sheetFocus() { const x = deskIsWide() && !q1('#sheet').hidden && sheetFirst(); if (x) { x.focus(); if (x.select) x.select(); } }
+document.addEventListener('dblclick', e => { if (e.target.closest('#steps .step-head') && !e.target.closest('button, input')) sheetFocus(); });
+
 /* ---------- 글쇠 ---------- */
 function keysFree(e) { return !e.defaultPrevented && !e.isComposing && !dragId && !q1('#st-menu') && !e.target.closest('input, textarea, select, [contenteditable], dialog') && !qa('.sheet:not([hidden])').some(x => x.id !== 'sheet' || !sheetDocked()) && q1('#panel').hidden; }
 function keyMove(d, id) { const all = qa('#steps .step[data-id]').map(x => x.dataset.id), i = all.indexOf(id), to = all[i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d]; if (!to) return ''; const e = rowEl(to); if (e) e.scrollIntoView({ block: 'nearest' }); return to; }
@@ -136,9 +140,10 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (mod || !near) return;
-  if (k === 'delete' && ids.length) go(() => { const next = ids.length === 1 && editingId === ids[0]; pickDel(ids); if (next) editingId = null; });
+  if (k === 'delete' && ids.length > 2 && pickTop().length === activeLoop().steps.length) go(async () => { if (await askBox({ title: `동작 ${ids.length}개를 모두 지울까요?`, lines: ['이 작업방이 비게 돼요. 지운 뒤에도 [되돌리기](Ctrl+Z)로 살릴 수 있어요.'], yes: '모두 지우기', danger: true })) pickDel(ids); });
+  else if (k === 'delete' && ids.length) go(() => { const next = ids.length === 1 && editingId === ids[0]; pickDel(ids); if (next) editingId = null; });
   else if (k === 'escape' && (pick.ids.size || pick.mode)) go(pickClear);
-  else if (k === 'f2') go(() => { const r = e.target.closest('.room'); roomRename(r ? r.dataset.loop : activeId); });
+  else if (k === 'f2') go(() => { const r = e.target.closest('.room'), at = !r && (ids.length === 1 ? ids[0] : !ids.length && !q1('#sheet').hidden ? editingId : ''); if (at && locate(at)) { if (editingId !== at || q1('#sheet').hidden) openStepSheet(at); sheetFocus(); } else roomRename(r ? r.dataset.loop : activeId); });
   else if ((k === 'arrowdown' || k === 'arrowup') && deskIsWide() && !e.target.closest('.room, button')) {
     const d = k === 'arrowdown' ? 1 : -1, id = ids[d > 0 ? ids.length - 1 : 0] || pick.anchor;
     if (e.altKey) { if (ids.length === 1) go(() => stepAction(d > 0 ? 'down' : 'up', ids[0])); }
@@ -187,7 +192,7 @@ async function roomDel(id) {
     n || v ? `안의 ${[n ? `동작 ${n}개` : '', v ? `변수 ${v}개` : ''].filter(Boolean).join('와 ')}도 함께 지워져요.` : '비어 있는 작업방이에요.',
     ...(by.length ? [`⚠ 이 작업방을 불러 쓰는 작업방이 있어요: ${by.slice(0, 5).map(x => `"${x.name || '이름 없음'}"`).join(', ')}${by.length > 5 ? ` 외 ${by.length - 5}개` : ''}. 지우면 그쪽 실행이 그 자리에서 멈춰요.`] : []),
     ...(l.icon ? ['🖥️ 바탕화면 아이콘(단축키)도 함께 지워요.'] : []), ...(l.when ? [`⏰ 예약 실행(${whenSay(whenOf(l))})도 함께 꺼요.`] : []), ...(l.watch ? [`🚦 저절로 실행(${watchSay(l.watch)})도 함께 꺼요.`] : []),
-    `PC의 macro-studio\\${l.folder} 폴더(찍은 그림·실행 기록)는 그대로 남아요. 필요 없으면 직접 지우세요.`, ...(n && typeof histRevive === 'function' ? ['잘못 지웠으면 바로 [되돌리기]를 누르거나, 한 달 안에 [🕘 바꾼 기록]에서 되살리세요.'] : [])] });
+    `찍은 그림과 실행 기록은 이 PC에 그대로 남아요 (이 작업방의 폴더: macro-studio\\${l.folder}).`, ...(n && typeof histRevive === 'function' ? ['잘못 지웠으면 바로 [되돌리기]를 누르거나, 한 달 안에 [🕘 바꾼 기록]에서 되살리세요.'] : [])] });
   const i = state.loops.indexOf(l); if (!ok || i < 0 || state.loops.length <= 1 || roomBusy(id)) return;
   if (activeId === id && !q1('#sheet').hidden) { hideSheet('#sheet', '#sheet-bg'); editingId = null; }
   if (typeof histCapture === 'function') histCapture(); const was = activeId;   // 마지막 모습을 기록에 남기고 지움
@@ -223,10 +228,11 @@ function roomIcon(id) {
   document.body.append(d); d.showModal(); go({ what: 'list' }, () => { say.textContent = '실행하는 동안 멈추기는 F9예요. 다른 매크로가 돌고 있으면 시작하지 않아요.'; el('#icon-name').focus(); el('#icon-name').select(); });
 }
 function roomMove(id, d) { const i = state.loops.findIndex(l => l.id === id), j = i + d; if (i < 0 || j < 0 || j >= state.loops.length) return; state.loops.splice(j, 0, state.loops.splice(i, 1)[0]); save(); renderChips(); }
+function roomTwin(l) { if (state.loops.some(x => x !== l && String(x.name || '').trim() === String(l.name || '').trim())) toast(`"${String(l.name).slice(0, 24)}" 작업방이 또 있어요 — 헷갈리지 않게 이름을 다르게 지으세요`); }   // 같은 이름이 둘이면 엉뚱한 쪽을 돌림 (Y3)
 function roomRename(id) {
   const l = loopBy(id), w = q1(`.room[data-loop="${CSS.escape(id)}"]`); if (!l || !w) return;
   const i = document.createElement('input'); i.type = 'text'; i.className = 'room-name'; i.value = l.name || ''; i.maxLength = 80; i.setAttribute('aria-label', '작업방 이름'); w.replaceChildren(i); i.focus(); i.select(); let done = false;
-  const end = ok => { if (done) return; done = true; const v = i.value.trim(); if (ok && v && v !== l.name) { l.name = v; save(); if (callHas(activeLoop().steps, id)) renderSteps(); } renderChips(); if (l.id === activeId) q1('#loop-name').value = l.name; const c = q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c && ok !== 'blur') c.focus({ preventScroll: true }); };
+  const end = ok => { if (done) return; done = true; const v = i.value.trim(); if (ok && v && v !== l.name) { l.name = v; roomTwin(l); save(); if (callHas(activeLoop().steps, id)) renderSteps(); } renderChips(); if (l.id === activeId) q1('#loop-name').value = l.name; const c = q1(`.room[data-loop="${CSS.escape(id)}"] .chip`); if (c && ok !== 'blur') c.focus({ preventScroll: true }); };
   i.onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } }; i.onblur = () => end('blur');
 }
 function roomMenu(id, el, at) {

@@ -27,7 +27,7 @@ function sceneWeb(l) { const s = whenScene(l), u = whenUrl(l); if (!s || !u) ret
 function whenTips(l) {
   const out = [], day = daysLeft(l), sc = whenScene(l), u = whenUrl(l);
   if (day.length) out.push({ k: 'day', b: '📅 돌리는 날에 맞추기', t: `매번 같은 날짜가 들어가요: ${[...new Set(day.map(x => x.word))].slice(0, 3).join(', ')}.` });
-  if (sc) out.push(u ? { k: 'web', b: '🌐 주소로 열어 시작하기', t: `그 시각에 '${sayCut(sc.win, 24)}' 창이 떠 있어야 시작해요. 없으면 거기서 멈춰요.` } : { k: 'scene', b: '🚩 시작 화면 보기', t: `그 시각에 '${sayCut(sc.win, 24)}' 창이 떠 있어야 시작해요. 없으면 거기서 멈춰요 — 창을 켜 두거나, 시작 화면을 웹 주소로 바꾸세요.` });
+  if (sc) out.push(u ? { k: 'web', b: '🌐 주소로 열어 시작하기', t: `그 시각에 '${sayCut(sc.win, 24)}' 창이 떠 있어야 시작해요. 없으면 거기서 멈춰요.` } : { k: 'scene', b: '🚩 시작 화면 보기', t: `그 시각에 '${sayCut(sc.win, 24)}' 창이 떠 있어야 시작해요. 없으면 거기서 멈춰요 — 그 창을 켜 두세요. 꺼져 있을 때도 돌리려면 맨 앞에 [파일·프로그램 열기] 동작을 넣고 시작 화면 줄을 그 뒤로 옮기세요.` });
   return out;
 }
 /* 등록된 것은 작업 스케줄러를 보고 앎 (START 메뉴나 작업 스케줄러에서 바꿨을 수 있어서) */

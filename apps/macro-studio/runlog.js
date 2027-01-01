@@ -219,7 +219,7 @@ function rlAdvice(a, step, l) {
   if (a.skip && rows && a.errMsg && !/^엑셀 칸을 읽지 못했어요/.test(a.errMsg)) out.push(`F7로 ${a.skip}번 넘어갔어요. 결과를 적는 열에서 완료가 아닌 줄을 보세요 — 다시 실행하면 그 줄만 해요.`);
   else if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
   else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, ${read ? "'끝내 못 읽으면'을 '그냥 넘어가기(빈 값)'로" : put2 ? "'끝내 못 넣으면'을 '그냥 넘어가기'로" : "'못 찾으면'을 '넘어감'으로"} 바꾸는 것도 방법이에요.`);
-  if (a.cutHere) out.push(`실행이 ${a.cutHere}번 여기서 끝났어요(창을 닫았거나 F9 로 끝냄). 일부러 끝낸 것이 아니면 이 동작부터 살펴보세요.`);
+  if (a.cutHere) out.push(`이 동작을 하던 중에 ${a.cutHere > 1 ? a.cutHere + '번 ' : ''}끝났어요 — 검은 창을 닫았거나 F9 를 눌렀어요. 일부러 끝낸 것이면 고칠 것은 없어요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip && step && !step.confirm && altWays(step).length) out.push(`다른 방법으로 찾은 ${read ? '값이' : '칸이'} 맞는지 물었을 때 ${a.cSkip}번 아니라고 했어요. 화면이 바뀐 것이면 🎯 가리키기로 다시 지정하고, 없을 수도 있는 것이면 '끝내 못 ${read ? '읽으' : put2 ? '넣으' : '찾으'}면'을 '그냥 넘어가기'로 바꾸세요.`);
   else if (a.cSkip >= 2) out.push(`실행 전 확인에서 ${a.cSkip}번 [아니요]를 골랐어요. 늘 건너뛰는 동작이면 조건을 달거나 빼는 게 나아요.`);

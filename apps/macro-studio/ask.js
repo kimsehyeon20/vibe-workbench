@@ -33,8 +33,8 @@ function runAnd(a) { return a.length > 3 ? a.slice(0, 3).join(', ') + ` 외 ${a.
 
 /* 👋 이 PC 에서 아직 안 돌려 본 작업방(받은 것·이어받은 것): 무엇을 하는 매크로인지 한 줄 + 처음에 해 볼 차례 (W4) */
 function roomSay(l) {
-  const x = runLook(l), n = new Set(x.rows.map(r => r.name)).size, p = x.press.length ? runAnd(x.press.map(y => y.t)) : '';
-  return !x.acts ? '' : `${n ? `칸 ${n}곳에 값을 넣${p ? '고 ' : '어요'}` : ''}${p ? `${p}${josa(p, '을', '를')} 눌러요` : n ? '' : `동작 ${x.acts}개를 해요`}.`;
+  const x = runLook(l), n = new Set(x.rows.map(r => r.id)).size, p = x.press.length ? runAnd(x.press.map(y => y.t)) : '';
+  return !x.acts ? '' : `${n ? `값 ${n}개를 넣${p ? '고 ' : '어요'}` : ''}${p ? `${p}${josa(p, '을', '를')} 눌러요` : n ? '' : `누르거나 키를 치는 일이 ${x.acts}번 있어요`}.`;
 }
 function roomFirst(l) { return !!desk.lastOnce && !l.drill && !!l.steps.length && !!l.folder && !deskLast.has(l.folder) && !(desk.res && desk.res.loopId === l.id) && !runSafe(l) && !!roomSay(l); }
 
@@ -59,7 +59,7 @@ function askRunBox(l, x, what, by) {   // by = 부탁한 AI 에이전트의 이�
     const d = document.createElement('dialog'), left = daysLeft(l), today = flowDate('date', 0), late = left.filter(y => flowDate(y.part, 0) !== y.word), show = x.rows.slice(0, RUN_ROWS), more = x.rows.length - show.length, ask = x.press.length && x.press.every(y => y.ask);
     d.className = 'ask-box run-box'; d.setAttribute('aria-labelledby', 'run-t');
     d.innerHTML = `<h3 id="run-t">${by ? `🔌 ${escapeHtml(by)} 이(가) ${what ? escapeHtml(what) + ' ' : ''}진짜로 실행하려고 해요` : `▶ ${what ? escapeHtml(what) + ' ' : ''}진짜로 실행할까요?`}</h3>${by ? `<p class="run-by">작업방 <b>${escapeHtml(l.name || '이름 없음')}</b> — 허락하면 바로 돌아요.${(x.risk || []).length ? ` 조심할 것: <b>${escapeHtml(x.risk.join(', '))}</b>` : ''}</p>` : ''}
-      <p>적어 둔 대로 <b>진짜로 누르고 넣어요</b>.${x.press.length ? ` <b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>도 눌러요${ask ? '(누르기 전에 한 번 더 물어요)' : ' — 되돌리기 어려울 수 있어요'}.` : ''}</p>
+      <p>${by || state.loops.length < 2 ? '' : `작업방 <b>${escapeHtml(l.name || '이름 없음')}</b> — `}적어 둔 대로 <b>진짜로 누르고 넣어요</b>.${x.press.length ? ` <b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>도 눌러요${ask ? '(누르기 전에 한 번 더 물어요)' : ' — 되돌리기 어려울 수 있어요'}.` : ''}</p>
       ${runNew.has(l.id) ? `<p class="run-new">⚠ 녹화할 때 ${x.press.length ? `<b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>${josa(runAnd(x.press.map(y => y.t)), '을', '를')} 진짜로 눌렀어요` : '저장을 진짜로 눌렀어요'}. 그때 끝까지 했으면 이미 들어가 있어서, 지금 실행하면 <b>한 번 더</b> 들어가요.</p>` : did ? `<p class="run-did">🕘 오늘 <b>${escapeHtml(did.at)}</b> 에 이미 ${did.done ? '끝까지 했어요' : `<b>${escapeHtml(runAnd(x.press.map(y => y.t)))}</b>까지 눌렀어요`}${did.n > 1 ? ` (오늘 ${did.n}번)` : ''}.${did.ans ? ` 화면의 답: "${escapeHtml(sayCut(did.ans, 80))}"` : ''} 같은 값이면 <b>두 번</b> 들어가요.</p>` : ''}
       ${show.length ? `<p class="run-cap">이번에 들어갈 값 <small>— 다르면 그 줄을 눌러 고치세요</small></p><div class="run-rows${late.length ? ' late' : ''}">${show.map(r => `<button type="button" data-row="${escapeHtml(r.id)}"${r.left ? ' class="left"' : ''}><span>${escapeHtml(r.name)}</span><b>${escapeHtml(sayCut(r.v, 60))}${r.left ? ' <small>📅 늘 이 날짜</small>' : ''}</b></button>`).join('')}${more > 0 ? `<p>… 외 ${more}개</p>` : ''}</div>` : ''}
       ${left.length && !by ? `<div class="run-day${late.length ? ' late' : ''}"><p>📅 ${late.length ? `<b>${escapeHtml(late[0].word)}</b> 그대로 들어가요 — 오늘은 ${today} 이에요.` : `지금은 언제 돌려도 <b>${escapeHtml(left[0].word)}</b> 그대로예요 — 내일 돌려도 같은 날짜가 들어가요.`}</p><button type="button" class="mini" data-a="day">📅 돌리는 날에 맞추기</button></div>` : ''}

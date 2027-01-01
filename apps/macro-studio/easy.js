@@ -33,7 +33,7 @@ function kindRender(body) {
   const on = typeof deskOn === 'function' && deskOn(), adding = editingId == null;
   body.innerHTML = `<div class="kind-pick"><input type="search" id="kind-q" placeholder="무엇을 할까요? 예: 엑셀, 기다리기, 클릭" autocomplete="off" aria-label="동작 찾기" value="${escapeHtml(kindFind)}"><div id="kind-list">${kindListHtml()}</div>`
     + (adding ? `<div class="kind-else">${on && !addTarget.parentId ? '<button type="button" class="mini" id="kind-rec">● 녹화로 넣기</button>' : ''}<button type="button" class="mini" id="kind-ai">🤖 말로 적어서 넣기</button></div>` : '<div class="kind-else"><button type="button" class="mini ghost" id="kind-keep">← 그대로 두기</button></div>') + '</div>';
-  const bind = () => body.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => { setType(b.dataset.type); body.scrollTop = 0; }; });
+  const bind = () => body.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => { setType(b.dataset.type); body.scrollTop = 0; sheetFocus(); }; });
   const q = body.querySelector('#kind-q'); q.oninput = () => { kindFind = q.value; body.querySelector('#kind-list').innerHTML = kindListHtml(); bind(); };
   q.onkeydown = e => { if (e.key === 'Enter') { const f = body.querySelector('[data-type]'); if (f && kindFind.trim()) { e.preventDefault(); f.click(); } } };
   bind();
