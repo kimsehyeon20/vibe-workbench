@@ -12082,7 +12082,7 @@ function genPS1(l, opts = {}) {
   if (rowRec) P.push("  if($null -ne $script:rowRec -and $script:rowRec.Next){ $script:rowOut = $true; $script:rowWhy = $msg; throw 'RESTART' }   # 📗 안 되면 다음 줄로: 묻지 않고 줄 끝의 catch 로");
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
   P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
-  P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan ((BellWhy $msg) + $(if($keys){ ' + psStr(BELL_KEYS) + ' } else { ' + psStr(BELL_STOP) + ' }))');
+  P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan $(if($keys){ ' + psStr(BELL_KEYS) + ' } else { ' + psStr(BELL_STOP) + ' }) $msg');
   P.push('  $prevWin = [U]::ShowCon()');
   P.push('  if($learn){ [U]::HookLearn() }');
   P.push('  try {');
@@ -18995,10 +18995,10 @@ const AUTO_WAIT = '   … 사람을 기다려요';
 const BELL_STOP = 'F8 = 다시 찾기 · F7 = 이 줄 건너뛰기 · F9 = 끝내기', BELL_KEYS = '검은 창을 보고 F8 · F7 · F9 가운데 누르세요', BELL_ASK = '답을 기다려요. 검은 창을 보세요 (F9 = 끝내기)';
 function bellName(l) { return ('매크로 ' + sayCut(String(l.name || '').replace(/[\x00-\x1f]+/g, ' '), 40)).slice(0, 60).replace(/[\ud800-\udbff]$/, ''); }   // 윈도우 한도: 제목 63글자, 넘치면 알림이 안 뜸
 function psBellFns(l) {
-  return [`function CallMan($say = ${psStr(BELL_ASK)}){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
+  return [`function CallMan($say = ${psStr(BELL_ASK)}, $why = ''){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만). $why = 왜 멈췄는지 (p11 #16)`,
+    "  if($why){ $t = ([string]$why -split ' — | \\(\\d+번 시도')[0].Trim(); if($t.Length -gt 90){ $t = $t.Substring(0, 90) + '…' }; $say = '멈췄어요: ' + $t + [Environment]::NewLine + $say }",
     '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}; StripAsk ${psStr(STRIP_WAIT)}`,
     '}',
-    "function BellWhy($m){ $t = ([string]$m -split ' — | \\(\\d+번 시도')[0].Trim(); if($t.Length -gt 90){ $t = $t.Substring(0, 90) + '…' }; return '멈췄어요: ' + $t + [Environment]::NewLine }   # 알림에도 왜 멈췄는지 (p11 #16)",
     'function Remind(){ $s = $script:bellT.Elapsed.TotalSeconds; if($script:bellN -lt 3 -and $s -ge @(60, 300, 900)[$script:bellN]){ $script:bellN++; try { [console]::Beep(880, 200); [console]::Beep(660, 200) } catch {} } }   # 아무도 안 오면 1분·5분·15분에 소리',
     'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null; StripBack } }   # 답했으니 알림을 거둠'];
 }

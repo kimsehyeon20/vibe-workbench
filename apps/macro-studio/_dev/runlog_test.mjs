@@ -85,7 +85,7 @@ ok(w && w.runs === 3 && w.err === 3 && w.skip === 1 && w.retry === 1 && w.heal.l
 ok(wOld && wOld.err === 1 && wOld.cutHere === 0 && wOld.quit === 1, '옛 기록(#id 없음)은 설명으로 동작을 찾음');
 {   // 멈춰 물을 때 F9 로 끝낸 것: 까닭은 그 오류 하나 (w10 #10) · 그때 앞에 떠 있던 창의 이름 (w10 #9)
   const t = ['=== 시작: x', '▶ 복사 (Ctrl+C) 누르기  #q1', '[오류] 아무것도 복사되지 않았어요', "→ 떠 있는 창: 'Confirm Folder Replace' — 답을 기다리는 창이 맨 앞에 떠 있어요. 이것에 막혔으면 먼저 처리하세요", '=== 멈춤: 종료(F9)'].map(x => '09:00:00\t' + x).join('\n');
-  const a = T.rlSummary(T.rlParse(t), L).all[0], h = T.rlAdvice(a, null, L).join(' '); ok(a.quit === 1 && a.cutHere === 0 && a.box === 'Confirm Folder Replace' && /'Confirm Folder Replace' 창이 맨 앞에서/.test(h) && !/하던 중에/.test(h), '멈춤 까닭은 하나 · 막은 창 이름 ' + h);
+  const a = T.rlSummary(T.rlParse(t), L).all[0], h = T.rlAdvice(a, null, L).join(' '); ok(a.quit === 1 && a.cutHere === 0 && a.box === 'Confirm Folder Replace' && /^'Confirm Folder Replace' 창이 맨 앞에서/.test(h) && !/하던 중에/.test(h), '멈춤 까닭은 하나 · 막은 창 이름 ' + h);
 }
 ok(s.problems[0].step.id === 'w1', '가장 자주 멈춘 동작이 맨 위');
 ok(w.advice.some(x => x.includes('3번 중 3번 못 찾았어요')) && w.advice.some(x => x.includes('X 640, Y 360')) && w.advice.some(x => x.includes('F6')), '고칠 거리: 못 찾음·알려 준 자리·F6 켜기 ' + JSON.stringify(w.advice));
