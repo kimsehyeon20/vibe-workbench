@@ -816,6 +816,10 @@ $view.Add_CoreWebView2InitializationCompleted({ param($s, $e)
   $c.Navigate($AppUrl + 'index.html')
   } catch { Broken $_.Exception.Message }
 })
+# 밖에서 내렸다가(Win+M·프로그램 다시 켜기) 올리면 안쪽 화면이 내려가 있던 자리(-32000)에 남아 창이 텅 비기도 함 → 올라온 바로 뒤에 자리를 다시 재게 함
+$script:min = $false
+function Refit(){ $b = $form.ClientRectangle; if($b.Width -lt 2 -or $b.Height -lt 2){ return }; $view.Dock = 'None'; $view.SetBounds(0, 0, $b.Width, $b.Height - 1); $view.Dock = 'Fill' }
+$form.Add_Resize({ if([string]$form.WindowState -eq 'Minimized'){ $script:min = $true } elseif($script:min){ $script:min = $false; try { [void]$form.BeginInvoke([Action]{ try { Refit } catch {} }) } catch {} } })
 $form.Add_FormClosing({ param($s, $e)
   if($script:done){ return }
   if($script:run -and -not (Ask "매크로가 돌고 있어요. 프로그램 창만 닫을까요? (매크로는 계속 돌아요 — 멈추려면 F9)")){ $e.Cancel = $true; return }

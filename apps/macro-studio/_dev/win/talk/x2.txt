@@ -1,0 +1,48 @@
+nostart
+mkfile "바탕화면\aaa.html" "<title>AAA</title><h1>AAA</h1>"
+mkfile "바탕화면\bbb.txt" "bbb"
+mkfile "바탕화면\ccc.txt" "ccc"
+mkfile "바탕화면\폴더하나\1.txt" "1"
+open "바탕화면\aaa.html"
+wait 6
+winpos "AAA" 600 60 700 500
+open "바탕화면\bbb.txt"
+wait 4
+winpos "bbb" 60 60 500 380
+open "바탕화면\폴더하나"
+wait 3
+winpos "폴더하나" 300 480 800 360
+click 1000 300
+wait 1
+key alt+tab
+wait 3
+key alt+tab
+wait 3
+windows
+click 1000 300
+wait 1
+click 300 200
+wait 1
+click 700 700
+wait 1
+windows
+note 앞에서부터 폴더·메모장·엣지. 폴더를 내림
+key win+down
+wait 2
+windows
+key alt+tab
+wait 2
+windows
+note 두 번째: 폴더를 내린 뒤 엣지·메모장을 차례로 누르고 Alt+Tab
+click 700 700
+wait 1
+key win+down
+wait 2
+click 1000 300
+wait 1
+click 300 200
+wait 1
+windows
+key alt+tab
+wait 2
+windows

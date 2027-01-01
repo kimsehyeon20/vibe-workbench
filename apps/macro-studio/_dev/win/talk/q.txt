@@ -1,0 +1,41 @@
+nohelp
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+type 777\n
+wait 1
+mkfile "바탕화면\고르기.html" "<meta charset=utf-8><title>목록 고르기</title><body style='font:20px sans-serif;padding:30px'><h1>목록 고르기</h1><select id=dropdown style='font-size:24px;width:300px' onchange='r.textContent=this.value'><option>고르세요<option>사과<option>바나나<option>포도</select><p>고른 것: <b id=r>없음</b></p>"
+open "바탕화면\고르기.html"
+wait 6
+winpos "목록 고르기" 480 180 900 640
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 60
+wait 1
+look
+click 600 393
+wait 1
+key down
+key down
+look
+key enter
+wait 1
+look
+key f9
+wait 4
+look
+list "매크로 설계소"
+list "목록 고르기"
+close "목록 고르기"
+wait 1
+open "바탕화면\고르기.html"
+wait 5
+winpos "목록 고르기" 480 180 900 640
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 22
+look
+list "목록 고르기"
+key f9
+wait 3
+look

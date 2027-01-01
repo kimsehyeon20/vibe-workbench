@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2026.12.31-2';
+const APP_VERSION = '2027.01.01';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -12835,7 +12835,7 @@ function genPY(l, opts = {}) {
   P.push('                f = urllib.parse.urlsplit(s); p = urllib.parse.unquote(f.path).replace("/", chr(92))');
   P.push('                if f.query or f.fragment:');
   P.push('                    import ctypes');
-  P.push('                    if ctypes.windll.shell32.ShellExecuteW(None, "open", "msedge.exe", chr(34) + s + chr(34), None, 1) > 32: return');
+  P.push('                    if ctypes.WinDLL("shell32").ShellExecuteW(None, "open", "msedge.exe", chr(34) + s + chr(34), None, 1) > 32: return');
   P.push('                else:');
   P.push('                    os.startfile(chr(92) * 2 + f.netloc + p if f.netloc and f.netloc.lower() != "localhost" else p.lstrip(chr(92))); return');
   P.push('        except Exception: pass');

@@ -1,0 +1,56 @@
+nohelp
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+type 777\n
+wait 1
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\목록.html" "<meta charset=utf-8><title>업무 목록</title><body style='font:20px sans-serif;padding:40px'><h1>업무 목록</h1><textarea id=t style='width:500px;height:160px;font-size:24px' aria-label='쪽지'></textarea>"
+mkfile "바탕화면\쇼핑.html" "<meta charset=utf-8><title>쇼핑</title><body style='font:20px sans-serif;padding:40px'><h1>쇼핑</h1><textarea id=t style='width:500px;height:160px;font-size:24px' aria-label='쪽지'></textarea>"
+open "바탕화면\자료.txt"
+wait 3
+winpos "자료" 100 140 600 400
+open "바탕화면\목록.html"
+wait 6
+winpos "업무 목록" 560 240 800 600
+click 300 300
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 60
+wait 1
+look
+windows
+click 300 300
+key ctrl+end
+type 11\n
+key ctrl+s
+wait 1
+key alt+tab
+wait 2
+look
+click "쪽지" "업무 목록"
+type 22
+wait 1
+key f9
+wait 4
+look
+list "매크로 설계소"
+file "바탕화면\자료.txt"
+list "업무 목록"
+close "업무 목록"
+wait 2
+open "바탕화면\쇼핑.html"
+wait 5
+winpos "쇼핑" 560 240 800 600
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 35
+look
+windows
+file "바탕화면\자료.txt"
+list "업무 목록"
+list "쇼핑"
+key f9
+wait 3
+look
