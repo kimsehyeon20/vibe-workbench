@@ -6967,13 +6967,14 @@ public static class McWin {
     }
     return hit != null ? hit : !loose ? null : same == 1 ? one : any;
   }
-  // 🪟 창을 따라가는 자리 (P2): 자리(X·Y)로 하는 동작이 녹화 때 어느 창의 어디였는지. 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것
+  // 🪟 창을 따라가는 자리 (P2): 자리(X·Y)로 하는 동작이 녹화 때 어느 창의 어디였는지. 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것 (폴더·파일·새 문서는 그것만)
   public static McTop Near(string title, string app) {
-    string n = Flat(title), a = Flat(app); McTop one = null; if (n.Length + a.Length == 0) return null; bool dir = a == "explorer" && n.Length > 0 && Bare("x - " + n) != "x";   // 폴더 이름을 앎 (옛 녹화는 'File Explorer' 만 적혀 있음)
+    string n = Flat(title), a = Flat(app); McTop one = null; if (n.Length + a.Length == 0) return null; bool dir = a == "explorer" && n.Length > 0 && Bare("x - " + n) != "x", hard = a.Length > 0 && a != "explorer" && Hard(app, title);   // 폴더 이름을 앎 (옛 녹화는 'File Explorer' 만 적혀 있음) · 파일이나 새 문서
     foreach (McTop w in All()) {
       string t = Flat(w.Title); if (Ours(t) || (a.Length > 0 && Flat(w.App) != a)) continue;
       if (dir) { int g = Same(a, n, w); if (g == 3) return w; if (g == 2 && one == null) one = w; continue; }   // 다른 폴더의 창은 아님
-      if (n.Length > 0 && t.IndexOf(n, StringComparison.Ordinal) >= 0) return w; if (a.Length > 0 && (one == null || (one.Min && !w.Min))) one = w;
+      if (hard) { if (Same(a, n, w) >= 2) return w; continue; }   // 다른 파일의 창도 아님 (막 연 파일의 창이 아직 안 떴을 때 옆의 다른 파일을 누르지 않게)
+      if (n.Length > 0 && Has(t, n)) return w; if (a.Length > 0 && (one == null || (one.Min && !w.Min))) one = w;
     }
     return one;
   }
@@ -6988,12 +6989,34 @@ public static class McWin {
     return System.Text.RegularExpressions.Regex.Replace(t, " - (?:파일 탐색기|file explorer|windows 탐색기|windows explorer)$", "").Trim();
   }
   static string NoNum(string s) { return System.Text.RegularExpressions.Regex.Replace(s, "[0-9 ._-]+", ""); }
+  static bool Has(string t, string n) {   // 제목 t 에 n 이 있나. 파일 이름이면 딱 그 이름일 때만 (1.txt 가 11.txt·'내 1.txt' 에 맞지 않게)
+    if (!Re(n, "\\.[a-z][a-z0-9]{1,4}$")) return t.IndexOf(n, StringComparison.Ordinal) >= 0;
+    for (int i = t.IndexOf(n, StringComparison.Ordinal); i >= 0; i = t.IndexOf(n, i + 1, StringComparison.Ordinal)) if (Re(t.Substring(0, i), "(?:^|[\\\\/\\[('\"]|[-–—|:] )[*●•+]* ?$") && !Re(t.Substring(i + n.Length), "^(?:\\w|\\.\\w)")) return true;
+    return false;
+  }
+  // 📂 [열기]로 연 파일이 녹화한 파일을 대신함 (파이썬 _win_as·_win_say 와 같은 규칙)
+  static readonly Dictionary<string, string> AS = new Dictionary<string, string>();
+  static readonly string[] KINDS = { "excel xls xlsx xlsm xlsb csv", "winword doc docx docm rtf", "powerpnt ppt pptx pptm", "hwp hwpx", "notepad txt log md ini", "mspaint png jpg jpeg bmp gif" };
+  static string Kind(string app, string f) {   // 파일의 종류. 아직 저장 안 한 새 문서면 프로그램의 종류
+    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(f, "\\.([a-z][a-z0-9]{1,4})$"); string e = m.Success ? m.Groups[1].Value : app;
+    foreach (string k in KINDS) if (e.Length > 0 && Array.IndexOf(k.Split(' '), e) >= 0) return k; return m.Success ? e : "";
+  }
+  public static void As(string app, string[] keys, string u) {
+    string a = Flat(app), p = (u ?? "").Trim().Trim('"'), leaf = ""; try { if (Re(Flat(p), "^file:")) p = new Uri(p).LocalPath; } catch { }
+    if (!Re(Flat(p), "^[a-z][a-z0-9+.-]+:")) { string[] q = p.TrimEnd('\\', '/').Split('\\', '/'); leaf = q[q.Length - 1].Trim(); }
+    foreach (string k in keys) {
+      string n = Flat(k), id = a + "|" + n; AS.Remove(id); if (leaf.Length == 0 || Flat(leaf) == n) continue;
+      if (a == "explorer" ? System.IO.Directory.Exists(p) : Kind(a, n).Length > 0 && Kind("", Flat(leaf)) == Kind(a, n)) AS[id] = leaf;
+    }
+  }
+  public static void NoAs() { AS.Clear(); }
+  public static string Say(string app, string key) { string v; return AS.TryGetValue(Flat(app) + "|" + Flat(key), out v) ? v : key; }   // 지금 찾을 창의 이름
   static int Same(string a, string n, McTop w) {   // 3 = 이름까지 똑같음 · 2 = 그 창 · 1 = 같은 프로그램의 다른 창 · 0 = 다른 프로그램
     string p = Flat(w.App), t = Flat(w.Title);
-    if (p != a && !(Net(p) && Net(a))) return a != "explorer" && n.Length > 1 && (p.Length == 0 || p == "applicationframehost") && t.IndexOf(n, StringComparison.Ordinal) >= 0 ? 2 : 0;   // 스토어 앱의 창은 틀(ApplicationFrameHost)의 것
+    if (p != a && !(Net(p) && Net(a))) return a != "explorer" && n.Length > 1 && (p.Length == 0 || p == "applicationframehost") && Has(t, n) ? 2 : 0;   // 스토어 앱의 창은 틀(ApplicationFrameHost)의 것
     if (a == "explorer" && w.Cls == "CabinetWClass") { string d = Bare(t); return d == n ? 3 : Re(n, "[0-9]{4}") && NoNum(d) == NoNum(n) ? 2 : 1; }   // 폴더 창: 이름이 똑같아야 함. 날짜가 든 이름은 숫자를 빼고
     if (!Net(a) && Re(n, NEW)) return Re(t, "(?:^|- )[*●•]? ?" + n + " ?[0-9]*(?: -|$)") ? 2 : 1;   // 새 문서: 'book' 이 든 다른 파일은 아님
-    return n.Length == 0 || t.IndexOf(n, StringComparison.Ordinal) >= 0 ? 2 : 1;
+    return n.Length == 0 || Has(t, n) ? 2 : 1;
   }
   const string NEW = "^(?:제목 없음|untitled|통합 문서|book|문서|document|프레젠테이션|presentation)$";   // 아직 저장 안 한 새 문서의 이름
   public static bool Hard(string app, string key) { string a = Flat(app), n = Flat(key); return a == "explorer" || (!Net(a) && (Re(n, "\\.[a-z][a-z0-9]{1,4}$") || Re(n, NEW))); }   // 폴더·파일·새 문서면 다른 창에는 절대 안 함
@@ -8276,11 +8299,32 @@ function homeRaw(s) {
   const key = homeKey(app, h.title); return app === 'explorer' && (!key || /^(program manager|작업 표시줄|taskbar)$/i.test(key)) ? null : { app, key };
 }
 function homeOf(s) { return s.anyWin === true ? null : homeRaw(s); }
+/* 📂 [열기]로 연 파일이 녹화한 파일을 대신함: 예시 파일 하나로 녹화한 뒤 맨 앞에 [{새파일} 열기]를 넣으면, 그 예시 파일에서 한 동작은 방금 연 파일에서 해야 함 (예시 파일의 창을 도로 꺼내 거기에 하면 안 됨).
+   열기 → 바로 다음에 창이 적힌 동작의 파일(폴더·새 문서)이 대신할 것. 그 사이에 [창 앞으로]·[시작 화면]이 있으면 아님. 정말 같은 종류의 파일을 열었는지는 돌 때 봄 (McWin.As = 파이썬 _win_as) */
+function atHome(a) { const app = winApp(a || {}).toLowerCase(); return app && a.title ? { app, key: homeKey(app, a.title) } : null; }
+function openPlan(steps) {   // { open: 열기 id → { app, keys }, first: 앞의 [시작 화면]이 그 예시 파일이라 안 떠 있어도 되는 것들의 id }
+  const open = new Map(), first = new Set(), l = []; walkOn(steps, s => l.push(s)); let url = null, scene = null;
+  for (const s of l) {
+    if (s.type === 'scene') { scene = s; url = null; continue; } if (s.type === 'win') { url = scene = null; continue; }
+    if (s.type === 'url') { url = /^\s*https?:/i.test(String(s.url ?? '')) || !String(s.url ?? '').trim() ? null : s; if (!url) scene = null; continue; }
+    const h = homeOf(s) || atHome(winAt(s)); if (!h) continue;
+    if (url && h.key && homeHard(h)) {
+      const same = x => x && x.app === h.app && x.key === h.key, keys = new Set([h.key]); l.forEach(x => { const t = winAt(x); if (t && same(atHome(t))) keys.add(t.title); });
+      open.set(url.id, { app: h.app, keys: [...keys] }); if (scene && scene.on === 'app' && sceneDiff(scene) === 'fix' && homeKey(h.app, scene.win) === h.key) first.add(scene.id);
+    }
+    url = scene = null;
+  }
+  return { open, first };
+}
+let genOpen = { open: new Map(), first: new Set() };
+function psOpenAs(s) { const o = genOpen.open.get(s.id); return o ? [`if($null -ne ('McWin' -as [type])){ [McWin]::As(${psStr(o.app)}, @(${o.keys.map(psStr).join(', ')}), ${psFill(s.url)}) }   # 📂 이 파일에서 녹화한 동작은 방금 연 파일에서`] : []; }
+function pyOpenAs(s) { const o = genOpen.open.get(s.id); return o ? [`if "_win_as" in globals(): _win_as(${pyJ(o.app)}, [${o.keys.map(pyJ).join(', ')}], ${pyFill(s.url)})   # 📂 이 파일에서 녹화한 동작은 방금 연 파일에서`] : []; }
 function homeSay(h) { return h.key ? `'${h.key}'` : HOME_WEB.test(h.app) ? '웹 브라우저' : h.app; }
 function homeHard(h) { return h.app === 'explorer' || (!HOME_WEB.test(h.app) && (/\.[a-z][a-z0-9]{1,4}$/i.test(h.key) || HOME_NEW.test(h.key))); }   // 폴더·파일·새 문서면 다른 창에는 절대 안 함
+function openTells(h) { const l = activeLoop(); return !!l && [...openPlan(l.steps).open.values()].some(o => o.app === h.app && o.keys.includes(h.key)); }
 function homeHtml(s) {   // 편집 창: 어느 창에서만 하는지 + 끄기
   const h = homeRaw(s); if (!h) return '';
-  return `<p class="hint">🏠 ${s.anyWin === true ? '지금은 <b>어느 창이든</b> 앞에 있는 창에 해요.' : `녹화한 창 <b>${escapeHtml(homeSay(h))}</b>에서만 해요. 뒤에 있으면 앞으로 가져오고, 없으면 멈춰서 물어요.${homeHard(h) ? '' : ' 같은 프로그램이면 제목이 조금 달라도 돼요.'}`}</p>` + toggle('anyWin', '어느 창이든 지금 앞에 있는 창에 하기');
+  return `<p class="hint">🏠 ${s.anyWin === true ? '지금은 <b>어느 창이든</b> 앞에 있는 창에 해요.' : `녹화한 창 <b>${escapeHtml(homeSay(h))}</b>에서만 해요. 뒤에 있으면 앞으로 가져오고, 없으면 멈춰서 물어요.${homeHard(h) ? '' : ' 같은 프로그램이면 제목이 조금 달라도 돼요.'}${openTells(h) ? ' 앞의 <b>열기</b>로 같은 종류의 파일을 열면 <b>방금 연 그 파일</b>에서 해요.' : ''}`}</p>` + toggle('anyWin', '어느 창이든 지금 앞에 있는 창에 하기');
 }
 /* 🧱 페이지 안의 다른 것(떠 있는 안내·검은 막)이 덮은 단추 (Y3): 이름은 그대로 찾아지지만 누르면 그 위의 것이 눌림. 녹화한 누르기만 봄 — 녹화할 때는 그 자리를 물으면 바로 그것이 답했음 */
 /* 브라우저는 메뉴 항목·고르기 항목·탭·켜고 끄는 것에는 '그 자리에 무엇이 있나'의 새 답을 안 줌(앞에 물은 자리의 옛 답이나 네모만 본 어림 — 진짜 엣지에서 21가지로 재어 봄) → 그것들은 안 봄. 알림 창의 단추는 늘 밑의 페이지가 답함 → 페이지(Document) 안의 것만 봄 */
@@ -8386,7 +8430,7 @@ function psHomeFns() {
     `function HomeName($app, $key){ if($key){ return "'" + $key + "'" }; if($app -match ${psStr(HOME_WEB.source)}){ return '웹 브라우저' }; return $app }`,
     "function HomeNo($app, $key){ $f = [McWin]::Now(); $t = $(if($null -eq $f){ '바탕화면' } else { \"'\" + $(if($f.Title.Length -gt 60){ $f.Title.Substring(0, 60) + '…' } else { $f.Title }) + \"'\" }); return '녹화할 때의 ' + (HomeName $app $key) + ' 창이 앞에 없어 하지 않았어요 (지금 앞: ' + $t + ')' }",
     'function HomeWin($app, $key, $typing = $false){   # $false = 그 창이 없음 (까닭 = $script:homeWhy). 10초까지 기다림',
-    "  $script:homeAt = $null; $script:homeWhy = ''; if($null -eq ('McWin' -as [type])){ return $true }",
+    "  $script:homeAt = $null; $script:homeWhy = ''; if($null -eq ('McWin' -as [type])){ return $true }; $key = [McWin]::Say($app, $key)",
     "  $id = [string]$app + '|' + $key; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $up = 0; $hard = [McWin]::Hard($app, $key)",
     '  while($true){',
     '    Pump; try { $k = [McWin]::Home($app, $key); $w = [McWin]::Want } catch { return $true }',
@@ -8408,7 +8452,7 @@ function psHomeFns() {
     'function HomeKey($app, $key){   # 글자·키를 넣기 전에. $false = 이 동작 건너뛰기',
     '  while($true){',
     '    if(HomeWin $app $key $true){ $script:homeAt = $null; return $true }',
-    "    if($script:DryRun){ DrySay ((HomeName $app $key) + ' 창이 지금은 없어요 (앞의 동작을 하면 생기는 창이면 괜찮아요)'); return $true }",
+    "    if($script:DryRun){ DrySay ((HomeName $app ([McWin]::Say($app, $key))) + ' 창이 지금은 없어요 (앞의 동작을 하면 생기는 창이면 괜찮아요)'); return $true }",
     `    if((ErrorPause $script:homeWhy $null $null ${psStr(HOME_KEYS)}) -eq 'skip'){ return $false }`,
     '  }',
     '}',
@@ -8428,9 +8472,7 @@ function pyHomeFns() {   // psHomeFns · McWin.Home 과 같은 규칙·같은 �
   return ['',
     '# ===== 🏠 녹화한 창에서만: 앞에 있는 창이 녹화한 그 창(폴더·문서)인지 보고, 뒤에 있으면 꺼내고, 없으면 멈춤 =====',
     "_home = [None]; _home_why = ['']; _home_lax = set()",
-    `def _win_net(a): return bool(re.search(${pyJ(HOME_WEB.source)}, a))`,
     "def _win_num(s): return re.sub('[0-9 ._-]+', '', s)",
-    'def _win_hard(app, key): a = _win_flat(app); return a == "explorer" or (not _win_net(a) and bool(re.search("\\\\.[a-z][a-z0-9]{1,4}$|" + _WIN_NEW, _win_flat(key))))   # 폴더·파일·새 문서면 다른 창에는 절대 안 함',
     'def _win_home(app, key):   # (0 = 그 창이 앞 · 1 = 같은 프로그램의 다른 창이 앞(해도 됨) · 2 = 다른 창이 앞(하면 안 됨), 앞으로 가져올 창)',
     '    a = _win_flat(app); n = _win_flat(key); f = _win_now(); k = _win_same(a, n, f) if f else 0; want = one = None; best = 0',
     '    if k >= 2: return 0, None',
@@ -8451,7 +8493,7 @@ function pyHomeFns() {   // psHomeFns · McWin.Home 과 같은 규칙·같은 �
     'def home_win(app, key, typing=False):   # False = 그 창이 없음 (까닭 = _home_why). 10초까지 기다림',
     '    _home[0] = None; _home_why[0] = ""',
     '    if sys.platform != "win32": return True',
-    '    dry = "_dry" in globals() and _dry["v"]; t0 = time.monotonic(); up = 0; hard = _win_hard(app, key)',
+    '    key = _win_say(app, key); dry = "_dry" in globals() and _dry["v"]; t0 = time.monotonic(); up = 0; hard = _win_hard(app, key)',
     '    while True:',
     '        control()',
     '        try: k, w = _win_home(app, key)',
@@ -8478,7 +8520,7 @@ function pyHomeFns() {   // psHomeFns · McWin.Home 과 같은 규칙·같은 �
     'def home_key(app, key):   # 글자·키를 넣기 전에. False = 이 동작 건너뛰기',
     '    while True:',
     '        if home_win(app, key, True): _home[0] = None; return True',
-    '        if "_dry" in globals() and _dry["v"]: _dry_log("   [시험] " + _home_name(app, key) + " 창이 지금은 없어요 (앞의 동작을 하면 생기는 창이면 괜찮아요)"); return True',
+    '        if "_dry" in globals() and _dry["v"]: _dry_log("   [시험] " + _home_name(app, _win_say(app, key)) + " 창이 지금은 없어요 (앞의 동작을 하면 생기는 창이면 괜찮아요)"); return True',
     `        if error_pause(_home_why[0], keys=${pyJ(HOME_KEYS)}) == "skip": return False`,
     'def home_hit(x, y, ask=True):   # 누를 자리를 다른 창이 덮고 있으면 5초까지 비키기를 기다렸다가 물음. False = 누르지 않음',
     '    if sys.platform != "win32": return True',
@@ -8507,7 +8549,7 @@ const AT_KEYS = '창을 맞춘 뒤 F8 = 다시 보기 / F7 = 이 동작 건너�
 /* 🪟 자리를 지금 창에 맞춤 (P2). 창이 없으면 10초까지 기다렸다가 물음. how: 0 = 그 자리가 다른 창에 가려졌으면 앞으로 · 1 = 마우스만 옮기는 동작(안 물음) · 2 = 끌기에서 놓을 곳(앞으로 안 가져옴) */
 function psAtFns() {
   return ['function WinAt($app, $title, $r, $cls, $p, $pts, $how = 0){   # 녹화한 창이 옮겨졌거나 크기가 달라도 창 안의 같은 자리. $null = 이 동작 건너뛰기',
-    "  if($null -eq ('McWin' -as [type])){ return ,$pts }",
+    "  if($null -eq ('McWin' -as [type])){ return ,$pts }; $title = [McWin]::Say($app, $title)",
     '  while($true){',
     "    $w = $null; $o = $null; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $nm = $(if($title){ $title } else { $app })",
     '    while($true){ Pump; $w = [McWin]::Near($title, $app); if($null -ne $w -or $sw.ElapsedMilliseconds -ge $(if($how -eq 1 -or $script:DryRun){ 1500 } else { 10000 })){ break }; WaitMs 250 }',
@@ -8529,7 +8571,7 @@ function pyAt(b, pts, how) { return `win_at(${pyJ(b.app)}, ${pyJ(b.title || '')}
 function pyAtFns() {
   return ['', 'def win_at(app, title, r, cls, p, pts, how=0):   # 🪟 녹화한 창이 옮겨졌거나 크기가 달라도 창 안의 같은 자리. None = 이 동작 건너뛰기. how: 1 = 마우스만 옮김(안 물음) · 2 = 끌기에서 놓을 곳',
     '    if sys.platform != "win32": return pts',
-    '    nm = title or app; dry = "_dry" in globals() and _dry["v"]',
+    '    title = _win_say(app, title); nm = title or app; dry = "_dry" in globals() and _dry["v"]',
     '    while True:',
     '        t0 = time.monotonic()',
     '        while True:',
@@ -8629,7 +8671,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     '    }',
     "    elseif($on -eq 'app'){ $w = [McView]::Has($want); if($null -ne $w){ $n = @([McWin]::All() | Where-Object { $_.Title -ceq $w.Title -and $_.App -eq $w.App }).Count; if($n -gt 1){ RunLog ('   → 이름이 똑같은 창이 ' + $n + '개라 가장 최근에 쓰던 것을 골랐어요') }; $ok = SceneUp $w $place '떠 있는 창을 앞으로' }; $why = \"제목에 '\" + $want + \"' 이(가) 든 창이 없어요 — 프로그램을 켠 뒤 F8\" }",
     "    else { $ok = SceneWeb $want $diff $place $again; $why = '시작할 웹 페이지가 아니에요 (로그인 화면이면 로그인한 뒤 F8) — 있어야 할 주소: ' + [McView]::Say($want) }",
-    "    if($ok){ return }; if($diff -eq 'part'){ RunLog '   → 그 웹 페이지가 안 떠 있어 지금 맨 앞 창에서 해요'; return }",
+    "    if($ok){ return }; if($diff -eq 'part'){ RunLog $(if($on -eq 'app'){ '   → 그 창이 안 떠 있어 다음 동작으로 넘어가요' } else { '   → 그 웹 페이지가 안 떠 있어 지금 맨 앞 창에서 해요' }); return }",
     `    if((ErrorPause ('시작 화면이 달라요: ' + $why + ' · 지금: ' + (SceneNow)) $null $null ${psStr(SCENE_KEYS)}) -eq 'skip'){ return }`,
     '    $again = $true',
     '  }',
@@ -8787,13 +8829,36 @@ function pySceneFns() {
     '    t = re.sub(" (?:외|및|and) (?=[^-]*[0-9])[^-]{0,12}(?:탭|페이지|tabs?|pages?)[^-]{0,6}(?= - |$)", "", _win_flat(t))',
     '    return re.sub(" - (?:파일 탐색기|file explorer|windows 탐색기|windows explorer)$", "", t).strip()',
     '_WIN_NEW = "^(?:제목 없음|untitled|통합 문서|book|문서|document|프레젠테이션|presentation)$"   # 아직 저장 안 한 새 문서의 이름',
+    `def _win_net(a): return bool(re.search(${pyJ(HOME_WEB.source)}, a))`,
+    'def _win_hard(app, key): a = _win_flat(app); return a == "explorer" or (not _win_net(a) and bool(re.search("\\\\.[a-z][a-z0-9]{1,4}$|" + _WIN_NEW, _win_flat(key))))   # 폴더·파일·새 문서면 다른 창에는 절대 안 함',
+    'def _win_has(t, n):   # 제목 t 에 n 이 있나. 파일 이름이면 딱 그 이름일 때만 (1.txt 가 11.txt·"내 1.txt" 에 맞지 않게)',
+    '    if not re.search("\\\\.[a-z][a-z0-9]{1,4}$", n): return n in t',
+    '    i = t.find(n)',
+    '    while i >= 0:',
+    `        if re.search("(?:^|[\\\\\\\\/\\\\[('\\"]|[-–—|:] )[*●•+]* ?$", t[:i]) and not re.match("\\\\w|\\\\.\\\\w", t[i + len(n):]): return True`,
+    '        i = t.find(n, i + 1)',
+    '    return False',
+    '# 📂 [열기]로 연 파일이 녹화한 파일을 대신함 (무설치 판의 McWin.As·Say 와 같은 규칙)',
+    '_WIN_AS = {}; _WIN_KINDS = ["excel xls xlsx xlsm xlsb csv", "winword doc docx docm rtf", "powerpnt ppt pptx pptm", "hwp hwpx", "notepad txt log md ini", "mspaint png jpg jpeg bmp gif"]',
+    'def _win_kind(app, f):   # 파일의 종류. 아직 저장 안 한 새 문서면 프로그램의 종류',
+    '    m = re.search("\\\\.([a-z][a-z0-9]{1,4})$", f); e = m.group(1) if m else app',
+    '    return next((k for k in _WIN_KINDS if e and e in k.split(" ")), e if m else "")',
+    'def _win_as(app, keys, u):',
+    '    import urllib.parse; a = _win_flat(app); p = str(u or "").strip().strip(chr(34)); leaf = ""',
+    '    if re.match("file:", p, re.I): p = urllib.parse.unquote(urllib.parse.urlsplit(p).path); p = p[1:] if re.match("/[A-Za-z]:", p) else p',
+    '    if not re.match("[a-z][a-z0-9+.-]+:", p, re.I): leaf = re.split(r"[\\\\/]", p.rstrip(chr(92) + "/"))[-1].strip()',
+    '    for k in keys:',
+    '        n = _win_flat(k); _WIN_AS.pop((a, n), None)',
+    '        if not leaf or _win_flat(leaf) == n: continue',
+    '        if os.path.isdir(p) if a == "explorer" else _win_kind(a, n) and _win_kind("", _win_flat(leaf)) == _win_kind(a, n): _WIN_AS[(a, n)] = leaf',
+    'def _win_say(app, key): return _WIN_AS.get((_win_flat(app), _win_flat(key)), key)   # 지금 찾을 창의 이름',
     'def _win_same(a, n, w):   # 3 = 이름까지 똑같음 · 2 = 그 창 · 1 = 같은 프로그램의 다른 창 · 0 = 다른 프로그램 (무설치 판의 McWin.Same 과 같은 규칙)',
     '    p = _win_flat(w.app); t = _win_flat(w.title); num = lambda s: re.sub("[0-9 ._-]+", "", s); net = lambda s: re.search("^(chrome|msedge|whale|brave|opera|vivaldi|firefox|iexplore)$", s)',
-    '    if p != a and not (net(p) and net(a)): return 2 if a != "explorer" and len(n) > 1 and p in ("", "applicationframehost") and n in t else 0',
+    '    if p != a and not (net(p) and net(a)): return 2 if a != "explorer" and len(n) > 1 and p in ("", "applicationframehost") and _win_has(t, n) else 0',
     '    if a == "explorer" and getattr(w, "cls", "") == "CabinetWClass":',
     '        d = _win_bare(t); return 3 if d == n else 2 if re.search("[0-9]{4}", n) and num(d) == num(n) else 1',
     '    if not net(a) and re.search(_WIN_NEW, n): return 2 if re.search("(?:^|- )[*●•]? ?" + n + " ?[0-9]*(?: -|$)", t) else 1',
-    '    return 2 if not n or n in t else 1',
+    '    return 2 if not n or _win_has(t, n) else 1',
     'def _win_find(title, app, loose):   # 제목에 title 이 든 창. app(프로그램 이름)을 알면 그 프로그램의 창만. loose = 끝내 없으면: 그 프로그램의 창이 하나뿐이면 그것, 아니면 다른 프로그램의 것',
     '    n = _win_flat(title); a = _win_flat(app); same = []; other = hit = None',
     '    for w in _win_all():',
@@ -8806,10 +8871,11 @@ function pySceneFns() {
     '        if a and mine: same.append(w)',
     '        if has and not other: other = w',
     '    return hit if hit else None if not loose else same[0] if len(same) == 1 else other',
-    'def _win_near(title, app):   # 🪟 창을 따라가는 자리 (P2): 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것',
+    'def _win_near(title, app):   # 🪟 창을 따라가는 자리 (P2): 그 프로그램의 창 가운데 제목이 맞는 것 먼저, 없으면 맨 앞의 것 (폴더·파일·새 문서는 그것만)',
     '    n = _win_flat(title); a = _win_flat(app); one = None',
     '    if not n and not a: return None',
     '    folder = a == "explorer" and bool(n) and _win_bare("x - " + n) != "x"   # 폴더 이름을 앎 (옛 녹화는 File Explorer 만 적혀 있음)',
+    '    hard = bool(a) and a != "explorer" and _win_hard(app, title)   # 파일이나 새 문서',
     '    for w in _win_all():',
     '        t = _win_flat(w.title)',
     '        if _win_ours(t) or (a and _win_flat(w.app) != a): continue',
@@ -8818,7 +8884,10 @@ function pySceneFns() {
     '            if g == 3: return w',
     '            if g == 2 and one is None: one = w',
     '            continue',
-    '        if n and n in t: return w',
+    '        if hard:   # 다른 파일의 창도 아님 (막 연 파일의 창이 아직 안 떴을 때 옆의 다른 파일을 누르지 않게)',
+    '            if _win_same(a, n, w) >= 2: return w',
+    '            continue',
+    '        if n and _win_has(t, n): return w',
     '        if a and (one is None or (one.min and not w.min)): one = w',
     '    return one',
     'def _win_fit(v, a, size, b, now, k):   # 왼쪽·위에서 잰 만큼. 오른쪽·아래 끝(스크롤 막대)에 붙은 것은 그 끝에서 잼 → (자리, 창 밖인가)',
@@ -9033,7 +9102,7 @@ function pySceneFns() {
     "            why = \"제목에 '\" + want + \"' 이(가) 든 창이 없어요 — 프로그램을 켠 뒤 F8\"",
     "        else: ok = _scene_web(want, diff, place, again); why = '시작할 웹 페이지가 아니에요 (로그인 화면이면 로그인한 뒤 F8) — 있어야 할 주소: ' + _url_say(want)",
     '        if ok: return',
-    "        if diff == 'part': run_log('   → 그 웹 페이지가 안 떠 있어 지금 맨 앞 창에서 해요'); return",
+    "        if diff == 'part': run_log('   → 그 창이 안 떠 있어 다음 동작으로 넘어가요' if on == 'app' else '   → 그 웹 페이지가 안 떠 있어 지금 맨 앞 창에서 해요'); return",
     `        if error_pause('시작 화면이 달라요: ' + why + ' · 지금: ' + _scene_now(), keys=${pyJ(SCENE_KEYS)}) == 'skip': return`,
     '        again = True',
     'def page_check(url, soft=False):   # 자리(X·Y)로 누르기 전에: 녹화한 웹 페이지가 맞나. 10초까지 기다리고, 주소를 못 읽으면 막지 않음. soft = 다시 하는 묶음 안이면 멈추지 말고 None (듀엣 2)',
@@ -11235,7 +11304,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genHome = needsHome(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genHome = needsHome(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
   genHeal = healMode(l); genRoot = l.steps;
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -11391,6 +11460,7 @@ function genPS1(l, opts = {}) {
   P.push('    $p = Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Contains($title) -and -not $_.MainWindowTitle.EndsWith("— 매크로 설계소") } | Select-Object -First 1');
   P.push('    if($p){ [U]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 400; return }');
   P.push('  }');
+  if (genOpen.open.size) P.push("  if($null -ne ('McWin' -as [type])){ $title = [McWin]::Say($app, $title) }   # 📂");
   if (genWinUrl) P.push("  $web = $url -ne '' -and $script:uiaReady -and $null -ne ('McView' -as [type]); $again = $false");
   P.push('  while($true){');
   P.push("    $why = \"제목에 '\" + $title + \"' 이(가) 든 창이 없어요\"");
@@ -11594,6 +11664,7 @@ function genPS1(l, opts = {}) {
   P.push('try {');
   P.push('InitVars');
   if (genHome) P.push('$script:homeAt = $null');
+  if (genOpen.open.size) P.push("if($null -ne ('McWin' -as [type])){ [McWin]::NoAs() }");
   if (genGuard) P.push('$script:Guards = @()   # F10 으로 다시 하면 치우기도 처음부터');
   if (genBack) P.push('$script:rowRec = $null; $script:rowOut = $false   # F10 으로 다시 하면 지난 엑셀 줄은 잊음');
   if (genAlt || anyStep(l.steps, s => s.confirm)) P.push('$script:ConfirmAll = @{}   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로');
@@ -12408,8 +12479,8 @@ function psImgFuncs() {
 function genPSStep(s) { const h = s.type === 'text' || s.type === 'hotkey' ? homeOf(s) : null, L = genPSStep0(s); return h && L.length ? [`if(HomeKey ${psStr(h.app)} ${psStr(h.key)}){   # 🏠 녹화한 창에서만`, ...L.map(x => '  ' + x), '}'] : L; }
 function genPSStep0(s) {
   switch (s.type) {
-    case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(sceneDiff(s))} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
-    case 'url': return [`OpenUrl ${psFill(s.url)}`];
+    case 'scene': { const at = scenePlace(s); return [`Scene ${psStr(SCENE_ON[s.on] ? s.on : 'web')} ${psFill(sceneWant(s))} ${psStr(genOpen.first.has(s.id) ? 'part' : sceneDiff(s))} ${at ? `@($${at[0]}, ${at.slice(1).join(', ')})` : '$null'}`]; }
+    case 'url': return [`OpenUrl ${psFill(s.url)}`, ...psOpenAs(s)];
     case 'move': { const a = winAt(s); return [a ? `$at = ${psAt(a, a.xy, 1)}; MoveMouse $at[0] $at[1]` : `MoveMouse ${num(s.x)} ${num(s.y)}`]; }
     case 'click': {
       const a = winAt(s), how = `'${btnOf(s)}' $${s.double ? 'true' : 'false'}`, sp = a ? psSpot(s, '$at[0]', '$at[1]') : psSpot(s, num(s.x), num(s.y)), c = a ? `$at = ${psAt(a, a.xy)}; if($at${sp && ` -and ${sp}`}){ ClickAt $at[0] $at[1] ${how} }` : `${sp && `if${sp}{ `}ClickAt ${num(s.x)} ${num(s.y)} ${how}${sp && ' }'}`, u = pageGuard(s);
@@ -12541,7 +12612,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genHome = needsHome(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genHome = needsHome(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -12723,6 +12794,7 @@ function genPY(l, opts = {}) {
   P.push('');
   P.push('def activate_window(title, app="", go=False, url=""):   # 창 앞으로: 제목의 일부(+프로그램 이름)로 찾음. go = 없어도 알리고 계속 · url = 브라우저 창이 보던 주소');
   P.push(genWinUrl ? '    title = str(title); web = bool(url) and bool(_uia); again = False' : '    title = str(title)');
+  if (genOpen.open.size) P.push('    if "_win_say" in globals(): title = _win_say(app, title)   # 📂');
   P.push('    while sys.platform == "win32" and "_win_find" in globals():');
   P.push('        t0 = time.monotonic(); why = "제목에 \'" + title + "\' 이(가) 든 창이 없어요"');
   P.push('        while True:   # 막 켜지는 프로그램은 10초까지 기다림');
@@ -13152,7 +13224,7 @@ function genPY(l, opts = {}) {
   P.push('    _restart["v"] = False; _can_restart["v"] = True   # 여기서부터 F10 재실행 가능');
   P.push('    while True:   # F10 재실행 바깥 루프');
   P.push('        try:');
-  const body = ['init_vars()', ...(genHome ? ['_home[0] = None'] : []), ...(genGuard ? ['_guards.clear()   # F10 으로 다시 하면 치우기도 처음부터'] : []), ...(genBack ? ['_row_rec[0] = None   # F10 으로 다시 하면 지난 엑셀 줄은 잊음'] : []), ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
+  const body = ['init_vars()', ...(genHome ? ['_home[0] = None'] : []), ...(genOpen.open.size ? ['if "_WIN_AS" in globals(): _WIN_AS.clear()'] : []), ...(genGuard ? ['_guards.clear()   # F10 으로 다시 하면 치우기도 처음부터'] : []), ...(genBack ? ['_row_rec[0] = None   # F10 으로 다시 하면 지난 엑셀 줄은 잊음'] : []), ...(needsFile(l.steps) ? ['_file_t0[0] = time.time() - 2; _file_got.clear()   # 새 파일 = 이때 뒤에 생긴 것 (F10 이면 다시)'] : []), ...(genAlt || anyStep(l.steps, s => s.confirm) ? ['_confirm_all.clear()   # F10 으로 처음부터 다시 하면 "이번 실행 동안"도 새로'] : []), ...(genAlt ? ['_alt_keep.clear()'] : []), ...(genFresh.size ? ['_read_old.clear()   # F10 으로 다시 하면 지난번에 읽은 글자도 잊음'] : []), ...(hasNextFind(l.steps) ? ['_skip_rounds[0] = 0'] : [])];
   emitPY(l.steps, body, { g: Number(l.gap) || 0, n: 0, loops: [] });
   body.forEach(x => P.push('            ' + x));
   P.push('        except _Restart:');
@@ -14382,8 +14454,8 @@ function genPYStep(s) { const h = s.type === 'text' || s.type === 'hotkey' ? hom
 function genPYStep0(s) {
   const J = pyJ;
   switch (s.type) {
-    case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(sceneDiff(s))}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
-    case 'url': return [`open_url(${pyFill(s.url)})`];
+    case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(genOpen.first.has(s.id) ? 'part' : sceneDiff(s))}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
+    case 'url': return [`open_url(${pyFill(s.url)})`, ...pyOpenAs(s)];
     case 'move': { const a = winAt(s); return [`pyautogui.moveTo(*_xy(${a ? '*' + pyAt(a, a.xy, 1) : `${num(s.x)}, ${num(s.y)}`}), duration=0.2)`]; }
     case 'click': {
       const w = winAt(s), a = [w ? '*_xy(*_at)' : `*_xy(${num(s.x)}, ${num(s.y)})`];

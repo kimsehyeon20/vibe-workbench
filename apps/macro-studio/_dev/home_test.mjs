@@ -15,7 +15,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } 
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
 const T = tools(), notes = [];
 const joined = path.join(out, 'app+.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;var X = { homeKey, homeRaw, homeOf, homeSay, homeHard, homeHtml, migrateStep, needsHome, STATE: () => state, D: s => { draft = s; return homeHtml(s); } };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;var X = { openPlan, homeKey, homeRaw, homeOf, homeSay, homeHard, homeHtml, migrateStep, needsHome, STATE: () => state, D: s => { draft = s; return homeHtml(s); } };');
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined), X = G.X;
 const LOOP = steps => ({ id: 'L', name: '창', delay: 0, gap: 0, vars: [], steps });
 const web = o => ({ id: 'w' + (o && o.id || ''), type: 'webclick', name: '메모.txt', match: 'exact', ctype: 'listitem', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 2, every: 0.7, notfound: 'pause', saveTo: '', rec: { name: '메모.txt', ctype: 'listitem', nth: 1, count: 1, app: 'explorer', title: '정리함 - 파일 탐색기' }, ...o });
@@ -40,6 +40,8 @@ const CASES = {
   tabs: [[W(2, '정리함 외 탭 2개 - 파일 탐색기', 'explorer')], 'explorer', '정리함', 0, 0], longer: [[W(3, '정리함 (옛것) - 파일 탐색기', 'explorer')], 'explorer', '정리함', 2, 0], longer_both: [[W(3, '정리함2 - 파일 탐색기', 'explorer'), box], 'explorer', '정리함', 2, 2],
   dated: [[W(2, '2027-01-02 보고 - 파일 탐색기', 'explorer')], 'explorer', '2026-12-31 보고', 0, 0], dated_exact: [[con, W(3, '2027-01-02 보고', 'explorer'), W(2, '2026-12-31 보고', 'explorer')], 'explorer', '2026-12-31 보고', 2, 2], dated_other: [[W(3, '2027-01-02 회의', 'explorer')], 'explorer', '2026-12-31 보고', 2, 0],
   file: [[W(2, '*재고.txt - 메모장', 'notepad')], 'notepad', '재고.txt', 0, 0], file_other: [[W(3, '중요.txt - 메모장', 'notepad')], 'notepad', '재고.txt', 2, 0], file_back: [[W(3, '중요.txt - 메모장', 'notepad'), W(2, '재고.txt - 메모장', 'notepad', true)], 'notepad', '재고.txt', 2, 2],
+  name_tail: [[W(3, '11.txt - 메모장', 'notepad')], 'notepad', '1.txt', 2, 0], name_space: [[W(3, '내 1.txt - 메모장', 'notepad'), W(2, '*1.txt - 메모장', 'notepad')], 'notepad', '1.txt', 2, 2], name_more: [[W(3, '1.txt.bak - 메모장', 'notepad')], 'notepad', '1.txt', 2, 0],
+  name_path: [[W(2, 'editor - c:\\x\\1.txt', 'editor')], 'editor', '1.txt', 0, 0], name_box: [[W(2, 'editor - [1.txt *]', 'editor')], 'editor', '1.txt', 0, 0], name_ro: [[W(2, '재고.xlsx  -  읽기 전용 - Excel', 'excel')], 'excel', '재고.xlsx', 0, 0], name_two: [[W(2, '재고.xlsx:2 - Excel', 'excel')], 'excel', '재고.xlsx', 0, 0], name_twice: [[W(2, '11.txt - 1.txt - 편집기', 'editor')], 'editor', '1.txt', 0, 0],
   fresh: [[W(2, 'Untitled - Notepad', 'notepad')], 'notepad', 'Untitled', 0, 0], fresh_star: [[W(2, '*제목 없음 - 메모장', 'notepad')], 'notepad', '제목 없음', 0, 0], fresh_other: [[W(3, '중요.txt - Notepad', 'notepad')], 'notepad', 'Untitled', 2, 0], fresh_back: [[W(3, '중요.txt - Notepad', 'notepad'), W(2, 'Untitled - Notepad', 'notepad')], 'notepad', 'Untitled', 2, 2],
   book: [[W(2, '통합 문서7 - Excel', 'excel')], 'excel', '통합 문서', 0, 0], book_word: [[W(3, 'my book.xlsx - Excel', 'excel')], 'excel', 'Book', 2, 0], book_en: [[W(2, 'Book12 - Excel', 'excel')], 'excel', 'Book', 0, 0],
   save_box: [[W(3, '다른 이름으로 저장', 'notepad', false, '#32770'), W(2, '재고.txt - 메모장', 'notepad')], 'notepad', '메모장', 1, 2], prog: [[W(2, '홍길동 - 메신저', 'talk')], 'talk', '메신저', 0, 0], prog_renamed: [[W(3, '회의방', 'talk')], 'talk', '메신저', 1, 0], prog_back: [[con, W(3, '회의방', 'talk')], 'talk', '메신저', 2, 3],
@@ -55,6 +57,15 @@ const FLOW = {
   key_ok: ['key', [W(2, '재고.txt - 메모장', 'notepad')], 'notepad', '재고.txt', '', '1', ''], key_ask: ['key', [W(3, '중요.txt - 메모장', 'notepad')], 'notepad', '재고.txt', 'skip', '0', 'ask'], key_retry: ['key', [W(3, '중요.txt - 메모장', 'notepad')], 'notepad', '재고.txt', 'show', '1', 'ask'], key_lax: ['key', [W(3, '회의방', 'talk')], 'talk', '메신저', '', '1', ''],
   hit_ok: ['hit', [box], '', '0', '', '1', ''], hit_ask: ['hit', [box, con], '', '4', 'skip', "0", 'ask'], hit_moved: ['hit', [box, con], '', '4', 'clear', '1', 'ask'], hit_ours: ['hit', [box, con], '', '4c', '', '1', 'drop'], hit_go: ['hitgo', [box, con], '', '4', '', '0', ''],
   dry_none: ['drykey', [doc], 'explorer', '정리함', '', '1', 'dry'], dry_hit: ['dryhit', [box, con], '', '4', '', '1', 'dry'], still_ok: ['still', [doc, box], 'explorer', '정리함', '', '1', 'up 2'], still_no: ['still', [doc], 'explorer', '정리함', '', '0', ''],
+};
+const DIR = fs.mkdtempSync(path.join(out, '받은 것 ')), SWAP = {
+  same: ['notepad', '재고.txt', 'C:\\받은 것\\새것 [1].txt', '새것 [1].txt'], quoted: ['notepad', '재고.txt', ' "C:\\a\\b.txt" ', 'b.txt'], slash: ['notepad', '재고.txt', 'C:/a/b.log', 'b.log'], net: ['excel', '재고.xlsx', '\\\\srv\\공유\\1월.xls', '1월.xls'], csv: ['excel', '재고.xlsx', 'D:\\1월.csv', '1월.csv'],
+  uri: ['notepad', '재고.txt', 'file:///C:/a/%EC%83%88%EA%B2%83.txt', '새것.txt'], self: ['notepad', '재고.txt', 'C:\\x\\재고.TXT', '재고.txt'], other: ['notepad', '재고.txt', 'C:\\x\\안내.pdf', '재고.txt'], noext: ['notepad', '재고.txt', 'C:\\x\\폴더', '재고.txt'], site: ['notepad', '재고.txt', 'https://a.b/새것.txt', '재고.txt'], empty: ['notepad', '재고.txt', '', '재고.txt'], root: ['notepad', '재고.txt', 'C:\\', '재고.txt'],
+  fresh: ['excel', '통합 문서', 'C:\\x\\1월.xlsx', '1월.xlsx'], fresh_no: ['excel', '통합 문서', 'C:\\x\\1월.txt', '통합 문서'], odd: ['cad', '도면.dwg', 'C:\\x\\2.dwg', '2.dwg'], odd_no: ['cad', '도면.dwg', 'C:\\x\\2.dxf', '도면.dwg'], folder: ['explorer', '정리함', DIR, path.basename(DIR)], folder_no: ['explorer', '정리함', DIR + 'x', '정리함'], case_app: ['NotePad', '*재고.TXT', 'C:\\b.txt', 'b.txt'],
+};
+// 흐름: 새것을 연 뒤 재고.txt 에서 녹화한 글자 → 재고.txt 가 떠 있어도 새것에 (진짜 윈도우에서 재고.txt 에 쳐 놓고 '끝까지 했어요'라고 했음)
+const AFTER = {
+  front: [[W(3, '새것.txt - 메모장', 'notepad'), W(2, '재고.txt - 메모장', 'notepad')], '1¦'], behind: [[W(2, '재고.txt - 메모장', 'notepad'), W(3, '새것.txt - 메모장', 'notepad')], '1¦up 3'], late: [[W(2, '재고.txt - 메모장', 'notepad')], '0¦ask'],
 };
 const PS = G.genPS1(LOOP([web(), text()])), PY = G.genPY(LOOP([web(), text()]));
 if (T.pwsh) {
@@ -80,20 +91,24 @@ if (T.pwsh) {
     const hit = /hit/.test(how), call = how === 'win' ? `HomeWin ${qPs(a)} ${qPs(k)}` : /key/.test(how) ? `HomeKey ${qPs(a)} ${qPs(k)}` : how === 'still' ? 'HomeStill' : `HomeHit 5 5${how === 'hitgo' ? ' $false' : ''}`;
     L.push(`Wins9 ${w9(l)}; $script:ans = ${qPs(ans)}; ${/^dry/.test(how) ? '$script:DryRun = $true; ' : ''}${hit ? `[McWin]::Over = ${parseInt(k, 10)}; ${/c$/.test(k) ? `[McWin]::Con9 = ${parseInt(k, 10)}; ` : ''}` : ''}${how === 'still' ? `$script:homeAt = @(${qPs(a)}, ${qPs(k)}); ` : ''}$g = ${call}; "FLOW ${n} " + $(if($g){ '1' } else { '0' })${how === 'win' ? ' + $(if($g){ "" } else { $script:homeWhy })' : ''} + '¦' + (([McWin]::Log | ForEach-Object { $_ }) -join ',')`);
   }
+  for (const [n, [a, k, u]] of Object.entries(SWAP)) L.push(`[McWin]::NoAs(); [McWin]::As(${qPs(a)}, @(${qPs(k)}), ${qPs(u)}); "SWAP ${n} " + [McWin]::Say(${qPs(a.toUpperCase())}, ${qPs(k)})`);
+  L.push(`[McWin]::As('notepad', @('재고.txt'), 'C:\\b.txt'); [McWin]::As('notepad', @('재고.txt'), 'C:\\b.pdf'); "SWAP last " + [McWin]::Say('notepad', '재고.txt')`);
+  for (const [n, [l]] of Object.entries(AFTER)) L.push(`Wins9 ${w9(l)}; $script:DryRun = $false; $script:ans = 'skip'; [McWin]::NoAs(); [McWin]::As('notepad', @('재고.txt'), 'C:\\받은 것\\새것.txt'); $g = HomeKey 'notepad' '재고.txt'; "AFTER ${n} " + $(if($g){ '1' } else { '0' }) + '¦' + ([McWin]::Log -join ',') + '¦' + $script:homeWhy`);
   const sp = path.join(out, 'home.ps1'); fs.writeFileSync(sp, '\ufeff' + L.join('\n'));
   const r = spawnSync(T.pwsh, ['-NoProfile', '-NonInteractive', '-File', sp], { encoding: 'utf8', timeout: 180000 }); check(r, '무설치'); notes.push('무설치');
 }
 function check(r, lang) {
-  const got = {}; (r.stdout || '').split(/\r?\n/).forEach(x => { const m = /^(RULE|FLOW) (\w+) (.*)$/.exec(x); if (m) got[m[1] + m[2]] = m[3]; });
-  Object.entries(CASES).forEach(([n, c]) => eq(got['RULE' + n], `${c[3]} ${c[4]}`, `${lang} 규칙 ${n}`)); Object.entries(FLOW).forEach(([n, c]) => eq(got['FLOW' + n], c[5] + '¦' + c[6], `${lang} 흐름 ${n}`)); if (r.stderr) console.log(lang, r.stderr.slice(0, 900));
+  const got = {}; (r.stdout || '').split(/\r?\n/).forEach(x => { const m = /^(RULE|FLOW|SWAP|AFTER) (\w+) (.*)$/.exec(x); if (m) got[m[1] + m[2]] = m[3]; });
+  Object.entries(CASES).forEach(([n, c]) => eq(got['RULE' + n], `${c[3]} ${c[4]}`, `${lang} 규칙 ${n}`)); Object.entries(FLOW).forEach(([n, c]) => eq(got['FLOW' + n], c[5] + '¦' + c[6], `${lang} 흐름 ${n}`));
+  Object.entries({ ...SWAP, last: ['', '', '', '재고.txt'] }).forEach(([n, c]) => eq(got['SWAP' + n], c[3], `${lang} 연 파일이 대신함 ${n}`)); Object.entries(AFTER).forEach(([n, c]) => { const g = String(got['AFTER' + n]); eq(g.split('¦').slice(0, 2).join('¦'), c[1], `${lang} 연 뒤 글자 ${n}`); if (n === 'late') ok(/녹화할 때의 '새것\.txt' 창이 앞에 없어/.test(g), `${lang} 연 파일 이름으로 말함 ${g}`); }); if (r.stderr) console.log(lang, r.stderr.slice(0, 900));
 }
 if (T.py) {
   const real = (from, to) => { const i = PY.indexOf(from); return PY.slice(i, PY.indexOf(to, i)); }, fns = /^_home = \[None\];[\s\S]*?^def home_hit\([^\n]*\n(?: [^\n]*\n)+/m.exec(PY);
   ok(!!fns, '파이썬 함수 묶음'); const a = PY.indexOf('def _win_flat('), b = PY.indexOf('\ndef ', PY.indexOf('def _win_same(')) + 1;
   const quick = s => s.replace('t >= 1.2 ', 't >= 0.2 ').replace('0.5 + 1.5 * up', '0.05 + 0.2 * up').replace('1.5 if dry else 10', '0.3 if dry else 0.7').replace('- t0 < 5:', '- t0 < 0.3:');
   fs.writeFileSync(path.join(out, 'fns.py'), PY.slice(a, b) + quick(fns ? fns[0] : ''));
-  fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify({ rules: Object.entries(CASES).map(([n, c]) => [n, wins(c[0]), c[1], c[2]]), flow: Object.entries(FLOW).map(([n, c]) => [n, c[0], wins(c[1]), c[2], c[3], c[4]]) }));
-  fs.writeFileSync(path.join(out, 'run.py'), `import json, re, sys, time
+  fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify({ rules: Object.entries(CASES).map(([n, c]) => [n, wins(c[0]), c[1], c[2]]), flow: Object.entries(FLOW).map(([n, c]) => [n, c[0], wins(c[1]), c[2], c[3], c[4]]), swap: Object.entries(SWAP).map(([n, c]) => [n, ...c]), after: Object.entries(AFTER).map(([n, c]) => [n, wins(c[0])]) }));
+  fs.writeFileSync(path.join(out, 'run.py'), `import json, os, re, sys, time
 sys.dont_write_bytecode = True; sys.stdout.reconfigure(encoding='utf-8'); D = json.load(open(sys.argv[1] + '/data.json', encoding='utf-8')); WINS = []; LOG = []; S = {'over': 0, 'con': -1, 'ans': ''}
 class _Top:
     def __init__(self, w): self.h = w['n']; self.title = w['title']; self.app = w['app']; self.min = w['min']; self.cls = w['cls']
@@ -107,7 +122,7 @@ def ask(m, keys=None):
     if S['ans'] == 'show': WINS.insert(0, {'n': 9, 'title': '재고.txt - 메모장', 'app': 'notepad', 'min': False, 'cls': 'N'}); return 'retry'
     if S['ans'] == 'clear': S['over'] = 0; return 'retry'
     return S['ans']
-g = {'re': re, 'sys': Sys, 'time': time, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, '_dry': {'v': False}, '_dry_log': lambda m: LOG.append('dry'), '_win_all': lambda: [_Top(w) for w in WINS], '_win_now': lambda: next((_Top(w) for w in WINS if not w['min']), None), '_win_up': up, '_win_drop': drop, '_win_cover': lambda x, y: S['over'], '_win_title': lambda h: next((w['title'] for w in WINS if w['n'] == h), '')}
+g = {'os': os, 're': re, 'sys': Sys, 'time': time, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, '_dry': {'v': False}, '_dry_log': lambda m: LOG.append('dry'), '_win_all': lambda: [_Top(w) for w in WINS], '_win_now': lambda: next((_Top(w) for w in WINS if not w['min']), None), '_win_up': up, '_win_drop': drop, '_win_cover': lambda x, y: S['over'], '_win_title': lambda h: next((w['title'] for w in WINS if w['n'] == h), '')}
 exec(open(sys.argv[1] + '/fns.py', encoding='utf-8').read(), g)
 for n, l, a, k in D['rules']:
     WINS[:] = l; r, w = g['_win_home'](a, k); print('RULE', n, r, w.h if w else 0)
@@ -117,6 +132,12 @@ for n, how, l, a, k, ans in D['flow']:
     if how == 'still': g['_home'][0] = (a, k)
     r = g['home_win'](a, k) if how == 'win' else g['home_key'](a, k) if 'key' in how else g['home_still']() if how == 'still' else g['home_hit'](5, 5, how != 'hitgo')
     print('FLOW', n, ('1' if r else '0' + (g['_home_why'][0] if how == 'win' else '')) + '¦' + ','.join(LOG))
+g['_dry']['v'] = False
+for n, a, k, u, _ in D['swap']: g['_WIN_AS'].clear(); g['_win_as'](a, [k], u); print('SWAP', n, g['_win_say'](a.upper(), k))
+g['_win_as']('notepad', ['재고.txt'], 'C:/b.txt'); g['_win_as']('notepad', ['재고.txt'], 'C:/b.pdf'); print('SWAP last', g['_win_say']('notepad', '재고.txt'))
+for n, l in D['after']:
+    WINS[:] = l; LOG.clear(); S.update(over=0, con=-1, ans='skip'); g['_home_lax'].clear(); g['_WIN_AS'].clear(); g['_win_as']('notepad', ['재고.txt'], 'C:/받은 것/새것.txt'); r = g['home_key']('notepad', '재고.txt')
+    print('AFTER', n, ('1' if r else '0') + '¦' + ','.join(LOG) + '¦' + g['_home_why'][0])
 `);
   check(spawnSync(T.py, [path.join(out, 'run.py'), out], { encoding: 'utf8', timeout: 120000 }), '파이썬'); notes.push('파이썬');
 }
@@ -140,6 +161,22 @@ for (const s of [web({ act: 'set', value: '가', ctype: 'edit' }), web({ act: 'r
   const p = G.genPS1(LOOP([s])), y = G.genPY(LOOP([s])), n = s.act + '/' + s.notfound; ok(/HomeWin 'explorer'/.test(p) && /home_win\("explorer"/.test(y), '찾는 동작마다 ' + n); ok(/\$script:homeAt = \$null\r?\n/.test(p.slice(p.indexOf("if(HomeWin 'explorer'"))) && /_home\[0\] = None/.test(y.slice(y.indexOf('if home_win("explorer"'))), '끝나면 풀어 줌 ' + n);
   eq((p.slice(p.indexOf("if(HomeWin 'explorer'")).match(/HomeHit/g) || []).length > 0, !['set', 'read', 'none'].includes(s.act), '누르기 앞에서만 가림을 봄 ' + n);
   if (T.py) { const r = spawnSync(T.py, ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: y, encoding: 'utf8' }); ok(r.status === 0, '파이썬 문법 ' + n + (r.stderr || '').slice(-200)); }
+}
+
+/* ---------- ④-2 📂 어느 [열기]가 어느 녹화 파일을 대신하나 ---------- */
+{
+  const url = (u = '{새파일}', o) => ({ id: 'u', type: 'url', url: u, ...o }), scn = (w = '재고.txt', o) => ({ id: 's', type: 'scene', on: 'app', win: w, url: '', diff: 'fix', fit: false, ...o }), win = { id: 'x', type: 'win', title: '재고.txt', app: 'notepad' }, wait = { id: 'z', type: 'wait', sec: 1 };
+  const at = (title, o) => ({ id: 'a', type: 'click', x: 10, y: 20, button: 'left', at: { app: 'Notepad', title, r: [96, 0, 0, 600, 400], xy: [10, 20] }, ...o });
+  const plan = l => { const p = X.openPlan(l); return [[...p.open].map(([k, v]) => `${k}=${v.app}:${v.keys.join('/')}`).join(','), [...p.first].join(',')]; }, R = ['u=notepad:재고.txt', ''], N = ['', ''];
+  [['시작 화면 → 열기 → 글자', [scn(), url(), wait, text(), key()], ['u=notepad:재고.txt', 's']], ['열기만', [url(), text()], R], ['적어 둔 파일도', [url('C:\\a.txt'), text()], R], ['웹 주소는 아님', [url('https://a.b'), text()], N], ['빈 열기', [url(''), text()], N],
+    ['창 앞으로가 사이에', [url(), win, text()], N], ['시작 화면이 사이에', [url(), scn(), text()], N], ['웹에서 한 일이 먼저', [url(), web({ rec: { app: 'msedge', title: '업무 - Edge' } }), text()], N], ['어느 창이든', [url(), text({ anyWin: true })], N], ['꺼 둔 열기', [url(undefined, { off: true }), text()], N],
+    ['자리로 누르기', [url(), at('재고.txt'), text()], R], ['자리로 누르기 — 제목이 통째로', [url(), at('재고.txt - 메모장')], ['u=notepad:재고.txt/재고.txt - 메모장', '']], ['묶음 안', [{ id: 'g', type: 'repeat', mode: 'count', count: 2, children: [url(), text()] }], R],
+    ['시작 화면이 다른 파일', [scn('목록.xlsx'), url(), text()], R], ['시작 화면을 이미 씀', [scn(), text(), url(), text()], R], ['다르면 멈춤으로 정함', [scn('재고.txt', { diff: 'ask' }), url(), text()], R], ['새 문서', [url(), text({ home: { app: 'notepad', title: '제목 없음 - 메모장' } })], ['u=notepad:제목 없음', '']], ['폴더', [url(), web()], ['u=explorer:정리함', '']],
+  ].forEach(([m, l, want]) => eq(plan(l), want, '대신할 것 ' + m));
+  const l = [scn(), url(), at('재고.txt'), text(), { ...win, id: 'x2' }], p = G.genPS1(LOOP(l)), y = G.genPY(LOOP(l));
+  ok(/OpenUrl \(Fill '\{새파일\}'\)\r?\n *if\(\$null -ne \('McWin' -as \[type\]\)\)\{ \[McWin\]::As\('notepad', @\('재고\.txt'\), \(Fill '\{새파일\}'\)\) \}/.test(p) && /Scene 'app' '재고\.txt' 'part'/.test(p) && /\[McWin\]::NoAs\(\)/.test(p) && /\$title = \[McWin\]::Say\(\$app, \$title\) \}/.test(p), '무설치에 들어감');
+  ok(/open_url\(fill\("\{새파일\}"\)\)\r?\n *if "_win_as" in globals\(\): _win_as\("notepad", \["재고\.txt"\], fill\("\{새파일\}"\)\)/.test(y) && /scene\("app", "재고\.txt", "part"/.test(y) && /_WIN_AS\.clear\(\)/.test(y) && /title = _win_say\(app, title\)   # 📂/.test(y), '파이썬에 들어감');
+  const none = [scn(), text(), { ...win, id: 'x2' }]; ok(!/::As\('|NoAs\(\) \}\r?\n|'part'\s*\r?\n/.test(G.genPS1(LOOP(none)).slice(G.genPS1(LOOP(none)).indexOf('InitVars\n'))) && !/_win_as\("/.test(G.genPY(LOOP(none))), '열기가 없으면 안 들어감');
 }
 
 /* ---------- ⑤ 옛 설계도·끄기·화면 ---------- */
