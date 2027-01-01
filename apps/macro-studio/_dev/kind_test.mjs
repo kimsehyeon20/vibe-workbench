@@ -37,7 +37,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 
 /* ---------- 1) 한 이름표: 앱·녹화기·PS·파이썬 ---------- */
 {
-  ok(JSON.stringify(G.CTYPE) === JSON.stringify(LABEL), '앱 CTYPE: 아무거나 + 종류 10개 ' + JSON.stringify(G.CTYPE));
+  ok(JSON.stringify(G.CTYPE) === JSON.stringify(LABEL), '앱 CTYPE: 아무거나 + 종류 11개 ' + JSON.stringify(G.CTYPE));
   const wt = (PS.match(/^function WebTypes\(\)\{.*$/m) || [''])[0];
   const psMap = Object.fromEntries([...wt.matchAll(/(\w+) = \$CT::(\w+)/g)].map(m => [m[1], m[2]]));
   ok(JSON.stringify(psMap) === JSON.stringify(KIND), 'PS WebTypes = 정답표 ' + JSON.stringify(psMap));
@@ -61,13 +61,13 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 /* ---------- 2) 앱: AI·편집 화면·안내서 ---------- */
 {
   const f = K.aiStepSpec().webclick.ctype;
-  ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'cell', 'text', 'table']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자·표 ' + f.e.join(','));
+  ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'text', 'table']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자·표 ' + f.e.join(','));
   ok(Object.entries(LABEL).filter(([k]) => k !== 'any').every(([k, v]) => f.h.includes(`${k}(${v})`)), 'AI: 종류 설명에 새 종류 ' + f.h);
   ok(K.aiParseVal(f, 'treeitem').v === 'treeitem' && !!K.aiParseVal(f, 'tree').err, 'AI: 새 종류는 받고 모르는 값은 거절');
   ok(K.aiSpecText().includes('combobox(고르는 칸)'), 'AI 지시문에 새 종류');
   K.setDraft(web());
   const wh = K.fieldsFor('webclick');
-  ok(Object.entries(LABEL).every(([k, v]) => wh.includes(v) && wh.includes(`"${k}"`)), '편집 화면(웹 요소): 종류 칩 11개');
+  ok(Object.entries(LABEL).every(([k, v]) => k === 'cell' ? !wh.includes('표 칸') : wh.includes(v) && wh.includes(`"${k}"`)), '편집 화면(웹 요소): 종류 칩 11개 (표 칸은 옆 글자로 찾을 때만)');
   const click = back => ({ id: 'c', type: 'click', x: 300, y: 200, button: 'left', double: false,
     rec: { name: '설정', ctype: 'tab', nth: 1, count: 1, dx: 0, dy: 0, ...(back ? { back: true } : {}), app: 'chrome', title: '설정' } });
   K.setDraft(click(true)); const hb = K.fieldsFor('click');

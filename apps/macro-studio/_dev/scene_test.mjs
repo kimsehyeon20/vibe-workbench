@@ -14,7 +14,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } 
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
 const T = tools(), notes = [];
 const app = fs.readFileSync(path.join(here, '../app.js'), 'utf8'), joined = path.join(out, 'app+.js');
-fs.writeFileSync(joined, app + '\n;var X = { urlClean, urlSame, urlSay, stepDesc, stepSay, stepIssue, pageGuard, scenePlace, recordedHere, activeLoop, migrateStep, genPyBat, genAHK, whereMarks, STATE: () => state };');
+fs.writeFileSync(joined, app + '\n;var X = { winOne, urlClean, urlSame, urlSay, stepDesc, stepSay, stepIssue, pageGuard, scenePlace, recordedHere, activeLoop, migrateStep, genPyBat, genAHK, whereMarks, STATE: () => state };');
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined), X = G.X;
 const LOOP = steps => ({ id: 'L', name: '시작', delay: 0, gap: 0, vars: [], steps });
 
@@ -66,7 +66,8 @@ eq([click({ anyPage: true }), click({ rec: { ...click().rec, back: true } }), cl
 
 /* ---------- ④ 창 흉내: 녹화기·무설치(C#·PS)·파이썬 ---------- */
 // 창 = [손잡이(1001~), 제목, 프로그램, 내려짐, 늘 위, 주소]. 앞에 있는 것부터
-const W = (n, title, app, o = {}) => ({ n, title, app, min: !!o.min, up: !!o.up, url: o.url || '' });
+const W = (n, title, app, o = {}) => ({ n, title, app, min: !!o.min, up: !!o.up, url: o.url || '', x: o.x || 0 });
+const fnv = t => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); }, one = (no, x, t, u) => `a0${no}|${x},0,800,600|${fnv(t)}|${u || ''}`;   // 🪟🪟 녹화한 그 창의 표 (Z2-D)
 const EP = 'https://ep.example.com/list?m=1', LOGIN = 'https://sso.example.com/login';
 const win = (title, app = '', o = {}) => ({ id: 'w', type: 'win', title, app, ...o });
 const CASES = {
@@ -119,6 +120,17 @@ const CASES = {
   winu_none: [[W(1, '메모장', 'notepad')], win('목록', 'msedge', { url: EP }), EP, [], ['open', 'up 9']],
   winu_login: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'msedge', { url: EP }), LOGIN, ['skip'], ['open', "ask '목록' 창이 없어 주소를 열었는데 다른 화면이에요 (로그인 화면이면 로그인한 뒤 F8) — 있어야 할 주소: " + EP]],
   winu_go: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'whale', { url: EP, miss: 'go' }), EP, [], []],
+  // 🪟🪟 이름이 같은 창이 둘 (Z2-D): 녹화한 자리에 있던 것. 모르면 물음. 내려 둔 브라우저에 그 페이지가 있으면 새로 안 엶
+  twin_web: [[W(1, '목록', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP, x: 500 })], web({ one: one('1', 500, '목록', EP) }), null, [], ['up 2']],
+  twin_ask: [[W(1, '목록', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP })], web({ one: one('1', 0, '목록', EP) }), null, ['skip'], ['ask 2개인데 어느 창에서|']],
+  twin_app: [[W(1, '제목 없음 - 메모장', 'notepad'), W(2, '제목 없음 - 메모장', 'notepad', { x: 500 })], web({ on: 'app', url: '', win: '제목 없음', one: one('1', 500, '제목 없음 - 메모장') }), null, [], ['up 2']],
+  twin_win: [[W(1, '제목 없음 - 메모장', 'notepad'), W(2, '제목 없음 - 메모장', 'notepad', { x: 500 })], win('제목 없음', 'notepad', { one: one('2', 500, '제목 없음 - 메모장') }), null, [], ['up 2']],
+  twin_win_ask: [[W(1, '제목 없음 - 메모장', 'notepad'), W(2, '제목 없음 - 메모장', 'notepad')], win('제목 없음', 'notepad', { one: one('2', 0, '제목 없음 - 메모장') }), null, ['skip'], ["ask 이름이 '제목 없음' 인 창이 2개인데 어느 창에서 녹화했는지 알 수 없어 하지 않았어요 (할 창을 한 번 눌러 맨 앞에 둔 뒤 다시 하세요)"]],
+  twin_winu: [[W(1, '목록', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP, x: 500 })], win('목록', 'msedge', { url: EP, one: one('2', 500, '목록', EP) }), null, [], ['up 2']],
+  twin_winu_open: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'msedge', { url: EP, one: one('2', 500, '목록', EP) }), EP, [], ['open', 'up 9']],
+  small: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: EP, min: true })], web(), EP, [], ['up 2']],
+  small_other: [[W(2, '쇼핑', 'msedge', { url: 'https://shop.example.com/', min: true })], web(), EP, [], ['open', 'up 9']],
+  small_blind: [[W(2, '목록', 'msedge', { min: true })], web({ one: one('1', 0, '목록', EP) }), EP, [], ['up 2', 'down 2', 'open', 'up 9']],   // 내려 둔 동안 주소를 안 알려 주면 잠깐 올려 봄 (제목이 녹화한 그것일 때만)
   // 자리로 누르는 동작
   click_ok: [[W(2, '목록', 'msedge', { url: EP + '&p=3' })], click(), null, [], ['click']],
   click_other: [[W(2, '로그인', 'msedge', { url: LOGIN })], click(), null, ['skip'], ['ask 녹화할 때와 다른 화면이라|' + LOGIN]],
@@ -139,7 +151,7 @@ ok(/\/\/ WIN-BEGIN[\s\S]*DllImport[\s\S]*\/\/ WIN-END/.test(G.REC_CS) && /WIN-BE
 if (T.pwsh) {
   const cs = path.join(out, 'fake.cs'); fs.writeFileSync(cs, swapWin(psFakeCs(all)));
   const L = ["$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(cs)}))`, '$script:uiaReady = $true', 'function Pump {}', 'function WaitMs($ms){ Start-Sleep -Milliseconds ([Math]::Min(120, $ms)) }', 'function RunLog($m){}',
-    'function Tree($nodes, $wins){ [FakeUia]::Reset(); [McWin]::Wins.Clear(); [McWin]::NAMES.Clear(); foreach($n in $nodes){ [FakeUia]::Add($n[0], $n[1], $n[2], $n[3], $n[4], $n[5], $n[6], $n[7], $n[8]) }; $r = [System.Windows.Automation.AutomationElement]::RootElement; $i = 0; foreach($w in $wins){ $h = $r.FakeKids[$i].FakeHandle; [McWin]::Set($h, $w[1], $w[2], $w[3], $w[4]); [McWin]::NAMES[$h] = "$($w[0])"; $i++ } }',
+    'function Tree($nodes, $wins){ [FakeUia]::Reset(); [McWin]::Wins.Clear(); [McWin]::NAMES.Clear(); foreach($n in $nodes){ [FakeUia]::Add($n[0], $n[1], $n[2], $n[3], $n[4], $n[5], $n[6], $n[7], $n[8]) }; $r = [System.Windows.Automation.AutomationElement]::RootElement; $i = 0; foreach($w in $wins){ $h = $r.FakeKids[$i].FakeHandle; [McWin]::Set($h, $w[1], $w[2], $w[3], $w[4]); [McWin]::Wins[[McWin]::Wins.Count - 1].X = $w[5]; [McWin]::NAMES[$h] = "$($w[0])"; $i++ } }',
     'function OpenUrl($u){ [McWin]::Log.Add("open"); Land $script:land }',
     'function Land($u){ $r = [System.Windows.Automation.AutomationElement]::RootElement; $old = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" }); if($old.Count -eq 0){ [FakeUia]::Add("", "w9", "Window", "새 창", 0, 0, 800, 600, "cls=Chrome_WidgetWin_1"); [FakeUia]::Add("w9", "d9", "Document", "새 창", 0, 80, 800, 520, "fw=Chrome"); $h = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeHandle; [McWin]::Set($h, "새 창", "msedge", $false, $false); [McWin]::NAMES[$h] = "9"; $x = [McWin]::Wins[[McWin]::Wins.Count - 1]; [McWin]::Wins.RemoveAt([McWin]::Wins.Count - 1); [McWin]::Wins.Insert(0, $x) }; $d = @(@($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeKids)[0]; if($u -eq "-"){ $d.FakeNoVal = $true } else { $d.FakeVal = $u } }',
     'function ErrorPause($m, $a, $b, $k){ [McWin]::Log.Add("ask " + $m); if($script:ans.Count -eq 0){ return "skip" }; $x = [string]$script:ans[0]; $script:ans = @($script:ans | Select-Object -Skip 1); if($x -like "retry:*"){ Land $x.Substring(6); return "retry" }; return $x }',
@@ -148,7 +160,7 @@ if (T.pwsh) {
     `foreach($t in @(${CLEAN.map(([u, w]) => `@(${qPs(u)}, ${qPs(w)})`).join(', ')})){ $g = [McView]::Clean($t[0]); if($g -cne $t[1]){ "BADCLEAN " + $t[0] + " => " + $g } else { "GOOD" } }`,
     `foreach($t in @(${SAME.map(([a, b, w]) => `@(${qPs(a)}, ${qPs(b)}, ${w})`).join(', ')})){ $g = [McView]::Same($t[0], $t[1]); if($g -ne $t[2]){ "BADSAME " + $t[0] + " " + $t[1] + " => " + $g } else { "GOOD" } }`];
   for (const [name, [wins, step, land, ans, , was, stuck]] of Object.entries(CASES)) {
-    L.push(`Tree ${psList(tree(wins).map(n => `@(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`))} ${psList(wins.map(w => `@(${w.n}, ${qPs(w.title)}, ${qPs(w.app)}, $${w.min}, $${w.up})`))}; [McWin]::Log.Clear(); $script:land = ${qPs(land || '')}; $script:ans = @(${ans.map(qPs).join(', ')}); $script:stuck = $${!!stuck}; $script:sceneH = $null; foreach($k in @([McWin]::NAMES.Keys)){ if([string][McWin]::NAMES[$k] -eq '${was || '없음'}'){ $script:sceneH = $k } }`);
+    L.push(`Tree ${psList(tree(wins).map(n => `@(${n.map((v, i) => (i >= 4 && i <= 7 ? v : qPs(v))).join(', ')})`))} ${psList(wins.map(w => `@(${w.n}, ${qPs(w.title)}, ${qPs(w.app)}, $${w.min}, $${w.up}, ${w.x})`))}; [McWin]::Begin(); [McWin]::Log.Clear(); $script:land = ${qPs(land || '')}; $script:ans = @(${ans.map(qPs).join(', ')}); $script:stuck = $${!!stuck}; $script:sceneH = $null; foreach($k in @([McWin]::NAMES.Keys)){ if([string][McWin]::NAMES[$k] -eq '${was || '없음'}'){ $script:sceneH = $k } }`);
     const call = G.genPS1(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(Scene '|if\(PageCheck|ActivateWin )/.test(x)).replace(/ClickAt[^}]*/, '[McWin]::Log.Add("click") ');
     L.push(`${call}; "CASE ${name} " + (([McWin]::Log | ForEach-Object { $_ }) -join "¦")`);
   }
@@ -165,7 +177,10 @@ if (T.py) {
   const py = G.genPY(LOOP([web(), click(), win('x', 'msedge', { url: EP })])), real = (from, to) => { const i = py.indexOf(from); return py.slice(i, py.indexOf(to, i)); }, a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
   const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, () => `class _Top:
     def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""
-${real('def _win_flat(', 'def _win_until(')}def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (0, 0, 800, 600)) for w in WINS]
+${real('def _win_flat(', 'def _win_until(')}def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (w.get('x', 0), 0, 800, 600)) for w in WINS]
+def _win_pop(h): return ''
+def _win_kid(f, h): return False
+def _win_down(h): w = next(x for x in WINS if x['h'] == h); w['min'] = True; LOG.append('down ' + str(w['n']))
 def _win_up(h):
     w = next(x for x in WINS if x['h'] == h); w['min'] = False; WINS.remove(w); WINS.insert(0, w); LOG.append('up ' + str(w['n'])); return True
 def _win_place(h, big, x, y, w, ht): LOG.append('place %d %d %d %d %d' % (1 if big else 0, x, y, w, ht)); return 1
@@ -216,7 +231,7 @@ def typed(u):
     return True
 g['_scene_type'] = typed
 for c in D['cases']:
-    LOG.clear(); WINS[:] = [dict(w, h=0) for w in c['wins']]; S.update(tree=c['tree'], land=c['land'], ans=list(c['ans']), stuck=c['stuck']); rebuild(); hands(); g['_scene_h'][0] = next((w['h'] for w in WINS if w['n'] == c['was']), None)
+    LOG.clear(); WINS[:] = [dict(w, h=0) for w in c['wins']]; S.update(tree=c['tree'], land=c['land'], ans=list(c['ans']), stuck=c['stuck']); rebuild(); hands(); g['_win_begin'](); g['_scene_h'][0] = next((w['h'] for w in WINS if w['n'] == c['was']), None)
     exec(c['call'], g); print('CASE ' + c['n'] + ' ' + '¦'.join(LOG))
 `);
   const r = spawnSync(T.py, [path.join(out, 'run.py'), here, out], { encoding: 'utf8', timeout: 180000 }), lines = (r.stdout || '').split(/\r?\n/);
@@ -242,9 +257,20 @@ if (T.cs) {
   const lead = (title, at, before = '') => [`${tr(E)} ${wins(E)} RecCore c = new RecCore(); ${at ? 'c.StartScene();' : ''} ${before} for (int i = 0; i < 2; i++) { RecTarget t = new RecTarget(); t.Title = ${qCs(title)}; t.Name = "조회"; t.CType = "button"; t.Nth = t.Count = 1; t.Back = true; c.MouseClick(1000 + i * 5000, 1050 + i * 5000, 5, 5, "left", t); } return c.ToJson("x", 1, 1) + "\u0001" + RecCore.Describe(c.Steps.Find(delegate (RecStep s) { return s.Type == "click"; }));`];
   const leads = { lead: [lead(E[1].title, true), 'scene:- webclick:- click:true', false], leadno: [lead(E[1].title, false), 'click:true click:true', true], leadaway: [lead('다른 창', true), 'scene:- click:true click:true', true], leadkey: [lead(E[1].title, true, 'c.KeyPress(500, 0x41, false, false, false, false, false, false, false);'), 'scene:- text:- click:true click:true', true] };
   const put = i => `${tr(E)} ${wins(E)} RecCore c = new RecCore(); RecTarget t = new RecTarget(); t.Title = "x"; c.MouseClick(1000, 1050, 5, 5, "left", t); c.PutWin(c.Steps[0], McWin.All()[${i}]); System.Threading.Thread.Sleep(1200); return c.ToJson("x", 1, 1);`;   // 🪟 창 앞으로: 브라우저면 보던 주소도
-  const r = runCs(out, swapWin(G.REC_CS), '', [['putweb', put(1)], ['putapp', put(2)], ...Object.entries(leads).map(([k, [[c]]]) => [k, c]), ...Object.entries(cs).map(([k, [c]]) => [k, c])], 'scene');
+  // 🪟🪟 녹화한 그 창의 표 (Z2-D): 이름이 같은 둘 가운데 누른 그것. 창 앞으로 시작하면 시작 화면을 안 적음 (상관없는 창을 꺼내 놓거나 없다고 멈추지 않게)
+  const TW = [W(1, '목록', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP + '&p=2' })], hit = (i, h) => `{ RecTarget t = new RecTarget(); t.Title = "목록"; t.App = "msedge"; t.H = ${h}; RecWin.See(t.H, ""); c.MouseClick(${1000 + i * 3000}, ${1050 + i * 3000}, 5, 5, "left", t); }`;
+  const twins = { two: `${tr(TW)} ${wins(TW)} RecCore c = new RecCore(); IntPtr a = McWin.Wins[0].H, b = McWin.Wins[1].H; c.StartScene(); ${hit(0, 'b')} ${hit(1, 'a')} ${hit(2, 'b')} McWin.Set(77, "목록", "msedge", false, false); ${hit(3, 'new IntPtr(77)')} c.HomeAt("msedge", "목록", a); c.KeyPress(20000, 0x0D, false, false, false, false, false, false, false); return c.ToJson("x", 1, 1);`,
+    winfirst: `${tr(E)} ${wins(E)} RecCore c = new RecCore(); c.StartScene(); RecTarget t = new RecTarget(); t.Title = "x"; c.MouseClick(1000, 1050, 5, 5, "left", t); c.PutWin(c.Steps[0], McWin.All()[2]); return c.ToJson("x", 1, 1);` };
+  const r = runCs(out, swapWin(G.REC_CS), '', [...Object.entries(twins), ['putweb', put(1)], ['putapp', put(2)], ...Object.entries(leads).map(([k, [[c]]]) => [k, c]), ...Object.entries(cs).map(([k, [c]]) => [k, c])], 'scene');
   ok(r.compiled, '녹화기 C# 컴파일: ' + (r.err || ''));
   if (r.compiled) for (const [k, [, want, says]] of Object.entries(leads)) { const [j, d = ''] = String(r.got[k]).split('\u0001'); let s = []; try { s = JSON.parse(j).loop.steps.filter(x => x.type !== 'wait'); } catch { /* 아래에서 다름 */ } eq(s.map(x => x.type + ':' + (x.rec?.back ?? '-')).join(' '), want, '첫 클릭 ' + k + ' ' + (s.length ? '' : r.got[k])); ok(/뒤에 있던 창이라/.test(d) === says, '녹화 창의 글 ' + k + ': ' + d); if (k === 'lead') eq([s[1].name, s[1].atX, s[1].retries], ['조회', 5, 8], '이름·녹화한 자리 다 적음'); }
+  if (r.compiled) {
+    let a = [], b = []; try { a = JSON.parse(r.got.two).loop.steps.filter(x => x.type !== 'wait'); b = JSON.parse(r.got.winfirst).loop.steps.filter(x => x.type !== 'wait'); } catch { ok(false, '창 둘 녹화 ' + r.got.two + r.got.winfirst); }
+    const o = a.map(x => x.one || (x.home || x.rec || {}).one || ''), no = o.map(x => (/^[0-9a-z]{2}(\d+\+?)\|/.exec(x) || [])[1]);
+    eq([a.map(x => x.type), no, a[0] && a[0].url], [['scene', 'click', 'click', 'click', 'click', 'hotkey'], ['2', '2', '1', '2', '3+', '1'], EP + '&p=2#'], '창마다 번호 (시작 화면 = 처음 누른 그 창, + = 녹화 중에 뜬 창)');
+    ok(new Set(o).size === 3 && o.every(x => X.winOne(x)) && o[1].split('|')[2] === fnv('목록') && o[1].includes('|' + EP + '&p=2'), '표의 모양 ' + o.join(' '));
+    eq(b.map(x => x.type), ['win', 'click'], '창 앞으로 시작하면 시작 화면 없음');
+  }
   if (r.compiled) for (const [k, want] of [['putweb', ['목록', 'msedge', EP + '#']], ['putapp', ['재고.xlsx', 'excel', undefined]]]) { let w = {}; try { w = JSON.parse(r.got[k]).loop.steps.find(x => x.type === 'win'); } catch { /* 아래에서 다름 */ } eq([w.title, w.app, w.url], want, '녹화기 창 앞으로 ' + k + ' ' + String(r.got[k]).slice(0, 200)); }
   if (r.compiled) for (const [k, [, want]] of Object.entries(cs)) {
     let o = null; try { o = JSON.parse(r.got[k]); } catch { ok(false, `녹화기 ${k}: ${r.got[k]}`); continue; }
