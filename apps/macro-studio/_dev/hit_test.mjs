@@ -137,6 +137,8 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     // 누르는 그 순간(떼기 전에) 닫히는 목록: 미리 봐 둔 것으로. heldrest = 적는 줄기가 밀려 미리 묻기도 못 하던 때 · oldrest = 오래 멈춰 있다가 누름 · heldkey = 미리 본 뒤에 키를 쳐 닫힘
     ['heldrest', 'On(); ListUp(); FakeUia.Lag = 650; Tap(900, 700, 0); Nap(40); FakeUia.Lag = 0; FakeCursor(610, 610); Nap(260); FakeMouse(0x201, 610, 610); Drop("li"); Nap(80); FakeMouse(0x202, 610, 610); Nap(1900); hook.Stop(); return Seat(1);'],
     ['atonce', 'On(); ListUp(); FakeMouse(0x201, 610, 610); Drop("li"); Nap(80); FakeMouse(0x202, 610, 610); Nap(900); hook.Stop(); return Seat(0);'],   // 막 가서 누름: 미리 본 것이 없어 훅이 잠깐 붙잡고 먼저 봄
+    // 느린 PC 의 브라우저: 미리 물은 답 둘이 다 대충(밑의 것)이었다가 그 뒤에야 맞게 앎 → 누르는 순간 한 번 더 물어 바로잡음. 그대로면 미리 본 것으로
+    ['roughtwice', 'On(); FakeUia.Slow = 170; FakeCursor(130, 130); Nap(330); FakeMouse(0x201, 130, 130); Drop("ok"); Drop("no"); Drop("pop"); Nap(80); FakeMouse(0x202, 130, 130); Nap(900); hook.Stop(); return Seat(0);'],
     ['holdcap', 'On(); FakeUia.Lag = 3000; int t0 = Environment.TickCount; FakeMouse(0x201, 610, 610); int a = Environment.TickCount - t0; FakeUia.Lag = 0; FakeMouse(0x202, 610, 610); t0 = Environment.TickCount; FakeMouse(0x201, 610, 610); int b = Environment.TickCount - t0; FakeMouse(0x202, 610, 610); hook.Stop(); return (a >= 100 && a < 260) + "," + (b < 60);'],   // 답 없는 프로그램이어도 0.12초만 붙잡음 · 이어 누르는 것은 안 붙잡음
     ['oldrest', 'On(); ListUp(); Rest(610, 610); Aged(700); FakeMouse(0x201, 610, 610); Drop("li"); Nap(80); FakeMouse(0x202, 610, 610); Nap(900); hook.Stop(); return Seat(0);'],
     ['heldkey', 'On(); ListUp(); FakeUia.Lag = 650; Tap(900, 700, 0); Nap(40); FakeUia.Lag = 0; FakeCursor(610, 610); Nap(260); FakeKey(0x74, 1); FakeKey(0x74, 0); Drop("li"); Nap(30); FakeMouse(0x201, 610, 610); Nap(80); FakeMouse(0x202, 610, 610); Nap(1900); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) if (t.Type == "webclick" && t.X == 610) s += t.Target.Name; return s;'],   // 물어 둔 뒤에 키를 쳐 목록이 닫힘 → 옛 답을 안 씀
@@ -214,6 +216,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq(g.gapwheel, 'down2', '훅이 놓친 휠');
   eq([g.slowlist, g.heldup, g.slowseen], ['click:610:610:-:True:1', 'webclick:610:610:김영희 대리:False:2', 'webclick:610:610:김영희 대리:False:1'], '느린 PC 에서 고르자마자 닫힌 목록: 밑의 것을 적지 않음 — 늦게 안 것은 자리로 · 앞의 일에 밀려도 누른 그때 본 이름으로 · 미리 봐 둔 이름으로');
   eq([g.atonce, g.holdcap], ['webclick:610:610:김영희 대리:False:1', 'True,True'], '막 가서 누른 목록이 누르는 순간 닫혀도 이름으로 (훅이 누름을 0.12초까지만 붙잡고 먼저 봄)');
+  eq(g.roughtwice, 'webclick:130:130:확인:False:1', '느린 브라우저가 미리 물은 것을 두 번 다 대충 답해도 누르는 순간 한 번 더 물어 바로잡음');
   eq([g.heldrest, g.oldrest, g.heldkey], ['webclick:610:610:김영희 대리:False:2', 'webclick:610:610:김영희 대리:False:1', '저장'], '누르는 순간 닫히는 목록: 밀려 있어도 대신 미리 봐 둔 이름으로 · 오래 멈췄다 눌러도 · 그사이 키를 쳐 바뀌었으면 지금 것으로');
   eq([g.shutwin, g.undershut, g.covered], ['click:610:610:-:True:1', 'webclick:610:610:저장:False:1', 'click:610:610:-:True:1'], '손을 뗀 뒤에야 온 답: 누른 창이 벌써 닫혔거나 미리 본 것과 다르면 자리로 · 그대로면 이름으로');
   eq([g.slip, g.slipko], ['webclick:담당자=note', 'webclick:담당자=김'], '멈칫한 사이에 빠진 글자 하나: 칸에 실제로 든 글로 (그 뒤 골라서 다른 글이 됐어도 치고 난 바로 그때의 글로)');

@@ -198,9 +198,10 @@ if($part -match '6'){ try {
   Home
   Write-Host '④-6e 앞의 일에 밀려 있을 때(1.5초) 고르자마자 닫히는 목록에서 고른 것이 밑의 단추로 적히지 않나'
   Inv (Part $lw '처음으로' 'Button'); NewRoom '밀린 녹화'; $dir = [string](Ws).loops[-1].folder; RecOn -Late; Mid (Part $lw '고르기' 'Button'); $li = Until { Part $lw '이영희 과장' 'ListItem' } 5; Ok $li '목록이 펼쳐짐'; Start-Sleep 1
-  $bf = Join-Path ([System.IO.Path]::GetTempPath()) 'rec-behind.txt'; [System.IO.File]::WriteAllText($bf, ''); $lb = $li.Current.BoundingRectangle; [Hand]::Click([int]($lb.X + 30), [int]($lb.Y + 20)); Mid (Part $lw '고르기' 'Button'); $l2 = Until { Part $lw '김철수 대리' 'ListItem' } 5; Ok $l2 '목록을 다시 펼침'; $lc = $l2.Current.BoundingRectangle; [Hand]::Click([int]($lc.X + 30), [int]($lc.Y + 20)); Start-Sleep 3
-  $hand = LateSay; Ok ($hand -eq '차례: 이영희 과장 김철수 대리') "손으로 고른 차례: $hand"; Ok (-not (Test-Path -LiteralPath $bf)) '녹화가 밀렸음'; RecOff '밀린 녹화'; $st = @((Ws).loops[-1].steps)
-  foreach($n in '이영희 과장', '김철수 대리'){ Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -eq $n }).Count -eq 1) "이름으로 적힘: $n" }; Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -in '하나', '둘', '셋', '넷', '다섯', '여섯' }).Count -eq 0) '밑에 깔린 단추로 적힌 것이 없음'
+  $bf = Join-Path ([System.IO.Path]::GetTempPath()) 'rec-behind.txt'; [System.IO.File]::WriteAllText($bf, ''); $lb = $li.Current.BoundingRectangle; [Hand]::Click([int]($lb.X + 30), [int]($lb.Y + 20)); Mid (Part $lw '고르기' 'Button'); $l2 = Until { Part $lw '김철수 대리' 'ListItem' } 5; Ok $l2 '목록을 다시 펼침'; $lc = $l2.Current.BoundingRectangle; [Hand]::Click([int]($lc.X + 30), [int]($lc.Y + 20))
+  $six = '이영희 과장', '김철수 대리', '이영희 과장', '김철수 대리', '이영희 과장', '김철수 대리'; foreach($n in $six[2..5]){ Mid (Part $lw '고르기' 'Button'); $l2 = Until { Part $lw $n 'ListItem' } 5; $lc = $l2.Current.BoundingRectangle; [Hand]::Click([int]($lc.X + 30), [int]($lc.Y + 20)) }; Start-Sleep 3
+  $hand = LateSay; Ok ($hand -eq ('차례: ' + ($six -join ' '))) "손으로 고른 차례: $hand"; Ok (-not (Test-Path -LiteralPath $bf)) '녹화가 밀렸음'; RecOff '밀린 녹화'; $st = @((Ws).loops[-1].steps)
+  foreach($n in '이영희 과장', '김철수 대리'){ Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -eq $n }).Count -eq 3) "이름으로 적힘: $n" }; Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -in '하나', '둘', '셋', '넷', '다섯', '여섯' }).Count -eq 0) '밑에 깔린 단추로 적힌 것이 없음'
   Inv (Part $lw '처음으로' 'Button'); Ok (Until { (LateSay) -eq '차례:' } 10) '처음으로'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 90; Start-Sleep 1; $again = LateSay; if($e -like '=== 끝까지*'){ Tail $dir 16 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand) "손으로 고른 것과 같음: $again"
   Home
