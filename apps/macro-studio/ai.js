@@ -59,18 +59,18 @@ function aiStepSpec() {
   const sp = {
     __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
-    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면: web = 그 주소가 떠 있으면 앞으로, 없으면 엶 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, folder: { t: 'str', d: '', sec: true, h: 'on=app: 닫혀 있으면 열 폴더' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
+    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. web = 그 주소의 창을 앞으로, 없으면 엶 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, folder: { t: 'str', d: '', sec: true, h: '창이 없으면 열 폴더' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
     move: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' } },
-    click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false }, anyPage: { t: 'bool', d: false, h: '녹화한 웹 페이지가 아니어도 누름' } },
+    click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false }, anyPage: { t: 'bool', d: false, h: '녹화한 페이지가 아니어도 누름' } },
     drag: { x1: { t: 'num', d: '' }, y1: { t: 'num', d: '' }, x2: { t: 'num', d: '' }, y2: { t: 'num', d: '' } },
     hotkey: {
       preset: { t: 'enum', e: [...Object.keys(HOTKEYS), ...myIds], d: 'copy', h: '정해진 단축키. 목록에 없으면 custom + combo' },
       combo: { t: 'str', d: '', h: 'preset=custom 일 때 "Ctrl+Shift+N" 처럼. 차례로 누르면 "Ctrl+K, Ctrl+C"' },
     },
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
-    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 말고 이것 (Alt+Tab 은 창 차례에 따라 달라짐)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' }, folder: { t: 'str', d: '', sec: true, h: '닫혀 있으면 열 폴더' } },
+    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 말고 이것' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' }, folder: { t: 'str', d: '', sec: true, h: '창이 없으면 열 폴더' } },
     guard: {
-      by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '뜰 때도 있고 안 뜰 때도 있는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번만' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
+      by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '가끔 뜨는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
       only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE).filter(k => k !== 'cell'), d: 'any' }, win: { t: 'str', d: '' },
     },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
@@ -164,7 +164,7 @@ function aiStepSpec() {
     },
     group: {
       alias: { t: 'str', d: '', h: '묶음 이름(예: 로그인). 동작이 많으면 일의 단계마다 하나씩' },
-      tries: { t: 'int', d: 1, h: '1=이름만. 2~10=안의 찾기·읽기·넣기가 끝내 안 되면(notfound=continue 는 빼고) 사람에게 묻기 전에 묶음의 처음부터 다시, 모두 이 횟수까지. 맨 앞에 scene 이나 url 을 두고, 상신·저장·삭제처럼 두 번 하면 안 되는 동작은 묶음 밖에' },
+      tries: { t: 'int', d: 1, h: '1=이름만. 2~10=안의 찾기·읽기·넣기가 끝내 안 되면(notfound=continue 는 빼고) 사람에게 묻기 전에 묶음의 처음부터 다시, 이 횟수까지. 맨 앞에 scene 이나 url 을 두고, 상신·저장·삭제처럼 두 번 하면 안 되는 동작은 묶음 밖에' },
     },
     if: {
       alias: { t: 'str', d: '' },
@@ -365,11 +365,11 @@ function aiRules() {   // AI 도우미와 AI 에이전트(mcp.js 의 guide)가 �
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 규칙으로 되는 판단에는 쓰지 마세요(돌 때마다 돈·시간이 듦).`;
 }
 function aiSystemPrompt(spec = aiStepSpec()) {
-  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
-매크로는 PC 에서 AI 없이(토큰 0) 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
+  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동화하려 합니다.
+매크로는 PC 에서 AI 없이 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
 
 # 답하는 법
-- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 문장 목록), "ops": 바꿀 목록}.
+- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 목록), "ops": 바꿀 목록}.
 - 지금 작업방의 동작은 S1, S2 … 손잡이로 가리킵니다. 새로 만드는 동작에는 tmp 로 N1, N2 … 를 붙이고, 뒤의 op 에서 그 이름으로 가리킬 수 있습니다.
 - ops 종류:
   insert {tmp, ref, where, list, step}: ref(손잡이 또는 "ROOT") 기준으로 새 동작을 넣음. where=before|after(ref 의 앞/뒤), first_in|last_in(ref 묶음의 list 안 맨 앞/끝, ref="ROOT" 면 작업방 맨 앞/끝). list 는 묶음 안일 때 children|elseChildren, 아니면 "children".

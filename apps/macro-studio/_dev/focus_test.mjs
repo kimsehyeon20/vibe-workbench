@@ -70,7 +70,7 @@ if (T.py) {
 
 /* ---------- 3) 웹 화면 ---------- */
 {
-  const s = KEY(ON('제출')); G.migrateStep(s); eq(s.focus, { name: '제출', ctype: 'button' }, '저장됨'); eq([G.stepSay(s).t, G.stepCols(s).slice(0, 2)], ["'제출' 단추에서 Space 누르기", ['키 누르기', "'제출' 단추"]], '목록의 말'); eq(G.stepSay(KEY(ON('복사', 'menuitem'))).t, "'복사' 메뉴에서 Space 누르기", '메뉴의 말');
+  const s = KEY(ON('제출')); G.migrateStep(s); eq(s.focus, { name: '제출', ctype: 'button' }, '저장됨'); eq([G.stepSay(s).t, G.stepCols(s).slice(0, 2)], ["'제출' 단추에서 스페이스바 (Space) 누르기", ['키 누르기', "'제출' 단추"]], '목록의 말'); eq(G.stepSay(KEY(ON('복사', 'menuitem'))).t, "'복사' 메뉴에서 스페이스바 (Space) 누르기", '메뉴의 말');
   for (const bad of [{ name: '', ctype: 'button' }, { name: 'a', ctype: 'edit' }, { name: 'x'.repeat(81), ctype: 'button' }, { name: 3, ctype: 'button' }, 'a', null, { ctype: 'button' }]) { const b = KEY({ focus: bad }); G.migrateStep(b); ok(!('focus' in b), '이상한 값은 버림 ' + JSON.stringify(bad)); }
   const x = KEY({ focus: { name: 'a', ctype: 'link', more: '<script>' } }); G.migrateStep(x); eq(x.focus, { name: 'a', ctype: 'link' }, '아는 것만 남김'); const t = { id: 't', type: 'text', text: 'a', ...ON('a') }; G.migrateStep(t); ok(!('focus' in t), '키 동작에만');
   G.setDraft({ ...KEY(ON('<b>제출</b>')) }); const h = G.fieldsFor('hotkey'); ok(h.includes('&lt;b&gt;제출&lt;/b&gt;') && !h.includes('<b>제출</b>') && /data-act="focus-off"/.test(h), '편집 창에 보이고 뗄 수 있음'); G.setDraft(KEY({})); ok(!/focus-off/.test(G.fieldsFor('hotkey')), '없으면 안 보임');

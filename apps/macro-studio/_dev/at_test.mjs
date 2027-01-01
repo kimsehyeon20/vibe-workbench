@@ -219,7 +219,7 @@ if (G.REC_CS && has('mcs', ['--version']) && has('mono', ['--version'])) {
     ['cap2', 'Tree(); FakeUia.Flags("b1", ""); FakeUia.Add("doc", "b5", "Button", "확인", 100, 500, 80, 30, ""); return T(RecUia.Capture(120, 215)) + " " + T(RecUia.Capture(120, 515));', '확인|button|1|2| 확인|button|2|2|', '녹화: 같은 이름 단추 2개 → count 2, 위→아래 순서'],
     ['cap3', 'Tree(); return T(RecUia.Capture(320, 215));', '취소|button|1|1|', "녹화: '취소' 단추 안 글자 '확인' → 감싼 단추 '취소'"],
     ['cap4', 'Tree(); FakeUia.Flags("l1", ""); return T(RecUia.Capture(520, 215));', '확인|link|1|1|', '녹화: 링크는 링크끼리 셈'],
-    ['cap5', 'Tree(); FakeUia.Add("doc", "b6", "Button", " 저장 ", 700, 500, 80, 30, ""); return T(RecUia.Capture(720, 515));', '저장|button|0|0|padded', '녹화: 이름 앞뒤에 칸 → 세지 않음(count 0)'],
+    ['cap5', 'Tree(); FakeUia.Add("doc", "b6", "Button", "  저장 ", 700, 500, 80, 30, ""); return T(RecUia.Capture(720, 515));', '저장|button|0|0|padded', '녹화: 이름 앞뒤에 칸 → 세지 않음(count 0)'],
     ['cap6', 'Tree(); return T(RecUia.Capture(620, 315));', '도움말|any|1|1|', '녹화: 누를 수 있는 요소가 없으면 그 요소'],
     ['rep1', 'Tree(); FakeUia.Flags("b1", ""); RecTarget t = RecUia.Capture(120, 215); return P(RecUia.FindForReplay(t, 120, 215));', '140,215', '재생: 이름으로 찾으면 그 요소 가운데'],
     ['rep2', 'Tree(); return P(RecUia.FindForReplay(Mk("확인", "button", 1, 1, false), 120, 215));', '140,215', '재생: 이름으로 못 찾음 + 하나뿐·첫 번째 → 녹화한 자리 요소를 확인하고 그 가운데'],
