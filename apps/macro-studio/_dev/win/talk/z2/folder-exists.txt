@@ -19,9 +19,7 @@ wait 1
 key enter
 wait 2
 look
-look
-list "Program Manager"
-click "zfile.txt"
+click 37 645
 wait 1
 key ctrl+c
 wait 1
