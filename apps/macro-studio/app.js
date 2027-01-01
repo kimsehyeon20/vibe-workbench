@@ -15452,6 +15452,9 @@ public class Hangul {
     return i < 0 ? '\0' : JAMO[i];
   }
   static bool IsVowel(char c) { return JUNG.IndexOf(c) >= 0; }
+  // 글 → 자판에서 누른 차례의 자모 (김 → ㄱㅣㅁ, 값 → ㄱㅏㅂㅅ). 한글이 아닌 것은 그대로
+  public static string Apart(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s ?? "") { int n = c - 0xAC00; if (n < 0 || n > 11171) { Bit(b, c); continue; } Bit(b, CHO[n / 588]); Bit(b, JUNG[n % 588 / 28]); if (n % 28 > 0) Bit(b, JONG[n % 28]); } return b.ToString(); }
+  static void Bit(StringBuilder b, char c) { foreach (string[] t in new string[][] { JONG2, VOW2 }) foreach (string s in t) if (s[2] == c) { b.Append(s[0]).Append(s[1]); return; } b.Append(c); }
   static char Pair(string[] t, char a, char b) { foreach (string s in t) if (s[0] == a && s[1] == b) return s[2]; return '\0'; }
   static bool Split(char dbl, out char a, out char b) { foreach (string s in JONG2) if (s[2] == dbl) { a = s[0]; b = s[1]; return true; } a = b = '\0'; return false; }
   void Push() { hist.Add(new char[] { cho, jung, jong }); }
@@ -16854,7 +16857,7 @@ public class RecHook {
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
     mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
-    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue; lock (gateS) { seen.Clear(); gave.Clear(); heard.Clear(); stalls.Clear(); beat = Environment.TickCount; nulMan = false; } typs.Clear(); busy = lastIn = 0; spare = null; spareX = int.MinValue;
+    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue; lock (gateS) { seen.Clear(); gave.Clear(); heard.Clear(); stalls.Clear(); beat = Environment.TickCount; nulMan = false; } typs.Clear(); wasH = IntPtr.Zero; wasT = null; wasAct = -1; busy = lastIn = 0; spare = null; spareX = int.MinValue;
     ManualResetEvent set = new ManualResetEvent(false);
     hookTh = new Thread(delegate () { Pump(set); }); hookTh.IsBackground = true; hookTh.Priority = ThreadPriority.Highest; hookTh.Start();
     if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
@@ -17049,7 +17052,7 @@ public class RecHook {
     while (true) {
       busy = 0; wake.WaitOne(deal != null || sw != null || (Active && Core.UseNames) ? 50 : 250); busy = Environment.TickCount | 1;
       Raw r; bool end = quit;   // 비우기 전에 봐 둠: 비운 뒤 끝나는 사이에 들어온 마지막 사건을 잃지 않게
-      while (q.TryDequeue(out r)) { try { if (r.Kind <= 4) Missing(r.Ev, false); } catch { Errors++; } try { if (r.Kind > 3 || !Given(r)) Handle(r); } catch { Errors++; } }
+      while (q.TryDequeue(out r)) { if (r.Kind <= 4) { acts++; actAt = Environment.TickCount; } try { if (r.Kind <= 4) Missing(r.Ev, false); } catch { Errors++; } try { if (r.Kind > 3 || !Given(r)) Handle(r); } catch { Errors++; } }
       try { Missing(Environment.TickCount - 1200, end); } catch { Errors++; }   // 훅은 늦어도 1초 안에 옴
       try { Later(end); } catch { Errors++; deal = null; }
       try { Days(end); } catch { DayDrop(); }
@@ -17059,6 +17062,7 @@ public class RecHook {
       try { Swap(end); } catch { Errors++; sw = null; }
       if (end) { try { Shaky(); } catch { Errors++; } break; }
       try { if (Active) { uint n = McClip.No(); long t = Now; if (q.Count == 0) Watch(n, t); SeeClip(); } } catch { Errors++; }
+      try { Before(); } catch { }
       try { Rest(); Carry(); } catch { Errors++; }
     }
   }
@@ -17280,7 +17284,7 @@ public class RecHook {
   // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
   // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
   // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
-  class Fill { public McType.Fld F; public RecStep From, S, First, End, Tail, Nl; public bool Keep; /* Tail = 그 뒤 커서만 옮긴 키 · Keep = 그것을 남김(곧바로 복사·잘라내기 같은 키가 옴) */ public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Fixed; public string Last, Val, Was; public int Due, KeyAt, Seg, Flip, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip = 한/영을 어떻게 봐야 맞는지)
+  class Fill { public McType.Fld F; public RecStep From, S, First, End, Tail, Nl; public bool Keep; /* Tail = 그 뒤 커서만 옮긴 키 · Keep = 그것을 남김(곧바로 복사·잘라내기 같은 키가 옴) */ public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Fixed, Wide; public string Last, Val, Was; public int Due, KeyAt, Seg, Flip, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip = 한/영을 어떻게 봐야 맞는지)
   class Cur { public string Name = "", Kind = ""; public McType.Grip G; }
   Cur cur; int curDue;   // Tab·화살표로 막 온 단추·링크·체크 (누르는 키가 오기 전에 읽어 둠: 누르고 나면 화면이 바뀜)
   void CurLook() {
@@ -17319,14 +17323,14 @@ public class RecHook {
   // ---------- 멈칫한 사이에 빠진 글자 ----------
   // PC 가 1초쯤 멈칫하면 그사이에 친 글자가 훅에 안 올 수 있음 (7대 시험: '김' → '기'). 칸에 실제로 든 글이 '적은 글 + 글자 하나' 면 그 글로 고치고, 칸을 못 읽어 모르면 메모로 알림.
   // 멈칫한 적이 있을 때만 봄: 아니면 자동 완성이 붙인 글자를 친 것으로 알 수 있음
-  class Typ { public RecStep S; public int A, B; public bool Sure; }   // 글자 동작 하나: 첫 글자·마지막 글자를 친 때 · Sure = 칸의 글과 맞춰 봄
+  class Typ { public RecStep S; public int A, B; public bool Sure, Off; }   // 글자 동작 하나: 첫 글자·마지막 글자를 친 때 · Sure = 칸의 글과 맞춰 봄 · Off = 맞춰 봤더니 다름
   readonly List<Typ> typs = new List<Typ>();
   Typ TypOf(RecStep s) { return typs.FindLast(delegate (Typ t) { return t.S == s; }); }
   void Sure(RecStep s) { Typ t = TypOf(s); if (t != null) t.Sure = true; }
   void Typed(Raw r) { RecStep s = Core.Latest; if (s == null || s.Type != "text") return; Typ t = TypOf(s); if (t == null) { t = new Typ(); t.S = s; t.A = When(r); typs.Add(t); } t.B = When(r); }
   bool Shook(RecStep s, int ms) { Typ t = TypOf(s); return t != null && Jammed(t.A - 700, t.B + 700, ms); }
   void Shaky() {
-    foreach (Typ t in typs) if (!t.Sure && t.S.Type == "text" && t.S.SecretVar.Length == 0 && t.S.Note.Length == 0 && Core.Has(t.S) && Jammed(t.A - 700, t.B + 700, 800)) t.S.Note = "글자를 치는 사이에 PC 가 잠깐 멈칫했어요 — 빠진 글자가 없는지 봐 주세요";
+    foreach (Typ t in typs) if (!t.Sure && t.S.Type == "text" && t.S.SecretVar.Length == 0 && t.S.Note.Length == 0 && Core.Has(t.S) && Jammed(t.A - 700, t.B + 700, t.Off ? 300 : 800)) t.S.Note = "글자를 치는 사이에 PC 가 잠깐 멈칫했어요 — 빠진 글자가 없는지 봐 주세요";
     List<int[]> all = new List<int[]>(); lock (gateS) foreach (int[] s in stalls) if (s[1] - s[0] >= 800) all.Add(s);   // 단축키·Tab 이 빠진 것은 무엇이었는지 알 수 없음 → 자판으로 일하던 중이었으면 그다음 동작에 적어 둠 (누름은 따로 채움)
     RecStep[] L = Core.Copy(); long off = Now - Environment.TickCount;
     foreach (int[] s in all) {
@@ -17344,17 +17348,48 @@ public class RecHook {
     }
     return null;
   }
-  class Nat { public string Fix; public IntPtr H; public RecStep S; public readonly List<List<int[]>> Keys = new List<List<int[]>>(); public int At, Flip = -1; public bool Seen; }
+  // 친 글자들 사이에 빠진 것을 끼우면 그 글이 되나 (멈칫한 동안 여러 글자가 빠짐: 'note1' → 'te1'). 맨 뒤는 프로그램이 저절로 붙인 것일 수 있어 한 글자까지만
+  static bool Holed(List<List<int[]>> keys, string whole) {
+    string w = Hangul.Apart(whole);
+    for (int how = 0; how < 4; how++) {
+      string s = Hangul.Apart(Spell(keys, 0, how)); int i = s.Length - 1, j = w.Length - 1, gap = w.Length - s.Length; if (i < 0 || gap < 1 || gap > 12) continue;
+      if (w[j] != s[i] && w[--j] != s[i]) continue; for (; j >= 0 && i >= 0; j--) if (w[j] == s[i]) i--; if (i < 0) return true;
+    }
+    return false;
+  }
+  static List<string> Put(string was, string now) {   // 글에 끼워 넣은 것 (같은 글자가 이어지면 어디에 넣었는지 여럿일 수 있음). 지우거나 바꾼 것이면 없음
+    List<string> l = new List<string>(); int add = now.Length - was.Length; if (add <= 0) return l;
+    int a = 0, z = 0; while (a < was.Length && was[a] == now[a]) a++; while (z < was.Length && was[was.Length - 1 - z] == now[now.Length - 1 - z]) z++;
+    for (int i = was.Length - z; i <= a; i++) { string x = now.Substring(i, add); if (!l.Contains(x)) l.Add(x); } return l;
+  }
+  const string FILLED = "글자를 치는 사이에 PC 가 멈칫해 빠진 글자를 칸에 든 글로 채웠어요 — 맞는지 봐 주세요";
+  // 치기 전에 기본 입력칸에 들어 있던 글: 사건이 없는 사이에 한 번씩 읽어 둠 → 멈칫한 동안 빠진 글자도 '그 뒤로 늘어난 글'로 알 수 있음. acts = 처리한 사건 수, 그 뒤에 온 사건이 있으면 안 믿음
+  IntPtr wasH; string wasT; int wasAct = -1, wasAt, acts, actAt;
+  string TextOf(IntPtr h, int max) { IntPtr r; if (AskText(h, 0x0E, IntPtr.Zero, null, 2, 200, out r) == IntPtr.Zero || r.ToInt64() > max) return null; StringBuilder b = new StringBuilder(r.ToInt32() + 2); return AskText(h, 0x0D, new IntPtr(r.ToInt32() + 1), b, 2, 400, out r) == IntPtr.Zero ? null : b.ToString().Replace("\r\n", "\n").Replace('\r', '\n'); }
+  void Before() {
+    if (!Active || nat != null || q.Count > 0 || pressed || Environment.TickCount - actAt < 100) return; IntPtr h = NativeBox(); if (h == wasH && wasAct == acts) return;
+    string t = null; try { if (h != IntPtr.Zero) t = TextOf(h, 20000); } catch { } if (q.Count > 0) return; wasH = h; wasT = t; wasAct = acts; wasAt = Environment.TickCount;
+  }
+  class Nat { public string Fix, Was; public int WasAt; public bool Say; public IntPtr H; public RecStep S; public readonly List<List<int[]>> Keys = new List<List<int[]>>(); public int At, Flip = -1; public bool Seen; }
   Nat nat;   // 지금 치는 기본 입력칸의 글자
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] static extern IntPtr AskText(IntPtr h, uint msg, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr res);
   static IntPtr NativeBox() { if (NativePass() != 0) return IntPtr.Zero; GUITI g = new GUITI(); g.size = Marshal.SizeOf(typeof(GUITI)); if (!GetGUIThreadInfo(0, ref g)) return IntPtr.Zero; StringBuilder b = new StringBuilder(80); ClassOf(g.focus, b, 80); string c = b.ToString(); return c == "Edit" || c.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase) || c.StartsWith("WindowsForms10.EDIT", StringComparison.OrdinalIgnoreCase) ? g.focus : IntPtr.Zero; }
   public static int Which(List<List<int[]>> keys, string now) {   // 칸의 글에 친 글자가 어떻게 들어 있나: 0 = 적은 대로 · 1~3 = Spell 의 how · -1 = 안 보임
     for (int i = 0; i < 4; i++) { string s = Spell(keys, 0, i); if (s.Length > 0 && (now ?? "").IndexOf(s, StringComparison.Ordinal) >= 0) return i; } return -1;
   }
-  void NatLook(Nat n) { try { StringBuilder b = new StringBuilder(200001); IntPtr r; if (AskText(n.H, 0x0D, new IntPtr(200000), b, 2, 400, out r) == IntPtr.Zero) return; int k = Which(n.Keys, b.ToString()); n.Fix = null; if (k >= 0) { n.Flip = k; Sure(n.S); } else if (Shook(n.S, 300)) n.Fix = Plus1(n.Keys, 0, b.ToString()); } catch { } }
-  void NatEnd() { Nat n = nat; if (n == null) return; nat = null; if (!n.Seen) NatLook(n); if (n.Fix != null) { if (Core.Retext(n.S, Spell(n.Keys, 0, 0), n.Fix)) Sure(n.S); } else if (n.Flip > 0) Core.Retext(n.S, Spell(n.Keys, 0, 0), Spell(n.Keys, 0, n.Flip)); }
+  void NatLook(Nat n) {
+    try {
+      string now = TextOf(n.H, 200000); if (now == null) return; int k = Which(n.Keys, now); n.Fix = null; n.Say = false;
+      if (!(n.Was != null ? Jammed(n.WasAt, Environment.TickCount, 300) : Shook(n.S, 300))) { if (k >= 0) { n.Flip = k; Sure(n.S); } return; }
+      // 멈칫한 적이 있으면 '들어 있다'로는 모자람: 'note1' 안에도 'te1' 이 있음 → 치기 전보다 늘어난 글과 같아야 맞춰 본 것
+      string one = null; int many = 0; if (n.Was != null) foreach (string x in Put(n.Was, now)) { for (int i = 0; i < 4; i++) if (Spell(n.Keys, 0, i) == x) { n.Flip = i; Sure(n.S); return; } if (x.IndexOf('\n') < 0 && Holed(n.Keys, x)) { one = x; many++; } }
+      if (many == 1) { n.Fix = one; n.Say = true; return; }
+      if (k >= 0) { n.Flip = k; if (now == Spell(n.Keys, 0, k)) Sure(n.S); } else if ((n.Fix = Plus1(n.Keys, 0, now)) == null) { Typ t = TypOf(n.S); if (t != null) t.Off = true; }
+    } catch { }
+  }
+  void NatEnd() { Nat n = nat; if (n == null) return; nat = null; if (!n.Seen) NatLook(n); if (n.Fix != null) { if (Core.Retext(n.S, Spell(n.Keys, 0, 0), n.Fix)) { Sure(n.S); if (n.Say && n.S.Note.Length == 0) n.S.Note = FILLED; } } else if (n.Flip > 0) Core.Retext(n.S, Spell(n.Keys, 0, 0), Spell(n.Keys, 0, n.Flip)); }
   void Natived(int vk, bool first, bool printable, bool known) {   // 키를 적은 뒤. known = 비밀번호 칸이 아니고 웹의 칸도 아님
-    RecStep s = Core.Latest; if (first) { NatEnd(); IntPtr h = known && s != null && s.Type == "text" && Core.InText ? NativeBox() : IntPtr.Zero; if (h != IntPtr.Zero) { nat = new Nat(); nat.H = h; nat.S = s; nat.Keys.Add(new List<int[]>()); } }
+    RecStep s = Core.Latest; if (first) { NatEnd(); IntPtr h = known && s != null && s.Type == "text" && Core.InText ? NativeBox() : IntPtr.Zero; if (h != IntPtr.Zero) { nat = new Nat(); nat.H = h; nat.S = s; nat.Keys.Add(new List<int[]>()); if (h == wasH && wasAct == acts - 1) { nat.Was = wasT; nat.WasAt = wasAt; } } }
     if (nat == null) return; if (s != nat.S || !Core.InText || !(printable || vk == 0x08)) { NatEnd(); return; }
     nat.Keys[0].Add(new int[] { vk, shift ? 1 : 0, caps ? 1 : 0, hangul ? 1 : 0 }); nat.At = Environment.TickCount; nat.Seen = false;
   }
@@ -17410,11 +17445,11 @@ public class RecHook {
     if (f.F.Kind == "pass") f.Val = "{" + f.First.SecretVar + "}"; else {
       string now = Read(f.F); bool fit = f.Fit; int seg = f.Seg, flip = f.Flip; f.Val = Match(f, now) ?? (f.F.Kind == "combo" && !string.IsNullOrEmpty(now) ? null : Match(f, f.Last));   // 고르는 칸이 처음 값으로 돌아왔으면 고른 것이 없음
       if (f.Val == null && fit && f.F.Kind != "date" && f.F.Kind != "combo" && string.IsNullOrEmpty(now)) f.Val = Spell(f.Keys, seg, flip);   // 치자마자 Enter 로 저장해 칸이 비워졌거나 없어짐: 바로 앞까지 그대로 들어가고 있었음
-      if (f.Val != null) Sure(f.First); else if (f.F.Kind == "text" && Shook(f.First, 300)) { int z = f.Keys.Count - 1; f.Val = Plus1(f.Keys, 0, now) ?? (z > 0 ? Plus1(f.Keys, z, now) : null) ?? (f.Seen ? Plus1(f.Keys, 0, f.Last) ?? (z > 0 ? Plus1(f.Keys, z, f.Last) : null) : null); f.Fixed = f.Val != null; }
+      if (f.Val != null) Sure(f.First); else if (f.F.Kind == "text" && Shook(f.First, 300)) { int z = f.Keys.Count - 1; f.Val = Plus1(f.Keys, 0, now) ?? (z > 0 ? Plus1(f.Keys, z, now) : null) ?? (f.Seen ? Plus1(f.Keys, 0, f.Last) ?? (z > 0 ? Plus1(f.Keys, z, f.Last) : null) : null); f.Fixed = f.Val != null; string all = f.Seen && !string.IsNullOrEmpty(f.Last) ? f.Last : now; if (f.Val == null && !string.IsNullOrEmpty(all) && all.IndexOf('\n') < 0 && Holed(f.Keys, all)) { f.Val = all; f.Wide = true; } }   // 값 넣기는 칸을 통째로 바꾸므로 앞에 들어 있던 글까지 그대로
     }
     if (f.Val == null) { if (f.F.Kind == "date") lost = f; } else if (f.Got) Fold(f); else fills.Add(f);
   }
-  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.Keep || f.Tail == null ? f.End : f.Tail, f.Val, t, f.At[0], f.At[1]); else if (f.Fixed && Core.Retext(f.First, Spell(f.Keys, 0, 0), f.Val)) Sure(f.First); }
+  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) { bool put = Core.ToFill(f.From, f.S, f.First, f.Keep || f.Tail == null ? f.End : f.Tail, f.Val, t, f.At[0], f.At[1]); if (put && f.Wide) { RecStep h = Core.Has(f.First) ? f.First : f.S; if (h != null && h.Note.Length == 0) h.Note = FILLED; } } else if (f.Fixed && Core.Retext(f.First, Spell(f.Keys, 0, 0), f.Val)) Sure(f.First); }
   void Fills(bool end) {
     Marks(end);
     if (tabDue != 0 && !end && fill == null && deal == null && q.Count == 0 && Environment.TickCount - tabDue >= 0) { tabDue = 0; McType.Fld a = Grab(); if (a != null && a.Kind == "combo") { aheadWas = Read(a); if (aheadWas != null && !Moved()) ahead = a; } }
