@@ -279,7 +279,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   $desk = [Environment]::GetFolderPath('DesktopDirectory'); $lnk = Join-Path $desk '아이콘 시험.lnk'; function Lnk(){ $k = (New-Object -ComObject Shell.Application).NameSpace($desk).ParseName((Split-Path -Leaf $lnk)).GetLink; $s = ''; $n = $k.GetIconLocation([ref]$s); return @{ TargetPath = $k.Path; Arguments = $k.Arguments; Hotkey = $k.Hotkey; WindowStyle = $k.ShowCommand; IconLocation = "$s,$n"; WorkingDirectory = $k.WorkingDirectory } }   # WScript.Shell 은 한글 윈도우가 아니면 한글 이름의 바로 가기를 못 읽음
   Ok (Push '아이콘 시험*') '[아이콘 시험] 작업방 고르기'; Start-Sleep 1; $w = Win '매크로 설계소'; Mid (Part $w '아이콘 시험*' 'Button'); $r = (Part $w '▶ 실행' 'Button').Current.BoundingRectangle; [Hand]::Right([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
   $i = Until { Part (Win '매크로 설계소') '*바탕화면 아이콘*' 'MenuItem' } 8; Ok $i '[▶ 실행] 우클릭 → 바탕화면 아이콘'; Shot 'icon-menu'; if($i){ Mid $i }
-  Start-Sleep 2; [Hand]::Key(9); Start-Sleep -Milliseconds 300; [Hand]::Key(0x28); Start-Sleep -Milliseconds 300   # 단축키는 처음에 '없음' → Tab · ↓ 로 Ctrl+Alt+1
+  $ic = Until { $c = Part (Win '매크로 설계소') '단축키*' 'ComboBox'; if($c -and $c.Current.IsEnabled){ $c } } 40; Ok $ic '바탕화면을 다 보고 단축키를 고를 수 있음'; Start-Sleep 1; [Hand]::Key(9); Start-Sleep -Milliseconds 300; [Hand]::Key(0x28); Start-Sleep -Milliseconds 300   # 단축키는 처음에 '없음' → Tab · ↓ 로 Ctrl+Alt+1
   Ok (Push '만들기') '[만들기]'; Ok (Until { Test-Path -LiteralPath $lnk } 60) '바탕화면에 아이콘이 생김'; Start-Sleep 2; Shot 'icon-made'
   $x = Lnk; Write-Host ('  [바로 가기] ' + $x.TargetPath + ' ' + $x.Arguments + ' · ' + $x.Hotkey + ' · 창 ' + $x.WindowStyle + ' · 그림 ' + $x.IconLocation + ' · ' + $x.WorkingDirectory); Ok ($x.TargetPath -eq (Join-Path $App 'macro-6\RUN.bat') -and $x.Arguments -eq '--icon' -and $x.Hotkey -eq 0x631 -and (2, 7) -contains $x.WindowStyle) '그 작업방 · Ctrl+Alt+1 · 작업 표시줄에만'
   $ico = Join-Path $App 'program\macro.ico'; $z = 0; try { $z = (New-Object System.Drawing.Icon $ico, 48, 48).Width; Copy-Item -LiteralPath $ico -Destination $Out } catch { Write-Host ('  [그림] ' + $_.Exception.Message) }; Ok ($z -eq 48 -and $x.IconLocation -like '*macro.ico,0') '아이콘 그림'; Ok (Until { [string](Ws).loops[5].icon -eq '1' } 15) '작업방에 배지가 저장됨'
@@ -323,7 +323,7 @@ $b.Add_Click({ $script:n++; $t.Text = ''; [System.IO.File]::AppendAllText($Flag,
   foreach($x in (Left '*auto.ps1*macro-*')){ & taskkill /PID $x.ProcessId /T /F 2>$null | Out-Null }
 } catch { if($end -and $_.Exception.Message -eq $end){ Write-Host "  $end" } else { $script:fail++; Write-Host ('✗ 시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stopped'; try { Look '멈춘 때' } catch {} } }
 finally {
-  foreach($x in @($q, $p)){ if($x -and -not $x.HasExited){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null } }   # 이 시험이 켠 것만
+  foreach($x in @($q, $p)){ if($x -is [System.Diagnostics.Process] -and -not $x.HasExited){ & taskkill /PID $x.Id /T /F 2>$null | Out-Null } }   # 이 시험이 켠 것만
   $f = Join-Path $App 'program\workspace.json'; if(Test-Path -LiteralPath $f){ Copy-Item -LiteralPath $f -Destination $Out }
 }
 Write-Host ("윈도우 시험: $script:pass 통과 / $script:fail 실패"); exit $(if($script:fail){ 1 } else { 0 })

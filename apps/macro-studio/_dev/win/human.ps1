@@ -33,7 +33,9 @@ function Id($w, [string]$id){ return $w.FindFirst($TS::Descendants, (New-Object 
 function Seen($e){ return ($e -and -not $e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Width -gt 2 -and $e.Current.BoundingRectangle.Height -gt 2) }
 function Typ([string]$s){ foreach($c in $s.ToUpper().ToCharArray()){ [Hand]::Key([uint16][char]$c) } }   # 영문·숫자 자판 그대로
 function NewEdge([string]$url, [string]$like){   # 새 창으로 열고 그 창을 돌려줌
-  $was = @(Until { @((Wins) | ForEach-Object { $_.Current.NativeWindowHandle }) } 5); Start-Process msedge -ArgumentList ('--new-window "' + $url + '"')
+  $was = @(Until { @((Wins) | ForEach-Object { $_.Current.NativeWindowHandle }) } 5); $f = { foreach($w in (Wins)){ if($w.Current.Name -like $like -and $w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $was -notcontains $w.Current.NativeWindowHandle){ return $w } } }
+  Start-Process msedge -ArgumentList ('--new-window "' + $url + '"'); $n = Until $f 20; if($n){ return $n }
+  Write-Host '  (엣지 창이 안 떠 한 번 더 엶 — 바로 앞에서 마지막 창을 닫았으면 꺼지던 엣지가 놓친 것)'; Start-Process msedge -ArgumentList ('--new-window "' + $url + '"')
   return (Until { foreach($w in (Wins)){ if($w.Current.Name -like $like -and $w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $was -notcontains $w.Current.NativeWindowHandle){ return $w } } } 40)
 }
 function Pop([string]$name){ foreach($w in (Wins)){ if($w.Current.ClassName -notlike 'Chrome_WidgetWin_*' -or $w.Current.Name -eq '매크로 설계소'){ continue }; foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)))){ if($e.Current.ControlType.ProgrammaticName -like '*ListItem' -and (Seen $e)){ return $e } } }; return $null }   # 펼친 목록의 보기
@@ -183,11 +185,11 @@ if($part -match '6'){ try {
   Ok (Slow) '느린 편집기 두 개가 뜸'; NewRoom '느린 편집기'; $dir = [string](Ws).loops[-1].folder; RecOn
   SlowAt 1 40 70; Typ 'abc'; [Hand]::Key(0x0D); Typ 'def'; SlowAt 3 260 200; Typ 'ghi'; [Hand]::Key(0x0D); Typ 'jkl'; Start-Sleep 1; $hand = SlowTxt; Ok ($hand -eq 'abc⏎def / ghi⏎jkl') "손으로 친 글: $hand"; Shot 'slow-hand'; RecOff '느린 편집기'
   Ok (Slow) '느린 편집기를 새로 띄움 (처음 상태)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 120; Start-Sleep 7; $again = SlowTxt; Shot 'slow-replay'; if($e -like '=== 끝까지*'){ Tail $dir 20 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
-  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand -and $hand -like 'abc*') "느린 프로그램에도 손으로 한 것과 같은 글: $again"; foreach($q in $script:slow){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand -and $hand -like 'abc*') "느린 프로그램에도 손으로 한 것과 같은 글: $again"; foreach($sl in $script:slow){ & taskkill /PID $sl.Id /T /F 2>$null | Out-Null }
   Home
   Write-Host '④-6c PC 가 멈칫해 윈도우가 녹화기에 안 알려 준 누름도 적히나 (훅만 2.5초 멈춤)'
   $lw = NewEdge ([Uri](Join-Path $PSScriptRoot 'late.html')).AbsoluteUri '늦은 훅 시험*'; Ok $lw '시험 쪽이 뜸'; [void](Until { Part $lw '여섯' 'Button' } 20); function LateSay(){ return [string]@(Names $lw '^차례:')[0] }
-  $at = @{}; foreach($n in '하나', '둘', '셋', '넷', '다섯', '여섯'){ $q = (Part $lw $n 'Button').Current.BoundingRectangle; $at[$n] = @([int]($q.X + $q.Width / 2), [int]($q.Y + $q.Height / 2)) }; function LateHit([string]$n){ [Hand]::Click($at[$n][0], $at[$n][1]) }
+  $at = @{}; foreach($n in '하나', '둘', '셋', '넷', '다섯', '여섯'){ $lb = (Part $lw $n 'Button').Current.BoundingRectangle; $at[$n] = @([int]($lb.X + $lb.Width / 2), [int]($lb.Y + $lb.Height / 2)) }; function LateHit([string]$n){ [Hand]::Click($at[$n][0], $at[$n][1]) }
   NewRoom '늦은 훅'; $dir = [string](Ws).loops[-1].folder; RecOn -Late; LateHit '하나'; Start-Sleep 1; LateHit '둘'; Start-Sleep 1
   $lf = Join-Path ([System.IO.Path]::GetTempPath()) 'rec-late.txt'; [System.IO.File]::WriteAllText($lf, ''); Ok (Until { -not (Test-Path -LiteralPath $lf) } 5) '훅이 멈춤'; foreach($n in '셋', '넷', '다섯'){ Start-Sleep -Milliseconds 350; LateHit $n }
   Start-Sleep 4; LateHit '여섯'; Start-Sleep 1; $hand = LateSay; Ok ($hand -eq '차례: 하나 둘 셋 넷 다섯 여섯') "손으로 누른 차례: $hand"; Shot 'late-hand'; RecOff '늦은 훅'

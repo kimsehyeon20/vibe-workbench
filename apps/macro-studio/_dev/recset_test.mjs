@@ -75,6 +75,8 @@ const FAKE = [   // [이름, 글, 맞는 녹화]
   // 치고 바로 엔터 (느린 PC·메모장·엑셀): 무엇을 눌렀는지 보는 사이에 엔터까지 옴 → 키를 누른 그 순간의 칸으로 앎. 모르는 창이면 전처럼 안 적음
   ['fastnote', 'gui RichEditD2DPT 0;lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "ab" · {enter}'], ['fastexcel', 'gui EXCEL7 0;lag 200;d @230,1010;n 30;u;k 49;k 13;k 50;k 13;n 1500;lag 0;n 100', '(230,1010) · "1" · {enter} · "2" · {enter}'],
   ['fastpass', 'gui Edit 1;lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "{비밀번호}" · {enter}'], ['fastunknown', 'lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "{입력값}" · {enter}'],
+  // 멈췄던 프로그램: Enter 까지 쳤어도 키보드가 아직 그 칸(창 번호가 같음)이면 나중 답으로 앎. 딴 칸이거나 브라우저면 안 적음
+  ['samebox', 'gui WindowsForms10.Window.8 0;foc e1 99;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500', '(230,1010) · "ab" · {enter}'], ['samepass', 'gui WindowsForms10.Window.8 0;f e1 password;foc e1 99;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500', '(230,1010) · "{비밀번호}" · {enter}'], ['otherbox', 'gui WindowsForms10.Window.8 0;foc e1 98;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500', '(230,1010) · "{입력값}" · {enter}'], ['webbox', 'gui Chrome_RenderWidgetHostHWND 0;foc e1 99;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500', '(230,1010) · "{입력값}" · {enter}'],
   // 펼친 목록(제 창)이 다른 칸을 덮고 있을 때: 눌러 고르면 목록이 먼저 닫혀 밑의 칸으로 읽힘 → 그 칸을 누른 것이 아님
   ['popover', 'd s1;n 60;u;o s1;n 400;x s1;v s1 인사팀;top 95 88 -;at 95 0;d c1;n 60;u;at 0 0;n 450', '부서:combobox=인사팀'], ['popnext', 'd s1;n 60;u;o s1;n 400;x s1;v s1 인사팀;d c1;n 60;u;f c1 on;n 450', '부서:combobox=인사팀 · 동의:checkbox=1'],
   // 🪟 창 바꾸기 (T2): Alt+Tab·작업 표시줄·뒤 창 누르기 → 어느 창으로 갔나
@@ -144,6 +146,7 @@ const FAKE_CS = String.raw`
       case "n": System.Threading.Thread.Sleep(int.Parse(a[1])); break;
       case "lag": FakeUia.Lag = int.Parse(a[1]); break;
       case "gui": FakeGui(a[1], int.Parse(a[2])); break;
+      case "foc": FakeUia.At(a[1]).FakeHandle = int.Parse(a[2]); FakeUia.FocusTo(FakeUia.At(a[1])); break;   // 그 칸이 제 창(번호)을 가진 옛날식 프로그램
       case "box": FakeUia.Boxy = a[1] == "1"; break;
       case "back": FakeBack(int.Parse(a[1])); break;
       case "win": McWin.Set(int.Parse(a[1]), a[2].Replace('_', ' '), a[3], false, false); break;
