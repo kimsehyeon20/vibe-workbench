@@ -19,8 +19,8 @@ function daysIn(t) {
   return out;
 }
 /* 이 날짜가 실행하는 날로 치면 무엇인가 → 고를 것들. 맨 앞이 가장 그럴듯한 것(지금 셈해서 같은 날). 변수 이름은 name */
-function dayFits(day, now) {
-  const t = new Date(now || Date.now()), n = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5), dd = day.getDate(), all = [['today', 0], ['today', -1], ['today', 1], ['first', 0], ['last', 0], ['pfirst', 0], ['plast', 0]];
+function dayFits(day, now, cut) {
+  const t = cutNow(now, cut), n = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5), dd = day.getDate(), all = [['today', 0], ['today', -1], ['today', 1], ['first', 0], ['last', 0], ['pfirst', 0], ['plast', 0]];
   if (n && Math.abs(n) > 1 && Math.abs(n) <= 60) all.push(['today', n]); if (dd > 1 && dd < 28) all.push(['first', dd - 1]);
   const o = all.map(([base, off]) => { const w = dayWord(base, off), x = flowDay(base, off, t); return { base, off, label: w, name: w.replace(/ /g, ''), same: x.getFullYear() === day.getFullYear() && x.getMonth() === day.getMonth() && x.getDate() === dd }; });
   return [...o.filter(x => x.same), ...o.filter(x => !x.same)];
@@ -49,14 +49,14 @@ function daysApply(l, picks) {
   });
 }
 const dayYo = d => `(${'일월화수목금토'[d.getDay()]})`;
-function daysOpen(l = activeLoop(), only, o = {}) {   // only = 이 동작의 것만 (번호 하나 또는 여럿) · o.fresh = 방금 녹화한 것 · o.done(바꾼 것들의 말) = 어떻게든 닫힌 뒤
+function daysOpen(l = activeLoop(), only, o = {}) { const cut = dayCutOf(l), night = cutTip({ steps: [{ type: 'setvar', from: 'date', datePart: 'date' }], dayCut: cut });   // only = 이 동작의 것만 (번호 하나 또는 여럿) · o.fresh = 방금 녹화한 것 · o.done(바꾼 것들의 말) = 어떻게든 닫힌 뒤
   const ids = Array.isArray(only) ? new Set(only) : only ? new Set([only]) : null, list = daysOf(l).filter(x => !ids || (ids.has(x.id) && (!Array.isArray(only) || dayUnset(x)))).slice(0, 40), done = o.done || (() => {}); if (!list.length) { if (!o.fresh) toast('그대로 적힌 날짜가 없어요'); done([]); return; }
-  const d = document.createElement('dialog'); d.className = 'ask-box when-box day-box'; d.setAttribute('aria-labelledby', 'day-t'); list.forEach(x => { x.fits = dayFits(x.day); });
+  const d = document.createElement('dialog'); d.className = 'ask-box when-box day-box'; d.setAttribute('aria-labelledby', 'day-t'); list.forEach(x => { x.fits = dayFits(x.day, 0, cut); });
   d.innerHTML = `<h3 id="day-t">${o.fresh ? '📅 녹화한 날짜, 다음에도 이 날짜일까요?' : '📅 날짜를 실행하는 날로'}</h3><p>그대로 두면 언제 돌려도 <b>녹화한 그 날짜</b>가 들어가요. 돌리는 날에 맞춰 바뀌게 하려면 아래에서 고르고 <b>[돌리는 날로 바꾸기]</b>를 누르세요.</p>
     ${list.map((x, i) => `<label class="field"><span><b>${escapeHtml(x.word)}</b>${dayYo(x.day)} <em>— ${escapeHtml(stepSay(x.step).t.slice(0, 60))}</em></span><select data-day="${i}"><option value="">그대로 ${escapeHtml(x.word)}</option>${x.fits.map((f, k) => `<option value="${k}"${k === 0 && f.same && dayNear(x) ? ' selected' : ''}>${escapeHtml(f.label.replace(/^오늘 (?=\d)/, '실행하는 날의 '))}${f.same ? ' (오늘 돌리면 같은 날짜)' : ''}</option>`).join('')}</select></label>`).join('')}
-    <p id="when-say" role="status"></p><div class="ask-row"><button type="button" class="btn secondary" data-a="no">${o.fresh ? '나중에' : '닫기'}</button><button type="button" class="btn secondary" data-a="keep">늘 이 날짜로 두기</button><button type="button" class="btn" data-a="yes">돌리는 날로 바꾸기</button></div>`;
+    <p id="when-say" role="status"></p>${night ? `<p class="hint">🌙 ${escapeHtml(night)}</p>` : ''}<div class="ask-row"><button type="button" class="btn secondary" data-a="no">${o.fresh ? '나중에' : '닫기'}</button><button type="button" class="btn secondary" data-a="keep">늘 이 날짜로 두기</button><button type="button" class="btn" data-a="yes">돌리는 날로 바꾸기</button></div>`;
   const picks = () => list.map((x, i) => { const v = d.querySelector(`[data-day="${i}"]`).value; return v === '' ? null : { ...x, fit: x.fits[Number(v)] }; }).filter(Boolean), end = (said = []) => { if (!d.isConnected) return; d.close(); d.remove(); done(said); }, live = a => a.filter(x => { let ok = false; walkSteps(l.steps, s => { if (s === x.step) ok = true; }); return ok; });
-  const tell = () => { const p = picks(), at = [new Date(), new Date(Date.now() + 864e5)]; d.querySelector('[data-a="yes"]').disabled = !p.length; d.querySelector('#when-say').textContent = p.length ? [0, 1].map(k => `${k ? '내일' : '오늘'} 돌리면 ${[...new Set(p.map(x => flowDate(x.part, x.fit.off, at[k], x.fit.base) + dayYo(flowDay(x.fit.base, x.fit.off, at[k]))))].join(', ')}`).join(' · ') : '바꿀 것을 고르세요.'; };
+  const tell = () => { const p = picks(), at = [new Date(), new Date(Date.now() + 864e5)]; d.querySelector('[data-a="yes"]').disabled = !p.length; d.querySelector('#when-say').textContent = p.length ? [0, 1].map(k => `${k ? '내일' : '오늘'} 돌리면 ${[...new Set(p.map(x => flowDate(x.part, x.fit.off, at[k], x.fit.base, cut) + dayYo(flowDay(x.fit.base, x.fit.off, at[k], cut))))].join(', ')}`).join(' · ') : '바꿀 것을 고르세요.'; };
   d.addEventListener('change', tell); d.addEventListener('cancel', e => { e.preventDefault(); end(); }); d.addEventListener('keydown', e => e.stopPropagation()); d.querySelector('[data-a="no"]').onclick = () => end();
   d.querySelector('[data-a="keep"]').onclick = () => { daysKeep(live(list)); save(); renderAll(); end(); toast('그대로 뒀어요 — 언제 돌려도 이 날짜가 들어가요'); };
   d.querySelector('[data-a="yes"]').onclick = () => {

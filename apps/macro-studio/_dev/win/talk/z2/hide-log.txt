@@ -1,0 +1,18 @@
+# 작업방 설정: 넣은 글자 가리기 + 30일 지난 기록 지우기 (workspace 를 미리 넣고 돌림: hideLog, logKeep 30, dayCut 7)
+# 맞으면: 메모장에는 secretname 과 날짜(아침 7시 전이면 전날)가 들어가고, 기록에는 ●●●● 로. 2026-01-01.log 는 없어지고 메모.log 는 남음
+open notepad
+wait 3
+winpos "Notepad" 0 0 760 500
+mkfile "바탕화면\macro-studio\macro-1\실행기록\2026-01-01.log" "old"
+mkfile "바탕화면\macro-studio\macro-1\실행기록\메모.log" "mine"
+file "바탕화면\macro-studio\macro-1\실행기록"
+click 1345 430
+wait 1
+click "▶ 실행" "매크로 설계소"
+wait 2
+look
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 22
+look
+file "바탕화면\macro-studio\macro-1\실행기록"
+list "Notepad"

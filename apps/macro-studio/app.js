@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2027.01.02';
+const APP_VERSION = '2027.01.02-2';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -230,10 +230,19 @@ const DATE_PARTS = { date: '날짜 전체 (2026-10-07)', datek: '날짜 (2026년
 const DATE_BASE = { today: '오늘', first: '이번 달 1일', last: '이번 달 말일', pfirst: '지난달 1일', plast: '지난달 말일' };
 function dateBaseOf(s) { return Object.hasOwn(DATE_BASE, s.dateBase) ? s.dateBase : 'today'; }
 function dayWord(base, off) { const n = num(off), k = Object.hasOwn(DATE_BASE, base) ? base : 'today'; return k === 'today' && Math.abs(n) === 1 ? (n > 0 ? '내일' : '어제') : k === 'first' && n > 0 && n < 28 ? `이번 달 ${n + 1}일` : DATE_BASE[k] + (n ? ` ${Math.abs(n)}일 ${n > 0 ? '뒤' : '전'}` : ''); }
+/* 🌙 하루가 바뀌는 시각 (작업방 설정 dayCut, 0 = 자정). 밤샘 근무: 7 이면 오전 7시 전까지는 '오늘'이 전날. 날짜만 그렇게 셈하고 시·분은 진짜 시각 */
+const DAY_CUTS = Array.from({ length: 12 }, (_, i) => i + 1), TIME_PARTS = new Set(['HH', 'mm', 'time']);
+function dayCutOf(l) { const n = Number(l && l.dayCut); return DAY_CUTS.includes(n) ? n : 0; }
+function cutNow(now, cut) { const d = new Date(now || Date.now()); if (cut) d.setHours(d.getHours() - cut); return d; }
+/* 자정이 지난 밤에 날짜를 쓰는 작업방인데 정한 것이 없으면 알려 줌 (새벽 6시 전까지) */
+function cutTip(l, now) {
+  const d = new Date(now || Date.now()); if (d.getHours() >= 6 || dayCutOf(l)) return ''; let has = false; walkOn(flatCalls(l).steps, s => { if (s.type === 'setvar' && s.from === 'date' && !TIME_PARTS.has(s.datePart)) has = true; });
+  return has ? `자정이 지나서 '오늘'은 ${d.getMonth() + 1}월 ${d.getDate()}일로 들어가요. 밤샘 근무라 전날로 적어야 하면 ⚙ 작업방 설정의 [하루가 바뀌는 시각]을 고치세요.` : '';
+}
 /* 그 날을 만드는 식. now = 지금을 뜻하는 식 */
 function psDay(s, now = '(Get-Date)') { const n = num(s.dateOffset) || 0, one = `${now}.AddDays(1 - ${now}.Day)`; return { today: `${now}.AddDays(${n})`, first: `${one}.AddDays(${n})`, last: `${one}.AddMonths(1).AddDays(${n - 1})`, pfirst: `${one}.AddMonths(-1).AddDays(${n})`, plast: `${one}.AddDays(${n - 1})` }[dateBaseOf(s)]; }
 function pyDay(s, now = 'datetime.datetime.now()') { const n = num(s.dateOffset) || 0, day = k => `datetime.timedelta(days=${k})`, one = `${now}.replace(day=1)`; return { today: `${now} + ${day(n)}`, first: `${one} + ${day(n)}`, last: `(${one} + ${day(31)}).replace(day=1) + ${day(n - 1)}`, pfirst: `(${one} - ${day(1)}).replace(day=1) + ${day(n)}`, plast: `${one} + ${day(n - 1)}` }[dateBaseOf(s)]; }
-function ahkDay(s) { const n = num(s.dateOffset) || 0, one = 'FormatTime(A_Now, "yyyyMM") "01" FormatTime(A_Now, "HHmmss")', first = (x, k) => `FormatTime(DateAdd(${x}, ${k}, "Days"), "yyyyMM") "01" FormatTime(A_Now, "HHmmss")`; return { today: `DateAdd(A_Now, ${n}, "Days")`, first: `DateAdd(${one}, ${n}, "Days")`, last: `DateAdd(${first(one, 31)}, ${n - 1}, "Days")`, pfirst: `DateAdd(${first(one, -1)}, ${n}, "Days")`, plast: `DateAdd(${one}, ${n - 1}, "Days")` }[dateBaseOf(s)]; }
+function ahkDay(s, now = 'A_Now') { const n = num(s.dateOffset) || 0, one = `FormatTime(${now}, "yyyyMM") "01" FormatTime(${now}, "HHmmss")`, first = (x, k) => `FormatTime(DateAdd(${x}, ${k}, "Days"), "yyyyMM") "01" FormatTime(${now}, "HHmmss")`; return { today: `DateAdd(${now}, ${n}, "Days")`, first: `DateAdd(${one}, ${n}, "Days")`, last: `DateAdd(${first(one, 31)}, ${n - 1}, "Days")`, pfirst: `DateAdd(${first(one, -1)}, ${n}, "Days")`, plast: `DateAdd(${one}, ${n - 1}, "Days")` }[dateBaseOf(s)]; }
 /* 각 언어로 "그 조각" 값을 만드는 식 (PS: $dte, PY: _dte, AHK: dte 라는 날짜값을 미리 둠) */
 function psDatePart(part) { return ({ yyyy: '$dte.Year.ToString()', M: '$dte.Month.ToString()', MM: "$dte.ToString('MM')", d: '$dte.Day.ToString()', dd: "$dte.ToString('dd')", date: "$dte.ToString('yyyy-MM-dd')", datek: '("{0}년 {1}월 {2}일" -f $dte.Year, $dte.Month, $dte.Day)', dot: "$dte.ToString('yyyy.MM.dd')", slash: "($dte.ToString('yyyy') + '/' + $dte.ToString('MM') + '/' + $dte.ToString('dd'))", num: "$dte.ToString('yyyyMMdd')", HH: "$dte.ToString('HH')", mm: "$dte.ToString('mm')", time: "$dte.ToString('HH:mm')" })[part] || '$dte.Year.ToString()'; }
 function pyDatePart(part) { return ({ yyyy: 'str(_dte.year)', M: 'str(_dte.month)', MM: 'f"{_dte.month:02d}"', d: 'str(_dte.day)', dd: 'f"{_dte.day:02d}"', date: '_dte.strftime("%Y-%m-%d")', datek: 'f"{_dte.year}년 {_dte.month}월 {_dte.day}일"', dot: '_dte.strftime("%Y.%m.%d")', slash: '_dte.strftime("%Y/%m/%d")', num: '_dte.strftime("%Y%m%d")', HH: 'f"{_dte.hour:02d}"', mm: 'f"{_dte.minute:02d}"', time: '_dte.strftime("%H:%M")' })[part] || 'str(_dte.year)'; }
@@ -1518,6 +1527,8 @@ function renderSettings() {
   $('#loop-startat').value = l.startAt || ''; startAtSay();
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
+  $('#loop-daycut').value = String(dayCutOf(l)); cutSay();   // 🌙 하루가 바뀌는 시각
+  $('#loop-hide').value = l.hideLog === true ? 'hide' : 'show'; $('#loop-keep').value = String(logKeepDays(l));   // 📝 실행 기록
   $('#loop-pic').value = l.noPic === true ? 'off' : 'on';   // 📷 녹화할 때 누른 곳의 그림 (K4)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
   const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · 누르면 ${l.startAt} 까지 기다림` : ''}`;
@@ -1534,6 +1545,12 @@ function startAtSay() {   // 매일 저절로 도는 예약으로 알고 넣는 
   $('#loop-startat-say').textContent = t ? `[▶ 실행]을 누르면 다음 ${t} 까지 창을 켜 둔 채 기다렸다가 한 번 시작해요. 매일 저절로 도는 것은 아니에요.` : '비워 두면 누르자마자 시작해요. 적으면 그 시각까지 기다렸다가 한 번만 시작해요';
 }
 $('#loop-shot').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noShot = true; else delete l.noShot; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
+$('#loop-daycut').onchange = e => { const l = activeLoop(), n = Number(e.target.value); if (DAY_CUTS.includes(n)) l.dayCut = n; else delete l.dayCut; save(); renderAll(); };
+function cutSay() {   // 지금 돌리면 '오늘'이 며칠인지 그때그때 말로
+  const c = dayCutOf(activeLoop()), d = cutNow(0, c); $('#loop-daycut-say').textContent = `${c ? `${c === 12 ? '낮 12시' : `오전 ${c}시`} 전까지는 전날로 쳐요. ` : '밤샘 근무처럼 자정이 지나도 전날 날짜로 적어야 하면 고르세요. '}지금 돌리면 '오늘'은 ${d.getMonth() + 1}월 ${d.getDate()}일이에요. 시각(시·분)은 그대로예요.`;
+}
+$('#loop-hide').onchange = e => { const l = activeLoop(); if (e.target.value === 'hide') l.hideLog = true; else delete l.hideLog; save(); toast(e.target.value === 'hide' ? '다음 실행부터 가려요 — 이미 남은 기록은 그대로예요' : '다음 실행부터 넣은 글자도 적어요'); };
+$('#loop-keep').onchange = e => { const l = activeLoop(), n = Number(e.target.value); if (LOG_KEEP.includes(n)) l.logKeep = n; else delete l.logKeep; save(); toast(n ? `다음 실행부터, 시작할 때 ${n}일 지난 기록을 지워요 (되돌릴 수 없어요)` : '이제 기록을 지우지 않아요'); };
 $('#loop-pic').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noPic = true; else delete l.noPic; save(); toast(e.target.value === 'off' ? '다음 녹화부터 안 남겨요 — 이미 남긴 그림은 PC 폴더의 녹화그림 폴더를 지우면 돼요' : '다음 녹화부터 남겨요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
 
@@ -1725,7 +1742,7 @@ function pressSay(s) { return s.double ? '두 번 누르기' : s.button === 'rig
 /* 표의 값: 돌리는 날에 맞추는 날짜 변수({오늘3일뒤})는 오늘 돌리면 들어갈 날짜로 보임 (p11 #5: 고장 난 글자처럼 보임) */
 function dayShow(v, s) {
   v = String(v ?? ''); if (!v.includes('{') || s.type === 'setvar' || typeof flowDate !== 'function') return v; let hit = false; const l = activeLoop();
-  const t = v.replace(/\{([^{}\s]{1,40})\}/g, (m, k) => { let d = null, n = 0; walkOn(l.steps, x => { if (x.type === 'setvar' && cleanVarName(x.name) === k) { n++; d = x.from === 'date' ? x : null; } }); if (n !== 1 || !d) return m; hit = true; return flowDate(d.datePart, d.dateOffset, undefined, d.dateBase); });
+  const t = v.replace(/\{([^{}\s]{1,40})\}/g, (m, k) => { let d = null, n = 0; walkOn(l.steps, x => { if (x.type === 'setvar' && cleanVarName(x.name) === k) { n++; d = x.from === 'date' ? x : null; } }); if (n !== 1 || !d) return m; hit = true; return flowDate(d.datePart, d.dateOffset, undefined, d.dateBase, dayCutOf(l)); });
   return hit ? `${t} · 돌리는 날에 맞춤` : v;
 }
 function stepCols(s) {   // → [명령, 대상, 값]
@@ -2817,7 +2834,7 @@ function fieldsFor(type) {
       } else if (draft.from === 'date') {
         if (!DATE_PARTS[draft.datePart]) draft.datePart = 'yyyy';
         h += selF('어느 날', 'dateBase', DATE_BASE) + selF('무엇을', 'datePart', DATE_PARTS) + inpNeg('거기서 며칠 뒤/전 (0=그날, 1=다음 날, -1=전날)', 'dateOffset')
-          + `<p class="hint">PC 시계의 <b>실행하는 날</b>로 계산해 넣어요(이번 달 1일 + 24일 = 이번 달 25일). 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
+          + `<p class="hint">PC 시계의 <b>실행하는 날</b>로 계산해 넣어요(이번 달 1일 + 24일 = 이번 달 25일).${dayCutOf(activeLoop()) ? ` 이 작업방은 <b>${dayCutOf(activeLoop())}시 전이면 전날</b>로 쳐요(⚙ 작업방 설정).` : ''} 화면을 안 읽어서 <b>빠르고 정확</b>하고, <b>.ahk 에서도</b> 돼요.<br>예) "안녕하십니까, {연}년 {월}월 {일}일" = 연·월·일을 각각 변수로 저장해서 쓰면 돼요.</p>`;
       } else if (draft.from === 'ask') {
         h += inpT('물어볼 말', 'askText', '예: 금액을 입력하세요') + (draft.secret ? '' : inpT('기본값 (선택)', 'askDefault', '예: 0'))
           + toggle('secret', '입력 글자 가리기 (비밀번호·인증번호 — 화면에 안 보이고 파일·기록에 안 남아요)')
@@ -3661,7 +3678,7 @@ function zipBytes(files) {
 function genAHK(l) {
   l = flatCalls(l);
   refreshOrphans(l);
-  genSecrets = new Set(secretVarNames(l));
+  genSecrets = new Set(secretVarNames(l)); genCut = dayCutOf(l);
   const L = [];
   L.push('#Requires AutoHotkey v2.0', '#SingleInstance Force', 'FileEncoding "UTF-8"', 'CoordMode "Mouse", "Screen"',
     'CoordMode "Pixel", "Screen"', 'SetTitleMatchMode 2', 'SetKeyDelay 30', 'SetMouseDelay 30',
@@ -4018,7 +4035,7 @@ function emitAHK(steps, L, pad0, ctx) {
       const n = `"${ahkStr(cleanVarName(s.name))}"`;
       if (s.from === 'clip') L.push(pad + `MacroVars[${n}] := A_Clipboard`);
       else if (s.from === 'read') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 화면 글자 읽기] 는 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
-      else if (s.from === 'date') { L.push(pad + `dte := ${ahkDay(s)}`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
+      else if (s.from === 'date') { const c = cutFor(s); if (c) L.push(pad + `dt0 := DateAdd(A_Now, -${c}, "Hours")   ; 하루가 ${c}시에 바뀜 (작업방 설정)`); L.push(pad + `dte := ${ahkDay(s, c ? 'dt0' : 'A_Now')}`); L.push(pad + `MacroVars[${n}] := ${ahkDatePart(s.datePart)}`); }
       else if (s.from === 'ask') L.push(pad + `MacroVars[${n}] := InputBox("${ahkStr(String(s.askText || '값을 입력하세요'))}", "매크로 설계소", ${s.secret === true ? '"Password"' : ''}, "${s.secret === true ? '' : ahkStr(String(s.askDefault || ''))}").Value`);
       else if (s.from === 'textop') L.push(pad + `MacroVars[${n}] := TextOp(${ahkFill(s.value)}, "${textOpOf(s)}", ${ahkFill(s.a)}, ${ahkFill(s.b)}, ${textOpN(s)})   ; [변수 ← 글자 다듬기]`);
       else if (s.from === 'calc') L.push(pad + `MacroVars[${n}] := ""   ; [변수 ← 계산] 은 .ahk 에서 안 돼 빈 값이 들어가요 — 무설치(윈도우)를 쓰세요.`);
@@ -4330,6 +4347,9 @@ public static class McIcon {
   }
 }`;
 const ONE_NAME = 'MacroStudio-run';   // 🖥️ 한 번에 하나만 도는 자물쇠 이름 (K7: 무설치·파이썬이 같이 씀)
+let genCut = 0;   // 하루가 바뀌는 시각 (작업방 설정 dayCut)
+function cutFor(s) { return TIME_PARTS.has(s.datePart) ? 0 : genCut; }
+let genHide = false;   // 실행 기록에서 넣은 글자를 가리나 (작업방 설정 hideLog)
 let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -11792,7 +11812,7 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
     '  while($true){   # 칸 읽기 — 못 읽으면 멈춰 묻기',
     `    $rv${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} (${psStr(col)} + $rr${k})`,
     `    if($null -ne $rv${k}){ break }`,
-    `    RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
+    `    RunLog ${psStr('▶ ' + logSay(s) + logTag(s))}   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
     `    if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ break }   # F7 = 반복 끝`,
     '  }',
     `  if($null -eq $rv${k}){ $rm = '[주의] 📗 ' + ${psStr(col)} + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rm -ForegroundColor Yellow; RunLog $rm; break }`,
@@ -11805,7 +11825,7 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
     ...(rowsCols(s).length ? [
       ...(rowsRec(s) ? [`  $script:rowRec = $mk${k}.Up`] : []),
       `  $rx${k} = $true; foreach($c${k} in @(${rowsCols(s).map(c => `,@(${psStr(c.col)}, ${psStr(c.name)}, ${psStr(c.as)})`).join('; ')})){   # 이 줄의 다른 열`,
-      `    while($true){ $rw${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ($c${k}[0] + $rr${k}) $c${k}[2]; if($null -ne $rw${k}){ break }; RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}; if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ $rx${k} = $false; break } }`,
+      `    while($true){ $rw${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ($c${k}[0] + $rr${k}) $c${k}[2]; if($null -ne $rw${k}){ break }; RunLog ${psStr('▶ ' + logSay(s) + logTag(s))}; if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ $rx${k} = $false; break } }`,
       `    if(-not $rx${k}){ $rt = '[주의] 📗 ' + $c${k}[0] + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rt -ForegroundColor Yellow; RunLog $rt; break }`,
       `    SetVar $c${k}[1] ([string]$rw${k}).Trim()`,
       '  }',
@@ -11827,7 +11847,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
     'while True:   # 칸 읽기 — 못 읽으면 멈춰 묻기',
     `    _rv${k} = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(col)} + str(_rr${k}))`,
     `    if _rv${k} is not None: break`,
-    `    run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
+    `    run_log(${pyJ('▶ ' + logSay(s) + logTag(s))})   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
     '    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]',
     "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
     `    if error_pause(_msg, keys=${pyJ(ROWS_KEYS)}) == 'skip': break   # F7 = 반복 끝`,
@@ -11845,7 +11865,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
       '    while True:',
       `        _rw${k} = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, _c${k}[0] + str(_rr${k}), _c${k}[2])`,
       `        if _rw${k} is not None: break`,
-      `        run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})`,
+      `        run_log(${pyJ('▶ ' + logSay(s) + logTag(s))})`,
       `        if error_pause("엑셀 칸을 읽지 못했어요: " + _xl_msg[0], keys=${pyJ(ROWS_KEYS)}) == 'skip': _rx${k} = False; break`,
       `    if not _rx${k}: _rt = "[주의] 📗 " + _c${k}[0] + str(_rr${k}) + " 칸을 못 읽어 반복을 끝내요 (F7)"; print(_rt); run_log(_rt); break`,
       `    V[_c${k}[1]] = _rw${k}.strip()`,
@@ -11870,7 +11890,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.hideLog === true; genCut = dayCutOf(l); genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
   genHeal = healMode(l); genRoot = l.steps;
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -12300,7 +12320,7 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + 'Pump');
     P.push(pad + `Write-Host ${psStr('▶ ' + runNo(s) + runSay(s) + (note ? '  — ' + note : ''))}`);
     if (genShot && showsSecret(s)) P.push(pad + '$script:ShotHide = $true   # 비밀 값을 쓰는 동작: 화면에 보일 수 있어 이 뒤로는 화면 사진을 안 찍음');
-    P.push(pad + `RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
+    P.push(pad + `RunLog ${psStr('▶ ' + logSay(s) + logTag(s))}`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
     // 한 단계씩이면 여기서 멈춤. 건너뛰면(F6) 이 동작 — 묶음이면 안의 동작까지 — 을 통째로 안 함 (D12)
     P.push(pad + (isContainer(s) ? 'if(StepGate 1){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 묶음 통째로 건너뛰기)' : 'if(StepGate){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 동작 건너뛰기)'));
     const padG = pad0 + '  '; pad = padG;
@@ -12404,7 +12424,7 @@ function genPSSetVar(s) {
     `  if($null -ne $xv){ SetVar ${k} $xv; Write-Host (${psStr('   {' + nm + '} = ')} + $xv); break }`,
     `  if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg)) -eq 'skip'){ SetVar ${k} ''; break }`, '}'];
   if (s.from === 'clip') return [`SetVar ${k} (GetClip)`];
-  if (s.from === 'date') { return [...(dateBaseOf(s) === 'today' ? [`$dte = ${psDay(s)}`] : ['$dt0 = Get-Date', `$dte = ${psDay(s, '$dt0')}`]), `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
+  if (s.from === 'date') { const c = cutFor(s); return [...(c ? [`$dt0 = (Get-Date).AddHours(-${c})   # 하루가 ${c}시에 바뀜 (작업방 설정)`, `$dte = ${psDay(s, '$dt0')}`] : dateBaseOf(s) === 'today' ? [`$dte = ${psDay(s)}`] : ['$dt0 = Get-Date', `$dte = ${psDay(s, '$dt0')}`]), `SetVar ${k} (${psDatePart(s.datePart)})`, `Write-Host (${psStr('   {' + nm + '} = ')} + (GetVar ${k}))`]; }
   if (s.from === 'ask') {
     if (s.secret === true) return [`SetVar ${k} (AskSec ${k} ${psStr(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
     const def = String(s.askDefault || ''); const label = String(s.askText || '값을 입력하세요') + (def ? ` (기본값 ${def} — 그냥 엔터)` : '');
@@ -13193,7 +13213,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.hideLog === true; genCut = dayCutOf(l); genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -13897,7 +13917,7 @@ function emitPY(steps, out0, ctx) {
     out0.push('control()');
     out0.push(`print(${pyJ('▶ ' + runNo(s) + runSay(s) + (note ? '  — ' + note : ''))})`);
     if (genShot && showsSecret(s)) out0.push('_shot["hide"] = True   # 비밀 값을 쓰는 동작: 화면에 보일 수 있어 이 뒤로는 화면 사진을 안 찍음');
-    out0.push(`run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
+    out0.push(`run_log(${pyJ('▶ ' + logSay(s) + logTag(s))})`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
     const body = [];   // 이 동작 코드 전체 → 아래에서 if step_gate(): 안에 넣음 (한 단계씩에서 F6 이면 통째로 건너뜀, D12)
     const cf = s.confirm && asksFirst(s);   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
     const out = cf ? [] : body;
@@ -14016,7 +14036,7 @@ function genPYSetVar(s) {
     `    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]`, "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
     `    if error_pause(_msg) == 'skip': V[${k}] = ''; break`];
   if (s.from === 'clip') return [`V[${k}] = get_clip()`];
-  if (s.from === 'date') { return [`_dte = ${pyDay(s)}`, `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
+  if (s.from === 'date') { const c = cutFor(s); return [...(c ? [`_dt0 = datetime.datetime.now() - datetime.timedelta(hours=${c})   # 하루가 ${c}시에 바뀜 (작업방 설정)`, `_dte = ${pyDay(s, '_dt0')}`] : [`_dte = ${pyDay(s)}`]), `V[${k}] = ${pyDatePart(s.datePart)}`, `print(${pyJ('   {' + nm + '} = ')} + V[${k}])`]; }
   if (isSecAsk(s)) return [`V[${k}] = ask_sec(${k}, ${pyJ(String(s.askText || '값을 입력하세요'))})`];   // 가림: 화면·기록에 안 남음. 프로그램이 기억하던 것이 있으면 안 물음 (M1)
   if (s.from === 'ask') { const label = String(s.askText || '값을 입력하세요'); return ['wait_man(); focus_console()   # 물어보기: 실행 창을 앞으로 (안 그러면 다른 창에 입력돼 멈춘 듯 보임)', `V[${k}] = (input(${pyJ(label + ': ')}).strip() or ${pyJ(String(s.askDefault || ''))})`]; }
   if (s.from === 'read') {
@@ -20230,6 +20250,17 @@ function pyDryFns() {
     '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
   ];
 }
+/* 🙈 실행 기록에서 넣은 글자 가리기 (작업방 설정 hideLog). 실행할 때 생기는 말에는 원래 값이 안 들어가므로(글자 수·칸 수만) 동작 이름에 든 것만 가리면 됨. {변수}만 적힌 것은 값이 아니라 그대로 */
+const LOG_HID = '●●●●';
+function logHide(s) {
+  if (!genHide || !s) return s; const typed = v => !!String(v ?? '').replace(/\{[^{}\s]{1,40}\}/g, '').trim();
+  if (s.type === 'text') return typed(s.text) ? { ...s, text: LOG_HID } : s;
+  if (isSetStep(s)) return typed(s.value) && !(setKind(s) === 'checkbox' && setOnOff(s.value) >= 0) && !(setKind(s) === 'radio' && String(s.value).trim() === '1') ? { ...s, value: LOG_HID } : s;
+  if (s.type === 'excel') return s.src !== 'clip' && typed(s.value) ? { ...s, value: LOG_HID } : s;
+  if (s.type === 'setvar') return (!s.from || ['text', 'calc'].includes(s.from)) && typed(s.value) ? { ...s, value: LOG_HID } : s;
+  return s;
+}
+function logSay(s) { return runSay(logHide(s)); }
 function logTag(s) { const id = String((s && s.id) || '').replace(/[^0-9A-Za-z_-]/g, ''); return id ? '  #' + id : ''; }   // 실행 기록 한 줄 끝 표
 const SHOT_KEEP = 30;   // 📷 실패 사진은 최근 몇 장까지
 /* 비밀 값이 화면에 보일 수 있는 동작 (글자 입력·값 넣기는 넣은 칸이 비밀번호 칸인지 실행할 때 봄) */
@@ -20295,10 +20326,13 @@ function pyShotFns(l) {
     '    _shot["hide"] = True',
   ];
 }
+const LOG_KEEP = [30, 90, 365];   // 🧹 오래된 실행 기록 지우기 (사람이 켠 것만)
+function logKeepDays(l) { const n = Number(l && l.logKeep); return LOG_KEEP.includes(n) ? n : 0; }
 function psRunLogFns(l) {
   return [
     '# 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩 (시작·동작·오류·확인·AI 답). 실패해도 매크로는 계속',
     '$script:RunLogFile = $null',
+    ...(logKeepDays(l) ? [`try { $old = (Get-Date).Date.AddDays(-${logKeepDays(l)}); @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '실행기록') -ErrorAction Stop | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^(\\d{4}-\\d\\d-\\d\\d)\\.log$' } | Where-Object { $d = [DateTime]::MinValue; [DateTime]::TryParseExact($_.Name.Substring(0, 10), 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$d) -and $d -lt $old }) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue } } catch {}   # 🧹 작업방 설정에서 켠 것: ${logKeepDays(l)}일 지난 실행기록\\날짜.log 만 지움`] : []),
     'function RunLog($msg){',
     '  if($script:strip){ StripLog ([string]$msg) }',
     '  try {',
@@ -20316,6 +20350,7 @@ function psRunLogFns(l) {
 function pyRunLogFns(l) {
   return [
     '_runlog = [None]',
+    ...(logKeepDays(l) ? [`try:   # 🧹 작업방 설정에서 켠 것: ${logKeepDays(l)}일 지난 실행기록\\날짜.log 만 지움`, `    _old = datetime.date.today() - datetime.timedelta(days=${logKeepDays(l)}); _ld = os.path.join(BASE_DIR, '실행기록')`, '    for _n in os.listdir(_ld):', '        if not re.match(r"^\\d{4}-\\d\\d-\\d\\d\\.log$", _n, re.A) or not os.path.isfile(os.path.join(_ld, _n)): continue', '        try:', '            if datetime.date(*map(int, _n[:10].split("-"))) < _old: os.remove(os.path.join(_ld, _n))', '        except Exception: pass', 'except Exception: pass'] : []),
     'def run_log(msg):   # 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩. 실패해도 매크로는 계속',
     '    try:',
     '        if not _runlog[0]:',

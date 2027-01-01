@@ -61,12 +61,12 @@ function flowTextOp(s, op, a, b, n) {
   if (op === 'line') { const ls = s.replace(/\r\n?/g, '\n').split('\n'); return n <= ls.length ? ls[n - 1] : ''; }
   return s;
 }
-function flowDay(base, off, now) {   // 매크로와 같은 규칙 (psDay·pyDay·ahkDay)
-  const d = new Date(now || Date.now()), k = Object.hasOwn(DATE_BASE, base) ? base : 'today'; if (k !== 'today') { d.setDate(1); if (k === 'last') d.setMonth(d.getMonth() + 1); if (k === 'pfirst') d.setMonth(d.getMonth() - 1); }
+function flowDay(base, off, now, cut) {   // 매크로와 같은 규칙 (psDay·pyDay·ahkDay). cut = 하루가 바뀌는 시각 (dayCutOf)
+  const d = cutNow(now, cut), k = Object.hasOwn(DATE_BASE, base) ? base : 'today'; if (k !== 'today') { d.setDate(1); if (k === 'last') d.setMonth(d.getMonth() + 1); if (k === 'pfirst') d.setMonth(d.getMonth() - 1); }
   d.setDate(d.getDate() + (k === 'last' || k === 'plast' ? -1 : 0) + (Number(off) || 0)); return d;
 }
-function flowDate(part, off, now, base) {
-  const d = flowDay(base, off, now);
+function flowDate(part, off, now, base, cut) {
+  const d = flowDay(base, off, now, TIME_PARTS.has(part) ? 0 : cut);
   const p2 = n => String(n).padStart(2, '0');
   return ({ yyyy: String(d.getFullYear()), M: String(d.getMonth() + 1), MM: p2(d.getMonth() + 1), d: String(d.getDate()), dd: p2(d.getDate()), date: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`,
     datek: `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`, dot: `${d.getFullYear()}.${p2(d.getMonth() + 1)}.${p2(d.getDate())}`, slash: `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())}`, num: `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`, HH: p2(d.getHours()), mm: p2(d.getMinutes()), time: `${p2(d.getHours())}:${p2(d.getMinutes())}` })[part] || '';
@@ -208,7 +208,7 @@ function flowRun(l, answers, opts) {
             setV(depth, s, s.name, v, '글자 다듬기');
             if (v === '' && fill(s.value) !== '') put(depth, s, 'warn', '글자 다듬기 결과가 비었어요 (찾는 글자가 없거나 범위 밖) — PC에선 [주의]만 띄우고 계속');
           }
-          else if (from === 'date') setV(depth, s, s.name, flowDate(s.datePart, s.dateOffset, opts.now, s.dateBase), `${dayWord(s.dateBase, s.dateOffset)} 기준`);
+          else if (from === 'date') setV(depth, s, s.name, flowDate(s.datePart, s.dateOffset, opts.now, s.dateBase, dayCutOf(l)), `${dayWord(s.dateBase, s.dateOffset)} 기준${dayCutOf(l) && !TIME_PARTS.has(s.datePart) ? `, ${dayCutOf(l)}시 전은 전날` : ''}`);
           else if (from === 'ask') setV(depth, s, s.name, s.secret === true ? '••••' : ask({ id: s.id, kind: 'text', label: `실행할 때 물어요: ${s.askText || '값을 입력하세요'}`, placeholder: s.askDefault || '' }), s.secret === true ? '가림(값은 실행할 때만)' : '물어봄');
           else if (from === 'excel') setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: `엑셀 ${fill(String(s.cell || '').toUpperCase())} 칸의 값 (비었으면 그냥 다음)`, placeholder: '' }), `엑셀 ${fill(String(s.cell || '').toUpperCase())}`);
           else setV(depth, s, s.name, ask({ id: s.id, kind: 'text', label: from === 'clip' ? '클립보드에 들어 있을 값' : `화면에서 읽을 ${s.read === 'number' ? '숫자' : '글자'}`, placeholder: '' }), from === 'clip' ? '클립보드' : '화면에서 읽음');
