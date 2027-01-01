@@ -21,7 +21,7 @@ const psS = t => t.replace(/''/g, "'"), pyS = t => JSON.parse(`"${t}"`), N = ste
 const psShow = [...ps.matchAll(/^\s*Write-Host '▶ (.*)'\s*$/gm)].map(m => psS(m[1])), pyShow = [...py.matchAll(/^\s*print\("▶ (.*)"\)\s*$/gm)].map(m => pyS(m[1])), psLog = [...ps.matchAll(/^\s*RunLog '▶ (.*)'\s*$/gm)].map(m => psS(m[1])), pyLog = [...py.matchAll(/^\s*run_log\("▶ (.*)"\)\s*$/gm)].map(m => pyS(m[1]));
 const at = i => (i < N - 2 ? i : N - 1), want = SAY.map(([, w], i) => `${at(i) + 1}/${N}번 · ${w}`); want.splice(-1, 0, `${N - 1}/${N}번 · 2번 반복 (동작 1개)`, `${N - 1}/${N}번 안 1번 · '그 외 '기타'' 단추 누르기`);
 eq(psShow, want, 'PS: 검은 창의 줄'); eq(pyShow, want, '파이썬: 검은 창의 줄');
-const wlog = SAY.map(([, w], i) => `${w}  #s${i}`); wlog.splice(-1, 0, '2번 반복 (동작 1개)  #rp', "'그 외 '기타'' 단추 누르기  #in"); eq(psLog, wlog, 'PS: 실행 기록의 줄'); eq(pyLog, wlog, '파이썬: 실행 기록의 줄');
+const wlog = SAY.map(([, w], i) => `${w.replace(/"(홍길동|생산팀|안녕하세요)"/, '"●●●●"')}  #s${i}`);   /* 기록에는 넣은 글자를 가려 적음 */ wlog.splice(-1, 0, '2번 반복 (동작 1개)  #rp', "'그 외 '기타'' 단추 누르기  #in"); eq(psLog, wlog, 'PS: 실행 기록의 줄'); eq(pyLog, wlog, '파이썬: 실행 기록의 줄');
 ok(![ps, py].some(t => /S3cret!/.test([...t.matchAll(/▶ .*/g)].join('\n'))), '비밀번호 칸에 그대로 적은 값은 창·기록의 말에 없음');
 { const words = [ps, py].map(t => [...t.matchAll(/^.*(?:\$msg|_msg) = .*$/gm)].join('\n')); ok(words.every(t => !/웹 요소|콤보 상자|기록 자리/.test(t)), '오류 글에 "웹 요소·콤보 상자·기록 자리"가 없음'); }
 /* ② 창 제목·첫 줄: 우리 창이라는 표시로 끝나고, 저절로 돌 때는 제목을 안 바꾸고, 이상한 이름도 글자로만 */

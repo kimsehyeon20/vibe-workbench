@@ -20250,7 +20250,7 @@ function pyDryFns() {
     '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
   ];
 }
-/* 🙈 실행 기록에서 넣은 글자 가리기 (처음부터. 작업방 설정 logText = 그대로 적기). 실행할 때 생기는 말에는 원래 값이 안 들어가므로(글자 수·칸 수만) 동작 이름에 든 것만 가리면 됨. {변수}만 적힌 것은 값이 아니라 그대로 */
+/* 🙈 실행 기록에서 넣은 글자 가리기 (처음부터. 작업방 설정 logText = 그대로 적기). 실행할 때 생기는 말에는 넣은 글이 안 들어가므로(글자 수·칸 수만) 동작 이름과 사람이 친 답만 가리면 됨. 화면에서 본 것(값 확인이 틀렸을 때의 값·저장 뒤의 답)은 까닭을 알아야 해서 그대로 적음. {변수}만 적힌 것은 값이 아니라 그대로 */
 const LOG_HID = '●●●●';
 function logHide(s) {
   if (!genHide || !s) return s; const typed = v => !!String(v ?? '').replace(/\{[^{}\s]{1,40}\}/g, '').trim();
@@ -20449,7 +20449,7 @@ function psAiFuncs() {
     '  while($true){',
     "    if($opts.Count -gt 0){ $i = 0; Write-Host ('   ' + (($opts | ForEach-Object { $i++; ([string]$i + ') ' + $_) }) -join '    ')) }",
     "    $a = ([string](Read-Host '답')).Trim()",
-    "    if($opts.Count -eq 0){ RunLog ('[사람] ' + $q + ' → ' + $a); return $a }",
+    "    if($opts.Count -eq 0){ RunLog ('[사람] ' + $q + ' → ' + " + (genHide ? psStr(LOG_HID) : '$a') + "); return $a }",   // 사람이 친 답도 넣은 글자
     "    $pick = $null",
     "    if($a -match '^\\d+$' -and [int]$a -ge 1 -and [int]$a -le $opts.Count){ $pick = $opts[[int]$a - 1] }",
     "    elseif($kind -eq 'yesno' -and $a -match '^(y|yes|예|네|ㅇ|ㅛ)$'){ $pick = '예' }",
@@ -20586,7 +20586,7 @@ function pyAiFuncs() {
     '    while True:',
     '        if opts: print("   " + "    ".join(f"{i}) {o}" for i, o in enumerate(opts, 1)))',
     '        a = input("답: ").strip()',
-    '        if not opts: run_log("[사람] " + q + " → " + a); return a',
+    '        if not opts: run_log("[사람] " + q + " → " + ' + (genHide ? pyJ(LOG_HID) : 'a') + '); return a',
     '        pick = None',
     '        if a.isdigit() and 1 <= int(a) <= len(opts): pick = opts[int(a) - 1]',
     '        elif kind == "yesno" and a.lower() in ("y", "yes", "예", "네", "ㅇ", "ㅛ"): pick = "예"',

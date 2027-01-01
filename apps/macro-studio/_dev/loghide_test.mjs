@@ -18,7 +18,7 @@ const steps = [
   { id: 't', type: 'text', text: V.a }, { id: 't2', type: 'text', text: V.a, clip: true }, { id: 't3', type: 'text', text: `{이름} ${V.a}` }, { id: 't4', type: 'text', text: '{이름}' },
   { id: 'w', ...F({ value: V.b }) }, { id: 'w2', ...F({ name: '종류', ctype: 'combobox', value: V.b }) }, { id: 'w3', ...F({ name: '동의', ctype: 'checkbox', value: '1' }) }, { id: 'w4', ...F({ value: V.b, notfound: 'stop' }) },
   { id: 'e', type: 'excel', value: V.c, pos: 'cell', cell: 'B3' }, { id: 'v', type: 'setvar', name: '이름', from: 'text', value: V.d },
-  { id: 'g', type: 'repeat', mode: 'count', count: 2, children: [{ id: 'g1', type: 'text', text: V.e }] }];
+  { id: 'q', type: 'aiask', who: 'human', question: '받는 사람은?', options: '', saveTo: '답' }, { id: 'g', type: 'repeat', mode: 'count', count: 2, children: [{ id: 'g1', type: 'text', text: V.e }] }];
 
 /* ---------- 가리기 ---------- */
 const logs = (t, re) => t.split('\n').filter(x => re.test(x)), RE = { ps: /RunLog\b/, py: /run_log\(/ }, all = Object.values(V);
@@ -30,6 +30,8 @@ for (const [k, gen] of [['ps', ps], ['py', py]]) {
   eq([line(L, 't4'), line(L, 'w3')], [line(M, 't4'), line(M, 'w3')], `${k}: 변수 이름·켜기는 그대로`); ok(/이름/.test(line(L, 'w')) && /B3/.test(line(L, 'e')), `${k}: 어느 칸인지는 남음 ${line(L, 'w')}`);
   const bare = t => t.split('\n').filter(x => !RE[k].test(x)).join('\n').replace(/,"logText":true/, ''); eq(bare(on) === bare(off), true, `${k}: 기록 말고는 만들어지는 것이 같음 (끝에 붙는 작업방 글의 설정 하나만 다름)`);
 }
+
+for (const [k, gen, re] of [['ps', ps, /RunLog \('\[사람\] ' \+ \$q \+ ' → ' \+ (\S+)\); return \$a/], ['py', py, /run_log\("\[사람\] " \+ q \+ " → " \+ (\S+)\); return a/]]) eq([{}, { logText: true }].map(o => (re.exec(gen(LOOP(steps, o))) || [])[1].replace(/["']/g, '')), ['●●●●', k === 'ps' ? '$a' : 'a'], `${k}: 사람이 친 답도 가림`);
 
 /* ---------- 오래된 기록 지우기 ---------- */
 const day = n => { const d = new Date(Date.now() - n * 86400e3), z = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
