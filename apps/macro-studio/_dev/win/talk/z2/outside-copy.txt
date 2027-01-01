@@ -1,3 +1,5 @@
+# 녹화하는 도중 밖에서 복사한 글을 붙여 넣은 것 → 돌릴 때 다른 글이 복사돼 있어도 그 글이 들어가고, 끝나면 복사해 둔 글이 돌아옴
+# 맞으면: 사유 칸 = copied outside · 마지막 clip = lunch gimbap
 open 업무포털
 winpos "업무포털" 0 0 760 850
 click "연차 신청" "업무포털"
@@ -8,11 +10,11 @@ wait 1
 click "● 녹화" "매크로 설계소"
 waitfor "녹화 중" 25
 wait 2
-click 300 470
+click 300 340
 wait 1
-list "업무포털"
 paste "copied outside"
 wait 1
+look
 click "임시 저장" "업무포털"
 wait 1
 key enter
@@ -21,15 +23,31 @@ look
 key f9
 wait 3
 look
-clip
+list "매크로 설계소"
+click 20 780
+wait 1
 click "홈" "업무포털"
 wait 1
 click "연차 신청" "업무포털"
 wait 1
+click "이름 두 글자" "업무포털"
+paste "lunch gimbap"
+wait 1
+click "홈" "업무포털"
+wait 1
+click "연차 신청" "업무포털"
+wait 1
+look
+clip
 click 1345 430
 click "▶ 실행" "매크로 설계소"
 wait 1
+look
 click "▶ 진짜로 실행" "매크로 설계소"
 wait 22
 look
 clip
+click 20 780
+wait 1
+look
+list "업무포털"
