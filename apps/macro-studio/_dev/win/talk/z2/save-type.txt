@@ -39,4 +39,10 @@ click "▶ 진짜로 실행" "매크로 설계소"
 wait 22
 look
 windows
+close "Confirm Save As"
+wait 1
+click 400 30
+wait 1
+look
+list "Save As"
 file "문서"
