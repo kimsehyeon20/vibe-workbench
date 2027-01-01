@@ -3,9 +3,9 @@
 open notepad
 wait 3
 winpos "Notepad" 0 0 760 500
-mkfile "%RUNNER_TEMP%\pc\macro-studio\macro-1\실행기록\2026-01-01.log" "old"
-mkfile "%RUNNER_TEMP%\pc\macro-studio\macro-1\실행기록\메모.log" "mine"
-file "%RUNNER_TEMP%\pc\macro-studio\macro-1\실행기록"
+mkfile "바탕화면\macro-studio\macro-1\실행기록\2026-01-01.log" "old"
+mkfile "바탕화면\macro-studio\macro-1\실행기록\메모.log" "mine"
+file "바탕화면\macro-studio\macro-1\실행기록"
 click 1345 430
 wait 1
 click "▶ 실행" "매크로 설계소"
@@ -14,5 +14,5 @@ look
 click "▶ 진짜로 실행" "매크로 설계소"
 wait 22
 look
-file "%RUNNER_TEMP%\pc\macro-studio\macro-1\실행기록"
+file "바탕화면\macro-studio\macro-1\실행기록"
 list "Notepad"
