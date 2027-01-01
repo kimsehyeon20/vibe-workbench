@@ -54,7 +54,7 @@ if (ONLY.includes('cs')) try { gcc = spawnSync('gcc', ['-shared', '-fPIC', '-o',
 if (ONLY.includes('cs') && T.cs && gcc) {
   fs.writeFileSync(path.join(out, 'hit_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
   const body = [
-    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'void FakeHold(int vk, int down)', 'void FakeRaw(int flags, int data, int x, int y, int dev, int time)', 'int FakeMouseAt(int msg, int x, int y, int time)', 'void FakeStall(int on)', 'void FakeTime(int t)', 'void FakeWin(int under, int fg)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'void FakeHold(int vk, int down)', 'void FakeRaw(int flags, int data, int x, int y, int dev, int time)', 'int FakeMouseAt(int msg, int x, int y, int time)', 'void FakeStall(int on)', 'void FakeCopy(string s, int n)', 'void FakeClip0()', 'void FakeTime(int t)', 'void FakeWin(int under, int fg)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
     `  static void Tree() { FakeUia.Lag = 0; FakeUia.Rough = true; ${csTree(NODES, 'doc')} }`,
     '  static void Nap(int ms) { System.Threading.Thread.Sleep(ms); }',
     '  static string Fw = "fw=Chrome"; static void Old() { Fw = "fw="; On(); foreach (string k in new string[] { "doc", "no", "ck", "tx", "far" }) FakeUia.Flags(k, Fw); FakeUia.Flags("pop", "z=5 fw="); Fw = "fw=Chrome"; }',   // 자기를 Chrome 이라고 안 하는 프로그램
@@ -70,6 +70,8 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     '  static void Asked(int n) { for (int i = 0; i < 300 && FakeUia.Asks < n; i++) Nap(5); }',
     '  static void Keys(string s) { foreach (char c in s.ToUpperInvariant()) { FakeKey(c, 1); FakeKey(c, 0); Nap(15); } }',
     '  static string Said() { Nap(100); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) s += (s.Length > 0 ? "|" : "") + t.Type + ":" + t.Text; return s; }',
+    '  static void Combo(int k) { FakeKey(0x11, 1); FakeHold(0x11, 1); FakeKey(k, 1); FakeKey(k, 0); FakeHold(0x11, 0); FakeKey(0x11, 0); }',
+    '  static string Pastes() { Nap(900); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) if (t.Type == "text" || t.Type == "hotkey") s += (s.Length > 0 ? "|" : "") + (t.Type == "text" ? (t.Clip ? "글:" : "") + t.Text : t.Preset); return s; }',
     '  static object Ready() { return typeof(RecHook).GetField("ready", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
     '  static T Field<T>(string n) { return (T)typeof(RecHook).GetField(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
     '  static int Age() { object a = Ready(); return a == null ? -1 : Environment.TickCount - (int)a.GetType().GetField("Tick").GetValue(a); }',
@@ -133,6 +135,12 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['lostlate', 'On(); Keys("ab"); Nap(1700); FakeKey(0x54, 0); Keys("c"); return Said();'],
     ['lostctrl', 'On(); Keys("ab"); FakeKey(0x11, 1); FakeKey(0x54, 0); FakeKey(0x11, 0); Keys("c"); return Said();'],
     ['lostheld', 'Tree(); FakeHold(0x54, 1); On(); Keys("a"); FakeKey(0x54, 0); FakeHold(0x54, 0); Keys("b"); return Said();'],   // 녹화를 켤 때 누르고 있던 키
+    // 📋 붙여넣은 것이 밖에서 복사해 온 글이면 그 글을 적음 · 녹화 중에 Ctrl+C 로 복사한 것이면 키 그대로. 첫 번째 = PC 를 켠 뒤 처음 하는 복사(번호 0 에서, 진짜 윈도우에서 놓쳤음)
+    ['clipfirst', 'FakeClip0(); On(); Nap(100); FakeCopy("out", 3); Combo(0x56); return Pastes();'],
+    ['clipfirst2', 'FakeClip0(); On(); Nap(100); FakeCopy("out", 3); Nap(900); Combo(0x56); return Pastes();'],
+    ['clipnext', 'FakeClip0(); FakeCopy("old", 1); On(); Nap(100); FakeCopy("out", 2); Combo(0x56); return Pastes();'],
+    ['clipold', 'FakeClip0(); FakeCopy("old", 1); On(); Nap(300); Combo(0x56); return Pastes();'],
+    ['clipmine', 'FakeClip0(); On(); Nap(100); Combo(0x43); FakeCopy("mine", 1); Nap(400); Combo(0x56); string s = Pastes(); FakeClip0(); return s;'],
     ['roll', 'On(); FakeKey(0x4E, 1); FakeKey(0x4F, 1); FakeKey(0x4E, 0); FakeKey(0x54, 1); FakeKey(0x4F, 0); FakeKey(0x54, 0); FakeKey(0x54, 1); FakeKey(0x54, 1); FakeKey(0x54, 0); return Said();'],   // 겹쳐 치기 · 꾹 누르기
     ['key2', 'On(); Rest(610, 610); FakeKey(0x74, 1); FakeKey(0x74, 0); Modal("뜬 단추"); Tap(610, 610, 300); string s = Off(); return s.Substring(s.LastIndexOf(\'|\') + 1);'],
     ['soon', 'On(); Rest(610, 610); for (int i = 0; i < 800 && Field<int>("gap") < 2000; i++) Nap(5); FakeKey(0x74, 1); FakeKey(0x74, 0); Nap(60); int t0 = Environment.TickCount; while (Ready() == null && Environment.TickCount - t0 < 2500) Nap(5); int ms = Environment.TickCount - t0; Off(); return (ms < 900) + "";'],
@@ -175,6 +183,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   ok(+g.idle >= 3 && +g.idle <= 6, `가만히 2.2초: 점점 뜸하게 몇 번만 (${g.idle})`);
   eq([g.move, g.press, g.own, g.pause, g.noname, g.stuck], ['0', '0', '0', '0', '0', 'OK'], '안 물어야 할 때: 움직이는 중·누르고 있는 중·녹화기 창·잠깐 멈춤·이름 안 쓰는 녹화 (누른 채 멈췄다 이어도 다시 물음)');
   eq([g.lost, g.lostfirst, g.lostlate, g.lostctrl, g.lostheld, g.roll], ['text:note1', 'text:ab', 'text:abc', 'text:abc', 'text:ab', 'text:nottt'], '녹화: 누르는 신호가 빠진 글자는 떼는 신호로 되살림 · 처음·한참 뒤·단축키·누르고 있던 키는 안 적음 · 겹쳐 치기는 그대로');
+  eq([g.clipfirst, g.clipfirst2, g.clipnext, g.clipold, g.clipmine], ['글:out', '글:out', '글:out', '글:old', 'copy|paste'], '녹화: 밖에서 복사해 온 글은 그 글로 (PC 를 켠 뒤 처음 하는 복사도) · 녹화 중에 복사한 것은 키 그대로');
   eq([g.gapname, g.gapup, g.gapdown].map(s => (s || '').replace(/wait\|/g, '')), ['저장|확인|저장', '저장|확인,1', '저장,1'], '훅이 놓친 누름: 제 차례에 이름으로 · 떼는 것만 · 누르는 것만 놓쳐도 한 번 누른 것으로');
   eq(g.gapseat, 'click:130:130:-:True:1,2', '훅이 놓친 누름: 무엇이었는지 못 봤으면 자리로만 적고 까닭을 남김');
   eq(g.gaptype, 'webclick click text', '훅이 놓친 누름이 그 뒤에 친 글자보다 앞에');

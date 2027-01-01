@@ -122,3 +122,17 @@ void FakeHold(int vk, int down) { if (down && !held[vk & 255]) tapped[vk & 255] 
 int FakeClicks(void) { int n = clicks; clicks = 0; return n; }   /* 녹화기 재생이 누른 횟수 (읽으면 0으로) · 마지막으로 누른 자리 */
 int FakeClickX(void) { return cx; }
 int FakeClickY(void) { return cy; }
+/* 클립보드(녹화기 McClip·Watch): 번호는 0 에서 시작(PC 를 켠 뒤 아무도 복사 안 함). FakeCopy(글, n) = 다른 프로그램이 글을 넣음(번호가 n 만큼 오름) */
+static uint32_t clipNo; static uint16_t clipTx[256]; static int clipOn;
+uint32_t GetClipboardSequenceNumber(void) { return clipNo; }
+int OpenClipboard(intptr_t h) { return 1; }
+int CloseClipboard(void) { return 1; }
+int IsClipboardFormatAvailable(uint32_t f) { return f == 13 && clipOn; }
+intptr_t GetClipboardData(uint32_t f) { return f == 13 && clipOn ? (intptr_t)clipTx : 0; }
+uint32_t RegisterClipboardFormat(void *n) { return 0xC001; }
+uint32_t RegisterClipboardFormatW(void *n) { return 0xC001; }
+intptr_t GlobalLock(intptr_t h) { return h; }
+int GlobalUnlock(intptr_t h) { return 1; }
+uintptr_t GlobalSize(intptr_t h) { return sizeof(clipTx); }
+void FakeCopy(char *s, int n) { int i = 0; for (; s[i] && i < 255; i++) clipTx[i] = (uint8_t)s[i]; clipTx[i] = 0; clipOn = 1; clipNo += (uint32_t)n; }
+void FakeClip0(void) { clipNo = 0; clipOn = 0; }

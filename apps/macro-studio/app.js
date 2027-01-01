@@ -17340,9 +17340,9 @@ public class RecHook {
   // 기록하는 동안 바뀐 것도(Z2-C), 녹화된 동작이 복사했을 수 없으면 밖에서 온 글: 다른 프로그램이 넣음·폰과 함께 쓰는 클립보드. 조금이라도 녹화된 동작 때문일 수 있으면 키 그대로 (재생 때 새로 복사하니까)
   volatile uint clipNow; int clipOurs; bool clipMine;   // 지금까지 본 번호 · 녹화된 동작이 복사한 때
   void Watch(uint n, long t) {
-    if (n == 0 || n == clipNow) return; uint was = clipNow; clipNow = n; if (was == 0 || n == clipOut) return;
+    if (n == 0 || n == clipNow) return; uint was = clipNow; clipNow = n; if (n == clipOut) return;   // was == 0 = PC 를 켠 뒤 아무도 복사 안 했던 것 → 지금 것이 처음 온 글
     RecStep s = Core.Latest; bool near = s != null && t - s.T1 <= 3000, key = near && s.Type == "hotkey", again = near && (key && s.Preset == "paste" || s.Type == "text" && s.Clip);
-    if (again) { if (was == clipOut) { clipOut = n; if (clipSeen == was) clipSeen = n; } return; }   // 붙여넣는 것을 보고 그 프로그램이 마저 채움
+    if (again && was != 0) { if (was == clipOut) { clipOut = n; if (clipSeen == was) clipSeen = n; } return; }   // 붙여넣는 것을 보고 그 프로그램이 마저 채움
     bool mine = near && !(key && s.Preset == "tab") && !(s.Target != null && s.Target.CType == "edit" && s.Act != "set" && s.Type == "webclick");
     if (mine || (clipMine && Environment.TickCount - clipOurs < 5000)) { clipMine = true; if (mine) clipOurs = Environment.TickCount; }   // 복사한 것을 다른 도구가 곧바로 다시 넣는 일이 있음
     else { clipMine = false; clipOut = n; }
