@@ -172,7 +172,7 @@ namespace System.Windows.Automation {
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
     public bool IsControlElement { get { Alive(); return !e.FakeRaw; } }
-    public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
+    public int ProcessId { get { for (AutomationElement k = e; k != null; k = k.FakeParent) if (k.FakePid != 0) return k.FakePid; return 1; } }   // 1 = fake_user32 의 다른 창들과 같은 프로그램
     public bool HasKeyboardFocus { get { Alive(); return FakeUia.Focus == e; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
     public string ClassName { get { if (s != null) { s.Need(AutomationElement.ClassNameProperty); return s.Cls; } Alive(); return e.FakeCls; } }   // 깃발 "cls=…"(글자는 %로 싼 것) = HTML 의 class
@@ -223,7 +223,7 @@ namespace System.Windows.Automation {
     public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo, FakeEdit;   // 범위(D19) · 읽기 전용 · 글자를 칠 수 있음
     public void FakeAlive() { if (FakeDead) throw new ElementNotAvailableException("가짜: 요소가 사라짐"); }
     public void SetFocus() { FakeAlive(); FakeUia.FocusTo(this); }
-    public int FakeHandle, FakeZ;   // FakeZ = 겹친 순서(z-index): 큰 것이 위 (D17)
+    public int FakeHandle, FakePid, FakeZ;   // FakeZ = 겹친 순서(z-index): 큰 것이 위 (D17)
     public AutomationElement FakeParent;
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
