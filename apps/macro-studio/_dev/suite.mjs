@@ -1,6 +1,7 @@
 // 개발용: 전체 검사를 GitHub 의 빌린 리눅스에서 (PowerShell 7·mono·크로미움이 이 컴퓨터에 없을 때). 올라간 브랜치가 돌아감 → 먼저 git push
 //   FREE_REF=claude/macro-recorder node suite.mjs all            → 네 대에 나눠 전부
 //   FREE_REF=claude/macro-recorder node suite.mjs home first     → 이름에 그 글자가 든 시험만 한 대에서
+//   FREE_REF=… node suite.mjs @83094b8 put recset                → 그 커밋의 앱으로 (언제부터 틀렸나)
 // 윈도우 7대 시험·자유 사용(free.mjs)과 같은 워크플로의 'suite' 작업. ○ = 도구가 없어 일부를 건너뛴 것(통과 아님)
 import { execFileSync } from 'node:child_process';
 const want = process.argv.slice(2).join(' ') || 'all', REPO = 'kimsehyeon20/vibe-workbench', REF = process.env.FREE_REF || 'claude/macro-recorder', WF = 'macro-studio-windows.yml', id = Date.now().toString(36), t0 = Date.now();

@@ -73,6 +73,7 @@ jobs:
         run: |
           pwsh -v; mono --version | head -1; which mcs gcc
           sudo apt-get install -y -q fonts-noto-cjk > /dev/null
+          pip install -q pillow numpy requests openpyxl
           npm i -g playwright@1.63.0 > /dev/null
           npx playwright install --with-deps chromium > /dev/null
       - name: 시험
@@ -82,6 +83,8 @@ jobs:
         run: |
           export NODE_PATH="$(npm root -g)"
           if [ "$TESTS" = all ]; then set --; else set -- $TESTS; fi
+          # @커밋 이 맨 앞에 있으면 그 커밋의 앱으로 (언제부터 틀렸나 견줄 때). 돌리는 법은 지금 것
+          case "$1" in @*) cp apps/macro-studio/_dev/run_all.mjs /tmp/; git fetch -q --depth 1 origin "${1#@}"; git rm -rq apps/macro-studio; git checkout -q FETCH_HEAD -- apps/macro-studio; cp /tmp/run_all.mjs apps/macro-studio/_dev/; shift;; esac
           node apps/macro-studio/_dev/run_all.mjs "$@"
   windows:
     if: ${{ !inputs.script && !inputs.tests }}

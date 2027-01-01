@@ -1,4 +1,4 @@
-// 개발용: _dev/*_test.mjs 를 모두 돌려 한 줄씩 요약.  node apps/macro-studio/_dev/run_all.mjs [이름 일부 …]
+// 개발용: _dev/*_test.mjs 를 모두 돌려 한 줄씩 요약.  node apps/macro-studio/_dev/run_all.mjs [이름 일부 …]  (이름을 주면 틀린 시험의 글을 다 보여 줌)
 // 시험끼리는 서로 안 기댐(출력 폴더도 따로) → CPU 개수만큼 동시에 돌림. JOBS=1 이면 하나씩. 이름을 주면 그 시험만.
 // SHARD=2/4 = 넷으로 나눈 둘째 조각만 (여러 기계에서 나란히: suite.mjs). "건너뜀"이 적힌 시험은 ○ 로 따로 셈 — 통과가 아님
 // (실제 윈도우·실제 API 는 여기서 못 봄 → HANDOFF.md 7절 '확인 못 한 것')
@@ -28,7 +28,7 @@ const one = t => new Promise(done => {
     if (!okRun) bad++;
     console.log(`${!okRun ? '✗' : skip ? '○' : '✔'} ${t.padEnd(24)} ${last.slice(0, 90)}  (${((Date.now() - t0) / 1000).toFixed(1)}초)`);
     if (okRun && skip) console.log('   ' + skip.trim().slice(0, 200));
-    if (!okRun) console.log(text.split('\n').filter(x => x.startsWith('✗')).slice(0, 8).join('\n') || text.trim().split('\n').slice(-8).join('\n'));
+    if (!okRun) console.log(want.length ? text.slice(0, 20000) : text.split('\n').filter(x => x.startsWith('✗')).slice(0, 8).join('\n') || text.trim().split('\n').slice(-8).join('\n'));
     done();
   });
 });
