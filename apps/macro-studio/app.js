@@ -18561,11 +18561,12 @@ const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public
   static string Cut(string s) { s = System.Text.RegularExpressions.Regex.Replace(s ?? "", "\\s+", " ").Trim(); return s.Length > 120 ? s.Substring(0, 120) + "…" : s; }
   static string Full(AutomationElement e) { return (e.Cached.Name ?? "").Trim(); }   // 매크로는 이름을 한 글자도 안 바꾸고 견줌 → 안의 빈칸도 그대로
   static string Line(string s) { string b = ""; foreach (string x in s.Split('\r', '\n')) if (x.Trim().Length > b.Length) b = x.Trim(); return b.Length > 60 ? b.Substring(0, 60).Trim() : b; }   // 여러 줄이거나 아주 긴 이름은 그 일부만 (match=has)
+  static Condition Called(string t) { Condition[] c = new Condition[4]; string[] s = { t, " " + t, t + " ", " " + t + " " }; for (int i = 0; i < 4; i++) c[i] = new PropertyCondition(AutomationElement.NameProperty, s[i], PropertyConditionFlags.IgnoreCase); return new OrCondition(c); }   // McType.Called 와 같은 것
   static void Any(AutomationElement top, AutomationElement me, Seen x) {   // 종류를 못 고르는 것(나눔 단추 등)은 매크로가 이름만으로 찾음 → 같은 이름의 글자·칸까지 똑같이 셈
     if (x.Off || x.Gray) return;
     try {
       List<int[]> at = new List<int[]>(); int mine = -1;
-      foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, McType.Called(Full(me), true))) {
+      foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, Called(Full(me)))) {
         System.Windows.Rect r = e.Current.BoundingRectangle; if (e.Current.IsOffscreen || !e.Current.IsEnabled || r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
         if (Automation.Compare(e, me)) mine = at.Count;
         at.Add(new int[] { (int)Math.Floor(r.X + r.Width / 2), (int)Math.Floor(r.Y + r.Height / 2), (int)Math.Floor(r.Y), (int)Math.Floor(r.Y + r.Height), at.Count });
