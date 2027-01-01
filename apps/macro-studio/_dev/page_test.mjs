@@ -111,7 +111,7 @@ if (T.cs) {   // 녹화기: 누른 것이 페이지의 것인지 창의 것인�
   const rep = (tree2, focus) => `${csTree(tree2, focus)} int[] p = RecUia.FindForReplay(t, 924, 30); return p == null ? "NONE" : p[0] + "," + p[1];`;
   const cases = [
     ['page', cap([...EDGE, ...PAGE], 'doc', 40, 150)], ['winx', cap([...EDGE, ...PAGE], 'doc', 920, 30)], ['reload', cap([...EDGE, ...PAGE], 'doc', 70, 70)], ['tab', cap([...EDGE, ...PAGE], 'doc', 100, 30)],
-    ['dlg', cap(DIALOG, 'ok', 600, 200)], ['app', cap(APP, 'c', 120, 310)],
+    ['newtab', cap(EDGE, 'addr', 200, 70)], ['dlg', cap(DIALOG, 'ok', 600, 200)], ['app', cap(APP, 'c', 120, 310)],
     // 진짜 엣지(r19): 알림창의 단추 자리를 물으면 밑에 깔린 쪽(나무에서는 사라졌는데)의 것이 답함
     ...[['under', 600, 200], ['underdoc', 600, 200, 'doc'], ['undertext', 420, 110], ['underout', 40, 150]].map(([n, x, y, u]) => [n, cap([...DIALOG, ['root', 'uh', 'Pane', '', 10, 92, 945, 930, V('Chrome_RenderWidgetHostHWND')], ['uh', 'doc', 'Document', '연습장', 10, 92, 945, 930, 'raw fw=Chrome'], ['doc', 'pclose', 'Button', '닫기', 30, 143, 600, 100, 'raw fw=Chrome']], 'ok', x, y).replace(' RecTarget t = ', ` FakeUia.Under = "${u || 'pclose'}"; RecTarget t = `)]), ['blind', cap([...EDGE, HOST], 'root', 920, 30)],
     ['json', `${csTree([...EDGE, ...PAGE], 'doc')} RecCore c = new RecCore(); c.MouseClick(1000, 1010, 40, 150, "left", RecUia.Capture(40, 150)); c.MouseClick(1900, 1910, 70, 70, "left", RecUia.Capture(70, 70)); return RecCore.StepJson(c.Steps[0]) + "\\u0001" + RecCore.StepJson(c.Steps[1]);`],
@@ -120,7 +120,7 @@ if (T.cs) {   // 녹화기: 누른 것이 페이지의 것인지 창의 것인�
   ];
   const r = runCs(out, CS, '', cases); ok(r.compiled, '녹화기 컴파일: ' + r.err); const g = r.got;
   eq([g.page, g.winx, g.reload, g.tab], ['page|닫기|button|1/1', 'win|닫기|button|1/2', 'win|새로 고침|button|1/1', 'win|연습장|tab|1/1'], '녹화: 페이지의 것·창의 것');
-  eq([g.dlg, g.app, g.blind], ['page|확인|button|1/1', '|닫기|button|2/2', '|닫기|button|1/1'], '녹화: 알림창·다른 프로그램·페이지를 모를 때'); eq([g.under, g.underdoc, g.undertext, g.underout], ['page|확인|button|1/1', 'page|확인|button|1/1', 'page||any|0/0', 'page|닫기|button|0/0'], '녹화: 알림창 밑에 깔린 쪽이 답해도 알림창의 단추로, 알림창 밖이면 가려진 쪽의 것');
+  eq(g.newtab, 'win|주소 표시줄 및 검색 창|edit|1/1', '녹화: 쪽이 아직 없는 새 탭의 주소 표시줄은 창의 것'); eq([g.dlg, g.app, g.blind], ['page|확인|button|1/1', '|닫기|button|2/2', '|닫기|button|1/1'], '녹화: 알림창·다른 프로그램·페이지를 모를 때'); eq([g.under, g.underdoc, g.undertext, g.underout], ['page|확인|button|1/1', 'page|확인|button|1/1', 'page||any|0/0', 'page|닫기|button|0/0'], '녹화: 알림창 밑에 깔린 쪽이 답해도 알림창의 단추로, 알림창 밖이면 가려진 쪽의 것');
   eq([g.play, g.playgone, g.playblind], ['51,155', 'NONE', 'NONE'], '녹화기 재생: 페이지에서만, 없으면 창의 X 를 안 누름'); ok(/near:접수번호:right/.test(g.ways || ''), '녹화기: 가리킨 글자 읽는 방법 ' + g.ways);
   const [a = {}, b = {}] = (g.json || '').split('\u0001').map(x => { try { return JSON.parse(x); } catch { return {}; } });
   ok(a.zone === undefined && a.rec && a.rec.zone === 'page', '녹화 JSON: 페이지의 것'); ok(b.zone === 'win' && b.rec && b.rec.zone === 'win', '녹화 JSON: 창의 것'); eq([G.webZone(a), G.webZone(b)], ['page', 'win'], '녹화한 것을 받으면');
@@ -145,6 +145,7 @@ for (const s of [web('t', {}), { id: 't', type: 'if', what: 'web', name: '', mat
 G.setDraft(web('t', {})); ok(G.applyTarget(target({ zone: '이상' })) !== '', '이상한 찾을 곳은 거절');
 G.setDraft(web('t', {})); const h1 = G.webFieldsHtml(); G.setDraft(web('t', { zone: 'win' })); ok(h1.includes('찾을 곳') && h1.includes('웹 페이지 안') && G.webFieldsHtml().includes('창을 닫는 X'), '편집 창: 찾을 곳');
 eq(G.webFromClick({ x: 1, y: 2, rec: rec({ zone: 'win' }) }).zone, 'win', '좌표 클릭 → 웹 요소: 창의 것');
+{ const s = web('1', { name: '주소 표시줄 및 검색 창', ctype: 'edit', act: 'set', value: 'a', rec: rec({ name: '주소 표시줄 및 검색 창', zone: 'page', aid: 'view_1017' }) }), u = web('1', { rec: rec({ zone: 'page', aid: 'view_1017', url: 'https://a.example.com/' }) }); G.migrateStep(s); G.migrateStep(u); eq([G.webZone(s), G.webZone(u)], ['win', 'page'], '새 탭의 주소 표시줄을 쪽 안으로 적던 녹화는 창 전체로 (쪽의 것은 그대로)'); }
 { const s = web('1', { zone: '엉뚱' }); G.migrateStep(s); ok(!('zone' in s), '이상한 값은 지움'); }
 
 // 파이썬 매크로가 끝난 뒤: PC 프로그램에서 돌린 것이면 엔터를 안 기다림 (안 그러면 프로그램이 계속 "실행 중")

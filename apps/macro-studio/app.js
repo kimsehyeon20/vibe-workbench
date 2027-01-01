@@ -1254,6 +1254,7 @@ function migrateStep(s) {
   if (s.note != null) { s.note = cleanNote(s.note); if (!s.note) delete s.note; }   // 메모는 한 줄 (녹화·AI·불러오기로 들어온 것도)
   if (s.confirm !== true) delete s.confirm;
   if (s.zone != null && s.zone !== 'page' && s.zone !== 'win') delete s.zone;   // 찾을 곳 (J0)
+  if (s.zone == null && s.rec && s.rec.zone === 'page' && !s.rec.url && /^view_[0-9]+$/.test(s.rec.aid || '')) s.zone = s.rec.zone = 'win';   // 새 탭의 주소 표시줄을 '쪽 안'으로 적던 녹화 (Z2-E). view_번호 = 브라우저 자체의 것
   if (s.off !== true) delete s.off;   // ⏸ 꺼 둠 (D12): true 만 남김
   if (s.anyPage !== true) delete s.anyPage;   // 🌐 어느 페이지든 누름 (J2)
   grabTidy(s);   // ✋ (Y3)
@@ -6848,6 +6849,18 @@ const REC_VAL_CS = String.raw`
       return Many(row);
     } catch { return null; }
   }
+  // ⌨️ 자판(화살표·Space)으로 고른 라디오: 지금 골라진 하나. e = 그 묶음의 아무 라디오 (누른 키가 먼저 먹었는지 모르므로 묶음에서 봄). 못 정하면 null
+  public static AutomationElement Picked(AutomationElement e) {
+    try {
+      AutomationElement up = AutomationElement.FocusedElement; if (up != null && up.Current.ControlType == ControlType.RadioButton && State(up) == 1) return up;
+      up = e;
+      for (int i = 0; i < 5 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) {
+        AutomationElementCollection all = up.FindAll(TreeScope.Descendants, RADIO); AutomationElement hit = null;
+        if (all.Count > 1) { foreach (AutomationElement k in all) if (State(k) == 1) { if (hit != null) return null; hit = k; } return hit; }
+      }
+    } catch { }
+    return null;
+  }
   // 그 줄에서 바뀐 하나 (체크박스는 켜지거나 꺼짐, 라디오는 골라짐). 없거나 여럿이면 null
   public static Grip Turned(Grip g) {
     Grip hit = null; foreach (Grip k in g.Row) { string now = Now(k); if (now == k.Was || (k.Kind == "radio" && now != "1")) continue; if (hit != null) return null; hit = k; }
@@ -7136,9 +7149,11 @@ public static class McWin {
     Why = ""; Twins = 0; IntPtr h; if (string.IsNullOrEmpty(id) || !ONE.TryGetValue(Id(app, id), out h)) return null;
     foreach (McTop w in All()) if (w.H == h) return Hard(app, key) && Same(Flat(app), Flat(key), w) < 2 ? null : w; return null;
   }
-  public static string Print(string title) { uint h = 2166136261; foreach (char c in Bare(title)) h = unchecked((h ^ c) * 16777619); return h.ToString("x8"); }   // 제목의 지문 (제목을 그대로 적지 않으려고)
+  static readonly System.Text.RegularExpressions.Regex WEB = new System.Text.RegularExpressions.Regex("^(chrome|msedge|whale|brave|opera|vivaldi|firefox|iexplore)$"), COUNT = new System.Text.RegularExpressions.Regex("\\s*\\([0-9]+[+]?\\)");
+  static string Calm(string title, string app) { string t = Bare(title).TrimStart('*', '●', '•').Trim(); return WEB.IsMatch(app ?? "") ? COUNT.Replace(t, "").Trim() : t; }   // 하는 동안 바뀌는 것을 뺀 제목: 저장 안 됨 표시, 웹 페이지의 개수 "받은편지함 (3)" (파일·폴더 이름의 (2) 는 그대로)
+  public static string Print(McTop w) { uint h = 2166136261; foreach (char c in Calm(w.Title, w.App)) h = unchecked((h ^ c) * 16777619); return h.ToString("x8"); }   // 제목의 지문 (제목을 그대로 적지 않으려고)
   static List<McTop> Only(List<McTop> l, Predicate<McTop> f) { if (l.Count < 2) return l; List<McTop> o = l.FindAll(f); return o.Count > 0 ? o : l; }
-  static bool Seg(string t, string n) { foreach (string x in System.Text.RegularExpressions.Regex.Split(Bare(t), " [-–—] ")) if (x.Trim() == n) return true; return false; }
+  static bool Seg(McTop w, string n) { foreach (string x in System.Text.RegularExpressions.Regex.Split(Calm(w.Title, w.App), " [-–—] ")) if (x.Trim() == Calm(n, w.App)) return true; return false; }
   static System.Reflection.MethodInfo page;
   static bool Page(McTop w, string url) {   // 그 창이 보는 웹 주소가 같나 (주소를 읽는 부품이 없는 매크로면 안 봄)
     if (page == null) { Type t = typeof(McWin).Assembly.GetType("McView"); page = t == null ? null : t.GetMethod("IsAt"); if (page == null) return true; }
@@ -7152,7 +7167,7 @@ public static class McWin {
     else if (p[0].EndsWith("+", StringComparison.Ordinal) && l.TrueForAll(delegate (McTop w) { return Used(app, p[0], w.H); })) { Why = "녹화할 때는 여기서 " + nm + " 창이 하나 더 떠 있었는데 지금은 없어 하지 않았어요"; return null; }   // 새로 뜰 창이 아직 안 뜸 → 먼저 있던 창에 하지 않음
     else if (l.Count == 1) got = l[0];
     else {
-      List<McTop> c = Only(l, delegate (McTop w) { return Pop(w.H) == ""; }); c = Only(c, delegate (McTop w) { return Print(w.Title) == p[2]; }); if (n.Length > 0) c = Only(c, delegate (McTop w) { return Seg(w.Title, n); });
+      List<McTop> c = Only(l, delegate (McTop w) { return Pop(w.H) == ""; }); c = Only(c, delegate (McTop w) { return Print(w) == p[2]; }); if (n.Length > 0) c = Only(c, delegate (McTop w) { return Seg(w, n); });
       if (p[0].EndsWith("+", StringComparison.Ordinal)) c = Only(c, delegate (McTop w) { return !old.Contains(w.H); });
       if (p[3].Length > 0) c = Only(c, delegate (McTop w) { return Page(w, p[3]); });
       if (c.Count > 1) {   // 그때 그 자리에 있는 창
@@ -8872,7 +8887,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     "    $same = @($l | Where-Object { [McView]::Same($url, $_.Url) -eq 2 }); if($same.Count -gt 1 -and $script:sceneOne){ $w = [McWin]::Which('', $script:sceneOne, [McTop[]]$same); if($null -eq $w){ return $false }; return (SceneUp $w $place '이미 떠 있는 웹 페이지') }   # 같은 페이지를 보는 창이 여럿",
     "    foreach($w in $same){ return (SceneUp $w $place '이미 떠 있는 웹 페이지') }",
     "    if($diff -ne 'part' -and ('McWin' -as [type]).GetMethod('Down')){ foreach($w in @([McWin]::All() | Where-Object { $_.Min -and [McView]::IsWeb($_.App) -and -not [McView]::Ours($_.Title) } | Select-Object -First 4)){   # 작업 표시줄로 내려 둔 브라우저에 그 페이지가 있으면 그 창을",
-    "      $null = [McView]::One($w, 400); $up = $w.Url -eq '' -and $script:sceneOne -and $script:sceneOne.Split('|')[2] -eq [McWin]::Print($w.Title); if($up){ $null = [McWin]::Up($w.H); WaitMs 300; $null = [McView]::One($w, 2500) }",
+    "      $null = [McView]::One($w, 400); $up = $w.Url -eq '' -and $script:sceneOne -and $script:sceneOne.Split('|')[2] -eq [McWin]::Print($w); if($up){ $null = [McWin]::Up($w.H); WaitMs 300; $null = [McView]::One($w, 2500) }",
     "      if([McView]::Same($url, $w.Url) -eq 2){ return (SceneUp $w $place '내려 둔 창에 있던 웹 페이지') }; if($up){ [McWin]::Down($w.H); WaitMs 200 } } }",
     "    if($diff -eq 'ask' -or $diff -eq 'part' -or $again){ foreach($w in $l){ if([McView]::Same($url, $w.Url) -eq 1){ return (SceneUp $w $place '이미 떠 있는 웹 페이지') } } }",
     "    if($diff -eq 'ask'){ if($l.Count -gt 0 -and $l[0].Url -eq ''){ return (SceneUp $l[0] $place '브라우저가 주소를 안 알려 줘서 확인은 못 했어요') }; return $false }; if($diff -eq 'part'){ return $false }   # 일부만 실행: 떠 있으면 앞으로만",
@@ -9108,8 +9123,11 @@ function pySceneFns() {
     '    _win_why[0] = ""; _win_twins[0] = 0; h = _win_one.get((_win_id(app), id_)) if id_ else None',
     '    w = next((w for w in _win_all() if w.h == h), None) if h else None',
     '    return None if w and _win_hard(app, key) and _win_same(_win_flat(app), _win_flat(key), w) < 2 else w',
-    'def _win_print(t):   # 제목의 지문 (제목을 그대로 적지 않으려고)',
-    '    h = 2166136261; b = _win_bare(t).encode("utf-16-le")',
+    'def _win_calm(t, app):   # 하는 동안 바뀌는 것을 뺀 제목: 저장 안 됨 표시, 웹 페이지의 개수 "받은편지함 (3)" (파일·폴더 이름의 (2) 는 그대로)',
+    '    t = _win_bare(t).lstrip("*●•").strip()',
+    '    return re.sub("[ ]*[(][0-9]+[+]?[)]", "", t).strip() if re.match("^(?:chrome|msedge|whale|brave|opera|vivaldi|firefox|iexplore)$", app or "") else t',
+    'def _win_print(w):   # 제목의 지문 (제목을 그대로 적지 않으려고)',
+    '    h = 2166136261; b = _win_calm(w.title, w.app).encode("utf-16-le")',
     '    for i in range(0, len(b), 2): h = ((h ^ (b[i] | b[i + 1] << 8)) * 16777619) & 0xffffffff',
     '    return "%08x" % h',
     'def _win_page(w, url):   # 그 창이 보는 웹 주소가 같나 (주소를 읽는 부품이 없는 매크로면 안 봄)',
@@ -9128,8 +9146,8 @@ function pySceneFns() {
     '    elif fresh and all(_win_used(app, p[0], w.h) for w in l): _win_why[0] = "녹화할 때는 여기서 " + nm + " 창이 하나 더 떠 있었는데 지금은 없어 하지 않았어요"; return None   # 새로 뜰 창이 아직 안 뜸',
     '    elif len(l) == 1: got = l[0]',
     '    else:',
-    '        c = only(only(l, lambda w: not _win_pop(w.h)), lambda w: _win_print(w.title) == p[2])',
-    '        if n: c = only(c, lambda w: n in [x.strip() for x in re.split(" [-–—] ", _win_bare(w.title))])',
+    '        c = only(only(l, lambda w: not _win_pop(w.h)), lambda w: _win_print(w) == p[2])',
+    '        if n: c = only(c, lambda w: _win_calm(n, w.app) in [x.strip() for x in re.split(" [-–—] ", _win_calm(w.title, w.app))])',
     '        if fresh: c = only(c, lambda w: w.h not in _win_old)',
     '        if p[3]: c = only(c, lambda w: _win_page(w, p[3]))',
     '        r = [int(x) if re.match("-?[0-9]+$", x) else 0 for x in p[1].split(",")]',
@@ -9351,7 +9369,7 @@ function pySceneFns() {
     '        if len(same) > 1 and _scene_one[0]: same = [w for w in [_win_pick("", "", _scene_one[0], same)] if w]; return _scene_up(same[0], place, "이미 떠 있는 웹 페이지") if same else False   # 같은 페이지를 보는 창이 여럿',
     "        if same: return _scene_up(same[0], place, '이미 떠 있는 웹 페이지')",
     "        for w in [w for w in _win_all() if w.min and _view_web(w.app) and not _view_ours(w.title)][:4] if diff != 'part' else []:   # 작업 표시줄로 내려 둔 브라우저에 그 페이지가 있으면 그 창을",
-    '            _view_read(w, 0.4); up = not w.url and _scene_one[0] and _scene_one[0].split("|")[2] == _win_print(w.title)',
+    '            _view_read(w, 0.4); up = not w.url and _scene_one[0] and _scene_one[0].split("|")[2] == _win_print(w)',
     '            if up: _win_up(w.h); _scene_wait(0.3); _view_read(w, 2.5)',
     "            if url_same(url, w.url) == 2: return _scene_up(w, place, '내려 둔 창에 있던 웹 페이지')",
     '            if up: _win_down(w.h); _scene_wait(0.2)',
@@ -15077,7 +15095,7 @@ public class RecWin {
     lock (Gate) {
       RecWin w; if (had == null) return; if (all.TryGetValue(h, out w)) { if (w != null && w.url.Length == 0 && w.start == null) w.url = page ?? ""; return; }
       McTop t = null; foreach (McTop x in McWin.All()) if (x.H == h) t = x; if (t == null || McView.Ours(t.Title)) { all[h] = null; return; }
-      w = new RecWin(); w.start = had.Find(delegate (McTop x) { return x.H == h; }); w.no = (++n) + (w.start == null ? "+" : ""); w.app = t.App; w.r = new int[] { t.X, t.Y, t.W, t.Ht }; w.print = McWin.Print(t.Title); w.url = page ?? ""; all[h] = w;
+      w = new RecWin(); w.start = had.Find(delegate (McTop x) { return x.H == h; }); w.no = (++n) + (w.start == null ? "+" : ""); w.app = t.App; w.r = new int[] { t.X, t.Y, t.W, t.Ht }; w.print = McWin.Print(t); w.url = page ?? ""; all[h] = w;
     }
   }
   public static string Of(IntPtr h) { lock (Gate) { RecWin w; return h != IntPtr.Zero && all.TryGetValue(h, out w) && w != null ? w.Id() : ""; } }   // 빈 글 = 모름
@@ -16274,7 +16292,7 @@ public static class RecUia {
       AutomationElement p = McPage.In(top); if (p == null) return top;
       bool inside = McPage.Has(p, e);
       if (!inside && p.Current.ControlType == ControlType.Window) { AutomationElement d = Outer(e); if (d != null) { p = d; inside = true; } }   // 누르자마자 알림창이 떠서 쪽이 가려짐 (K6)
-      zone = inside ? "page" : "win"; return inside ? p : top;
+      zone = inside && !Automation.Compare(p, top) ? "page" : "win"; return inside ? p : top;   // 새 탭은 쪽이 아직 없어 창 전체가 찾을 곳 (Z2-E): 주소 표시줄을 '쪽 안'이라고 적으면 재생 때 못 찾음
     } catch { return top; }
   }
   // 🧷 이름 말고 다른 방법 (D14): 이름 없는 칸이면 ① 하나뿐인 쓸 만한 id ② 옆 글자 ③ 여러 개인 id 의 몇 번째 ④ 다 안 되면 t 그대로(이름 있는 바깥 요소나 X·Y).
@@ -16955,7 +16973,37 @@ public class RecHook {
     RecStep e = f.Nl; f.Nl = null; string now = f.F.Kind == "text" ? Read(f.F) : null; if (now == null || now.Split('\n').Length != f.Lines + 2) return false;
     f.Lines++; f.Keys[f.Keys.Count - 1].Add(new int[] { 0x0D, 0, 0, 0 }); f.End = f.Tail = e; f.Last = now; f.Seen = true; f.Shut = false; return true;
   }
-  void Leave() { Leave(false); }
+  // ---------- ☑ 자판으로 켜고 끈 체크박스(Space) · 고른 라디오(화살표) → "칸 ← 값" (Z2-B) ----------
+  // 누른 키 그대로면 이미 켜져 있거나 다른 것이 골라져 있을 때 거꾸로 됨 → 마우스로 누른 것과 같이 적음. 무엇이 됐는지 못 읽으면 누른 키 그대로
+  class Spot { public volatile RecTarget T; public int[] At; public volatile bool Got; }
+  class Mark { public McType.Grip G; public RecStep First, End; public string Val; public int Due; public bool Seen; public Spot To; }
+  Mark mark; readonly List<Mark> marks = new List<Mark>(); RecStep markNot;   // markNot = 체크·라디오가 아닌 곳에서 누른 화살표 (이어 누르면 다시 묻지 않음)
+  static bool MarkKey(int vk) { return vk == 0x20 || (vk >= 0x25 && vk <= 0x28); }
+  void MarkLook(Mark m) {
+    AutomationElement e = null; string v = RecUia.Within<string>(delegate () { e = m.G.Kind == "radio" ? McType.Picked(m.G.E) : m.G.E; return e == null ? null : m.G.Kind == "radio" ? "1" : McType.Now(m.G); }, 700, null);
+    m.Seen = true; if (e == null || (v != "0" && v != "1")) return;
+    Spot t = new Spot(); m.To = t; m.Val = v; RecUia.Aim(e, delegate (RecTarget o, int[] at) { t.T = o; t.At = at; t.Got = true; });
+  }
+  void MarkEnd() { Mark m = mark; markNot = null; if (m == null) return; mark = null; if (!m.Seen) MarkLook(m); if (m.To != null) marks.Add(m); }
+  void MarkOn(RecStep s) { mark.End = s; mark.Seen = false; mark.To = null; mark.Due = Environment.TickCount + 120; }
+  void Marked(int vk, bool bare) {   // 키를 적은 뒤
+    RecStep s = Core.Latest; if (!bare || !MarkKey(vk) || !Core.UseNames || fill != null || deal != null || s == null || s.Type != "hotkey") { MarkEnd(); return; }
+    bool on = mark != null && (s == mark.End || Core.Next(mark.End, s)); if (on && vk != 0x20 && mark.G.Kind == "radio") { MarkOn(s); return; }
+    if (markNot != null && vk != 0x20 && (s == markNot || Core.Next(markNot, s))) { markNot = s; return; }
+    McType.Grip g = RecUia.Within<McType.Grip>(delegate () { return McType.Hold(AutomationElement.FocusedElement); }, 700, null);
+    if (on && g != null && McType.SameEl(g.E, mark.G.E)) { MarkOn(s); return; } MarkEnd();   // 같은 것에서 또 Space
+    if (g == null || g.Kind != "radio" && (g.Kind != "checkbox" || vk != 0x20)) { markNot = s; return; }
+    mark = new Mark(); mark.G = g; mark.First = mark.End = s; mark.Due = Environment.TickCount + 120;
+  }
+  void Marks(bool end) {
+    if (end) MarkEnd(); else if (mark != null && !mark.Seen && q.Count == 0 && Environment.TickCount - mark.Due >= 0) MarkLook(mark);
+    for (int i = 0, t0 = Environment.TickCount; i < marks.Count; ) {
+      Mark m = marks[i]; while (end && !m.To.Got && Environment.TickCount - t0 < 1500) Thread.Sleep(20);
+      RecTarget t = m.To.T; if (m.To.Got && t != null && t.Findable && t.CType == m.G.Kind && t.Zone != "win" && !t.Back) Core.ToFill(null, null, m.First, m.End, m.Val, t, m.To.At[0], m.To.At[1]);
+      if (m.To.Got || end) marks.RemoveAt(i); else i++;
+    }
+  }
+  void Leave() { MarkEnd(); Leave(false); }
   void Leave(bool keep) {   // 그 칸에서 할 일이 끝남
     if (!keep) NatEnd();
     Fill f = fill; if (f == null) return; f.Keep = keep; if (f.Nl != null) Broke(f); fill = null; lost = null;
@@ -16967,6 +17015,7 @@ public class RecHook {
   }
   void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.Keep || f.Tail == null ? f.End : f.Tail, f.Val, t, f.At[0], f.At[1]); }
   void Fills(bool end) {
+    Marks(end);
     if (tabDue != 0 && !end && fill == null && deal == null && q.Count == 0 && Environment.TickCount - tabDue >= 0) { tabDue = 0; McType.Fld a = Grab(); if (a != null && a.Kind == "combo") { aheadWas = Read(a); if (aheadWas != null && !Moved()) ahead = a; } }
     if (end) NatEnd(); else if (nat != null && !nat.Seen && q.Count == 0 && Environment.TickCount - nat.At >= 150) { NatLook(nat); nat.Seen = true; }
     if (fill != null && end) Leave();
@@ -17298,11 +17347,12 @@ public class RecHook {
     }
     else if (plain && !shift && fill == null && deal == null && vk >= 0x23 && vk <= 0x28) g = ahead;   // Tab 으로 간 목록에서 화살표·Home·End 로 고르기
     if (vk == 0x1B && fill != null && fill.F.Kind == "combo") fill = null;   // Esc 는 고른 것을 무름
+    if (mark != null && (!plain || shift || !MarkKey(vk))) MarkEnd();   // 다음 키가 먹기 전에 무엇이 됐는지 봄
     try { McTop hm = McWin.Now(r.Fg); if (hm == null) Core.HomeAt("", ""); else Core.HomeAt(hm.App, hm.Title, hm.H); } catch { Core.HomeAt("", ""); }   // 🏠 (Y3)
     bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
     if (vk == 0x56 && ctrl && !alt && !win && !shift) Pasted(r); else if (tap) Core.Tap(r.T, vk, shift); else Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
     if ((vk == 0x43 || vk == 0x58) && ctrl && !alt && !win && !shift && Core.Latest != null && Core.Latest.Type == "hotkey") { Copying(true); copy = Core.Latest; copyNo = r.Clip; copyAt = Environment.TickCount; }
-    TypedKey(vk, first, printable, inText, g); Natived(vk, first, printable, first && g == null && !pw && !pwUnk);
+    TypedKey(vk, first, printable, inText, g); Natived(vk, first, printable, first && g == null && !pw && !pwUnk); Marked(vk, plain && !shift);
     if (tabbing) Switching(Core.Latest, true, r.Fg, null);
     if (newly != null && Core.Latest != null && Core.Latest != had) { Core.PutWin(Core.Latest, newly); onTop = GetAncestor(newly.H, 3); }
     lastKey = r; ahead = null; tabDue = vk == 0x09 && plain && !shift && Core.UseNames ? (Environment.TickCount + 60) | 1 : 0;
