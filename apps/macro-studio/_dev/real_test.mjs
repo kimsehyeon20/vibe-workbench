@@ -67,12 +67,22 @@ if (T.pwsh) {
 {
   const copy = { id: 'k', type: 'hotkey', preset: 'copy', copied: true }, own = { ...copy, preset: 'paste' }, p = G.genPS1(LOOP([copy])), y = G.genPY(LOOP([copy]));
   ok(/\$cn = ClipNow[\s\S]*Copied \$cn/.test(p) && /_cn = clip_now\(\)[\s\S]*copied\(_cn\)/.test(y), '녹화할 때 복사가 됐던 Ctrl+C 는 이번에도 됐는지 봄'); ok(!G.genPS1(LOOP([own])).includes('ClipNow') && !G.genPY(LOOP([{ ...copy, copied: undefined }])).includes('clip_now()\n'), '붙여넣기·표시 없는 것에는 없음');
-  ok(p.includes('[McWin]::Left()') && y.includes('        left_note()') && !G.genPS1(LOOP([copy]), { part: true }).includes('[McWin]::Left()'), '끝에 남은 대화 창 알림 (이 동작만 실행할 때는 없음)');
+  ok(p.includes('[McWin]::Left()') && y.includes('        left_note()') && !G.genPS1(LOOP([copy]), { part: true }).includes('아직 안 끝났을 수'), '끝에 남은 대화 창 알림 (이 동작만 실행할 때는 없음)');
   X.migrateStep(own); const junk = { ...copy, copied: 'yes' }; X.migrateStep(junk); eq(junk.copied, undefined, '엉뚱한 값은 지움');
   const cut = n => new RegExp('^def ' + n + '\\([^\\n]*\\n(?: [^\\n]*\\n)+', 'm').exec(y)[0];
   const code = `import time as real\nclass time:\n    now = 0.0\n    monotonic = staticmethod(lambda: time.now)\n    @staticmethod\n    def sleep(s): time.now += s\nseq = [5, 5, 5, 6]\ndef clip_now(): return seq.pop(0) if len(seq) > 1 else seq[0]\n` + cut('copied') + `\nprint(copied(5), copied(0)); seq[:] = [5]; print(copied(5), round(time.now, 1))`;
   const r = spawnSync(T.py || 'python3', ['-c', code], { encoding: 'utf8' }); eq(r.stdout.trim(), 'True True\nFalse 3.2', '파이썬 복사됐나: 번호가 바뀌면 됨 · 3초까지 ' + r.stderr.slice(-200));
   if (T.pwsh) { const q = runPs(out, T.pwsh, OPS, ['$script:DryRun = $false; $script:seq = 0', psFn(p, 'Copied'), 'function ClipNow(){ $script:seq++; return $(if($script:seq -gt 3){ 6 } else { 5 }) }', "'a ' + (Copied 5) + (Copied 0)", "function ClipNow(){ 5 }; 'b ' + (Copied 5)"], 'copied'), g = keyed(q.out); eq([g.a, g.b], ['TrueTrue', 'False'], '무설치 복사됐나 ' + q.err.slice(0, 200)); }
+}
+
+/* ---------- 끝났는데 브라우저의 확인 창이 답을 기다림 ---------- */
+{
+  /* 진짜 엣지: 알림창이 뜨면 페이지(Document)가 나무에서 사라지고 빈 자리만 남음 */
+  const B = (cls, al, nm = '이 페이지 내용:') => [['', 'w', 'Window', '신청 - Edge', 0, 0, 1000, 800, 'cls=' + cls], ...(al ? [['w', 'h', 'Pane', '', 0, 50, 1000, 750, 'cls=Chrome_RenderWidgetHostHWND'], ['w', 'al', 'Window', nm, 50, 150, 300, 150, ''], ['al', 'y', 'Button', '확인', 100, 200, 100, 40, '']] : [['w', 'd', 'Document', '신청', 0, 50, 1000, 750, ''], ['d', 'b', 'Button', '신청', 100, 200, 100, 40, '']])], E = 'Chrome_WidgetWin_1';
+  const ASK = [['plain', B(E, false), 'b', ''], ['ask', B(E, true), 'y', '이 페이지 내용:'], ['noname', B(E, true, ''), 'y', '브라우저 확인'], ['other', B('Notepad', true), 'y', ''], ['fox', B('MozillaWindowClass', true), 'y', '이 페이지 내용:']];
+  if (T.pwsh) { const r = runPs(out, T.pwsh, OPS, [...ASK.map(([k, t, f]) => `${psTree(t, f)}; '${k} ' + [McPage]::Asks()`), "[McPage]::Alert = $true; $null = [McPage]::Asks(); 'kept ' + [McPage]::Alert"], 'asks'), g = keyed(r.out); ASK.forEach(([k, , , w]) => eq(g[k] || '', w, `무설치 남은 창 ${k} ${g[k] === undefined ? r.err.slice(0, 300) : ''}`)); eq(g.kept, 'True', '무설치: 물어도 본 것을 안 바꿈'); }
+  const r = runPy(out, T.py || 'python3', OPY, [...ASK.map(([k, t, f]) => `build(${JSON.stringify(t)}, '${f}'); print('${k}', g['_web_asks']())`), "g['_web_alert'][0] = True; g['_web_zone'][0] = 'win'; g['_web_asks'](); print('kept', g['_web_alert'][0], g['_web_zone'][0])"].join('\n'), 'asks'), g = keyed(r.out);
+  ASK.forEach(([k, , , w]) => eq(g[k] || '', w, `파이썬 남은 창 ${k} ${g[k] === undefined ? r.err.slice(-300) : ''}`)); eq(g.kept, 'True win', '파이썬: 물어도 본 것을 안 바꿈');
 }
 
 /* ---------- ③ 녹화기 ---------- */

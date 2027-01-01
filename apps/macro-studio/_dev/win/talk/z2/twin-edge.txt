@@ -1,0 +1,48 @@
+open 업무포털
+winpos "업무포털" 0 0 720 850
+click "재고 현황" "업무포털"
+key ctrl+l
+key ctrl+c
+key ctrl+n
+wait 2
+key ctrl+l
+key ctrl+v
+key enter
+wait 2
+winpos "업무포털" 720 0 600 850
+wait 1
+windows
+click 965 876
+wait 1
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click 558 416
+wait 1
+click 488 237
+wait 1
+look
+key f9
+wait 3
+look
+click "Minimize" "매크로 설계소"
+wait 1
+click 350 790
+key f5
+wait 1
+click 1000 790
+wait 1
+look
+click 965 876
+wait 1
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 20
+look
+click "Minimize" "매크로 설계소"
+wait 1
+look
+windows

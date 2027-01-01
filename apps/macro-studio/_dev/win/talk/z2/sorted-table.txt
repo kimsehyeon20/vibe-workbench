@@ -1,0 +1,47 @@
+# 재고표에서 장갑 수량을 50 으로 고치고 발주 35 → 새로고침 + 수량 차례로 정렬한 뒤 돌려도 장갑 줄에서 함
+# 맞으면: 끝난 뒤 장갑 50, 오늘 처리한 일 = 재고 고침 장갑 50 · 발주 장갑 35개 (다른 품목은 그대로)
+open 업무포털
+winpos "업무포털" 0 0 760 850
+click "재고 현황" "업무포털"
+wait 1
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 3
+dclick 276 660
+wait 1
+type 50\n
+wait 1
+click 588 660
+wait 2
+look
+type 35\n
+wait 2
+look
+key f9
+wait 5
+look
+list "매크로 설계소"
+click 20 780
+wait 1
+list "업무포털"
+key f5
+wait 3
+click 276 252
+wait 1
+look
+list "업무포털"
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 3
+look
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+list "매크로 설계소"
+click 20 780
+wait 1
+look
+list "업무포털"

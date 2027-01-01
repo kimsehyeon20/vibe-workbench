@@ -52,7 +52,7 @@ function roomWhen(id) {
   const fill = r => {
     const me = r.list.find(x => x.folder === l.folder), on = me && !me.other; if (on && me.times.length) w = { times: [...me.times].sort(), days: me.days || 127 }; whenSync(r); draw(); lock(false);
     el('[data-a="del"]').hidden = !on; el('[data-a="yes"]').textContent = on ? '바꾸기' : '켜기'; next();
-    const need = whenNeeds(l), done = deskLast.get(l.folder), W = [...(need.length ? [`사람을 기다리는 곳이 있어요: ${need.join(', ')}. 저절로 돌 때 10분 동안 아무도 없으면 거기서 끝내요 (대신 눌러 주지 않아요).`] : []), ...(done && done.kind === 'ok' ? [] : ['아직 끝까지 돌아간 기록이 없어요. 먼저 [▶ 실행]으로 끝까지 되는지 보고 켜는 것이 좋아요.']), ...(me && me.other ? ['다른 곳에 둔 매크로 설계소가 같은 번호로 등록해 둔 것이 있어요. [켜기]를 누르면 이 작업방으로 바뀌어요.'] : [])];
+    const need = whenNeeds(l), done = deskLast.get(l.folder), W = [...(need.length ? [`사람을 기다리는 곳이 있어요: ${need.join(', ')}. 저절로 돌 때 10분 동안 아무도 없으면 거기서 끝내요 (대신 눌러 주지 않아요).`] : []), ...(done && done.kind === 'ok' ? [] : [done && done.text && rlParse(done.text).runs.some(r => !r.dry && !r.part && r.result === 'done') ? '마지막에 돌린 것이 끝까지 못 갔어요 (그 전에는 끝까지 했어요). 왜 멈췄는지 보고 켜는 것이 좋아요.' : '아직 끝까지 돌아간 기록이 없어요. 먼저 [▶ 실행]으로 끝까지 되는지 보고 켜는 것이 좋아요.']), ...(me && me.other ? ['다른 곳에 둔 매크로 설계소가 같은 번호로 등록해 둔 것이 있어요. [켜기]를 누르면 이 작업방으로 바뀌어요.'] : [])];
     el('.when-warn').innerHTML = whenTips(l).map(x => `<p>⚠ ${escapeHtml(x.t)} <button type="button" class="mini" data-tip="${x.k}">${x.b}</button></p>`).join('') + W.map(x => `<p>⚠ ${escapeHtml(x)}</p>`).join('');
   };
   const go = async (q, then) => { w = d.querySelector('input') ? { ...read() } : w; if (!w.times.length) w.times = ['08:50']; lock(true); say.className = ''; say.textContent = '잠깐만요…';
@@ -81,7 +81,7 @@ function roomWhen(id) {
 const deskLast = new Map();   // 작업방 폴더 → { key, kind: ok|bad|stop|on, run, at(Date), text, day }
 function lastKind(run, at, now = Date.now()) {
   const e = rlEnd(run); if (e === 'cut') return now - at < 18e5 ? 'on' : 'bad';   // 끝 줄이 없음: 30분 안이면 아직 도는 중일 수 있음
-  return e === 'done' ? 'ok' : e === 'bad' ? 'bad' : 'stop';   // 사람이 스스로 끝낸 것·끝내기 동작은 문제로 안 봄 (못 찾아 멈춰 있을 때 끝낸 것은 문제)
+  return e === 'done' ? (run.left ? 'left' : 'ok') : e === 'bad' ? 'bad' : 'stop';   // 사람이 스스로 끝낸 것·끝내기 동작은 문제로 안 봄 (못 찾아 멈춰 있을 때 끝낸 것은 문제)
 }
 function lastRead(x) {   // 다리의 답 한 줄 { folder, name: '2026-12-23.log', size, text, at: 마지막으로 쓴 때(초) }. 기록 파일은 시작한 날 하나 → 밤 12시를 넘겨 돌면 줄의 시각이 0시로 돌아감
   const day = /^(\d{4})-(\d\d)-(\d\d)/.exec(x.name), all = rlParse(x.text).runs, runs = all.filter(r => !r.dry && !r.part), run = runs[runs.length - 1]; if (!day || !run) return null;
@@ -89,12 +89,12 @@ function lastRead(x) {   // 다리의 답 한 줄 { folder, name: '2026-12-23.lo
   const seen = x.at && run === all[all.length - 1] ? new Date(x.at * 1000) : end;
   return { key: `${x.folder}|${x.name}|${run.start}|${run.result}`, kind: lastKind(run, seen), run, at, text: x.text, seen };
 }
-const LAST_SAY = { ok: ['✔', '끝까지 했어요'], bad: ['⚠', '멈췄어요'], stop: ['■', '도중에 끝냈어요'], on: ['…', '지금 돌고 있거나 도중에 닫혔어요'] };
+const LAST_SAY = { ok: ['✔', '끝까지 했어요'], left: ['⚠', '끝까지 했는데 답을 기다리는 창이 열려 있었어요'], bad: ['⚠', '멈췄어요'], stop: ['■', '도중에 끝냈어요'], on: ['…', '지금 돌고 있거나 도중에 닫혔어요'] };
 function lastWhen(d, now = new Date()) { return whenDate(d, now).startsWith('오늘') ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : whenDate(d, now).startsWith('어제') ? '어제' : `${d.getMonth() + 1}/${d.getDate()}`; }
 function roomMarks(l) {   // app.js 의 renderChips 가 이름 뒤에 붙임
   const out = [], add = (c, t, title) => { const i = document.createElement('span'); i.className = 'room-icon ' + c; i.textContent = t; i.title = title; out.push(i); }, w = whenOf(l), x = inDesk() && deskLast.get(l.folder);
   if (w) add('when', `⏰ ${w.times[0]}${w.times.length > 1 ? ` 외 ${w.times.length - 1}` : ''}`, `예약 실행: ${whenSay(w)}`); const eye = inDesk() && typeof watchMark === 'function' && watchMark(l); if (eye) add(...eye);
-  if (x && l.steps.length) add('last ' + x.kind, `${LAST_SAY[x.kind][0]} ${lastWhen(x.at)}`, `지난 실행 ${whenDate(x.at)}${x.run.auto ? ` (저절로${x.run.why ? ' — ' + x.run.why : ''})` : ''}: ${LAST_SAY[x.kind][1]}${x.run.stopReason && x.kind !== 'ok' ? ` — ${x.run.stopReason}` : ''}`);
+  if (x && l.steps.length) add('last ' + (x.kind === 'left' ? 'bad' : x.kind), `${LAST_SAY[x.kind][0]} ${lastWhen(x.at)}`, `지난 실행 ${whenDate(x.at)}${x.run.auto ? ` (저절로${x.run.why ? ' — ' + x.run.why : ''})` : ''}: ${LAST_SAY[x.kind][1]}${x.run.stopReason && x.kind !== 'ok' && x.kind !== 'left' ? ` — ${x.run.stopReason}` : ''}`);
   return out;
 }
 async function deskLasts() {

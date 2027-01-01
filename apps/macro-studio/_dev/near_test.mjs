@@ -256,7 +256,7 @@ const RECPAGE = (() => {   // 녹화할 화면: 이름 없는 칸들 + 이름 �
   c.spin = g.add('doc', 'Spinner', '수량 조절', 960, 780, 20, 24, 'fw=Win32');   // 윈도우 프로그램의 위아래 단추: 입력칸이 아님
   c.one = g.add('doc', 'Button', '상신', 700, 20, 60, 24, 'aid=btnSubmit'); c.two1 = g.add('doc', 'Button', '저장', 780, 20, 60, 24, 'aid=btnSaveTop'); c.two2 = g.add('doc', 'Button', '저장', 860, 20, 60, 24, 'aid=btnSaveBottom');
   c.row1 = g.add('doc', 'Button', '선택', 960, 100, 60, 24, 'aid=row_1_pick'); c.row2 = g.add('doc', 'Button', '선택', 960, 134, 60, 24, 'aid=row_2_pick');
-  c.long = g.add('doc', 'Button', LONG, 960, 200, 60, 24, 'aid=btnLong'); c.longNo = g.add('doc', 'Button', LONG + '!', 960, 234, 60, 24); c.padded = g.add('doc', 'Button', ' 닫기 ', 960, 268, 60, 24, 'aid=btnClose');
+  c.long = g.add('doc', 'Button', LONG, 960, 200, 60, 24, 'aid=btnLong'); c.longNo = g.add('doc', 'Button', LONG + '!', 960, 234, 60, 24); c.padded = g.add('doc', 'Button', '  닫기 ', 960, 268, 60, 24, 'aid=btnClose');
   const li = g.add('doc', 'ListItem', '첫째 줄', 960, 320, 200, 30); c.inList = g.add(li, 'Edit', '', 1060, 323, 80, 24, 'aid=memo'); const l2 = g.add('doc', 'ListItem', '둘째 줄', 960, 360, 200, 30); c.inList2 = g.add(l2, 'Edit', '', 1060, 363, 80, 24);
   c.bare = g.add('doc', 'Edit', '', 960, 500, 80, 24);   // 이름표도 id 도 없음
   g.add('doc', 'Text', '아래 이름표', 960, 560, 90, 16); c.under = g.add('doc', 'Edit', '', 960, 580, 120, 24);

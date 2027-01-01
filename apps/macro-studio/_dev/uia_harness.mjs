@@ -35,6 +35,7 @@ export function pyWebBlock(py) {
   let b = py.indexOf('\n', py.indexOf(endMark, a)), num = '';
   const r = /\ndef read_put\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)), n = /^def num_str\([^\n]*\r?\n(?: [^\n]*\n)+/m.exec(py);
   if (r) { b += r.index + r[0].length - 1; num = n ? ((/^def half\(.*\r?\n/m.exec(py) || [''])[0]) + n[0] : ''; }
+  const cl = /\ndef _cell_look\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)); if (cl) b += cl.index + cl[0].length - 1;   // 표 칸 누르기 (Z1)
   const h = /\ndef web_has\([^\n]*\n(?: [^\n]*\n)+/.exec(py.slice(b)); if (h) b += h.index + h[0].length - 1;   // 조건: 웹 요소가 있나 (D21)
   if (py.slice(0, a).includes('_web_el = [None]')) num = '_web_el = [None]\n' + num;   // 값 넣기(D19)가 있을 때
   if (py.slice(0, a).includes('_web_many = [False]')) num = '_web_many = [False]\n' + num;   // 다른 방법으로 찾기(D20)가 있을 때
@@ -118,7 +119,7 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
   return { compiled: true, err: r.stderr || '', got };
 }
 /* 녹화기 C# 에서 화면 요소(UI Automation)를 안 쓰는 부분만 (RecCore·한글·가리킨 대상의 말과 JSON) — 단위 시험용. NearLabel·ReadWay 는 값만 든 작은 클래스라 같이 */
-const FAKE_VIEW = `public static class McWin { public static List<McTop> Fake = new List<McTop>(); public static List<McTop> All() { return Fake; } }
+const FAKE_VIEW = `public static class McWin { public static List<McTop> Fake = new List<McTop>(); public static List<McTop> All() { return Fake; } public static string Print(McTop t) { return "00000000"; } public static void Begin() { } public static void Bind(string a, string i, IntPtr h) { } public static string Flat(string t) { return (t ?? "").Trim().ToLowerInvariant(); } public static string Bare(string t) { return Flat(t); } }
 public static class McView { public static string Say(string u) { return u; } public static bool Ours(string t) { return false; } public static bool IsWeb(string a) { return a == "msedge"; } public static string Clean(string u) { return u; } public static void Read(List<McTop> l, int ms) { } public static McTop One(McTop w, int ms) { return w; } public static McTop Front() { foreach (McTop w in McWin.Fake) if (!w.Min) return w; return null; } }`;
 export function recCoreCs(CS) {
   const cut = CS.indexOf('// 화면 요소(UI Automation) 읽기');
@@ -136,7 +137,7 @@ const FAKE_WIN = `public static class McWin {
   public static void Set(int h, string t, string a, bool min, bool up) { McTop w = new McTop(); w.H = new IntPtr(h); w.Title = t; w.App = a; w.Min = min; w.Up = up; w.W = 800; w.Ht = 600; Wins.Add(w); }
 /*FIND*/
   static McTop At(IntPtr h) { return Wins.Find(delegate (McTop w) { return w.H == h; }); }
-  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; v.Cls = w.Cls; o.Add(v); } return o; }
+  public static List<McTop> All() { List<McTop> o = new List<McTop>(); foreach (McTop w in Wins) { McTop v = new McTop(); v.H = w.H; v.Title = w.Title; v.App = w.App; v.Min = w.Min; v.Up = w.Up; v.X = w.X; v.Y = w.Y; v.W = w.W; v.Ht = w.Ht; v.Max = w.Max; v.Cls = w.Cls; v.Url = w.Url; o.Add(v); } return o; }
   public static bool Up(IntPtr h) { McTop w = At(h); w.Min = false; Wins.Remove(w); Wins.Insert(0, w); Log.Add("up " + NAMES[h.ToInt32()]); return true; }
   public static int Place(IntPtr h, bool max, int x, int y, int w, int ht) { Log.Add("place " + (max ? 1 : 0) + " " + x + " " + y + " " + w + " " + ht); return 1; }
   public static string Title(IntPtr h) { McTop w = At(h); return w == null ? "" : w.Title; }
@@ -144,6 +145,12 @@ const FAKE_WIN = `public static class McWin {
   public static bool NoFront; public static int Over = 0, Con9 = -1;
   public static McTop Now() { return NoFront ? null : Wins.Find(delegate (McTop w) { return !w.Min; }); }
   public static McTop Now(IntPtr h) { return At(h); }
+  // 🪟🪟 이름이 같은 창 둘 (Z2-D): 막고 있는 창의 제목·띄운 창은 시험이 정함
+  public static Dictionary<int, string> POP = new Dictionary<int, string>(); public static Dictionary<int, int> KID = new Dictionary<int, int>();
+  static string Pop(IntPtr h) { string s; return POP.TryGetValue(h.ToInt32(), out s) ? s : ""; }
+  static bool Kin3(IntPtr f, IntPtr h) { int o; return KID.TryGetValue(f.ToInt32(), out o) && o == h.ToInt32(); }
+  public static void Down(IntPtr h) { At(h).Min = true; Log.Add("down " + NAMES[h.ToInt32()]); }
+  public static string StuckBy = ""; public static string Stuck(int x, int y) { return StuckBy; }
   public static IntPtr Cover(int x, int y) { return new IntPtr(Over); }
   public static bool Drop(IntPtr c) { if (c.ToInt32() != Con9) return false; Over = 0; Log.Add("drop"); return true; }
   public static void Clear() { foreach (McTop w in Wins) w.Min = true; Log.Add("clear"); }

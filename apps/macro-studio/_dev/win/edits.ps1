@@ -34,7 +34,7 @@ if($part -match '7'){ try {
   Same '성명←abc · 부서←2 인사팀 · 금액←1000 · 긴급←1 · 비고←memo · 담기' '녹화된 차례'
   Again '그대로 재생' "담은 것 $one |"
   # 값 고치기: 줄을 누르고 → 넣을 값 → 저장
-  Fore; $a = RowAt "'금액' 칸"; [Hand]::Click($a[0], $a[1]); $e = Until { $x = Part (App) '넣을 값*' 'Edit'; if(Seen $x){ $x } } 8; Ok $e "'금액' 줄을 누르면 고치는 칸이 열림"; Shot 'edit-sheet'; Mid $e; [Hand]::Hold(0x11, 0x41); Typ '2500'; Ok (Push '저장') '[저장]'
+  Fore; $a = RowAt "'금액' 칸"; [Hand]::Click($a[0], $a[1]); $e = Until { $x = Part (App) '넣을 값*' 'Edit'; if(Seen $x){ $x } } 8; Ok $e "'금액' 줄을 누르면 고치는 칸이 열림"; Shot 'edit-sheet'; Mid $e; [Hand]::Hold(0x11, 0x41); Typ '2500'; Ok (Push '고친 것 저장') '[고친 것 저장]'
   Same '성명←abc · 부서←2 인사팀 · 금액←2500 · 긴급←1 · 비고←memo · 담기' '값 고치기'
   Menu "'긴급'" '잠깐 끄기'; Same '성명←abc · 부서←2 인사팀 · 금액←2500 · (끔)긴급←1 · 비고←memo · 담기' '끄기'
   Menu "'비고' 칸" '지우기'; Same '성명←abc · 부서←2 인사팀 · 금액←2500 · (끔)긴급←1 · 담기' '지우기'
@@ -53,7 +53,7 @@ if($part -match '7'){ try {
   Play '이 동작만(담기)' { Menu "'담기'" '이 동작만 해 보기' } '1건 | 담은 것 abc/2 인사팀/2500//0/memo |'
   # 👀 어디인지 보기: 안 누르고 그 자리에 빨간 동그라미(지름 120~300 의 작은 창)가 잠깐
   $c0 = Count $dir '=== 끝까지'; $p0 = Pg; Menu "'담기'" '어디인지 보기'
-  $g = Until { foreach($w in (Wins)){ $r = $w.Current.BoundingRectangle; if($w.Current.ClassName -like 'WindowsForms10*' -and $r.Width -ge 100 -and $r.Width -le 320 -and [Math]::Abs($r.Width - $r.Height) -lt 4){ return "$([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2)) 지름 $([int]$r.Width)" } } } 60
+  $g = ''; $te = [DateTime]::Now.AddSeconds(60); while($g -eq '' -and [DateTime]::Now -lt $te -and (Count $dir '=== 끝까지') -le $c0){ foreach($k in 1..8){ $g = [Hand]::Ring(); if($g -ne ''){ break }; Start-Sleep -Milliseconds 60 } }
   Shot 'look-ring'; Ok $g "빨간 동그라미가 뜸: $g"; Ok (Until { (Count $dir '=== 끝까지') -gt $c0 } 30) '보기가 끝남'; Ok ((Pg) -eq $p0) '누르지는 않음'
   Menu "'담기'" '복제'; Same '성명←abc · 비고←memo · 부서←2 인사팀 · 금액←2500 · 참조←x1 · (끔)긴급←1 · 담기 · 담기' '복제'
   Again '복제한 것까지 실행' '2건 | 담은 것 abc/2 인사팀/2500/x1/0/memo ; ///'

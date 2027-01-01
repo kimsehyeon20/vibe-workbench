@@ -45,7 +45,7 @@ function aiFindBase() {
     area: { t: 'enum', e: ['screen', 'region'], d: 'screen', h: 'screen=화면 전체, region=아래 네모 안만' },
     ...aiRegion('region', 0, 0, 800, 600),
     nth: { t: 'int', d: 1, h: '같은 게 여러 개면 몇 번째(위→아래, 왼→오)' },
-    act: { t: 'enum', e: Object.keys(ACT), d: 'click', h: 'click=클릭, move=마우스만 이동, none=나타날 때까지 기다리기만, gone=사라질 때까지 기다리기(로딩·처리중 표시가 없어질 때까지, 누르지 않음)' },
+    act: { t: 'enum', e: Object.keys(ACT), d: 'click', h: 'click=클릭, move=마우스만 이동, none=나타날 때까지 기다리기만, gone=사라질 때까지 기다리기(로딩 표시 등, 누르지 않음)' },
     button: AI_BTN, double: { t: 'bool', d: false },
     dx: { t: 'num', d: 0 }, dy: { t: 'num', d: 0 },
     retries: { t: 'int', d: 8 }, every: { t: 'num', d: 0.7, h: '몇 초마다 다시 찾기 (every×retries = 최대 기다림)' },
@@ -59,19 +59,19 @@ function aiStepSpec() {
   const sp = {
     __proto__: null,
     url: { url: { t: 'str', d: 'https://', sec: true } },
-    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. 시작할 화면을 맞춤: web = 그 주소가 떠 있으면 앞으로, 없으면 열고 뜰 때까지 기다림 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
+    scene: { on: { t: 'enum', e: Object.keys(SCENE_ON), d: 'web', h: '맨 앞에 하나만. web = 그 주소의 창을 앞으로, 없으면 엶 · app = 창을 앞으로 · desktop = 창을 모두 내림' }, url: { t: 'str', d: 'https://', sec: true, h: 'on=web 일 때' }, win: { t: 'str', d: '', sec: true, h: 'on=app 일 때 창 제목의 일부' }, folder: { t: 'str', d: '', sec: true, h: '창이 없으면 열 폴더' }, diff: { t: 'enum', e: Object.keys(SCENE_DIFF), d: 'fix', h: '다르면: fix 맞춤 · ask 멈추고 물음 · new 늘 새로 엶(web 만)' }, fit: { t: 'bool', d: false }, max: { t: 'bool', d: false }, x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, w: { t: 'num', d: '' }, h: { t: 'num', d: '' } },
     move: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' } },
-    click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false }, anyPage: { t: 'bool', d: false, h: '녹화한 웹 페이지가 아니어도 누름' } },
+    click: { x: { t: 'num', d: '' }, y: { t: 'num', d: '' }, button: AI_BTN, double: { t: 'bool', d: false }, anyPage: { t: 'bool', d: false, h: '녹화한 페이지가 아니어도 누름' } },
     drag: { x1: { t: 'num', d: '' }, y1: { t: 'num', d: '' }, x2: { t: 'num', d: '' }, y2: { t: 'num', d: '' } },
     hotkey: {
       preset: { t: 'enum', e: [...Object.keys(HOTKEYS), ...myIds], d: 'copy', h: '정해진 단축키. 목록에 없으면 custom + combo' },
       combo: { t: 'str', d: '', h: 'preset=custom 일 때 "Ctrl+Shift+N" 처럼. 차례로 누르면 "Ctrl+K, Ctrl+C"' },
     },
     text: { text: { t: 'str', d: '', sec: true, h: '입력할 글자. {변수이름} 으로 변수 값을 넣을 수 있음. 웹의 날짜 칸은 2026-12-22, 시간 칸은 09:30, 목록 칸은 보기 이름' }, how: AI_HOW },
-    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 단축키 말고 이것 (Alt+Tab 은 창 차례에 따라 다른 곳으로 감)' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' } },
+    win: { title: { t: 'str', d: '', h: '창 제목의 일부. 다른 창으로 갈 때는 alttab 말고 이것' }, app: { t: 'str', d: '', h: '프로그램 이름(선택): EXCEL·notepad·msedge …' }, miss: { t: 'enum', e: ['stop', 'go'], d: 'stop', h: '창이 없으면: 멈춰 물음 / 알리고 계속' }, folder: { t: 'str', d: '', sec: true, h: '창이 없으면 열 폴더' } },
     guard: {
-      by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '뜰 때도 있고 안 뜰 때도 있는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번만' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
-      only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '' },
+      by: { t: 'enum', e: ['name', 'id'], d: 'name', h: '가끔 뜨는 창(공지·광고·만족도 조사)을 이 줄부터 끝까지 저절로 치움. 맨 앞(scene·setvar 뒤)에 한 번' }, name: { t: 'str', d: '', h: 'by=name: 누를 단추 이름 그대로. 되돌릴 수 없는 단추는 거절됨' }, aid: { t: 'str', d: '', h: 'by=id' },
+      only: { t: 'str', d: '', h: '그 창에만 보이는 글자. 단추가 닫기·확인처럼 흔한 이름이면 꼭 (모르면 비우고 todo 에)' }, ctype: { t: 'enum', e: Object.keys(CTYPE).filter(k => k !== 'cell'), d: 'any' }, win: { t: 'str', d: '' },
     },
     scroll: { dir: { t: 'enum', e: ['down', 'up'], d: 'down' }, amount: { t: 'int', d: 3 } },
     wait: {
@@ -93,7 +93,7 @@ function aiStepSpec() {
       near: { t: 'str', d: '', h: 'by=near: 칸 옆의 이름표 글자(예: 성명). 화면에 하나뿐인 글자' },
       side: { t: 'enum', e: Object.keys(SIDES), d: 'right', h: 'by=near: 칸이 그 글자의 right=오른쪽 · below=아래 · left=왼쪽(◯ 국내 처럼 글자가 뒤에 올 때)' },
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
-      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
+      ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표에서 near 줄의 nth번째, 누르기도 됨)·text=같은 줄 글자(둘은 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' }, zone: AI_ZONE,
       row: { t: 'str', d: '', h: '표·목록의 줄마다 같은 단추·칸이면 그 줄에 적힌 글자(nth 대신). act=read 엔 안 됨' },
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
@@ -164,7 +164,7 @@ function aiStepSpec() {
     },
     group: {
       alias: { t: 'str', d: '', h: '묶음 이름(예: 로그인). 동작이 많으면 일의 단계마다 하나씩' },
-      tries: { t: 'int', d: 1, h: '1=이름만. 2~10=안의 찾기·읽기·넣기가 끝내 안 되면(notfound=continue 는 빼고) 사람에게 묻기 전에 묶음의 처음부터 다시, 모두 이 횟수까지. 맨 앞에 scene 이나 url 을 두고, 상신·저장·삭제처럼 두 번 하면 안 되는 동작은 묶음 밖에' },
+      tries: { t: 'int', d: 1, h: '1=이름만. 2~10=안의 찾기·읽기·넣기가 끝내 안 되면(notfound=continue 는 빼고) 사람에게 묻기 전에 묶음의 처음부터 다시, 이 횟수까지. 맨 앞에 scene 이나 url 을 두고, 상신·저장·삭제처럼 두 번 하면 안 되는 동작은 묶음 밖에' },
     },
     if: {
       alias: { t: 'str', d: '' },
@@ -178,7 +178,7 @@ function aiStepSpec() {
       varName: { t: 'str', d: '' }, img: { t: 'str', d: '' }, text: { t: 'str', d: '' }, area: { t: 'enum', e: ['screen', 'region'], d: 'screen' },
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false }, sharp: { t: 'bool', d: false },
       by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name' }, name: { t: 'str', d: '' }, aid: { t: 'str', d: '' }, near: { t: 'str', d: '' }, side: { t: 'enum', e: Object.keys(SIDES), d: 'right' },
-      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 }, row: { t: 'str', d: '', h: 'what=web: 표·목록에서 그 줄에 적힌 글자' },
+      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE).filter(k => k !== 'cell'), d: 'any' }, win: { t: 'str', d: '', h: '그 창이 없으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 }, row: { t: 'str', d: '', h: 'what=web: 표·목록에서 그 줄에 적힌 글자' },
     },
     call: { loop: { t: 'enum', e: typeof callCan === 'function' ? callCan().map(x => x.id) : [], h: '실행할 작업방 = 지금 작업방 JSON 의 otherLoops 에 있는 id. 로그인처럼 이미 따로 만든 부분을 다시 만들지 말고 부를 때. 변수는 함께 씀. 그 작업방의 동작은 여기서 못 고침' } },
     break: {},
@@ -365,11 +365,11 @@ function aiRules() {   // AI 도우미와 AI 에이전트(mcp.js 의 guide)가 �
 - 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 규칙으로 되는 판단에는 쓰지 마세요(돌 때마다 돈·시간이 듦).`;
 }
 function aiSystemPrompt(spec = aiStepSpec()) {
-  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
-매크로는 PC 에서 AI 없이(토큰 0) 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
+  return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동화하려 합니다.
+매크로는 PC 에서 AI 없이 정해진 순서대로 실행됩니다. 당신은 그 순서(동작 목록)를 만들고 고치는 일만 합니다.
 
 # 답하는 법
-- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 문장 목록), "ops": 바꿀 목록}.
+- JSON 하나로만 답합니다: {"summary": 무엇을 바꿨는지 한두 문장(한국어), "todo": 사람이 PC 에서 직접 채워야 할 것(한국어 목록), "ops": 바꿀 목록}.
 - 지금 작업방의 동작은 S1, S2 … 손잡이로 가리킵니다. 새로 만드는 동작에는 tmp 로 N1, N2 … 를 붙이고, 뒤의 op 에서 그 이름으로 가리킬 수 있습니다.
 - ops 종류:
   insert {tmp, ref, where, list, step}: ref(손잡이 또는 "ROOT") 기준으로 새 동작을 넣음. where=before|after(ref 의 앞/뒤), first_in|last_in(ref 묶음의 list 안 맨 앞/끝, ref="ROOT" 면 작업방 맨 앞/끝). list 는 묶음 안일 때 children|elseChildren, 아니면 "children".
@@ -543,7 +543,7 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const given = new Set((o.step.fields || []).map(p => p && p.k));
         ['note', 'confirm', 'off'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인·꺼 둠은 유지
         if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
-        if (s.type === old.type) { if (old.home) s.home = old.home; if (old.anyWin === true) s.anyWin = true; if (s.type === 'win' && old.url && s.title === old.title) s.url = old.url; }   // 🏠 녹화한 창에서만
+        if (s.type === old.type) { if (old.home) s.home = old.home; if (old.focus && s.type === 'hotkey') s.focus = old.focus; if (old.anyWin === true) s.anyWin = true; if (s.type === 'win' && old.url && s.title === old.title) s.url = old.url; if (old.one && ['title', 'app', 'win', 'url', 'on'].every(k => String(s[k] ?? '') === String(old[k] ?? ''))) s.one = old.one; }   // 🏠 녹화한 창에서만
         if (s.type === 'drag' && old.type === 'drag' && old.src && ['x1', 'y1', 'x2', 'y2'].every(k => num(s[k]) === num(old[k]))) { s.src = old.src; if (old.dst) s.dst = old.dst; }   // ✋ 좌표를 안 고쳤으면 이름으로 끌기 그대로
         if (s.type === old.type && old.at) s.at = old.at;   // 🪟 좌표가 그대로일 때만 창을 따라감 (winAt)
         const p = where(work.steps, old); p.arr[p.idx] = s;

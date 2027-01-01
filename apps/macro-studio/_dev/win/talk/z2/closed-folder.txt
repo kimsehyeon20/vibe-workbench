@@ -1,0 +1,41 @@
+# 녹화할 때 떠 있던 폴더 창을 닫고 돌림 → 그 폴더를 열고 이어서 함 (w8 #14)
+# 비슷한 이름의 다른 폴더(함 옛것)가 떠 있어도 거기로 가지 않아야 함
+# 맞으면: 마지막 windows 에 '함' 창과 memo2.txt 메모장이 있고, 목록의 결과가 '끝까지 했어요'
+mkfile "바탕화면\함\apple.txt" "a"
+mkfile "바탕화면\함\memo2.txt" "m2"
+mkfile "바탕화면\함 옛것\memo2.txt" "old"
+open "바탕화면\함"
+wait 2
+winpos "함" 0 0 760 700
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click 500 560
+wait 1
+type memo2
+wait 1
+key enter
+wait 3
+key f9
+wait 3
+look
+list "매크로 설계소"
+close "memo2"
+wait 1
+close "함"
+wait 1
+open "바탕화면\함 옛것"
+wait 2
+winpos "함 옛것" 0 0 760 700
+windows
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 20
+look
+windows
+list "매크로 설계소"

@@ -48,6 +48,11 @@ const FAKE = [   // [이름, 글, 맞는 녹화]
   ['noname', 'd c6;n 60;u;f c6 on;n 450', '수신>:checkbox=1'], ['lost', 'd c7;n 60;u;f c7 on;n 450', '줄 7:listitem'],   // 그 체크박스를 찾을 방법이 없으면(이름 없음) 바깥 것을 누른 그대로
   ['native', 'd n1;n 60;u;f n1 on;n 450', '자동 저장:checkbox'], ['back', 'back 1;d c1;n 60;u;f c1 on;n 450;back 0', '(110,110)'],
   ['radio', 'd r2;n 60;u;f r1;f r2 on;n 450', '여:radio=1'], ['radio1', 'd r1;n 60;u;n 450', '남:radio=1'], ['radiono', 'd r2;n 60;u;n 450', '여:radio'], ['radiotwo', 'd r2;n 40;u;f r1;f r2 on;n 60;d r2;n 40;u;n 450', '여:radio=1'],
+  // ⌨️ 자판으로 (Z2-B): Space 로 켠 체크, 화살표로 고른 라디오도 값으로. 못 읽으면 누른 키 그대로
+  ['spacekey', 'foc c1 99;k 9;n 90;k 32;f c1 on;n 300;k 9;n 200', '동의:checkbox=1 · {tab}'], ['spaceoff', 'f c1 on;foc c1 99;k 32;f c1;n 300', '동의:checkbox=0'], ['spacetwice', 'foc c1 99;k 32;f c1 on;n 200;k 32;f c1;n 300', '동의:checkbox=0'], ['spacefast', 'foc c1 99;k 32;n 40;f c1 on;k 9;n 300', '동의:checkbox=1 · {tab}'],
+  ['arrowradio', 'foc r1 99;k 9;n 90;k 40;f r1;f r2 on;foc r2 99;n 300;k 9;n 200', '여:radio=1 · {tab}'], ['arrowtwo', 'foc g5r1 99;k 40;f g5r1;f g5r2 on;foc g5r2 99;n 200;k 40;f g5r2;f g5r3 on;foc g5r3 99;n 300', '제주:radio=1'], ['arrowgone', 'foc g5r1 99;k 40;n 60;f g5r1;f g5r2 on;foc b1 99;n 300;k 32;n 200', '부산행:radio=1 · {Space}'],   // 고른 뒤 커서가 벌써 다음 칸에 있어도 묶음에서 봄
+  ['arrowscroll', 'foc doc 99;k 40;k 40;k 40;n 300', '{Down, Down, Down}'], ['spacebutton', 'foc b1 99;k 32;n 300', '{Space}'], ['curtab', 'foc c1 99;k 9;foc b1 99;n 200;k 32;n 300', '{tab} · {Space}'], ['curenter', 'foc c1 99;k 9;foc b1 99;n 200;k 13;n 300', '{tab} · {enter}'], ['curmouse', 'foc b1 99;k 32;n 300', '{Space}'], ['curmod', 'foc c1 99;k 9;foc b1 99;n 200;ctrl 13;n 300', /./], ['curtwo', 'foc c1 99;k 9;foc b1 99;n 200;k 13;n 100;k 40;n 200', /./], ['curfield', 'foc c1 99;k 9;foc e1 99;n 200;k 13;n 300', /./],
+  ['markoff', 'names off;foc c1 99;k 32;f c1 on;n 300', /^(?!.*checkbox)/],
   ['label', 'd t3;n 60;u;f c3 on;n 450', '개인정보 동의:checkbox=1'], ['labelsame', 'd t3;n 60;u;n 450', '개인정보 동의#2'], ['labeltwo', 'd t4;n 60;u;f c4 on;n 450', '확인#3'], ['labeltwin', 'd t7;n 60;u;f h6 on;n 450', '모두:checkbox=1'], ['labeltwin2', 'd t7;n 60;u;f h7 on;n 450', '모두#2:checkbox=1'], ['labeltwin0', 'd t7;n 60;u;n 450', '모두#2'], ['labeltwinall', 'd t7;n 60;u;f h6 on;f h7 on;n 450', '모두#2'], ['text', 'd t9;n 60;u;f c1 on;n 450', '안내 글'],
   ['labelradio', 'd t5;n 60;u;f r1;f r3 on;n 450', '해외:radio=1'], ['labelpicked', 'f r3 on;d t5;n 60;u;n 450', '해외#2'],
   // 크로미움이 이름표 글자를 안 알려 줄 때: 누른 묶음 안, 같은 줄에서 바뀐 하나
@@ -116,6 +121,7 @@ const FAKE_CS = String.raw`
     FakeUia.Add("doc", "t4", "Text", "확인", 500, 300, 60, 20, W); FakeUia.Add("doc", "t9", "Text", "안내 글", 100, 900, 200, 20, W);
     FakeUia.Add("doc", "r1", "RadioButton", "남", 100, 400, 20, 20, W + "on"); FakeUia.Add("doc", "r2", "RadioButton", "여", 200, 400, 20, 20, W);
     FakeUia.Add("doc", "g5", "Group", "", 300, 400, 200, 20, W); FakeUia.Add("g5", "r3", "RadioButton", "해외", 300, 400, 20, 20, W); FakeUia.Add("g5", "t5", "Text", "해외", 330, 400, 60, 20, W);
+    FakeUia.Add("doc", "g9", "Group", "", 700, 400, 400, 20, W); foreach (string one in new string[] { "g5r1 서울행", "g5r2 부산행", "g5r3 제주" }) { string[] o = one.Split(' '); FakeUia.Add("g9", o[0] + "l", "Group", "", 700, 400, 100, 20, W); FakeUia.Add(o[0] + "l", o[0], "RadioButton", o[1], 690 + 100 * (o[0][3] - '0'), 400, 20, 20, W + (o[0] == "g5r1" ? "on" : "")); }
     FakeUia.Add("doc", "g6", "Group", "", 150, 1000, 400, 60, W); FakeUia.Add("g6", "h1", "CheckBox", "가 동의", 200, 1000, 20, 20, W); FakeUia.Add("g6", "h2", "CheckBox", "나 동의", 300, 1000, 20, 20, W); FakeUia.Add("g6", "h3", "CheckBox", "다 동의", 200, 1035, 20, 20, W);
     FakeUia.Add("doc", "g7", "Group", "", 600, 1000, 400, 60, W); FakeUia.Add("g7", "h6", "CheckBox", "모두", 620, 1000, 20, 20, W); FakeUia.Add("g7", "h7", "CheckBox", "모두", 620, 1035, 20, 20, W); FakeUia.Add("g7", "t7", "Text", "모두", 700, 1000, 60, 20, W);
     FakeUia.Add("doc", "li0", "ListItem", "", 150, 1100, 400, 20, W); FakeUia.Add("li0", "h4", "CheckBox", "항목 넷", 160, 1100, 20, 20, W);
@@ -169,6 +175,8 @@ const FAKE_CS = String.raw`
     foreach (string one in script.Split(';')) Do(h, c, one);
     h.Stop(); c.EndText(); FakeUia.Lag = 0; return c.ToJson("r", 1920, 1080) + "\t" + string.Join("|", c.Snapshot()) + "\t" + h.Errors;
   }`;
+// ⌨️ Tab·화살표로 간 단추에서 누른 Enter·Space 에는 그 이름이 남음 (누르고 나면 화면이 바뀌므로 누르기 전에 읽어 둔 것). 마우스로 간 곳·글자 칸·다른 키에는 없음
+const CUR = { curtab: ['-', '저장:button'], curenter: ['-', '저장:button'], curmouse: ['-'], curmod: ['-', '-'], curtwo: ['-', '저장:button', '-'], curfield: ['-', '-'] };
 async function fake() {
   const all = FAKE.filter(c => mine(c[0])), f = n => path.join(out, 'fk' + n), LANES = 4, r = { got: {} };
   fs.writeFileSync(f('_rec.cs'), swapWin(CS)); fs.writeFileSync(f('_drv.cs'), `using System;\nusing System.Collections.Generic;\npublic static class Drv {${FAKE_CS}
@@ -180,6 +188,7 @@ async function fake() {
     const [j = '', snap = '', errs = ''] = String(r.got[k] || '').split('\t'); if (SHOW) console.log(k, '→', line(j), '|', snap);
     if (want instanceof RegExp) ok(want.test(line(j)), `녹화 ${k}: ${line(j)}`); else eq(line(j), want, `녹화 ${k}`); ok(errs === '0', `녹화 ${k}: 훅 안에서 오류 없음 (${errs})`);
     if (k === 'check') { const s = steps(j)[0]; ok(!('button' in s || 'double' in s || 'dx' in s || 'atX' in s) && s.rec && s.rec.name === '동의' && s.notfound === 'pause', '값 넣기에는 누를 자리·단추가 없고 녹화 때 본 것(rec)은 있음 ' + JSON.stringify(s)); eq(snap, "1. [값] '동의' 체크박스 ← 켜기", '녹화기 목록 글'); }
+    if (CUR[k]) eq(steps(j).filter(s => s.type === 'hotkey').map(s => (s.focus ? s.focus.name + ':' + s.focus.ctype : '-')), CUR[k], `녹화 ${k}: 키를 누를 때 커서가 있던 단추`);
     if (AT[k]) eq(steps(j).filter(s => ['click', 'drag', 'move'].includes(s.type)).map(s => (s.at ? [s.type, s.at.app, s.at.title, s.at.xy, s.at.to ? s.at.to.app || '바탕화면' : ''] : [s.type])), AT[k], `녹화 ${k}: 어느 창의 자리인지`);
     if (k === 'uncheck') eq(snap, "1. [값] '동의' 체크박스 ← 끄기", '녹화기 목록 글(끄기)'); if (k === 'radio') eq(snap, "1. [값] '여' 라디오 ← 고르기", '녹화기 목록 글(라디오)'); if (k === 'pick') eq(snap, "1. [값] '부서' 고르는 칸 ← '인사팀'", '녹화기 목록 글(목록)');
   }

@@ -29,7 +29,7 @@ const PS = G.genPS1(LOOP), PY = G.genPY(LOOP), CS = G.REC_CS || '';
   ok(PS.includes('$sorted = @(WebOrder $hits)') && /^function WebOrder\(\$hits\)\{/m.test(PS), 'PS FindWeb → WebOrder');
   ok(PY.includes('hits = _web_order(hits)') && /^def _web_order\(hits\):/m.test(PY), '파이썬 find_web → _web_order');
   ok(CS.includes('foreach (int k in RowOrder(items)) hits.Add(els[k]);'), '녹화기 Visible → RowOrder');
-  ok(PY.includes("(match != 'has' and nm.lower() != t.lower())") && !PY.includes('nm.strip().lower() != t.lower()'), "파이썬 '똑같이': 요소 이름의 앞뒤 칸을 지우지 않음(녹화기·PS 와 같게)");
+  ok(PY.includes("(match != 'has' and not _web_named(nm, t))") && !PY.includes('nm.strip().lower() != t.lower()'), "파이썬 '똑같이': 요소 이름의 앞뒤 칸은 하나까지만 봐줌(녹화기·PS 와 같게)");
   ok(PS.includes('ToLowerInvariant().Contains($t.ToLowerInvariant())'), "PS '포함': 문화권 무관 소문자(녹화기 ToLowerInvariant 와 같게)");
 }
 
@@ -66,7 +66,7 @@ const NODES = [
   ['doc', 'li', 'ListItem', '항목', 100, 500, 200, 24, ''], // 200,512 · 반너비 99 · 반높이 11
   ['li', 'lt', 'Text', '항목', 110, 502, 180, 20, ''],      // 200,512 · 89 · 9
   // (라) 앞뒤 칸 이름·대소문자
-  ['doc', 's1', 'Button', ' 저장 ', 100, 600, 80, 30, ''],  // '똑같이 저장'엔 안 듦(세 곳 모두)
+  ['doc', 's1', 'Button', '  저장 ', 100, 600, 80, 30, ''],  // 칸이 둘이면 '똑같이 저장'엔 안 듦(세 곳 모두)
   ['doc', 's2', 'Button', '저장', 300, 600, 80, 30, ''],    // 340,615
   ['doc', 'k1', 'Button', 'OK', 100, 700, 80, 30, ''],      // 140,715
   ['doc', 'k2', 'Button', 'ok', 300, 700, 80, 30, ''],      // 340,715

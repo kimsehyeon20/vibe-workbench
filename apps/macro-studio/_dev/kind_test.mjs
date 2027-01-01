@@ -22,7 +22,7 @@ const T = tools();
 
 // 정답표: 종류 이름 → UI Automation 종류, 한국어 이름
 const KIND = { button: 'Button', link: 'Hyperlink', edit: 'Edit', menuitem: 'MenuItem', tab: 'TabItem', listitem: 'ListItem', checkbox: 'CheckBox', radio: 'RadioButton', treeitem: 'TreeItem', combobox: 'ComboBox' };
-const LABEL = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '고르는 칸' };
+const LABEL = { any: '아무거나', button: '단추', link: '링크', edit: '입력칸', menuitem: '메뉴 항목', tab: '탭', listitem: '목록 항목', checkbox: '체크박스', radio: '라디오', treeitem: '트리 항목', combobox: '고르는 칸', cell: '표 칸' };
 
 // app.js + ai.js (+ 편집 화면을 그려 보는 손잡이 — ai_test·wait_test 와 같은 방법)
 const joined = path.join(out, 'app+ai.js');
@@ -37,7 +37,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 
 /* ---------- 1) 한 이름표: 앱·녹화기·PS·파이썬 ---------- */
 {
-  ok(JSON.stringify(G.CTYPE) === JSON.stringify(LABEL), '앱 CTYPE: 아무거나 + 종류 10개 ' + JSON.stringify(G.CTYPE));
+  ok(JSON.stringify(G.CTYPE) === JSON.stringify(LABEL), '앱 CTYPE: 아무거나 + 종류 11개 ' + JSON.stringify(G.CTYPE));
   const wt = (PS.match(/^function WebTypes\(\)\{.*$/m) || [''])[0];
   const psMap = Object.fromEntries([...wt.matchAll(/(\w+) = \$CT::(\w+)/g)].map(m => [m[1], m[2]]));
   ok(JSON.stringify(psMap) === JSON.stringify(KIND), 'PS WebTypes = 정답표 ' + JSON.stringify(psMap));
@@ -61,13 +61,13 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
 /* ---------- 2) 앱: AI·편집 화면·안내서 ---------- */
 {
   const f = K.aiStepSpec().webclick.ctype;
-  ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'cell', 'text', 'table']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자·표 ' + f.e.join(','));
+  ok(JSON.stringify(f.e) === JSON.stringify([...Object.keys(LABEL), 'text', 'table']), 'AI: 종류 값 목록 = CTYPE + 글자 읽기의 옆 칸·같은 줄 글자·표 ' + f.e.join(','));
   ok(Object.entries(LABEL).filter(([k]) => k !== 'any').every(([k, v]) => f.h.includes(`${k}(${v})`)), 'AI: 종류 설명에 새 종류 ' + f.h);
   ok(K.aiParseVal(f, 'treeitem').v === 'treeitem' && !!K.aiParseVal(f, 'tree').err, 'AI: 새 종류는 받고 모르는 값은 거절');
   ok(K.aiSpecText().includes('combobox(고르는 칸)'), 'AI 지시문에 새 종류');
   K.setDraft(web());
   const wh = K.fieldsFor('webclick');
-  ok(Object.entries(LABEL).every(([k, v]) => wh.includes(v) && wh.includes(`"${k}"`)), '편집 화면(웹 요소): 종류 칩 11개');
+  ok(Object.entries(LABEL).every(([k, v]) => k === 'cell' ? !wh.includes('표 칸') : wh.includes(v) && wh.includes(`"${k}"`)), '편집 화면(웹 요소): 종류 칩 11개 (표 칸은 옆 글자로 찾을 때만)');
   const click = back => ({ id: 'c', type: 'click', x: 300, y: 200, button: 'left', double: false,
     rec: { name: '설정', ctype: 'tab', nth: 1, count: 1, dx: 0, dy: 0, ...(back ? { back: true } : {}), app: 'chrome', title: '설정' } });
   K.setDraft(click(true)); const hb = K.fieldsFor('click');
@@ -91,8 +91,8 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   const threads = [...CS.matchAll(/new Thread\(([^\n]{0,40})/g)].map(m => m[1]);
   const pump = /void Pump\(ManualResetEvent set\) \{\s*try \{\s*RecUia\.DpiThread\(\);[^\n]*\n(?:(?!SetWindowsHookEx)[\s\S]){0,240}hMouse = SetWindowsHookEx\(14, mouseFn, mod, 0\);\s*hKey = SetWindowsHookEx\(13, keyFn, mod, 0\);/;   // 훅만 받는 줄기: 걸기 전에 맞춤
   const covered = t => /^delegate \(\) \{ (RecUia\.)?DpiThread\(\);/.test(t) || (/^Work\);/.test(t) && /void Work\(\) \{\s*RecUia\.DpiThread\(\);/.test(CS)) || (/^delegate \(\) \{ Pump\(set\); \}\)/.test(t) && pump.test(CS)) || (/^Listen\);/.test(t) && /void Listen\(\) \{\s*IntPtr w = IntPtr\.Zero;\s*try \{\s*RecUia\.DpiThread\(\); w = CreateWindowExW/.test(CS));
-  const asks = threads.filter(t => /^delegate \(\) \{ McView\.Read\(web, 2500\); \}\)|^delegate \(\) \{ try \{ s\.Url = UrlOf\(McView/.test(t)).length;   // 시작 화면의 주소만 읽는 스레드: 자리를 안 재서 필요 없음 (창 자리는 녹화를 시작하는 스레드가 잼)
-  ok(asks === 2 && threads.length === 10 && threads.filter(covered).length === 8, '녹화기 스레드 8개(시간 제한·알림창·누른 이름·둘째 물음·훅·놓친 누름·작업·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
+  const asks = threads.filter(t => /^delegate \(\) \{ McView\.Read\(web, 2500\); \}\)|^delegate \(\) \{ ReadDirs\(all\); \}\)|^delegate \(\) \{ try \{ s\.Url = UrlOf\(McView/.test(t)).length;   // 시작 화면의 주소·폴더 자리만 읽는 스레드: 자리를 안 재서 필요 없음 (창 자리는 녹화를 시작하는 스레드가 잼)
+  ok(asks === 3 && threads.length === 11 && threads.filter(covered).length === 8, '녹화기 스레드 8개(시간 제한·알림창·누른 이름·둘째 물음·훅·놓친 누름·작업·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
   ok(pump.test(CS) && (CS.match(/= SetWindowsHookEx\(/g) || []).length === 2, '훅을 거는 스레드(훅 함수가 도는 곳)도 DpiThread — 훅은 거기서만 걺');
   ok(/public bool Start\(\) \{\s*if \(hookTh != null\) return true;\s*RecUia\.DpiThread\(\);/.test(CS), '녹화 창의 스레드(가리키기 미리 보기·F7 창 자리)도 DpiThread');
   const REC = G.genRecorder();

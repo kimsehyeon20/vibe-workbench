@@ -80,7 +80,7 @@ function sheetFold(body) {
   }
   const ex = body.querySelector('.step-extra'), pin = body.querySelector('.rec-pin'); if (ex && pin && !pin.querySelector('.on')) ex.append(pin);   // 📌 녹화 끼울 자리는 줄의 ⋯ 메뉴에도 있음
   body.querySelectorAll('.hint').forEach(h => {   // 긴 설명은 한 줄만, 누르면 펼침 ("지금" 안내 data-* 는 그대로)
-    if (h.closest('.tgt-note, .step-help') || Object.keys(h.dataset).length || h.textContent.trim().length <= 44) return;
+    if (h.closest('.tgt-note, .step-help') || Object.keys(h.dataset).length || h.textContent.trim().length <= (document.documentElement.classList.contains('wide') ? 100 : 44)) return;   // 넓은 화면의 오른쪽 칸은 자리가 남아 세 줄까지 그대로 (w10 #13)
     h.classList.add('long'); h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', 'false'); h.title = '눌러서 다 보기';
     const flip = () => h.setAttribute('aria-expanded', String(h.classList.toggle('open')));
     h.onclick = e => { if (!e.target.closest('a, button')) flip(); }; h.onkeydown = e => { if (e.target === h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(); } };
@@ -132,7 +132,7 @@ function stepMenuClose() { const m = document.getElementById('st-menu'); if (!m)
 function popMenu(items, el, at, label, run, id) {
   stepMenuClose(); items = items.filter((x, i, a) => x || (i && i < a.length - 1 && a[i - 1])); if (!items.length) return null;
   const m = document.createElement('div'); m.className = 'st-menu'; m.id = 'st-menu'; if (id) m.dataset.id = id; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label);
-  m.innerHTML = items.map(x => (x ? `<button type="button" role="menuitem" data-do="${x[0]}"${x[0] === 'del' ? ' class="danger"' : ''}><span aria-hidden="true">${x[1]}</span>${escapeHtml(x[2])}${x[3] ? `<kbd>${x[3]}</kbd>` : ''}</button>` : '<hr>')).join('');
+  m.innerHTML = items.map(x => (x ? `<button type="button" role="menuitem" data-do="${x[0]}"${x[3] ? ` data-key="${escapeHtml(x[3])}"` : ''}${x[0] === 'del' ? ' class="danger"' : ''}><span aria-hidden="true">${x[1]}</span>${escapeHtml(x[2])}${x[3] ? `<kbd>${x[3]}</kbd>` : ''}</button>` : '<hr>')).join('');
   document.body.append(m); menuAt = el; if (at) el.classList.add('menu-on'); else el.setAttribute('aria-expanded', 'true');
   const b = el.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth, vh = document.documentElement.clientHeight, vw = document.documentElement.clientWidth; menuTop = b.top;
   const x = at ? (at.x + w > vw - 8 ? at.x - w : at.x) : b.right - w, y = at ? (at.y + h > vh - 8 ? Math.min(at.y, vh - 8) - h - 10 : at.y) : b.bottom + 4 + h > vh ? b.top - h - 4 : b.bottom + 4;
@@ -140,7 +140,10 @@ function popMenu(items, el, at, label, run, id) {
   const t0 = performance.now(), p0 = at || { x: menuPt.x, y: menuPt.y };   // 메뉴를 연 자리에서 손을 안 옮기고 바로 또 누른 [지우기]는 잘못 누른 것 (W3)
   const back = () => { stepMenuClose(); if (document.contains(el) && el.tabIndex >= 0) el.focus(); };
   m.onclick = e => { const q = e.target.closest('[data-do]'); if (!q || (q.dataset.do === 'del' && e.detail && performance.now() - t0 < 700 && Math.abs(e.clientX - p0.x) + Math.abs(e.clientY - p0.y) < 12)) return; stepMenuClose(); run(q.dataset.do); };
-  m.onkeydown = e => { const f = [...m.querySelectorAll('button')], i = f.indexOf(document.activeElement); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); f[(i + (e.key === 'ArrowDown' ? 1 : -1) + f.length) % f.length].focus(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); back(); } };
+  m.onkeydown = e => {
+    const c = /^Key([A-Z])$/.exec(e.code || ''), kb = (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + ({ Delete: 'Del', ArrowUp: '↑', ArrowDown: '↓', Slash: '/' }[e.key === 'Delete' ? 'Delete' : e.code === 'Slash' ? 'Slash' : e.key] || (c ? c[1] : e.key));   // 메뉴에 적힌 글쇠는 메뉴가 떠 있어도 그 일을 함
+    const hit = !e.shiftKey && !e.isComposing && [...m.querySelectorAll('[data-key]')].find(b => b.dataset.key === kb); if (hit) { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; stepMenuClose(); run(hit.dataset.do); return; }
+    const f = [...m.querySelectorAll('button')], i = f.indexOf(document.activeElement); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); f[(i + (e.key === 'ArrowDown' ? 1 : -1) + f.length) % f.length].focus(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); back(); } };
   m.oncontextmenu = e => e.preventDefault();
   m.querySelector('button').focus({ preventScroll: true }); return m;
 }
@@ -186,7 +189,7 @@ function undoNote() {   // 저장할 때마다: 바뀌었으면 바로 전 모�
 }
 function undoGo(back) {
   if (!sheetCommit()) return; undoSync(); const from = back ? undo.past : undo.next, to = back ? undo.next : undo.past; if (!from.length) return;
-  const o = from.pop(), l = activeLoop(), x = JSON.parse(o); to.push(undo.last); undo.last = o; undo.varAt = 0; l.steps = x.steps; l.vars = x.vars; save(); renderAll(); undoUI(); toast(back ? '한 번 되돌렸어요' : '다시 했어요');
+  const o = from.pop(), l = activeLoop(), x = JSON.parse(o); to.push(undo.last); undo.last = o; undo.varAt = 0; l.steps = x.steps; l.vars = x.vars; save(); renderAll(); undoUI(); const cnt = t => { let n = 0; walkSteps(JSON.parse(t).steps, () => n++); return n; }, a = cnt(to[to.length - 1]), b = cnt(o); toast(`${back ? '한 번 되돌렸어요' : '다시 했어요'}${a === b ? '' : ` — 동작 ${a}개 → ${b}개`}${back ? ' · 도로 하려면 Ctrl+Y' : ''}`);
 }
 const undoSave0 = save, undoRender0 = renderSteps;
 save = function () { undoSave0(); undoNote(); };

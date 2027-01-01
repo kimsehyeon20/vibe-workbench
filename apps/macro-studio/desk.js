@@ -208,6 +208,7 @@ function deskTally(text, run, mode) {   // 실행 기록 → 동작 id 별 { k, 
 }
 function deskEndMsg(l, last, name, took) {   // 끝난 실행 하나 → 맨 위 줄의 말 (방금 돌린 것과 지난 실행(when.js)이 같이 씀)
   const s = rlSummary({ runs: [last], bad: 0 }, l), a = s.problems[0], at = last.last && last.last.id ? last.last.id : '', t = took ? ` · ${took}` : '';
+  if (last.result === 'done' && last.left && !last.dry) return { kind: 'bad', own: true, tip: '그 창에서 저장이나 확인을 마저 누르세요. 일부러 여기서 끝낸 매크로라면 괜찮아요.', text: `⚠ ${name}: 적어 둔 동작은 다 했는데 '${last.left}' 창이 답을 기다리고 있어요 · ${last.rows || `동작 ${last.count}개`}${t}`, step: '', why: '', ai: false, err: '', ans: deskAns(last) };   // 저장 창이 열린 채 ✔ 라고 했음 (w9 #23·#25)
   if (last.result === 'done') return { kind: 'ok', tip: rowsTip(l, last) || (last.dry ? '시험이라 누르거나 넣지는 않았어요 (저장도 안 됐어요). 괜찮으면 [▶ 실행]을 누르세요.' : ''), text: `✔ ${name}: ${last.dry ? '끝까지 찾아봤어요' : '끝까지 했어요'} · ${last.rows || `동작 ${last.count}개`}${last.guard ? ` · 🧹 뜬 창 ${last.guard}번 치움` : ''}${t}${a ? ` · 살펴볼 동작 ${s.problems.length}개` : ''}`, step: a && a.step ? a.at : '', why: a ? a.advice[0] || '' : '', ai: !!a, alt: a ? a.alt : null, ans: last.dry ? null : deskAns(last) };
   const end = rlEnd(last), rows = (last.rows ? ' · ' + last.rows : '') + t, tip = rowsTip(l, last);
   if (['plan', 'before', 'mid'].includes(end)) {   // 사람이 끝냈거나 끝내기 동작까지 간 것 → 고장이 아님: 고치기·AI 를 권하지 않음
@@ -279,14 +280,24 @@ function deskRecEnd(m) {
   if (state.loops.some(l => l.id === r.loopId) && activeId !== r.loopId) { if (!document.getElementById('sheet').hidden) sheetCommit(); activeId = r.loopId; renderAll(); }   // 다른 작업방을 고치던 중이면 그것부터 저장
   const l = activeLoop(), had = new Set(); walkSteps(l.steps, s => had.add(s.id)); recordedHere(o);
   const ids = []; walkSteps(l.steps, s => { if (!had.has(s.id)) ids.push(s.id); });
-  const press = runLook({ ...l, steps: l.steps.filter(s => !had.has(s.id)) }).press.map(x => x.t); if (press.length && !runSafe(l)) runNew.add(l.id);   // 녹화하면서 누른 저장은 이미 들어갔음
-  const R = { ids, n: recCount(st), top: l.steps.filter(s => !had.has(s.id)).length, press }; deskRecSay(l, R); daysOpen(l, ids, { fresh: true, done: said => deskRecSay(l, { ...R, said }) });   // 📅 녹화한 날짜를 그대로 두면 내일도 같은 날이 들어감 → 바로 고르게 (dates.js)
+  const look = runLook({ ...l, steps: l.steps.filter(s => !had.has(s.id)) }).press, press = look.filter(x => !x.pc).map(x => x.t); if (look.some(x => !x.pc) && !runSafe(l)) runNew.add(l.id);   // 녹화하면서 누른 저장은 이미 들어갔음 (메모장의 저장처럼 이 PC 의 파일은 한 번 더 해도 같음)
+  const named = !had.size && roomGuess(l); if (named) { l.name = named; save(); renderAll(); }
+  const R = { ids, named, n: recCount(st), press }, one = l.steps.find(s => !had.has(s.id)); deskRecSay(l, R); daysOpen(l, ids, { fresh: true, done: said => deskRecSay(l, { ...R, said }) });
+  if (had.size && one) setTimeout(() => { const e = document.querySelector(`#steps .step[data-id="${one.id}"]`); if (e) e.scrollIntoView({ block: 'center' }); }, 30);   // 끝에 이어 붙였으면 그 줄이 보이게   // 📅 녹화한 날짜를 그대로 두면 내일도 같은 날이 들어감 → 바로 고르게 (dates.js)
+}
+/* '작업방 2'처럼 이름을 안 지은 방에 처음 녹화했으면 본 곳과 누른 것으로 이름을 붙임: '한울 업무포털 · 발주' */
+function roomGuess(l) {
+  if (!/^작업방 \d+$/.test(String(l.name || '').trim())) return ''; const f = l.steps.find(s => s.type === 'scene'), h = l.steps.map(s => homeOf(s)).find(x => x && x.key);
+  const cut = (t, n) => { t = String(t || '').replace(/\s*\(\d+\+?\)/g, '').split(/ [-–—|] /)[0].replace(/\s+/g, ' ').trim(); return [...t].length > n ? [...t].slice(0, n - 1).join('') + '…' : t; }, at = cut(f && f.on !== 'desktop' ? f.win || (f.on === 'web' ? '' : sceneSay(f)) : h ? h.key : '', 18);
+  const all = []; walkOn(l.steps, s => { if (s.type === 'webclick' && !isSetStep(s) && webBy(s) === 'name' && String(s.name || '').trim() && !/^\d+$/.test(s.name.trim())) all.push(s); }); const last = all.filter(s => new RegExp(IRREVERSIBLE, 'i').test(s.name)).pop() || all.filter(s => ['button', 'link', 'menuitem', 'tab'].includes(s.ctype))[0];
+  const name = [at, last ? cut(last.name, 12) : ''].filter((t, i, a) => t && a.indexOf(t) === i).join(' · '); if (!at || !name) return ''; let out = name, i = 2; while (state.loops.some(x => x !== l && x.name === out)) out = `${name} ${i++}`; return out;
 }
 function deskRecSay(l, r) {   // 녹화한 뒤 맨 위 말. 날짜를 정하면 다시 만듦
-  const days = daysLeft(l).filter(x => r.ids.includes(x.id)), said = r.said && r.said.length ? r.said : null, more = r.top > r.n ? ` (맨 앞 🚩 시작 화면 줄까지 ${r.top}줄)` : '';
-  deskSay(l.id, { kind: 'ok', rec: r, dry: true, day: days.length > 0, text: l.drill ? `🎥 녹화한 동작 ${r.n}개를 넣었어요${more}. 연습 화면이니 바로 [▶ 실행]을 눌러 보세요.` : `🎥 녹화한 동작 ${r.n}개를 넣었어요${more}. [시험 실행]으로 제대로 찾는지 먼저 보세요 (안 눌러요).`
+  const days = daysLeft(l).filter(x => r.ids.includes(x.id)), said = r.said && r.said.length ? r.said : null, at = l.steps.map((s, i) => (r.ids.includes(s.id) ? i : -1)).filter(i => i >= 0), a = at[0], b = at[at.length - 1];   // 날짜를 변수로 바꾸면 줄이 밀림 → 그때그때 셈
+  const put = !at.length ? `녹화한 동작 ${r.n}개를 넣었어요` : `녹화한 것을 표의 ${a === b ? a + 1 : `${a + 1}~${b + 1}`}번 줄에 넣었어요${l.steps[a].type === 'scene' ? ` (${a + 1}번 🚩 = 시작할 화면)` : ''}`;   // 개수는 말마다 달라져 줄 번호로 (w9 #28)
+  deskSay(l.id, { kind: 'ok', rec: r, dry: true, day: days.length > 0, text: l.drill ? `🎥 ${put}. 연습 화면이니 바로 [▶ 실행]을 눌러 보세요.` : `🎥 ${put}. [시험 실행]으로 제대로 찾는지 먼저 보세요 (안 눌러요).`
     + (said ? ` 📅 ${said.slice(0, 3).join(' · ')}${said.length > 3 ? ` 외 ${said.length - 3}곳` : ''} 날짜로 들어가요.` : days.length ? ` 📅 언제 돌려도 같은 날짜가 들어가는 곳이 ${days.length}곳 있어요(${days[0].word}${days.length > 1 ? ' …' : ''}) — 돌리는 날에 맞춰야 하면 바꾸세요.` : ''),
-    tip: r.press.length ? `녹화할 때 누른 것(${runAnd(r.press)})은 그때 진짜로 들어갔어요. 같은 것을 두 번 넣지 않게 조심하세요.` : '' }); deskBar();
+    tip: (r.named ? `작업방 이름을 '${r.named}'(으)로 붙였어요 (이름을 두 번 누르면 바꿔요). ` : '') + (r.press.length ? `녹화할 때 누른 것(${runAnd(r.press)})은 그때 진짜로 들어갔어요. 같은 것을 두 번 넣지 않게 조심하세요.` : '') }); deskBar();
 }
 async function deskPick(use) {   // 편집 창의 [🎯 화면에서 집기]: 가리킨 것을 붙여넣기와 같은 길로
   if (desk.pick) return; desk.pick = use;
@@ -524,10 +535,11 @@ const rlOpen0 = rlOpen;
 /* 창이 엣지라서 매크로 키가 엣지로 새면 화면이 바뀜: F9 = 읽기 화면(몰입형 리더), F7 = 키보드 커서 묻기, F10 = 메뉴, Ctrl+S = 페이지 저장, F5·Ctrl+R = 새로고침(되돌리기 기록이 날아감, Q4).
    매크로가 막 끝난 뒤 F9 를 누르면 이 창이 맨 앞이라 여기로 옴. 받는 쪽(단축키 받기 칸)은 그대로 받게 넘기지 않고 엣지 것만 막음 */
 document.addEventListener('keydown', e => {
-  if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', n = desk.ready && (e.key === 'F5' || (e.ctrlKey || e.metaKey) && e.code === 'KeyR'), f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f && !n) return;
+  if (!desk.on || e.altKey) return; const s = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyS', n = desk.ready && (e.key === 'F5' || (e.ctrlKey || e.metaKey) && e.code === 'KeyR'), nw = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyN', f = !e.ctrlKey && !e.metaKey && ['F7', 'F8', 'F9', 'F10'].includes(e.key); if (!s && !f && !n && !nw) return;
   e.preventDefault(); if (e.repeat || (typeof captureTarget !== 'undefined' && captureTarget)) return;
-  if (n) toast('이 창은 새로고침이 필요 없어요 (고칠 때마다 저절로 저장돼요)'); else if (s && draft && !document.getElementById('sheet').hidden) sheetSaveKey();   // 고치던 칸이 열려 있으면 그것을 저장 — 예전엔 '저장했어요'라고만 하고 고친 값은 안 들어갔음 (W4)
-  else if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 돌고 있는 매크로가 없어요 (F9 = 매크로·녹화 끝내기)');
+  if (nw) { if (desk.ready && !desk.run && !desk.rec && !document.querySelector('dialog[open]')) document.getElementById('add-loop').click(); }   // 엣지의 새 창이 열리던 것
+  else if (n) toast('이 창은 새로고침이 필요 없어요 (고칠 때마다 저절로 저장돼요)'); else if (s && draft && !document.getElementById('sheet').hidden) sheetSaveKey();   // 고치던 칸이 열려 있으면 그것을 저장 — 예전엔 '저장했어요'라고만 하고 고친 값은 안 들어갔음 (W4)
+  else if (s) deskFlush().then(ok => toast(ok ? '저장했어요 (고칠 때마다 저절로 저장돼요)' : '⚠ 저장하지 못했어요 — ' + (desk.err || '프로그램 창을 다시 열어 보세요'))); else if (e.key === 'F9' && !desk.run && !desk.rec) toast('지금 도는 것이 없어요. F9 는 매크로와 녹화를 끝내는 키예요 — 시작은 위의 [● 녹화] · [▶ 실행]');
 }, true);
 /* 고치는 칸에서 Enter = 저장 · Ctrl+Enter = (고치던 것을 저장하고) ▶ 실행 · 표에서 Enter = 고른 줄의 첫 칸으로 (W4: 키보드만 쓰는 사람) */
 function sheetFirst() { return [...document.querySelectorAll('#sheet-body input:not([type="checkbox"]), #sheet-body select, #sheet-body textarea')].find(x => !x.disabled && x.offsetParent && (!x.checkVisibility || x.checkVisibility())) || null; }   // 접어 둔 칸 안의 것은 빼고
@@ -575,11 +587,12 @@ function deskLogRows(text, max = 300) {   // → [{ at, say, id, k }]
 function deskLogUI() {
   const s = document.getElementById('desk-log'); if (!s) return;
   const L = desk.logOf && desk.logOf !== activeId && !desk.run ? [] : deskLogRows(desk.log);   // 다른 작업방의 빨간 줄이 새 방 아래에 남아 헷갈림 (Y3)
-  s.classList.toggle('off', !!desk.logOff); document.documentElement.classList.toggle('log-off', !!desk.logOff);
-  keepDraw(s, `<div class="log-head"><b>실행 기록${L.length && desk.logOf && desk.logOf !== activeId ? ` <small>— "${escapeHtml(String((state.loops.find(l => l.id === desk.logOf) || {}).name || '지운 작업방').slice(0, 24))}" 작업방의 것</small>` : ''}</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!desk.logOff}">${desk.logOff ? '펴기 ▴' : '접기 ▾'}</button></div>`
-    + (desk.logOff ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(desk.logDry && r.say === '=== 끝까지 실행했어요' ? '=== 끝까지 찾아봤어요 (시험이라 누르거나 넣은 것은 없어요)' : r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`));
+  const off = desk.logOff === undefined ? !L.length && !desk.run : !!desk.logOff;   // 아직 안 돌린 작업방에서는 저절로 접어 표를 넓게 (w8 #3 · w10 #5). 사람이 접거나 펴면 그대로
+  s.classList.toggle('off', off); document.documentElement.classList.toggle('log-off', off);
+  keepDraw(s, `<div class="log-head"><b>실행 기록${L.length && desk.logOf && desk.logOf !== activeId ? ` <small>— "${escapeHtml(String((state.loops.find(l => l.id === desk.logOf) || {}).name || '지운 작업방').slice(0, 24))}" 작업방의 것</small>` : off && !L.length ? ' <small>— 실행하면 펴지면서 하나씩 나와요</small>' : ''}</b><button type="button" class="mini ghost" data-log="all">📒 지난 기록 보기</button><button type="button" class="mini ghost" data-log="fold" aria-expanded="${!off}">${off ? '펴기 ▴' : '접기 ▾'}</button></div>`
+    + (off ? '' : `<ol>${L.length ? L.map(r => `<li class="${r.k}"${r.id && stepHome(r.id) ? ` data-id="${escapeHtml(r.id)}" tabindex="0" role="button"` : ''}><time>${r.at}</time><span>${escapeHtml(desk.logDry && r.say === '=== 끝까지 실행했어요' ? '=== 끝까지 찾아봤어요 (시험이라 누르거나 넣은 것은 없어요)' : r.say)}</span></li>`).join('') : '<li class="none">▶ 실행하면 하나씩 여기에 나와요</li>'}</ol>`));
   const ol = s.querySelector('ol'); if (ol) ol.scrollTop = ol.scrollHeight;
-  s.onclick = e => { const b = e.target.closest('[data-log]'), r = e.target.closest('[data-id]'); if (b && b.dataset.log === 'fold') { desk.logOff = !desk.logOff; deskLogUI(); s.querySelector('[data-log="fold"]').focus(); } else if (b) deskOpenLog(); else if (r && stepHome(r.dataset.id)) openStepSheet(r.dataset.id); };
+  s.onclick = e => { const b = e.target.closest('[data-log]'), r = e.target.closest('[data-id]'); if (b && b.dataset.log === 'fold') { desk.logOff = !off; deskLogUI(); s.querySelector('[data-log="fold"]').focus(); } else if (b) deskOpenLog(); else if (r && stepHome(r.dataset.id)) openStepSheet(r.dataset.id); };
   s.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.id) { e.preventDefault(); openStepSheet(e.target.dataset.id); } };
 }
 

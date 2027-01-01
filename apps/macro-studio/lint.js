@@ -14,12 +14,13 @@ const LINT_FIND = new Set(['imgclick', 'textclick', 'webclick']);
 function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name' ? String(s.name || '') : webText(s) + ' ' + String((s.rec || {}).name || '')) : s.type === 'textclick' ? String(s.text || '') : s.type === 'imgclick' ? cleanImgName(s.img) : ''; }
 // 되돌릴 수 없는 동작인지 볼 글자: 옆 글자는 누를 것의 이름이 아니라 이름표라 뺌 ('확정일' 오른쪽 입력칸을 누르는 건 괜찮음) — 단추·링크를 누를 때만 봄
 function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
-function lintKnown(s) { return !!s.rec && (String(s.rec.name || '').trim() !== '' || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
+function lintKnown(s) { return !!s.rec && ((String(s.rec.name || '').trim() !== '' && !(s.rec.ctype === 'any' && numText(s.rec.name))) || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
 // 두 번 하면 안 되는(되돌릴 수 없는) 동작: 보내기·결재·저장 같은 이름을 누름 · 창 닫기 · 엑셀 저장
 // '전자결재'·'발주 내역'·'승인 대기' 처럼 보러 가는 메뉴·탭의 이름은 빼고 봄 ('전자결재 상신'은 남음)
 const LINT_PLACE = /전자\s*결재|(결재|승인|등록|주문|발주|구매|전송|발송|제출|저장)\s*(함|대기|문서|목록|현황|내역|상태|이력|번호|관리)(?![가-힣])/g;
+function lintFileName(s) { const r = s.type === 'webclick' && s.rec; return !!r && typeof r === 'object' && /^explorer(\.exe)?$/i.test(String(r.app || '').trim()) && !['button', 'menuitem', 'link'].includes(s.ctype); }   // 탐색기·바탕화면의 파일 이름 ('주문1.txt')은 단추 이름이 아님 (w8 #20)
 function lintNoTwice(s) {
-  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s).replace(LINT_PLACE, ' ') + ' ' + String(s.note || '')))
+  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && !lintFileName(s) && LINT_IRREVERSIBLE.test(lintPressName(s).replace(LINT_PLACE, ' ') + ' ' + String(s.note || '')))
     || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
 }
 function lintRun(l) {
@@ -54,6 +55,10 @@ function lintRun(l) {
         const w = recBest(s.rec), n = recWays(s.rec).find(x => x.by === 'name');
         if (w && w.by === 'id' && n && wayIs(n, s)) add(s, 'tip', '이름이 여러 개 — 숨은 이름(id)로 찾게 하기', `이름 '${n.text.slice(0, 30)}' 이 여러 개라 순서가 바뀌면 다른 것을 눌러요. 숨은 이름 id '${w.text.slice(0, 40)}' 는 하나뿐이었어요.`,
           () => { Object.assign(s, waySet(w, s.rec)); webTidy(s); });
+      }
+      // 1-2-1) 표·글의 숫자를 이름으로 기억함: 값이 바뀌면 못 찾거나 다른 줄의 같은 숫자를 누름
+      if (s.type === 'webclick' && webBy(s) === 'name' && !isReadStep(s) && !isSetStep(s) && s.ctype === 'any' && s.match !== 'has' && !rowText(s) && numText(webText(s)) && !/[{}]/.test(webText(s))) {
+        add(s, 'warn', `숫자 '${webText(s).trim().slice(0, 20)}' ${josa(webText(s).trim().slice(0, 20), '을', '를').trim()} 이름으로 찾아요`, `화면의 숫자나 날짜가 바뀌면 못 찾고, 다른 곳에 같은 숫자가 있으면 그것을 눌러요. 표의 칸이면 이 동작을 열어 [🎯 화면에서 집기]로 그 칸을 다시 집으세요 — "그 줄의 몇 번째 칸"으로 바뀌어요.`, null);
       }
       // 1-3) 저절로 붙은 숨은 이름(id): 페이지를 새로 열면 바뀜
       if (s.type === 'webclick' && idStatHtml(s)) {
@@ -312,7 +317,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'row', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'row', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win', 'folder'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'row', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'row', 'win'], win: ['title', 'folder'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
   VAR_FIELDS.check = VAR_FIELDS.if;   // ✅ 값 확인도 조건과 같은 칸
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
@@ -347,7 +352,7 @@ function lintInjectUI() {
   document.body.append(bg, sh);
   bg.onclick = lintClose; document.getElementById('lint-close').onclick = lintClose;
 }
-function lintClose() { hideSheet('#lint-sheet', '#lint-bg'); }
+function lintClose() { document.getElementById('lint-body').style.minHeight = ''; hideSheet('#lint-sheet', '#lint-bg'); }
 function lintFix(l, items) {
   const before = JSON.stringify({ steps: l.steps, vars: l.vars });
   let n = 0;
@@ -369,7 +374,7 @@ function lintOpen() {
     if (fixable.length > 1) h += `<button type="button" class="btn" id="lint-all">고칠 수 있는 ${fixable.length}곳 모두 고치기</button>`;
   }
   body.innerHTML = h;
-  body.querySelectorAll('[data-lint]').forEach(b => { b.onclick = () => { lintFix(l, [items[Number(b.dataset.lint)]]); lintOpen(); }; });
+  body.querySelectorAll('[data-lint]').forEach(b => { b.onclick = () => { body.style.minHeight = body.offsetHeight + 'px'; lintFix(l, [items[Number(b.dataset.lint)]]); lintOpen(); }; });   // 줄이 하나 없어져도 창이 안 줄어듦: [닫기]가 그 자리에 (p11 #19)
   body.querySelectorAll('[data-lint-open]').forEach(b => { b.onclick = () => { lintClose(); items[Number(b.dataset.lintOpen)].open(); }; });   // 사람이 골라야 하는 것 ([모두 고치기]에 안 들어감)
   const all = document.getElementById('lint-all'); if (all) all.onclick = () => { lintFix(l, fixable); lintOpen(); };
   showSheet('#lint-sheet', '#lint-bg');

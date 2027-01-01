@@ -1,0 +1,48 @@
+# 저장 창에서 파일 이름 → Tab → 파일 형식 칸에서 글자 a (All files) → 엔터 (w9 #23)
+# 맞으면: 문서 폴더에 zz1 만 있고(확장자 없음), 돌린 뒤에도 zz1.txt 가 안 생김 (이미 있다고 묻는 창이 남는 것은 맞음)
+open notepad
+wait 3
+winpos "Notepad" 0 0 760 500
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click 300 250
+type hello
+key ctrl+s
+wait 3
+type zz1
+wait 1
+key tab
+wait 1
+type a
+wait 1
+look
+key enter
+wait 2
+look
+key f9
+wait 3
+look
+list "매크로 설계소"
+file "문서"
+close "zz1"
+open notepad
+wait 3
+winpos "Notepad" 0 0 760 500
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 22
+look
+windows
+close "Confirm Save As"
+wait 1
+click 400 30
+wait 1
+look
+list "Save As"
+file "문서"

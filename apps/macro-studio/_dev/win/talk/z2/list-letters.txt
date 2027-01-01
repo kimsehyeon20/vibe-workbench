@@ -1,0 +1,39 @@
+# 폴더의 파일을 글자로 골라(memo2) 엔터로 연 것 → 돌려도 그 파일이 열림 (붙여넣으면 아무것도 안 골라짐)
+# 맞으면: 마지막 windows 에 memo2.txt 메모장이 있음
+mkfile "바탕화면\함\apple.txt" "a"
+mkfile "바탕화면\함\memo1.txt" "m1"
+mkfile "바탕화면\함\memo2.txt" "m2"
+mkfile "바탕화면\함\zebra.txt" "z"
+open "바탕화면\함"
+wait 2
+winpos "함" 0 0 760 700
+click 1345 430
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 25
+wait 2
+click 500 560
+wait 1
+type memo2
+wait 1
+look
+key enter
+wait 3
+windows
+key f9
+wait 3
+look
+list "매크로 설계소"
+close "memo2"
+wait 1
+click 20 690
+key f5
+wait 1
+click 1345 430
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 16
+look
+windows

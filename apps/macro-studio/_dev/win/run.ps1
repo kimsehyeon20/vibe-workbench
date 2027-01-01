@@ -28,6 +28,11 @@ public class Hand {
     IntPtr h = FindWindowW("MacroStudioStrip", null); if (h == IntPtr.Zero) return "없음"; RB r; GetWindowRect(h, out r); uint a; GetWindowDisplayAffinity(h, out a); PB p; p.x = (r.l + r.r) / 2; p.y = (r.t + r.b) / 2;
     return (IsWindowVisible(h) ? "보임" : "숨음") + (WindowFromPoint(p) != h ? " 지나감" : " 막음") + (GetForegroundWindow() != h ? " 안뺏음" : " 뺏음") + " 찍기" + a + " " + (r.r - r.l) + "x" + (r.b - r.t) + "@" + r.l + "," + r.t;
   }
+  delegate bool EachW(IntPtr h, IntPtr p); [DllImport("user32.dll")] static extern bool EnumWindows(EachW f, IntPtr p); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string Ring() {   // 👀 빨간 동그라미: 2초만 떠서 접근성으로 창을 훑으면 그사이 사라질 수 있음(답 없는 창이 하나라도 있으면 느림) → 윈도우에 바로 물음
+    string o = ""; EnumWindows(delegate(IntPtr h, IntPtr p) { if (!IsWindowVisible(h)) return true; RB r; GetWindowRect(h, out r); int w = r.r - r.l, t = r.b - r.t; if (w < 100 || w > 320 || Math.Abs(w - t) > 3) return true;
+      System.Text.StringBuilder c = new System.Text.StringBuilder(80); GetClassNameW(h, c, 80); if (!c.ToString().StartsWith("WindowsForms10")) return true; o = (r.l + w / 2) + "," + (r.t + t / 2) + " 지름 " + w; return false; }, IntPtr.Zero); return o;
+  }
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);   // 스캔 코드: 파이썬 keyboard 부품은 이것으로 단축키를 봄
   static void M(uint f) { var a = new IN[1]; a[0].type = 0; a[0].u.m.flags = f; if (SendInput(1, a, Marshal.SizeOf(typeof(IN))) != 1) throw new Exception("마우스를 못 움직임 " + Marshal.GetLastWin32Error()); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); M(2); System.Threading.Thread.Sleep(60); M(4); System.Threading.Thread.Sleep(500); }
@@ -213,7 +218,7 @@ try {
   Ok ($box.Contains('120,40,900,900')) ('창 크기·자리를 맞춤: ' + $box); Ok ($x -match '녹화할 때와 다른 화면이라[^\r\n]*example\.com/other[^\r\n]*지금: file:') '다른 페이지면 자리를 안 누르고 멈춤 (지금 주소도 알려 줌)'
   if($x -match '녹화할 때와 다른'){ [void](Until { (LogText 'macro-3') -match '📷 사진' } 20); foreach($k in 1..6){ Start-Sleep -Milliseconds 1200; if((LogText 'macro-3') -match '건너뜀\(F7\)'){ break }; [Hand]::Key(0x76) } }; $e = RunEnd 'macro-3' 60;   # 멈춤 창이 다 뜨기 전에 누른 키는 일부러 무시함 → 뜬 뒤에
    Ok ($e -like '=== 끝까지*') ('F7 로 넘기고 끝까지: ' + $e)
-  $x = LogText 'macro-3'; $sc = @([regex]::Matches($x, '→ 시작 화면: ([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value }); Ok (($sc -join ' | ') -match '^(주소를 열었어요|이미 떠 있는 웹 페이지) \| 바탕화면 \| (주소를 열었어요|이미 떠 있는 웹 페이지) \| 떠 있는 창을 앞으로$') ('시작 화면 기록: ' + ($sc -join ' | ')); Tail 'macro-3' 24
+  $x = LogText 'macro-3'; $sc = @([regex]::Matches($x, '→ 시작 화면: ([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value }); Ok (($sc -join ' | ') -match '^(주소를 열었어요|이미 떠 있는 웹 페이지) \| 바탕화면 \| 내려 둔 창에 있던 웹 페이지 \| 떠 있는 창을 앞으로$') ('시작 화면 기록: ' + ($sc -join ' | ')); Tail 'macro-3' 24
   if($e -notlike '=== 끝까지*'){ [Hand]::Key(0x78); [void](Until { (LogText 'macro-3') -match '(?m)=== 멈춤' } 20) }
   Home
   Write-Host '③ 녹화'

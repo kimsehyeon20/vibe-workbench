@@ -11,7 +11,7 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'runlog-tes
 fs.mkdirSync(out, { recursive: true });
 const strip = f => fs.readFileSync(path.join(here, '..', f), 'utf8').replace(/^'use strict';/, '');
 const joined = path.join(out, 'app+runlog.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('runlog.js') + '\n;globalThis.__t = { rlParse, rlSummary };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;' + strip('runlog.js') + '\n;globalThis.__t = { rlParse, rlSummary, rlAdvice };');
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
@@ -45,6 +45,7 @@ def show_console(): return None
 def hide_console(st): pass
 BELL = []
 def call_man(say=''): BELL.append('온')
+def _bell_why(m): return m
 def man_came(): BELL.append('감')
 def strip_log(m): pass
 exec(open(sys.argv[1], encoding='utf-8').read())
@@ -81,7 +82,11 @@ ok(p.bad === 1, '형식 다른 줄 1개 ' + p.bad);
 const s = T.rlSummary(p, L);
 const w = s.all.find(a => a.id === 'w1'), wOld = s.all.find(a => !a.id && a.step && a.step.id === 'w1');
 ok(w && w.runs === 3 && w.err === 3 && w.skip === 1 && w.retry === 1 && w.heal.length === 1 && w.step && w.step.id === 'w1', '상신: 3번 실행·3번 못 찾음·건너뜀 1·다시 1·고침 1 ' + JSON.stringify(w && { r: w.runs, e: w.err, s: w.skip, h: w.heal.length }));
-ok(wOld && wOld.err === 1 && wOld.cutHere === 1, '옛 기록(#id 없음)은 설명으로 동작을 찾음');
+ok(wOld && wOld.err === 1 && wOld.cutHere === 0 && wOld.quit === 1, '옛 기록(#id 없음)은 설명으로 동작을 찾음');
+{   // 멈춰 물을 때 F9 로 끝낸 것: 까닭은 그 오류 하나 (w10 #10) · 그때 앞에 떠 있던 창의 이름 (w10 #9)
+  const t = ['=== 시작: x', '▶ 복사 (Ctrl+C) 누르기  #q1', '[오류] 아무것도 복사되지 않았어요', "→ 떠 있는 창: 'Confirm Folder Replace' — 답을 기다리는 창이 맨 앞에 떠 있어요. 이것에 막혔으면 먼저 처리하세요", '=== 멈춤: 종료(F9)'].map(x => '09:00:00\t' + x).join('\n');
+  const a = T.rlSummary(T.rlParse(t), L).all[0], h = T.rlAdvice(a, null, L).join(' '); ok(a.quit === 1 && a.cutHere === 0 && a.box === 'Confirm Folder Replace' && /^'Confirm Folder Replace' 창이 맨 앞에서/.test(h) && !/하던 중에/.test(h), '멈춤 까닭은 하나 · 막은 창 이름 ' + h);
+}
 ok(s.problems[0].step.id === 'w1', '가장 자주 멈춘 동작이 맨 위');
 ok(w.advice.some(x => x.includes('3번 중 3번 못 찾았어요')) && w.advice.some(x => x.includes('X 640, Y 360')) && w.advice.some(x => x.includes('F6')), '고칠 거리: 못 찾음·알려 준 자리·F6 켜기 ' + JSON.stringify(w.advice));
 const a = s.all.find(x => x.id === 'a1');
@@ -114,7 +119,7 @@ try {
   Object.assign(why, JSON.parse(execFileSync('python3', ['-I', '-c', ['import json', fn, `print(json.dumps({"many": _near_why((None, None, 2, 0, 2, 0), "below"), "nocell": _near_why((None, None, 1, 0, 0, 0), "below"), "nolabel": _near_why((None, None, 0, 0, 0, 0), "below"), "badlabel": ${blank}, "hit": _near_why((1, None, 1, 0, 0, 0), "below")}))`].join('\n')], { encoding: 'utf8' })));
   const na = k => adv(k, { ...NS }, '성명'), NA = Object.fromEntries(['many', 'nocell', 'nolabel', 'badlabel'].map(k => [k, na(k)]));
   ok(why.hit === '' && Object.values(NA).every(x => x.length === 1 && /^못 찾았어요\. /.test(x[0]) && !/단추 이름이 바뀌었으면|F6으로/.test(x[0])), '옆 글자: 까닭이 있으면 그것만 ' + JSON.stringify(NA));
-  ok(/같은 기준 글자가 여러 곳에 있어 어느 칸인지 몰라 누르지 않았어요/.test(NA.many[0]) && /기준 글자는 보였는데 그 아래에 맞는 칸이 없었어요/.test(NA.nocell[0]) && /기준 글자가 화면에 안 보였어요/.test(NA.nolabel[0]) && /기준 글자가 비었거나 기호뿐이었어요/.test(NA.badlabel[0]), '옆 글자: 여러 곳·칸 없음·글자 없음·빈 글자에 맞는 조언');
+  ok(/같은 기준 글자가 여러 곳에 있어 어느 칸인지 몰라 누르지 않았어요/.test(NA.many[0]) && /옆에 있던 글자는 보였는데 그 아래에 누를 칸이 없었어요/.test(NA.nocell[0]) && /기준 글자가 화면에 안 보였어요/.test(NA.nolabel[0]) && /기준 글자가 비었거나 기호뿐이었어요/.test(NA.badlabel[0]), '옆 글자: 여러 곳·칸 없음·글자 없음·빈 글자에 맞는 조언');
   ok(has(T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 웹 요소  #w1\n10:00:09\t[오류] 웹 요소를 창에서 찾을 수 없어요 (8번 시도)\n10:00:11\t=== 끝까지\n`), { ...L, steps: [{ ...NS, by: 'id', aid: 'empNm', near: undefined, side: undefined }] }).all[0].advice, /숨은 이름\(id\)가 바뀌었으면: .*🎯 화면에서 집기/), '숨은 이름으로 못 찾음 → 번호가 바뀌었는지');
   const err = T.rlSummary(T.rlParse(`10:00:00\t=== 시작: 결재\n10:00:01\t▶ 글자  #t1\n10:00:09\t[오류] ${'나'.repeat(500)}\n`), L).all[0].advice[0];
   ok(/오류로 멈췄어요: 나{160}\.$/.test(err), '긴 오류 글은 160자까지만 보여 줌 ' + err.length);

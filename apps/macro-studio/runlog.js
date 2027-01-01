@@ -65,7 +65,9 @@ function rlParse(text) {
     else if (shot) st.shot = shot[1];
     else if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 600); }
     else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 이 동작만 건너뜀 (오류 아님)
+    else if (msg.startsWith('→ [주의] ' + LEFT_SAY[0]) && msg.endsWith(LEFT_SAY[1])) cur.left = msg.slice(7 + LEFT_SAY[0].length, -LEFT_SAY[1].length).slice(0, 80);   // 끝났는데 답을 기다리는 창이 열려 있음 (동작의 문제가 아니라 실행의 문제)
     else if (msg.startsWith('→ [주의]')) { st.note++; st.noteMsg = msg.slice(6).trim().slice(0, 300); }   // ⌨ 멈추지 않고 알리기만 한 것 (D19)
+    else if (msg.startsWith('→ ' + BOX_SAY[0]) && msg.endsWith(BOX_SAY[1])) st.box = msg.slice(2 + BOX_SAY[0].length, -BOX_SAY[1].length).slice(0, 80);   // 멈췄을 때 앞에 떠 있던 저장·확인 창
     else if (msg.startsWith('→ [다시]')) { st.again++; const w = /번째\) — (.*)$/.exec(msg); if (w) st.againMsg = w[1].slice(0, 300); }   // 📂 묶음의 처음부터 다시 (K3)
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
     else if (msg.startsWith('→ 건너뜀')) st.skip++;
@@ -95,12 +97,12 @@ function rlAnsHtml(r) {
 function rlSummary(parsed, l) {
   const map = new Map();
   parsed.runs.forEach(r => r.stat.forEach(st => {
-    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, again: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, die: 0, dieMsg: '', shot: '', errMsg: '', noteMsg: '', cutHere: 0 };
+    const a = map.get(st.key) || { key: st.key, id: st.id, desc: st.desc, runs: 0, err: 0, retry: 0, again: 0, skip: 0, skipRound: 0, heal: [], alt: [], ai: 0, human: 0, aiFail: 0, cSkip: 0, cEnd: 0, stepSkip: 0, note: 0, die: 0, dieMsg: '', shot: '', errMsg: '', noteMsg: '', cutHere: 0, quit: 0, box: '' };
     ['runs', 'err', 'retry', 'again', 'skip', 'skipRound', 'ai', 'human', 'aiFail', 'cSkip', 'cEnd', 'stepSkip', 'note', 'die'].forEach(k => { a[k] += st[k] || 0; });
-    a.heal.push(...st.heal); a.alt.push(...st.alt); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg; if (st.againMsg) a.againMsg = st.againMsg; if (st.dieMsg) a.dieMsg = st.dieMsg; if (st.shot) a.shot = st.shot;
+    a.heal.push(...st.heal); a.alt.push(...st.alt); if (st.errMsg) a.errMsg = st.errMsg; if (st.noteMsg) a.noteMsg = st.noteMsg; if (st.againMsg) a.againMsg = st.againMsg; if (st.dieMsg) a.dieMsg = st.dieMsg; if (st.shot) a.shot = st.shot; if (st.err) a.box = st.box || '';
     map.set(st.key, a);
   }));
-  parsed.runs.forEach(r => { if ((r.result === 'cut' || (r.result === 'stopped' && !RL_MEANT.test(r.stopReason))) && r.last && map.has(r.last.key)) map.get(r.last.key).cutHere++; });
+  parsed.runs.forEach(r => { if ((r.result === 'cut' || (r.result === 'stopped' && !RL_MEANT.test(r.stopReason))) && r.last && map.has(r.last.key)) map.get(r.last.key)[r.last.hot ? 'quit' : 'cutHere']++; });   // quit = 오류로 멈춰 물을 때 끝냄 (까닭은 그 오류)
   // 동작 찾기: #id 로 먼저, 없으면 설명이 하나만 같은 동작
   const byDesc = new Map();
   if (l) walkOn(l.steps, s => { new Set([runSay(s), stepDesc(s)]).forEach(d => byDesc.set(d, byDesc.has(d) ? null : s)); });   // 꺼 둔 동작은 기록을 안 남김 → 설명으로 짝짓지 않음. stepDesc = 2026.12 까지의 기록
@@ -139,6 +141,7 @@ function rlAlike(a, step) {
   if (!m || by === 'id' || /\{[^{}]+\}/.test(now) || !a.errMsg.includes(`'${now}'`)) return [];
   const names = m[2].match(/[^「」]+(?=」)/g);
   if (m[1].startsWith('이름은')) { const k = Object.keys(CTYPE).find(x => CTYPE[x] === names[0]); return k && by === 'name' && k !== step.ctype ? [{ set: { ctype: k }, label: `「${CTYPE[k]}」 종류로 바꾸기` }] : []; }
+  if (numText(now)) return [];   // 수량·날짜가 바뀐 것: 다른 숫자 칸을 권하지 않음
   return names.filter(n => !RL_SAID.test(n)).map(n => ({ set: by === 'near' ? { near: n } : { name: n }, label: `「${n}」 이름으로 바꾸기` }));
 }
 function rlUseAlike(at, x) { openStepSheet(at); if (!draft || !x) return; Object.assign(draft, x.set); renderSheetBody(); toast('바꿔 뒀어요 — 맞는지 보고 [저장]을 누르세요'); }
@@ -156,6 +159,9 @@ function rlAdvice(a, step, l) {
         : /날짜|시간/.test(put) ? '' : ' 이 동작 앞에서 그 칸을 누르고 있는지 보세요.';
       out.push(`${of}글자를 못 넣었어요. 마지막 까닭: ${put.slice(0, 200)}.${fix}`);
     }
+    else if (/^시작 화면이 달라요: .* 폴더 창이 없고/.test(a.errMsg)) out.push(`${of}녹화할 때 떠 있던 폴더를 못 찾았어요. 폴더를 옮겼거나 이름을 바꿨으면 🚩 시작 화면 맞추기를 열어 '닫혀 있을 때 열 폴더'를 고치세요.`);
+    else if (/^시작 화면이 달라요: 제목에 /.test(a.errMsg)) out.push(`${of}시작할 창이 안 떠 있었어요. 그 프로그램이나 폴더를 먼저 열어 두고 실행하세요. 창 이름이 바뀌었으면 🚩 시작 화면 맞추기를 열어 고치세요.`);
+    else if (/^시작 화면이 달라요: 바탕화면/.test(a.errMsg)) out.push(`${of}바탕화면에서 시작하는 매크로인데 창이 떠 있었어요. 떠 있는 창을 내리고 실행하거나, 🚩 시작 화면 맞추기에서 '다르면'을 '맞춰요'로 바꾸세요(창을 저절로 내려요).`);
     else if (/^시작 화면이 달라요/.test(a.errMsg)) out.push(`${of}시작 화면이 달랐어요. 로그인이 풀리는 사이트면 먼저 로그인해 두고 실행하세요. 주소나 창 이름이 바뀌었으면 🚩 시작 화면 맞추기를 열어 고치세요.`);
     else if (/^\[확인 틀림\]/.test(a.errMsg)) out.push(`${of}값 확인이 틀려 멈췄어요. 마지막: ${a.errMsg.slice(0, 200)}. 앞에서 읽거나 넣은 값, 그리고 비교할 값이 맞는지 보세요.`);
     else if (/창이 없어 자리\(X·Y\)를/.test(a.errMsg)) out.push(`${of}녹화할 때의 창이 없어 누르지 않았어요. 앞 동작이 그 프로그램을 여는지 보고, 앞에 🪟 '창 앞으로'를 넣으세요. 창과 상관없이 화면 자리를 눌러도 되면 이 동작에서 '창을 안 따라가고 화면 자리 그대로'를 켜세요.`);
@@ -191,7 +197,7 @@ function rlAdvice(a, step, l) {
         norow: "'어느 줄의 것'에 적은 글자가 있는 줄이 안 보였어요. 목록에서 빠졌거나 다른 쪽에 있는지 보세요. 줄의 글자가 바뀌었으면 이 동작을 열어 고치세요.",
         blankrow: "'어느 줄의 것'이 비었거나 기호뿐이었어요. {변수}로 적었으면 그 값이 비어 있지 않은지 보세요.",
         many: `같은 기준 글자가 여러 곳에 있어 어느 칸인지 몰라 누르지 않았어요. 이 동작을 열어 화면에 하나뿐인 글자로 바꾸거나 '요소 종류'·'찾을 창'을 좁히세요. 또는 ${PICK} — 하나뿐인 방법을 골라 줘요.`,
-        nocell: `기준 글자는 보였는데 그 ${SIDES[webSide(step)]}에 맞는 칸이 없었어요. 칸이 글자의 어느 쪽인지(오른쪽·아래·왼쪽)와 '요소 종류'를 확인하세요. 사이에 다른 글자가 있으면 그 글자를 기준으로 쓰세요.`,
+        nocell: isCellFind(step || {}) ? `'${webText(step)}' 줄은 보였는데 그 ${SIDES[webSide(step)]}에 ${Math.max(1, num(step.nth) || 1)}번째 칸이 없었어요. 표의 칸이 줄거나 바뀌었는지 보고, ${PICK}.` : `옆에 있던 글자는 보였는데 그 ${SIDES[webSide(step)]}에 누를 칸이 없었어요. 표의 차례가 바뀌었거나 앞 동작이 다른 화면을 열었을 수 있어요 — 지금 화면이 녹화할 때와 같은지 먼저 보세요. 같은데도 안 되면 칸이 글자의 어느 쪽인지(오른쪽·아래·왼쪽)와 '요소 종류'를 확인하세요. 사이에 다른 글자가 있으면 그 글자를 기준으로 쓰세요.`,
         nolabel: `기준 글자가 화면에 안 보였어요. 화면이 늦게 뜨면 '다시 찾기 횟수'를 늘리고, 글자가 바뀌었으면 ${PICK}.`,
         badlabel: '기준 글자가 비었거나 기호뿐이었어요. {변수}로 적었으면 그 값이 비어 있지 않은지 보세요.',
         alike: `화면에 비슷한 이름이 있었어요: ${(a.errMsg.split(' — 비슷한 이름이 보여요: ').pop().match(/「[^「」]+」/g) || []).join(' ')}. 단추 이름이 바뀐 것이면 그 이름으로 바꾸세요. 뜻이 다른 단추면(예: 상신 → 상신 취소) 바꾸지 마세요.`,
@@ -219,6 +225,8 @@ function rlAdvice(a, step, l) {
   if (a.skip && rows && a.errMsg && !/^엑셀 칸을 읽지 못했어요/.test(a.errMsg)) out.push(`F7로 ${a.skip}번 넘어갔어요. 결과를 적는 열에서 완료가 아닌 줄을 보세요 — 다시 실행하면 그 줄만 해요.`);
   else if (a.skip && rows) out.push(`F7로 ${a.skip}번 반복을 일찍 끝냈어요(칸을 못 읽은 줄부터 안 했어요). 실행 기록의 '📗 N줄'로 어디까지 했는지 보고, 그다음 줄을 첫 줄로 해서 다시 돌리세요.`);
   else if (a.skip) out.push(`F7로 ${a.skip}번 건너뛰었어요. 꼭 필요 없는 동작이면 빼거나, ${read ? "'끝내 못 읽으면'을 '그냥 넘어가기(빈 값)'로" : put2 ? "'끝내 못 넣으면'을 '그냥 넘어가기'로" : "'못 찾으면'을 '넘어감'으로"} 바꾸는 것도 방법이에요.`);
+  const inBox = a.box && step && [step.rec, step.home].some(h => h && typeof h === 'object' && String(h.title || '').includes(a.box));   // 그 창에서 하던 동작이면 막은 것이 아님
+  if (a.err && a.box && !inBox) out.unshift(`'${a.box}' 창이 맨 앞에서 답을 기다리고 있어 막힌 것 같아요. 그 창에서 누를 단추를 이 동작 앞에 넣으세요 (날마다 뜨지는 않는 창이면 '뜨는 창 치우기').`);   // 맨 위 결과 말에도 나오게 처음에
   if (a.cutHere) out.push(`이 동작을 하던 중에 ${a.cutHere > 1 ? a.cutHere + '번 ' : ''}끝났어요 — 검은 창을 닫았거나 F9 를 눌렀어요. 일부러 끝낸 것이면 고칠 것은 없어요.`);
   if (a.aiFail) out.push(`AI에게 ${a.aiFail}번 못 물어서 사람에게 물었어요. 회사에서 막혀 있거나 키가 없을 수 있어요 — 이 동작을 '사람에게 묻기'로 두어도 돼요.`);
   if (a.cSkip && step && !step.confirm && altWays(step).length) out.push(`다른 방법으로 찾은 ${read ? '값이' : '칸이'} 맞는지 물었을 때 ${a.cSkip}번 아니라고 했어요. 화면이 바뀐 것이면 🎯 가리키기로 다시 지정하고, 없을 수도 있는 것이면 '끝내 못 ${read ? '읽으' : put2 ? '넣으' : '찾으'}면'을 '그냥 넘어가기'로 바꾸세요.`);
@@ -280,7 +288,7 @@ function rlAiText(log, l, handles) {   // handles = 지금 개요의 손잡이 �
   const s = rlSummary(log.p, l), now = rlShape(l), H = new Map(handles.map((id, i) => [id, 'S' + (i + 1)])), lines = [], far = s.problems.filter(a => a.step && !H.has(a.step.id) && H.has(String(a.at).split('--')[0])).length, miss = s.problems.filter(a => !a.step || !H.has(a.step.id)).length - far;
   s.problems.filter(a => a.step && H.has(a.step.id)).slice(0, 12).forEach(a => {
     const w = rlAltWay(a, a.step), ch = rlChanged(log, a.step.id, now), h = a.heal[a.heal.length - 1];
-    lines.push(`- ${H.get(a.step.id)}: ` + [`${a.runs}번 실행`, a.err && `${a.err}번 실패(마지막 까닭: ${rlWhy(a.errMsg, a.step.type)})`, a.die && `예상 못 한 오류로 ${a.die}번 끝남`, a.retry && `다시 시도 ${a.retry}번`, a.skip && `사람이 건너뜀 ${a.skip}번`, a.skipRound && `이번 바퀴 건너뜀 ${a.skipRound}번`, a.cutHere && `실행이 여기서 끝남 ${a.cutHere}번`, a.cSkip && `확인에서 사람이 아니라고 함 ${a.cSkip}번`, a.note && `알림만 ${a.note}번(${rlWhy('알림 — ' + a.noteMsg)})`, a.aiFail && `AI 에게 못 물어봄 ${a.aiFail}번`,
+    lines.push(`- ${H.get(a.step.id)}: ` + [`${a.runs}번 실행`, a.err && `${a.err}번 실패(마지막 까닭: ${rlWhy(a.errMsg, a.step.type)})`, a.die && `예상 못 한 오류로 ${a.die}번 끝남`, a.retry && `다시 시도 ${a.retry}번`, a.skip && `사람이 건너뜀 ${a.skip}번`, a.skipRound && `이번 바퀴 건너뜀 ${a.skipRound}번`, a.cutHere && `실행이 여기서 끝남 ${a.cutHere}번`, a.quit && `멈춰 물었을 때 끝냄 ${a.quit}번`, a.err && a.box && `멈췄을 때 떠 있던 창: ${a.box}`, a.cSkip && `확인에서 사람이 아니라고 함 ${a.cSkip}번`, a.note && `알림만 ${a.note}번(${rlWhy('알림 — ' + a.noteMsg)})`, a.aiFail && `AI 에게 못 물어봄 ${a.aiFail}번`,
       a.alt.length && `원래 방법으로 못 찾아 녹화 때 본 다른 방법으로 찾음 ${a.alt.length}번` + (w && !(isReadStep(a.step) && w.by !== 'id') ? `: ${wayWord(w)}` : ''), h && `사람이 F6 으로 자리를 알려 줌 ${a.heal.length}번(마지막 X ${h.x}, Y ${h.y})`, ch === 'own' && '이 기록 뒤에 이미 고쳤음', offAbove(a.step.id, l.steps) && '지금은 꺼 둠'].filter(Boolean).join(' · '));
   });
   return `# PC 에서 돌린 실행 기록 (세어 본 것 — 원문은 보내지 않았어요)

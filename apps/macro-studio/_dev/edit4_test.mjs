@@ -496,7 +496,7 @@ const notes = [];
     ['doc', 't1', 'Button', '임시저장', 500, 100, 120, 30, ''], ['t1', 'tx', 'Text', '임시저장', 520, 105, 80, 20, ''],
     ['doc', 'ln', 'Hyperlink', HARD, 100, 200, 400, 20, ''], ['doc', 'pw', 'Edit', '비밀번호', 100, 300, 200, 30, 'password'],
     ['doc', 'dis', 'Button', '결재 올리기', 700, 100, 100, 30, 'disabled'], ['doc', 'no', 'Image', '', 900, 100, 50, 50, ''],
-    ['doc', 'pad', 'Button', ' 조회 ', 1000, 100, 80, 30, ''], ['doc', 'lg', 'Button', LONG, 1100, 100, 80, 30, ''],
+    ['doc', 'pad', 'Button', '  조회 ', 1000, 100, 80, 30, ''], ['doc', 'lg', 'Button', LONG, 1100, 100, 80, 30, ''],
   ];
   const J = (name, ctype, nth, count, dx, dy, atX, atY, o) => Object.assign({ kind: 'macro-studio-target', v: 1, name, match: 'exact', ctype, win: '', nth, dx, dy, atX, atY, rec: { name, ctype, nth, count, dx, dy, off: 0, app: 'chrome', title: '전자결재 - Chrome' }, read: [] }, o || {});
   // 가리킬 곳: [키, x, y, 녹화하면 되는 동작, 기대(app 은 시험 프로그램 이름이라 뺌)]

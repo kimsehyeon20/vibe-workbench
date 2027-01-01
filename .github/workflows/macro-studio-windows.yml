@@ -1,7 +1,7 @@
 # apps/macro-studio 를 진짜 윈도우에서 사람처럼 써 보는 시험 (배포와 무관, 비밀 값 없음, 저장소에 아무것도 안 씀)
 name: 매크로 설계소 — 윈도우 시험
 
-run-name: ${{ inputs.id && format('자유 사용 {0}', inputs.id) || '' }}
+run-name: ${{ inputs.tests && format('시험 {0} {1}', inputs.tests, inputs.id) || inputs.id && format('자유 사용 {0}', inputs.id) || '' }}
 
 on:
   workflow_dispatch:
@@ -10,6 +10,7 @@ on:
       id: { description: '이름표', required: false, default: '' }
       how: { description: 'py 또는 ps', required: false, default: 'py' }
       state: { description: '이어서 쓸 작업방 (gzip + base64)', required: false, default: '' }
+      tests: { description: '리눅스에서 돌릴 _dev 시험 (빈칸으로 나눔, all = 전체)', required: false, default: '' }
   pull_request:
     paths: ['apps/macro-studio/**', '.github/workflows/macro-studio-windows.yml']
 
@@ -52,8 +53,41 @@ jobs:
         if: always()
         shell: powershell
         run: node apps/macro-studio/_dev/win/free.mjs emit "$env:RUNNER_TEMP\free"
+  suite:   # _dev/*_test.mjs 를 리눅스에서: PowerShell 7·mono·크로미움이 다 있는 곳 (node _dev/suite.mjs 가 부름). 네 조각으로 나눠 나란히
+    if: ${{ inputs.tests }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.tests == 'all' && '[1,2,3,4]' || '[0]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: 도구
+        run: |
+          pwsh -v; mono --version | head -1; which mcs gcc
+          sudo apt-get install -y -q fonts-noto-cjk > /dev/null
+          pip install -q pillow numpy requests openpyxl
+          npm i -g playwright@1.63.0 > /dev/null
+          npx playwright install --with-deps chromium > /dev/null
+      - name: 시험
+        env:
+          TESTS: ${{ inputs.tests }}
+          SHARD: ${{ matrix.part && format('{0}/4', matrix.part) || '' }}
+        run: |
+          export NODE_PATH="$(npm root -g)"
+          if [ "$TESTS" = all ]; then set --; else set -- $TESTS; fi
+          # @커밋 이 맨 앞에 있으면 그 커밋의 앱으로 (언제부터 틀렸나 견줄 때). 돌리는 법은 지금 것
+          case "$1" in @*) cp apps/macro-studio/_dev/run_all.mjs /tmp/; git fetch -q --depth 1 origin "${1#@}"; git rm -rq apps/macro-studio; git checkout -q FETCH_HEAD -- apps/macro-studio; cp /tmp/run_all.mjs apps/macro-studio/_dev/; shift;; esac
+          node apps/macro-studio/_dev/run_all.mjs "$@"
   windows:
-    if: ${{ !inputs.script }}
+    if: ${{ !inputs.script && !inputs.tests }}
     runs-on: windows-latest
     timeout-minutes: 35
     strategy:
