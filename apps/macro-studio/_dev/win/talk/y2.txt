@@ -1,0 +1,42 @@
+nohelp
+wait 3
+note 1 내리기 단추 → 작업 표시줄
+click 1238 15
+wait 2
+click 964 876
+wait 3
+look
+list "매크로 설계소"
+note 2 내리기 단추 → 프로그램 다시 켜기
+click 1238 15
+wait 2
+program
+wait 3
+look
+list "매크로 설계소"
+note 3 Win+M → 작업 표시줄
+key win+m
+wait 2
+click 964 876
+wait 3
+look
+list "매크로 설계소"
+note 4 Win+D → Win+D
+key win+d
+wait 2
+key win+d
+wait 3
+look
+list "매크로 설계소"
+note 5 Win+M → 프로그램 다시 켜기
+key win+m
+wait 2
+program
+wait 3
+look
+list "매크로 설계소"
+note 6 창을 옮김
+winpos "매크로 설계소" 40 40 1100 700
+wait 2
+look
+list "매크로 설계소"
