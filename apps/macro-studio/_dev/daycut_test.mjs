@@ -63,7 +63,7 @@ await (async () => {
   t = await box(); ok(/2027-01-01/.test(t) && !/자정이 지나서/.test(t), '실행 전 창: 전날 날짜, 알림 없음 ' + t.slice(0, 300));
   await p.evaluate(() => { document.querySelector('#settings-fold').open = true; document.querySelector('#loop-daycut').scrollIntoView(); }); await p.screenshot({ path: path.join(out, 'settings.png') });
   await set('#loop-daycut', '0'); await set('#loop-hide', 'show'); await set('#loop-keep', '0'); eq(await st(), [null, null, null], '되돌리면 흔적이 없음');
-  for (const w of [1264, 360]) { await p.setViewportSize({ width: w, height: 800 }); const x = await p.evaluate(() => ['#loop-daycut', '#loop-hide', '#loop-keep'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.width < 80 || r.right > innerWidth + 1 || r.height < 24; })); eq(x, [], `${w}폭에서 안 넘침`); }
+  for (const w of [1264, 360]) { await p.setViewportSize({ width: w, height: 800 }); const x = await p.evaluate(() => { let e = document.querySelector('#settings-fold'); while (e) { if (e.tagName === 'DETAILS') e.open = true; e = e.parentElement; } return ['#loop-shot', '#loop-daycut', '#loop-hide', '#loop-keep'].map(q => { const e = document.querySelector(q), r = e.getBoundingClientRect(); let n = e; while (n && getComputedStyle(n).display !== 'none') n = n.parentElement; return [q, Math.round(r.left), Math.round(r.right), Math.round(r.height), n ? (n.id || n.className) : '']; }).filter(r => r[2] - r[1] < 80 || r[2] > innerWidth + 1 || r[3] < 24); }); eq(x, [], `${w}폭에서 안 넘침`); }
   eq(errs, [], '화면 오류'); await br.close();
 })();
 console.log(`🌙 하루가 바뀌는 시각: ${pass} 통과 / ${fail} 실패 (견준 날짜 ${cases.length}가지)${notes.length ? ' · ' + notes.join(' · ') : ''}  (→ ${out})`); process.exit(fail ? 1 : 0);
