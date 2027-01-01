@@ -1518,6 +1518,7 @@ function renderSettings() {
   $('#loop-startat').value = l.startAt || ''; startAtSay();
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
+  $('#loop-hide').value = l.hideLog === true ? 'hide' : 'show'; $('#loop-keep').value = String(logKeepDays(l));   // 📝 실행 기록
   $('#loop-pic').value = l.noPic === true ? 'off' : 'on';   // 📷 녹화할 때 누른 곳의 그림 (K4)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
   const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · 누르면 ${l.startAt} 까지 기다림` : ''}`;
@@ -1534,6 +1535,8 @@ function startAtSay() {   // 매일 저절로 도는 예약으로 알고 넣는 
   $('#loop-startat-say').textContent = t ? `[▶ 실행]을 누르면 다음 ${t} 까지 창을 켜 둔 채 기다렸다가 한 번 시작해요. 매일 저절로 도는 것은 아니에요.` : '비워 두면 누르자마자 시작해요. 적으면 그 시각까지 기다렸다가 한 번만 시작해요';
 }
 $('#loop-shot').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noShot = true; else delete l.noShot; save(); toast('저장했어요 — PC로 다시 받으면 적용돼요'); };
+$('#loop-hide').onchange = e => { const l = activeLoop(); if (e.target.value === 'hide') l.hideLog = true; else delete l.hideLog; save(); toast(e.target.value === 'hide' ? '다음 실행부터 가려요 — 이미 남은 기록은 그대로예요' : '다음 실행부터 넣은 글자도 적어요'); };
+$('#loop-keep').onchange = e => { const l = activeLoop(), n = Number(e.target.value); if (LOG_KEEP.includes(n)) l.logKeep = n; else delete l.logKeep; save(); toast(n ? `다음 실행부터, 시작할 때 ${n}일 지난 기록을 지워요 (되돌릴 수 없어요)` : '이제 기록을 지우지 않아요'); };
 $('#loop-pic').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noPic = true; else delete l.noPic; save(); toast(e.target.value === 'off' ? '다음 녹화부터 안 남겨요 — 이미 남긴 그림은 PC 폴더의 녹화그림 폴더를 지우면 돼요' : '다음 녹화부터 남겨요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
 
@@ -4330,6 +4333,7 @@ public static class McIcon {
   }
 }`;
 const ONE_NAME = 'MacroStudio-run';   // 🖥️ 한 번에 하나만 도는 자물쇠 이름 (K7: 무설치·파이썬이 같이 씀)
+let genHide = false;   // 실행 기록에서 넣은 글자를 가리나 (작업방 설정 hideLog)
 let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -11792,7 +11796,7 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
     '  while($true){   # 칸 읽기 — 못 읽으면 멈춰 묻기',
     `    $rv${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} (${psStr(col)} + $rr${k})`,
     `    if($null -ne $rv${k}){ break }`,
-    `    RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
+    `    RunLog ${psStr('▶ ' + logSay(s) + logTag(s))}   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
     `    if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ break }   # F7 = 반복 끝`,
     '  }',
     `  if($null -eq $rv${k}){ $rm = '[주의] 📗 ' + ${psStr(col)} + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rm -ForegroundColor Yellow; RunLog $rm; break }`,
@@ -11805,7 +11809,7 @@ function psRowsHead(s, k) {   // for 머리 + 칸 읽기 + 빈 칸이면 끝 + �
     ...(rowsCols(s).length ? [
       ...(rowsRec(s) ? [`  $script:rowRec = $mk${k}.Up`] : []),
       `  $rx${k} = $true; foreach($c${k} in @(${rowsCols(s).map(c => `,@(${psStr(c.col)}, ${psStr(c.name)}, ${psStr(c.as)})`).join('; ')})){   # 이 줄의 다른 열`,
-      `    while($true){ $rw${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ($c${k}[0] + $rr${k}) $c${k}[2]; if($null -ne $rw${k}){ break }; RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}; if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ $rx${k} = $false; break } }`,
+      `    while($true){ $rw${k} = ExcelGet ${psFill(s.file || '')} ${psFill(s.sheet || '')} ($c${k}[0] + $rr${k}) $c${k}[2]; if($null -ne $rw${k}){ break }; RunLog ${psStr('▶ ' + logSay(s) + logTag(s))}; if((ErrorPause ('엑셀 칸을 읽지 못했어요: ' + $script:xlMsg) $null $null ${psStr(ROWS_KEYS)}) -eq 'skip'){ $rx${k} = $false; break } }`,
       `    if(-not $rx${k}){ $rt = '[주의] 📗 ' + $c${k}[0] + $rr${k} + ' 칸을 못 읽어 반복을 끝내요 (F7)'; Write-Host $rt -ForegroundColor Yellow; RunLog $rt; break }`,
       `    SetVar $c${k}[1] ([string]$rw${k}).Trim()`,
       '  }',
@@ -11827,7 +11831,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
     'while True:   # 칸 읽기 — 못 읽으면 멈춰 묻기',
     `    _rv${k} = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, ${pyJ(col)} + str(_rr${k}))`,
     `    if _rv${k} is not None: break`,
-    `    run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
+    `    run_log(${pyJ('▶ ' + logSay(s) + logTag(s))})   # 실행 기록에서 이 오류가 이 반복의 것으로 보이게`,
     '    _msg = "엑셀 칸을 읽지 못했어요: " + _xl_msg[0]',
     "    if _last_err[0] == 'nowin32': _msg = \"엑셀 칸 읽기엔 pywin32 가 필요해요 (실행용 .bat 이 처음에 자동 설치)\"",
     `    if error_pause(_msg, keys=${pyJ(ROWS_KEYS)}) == 'skip': break   # F7 = 반복 끝`,
@@ -11845,7 +11849,7 @@ function pyRowsHead(s, k) {   // PS psRowsHead 와 같은 규칙 (for _riN in ra
       '    while True:',
       `        _rw${k} = excel_get(${pyFill(s.file || '')}, ${pyFill(s.sheet || '')}, _c${k}[0] + str(_rr${k}), _c${k}[2])`,
       `        if _rw${k} is not None: break`,
-      `        run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})`,
+      `        run_log(${pyJ('▶ ' + logSay(s) + logTag(s))})`,
       `        if error_pause("엑셀 칸을 읽지 못했어요: " + _xl_msg[0], keys=${pyJ(ROWS_KEYS)}) == 'skip': _rx${k} = False; break`,
       `    if not _rx${k}: _rt = "[주의] 📗 " + _c${k}[0] + str(_rr${k}) + " 칸을 못 읽어 반복을 끝내요 (F7)"; print(_rt); run_log(_rt); break`,
       `    V[_c${k}[1]] = _rw${k}.strip()`,
@@ -11870,7 +11874,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.hideLog === true; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
   genHeal = healMode(l); genRoot = l.steps;
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -12300,7 +12304,7 @@ function emitPS(steps, P, pad0, ctx) {
     P.push(pad + 'Pump');
     P.push(pad + `Write-Host ${psStr('▶ ' + runNo(s) + runSay(s) + (note ? '  — ' + note : ''))}`);
     if (genShot && showsSecret(s)) P.push(pad + '$script:ShotHide = $true   # 비밀 값을 쓰는 동작: 화면에 보일 수 있어 이 뒤로는 화면 사진을 안 찍음');
-    P.push(pad + `RunLog ${psStr('▶ ' + runSay(s) + logTag(s))}`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
+    P.push(pad + `RunLog ${psStr('▶ ' + logSay(s) + logTag(s))}`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
     // 한 단계씩이면 여기서 멈춤. 건너뛰면(F6) 이 동작 — 묶음이면 안의 동작까지 — 을 통째로 안 함 (D12)
     P.push(pad + (isContainer(s) ? 'if(StepGate 1){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 묶음 통째로 건너뛰기)' : 'if(StepGate){   # 한 단계씩이면 여기서 멈춤 (F6 = 이 동작 건너뛰기)'));
     const padG = pad0 + '  '; pad = padG;
@@ -13193,7 +13197,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.hideLog === true; genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -13897,7 +13901,7 @@ function emitPY(steps, out0, ctx) {
     out0.push('control()');
     out0.push(`print(${pyJ('▶ ' + runNo(s) + runSay(s) + (note ? '  — ' + note : ''))})`);
     if (genShot && showsSecret(s)) out0.push('_shot["hide"] = True   # 비밀 값을 쓰는 동작: 화면에 보일 수 있어 이 뒤로는 화면 사진을 안 찍음');
-    out0.push(`run_log(${pyJ('▶ ' + runSay(s) + logTag(s))})`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
+    out0.push(`run_log(${pyJ('▶ ' + logSay(s) + logTag(s))})`);   // 끝의 #id = 웹 [지난 기록 보기]가 어느 동작인지 찾는 표
     const body = [];   // 이 동작 코드 전체 → 아래에서 if step_gate(): 안에 넣음 (한 단계씩에서 F6 이면 통째로 건너뜀, D12)
     const cf = s.confirm && asksFirst(s);   // 실행 전 확인이면 이 동작 코드를 if 안에 넣음 (찾기 동작은 찾은 뒤에 묻기: pyFindStep — 사라질 때까지 기다리기는 먼저 물음)
     const out = cf ? [] : body;
@@ -20230,6 +20234,17 @@ function pyDryFns() {
     '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
   ];
 }
+/* 🙈 실행 기록에서 넣은 글자 가리기 (작업방 설정 hideLog). 실행할 때 생기는 말에는 원래 값이 안 들어가므로(글자 수·칸 수만) 동작 이름에 든 것만 가리면 됨. {변수}만 적힌 것은 값이 아니라 그대로 */
+const LOG_HID = '●●●●';
+function logHide(s) {
+  if (!genHide || !s) return s; const typed = v => !!String(v ?? '').replace(/\{[^{}\s]{1,40}\}/g, '').trim();
+  if (s.type === 'text') return typed(s.text) ? { ...s, text: LOG_HID } : s;
+  if (isSetStep(s)) return typed(s.value) && !(setKind(s) === 'checkbox' && setOnOff(s.value) >= 0) && !(setKind(s) === 'radio' && String(s.value).trim() === '1') ? { ...s, value: LOG_HID } : s;
+  if (s.type === 'excel') return s.src !== 'clip' && typed(s.value) ? { ...s, value: LOG_HID } : s;
+  if (s.type === 'setvar') return (!s.from || ['text', 'calc'].includes(s.from)) && typed(s.value) ? { ...s, value: LOG_HID } : s;
+  return s;
+}
+function logSay(s) { return runSay(logHide(s)); }
 function logTag(s) { const id = String((s && s.id) || '').replace(/[^0-9A-Za-z_-]/g, ''); return id ? '  #' + id : ''; }   // 실행 기록 한 줄 끝 표
 const SHOT_KEEP = 30;   // 📷 실패 사진은 최근 몇 장까지
 /* 비밀 값이 화면에 보일 수 있는 동작 (글자 입력·값 넣기는 넣은 칸이 비밀번호 칸인지 실행할 때 봄) */
@@ -20295,10 +20310,13 @@ function pyShotFns(l) {
     '    _shot["hide"] = True',
   ];
 }
+const LOG_KEEP = [30, 90, 365];   // 🧹 오래된 실행 기록 지우기 (사람이 켠 것만)
+function logKeepDays(l) { const n = Number(l && l.logKeep); return LOG_KEEP.includes(n) ? n : 0; }
 function psRunLogFns(l) {
   return [
     '# 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩 (시작·동작·오류·확인·AI 답). 실패해도 매크로는 계속',
     '$script:RunLogFile = $null',
+    ...(logKeepDays(l) ? [`try { $old = (Get-Date).Date.AddDays(-${logKeepDays(l)}); @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '실행기록') -ErrorAction Stop | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^(\\d{4}-\\d\\d-\\d\\d)\\.log$' } | Where-Object { $d = [DateTime]::MinValue; [DateTime]::TryParseExact($_.Name.Substring(0, 10), 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$d) -and $d -lt $old }) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue } } catch {}   # 🧹 작업방 설정에서 켠 것: ${logKeepDays(l)}일 지난 실행기록\\날짜.log 만 지움`] : []),
     'function RunLog($msg){',
     '  if($script:strip){ StripLog ([string]$msg) }',
     '  try {',
@@ -20316,6 +20334,7 @@ function psRunLogFns(l) {
 function pyRunLogFns(l) {
   return [
     '_runlog = [None]',
+    ...(logKeepDays(l) ? [`try:   # 🧹 작업방 설정에서 켠 것: ${logKeepDays(l)}일 지난 실행기록\\날짜.log 만 지움`, `    _old = datetime.date.today() - datetime.timedelta(days=${logKeepDays(l)}); _ld = os.path.join(BASE_DIR, '실행기록')`, '    for _n in os.listdir(_ld):', '        if not re.match(r"^\\d{4}-\\d\\d-\\d\\d\\.log$", _n, re.A) or not os.path.isfile(os.path.join(_ld, _n)): continue', '        try:', '            if datetime.date(*map(int, _n[:10].split("-"))) < _old: os.remove(os.path.join(_ld, _n))', '        except Exception: pass', 'except Exception: pass'] : []),
     'def run_log(msg):   # 실행 기록: 이 폴더의 실행기록\\날짜.log 에 한 줄씩. 실패해도 매크로는 계속',
     '    try:',
     '        if not _runlog[0]:',
