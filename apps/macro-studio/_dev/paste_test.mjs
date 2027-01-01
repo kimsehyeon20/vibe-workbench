@@ -23,7 +23,7 @@ const PS = G.genPS1(all), PY = G.genPY(all), run = PS.slice(PS.lastIndexOf('Init
 ok((run.match(/PasteSeen \{ Keys '\^v' \}/g) || []).length === 1 && (run.match(/PasteSeen \{ KeyCombo @\(0x11, 0x56\) \}/g) || []).length === 2 && /KeyCombo @\(0x11, 0x43\)\r?\n/.test(run), '무설치: 붙여넣기 단축키도 받을 때까지, 복사는 그대로');
 const bare = PS.split(/\r?\n/).filter(x => /Keys ["']\^v["']/.test(x) && !/PasteSeen \{ Keys ["']\^v["'] \}/.test(x)); ok(bare.length === 0, '무설치: 기다리지 않는 붙여넣기가 없음 ' + bare.join(' | ').slice(0, 300));
 const bp = PY.split(/\r?\n/).filter(x => /hotkey\((PASTE_MOD, "v"|'ctrl', 'v'|"ctrl", "v")\)/.test(x)); ok(bp.length === 2 && bp.some(x => x.includes('return b, _ty_after(b, s)')), '파이썬: Ctrl+V 는 paste_keys 와 웹 칸(들어간 글을 봄)에서만 ' + bp.join(' | ')); ok((PY.match(/^ *paste_keys\(\)/gm) || []).length === 3, '파이썬: 붙여넣기 단축키 ' + (PY.match(/^ *paste_keys\(\)/gm) || []).length);
-ok(!/[`$]/.test(X.PASTE_CS) && X.REC_CS.includes('public static class McPaste') && X.REC_CS.includes('McPaste.Mark(true)'), 'C# 에 달러·백틱 없음 · 녹화기의 재생도 같은 부품');
+ok(!/[`$]/.test(X.PASTE_CS) && X.REC_CS.includes('public static class McPaste') && X.REC_CS.includes('McPaste.Ready(true)'), 'C# 에 달러·백틱 없음 · 녹화기의 재생도 같은 부품');
 
 /* ---------- ② 가짜 창 ---------- */
 // how: stall = 창이 통째로 멈췄다가 받음 · late = 창은 멀쩡한데 나중에 받음 · pad = 글 칸이 아닌 그림 칸(멈춤) · deaf = 안 받는 칸 · pwd = 비밀번호 칸 · ro = 읽기 전용 · gone = 붙이자마자 닫힌 창 · admin = 말을 걸 수 없는 창 · hang = 끝까지 멈춤

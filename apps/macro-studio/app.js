@@ -4300,7 +4300,7 @@ function psAskTop() {
 const PASTE_BUSY = '창이 오래 바빠서, 붙여넣은 글을 받았는지 알 수 없어요 — 들어갔는지 한 번 확인하세요', PASTE_SAME = '붙여넣었는데 칸의 글이 그대로예요 — 들어갔는지 한 번 확인하세요';
 const PS_PASTE = [
   'function PasteSeen($send, $s = $null, $hide = $false){   # 붙여넣기 키를 보내고, 앞 창이 정말 받을 때까지 기다림 (늦게 받으면 그사이 올린 다음 글이 대신 들어감). $hide = 비밀 값: 칸의 글은 안 봄',
-  '  $r = 0; try { [McPaste]::Mark(-not $hide) } catch { $r = 1 }',
+  '  $r = 0; try { [McPaste]::Ready(-not $hide) } catch { $r = 1 }',
   '  & $send; if($r){ return }',
   '  while(($r = [McPaste]::Step()) -eq 0){ Pump; Start-Sleep -Milliseconds 10 }',
   '  if($r -eq 1 -or $null -eq $s -or ($r -eq 3 -and [McPaste]::Has([string]$s))){ return }',
@@ -6935,7 +6935,7 @@ const PASTE_CS = String.raw`public static class McPaste {
     System.Text.StringBuilder b = new System.Text.StringBuilder(Math.Min(Math.Max((int)r, 0), 60000) + 2); int len = (int)r;
     return SendMessageTimeoutW(H, 13, new IntPtr(b.Capacity), b, 2, 500, out r) == IntPtr.Zero ? null : len + "|" + b;
   }
-  public static void Mark(bool look) {   // 보내기 바로 앞. look = 글 칸이면 글도 봄 (비밀 값이면 안 봄)
+  public static void Ready(bool look) {   // 보내기 바로 앞. look = 글 칸이면 글도 봄 (비밀 값이면 안 봄)
     G g = new G(); g.cb = Marshal.SizeOf(typeof(G)); H = GetGUIThreadInfo(0, ref g) ? (g.focus != IntPtr.Zero ? g.focus : g.a) : IntPtr.Zero; n = 0; now = ""; was = null; t0 = t1 = Environment.TickCount; box = false;
     if (!look || H == IntPtr.Zero) return;
     System.Text.StringBuilder c = new System.Text.StringBuilder(200); GetClassNameW(H, c, 200); string k = c.ToString().ToLowerInvariant();
@@ -16827,7 +16827,7 @@ public class RecPlayer {
     Thread.Sleep(80);
   }
   bool SetClip(string s) { for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); return true; } catch { Thread.Sleep(150); } } return false; }
-  void Paste() { McPaste.Mark(true); Chord(new int[] { 0x11, 0x56 }); while (!stop && McPaste.Step() == 0) Thread.Sleep(10); }   // 매크로의 PasteSeen 과 같음
+  void Paste() { McPaste.Ready(true); Chord(new int[] { 0x11, 0x56 }); while (!stop && McPaste.Step() == 0) Thread.Sleep(10); }   // 매크로의 PasteSeen 과 같음
   // 글자 넣기: 매크로의 TypeText 와 같은 규칙(McType). 돌려주는 글: "" = 됨 · "+…" = 됐지만 알릴 것 · 그 밖 = 못 넣은 까닭
   bool keep;   // 📋 뒤에 붙여넣기(Ctrl+V)가 있음 → 복사해 둔 것이 없어지지 않게 글자는 키보드로 (매크로의 clipPlan 과 같은 뜻)
   static bool Keep(RecStep[] a, int i) {

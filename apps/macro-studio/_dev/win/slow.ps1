@@ -16,6 +16,8 @@ public class SlowPad : Control {
   public int Ms; string s = "";
   public SlowPad() { SetStyle(ControlStyles.Selectable | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true); TabStop = true; }
   protected override bool IsInputKey(Keys k) { return true; }
+  protected override void OnMouseDown(MouseEventArgs e) { Focus(); base.OnMouseDown(e); }
+  protected override void OnKeyPress(KeyPressEventArgs e) { if (e.KeyChar >= ' ') Add(e.KeyChar.ToString()); base.OnKeyPress(e); }
   protected override void OnKeyDown(KeyEventArgs e) { if (e.Control && e.KeyCode == Keys.V) { System.Threading.Thread.Sleep(Ms); Add(Clipboard.GetText()); } else if (e.KeyCode == Keys.Enter) Add("\r\n"); base.OnKeyDown(e); }
   void Add(string t) { s += t; Text = s; Invalidate(); }
   protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(Color.White); e.Graphics.DrawString(s, Font, Brushes.Black, 4, 4); }
