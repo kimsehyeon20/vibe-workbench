@@ -50,6 +50,21 @@ class _ScrollItem:
         return True
 
 
+class _Roll:   # 스크롤되는 칸: 내리면 안의 것들이 그만큼 올라감
+    def __init__(self, c): self._c = c; self._r = c._roll or [0, 0]; self._h = c._rect.height()
+    VerticallyScrollable = property(lambda self: self._r[0] > 0)
+    VerticalViewSize = property(lambda self: self._h * 100 / (self._h + self._r[0]) if self._r[0] else 100)
+    VerticalScrollPercent = property(lambda self: self._r[1] * 100 / self._r[0] if self._r[0] else -1)
+    def SetScrollPercent(self, x, y, waitTime=0.5):
+        if y < 0: return True
+        to = round(self._r[0] * y / 100); d = int(to - self._r[1]); self._r[1] = to
+        def go(k):
+            r = k._rect; k._rect = Rect(r.left, r.top - d, r.width(), r.height())
+            for z in k._kids: go(z)
+        for k in self._c._kids: go(k)
+        return True
+
+
 class _Held:   # 값·고름 (D13): .Value · .ToggleState · .IsSelected
     def __init__(self, **k): self.__dict__.update(k)
 
@@ -142,7 +157,8 @@ class Control:
         self._lazy = 'lazy' in fl
         self._z = int(next((f[2:] for f in fl if f.startswith('z=')), getattr(self, '_z', 0)))   # 겹친 순서(z-index): 큰 것이 위
         self._noscroll = 'noscroll' in fl
-        self._pane = 'pane' in fl
+        self._roll = next(([float(x) for x in f[5:].split(',')] for f in fl if f.startswith('roll=')), None)   # 최대,지금 — 얼마나 내렸나 (픽셀)
+        self._pane = 'pane' in fl or self._roll is not None
         self._notable = 'notable' in fl       # 머리글 목록을 안 알려 주는 표
         self._on = 'on' in fl                 # 체크·고름
         self._mix, self._tog = 'mix' in fl, 'tog' in fl   # 일부만 · 켜고 끄는 단추
@@ -205,7 +221,7 @@ class Control:
         if pid == PatternId.ScrollItemPattern and not self._noscroll:
             return _ScrollItem(self)
         if pid == PatternId.ScrollPattern and self._pane:
-            return object()
+            return _Roll(self)
         if pid == PatternId.ValuePattern and not self._noval and self._kind in ('EditControl', 'ComboBoxControl', 'SpinnerControl', 'HyperlinkControl', 'DocumentControl'):
             return _Held(Value=(self._val or 'https://fake.example/' + self.Id) if self._kind in ('HyperlinkControl', 'DocumentControl') else self._val, IsReadOnly=self._ro)   # 링크·문서는 진짜처럼 주소(URL)
         if pid == PatternId.TablePattern and self._grid() and not self._notable:   # 표가 알려 주는 머리글 칸 목록

@@ -232,7 +232,7 @@ http.createServer(async (q, r) => {
   if (u.pathname === '/rows') return send(200, 'application/json', JSON.stringify(rows)); if (u.pathname === '/conf') return send(200, 'application/json', JSON.stringify(conf));
   if (u.pathname === '/save') { const o = JSON.parse(await read(q)); o.no = 'S' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + String(rows.length + 1).padStart(3, '0'); await sleep(700); rows.push(o); log({ saved: o }); return send(200, 'application/json', JSON.stringify(o)); }
   if (u.pathname === '/icon.svg' || u.pathname === '/favicon.ico') return send(200, 'image/svg+xml', fs.readFileSync(path.join(kit, 'web/icon.svg')));
-  return send(200, 'text/html', fs.readFileSync(path.join(kit, 'web/supply.html')));
+  return send(200, 'text/html', fs.readFileSync(path.join(kit, u.pathname === '/office' ? 'web/office.html' : 'web/supply.html')));
 }).listen(WEB, '127.0.0.1');
 
 /* ---------- 부탁 받는 곳 ---------- */

@@ -1,0 +1,29 @@
+nohelp
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+mkfile "바탕화면\메뉴.html" "<!doctype html><meta charset=utf-8><title>메뉴 화면</title><style>body{font:20px sans-serif;margin:30px}.w{position:relative;display:inline-block;margin-right:60px}ul{position:absolute;left:0;top:34px;background:#ffd;border:1px solid #888;margin:0;padding:0;list-style:none;z-index:9;width:200px}li{line-height:44px;padding:0 10px}[hidden]{display:none!important}.g button{width:200px;height:44px;margin:0 60px 0 0;display:inline-block}</style><p id=log>시작 전</p><div class=w><button onclick='m.hidden=!m.hidden'>메뉴 열기</button><ul id=m role=menu hidden><li role=menuitem tabindex=-1 onclick='go(`복사`)'>복사하기</li><li role=menuitem tabindex=-1 onclick='go(`나가기`)'>나가기</li></ul></div><div class=w><button onclick='s.hidden=!s.hidden'>부서 고르기</button><ul id=s role=listbox hidden><li role=option onclick='go(`총무팀`)'>총무팀</li><li role=option onclick='go(`인사팀`)'>인사팀</li></ul></div><div class=g style=margin-top:14px><button onclick='go(`지우기!`)'>모두 지우기</button><button onclick='go(`보내기!`)'>모두 보내기</button></div><div class=g><button onclick='go(`지우기2!`)'>다시 지우기</button><button onclick='go(`보내기2!`)'>다시 보내기</button></div><script>function go(t){log.textContent+=' / '+t;m.hidden=s.hidden=true}</script>"
+open "바탕화면\메뉴.html"
+wait 6
+winpos "메뉴 화면" 200 60 900 600
+wait 1
+list "메뉴 화면"
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 60
+wait 2
+look
+windows
+click "메뉴 열기" "메뉴 화면"
+wait 1
+look
+click "나가기" "메뉴 화면"
+wait 1
+click "부서 고르기" "메뉴 화면"
+wait 1
+click "인사팀" "메뉴 화면"
+wait 1
+look
+key f9
+wait 4
+look
+list "매크로 설계소"
+list "메뉴 화면"

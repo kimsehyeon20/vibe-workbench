@@ -33,7 +33,9 @@ function Id($w, [string]$id){ return $w.FindFirst($TS::Descendants, (New-Object 
 function Seen($e){ return ($e -and -not $e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Width -gt 2 -and $e.Current.BoundingRectangle.Height -gt 2) }
 function Typ([string]$s){ foreach($c in $s.ToUpper().ToCharArray()){ [Hand]::Key([uint16][char]$c) } }   # 영문·숫자 자판 그대로
 function NewEdge([string]$url, [string]$like){   # 새 창으로 열고 그 창을 돌려줌
-  $was = @(Until { @((Wins) | ForEach-Object { $_.Current.NativeWindowHandle }) } 5); Start-Process msedge -ArgumentList ('--new-window "' + $url + '"')
+  $was = @(Until { @((Wins) | ForEach-Object { $_.Current.NativeWindowHandle }) } 5); $f = { foreach($w in (Wins)){ if($w.Current.Name -like $like -and $w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $was -notcontains $w.Current.NativeWindowHandle){ return $w } } }
+  Start-Process msedge -ArgumentList ('--new-window "' + $url + '"'); $n = Until $f 20; if($n){ return $n }
+  Write-Host '  (엣지 창이 안 떠 한 번 더 엶 — 바로 앞에서 마지막 창을 닫았으면 꺼지던 엣지가 놓친 것)'; Start-Process msedge -ArgumentList ('--new-window "' + $url + '"')
   return (Until { foreach($w in (Wins)){ if($w.Current.Name -like $like -and $w.Current.ClassName -like 'Chrome_WidgetWin_*' -and $was -notcontains $w.Current.NativeWindowHandle){ return $w } } } 40)
 }
 function Pop([string]$name){ foreach($w in (Wins)){ if($w.Current.ClassName -notlike 'Chrome_WidgetWin_*' -or $w.Current.Name -eq '매크로 설계소'){ continue }; foreach($e in $w.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)))){ if($e.Current.ControlType.ProgrammaticName -like '*ListItem' -and (Seen $e)){ return $e } } }; return $null }   # 펼친 목록의 보기
@@ -43,7 +45,7 @@ function Front(){ try { return $AE::FromHandle([Hand]::GetForegroundWindow()).Cu
 function Inv($e){ $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }   # 앞 창을 안 바꾸고 누르기 (녹화·재생 사이의 준비용)
 function NewRoom([string]$say){ $n = @((Ws).loops).Count; Ok (Push '+ 새 작업방') "[+ 새 작업방] $say"; Ok (Until { @((Ws).loops).Count -eq ($n + 1) } 15) '새 작업방이 저장됨'; return }
 $whyF = Join-Path ([System.IO.Path]::GetTempPath()) 'rec-why.txt'
-function RecOn([scriptblock]$go){ if(Test-Path -LiteralPath $whyF){ Remove-Item -LiteralPath $whyF }; TestRec -Why; if($go){ & $go } else { Ok (Push '● 녹화') '[● 녹화]' }; $line = ''; foreach($k in 1..12){ $x = Win '매크로 설계소'; $o = $null; $line += $(if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ ([string]$o.Current.WindowVisualState).Substring(0, 3) } else { '-' }) + ' '; Start-Sleep -Milliseconds 200 }; Write-Host "  [창 상태] $line"; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3
+function RecOn([scriptblock]$go, [switch]$Late){ if(Test-Path -LiteralPath $whyF){ Remove-Item -LiteralPath $whyF }; TestRec -Why -Late:$Late; if($go){ & $go } else { Ok (Push '● 녹화') '[● 녹화]' }; $line = ''; foreach($k in 1..12){ $x = Win '매크로 설계소'; $o = $null; $line += $(if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ ([string]$o.Current.WindowVisualState).Substring(0, 3) } else { '-' }) + ' '; Start-Sleep -Milliseconds 200 }; Write-Host "  [창 상태] $line"; Ok (Until { Win '동작 녹화 — 매크로 설계소' } 40) '녹화 창이 뜸'; Start-Sleep 3
   if($line -notmatch 'Min'){ Write-Host "  [창 번호]$([Tops]::All())"; Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='pythonw.exe' OR Name='python.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $c = [string]$_.CommandLine; Write-Host "    프로그램 $($_.ProcessId) ← $($_.ParentProcessId) $($c.Substring(0, [Math]::Min(170, $c.Length)))" } }
   $x = Win '매크로 설계소'; $o = $null; $v = $(if($x -and $x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)){ [string]$o.Current.WindowVisualState }); Ok (-not $x -or $v -eq 'Minimized') "녹화를 시작하면 프로그램 창이 내려가 시작 화면이 보임: $v $(if($x){ $x.Current.BoundingRectangle }) · 맨 앞 창 '$(Front)'"; Shot 'rec-start' }
 function RecOff([string]$say, [switch]$Days){   # F9 → 들어온 동작들을 한 줄씩 적어 둠. 날짜를 녹화했으면 뜨는 창은 [나중에] (-Days = 그대로 둠)
@@ -167,11 +169,33 @@ if($part -match '6'){ try {
   $q0 = $np.Current.BoundingRectangle; [Hand]::Click([int]($q0.X + $q0.Width / 2), [int]($q0.Y + $q0.Height / 2)); [void][Ime]::Korean(); if([Ime]::On()){ [Hand]::Key(0x15) }; Typ 'abc'; [Hand]::Key(0x0D); if(-not [Ime]::On()){ [Hand]::Key(0x15) }; Typ 'dustmq'; [Hand]::Key(0x15); [Hand]::Hold(0x11, 0x53)
   $sv = Until { foreach($e in $np.FindAll($TS::Descendants, $all)){ if($e.Current.ClassName -eq '#32770'){ return $e } }; foreach($w in (Wins)){ if($w.Current.ClassName -eq '#32770' -and $w.Current.ProcessId -eq $np.Current.ProcessId){ return $w } } } 30; Ok $sv ('저장 창이 뜸: ' + $(if($sv){ $sv.Current.Name })); Start-Sleep 1; Shot 'note-save'
   if([Ime]::On()){ [Hand]::Key(0x15) }; foreach($c in $nf.ToCharArray()){ if($c -eq ':'){ [Hand]::Hold(0x10, 0xBA) } elseif($c -eq '\'){ [Hand]::Key(0xDC) } elseif($c -eq '.'){ [Hand]::Key(0xBE) } elseif([char]::IsUpper($c)){ [Hand]::Hold(0x10, [uint16][char]$c) } else { Typ "$c" } }; [Hand]::Key(0x0D)
-  function Txt(){ if(-not (Test-Path -LiteralPath $nf)){ return '(없음)' }; $b = [System.IO.File]::ReadAllBytes($nf); $t = $utf8.GetString($b); return ($t.TrimStart([char]0xFEFF) -replace '\r?\n', '⏎') }
+  # 막 저장한 파일은 메모장·백신이 잠깐 잡고 있어 바로는 못 읽기도 함 → 5초까지 다시
+  function Txt(){ if(-not (Test-Path -LiteralPath $nf)){ return '(없음)' }; $b = $null; foreach($k in 1..20){ try { $b = [System.IO.File]::ReadAllBytes($nf); break } catch { if($k -eq 20){ throw }; Start-Sleep -Milliseconds 250 } }; $t = $utf8.GetString($b); return ($t.TrimStart([char]0xFEFF) -replace '\r?\n', '⏎') }
   [void](Until { Test-Path -LiteralPath $nf } 10); Start-Sleep 1; $hand = Txt; Ok ($hand -like 'abc⏎연습*') ('손으로 저장한 파일: ' + $hand); RecOff '메모장'
   if(Test-Path -LiteralPath $nf){ Remove-Item -LiteralPath $nf }; if($np){ & taskkill /PID $np.Current.ProcessId /T /F 2>$null | Out-Null }; Start-Sleep 1; $np = Note; Ok $np '새 메모장을 띄워 둠 (처음 상태)'
   Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 120; Shot 'note-replay'; if($e -like '=== 끝까지*'){ Tail $dir 30 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); [void](Until { Test-Path -LiteralPath $nf } 6); $again = Txt; Ok ($again -eq $hand) ("파일이 손으로 한 것과 같음: $again"); if($np){ & taskkill /PID $np.Current.ProcessId /T /F 2>$null | Out-Null }
   Home
+  Write-Host '④-6b 붙여넣기를 늦게 받는 프로그램 두 개(slow.ps1): 앞 글이 들어가기 전에 다음 글을 올리면 글이 바뀌어 들어감'
+  $script:slow = @()
+  function Slow(){ foreach($q in $script:slow){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; foreach($k in 1, 3){ $f = Join-Path $env:PUBLIC "slow$k.txt"; if(Test-Path -LiteralPath $f){ Remove-Item -LiteralPath $f } }
+    $script:slow = @(foreach($k in 1, 3){ Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Minimized', '-File', ('"' + (Join-Path $PSScriptRoot 'slow.ps1') + '"'), $k, 1500, ('"' + (Join-Path $env:PUBLIC "slow$k.txt") + '"')); [void](Until { Win "느린 편집기 $k" } 30) }); return ((Win '느린 편집기 1') -and (Win '느린 편집기 3')) }
+  function SlowTxt(){ return ((1, 3 | ForEach-Object { $f = Join-Path $env:PUBLIC "slow$_.txt"; if(Test-Path -LiteralPath $f){ [System.IO.File]::ReadAllText($f) -replace '\r?\n', '⏎' } else { '(없음)' } }) -join ' / ') }
+  function SlowAt([int]$k, [int]$dx, [int]$dy){ $r = (Win "느린 편집기 $k").Current.BoundingRectangle; [Hand]::Click([int]($r.X + $dx), [int]($r.Y + $dy)); Start-Sleep -Milliseconds 1500; if([Ime]::On()){ [Hand]::Key(0x15) } }
+  Ok (Slow) '느린 편집기 두 개가 뜸'; NewRoom '느린 편집기'; $dir = [string](Ws).loops[-1].folder; RecOn
+  SlowAt 1 40 70; Typ 'abc'; [Hand]::Key(0x0D); Typ 'def'; SlowAt 3 260 200; Typ 'ghi'; [Hand]::Key(0x0D); Typ 'jkl'; Start-Sleep 1; $hand = SlowTxt; Ok ($hand -eq 'abc⏎def / ghi⏎jkl') "손으로 친 글: $hand"; Shot 'slow-hand'; RecOff '느린 편집기'; $ask = @((Ws).loops[-1].steps | Where-Object { [string]$_.text -like '{입력값*' }).Count; Ok (-not $ask) '비밀번호 칸인지 몰라 안 적은 글이 없음'
+  Ok (Slow) '느린 편집기를 새로 띄움 (처음 상태)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir $(if($ask){ 5 } else { 120 }); Start-Sleep 7; $again = SlowTxt; Shot 'slow-replay'; if($ask){ [Hand]::Key(0x1B); Start-Sleep 1 }; if($e -like '=== 끝까지*'){ Tail $dir 20 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand -and $hand -like 'abc*') "느린 프로그램에도 손으로 한 것과 같은 글: $again"; foreach($sl in $script:slow){ & taskkill /PID $sl.Id /T /F 2>$null | Out-Null }
+  Home
+  Write-Host '④-6c PC 가 멈칫해 윈도우가 녹화기에 안 알려 준 누름도 적히나 (훅만 2.5초 멈춤)'
+  $lw = NewEdge ([Uri](Join-Path $PSScriptRoot 'late.html')).AbsoluteUri '늦은 훅 시험*'; Ok $lw '시험 쪽이 뜸'; [void](Until { Part $lw '여섯' 'Button' } 20); function LateSay(){ return [string]@(Names $lw '^차례:')[0] }
+  $at = @{}; foreach($n in '하나', '둘', '셋', '넷', '다섯', '여섯'){ $lb = (Part $lw $n 'Button').Current.BoundingRectangle; $at[$n] = @([int]($lb.X + $lb.Width / 2), [int]($lb.Y + $lb.Height / 2)) }; function LateHit([string]$n){ [Hand]::Click($at[$n][0], $at[$n][1]) }
+  NewRoom '늦은 훅'; $dir = [string](Ws).loops[-1].folder; RecOn -Late; LateHit '하나'; Start-Sleep 1; LateHit '둘'; Start-Sleep 1
+  $lf = Join-Path ([System.IO.Path]::GetTempPath()) 'rec-late.txt'; [System.IO.File]::WriteAllText($lf, ''); Ok (Until { -not (Test-Path -LiteralPath $lf) } 5) '훅이 멈춤'; foreach($n in '셋', '넷', '다섯'){ Start-Sleep -Milliseconds 350; LateHit $n }
+  Start-Sleep 4; LateHit '여섯'; Start-Sleep 1; $hand = LateSay; Ok ($hand -eq '차례: 하나 둘 셋 넷 다섯 여섯') "손으로 누른 차례: $hand"; Shot 'late-hand'; RecOff '늦은 훅'
+  Inv (Part $lw '처음으로' 'Button'); Ok (Until { (LateSay) -eq '차례:' } 10) '처음으로'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 90; Start-Sleep 1; $again = LateSay; if($e -like '=== 끝까지*'){ Tail $dir 16 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand) "손으로 한 것과 같은 차례: $again"
+  Home
+  try { $lw.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {}
 } catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 } }
 $rooms = @((Ws).loops).Count

@@ -20,7 +20,7 @@ class Fake(M.Win):   # 윈도우 대신: 무엇을 어떻게 켜려 했는지 �
         return subprocess.Popen(['node', os.environ['FAKE_AUTO'], os.path.dirname(file)], env=env)
     def titles(self): return [x for x in open(os.environ['FAKE_TITLES'], encoding='utf-8').read().split('\n') if x]
     def open(self, u): out('@' + json.dumps({'win': u}))
-    def hide(self): out('@{"win":"hide"}')
+    def hide(self, gone=False): out('@{"win":"hide"}')
     def back(self): out('@{"win":"back"}')
     def lock(self, t): return t.encode('utf-16-le').hex()
     def unlock(self, t): return bytes.fromhex(t).decode('utf-16-le')

@@ -1,0 +1,173 @@
+nohelp
+click "+ 새 작업방" "매크로 설계소"
+wait 1
+type 777\n
+wait 1
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\메모.txt" "xyz"
+mkfile "바탕화면\주문.html" "<meta charset=utf-8><title>주문 화면</title><body style='font:18px sans-serif;padding:24px'><h1>주문</h1><p>이름 <input id=nm aria-label='받는이' style='font-size:20px'> 부서 <select id=dp aria-label='소속' style='font-size:20px'><option>고르세요<option>총무<option>영업<option>생산</select> <label><input type=checkbox id=ck>급함</label></p><table border=1 cellpadding=8 id=tb></table><p id=out>결과: 없음</p><script>var n=0;try{n=+(localStorage.n||0);localStorage.n=n+1}catch(e){}var r=['장갑','수첩','연필','가위'];for(var i=0;i<n%4;i++)r.push(r.shift());tb.innerHTML=r.map(function(x){return '<tr><td>'+x+'</td><td>20</td><td><button onclick=go(this)>발주</button></td></tr>'}).join('');function go(b){out.textContent='결과: '+nm.value+'/'+dp.value+'/'+(ck.checked?'급함':'보통')+'/'+b.parentNode.parentNode.cells[0].textContent}</script>"
+mkfile "바탕화면\다른주문.html" "<meta charset=utf-8><title>다른 주문</title><body style='font:18px sans-serif;padding:24px'><h1>다른 주문</h1><p>이름 <input id=nm aria-label='받는이' style='font-size:20px'> 부서 <select id=dp aria-label='소속' style='font-size:20px'><option>고르세요<option>총무<option>영업<option>생산</select> <label><input type=checkbox id=ck>급함</label></p><table border=1 cellpadding=8><tr><td>수첩</td><td>20</td><td><button onclick=bad()>발주</button></td></tr></table><p id=out>딴결과: 없음</p><script>function bad(){out.textContent='딴결과: 틀린 창을 누름'}</script>"
+open "바탕화면\자료.txt"
+wait 3
+winpos "자료" 60 120 560 380
+open "바탕화면\주문.html"
+wait 6
+winpos "주문 화면" 560 160 840 640
+list "주문 화면"
+click "● 녹화" "매크로 설계소"
+waitfor "녹화 중" 60
+wait 1
+click "받는이" "주문 화면"
+type kim
+click "소속" "주문 화면"
+wait 1
+key down down enter
+wait 1
+click "급함" "주문 화면"
+wait 1
+click "발주" "주문 화면"
+wait 1
+look
+click 200 300
+key ctrl+end
+type 11\n
+key ctrl+s
+wait 1
+key f9
+wait 4
+look
+list "매크로 설계소"
+file "바탕화면\자료.txt"
+list "주문 화면"
+# ---- 1 그대로
+close "자료"
+close "주문 화면"
+close "다른 주문"
+close "메모"
+wait 2
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\메모.txt" "xyz"
+open "바탕화면\자료.txt"
+wait 3
+winpos "자료" 60 120 560 380
+open "바탕화면\주문.html"
+wait 4
+winpos "주문 화면" 560 160 840 640
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+file "바탕화면\자료.txt"
+file "바탕화면\메모.txt"
+list "주문 화면"
+list "다른 주문"
+key f9
+wait 2
+# ---- 2 창을 옮기고 줄임
+close "자료"
+close "주문 화면"
+close "다른 주문"
+close "메모"
+wait 2
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\메모.txt" "xyz"
+open "바탕화면\자료.txt"
+wait 3
+winpos "자료" 700 380 640 420
+open "바탕화면\주문.html"
+wait 4
+winpos "주문 화면" 20 60 700 560
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+file "바탕화면\자료.txt"
+file "바탕화면\메모.txt"
+list "주문 화면"
+list "다른 주문"
+key f9
+wait 2
+# ---- 3 비슷한 창이 위에
+close "자료"
+close "주문 화면"
+close "다른 주문"
+close "메모"
+wait 2
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\메모.txt" "xyz"
+open "바탕화면\자료.txt"
+wait 3
+open "바탕화면\주문.html"
+wait 4
+open "바탕화면\메모.txt"
+wait 3
+winpos "메모" 60 120 560 380
+open "바탕화면\다른주문.html"
+wait 4
+winpos "다른 주문" 560 160 840 640
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+file "바탕화면\자료.txt"
+file "바탕화면\메모.txt"
+list "주문 화면"
+list "다른 주문"
+key f9
+wait 2
+# ---- 4 다 내려 둠
+close "자료"
+close "주문 화면"
+close "다른 주문"
+close "메모"
+wait 2
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\메모.txt" "xyz"
+open "바탕화면\자료.txt"
+wait 3
+open "바탕화면\주문.html"
+wait 4
+key win+m
+wait 1
+program
+wait 4
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+file "바탕화면\자료.txt"
+file "바탕화면\메모.txt"
+list "주문 화면"
+list "다른 주문"
+key f9
+wait 2
+# ---- 5 안 열어 둠 (페이지만)
+close "자료"
+close "주문 화면"
+close "다른 주문"
+close "메모"
+wait 2
+mkfile "바탕화면\자료.txt" "abc"
+mkfile "바탕화면\메모.txt" "xyz"
+open "바탕화면\자료.txt"
+wait 3
+windows
+click "▶ 실행" "매크로 설계소"
+wait 1
+click "▶ 진짜로 실행" "매크로 설계소"
+wait 30
+look
+file "바탕화면\자료.txt"
+file "바탕화면\메모.txt"
+list "주문 화면"
+list "다른 주문"
+key f9
+wait 2

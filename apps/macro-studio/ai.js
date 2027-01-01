@@ -95,6 +95,7 @@ function aiStepSpec() {
       match: { t: 'enum', e: ['exact', 'has'], d: 'exact' },
       ctype: { t: 'enum', e: [...new Set([...Object.keys(CTYPE), ...Object.keys(READ_KIND)])], d: 'any', h: Object.entries(CTYPE).map(([k, v]) => (k === 'any' ? k : `${k}(${v})`)).join('·') + ' / act=read 면 읽을 것: any=알아서 · cell=옆 칸(표·목록) · text=같은 줄 글자 (cell·text 는 by=near 만) · table=표 통째로(near=머리글 글자나 by=id. 칸=탭, 줄=줄바꿈) · edit·combobox=그 칸의 값 · checkbox·radio=1/0 / act=set 이면 any·edit·combobox·checkbox·radio 만' },
       win: { t: 'str', d: '', h: '찾을 창 제목 일부(비우면 맨 앞 창)' }, zone: AI_ZONE,
+      row: { t: 'str', d: '', h: '표·목록의 줄마다 같은 단추·칸이면 그 줄에 적힌 글자(nth 대신). act=read 엔 안 됨' },
       nth: { t: 'int', d: 1, h: '여러 개면 몇 번째(위→아래, 왼→오). by=near 면 기준 글자에서 가까운 것부터' }, act: { t: 'enum', e: Object.keys(WEB_ACT), d: 'click', h: 'set=그 칸에 value 를 넣음 · read=누르지 않고 글자만 읽어 readTo 변수에. 나머지는 imgclick 과 같음' }, button: AI_BTN, double: { t: 'bool', d: false },
       value: { t: 'str', d: '', sec: true, h: 'act=set: 넣을 값. 글자·날짜(2026-12-22)=바꿔 씀(달력으로만 고르는 칸도 됨), 목록·라디오=고를 이름, 체크박스=1/0, 비우면 칸을 비움' }, how: AI_HOW,
       readTo: { t: 'str', d: '', h: 'act=read: 읽은 글자를 담을 변수(꼭)' }, read: { t: 'enum', e: ['text', 'number'], d: 'text', h: 'act=read: number=숫자만(쉼표 뺌)' },
@@ -177,7 +178,7 @@ function aiStepSpec() {
       varName: { t: 'str', d: '' }, img: { t: 'str', d: '' }, text: { t: 'str', d: '' }, area: { t: 'enum', e: ['screen', 'region'], d: 'screen' },
       tol: { t: 'nenum', e: [15, 25, 40], d: 25 }, sim: { t: 'nenum', e: [100, 95, 85, 75], d: 100 }, bright: { t: 'bool', d: false }, sharp: { t: 'bool', d: false },
       by: { t: 'enum', e: Object.keys(WEB_BY), d: 'name' }, name: { t: 'str', d: '' }, aid: { t: 'str', d: '' }, near: { t: 'str', d: '' }, side: { t: 'enum', e: Object.keys(SIDES), d: 'right' },
-      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 },
+      match: { t: 'enum', e: ['exact', 'has'], d: 'exact' }, ctype: { t: 'enum', e: Object.keys(CTYPE), d: 'any' }, win: { t: 'str', d: '', h: '적은 창이 안 떠 있으면 없는 것' }, zone: AI_ZONE, nth: { t: 'int', d: 1 }, row: { t: 'str', d: '', h: 'what=web: 표·목록에서 그 줄에 적힌 글자' },
     },
     call: { loop: { t: 'enum', e: typeof callCan === 'function' ? callCan().map(x => x.id) : [], h: '실행할 작업방 = 지금 작업방 JSON 의 otherLoops 에 있는 id. 로그인처럼 이미 따로 만든 부분을 다시 만들지 말고 부를 때. 변수는 함께 씀. 그 작업방의 동작은 여기서 못 고침' } },
     break: {},
@@ -338,29 +339,30 @@ function aiRules() {   // AI 도우미와 AI 에이전트(mcp.js 의 guide)가 �
   return `- 아래 목록에 없는 종류·칸·값을 쓰면 답 전체가 거절됩니다.
 - 좌표(x, y)·화면 영역·그림 이름은 당신이 알 수 없습니다. 지어내지 말고 비워 두고("" ), todo 에 "PC 에서 좌표 찾기로 ○○ 자리 채우기"처럼 적으세요.
 - 녹화한 좌표 동작(click·drag·move)은 녹화한 창을 따라가며 실행됩니다. 좌표 숫자를 바꾸면 화면 자리 고정으로 바뀌니, 부탁받지 않은 좌표는 그대로 두세요.
-- 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다. 이름을 알면 그쪽을 쓰세요.
-- 이름이 없는 입력칸은 Tab 으로 옮겨 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. HTML id 를 알 때만 by=id(지어내지 마세요). "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
-- webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 단추를 찾으려고 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어가야 하는 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 의 [동작 녹화] 🎯 가리키기로 그 단추를 집어 이 동작에 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
-- 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(칸을 찾아 원래 글자를 바꿔 쓰고 들어갔는지 확인, 이미 그 값이면 그대로). 날짜는 달력을 누르는 동작 대신 value="2026-12-22"(달력으로만 고르는 읽기 전용 칸도 달력을 펴서 고름). 목록·라디오는 value=보기 이름, 체크박스는 1/0 — 체크박스를 act=click 으로 누르면 켜져 있던 것이 꺼집니다. 들어갔는지는 saveTo(1/0).
+- 좌표 클릭보다 이름으로 찾기(webclick: 브라우저)·글자로 찾기(textclick: OCR)가 화면이 바뀌어도 튼튼합니다.
+- 이름 없는 입력칸은 Tab 으로 가지 말고 webclick by=near(칸 옆에 보이는 글자: near="성명", side=right)로 찾으세요. 표처럼 글자가 칸 위에 있으면 side=below, ◯ 국내 처럼 글자가 뒤에 오면 side=left. by=id 는 HTML id 를 알 때만. "(녹화한 요소)"·"(녹화 때 본 다른 방법)"에 적힌 id·글자는 그대로 써도 됩니다.
+- 표·목록의 줄마다 같은 단추([발주]·[승인])면 nth 말고 row="그 줄에 적힌 글자"(예: 수첩, {품명}).
+- webclick 은 단추가 화면 밖(스크롤해야 보임)이어도 됩니다: 이름이 하나뿐이고 nth=1·notfound=pause 면 실행할 때 스크롤해서 보여 주고 사람에게 한 번 묻습니다(F8). 그러니 scroll 을 넣지 마세요. 같은 이름이 여러 개거나 묻지 않고 넘어갈 곳(notfound=continue·next)이면 앞에 scroll 을 넣으세요. 묻지 않고 누르게 하려면 todo 에 "PC 녹화기 🎯 로 그 단추를 집어 붙여넣기"를 적으세요. imgclick·textclick 은 화면에 보여야 찾습니다.
+- 웹 양식의 칸에 값을 넣을 땐 클릭 + text 대신 webclick act=set, value=값 하나로(원래 글자를 바꿔 쓰고 들어갔는지 확인). 날짜는 달력을 누르는 동작 대신 value="2026-12-22"(달력으로만 고르는 읽기 전용 칸도 달력을 펴서 고름). 목록·라디오는 value=보기 이름, 체크박스는 1/0(act=click 은 켜진 것을 끔). 들어갔는지는 saveTo(1/0).
 - 브라우저 알림 창(alert·confirm: [확인]·[취소])이 떠 있는 동안에는 그 뒤 화면을 누르거나 읽을 수 없습니다. 읽기·값 넣기는 알림 창을 닫는 동작 뒤에 두고, 마지막 바퀴에만 알림 창이 뜨면 그 바퀴에서는 조건(if)으로 건너뛰세요.
-- 내려받기·엑셀 저장 단추를 누른 바로 뒤에는 고정 대기 대신 wait(until=file, dir=%USERPROFILE%\\Downloads, pattern=*.xlsx, saveTo=파일)를 두고, 그 파일은 {파일} 로 이어서 쓰세요(예전 파일을 잘못 집지 않음).
+- 내려받기·엑셀 저장 단추를 누른 바로 뒤에는 고정 대기 대신 wait(until=file, dir=%USERPROFILE%\\Downloads, pattern=*.xlsx, saveTo=파일)를 두고, 그 파일은 {파일} 로 이어서 쓰세요.
 - 공지·광고처럼 뜰 때도 있는 창은 if 로 나누지 말고 맨 앞에 guard 하나(name=닫기, only=그 창에만 있는 글자).
-- 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰면 빠르고 안전합니다.
+- 고정 대기(wait) 대신 "나타날 때까지 찾기"(act=none, every×retries)를 쓰세요.
 - 저장·조회 뒤 "처리중"·로딩 표시가 없어진 다음에 입력해야 하면, 그 표시를 찾는 동작에 act=gone(사라질 때까지 기다리기: every×retries = 최대 기다림, notfound=pause)을 쓰세요. 누른 바로 뒤라면 앞에 같은 대상 act=none(retries=6, every=0.3, notfound=continue)을 둬 "뜰 때까지 → 사라질 때까지"로.
 - 브라우저 화면의 값(접수번호·금액·상태)을 변수로 가져올 땐 복사(Ctrl+C)나 화면 글자 읽기(setvar from=read, OCR) 말고 webclick act=read, readTo=변수: by=near, near="접수번호"(값의 이름표), side=right(값이 이름표 아래면 below). 표의 한 줄이면 near=열 머리글, side=below, ctype=cell, nth=몇 번째 줄(반복이면 nthVar="{번}"). 표·목록 전체를 엑셀로면 한 줄씩 돌지 말고 ctype=table, near=머리글 글자 하나 → excel(many=true, value="{표}", cell=A1). 여러 쪽이면 그 뒤 repeat 안에 다음 단추(notfound=continue) → 같은 readTo 로 head=false, fill=true, fresh=true, notfound=continue, saveTo=읽음 → if(읽음 eq 0) break → excel(many=true, pos=next, col=A). 누른 뒤 채워지는 값이면 fill=true, 누르기 전 값이 남아 있을 화면이면 앞에 act=gone(처리중)을 두세요. 읽었는지는 saveTo(1/0)로. 비밀번호 칸은 못 읽습니다.
 - 되돌릴 수 없는 동작(보내기·결재·삭제·저장·제출·결제)에는 confirm=true 를 붙이고 note 에 이유를 적으세요.
-- off=true 인 동작은 사용자가 꺼 둔(실행하지 않는) 동작입니다. 지우지 말고, 켜 달라는 요청이 있을 때만 off=false 로 바꾸세요. 잠깐 빼 달라는 요청엔 delete 대신 off=true 를 쓰세요.
-- 모든 새 동작에 note(무엇을·왜, 한 줄)를 적으세요.
-- ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 다시 들어갑니다. 새로 지어내지 마세요.
-- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 에 있는 변수는 이미 실행할 때 사람이 넣는 암호이니 다시 묻거나 값을 정하지 말고 {이름} 으로 쓰기만 하세요.
+- off=true 인 동작은 사용자가 꺼 둔 동작입니다. 지우지 말고, 켜 달라고 할 때만 off=false. 잠깐 빼 달라면 delete 대신 off=true.
+- 새 동작마다 note(무엇을·왜)를 적으세요.
+- ⟦가림N⟧ 은 사용자가 가린 실제 값입니다. 그대로 두면 원래 값이 들어갑니다. 지어내지 마세요.
+- 비밀번호·인증번호를 글자 입력에 넣지 마세요. 필요하면 setvar from=ask, secret=true(실행할 때 가려서 물어보기)로 만드세요. secretVars 의 변수는 실행할 때 사람이 넣는 암호이니 다시 묻지 말고 {이름} 으로 쓰기만 하세요.
 - 변수는 {이름} 으로 글자·값 칸에 넣을 수 있고, setvar 로 값을 담습니다. break(반복 끝내기)·next(이번 바퀴의 남은 동작을 건너뛰고 다음 바퀴로)는 repeat 안에서만 씁니다.
-- 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리는 방법은 쓰지 마세요.
+- 명령 실행 창(Win+R)·PowerShell·cmd 로 프로그램을 돌리지 마세요.
 - 엑셀 목록을 한 줄씩이면 repeat mode=rows 하나로(col=A, indexFrom=2, indexVar=줄, rowVar=값) — 클립보드·창 전환·빈칸 검사(if·break)를 넣지 마세요. 안에서 {값}·{줄} 을 쓰고, 다른 열은 setvar 말고 cols, 결과는 excel(cell=C{줄}) 로 옆 칸에 적어요.
-- 오래 걸리는 목록·상신처럼 두 번 하면 안 되는 목록은 repeat 의 mark(결과를 적을 빈 열)를 정하세요: 끝난 줄은 다시 안 하고, 되돌릴 수 없는 단추는 누르기 직전에 저절로 표시해요. 상태를 읽고 쓰는 setvar·if·excel 을 따로 만들지 마세요. 한 줄이 실패해도 계속하려면 rowFail=next.
-- 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0, 규칙이 정해져 있을 때).
+- 두 번 하면 안 되는 목록(상신 등)은 repeat 의 mark(결과를 적을 빈 열)를 정하세요: 끝난 줄은 다시 안 하고, 되돌릴 수 없는 단추는 누르기 직전에 저절로 표시해요. 상태를 읽고 쓰는 setvar·if·excel 을 따로 만들지 마세요. 한 줄이 실패해도 계속하려면 rowFail=next.
+- 화면·엑셀·클립보드에서 얻은 글자의 일부만 쓸 땐(번호만, 숫자만, 빈칸 빼기, 2번째 줄 등) aiask 보다 먼저 setvar(from=textop, value="{읽은글}", op=between, a="결재번호: ", b=" (") 처럼 글자 다듬기로(토큰 0).
 - 횟수 세기·합계는 setvar(from=calc, value="{건수} + 1") 처럼 계산으로. 파일·폴더 정리는 file(fileAct=move|copy, from, pattern, which, to) 로(지우기는 없음).
-- 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. 틀리면 무엇이 어떻게 틀렸는지 보여 주고 멈춰요. check 에는 children 이 없어요.
-- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 정해진 규칙으로 되는 판단에는 쓰지 마세요(실행할 때마다 돈·시간이 들어요).`;
+- 상신·결재·저장·전송처럼 되돌릴 수 없는 단추를 누르기 바로 앞에서 읽은 값이 맞아야 하면 check(fail=stop)로 확인하세요 — 조건(if)+멈춤 대신. check 에는 children 이 없어요.
+- 미리 정할 수 없는 판단(화면 내용을 보고 결재할지, 어떤 분류인지 등)이 필요할 때만 aiask(실행 중 AI 에게 묻기)를 넣고, 답 변수를 if(what=var) 로 나누세요. 규칙으로 되는 판단에는 쓰지 마세요(돌 때마다 돈·시간이 듦).`;
 }
 function aiSystemPrompt(spec = aiStepSpec()) {
   return `당신은 "매크로 설계소"의 설계 도우미입니다. 사용자는 코딩을 모르는 회사원이고, 윈도우 PC 에서 반복 업무를 자동으로 하려고 합니다.
@@ -465,6 +467,8 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
     const g = new Set((list || []).filter(p => p && String(p.v ?? '').trim() !== '').map(p => p.k)), w = [['name', 'name'], ['aid', 'id'], ['near', 'near']].filter(([k]) => g.has(k));
     if (!g.has('by') && w.length === 1) s.by = w[0][1];
     if (webBy(s) !== was && !g.has('nth')) s.nth = 1;
+    if (g.has('row')) s.nth = 1; else if (webBy(s) !== was || (g.has('nth') && num(s.nth) > 1)) delete s.row;   // 🧾 줄로 찾기와 몇 번째는 하나만
+    if (!rowText(s)) delete s.rowUp;
     if (isCond(s)) {   // ❓ 웹 요소 칸을 적었으면 웹 조건 (D21). 안 맞는 비교는 뒤에서 "있으면"으로 조용히 고쳐지지 않게 여기서 거절
       if (!g.has('what') && w.length) s.what = 'web';
       if (s.what === 'web' && !OPS_WEB[s.op]) { if (g.has('op')) errs.push(`웹 요소 조건의 op "${s.op}" 은(는) 없어요 (가능: ${Object.keys(OPS_WEB).join(', ')})`); else s.op = 'yes'; }
@@ -539,6 +543,8 @@ function aiApplyOps(loop, outline, answer, masker, spec = aiStepSpec()) {
         const given = new Set((o.step.fields || []).map(p => p && p.k));
         ['note', 'confirm', 'off'].forEach(k => { if (!given.has(k) && old[k] != null) s[k] = old[k]; });   // 메모·확인·꺼 둠은 유지
         if (s.type === 'webclick' && old.rec && typeof old.rec === 'object') s.rec = old.rec;   // 녹화 정보 유지: 이름·종류를 바꿨으면 녹화한 자리 대체를 안 쓰게
+        if (s.type === old.type) { if (old.home) s.home = old.home; if (old.anyWin === true) s.anyWin = true; if (s.type === 'win' && old.url && s.title === old.title) s.url = old.url; }   // 🏠 녹화한 창에서만
+        if (s.type === 'drag' && old.type === 'drag' && old.src && ['x1', 'y1', 'x2', 'y2'].every(k => num(s[k]) === num(old[k]))) { s.src = old.src; if (old.dst) s.dst = old.dst; }   // ✋ 좌표를 안 고쳤으면 이름으로 끌기 그대로
         if (s.type === old.type && old.at) s.at = old.at;   // 🪟 좌표가 그대로일 때만 창을 따라감 (winAt)
         const p = where(work.steps, old); p.arr[p.idx] = s;
         H.forEach((v, k) => { if (v === old) H.set(k, s); });

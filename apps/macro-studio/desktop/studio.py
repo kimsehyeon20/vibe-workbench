@@ -151,7 +151,7 @@ def watch_files(d, pat, seen, calm=None):   # 🚦 폴더 바로 안의 맞는 �
 class Win:
     """윈도우에 부탁하는 일. 시험에서는 이 자리를 대역으로 바꿈."""
 
-    MIN, SHOW = 'Minimized', 'Normal'
+    MIN, SHOW, FORM = 'Minimized', 'Normal', 'Form'   # FORM = 자기 창이 따로 있는 도구(녹화 창 등): 검은 창을 아예 안 만듦 (Alt+Tab 에 빈 파란 창이 끼어 쓰던 창을 덮던 것)
 
     def __init__(self):
         self.proc = None
@@ -162,7 +162,7 @@ class Win:
             return
         P, D, I, W = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
         self.u, self.k, self.c = (ctypes.WinDLL(n, use_last_error=True) for n in ('user32', 'kernel32', 'crypt32'))
-        for f, r, a in ((self.u.MessageBoxW, I, [P, W, W, D]), (self.u.ShowWindow, I, [P, I]), (self.u.IsWindow, I, [P]), (self.u.IsIconic, I, [P]), (self.u.IsWindowVisible, I, [P]), (self.u.SetForegroundWindow, I, [P]),
+        for f, r, a in ((self.u.MessageBoxW, I, [P, W, W, D]), (self.u.ShowWindow, I, [P, I]), (self.u.SetWindowPos, I, [P, P, I, I, I, I, D]), (self.u.IsWindow, I, [P]), (self.u.IsIconic, I, [P]), (self.u.IsWindowVisible, I, [P]), (self.u.SetForegroundWindow, I, [P]),
                         (self.u.GetWindowTextW, I, [P, W, I]), (self.u.GetClassNameW, I, [P, W, I]), (self.u.GetWindow, P, [P, D]), (self.u.GetWindowThreadProcessId, D, [P, P]), (self.u.EnumWindows, I, [P, P]),
                         (self.u.keybd_event, None, [ctypes.c_ubyte, ctypes.c_ubyte, D, P]), (self.u.AllowSetForegroundWindow, I, [D]), (self.k.CreateMutexW, P, [P, I, W]), (self.k.ReleaseMutex, I, [P]), (self.k.WaitForSingleObject, D, [P, D]), (self.k.LocalFree, P, [P])):
             f.restype, f.argtypes = r, a
@@ -177,6 +177,13 @@ class Win:
 
     def screen(self):
         return (self.u.GetSystemMetrics(0), self.u.GetSystemMetrics(1)) if WIN else (0, 0)
+
+    def area(self):   # 창을 놓을 수 있는 자리(왼쪽 위, 너비·높이) = 화면에서 작업 표시줄을 뺀 것
+        if WIN:
+            r = (ctypes.c_long * 4)()
+            if self.u.SystemParametersInfoW(0x30, 0, r, 0) and r[2] > r[0] and r[3] > r[1]:
+                return r[0], r[1], r[2] - r[0], r[3] - r[1]
+        return (0, 0) + tuple(self.screen())
 
     def say(self, t):
         if WIN:
@@ -204,7 +211,7 @@ class Win:
         si = subprocess.STARTUPINFO()
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         si.wShowWindow = 2 if style == self.MIN else 1
-        return subprocess.Popen(cmd, cwd=cwd, env=env, startupinfo=si, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        return subprocess.Popen(cmd, cwd=cwd, env=env, startupinfo=si, creationflags=subprocess.CREATE_NO_WINDOW if style == self.FORM else subprocess.CREATE_NEW_CONSOLE)
 
     def start_ps(self, file, extra, style, env=None):
         return self.start('"%s" -NoProfile -ExecutionPolicy Bypass -STA -File "%s"%s' % (self.ps_exe(), file, extra), os.path.dirname(file), style, env)
@@ -324,27 +331,30 @@ class Win:
         if not exe:   # 엣지도 크롬도 없으면 평소 쓰는 브라우저의 탭으로
             self.open(url)
             return
-        w, h = self.size()
+        x, y, w, h = self.size()
         self.fresh = time.monotonic() + 60
-        self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
+        self.proc = subprocess.Popen([exe, '--app=' + url, '--user-data-dir=' + profile, '--window-size=%d,%d' % (w, h), '--window-position=%d,%d' % (x, y), '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--disable-background-mode',
                                       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] + self.more())
 
     def more(self):
         return []
 
-    def size(self):   # 넓은 배치(1100 넘음)가 되는 크기. 작은 화면이면 화면 안에 들어가게 (브라우저는 확대 비율을 뺀 크기로 셈)
-        w, h = self.screen(); k = 1.0
+    def size(self):   # 넓은 배치(1100 넘음)가 되는 크기로 가운데에. 작은 화면이면 작업 표시줄에 안 가리게 (브라우저는 확대 비율을 뺀 크기로 셈)
+        x, y, w, h = self.area(); k = 1.0
         if WIN:
             try:
                 k = max(1.0, self.u.GetDpiForSystem() / 96.0)
             except Exception:
                 pass   # 옛 윈도우 10 이전
-        return min(1280, int(w / k)) if w else 1280, min(860, int(h / k) - 40) if h else 860
+        if not w or not h:
+            return 0, 0, 1280, 860
+        x, y, w, h = int(x / k), int(y / k), int(w / k), int(h / k); a, b = min(1280, w), min(860, h)
+        return x + (w - a) // 2, y + (h - b) // 2, a, b
 
     def window(self):   # 우리 창 찾기: 우리가 켠 브라우저의 창, 없으면 제목으로 (한 번 우리 창을 봤으면 그 뒤로는 제목만 같은 다른 폴더의 창을 안 봄)
         if not WIN:
             return self.proc if self.proc and self.proc.poll() is None else None
-        if self.hwnd and self.u.IsWindow(self.hwnd) and self.u.IsWindowVisible(self.hwnd):
+        if self.hwnd and self.u.IsWindow(self.hwnd) and (self.gone or self.u.IsWindowVisible(self.hwnd)):
             return self.hwnd
         got = []
         if self.proc and self.proc.poll() is not None and time.monotonic() < self.fresh:   # 처음 켜는 엣지는 스스로 다시 켜지기도 함(창의 주인 번호가 바뀜) → 번호로는 못 찾으니 다시 제목으로. 켠 지 얼마 안 됐을 때만: 나중에 끝난 것은 사람이 닫은 것
@@ -368,21 +378,31 @@ class Win:
 
     low = 0   # 이때까지는 창이 도로 올라오면 다시 내림
 
-    def hide(self):   # 실행·녹화 동안 창 내리기
+    gone = False   # 녹화 동안은 내리기만 하지 않고 숨김
+
+    def hide(self, gone=False):   # 실행·녹화 동안 창 내리기
         self.low = time.monotonic() + 2.5
+        self.gone = gone
         if WIN and self.window():
-            self.u.ShowWindow(self.hwnd, 6)
+            self.sink()
+
+    def sink(self):   # 내리고 맨 뒤로. 녹화 때는 숨기기까지 — Alt+Tab 은 '마지막으로 쓴 차례'(내려 둔 창도 셈)라, 안 그러면 녹화 중 첫 Alt+Tab 이 쓰던 창이 아니라 이 창을 도로 올림
+        self.u.ShowWindow(self.hwnd, 6)
+        self.u.SetWindowPos(self.hwnd, 1, 0, 0, 0, 0, 0x13)
+        if self.gone:
+            self.u.ShowWindow(self.hwnd, 0)
 
     def stay_low(self):   # 단추를 누른 직후엔 브라우저가 창을 도로 올리기도 함 → 시작할 화면을 가리지 않게 잠깐 지켜봄
         if WIN and time.monotonic() < self.low and self.window() and not self.u.IsIconic(self.hwnd):
-            self.u.ShowWindow(self.hwnd, 6)
+            self.sink()
 
     def back(self):
         self.low = 0
         if WIN and self.window():
             self.front_right()
-            if self.u.IsIconic(self.hwnd):
+            if self.gone or self.u.IsIconic(self.hwnd):
                 self.u.ShowWindow(self.hwnd, 9)
+            self.gone = False
             self.u.SetForegroundWindow(self.hwnd)
 
     # --- 키 잠그기: 이 윈도우 계정만 풀 수 있게 (PowerShell 의 ConvertFrom-SecureString 과 같은 모양) ---
@@ -701,9 +721,10 @@ class Studio:
         d = os.path.join(self.data, 'live')
         os.makedirs(d, exist_ok=True)
         live = os.path.join(d, uuid.uuid4().hex + '.json')
-        p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.MIN)
+        p = self.win.start_ps(f, ' -Live "%s"%s%s' % (live, ' -Point' if point else '', ' -Pics "%s"' % pics if pics else ''), Win.FORM)
         self.rec = {'proc': p, 'live': live, 'seen': '', 'wait': 0, 'ev': 'pick' if point else 'rec', 'folder': folder}
-        self.win.hide()
+        if point:   # 녹화는 준비가 끝나면 내림 (tick): 먼저 내리면 느린 PC 에서 녹화 창이 뜨기 전에 한 일이 통째로 빠짐
+            self.win.hide()
         return {}
 
     def do_pic(self, m, i):   # 📷 녹화할 때 누른 곳의 그림 하나
@@ -724,7 +745,7 @@ class Studio:
         f = os.path.join(self.root, 'tools', n + '.ps1')
         if not os.path.isfile(f):
             raise Bad('도구 파일이 없어요: ' + f)
-        self.win.start_ps(f, '', Win.SHOW if n == 'pc-check' else Win.MIN)
+        self.win.start_ps(f, '', Win.SHOW if n == 'pc-check' else Win.MIN if n == 'menu' else Win.FORM)
         return {}
 
     def site(self):   # 이 프로그램을 받은 곳
@@ -1283,6 +1304,8 @@ class Studio:
                     rc['wait'] += 1
                     code = None
                 if code is None and t and t != rc['seen']:
+                    if not rc['seen'] and rc['ev'] == 'rec':
+                        self.win.hide(True)
                     rc['seen'] = t
                     out.append({'ev': rc['ev'], 'text': t})
                 if code is not None:
@@ -1322,12 +1345,12 @@ class Studio:
 HOST_JS = r'''"use strict";
 /* studio.py 가 끼우는 다리: desk.js 가 쓰는 chrome.webview 와 같은 모양 */
 (() => {
-  const ls = [], q = []; let busy = false, leaving = false;
+  const ls = [], q = []; let busy = false, leaving = false, at = 0;
   const give = o => { for (const f of ls) f({ data: o }); };
   async function pump() {   // 온 차례대로 하나씩 (나눠 보낸 글이 뒤섞이지 않게)
     if (busy) return; busy = true;
     while (q.length) {
-      const raw = q[0]; let o = null;
+      const raw = q[0]; let o = null; at = performance.now();
       try {
         const r = await fetch("do", { method: "POST", headers: { "content-type": "application/json" }, body: raw, keepalive: leaving && new Blob([raw]).size < 60000 });
         if (r.status === 200) o = await r.json(); else if (r.status !== 204) throw new Error(r.status);
@@ -1347,11 +1370,12 @@ HOST_JS = r'''"use strict";
     const a = e.target.closest && e.target.closest("a[href]"); if (!a || a.hasAttribute("download") || !/^https?:$/.test(a.protocol)) return;
     if (a.target === "_blank" || a.origin !== location.origin || a.pathname !== location.pathname) { e.preventDefault(); out(a.href); }
   }, true);
-  /* 닫기 직전에 고친 것까지 저장. 크거나 아직 보내는 중이면, 또는 매크로가 도는 중이면 한 번 물음 */
+  /* 닫기 직전에 고친 것까지 저장. 크거나 아직 보내는 중이면, 또는 매크로가 도는 중이면 한 번 물음.
+     보낸 지 0.3초가 지난 것은 이미 이 PC 의 서버가 받았고, 창이 닫혀도 2초 넘게 더 살아 마저 함 → 답이 늦을 뿐이므로 안 물음 (느린 PC: 저장이 끝났는데도 "나갈까요?") */
   const look = s => { if (s.length > 20000) return false; const m = JSON.parse(s); return ["runs", "log.read", "pic"].includes(m.do) || (["when", "watch", "sec"].includes(m.do) && ["list", "look", "places"].includes(m.what)); };   // 읽기만 하는 부탁: 끊겨도 잃는 것이 없음
   addEventListener("beforeunload", e => {
     if (typeof desk !== "object") return;
-    const had = q.length, busy = q.some(s => !look(s)); leaving = true; if (desk.dirty) deskFlush(); setTimeout(() => { leaving = false; }, 1000);
+    const had = q.length, busy = q.some((s, i) => !look(s) && (i || performance.now() - at < 300)); leaving = true; if (desk.dirty) deskFlush(); setTimeout(() => { leaving = false; }, 1000);
     if (busy || (q.length > had && (had || q.length > 1 || new Blob([q[0]]).size >= 60000)) || desk.run || desk.rec) { e.preventDefault(); e.returnValue = ""; }
   });
 })();
@@ -1411,8 +1435,15 @@ class Web(http.server.BaseHTTPRequestHandler):
         n = 'index.html' if u.path == '/' else urllib.parse.unquote(u.path[1:])
         if n not in a.files:
             return self.reply(404, b'')
-        with open(a.files[n], 'rb') as f:
-            b = f.read()
+        for i in range(20):   # 갓 풀린 파일을 백신이 잠깐 붙잡고 있을 수 있음
+            try:
+                with open(a.files[n], 'rb') as f:
+                    b = f.read()
+                break
+            except OSError:
+                if i == 19:
+                    return self.reply(503, b'')
+                time.sleep(0.1)
         if n == 'index.html':
             b = b.replace(b'<script src="app.js', b'<script src="host.js"></script>\n<script src="app.js', 1)
             a.new_page()
@@ -1459,6 +1490,7 @@ class Web(http.server.BaseHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128   # 기본 5: 창이 파일 스무 개를 한꺼번에 달라고 하면 느린 PC 에서 넘쳐 하나쯤 못 읽음
     allow_reuse_address = not WIN   # 윈도우에서는 켜면 다른 프로그램과 포트를 같이 쓰게 됨
 
     def server_bind(self):
@@ -1570,7 +1602,7 @@ def main(root, data=None, win=None):
                 return 0
             time.sleep(0.2)
         else:
-            win.say('매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.')
+            win.say('매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요. 녹화하는 중이면 F9 로 끝낼 때 창이 다시 나와요.')
             return 0
         app = App(Studio(root, data, win))
         app.serve()
@@ -1584,5 +1616,7 @@ def main(root, data=None, win=None):
             write_safe(os.path.join(data, 'error.txt'), t.encode('utf-8', 'replace'))
         except OSError:
             pass
+        if getattr(win, 'gone', False):   # 녹화하느라 숨긴 창을 숨긴 채 두고 끝나지 않게
+            win.back()
         win.say('매크로 설계소를 여는 중 오류가 났어요:\n' + t.strip().splitlines()[-1] + '\n\n자세한 내용: ' + os.path.join(data, 'error.txt'))
         return 1

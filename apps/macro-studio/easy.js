@@ -33,7 +33,7 @@ function kindRender(body) {
   const on = typeof deskOn === 'function' && deskOn(), adding = editingId == null;
   body.innerHTML = `<div class="kind-pick"><input type="search" id="kind-q" placeholder="무엇을 할까요? 예: 엑셀, 기다리기, 클릭" autocomplete="off" aria-label="동작 찾기" value="${escapeHtml(kindFind)}"><div id="kind-list">${kindListHtml()}</div>`
     + (adding ? `<div class="kind-else">${on && !addTarget.parentId ? '<button type="button" class="mini" id="kind-rec">● 녹화로 넣기</button>' : ''}<button type="button" class="mini" id="kind-ai">🤖 말로 적어서 넣기</button></div>` : '<div class="kind-else"><button type="button" class="mini ghost" id="kind-keep">← 그대로 두기</button></div>') + '</div>';
-  const bind = () => body.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => { setType(b.dataset.type); body.scrollTop = 0; }; });
+  const bind = () => body.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => { setType(b.dataset.type); body.scrollTop = 0; sheetFocus(); }; });
   const q = body.querySelector('#kind-q'); q.oninput = () => { kindFind = q.value; body.querySelector('#kind-list').innerHTML = kindListHtml(); bind(); };
   q.onkeydown = e => { if (e.key === 'Enter') { const f = body.querySelector('[data-type]'); if (f && kindFind.trim()) { e.preventDefault(); f.click(); } } };
   bind();
@@ -45,9 +45,10 @@ function kindRender(body) {
 function kindNowHtml() { const k = sheetKind(draft); return `<div class="kind-now"><span class="ti">${kindIco(k)}</span><b>${kindInfo(k)[1]}</b><button type="button" class="mini ghost" data-kind-change>종류 바꾸기</button></div>`; }
 
 /* ---------- 편집 창 (F2): 꼭 필요한 칸 먼저, 나머지는 🔧 자세한 설정 ---------- */
-const ADV_FIND = new Set(['fresh', 'ctype', 'match', 'win', 'zone', 'nth', 'nthVar', 'atX', 'atY', 'button', 'double', 'dx', 'dy', 'every', 'retries', 'notfound', 'saveTo', 'how', 'alt', 'head', 'area', 'tol', 'sim', 'bright', 'region.x1', 'region.y1', 'region.x2', 'region.y2']);
+const ADV_FIND = new Set(['fresh', 'ctype', 'match', 'win', 'zone', 'nth', 'row', 'nthVar', 'atX', 'atY', 'button', 'double', 'dx', 'dy', 'every', 'retries', 'notfound', 'saveTo', 'how', 'alt', 'head', 'area', 'tol', 'sim', 'bright', 'region.x1', 'region.y1', 'region.x2', 'region.y2']);
 const ADV_ONE = { text: ['how'] };
-function advIs(k) { if (k === 'ctype' && isReadStep(draft)) return false;   // 📖 무엇을 읽을지는 꼭 필요한 칸
+function advIs(k) { if (k === 'row') return !rowText(draft) && !(draft.rec && num(draft.rec.count) > 1);   // 🧾 녹화 때 여럿이었으면 바로 보이게
+  if (k === 'ctype' && isReadStep(draft)) return false;   // 📖 무엇을 읽을지는 꼭 필요한 칸
   if (k === 'act') return isReadStep(draft) || isSetStep(draft);   // 읽기·넣기를 골랐으면 [종류 바꾸기]와 같은 말 → 값 칸이 먼저 보이게
   return isFindStep(draft) || (isCond(draft) && ['img', 'text', 'web'].includes(draft.what)) ? ADV_FIND.has(k) : (ADV_ONE[draft.type] || []).includes(k); }
 function advSay(d) {   // 접힌 채로도 보이게: 기본과 다르게 정해 둔 것
@@ -224,9 +225,9 @@ function drillShow() {
     ['직접 녹화하기', '위의 빨간 <b>● 녹화</b>를 누르고 → 연습 화면으로 가서 품목·수량을 적고 <b>[신청하기]</b> → <kbd>F9</kbd>.<br><button type="button" class="mini ghost" data-drill="open">🌐 연습 화면 다시 열기</button>'],
     ['돌려 보기', '아래에 내가 한 일이 한 줄씩 적혔어요. 이제 <b>▶ 실행</b>을 누르면 매크로가 <b>똑같이 한 번 더</b> 해요. 연습 화면의 표에 한 줄이 늘면 성공이에요.'],
     ['값만 바꿔 다시', '목록에서 <b>수량</b> 줄을 눌러 숫자를 바꾸고 저장한 뒤, 다시 <b>▶ 실행</b>해 보세요. 표에 새 숫자가 들어가요.']];
-  box.innerHTML = `<div class="drill-top"><b>🎓 첫 녹화 연습</b><span>${at > 4 ? '다 했어요' : `${at} / 4`}</span><button type="button" class="mini ghost" data-drill="end">${at > 4 ? '닫기' : '그만 보기'}</button></div>`
+  keepDraw(box, `<div class="drill-top"><b>🎓 첫 녹화 연습</b><span>${at > 4 ? '다 했어요' : `${at} / 4`}</span><button type="button" class="mini ghost" data-drill="end">${at > 4 ? '닫기' : '그만 보기'}</button></div>`
     + `<ol>${L.map(([t, d], i) => `<li class="${i + 1 < at ? 'done' : i + 1 === at ? 'now' : ''}"${i + 1 === at ? ' aria-current="step"' : ''}><b>${i + 1 < at ? '✔ ' : ''}${t}</b>${i + 1 === at ? `<p>${d}</p>` : ''}</li>`).join('')}</ol>`
-    + (at > 4 ? '<p class="drill-end">🎉 <b>회사 일도 똑같아요</b> — 새 작업방을 만들고, 평소처럼 하면서 녹화하고, 돌려 보고, 값을 고치면 돼요.</p><div class="ai-row"><button type="button" class="mini" data-drill="mine">＋ 내 업무 녹화할 작업방 만들기</button><button type="button" class="mini ghost" data-drill="long">🎯 긴 연습 매크로 구경하기</button></div>' : '');
+    + (at > 4 ? '<p class="drill-end">🎉 <b>회사 일도 똑같아요</b> — 새 작업방을 만들고, 평소처럼 하면서 녹화하고, 돌려 보고, 값을 고치면 돼요.</p><div class="ai-row"><button type="button" class="mini" data-drill="mine">＋ 내 업무 녹화할 작업방 만들기</button><button type="button" class="mini ghost" data-drill="long">🎯 긴 연습 매크로 구경하기</button></div>' : ''));
   box.onclick = async ev => {
     const b = ev.target.closest('[data-drill]'); if (!b) return; const k = b.dataset.drill;
     if (k === 'open') { try { await deskCall('link', { url: new URL('first.html', location.href).href }); drillOpened.add(l.id); drillShow(); } catch (x) { toast(x.message); } }

@@ -275,7 +275,7 @@ const REC_WANT = {   // [무엇으로, 찾는 글자, 몇 번째, 종류, rec �
   idOff: ['near', '소속 팀', 1, 'edit', ['dept', 1, 1, 1], [N1('소속 팀')]], spin: ['name', '수량 조절', 1, 'any', null, []],
   one: ['name', '상신', 1, 'button', ['btnSubmit'], []],   // 이름이 하나뿐: 이름으로, id 는 적어만 둠(세지 않음)
   two1: ['id', 'btnSaveTop', 1, 'button', ['btnSaveTop', 1, 1, 0], null], two2: ['id', 'btnSaveBottom', 1, 'button', ['btnSaveBottom', 1, 1, 0], null],
-  row1: ['name', '선택', 1, 'button', ['row_1_pick', 1, 1, 0], null], row2: ['name', '선택', 2, 'button', ['row_2_pick', 1, 1, 0], null],   // 줄마다 붙은 번호 → '몇 번째' 그대로
+  row1: ['name', '선택', 1, 'button', ['row_1_pick', 1, 1, 0], null], row2: ['name', '선택', 1, 'button', ['row_2_pick', 1, 1, 0], null],   // 줄마다 붙은 번호 → 그 줄에만 있는 글자로 (row_test.mjs)
   long: ['id', 'btnLong', 1, 'button', ['btnLong', 1, 1, 0], null], padded: ['id', 'btnClose', 1, 'button', ['btnClose', 1, 1, 0], null],
   inList: ['id', 'memo', 1, 'edit', ['memo', 1, 1, 0], null], inList2: ['name', '둘째 줄', 1, 'listitem', null, null],   // 칸을 못 정하면 이름 있는 바깥 요소로 (전과 같음)
   under: ['near', '아래 이름표', 1, 'edit', null, [N1('아래 이름표', 'below')]],
@@ -395,7 +395,7 @@ if (T.cs) {
   ].forEach(([k, r, want]) => { const w = G.recBest(r); eq(w ? [w.by, w.text, w.nth].join('|') : '-', want, `방법 고르기: ${k}`); });
 }
 if (Object.keys(WEB).length) {
-  const KEYS6 = ['by', 'aid', 'near', 'side', 'name', 'match', 'ctype', 'nth', 'win', 'dx', 'dy', 'atX', 'atY'], pick = o => Object.fromEntries(KEYS6.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+  const KEYS6 = ['by', 'aid', 'near', 'side', 'row', 'rowUp', 'name', 'match', 'ctype', 'nth', 'win', 'dx', 'dy', 'atX', 'atY'], pick = o => Object.fromEntries(KEYS6.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
   const clean = o => { const s = JSON.parse(JSON.stringify(o)); if (s.by) s.name = ''; return s; };   // 저장된 동작: 안 쓰는 이름은 비움
   const way = s => [G.webBy(s), G.webText(s), s.nth, s.by === 'near' ? s.side : ''];
   const OTHERS = [['name', { name: '옛 이름', match: 'has', nth: 3 }], ['id', { by: 'id', aid: 'old' }], ['near', { by: 'near', near: '옛 글자', side: 'below', nth: 2 }]];
@@ -405,7 +405,7 @@ if (Object.keys(WEB).length) {
     const s = { ...web('i_' + k), ...JSON.parse(JSON.stringify(o)) }; G.migrateStep(s);
     eq(pick(s), pick(clean(o)), `불러오기 ${k}`); ok(!G.stepIssue(s), `불러오기 ${k}: 빨간 표시 없음 ${G.stepIssue(s)}`);
     eq(way(G.finalizeDraft(JSON.parse(JSON.stringify(s)))), way(s), `저장 ${k}: 방법 그대로`);
-    const want = G.webSure(s); eq(want, (o.by === 'near' ? o.rec.near.some(n => n.one && n.t === o.near) : o.by === 'id' ? o.rec.aidN === 1 : o.rec.count === 1), `불러오기 ${k}: 하나뿐이면 저절로 스크롤`);
+    const want = G.webSure(s); eq(want, (o.by === 'near' ? o.rec.near.some(n => n.one && n.t === o.near) : o.by === 'id' ? o.rec.aidN === 1 : o.rec.count === 1 || !!o.row), `불러오기 ${k}: 하나뿐이면 저절로 스크롤`);
     // 6-2) 좌표로 녹화된 클릭(이름으로 찾기 끔·뒤 창)에 적힌 것 → [찾기로 바꾸기]가 녹화기와 같은 방법을 고름
     const c = { id: 'c', type: 'click', x: o.atX, y: o.atY, button: 'right', double: true, note: '메모', rec: o.rec }, w = G.webFromClick(c);
     eq([way(w), w.match, w.ctype, w.dx, w.dy, w.atX, w.atY, w.button, w.double, w.note], [way(s), 'exact', o.ctype, o.dx, o.dy, o.atX, o.atY, 'right', true, '메모'], `클릭 → 찾기 ${k}: 녹화기와 같은 방법`);
@@ -429,13 +429,13 @@ if (Object.keys(WEB).length) {
   const l = LOOP(made.map(([k, s]) => ({ ...s, id: 'm_' + k }))), PS2 = G.genPS1(l), PY2 = G.genPY(l), call = s => [G.webText(s), G.webMatch(s), s.ctype, s.win, s.nth];
   made.forEach(([k, s]) => ok(PS2.includes(`FindWeb ${G.psFill(G.webText(s))} ${G.psStr(G.webMatch(s))} ${G.psStr(s.ctype)} `), `생성 ${k}: 고른 방법으로 찾음`));
   if (T.py) {
-    const g = keyed(runPy(out, T.py, PY2, [`NODES = json.loads(${JSON.stringify(JSON.stringify(RECPAGE.nodes))})`, `C = json.loads(${JSON.stringify(JSON.stringify(made.map(([k, s]) => [k, call(s), s.dx, s.dy])))})`, 'build(NODES, "doc")',
-      'for k, c, dx, dy in C:', '    p = g["find_web"](*c, 1, 0); o = g["_off"]', '    print("%s %s" % (k, "NONE" if not p else "%d,%d" % (o(p, 0, dx), o(p, 1, dy))))'].join('\n'), 'web_py').out);
+    const g = keyed(runPy(out, T.py, PY2, [`NODES = json.loads(${JSON.stringify(JSON.stringify(RECPAGE.nodes))})`, `C = json.loads(${JSON.stringify(JSON.stringify(made.map(([k, s]) => [k, call(s), s.dx, s.dy, s.row || '', s.rowUp || 0])))})`, 'build(NODES, "doc")',
+      'for k, c, dx, dy, row, up in C:', '    find = lambda: g["find_web"](*c, 1, 0)', '    p = g["_in_row"](row, up, find) if row else find(); o = g["_off"]', '    print("%s %s" % (k, "NONE" if not p else "%d,%d" % (o(p, 0, dx), o(p, 1, dy))))'].join('\n'), 'web_py').out);
     made.forEach(([k, s]) => eq(g[k], `${s.atX},${s.atY}`, `왕복(파이썬) ${k}: 가리킨 자리를 누름`));
   }
   if (T.pwsh) {
     const tf = path.join(out, 'recpage.txt'); fs.writeFileSync(tf, ['#', ...RECPAGE.nodes.map(n => n.join('\t'))].join('\n') + '\n');
-    const g = keyed(runPs(out, T.pwsh, PS2, [`[FakeUia]::Load(${qPs(tf)}); [FakeUia]::Use(0, 'doc')`, ...made.map(([k, s]) => `$p = FindWeb ${call(s).slice(0, 4).map(qPs).join(' ')} ${s.nth} 1 0; '${k} ' + $(if($null -eq $p){ 'NONE' } else { '' + (OffAt $p 0 ${s.dx}) + ',' + (OffAt $p 1 ${s.dy}) })`)], 'web_ps').out);
+    const g = keyed(runPs(out, T.pwsh, PS2, [`[FakeUia]::Load(${qPs(tf)}); [FakeUia]::Use(0, 'doc')`, ...made.map(([k, s]) => `$p = ${s.row ? `InRow ${qPs(s.row)} ${s.rowUp || 0} { ` : ''}FindWeb ${call(s).slice(0, 4).map(qPs).join(' ')} ${s.nth} 1 0${s.row ? ' }' : ''}; '${k} ' + $(if($null -eq $p){ 'NONE' } else { '' + (OffAt $p 0 ${s.dx}) + ',' + (OffAt $p 1 ${s.dy}) })`)], 'web_ps').out);
     made.forEach(([k, s]) => eq(g[k], `${s.atX},${s.atY}`, `왕복(PS) ${k}: 가리킨 자리를 누름`));
   }
   // 6-5) 거절: 모양이 틀린 것은 통째로 (초안은 그대로)

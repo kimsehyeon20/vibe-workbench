@@ -16,18 +16,25 @@ function lintTargetName(s) { return s.type === 'webclick' ? (webBy(s) === 'name'
 function lintPressName(s) { return s.type === 'webclick' && webBy(s) === 'near' && !['any', 'button', 'link', 'menuitem'].includes(s.ctype || 'any') ? String((s.rec || {}).name || '') : lintTargetName(s); }
 function lintKnown(s) { return !!s.rec && (String(s.rec.name || '').trim() !== '' || !!recBest(s.rec)); }   // 녹화한 클릭에 찾을 만한 것이 적혀 있나
 // 두 번 하면 안 되는(되돌릴 수 없는) 동작: 보내기·결재·저장 같은 이름을 누름 · 창 닫기 · 엑셀 저장
+// '전자결재'·'발주 내역'·'승인 대기' 처럼 보러 가는 메뉴·탭의 이름은 빼고 봄 ('전자결재 상신'은 남음)
+const LINT_PLACE = /전자\s*결재|(결재|승인|등록|주문|발주|구매|전송|발송|제출|저장)\s*(함|대기|문서|목록|현황|내역|상태|이력|번호|관리)(?![가-힣])/g;
 function lintNoTwice(s) {
-  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s) + ' ' + String(s.note || '')))
+  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s).replace(LINT_PLACE, ' ') + ' ' + String(s.note || '')))
     || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
 }
 function lintRun(l) {
   const out = [];
   let schedTold = false;
+  const keep = clipPlan(l.steps, new Set(secretVarNames(l))); let put = false;   // 📋 복사해 둔 것 (Y3)
   const add = (s, level, title, why, fix) => out.push({ id: s.id, level, title, why, fix, desc: stepType(s).label + ' — ' + stepDesc(s) });
   const visit = (all, inRepeat) => {
     const arr = all.filter(x => !isOff(x));   // ⏸ 꺼 둔 동작(묶음이면 안까지)은 안 봄 — 앞뒤 동작도 꺼 둔 것을 빼고 셈 (고치기는 진짜 목록 all 에)
     arr.forEach((s, i) => {
       const next = arr[i + 1], prev = arr[i - 1];
+      // 0) 📋 복사와 붙여넣기 사이에서 클립보드를 써 버림 · 복사한 적이 없는데 붙여넣음
+      const cu = clipUse(s);
+      if (keep.get(s.id) === 'lose') { const c = !textRefs(isSetStep(s) ? s.value : s.text).some(k => secretVarNames(l).includes(k)) && !/[\r\n]/.test(String((isSetStep(s) ? s.value : s.text) ?? '')); add(s, 'warn', '복사해 둔 것이 없어져요', `이 동작이 글자를 넣으면서 클립보드를 써요. 그래서 앞에서 복사·잘라내기 한 것(파일도)이 없어지고, 뒤의 붙여넣기에는 다른 것이 들어가요. ${c ? '키보드로 치게 바꿔요.' : '이 동작을 복사하기 앞이나 붙여넣은 뒤로 옮기세요.'}`, c ? () => { s.how = 'keys'; } : null); }
+      if (cu > 0 && !put && s.type === 'hotkey') { put = true; add(s, 'tip', '실행할 때 복사돼 있는 것을 붙여넣어요', '앞에 복사하는 동작이 없어요. 매크로를 켜기 전에 넣을 것을 복사해 두세요. 늘 같은 글이면 이 동작을 "글자 입력"으로 바꾸고 그 글을 적으세요.', null); } else if (cu < 0) put = true;
       // 1) 녹화한 좌표 클릭 → 이름(숨은 이름·옆 글자)으로 찾기
       if (s.type === 'click' && lintKnown(s)) {
         const w = recBest(s.rec), how = WAY_RO[w ? w.by : 'name'];
@@ -37,6 +44,10 @@ function lintRun(l) {
             Object.keys(s).forEach(k => delete s[k]);
             Object.assign(s, w, { id });
           });
+      }
+      // 1-1) 자리(X·Y)로만 기억한 누르기·끌기
+      if ((s.type === 'click' && !lintKnown(s)) || (s.type === 'drag' && !grabEnds(s).length)) {
+        const w = winAt(s); add(s, w ? 'tip' : 'warn', `자리(X·Y)로만 기억한 ${s.type === 'drag' ? '끌기' : '누르기'}예요`, `무엇을 ${s.type === 'drag' ? '끄는지' : '누르는지'} 이름을 몰라요. ${w ? '창을 옮기면 따라가지만, 창 크기나 그 안의 내용이 달라지면' : '창 자리나 화면 크기, 내용이 달라지면'} 엉뚱한 곳을 ${s.type === 'drag' ? '끌어요' : '눌러요'}. 그것이 단추나 목록이면 이 동작을 열어 [🎯 화면에서 집기]로 이름을 집고, 아니면 맨 앞에 🚩 시작 화면 맞추기(창 크기까지)를 두세요.`, null);
       }
       // 1-2) 이름이 여러 개인데 녹화 때 본 숨은 이름(id)는 하나뿐 (녹화기는 이미 id 를 고름 — 나중에 이름으로 바꿨거나 AI 가 고친 것)
       if (s.type === 'webclick' && webBy(s) === 'name' && s.rec && !isReadStep(s)) {
@@ -48,6 +59,12 @@ function lintRun(l) {
       if (s.type === 'webclick' && idStatHtml(s)) {
         const w = stepWays(s).find(x => x.by !== 'id' && (Array.isArray(s.rec.read) && isReadStep(s) ? true : x.by === 'name' ? x.one : x.sure));
         add(s, 'warn', '숨은 이름(id)가 저절로 붙은 것 같아요', `id '${webText(s).trim().slice(0, 40)}' 는 페이지를 새로 열 때마다 바뀌는 모양이라 다음엔 못 찾을 수 있어요. ${w ? `녹화 때 본 ${wayWord({ ...w, one: false })} 로 바꿔요.` : '이름이나 옆 글자로 찾게 바꾸세요.'}`,
+          w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
+      }
+      // 1-4) 🧾 줄마다 같은 단추를 '위에서 몇 번째'로 누름 → 줄이 늘거나 순서가 바뀌면 남의 줄
+      if (s.type === 'webclick' && !isReadStep(s) && s.act !== 'none' && !rowText(s) && rowCan(s) && num(s.nth) > 1 && (webBy(s) !== 'near' || webSide(s) === 'below')) {
+        const w = stepWays(s).find(x => x.row && x.by === webBy(s) && x.text.toLowerCase() === webText(s).trim().toLowerCase());
+        add(s, pressRisk(s) || w ? 'warn' : 'tip', `위에서 ${num(s.nth)}번째 것을 ${isSetStep(s) ? '써요' : '눌러요'}`, `표나 목록이면 줄이 늘거나 순서가 바뀔 때 다른 줄의 '${webText(s).trim().slice(0, 20)}'${isSetStep(s) ? '에 넣고도' : josa(webText(s).trim().slice(0, 20), '을', '를') + ' 누르고도'} 끝까지 한 것으로 나와요. ${w ? `녹화 때 본 '${w.row.slice(0, 20)}' 줄의 것으로 바꿔요.` : '이 동작을 열어 "어느 줄의 것"에 그 줄에 적힌 글자를 적으세요. 늘 같은 자리면 그대로 두세요.'}`,
           w ? () => { Object.assign(s, waySet(w, s.rec)); if (w.by === 'name') delete s.by; webTidy(s); } : null);
       }
       // 2) 긴 고정 대기 뒤 찾기 → 찾기가 기다리게 (안정 대기 0.5초는 남김)
@@ -91,7 +108,7 @@ function lintRun(l) {
       // 5-4) 📖 못 읽어도 넘어감 + 읽은 값을 확인 없이 씀 → 빈 값이 입력돼요
       const to = isReadStep(s) ? cleanVarName(s.readTo) : '';
       if (to && s.notfound === 'continue') {
-        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near', ...(isSetStep(x) ? ['value'] : [])] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
+        const has = x => ({ text: ['text'], url: ['url'], excel: ['value', 'cell'], file: ['from', 'to'], webclick: ['name', 'aid', 'near', 'row', ...(isSetStep(x) ? ['value'] : [])] }[x.type] || []).some(k => String(x[k] ?? '').includes(`{${to}}`));
         const use = arr.slice(i + 1).find(x => (isCond(x) && x.what === 'var' && [to, cleanVarName(s.saveTo)].includes(cleanVarName(x.varName))) || has(x));   // 조건으로 확인하는 것이 먼저면 괜찮음
         if (use && !isCond(use)) add(s, 'warn', '못 읽으면 빈 값이 그대로 들어가요', `못 읽어도 넘어가게 돼 있는데, 뒤에서 {${to}} 를 확인 없이 써요. 못 읽으면 멈추고 사람이 확인하게 바꿔요.${inRepeat ? " (사람 없이 돌릴 거면 편집 창에서 '이번 바퀴 건너뛰기'도 돼요)" : ''}`,
           () => { s.notfound = 'pause'; });
@@ -295,7 +312,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'row', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'row', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
   VAR_FIELDS.check = VAR_FIELDS.if;   // ✅ 값 확인도 조건과 같은 칸
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();

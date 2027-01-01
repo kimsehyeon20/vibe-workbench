@@ -29,7 +29,7 @@ const steps = j => JSON.parse(j).loop.steps, line = j => { try { return steps(j)
 
 /* ---------- 손으로 만든 화면 ----------
    글(script): d/u/c 요소 = 누름·뗌·누르고 뗌 · f 요소 깃발 = 상태 바꿈 · o 목록 = 펼침(보기 셋이 나타남) · x 목록 = 접음 · k 키 · n ms · w 요소 칸 = 휠 · 지움 i · 멈춤 · 끝 */
-const NOTE = ['notepad', '메모장'], AT = { atclick: [['click', ...NOTE, [1850, 1290], '']], atdrag: [['drag', ...NOTE, [1700, 700, 1800, 900], '']], atdragto: [['drag', ...NOTE, [1700, 700, 1800, 900], 'excel']], atdragdesk: [['drag', ...NOTE, [1700, 700, 1800, 900], '바탕화면']], atwheel: [['move', ...NOTE, [1700, 700], '']], atnone: [['drag']] };
+const NOTE = ['notepad', '제목 없음'], AT = { atclick: [['click', ...NOTE, [1850, 1290], '']], atdrag: [['drag', ...NOTE, [1700, 700, 1800, 900], '']], atdragto: [['drag', ...NOTE, [1700, 700, 1800, 900], 'excel']], atdragdesk: [['drag', ...NOTE, [1700, 700, 1800, 900], '바탕화면']], atwheel: [['move', ...NOTE, [1700, 700], '']], atnone: [['drag']] };
 const TOPS = 'win 88 회사_-_Microsoft_Edge msedge;win 89 제목_없음_-_메모장 notepad;win 90 재고.xlsx_-_Excel excel;d c2;n 60;u;f c2 on;n 450;';   // 떠 있는 창 셋, 웹에서 하나 누름
 const FAKE = [   // [이름, 글, 맞는 녹화]
   // 🪟 창을 따라가는 자리 (P2): 자리로만 남는 누르기 · 끌기(같은 창 · 다른 창 · 바탕화면) · 휠 앞의 마우스 옮기기
@@ -75,17 +75,19 @@ const FAKE = [   // [이름, 글, 맞는 녹화]
   // 치고 바로 엔터 (느린 PC·메모장·엑셀): 무엇을 눌렀는지 보는 사이에 엔터까지 옴 → 키를 누른 그 순간의 칸으로 앎. 모르는 창이면 전처럼 안 적음
   ['fastnote', 'gui RichEditD2DPT 0;lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "ab" · {enter}'], ['fastexcel', 'gui EXCEL7 0;lag 200;d @230,1010;n 30;u;k 49;k 13;k 50;k 13;n 1500;lag 0;n 100', '(230,1010) · "1" · {enter} · "2" · {enter}'],
   ['fastpass', 'gui Edit 1;lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "{비밀번호}" · {enter}'], ['fastunknown', 'lag 200;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500;lag 0;n 100', '(230,1010) · "{입력값}" · {enter}'],
+  // 답이 늦은 창에 치고 Enter 까지 친 뒤, 같은 창이 '비밀번호 칸 아님'이라 답해도 안 적음: 화면이 통째로 창 하나인 프로그램(엣지 IE 모드·파이어폭스)은 Enter 로 다음 화면이 된 뒤의 답일 수 있음
+  ['samebox', 'gui WindowsForms10.Window.8 0;foc e1 99;d @230,1010;n 30;u;k 65;k 66;k 13;n 1500', '(230,1010) · "{입력값}" · {enter}'],
   // 펼친 목록(제 창)이 다른 칸을 덮고 있을 때: 눌러 고르면 목록이 먼저 닫혀 밑의 칸으로 읽힘 → 그 칸을 누른 것이 아님
   ['popover', 'd s1;n 60;u;o s1;n 400;x s1;v s1 인사팀;top 95 88 -;at 95 0;d c1;n 60;u;at 0 0;n 450', '부서:combobox=인사팀'], ['popnext', 'd s1;n 60;u;o s1;n 400;x s1;v s1 인사팀;d c1;n 60;u;f c1 on;n 450', '부서:combobox=인사팀 · 동의:checkbox=1'],
   // 🪟 창 바꾸기 (T2): Alt+Tab·작업 표시줄·뒤 창 누르기 → 어느 창으로 갔나
-  ['tabbed', TOPS + 'alt 1;k 9;alt 0;at 0 89;n 600;k 13;n 100', '알림:checkbox=1 · [메모장/notepad] · {enter}'], ['tabbedfast', TOPS + 'alt 1;k 9;alt 0;at 0 89;k 13;n 100', '알림:checkbox=1 · [메모장/notepad] · {enter}'],
-  ['tabbedslow', TOPS + 'alt 1;k 9;k 9;k 37;alt 0;n 500;at 0 89;n 600;k 13;n 100', '알림:checkbox=1 · [메모장/notepad] · {enter}'], ['tabbedtwo', TOPS + 'alt 1;k 9;alt 0;at 0 89;n 500;alt 1;k 9;k 9;alt 0;at 0 90;n 600;k 13;n 100', '알림:checkbox=1 · [재고.xlsx/excel] · {enter}'],
+  ['tabbed', TOPS + 'alt 1;k 9;alt 0;at 0 89;n 600;k 13;n 100', '알림:checkbox=1 · [제목 없음/notepad] · {enter}'], ['tabbedfast', TOPS + 'alt 1;k 9;alt 0;at 0 89;k 13;n 100', '알림:checkbox=1 · [제목 없음/notepad] · {enter}'],
+  ['tabbedslow', TOPS + 'alt 1;k 9;k 9;k 37;alt 0;n 500;at 0 89;n 600;k 13;n 100', '알림:checkbox=1 · [제목 없음/notepad] · {enter}'], ['tabbedtwo', TOPS + 'alt 1;k 9;alt 0;at 0 89;n 500;alt 1;k 9;k 9;alt 0;at 0 90;n 600;k 13;n 100', '알림:checkbox=1 · [재고.xlsx/excel] · {enter}'],
   ['tabbedback', TOPS + 'alt 1;k 9;k 27;alt 0;n 1800;k 13;n 100', '알림:checkbox=1 · {enter}'], ['tabbedweb', TOPS + 'at 0 89;alt 1;k 9;alt 0;at 0 88;n 600;k 13;n 100', '알림:checkbox=1 · [회사/msedge] · {enter}'],
   ['tabbednew', TOPS + 'alt 1;k 9;alt 0;at 0 91;n 1800;k 13;n 100', '알림:checkbox=1 · {alttab} · {enter}'], ['tabbedstop', TOPS + 'alt 1;k 9;alt 0;at 0 77;n 600', '알림:checkbox=1'],   // 모르는 창이면 누른 그대로 · 녹화를 끝내러 우리 창으로
   // 녹화 중에 우리 프로그램 창으로 가서 치거나 누른 것은 시킬 일이 아님 (진짜 윈도우에서 찾음, 2026-12-24)
   ['ourskeys', TOPS + 'win 94 매크로_설계소 msedge;alt 1;k 9;alt 0;at 0 94;n 600;k 65;k 66;k 13;ctrl 86;n 100;at 0 88;k 13;n 100', '알림:checkbox=1 · {enter}'], ['oursclick', TOPS + 'win 94 결재_—_매크로_설계소 msedge;at 94 94;d c1;n 60;u;n 300;at 0 0;d c4;n 60;u;f c4 on;n 450', '알림:checkbox=1 · 확인:checkbox=1'],
   ['oursbar', TOPS + 'win 94 매크로_설계소 msedge;top 66 0 Shell_TrayWnd;at 66 0;d @500,1290;n 40;u;at 0 94;n 600', '알림:checkbox=1'],
-  ['bar', TOPS + 'top 66 0 Shell_TrayWnd;at 66 0;d @500,1290;n 40;u;at 0 89;n 600;k 13;n 100', '알림:checkbox=1 · [메모장/notepad] · {enter}'], ['barnew', TOPS + 'top 66 0 Shell_TrayWnd;at 66 0;d @500,1290;n 40;u;at 0 91;n 300;win 91 계산기 calc;n 1800;k 13;n 100', /^알림:checkbox=1 · (?!\[계산기).+ · \{enter\}$/],   // 새로 켜진 것은 창 앞으로가 아님
+  ['bar', TOPS + 'top 66 0 Shell_TrayWnd;at 66 0;d @500,1290;n 40;u;at 0 89;n 600;k 13;n 100', '알림:checkbox=1 · [제목 없음/notepad] · {enter}'], ['barnew', TOPS + 'top 66 0 Shell_TrayWnd;at 66 0;d @500,1290;n 40;u;at 0 91;n 300;win 91 계산기 calc;n 1800;k 13;n 100', /^알림:checkbox=1 · (?!\[계산기).+ · \{enter\}$/],   // 새로 켜진 것은 창 앞으로가 아님
   ['behind', TOPS + 'at 88 89;d c1;n 60;u;at 0 0;f c1 on;n 450', '알림:checkbox=1 · [회사/msedge] · 동의:checkbox=1'], ['behindtwo', TOPS + 'at 88 89;d c1;n 60;u;at 0 0;f c1 on;n 700;d c4;n 60;u;f c4 on;n 450', '알림:checkbox=1 · [회사/msedge] · 동의:checkbox=1 · 확인:checkbox=1'],
   // 누르지 않았는데 앞 창이 바뀜 (프로그램이 켜짐 · 닫고 돌아옴): 다음에 자판을 치는 창을 적어 재생이 그 창을 기다림
   ['popup', TOPS + 'at 0 88;k 13;win 92 문자표 charmap;at 0 92;n 60;k 9;k 9;at 0 88;k 13;n 100', '알림:checkbox=1 · {enter} · [문자표/charmap] · {tab} · {tab} · [회사/msedge] · {enter}'], ['popupodd', TOPS + 'at 0 88;k 13;at 0 93;k 9;at 0 88;k 13;n 100', '알림:checkbox=1 · {enter} · {tab} · {enter}'],   // 바탕화면·시작 메뉴처럼 목록에 없는 창은 안 적음
@@ -144,6 +146,7 @@ const FAKE_CS = String.raw`
       case "n": System.Threading.Thread.Sleep(int.Parse(a[1])); break;
       case "lag": FakeUia.Lag = int.Parse(a[1]); break;
       case "gui": FakeGui(a[1], int.Parse(a[2])); break;
+      case "foc": FakeUia.At(a[1]).FakeHandle = int.Parse(a[2]); FakeUia.FocusTo(FakeUia.At(a[1])); break;   // 그 칸이 제 창(번호)을 가진 옛날식 프로그램
       case "box": FakeUia.Boxy = a[1] == "1"; break;
       case "back": FakeBack(int.Parse(a[1])); break;
       case "win": McWin.Set(int.Parse(a[1]), a[2].Replace('_', ' '), a[3], false, false); break;

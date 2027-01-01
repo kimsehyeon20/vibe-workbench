@@ -99,7 +99,10 @@ function DoKeep($m){   # 📄 설명서·백업처럼 사람이 쓸 파일 → '
 }
 
 # ---------- 실행 ----------
-function StartPs([string]$file, [string]$extra, [string]$style){ return (Start-Process -FilePath $psExe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra) -WorkingDirectory (Split-Path -Parent $file) -WindowStyle $style -PassThru -ErrorAction Stop) }
+function StartPs([string]$file, [string]$extra, [string]$style){   # 'Form' = 자기 창이 따로 있는 도구(녹화 창 등): 검은 창을 아예 안 만듦 (Alt+Tab 에 빈 파란 창이 끼어 쓰던 창을 덮던 것)
+  if($style -eq 'Form'){ $i = New-Object System.Diagnostics.ProcessStartInfo $psExe, ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra); $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = (Split-Path -Parent $file); return [System.Diagnostics.Process]::Start($i) }
+  return (Start-Process -FilePath $psExe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $file + '"' + $extra) -WorkingDirectory (Split-Path -Parent $file) -WindowStyle $style -PassThru -ErrorAction Stop)
+}
 function LogPath([string]$dir){ return (Join-Path (Join-Path $dir '실행기록') ((Get-Date).ToString('yyyy-MM-dd') + '.log')) }
 function LogSize([string]$p){ if(Test-Path -LiteralPath $p){ return (New-Object System.IO.FileInfo $p).Length }; return 0 }
 function ReadNew($st){   # 실행기록에 새로 붙은 줄 (끝까지 쓰인 줄만)
@@ -161,9 +164,9 @@ function DoRec([bool]$point, $m){   # m.pics = 📷 누른 곳의 작은 그림�
   $f = Join-Path (Join-Path $Root 'tools') 'record.ps1'; if(-not (Test-Path -LiteralPath $f)){ throw "녹화 도구가 없어요: $f" }
   $folder = ''; $pics = ''; if($m){ $folder = [string]$m.folder }; if($folder -ne '' -and -not $point -and $m.pics -eq $true){ $pics = Join-Path (LoopDir $folder) '녹화그림' }
   $d = Join-Path $Data 'live'; NeedDir $d; $live = Join-Path $d ([guid]::NewGuid().ToString('N') + '.json')
-  $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Minimized'; try { [void]$p.Handle } catch {}
-  $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }
-  & $script:Hide; return @{}
+  $p = StartPs $f (' -Live "' + $live + '"' + $(if($point){ ' -Point' } else { '' }) + $(if($pics -ne ''){ ' -Pics "' + $pics + '"' } else { '' })) 'Form'; try { [void]$p.Handle } catch {}
+  $script:rec = @{ proc = $p; live = $live; seen = ''; wait = 0; ev = $(if($point){ 'pick' } else { 'rec' }); folder = $folder }   # 녹화는 준비가 끝나면 창을 내림 (Poll): 먼저 내리면 느린 PC 에서 녹화 창이 뜨기 전에 한 일이 통째로 빠짐
+  if($point){ & $script:Hide }; return @{}
 }
 
 function DoPic($m){   # 📷 녹화할 때 누른 곳의 그림 하나
@@ -306,7 +309,7 @@ function DoRuns($m){
 function DoTool($m){
   $n = [string]$m.name; if($n -cnotmatch '\A(menu|images|find-xy|pick-region|ocr-test|pc-check)\z'){ throw "모르는 도구예요: $n" }
   $f = Join-Path (Join-Path $Root 'tools') ($n + '.ps1'); if(-not (Test-Path -LiteralPath $f)){ throw "도구 파일이 없어요: $f" }
-  [void](StartPs $f '' $(if($n -eq 'pc-check'){ 'Normal' } else { 'Minimized' })); return @{}
+  [void](StartPs $f '' $(if($n -eq 'pc-check'){ 'Normal' } elseif($n -eq 'menu'){ 'Minimized' } else { 'Form' })); return @{}
 }
 function OpenUrl([string]$u){ Start-Process $u }
 function Site(){ $u = ([string](ReadText (Join-Path $Prog 'site.txt'))).Trim(); if($u -match '\Ahttps://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]*\z'){ return $u }; return '' }   # 이 프로그램을 받은 곳
@@ -602,7 +605,7 @@ function DoLook($m, $id){   # 👁 떠 있는 창들과 한 창의 단추·칸 �
   $f = Join-Path (Join-Path $Root 'tools') 'look.ps1'; if($script:look){ throw '지금 창을 읽고 있어요. 끝난 뒤에 다시 하세요.' }
   if(-not (Test-Path -LiteralPath $f)){ throw "창을 읽는 도구가 없어요: $f" }
   $t = [string]$m.title; $live = Join-Path (Join-Path $Data 'live') ([guid]::NewGuid().ToString('N') + '.json'); WriteSafe $live (Bytes (J @{ title = $t.Substring(0, [Math]::Min(200, $t.Length)); text = ($m.text -is [bool] -and $m.text) }) $false)
-  $p = StartPs $f (' -Live "' + $live + '"') 'Minimized'; try { [void]$p.Handle } catch {}
+  $p = StartPs $f (' -Live "' + $live + '"') 'Form'; try { [void]$p.Handle } catch {}
   $script:look = @{ proc = $p; live = $live; id = $id; t0 = (Get-Date) }
 }
 function LookTick($out){
@@ -669,7 +672,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   if($script:rec){
     $st = $script:rec; $gone = $st.proc.HasExited; $t = $null; try { $t = ReadText $st.live } catch {}
     if($gone -and $null -eq $t -and $st.wait -lt 40 -and (Test-Path -LiteralPath $st.live)){ $st.wait++; $gone = $false }   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
-    if(-not $gone -and $t -and $t -ne $st.seen){ $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
+    if(-not $gone -and $t -and $t -ne $st.seen){ if($st.seen -eq '' -and $st.ev -eq 'rec'){ & $script:Hide $true }; $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
     if($gone){
       $code = 0; try { $code = [int]$st.proc.ExitCode } catch {}
       try { if(Test-Path -LiteralPath $st.live){ [System.IO.File]::Delete($st.live) } } catch {}
@@ -711,6 +714,7 @@ using System; using System.Runtime.InteropServices;
 public class StudioWin {
   [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
@@ -727,6 +731,16 @@ public class StudioWin {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder b, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder b, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  public static bool Ours() {   // 이미 열려 있는 우리 창을 앞으로 (studio.py window·back 과 같음). 알림 창(#32770)·녹화 창은 아님
+    IntPtr got = IntPtr.Zero;
+    EnumWindows(delegate(IntPtr h, IntPtr p) {
+      System.Text.StringBuilder t = new System.Text.StringBuilder(300), c = new System.Text.StringBuilder(80); if (!IsWindowVisible(h) || GetWindowText(h, t, 300) == 0) return true; GetClassName(h, c, 80);
+      string s = t.ToString(), k = c.ToString(); if (k.StartsWith("WindowsForms10.", StringComparison.Ordinal) ? s != "매크로 설계소" : !k.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) || !s.StartsWith("매크로 설계소", StringComparison.Ordinal) || System.Text.RegularExpressions.Regex.IsMatch(s, "(Edge|Chrome)[^A-Za-z]*$")) return true;
+      got = h; return false;
+    }, IntPtr.Zero);
+    if (got == IntPtr.Zero) return false; if (IsIconic(got)) ShowWindow(got, 9); return Front(got);
+  }
   public static string[] Titles() {   // 지금 보이는 창들의 제목 (우리 창·검은 창·숨은 앱은 빼고)
     System.Collections.Generic.List<string> o = new System.Collections.Generic.List<string>();
     EnumWindows(delegate(IntPtr h, IntPtr p) {
@@ -755,7 +769,7 @@ function OldWay([string]$why){   # 창 부품을 못 쓰는 PC: 지금까지의 
 # 같은 폴더의 프로그램을 두 번 열면 서로 덮어쓰므로 하나만 (studio.py 와 같은 이름)
 $name = $Root.ToLowerInvariant().Replace('\', '/'); $name = 'Local\MacroStudio-' + $name.Substring([Math]::Max(0, $name.Length - 200)); $mutex = New-Object System.Threading.Mutex $false, $name
 $mine = $false; try { $mine = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
-if(-not $mine){ Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.'; exit 0 }
+if(-not $mine){ $up = $false; try { $up = [StudioWin]::Ours() } catch {}; if($up){ exit 0 }; Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요. 녹화하는 중이면 F9 로 끝낼 때 창이 다시 나와요.'; exit 0 }
 $lib = Join-Path $Prog 'lib'; $dlls = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')
 foreach($d in $dlls){ if(-not (Test-Path -LiteralPath (Join-Path $lib $d))){ OldWay ("프로그램 파일이 빠져 있어요: program\lib\" + $d + "`nzip 의 압축을 통째로 다시 풀어 주세요."); exit 0 } }
 if([IntPtr]::Size -ne 8 -or "$env:PROCESSOR_ARCHITECTURE" -ne 'AMD64'){ OldWay '이 PC(32비트 또는 ARM)에서는 프로그램 창을 쓸 수 없어요.'; exit 0 }
@@ -782,8 +796,8 @@ $form.MinimumSize = New-Object System.Drawing.Size ([int](420 * $k)), ([int](420
 $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'; $form.Controls.Add($view)
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp
 $script:was = 'Normal'
-$script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized' }
-$script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
+$script:Hide = { param([bool]$gone) $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized'; try { [void][StudioWin]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x13) } catch {}; if($gone){ $form.Visible = $false } }   # 녹화 때($gone)는 숨기기까지: Alt+Tab 은 '마지막으로 쓴 차례'(내려 둔 창도 셈)라, 안 그러면 녹화 중 첫 Alt+Tab 이 이 창을 도로 올림 (studio.py sink 와 같음)
+$script:Back = { if(-not $form.Visible){ $form.Visible = $true }; if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150
 $timer.Add_Tick({ try { foreach($x in (Poll)){ Send $x }; if($script:quit -and ($script:bye -or (Get-Date) -gt $script:quit)){ $script:done = $true; $form.Close() } } catch {} })
@@ -802,6 +816,10 @@ $view.Add_CoreWebView2InitializationCompleted({ param($s, $e)
   $c.Navigate($AppUrl + 'index.html')
   } catch { Broken $_.Exception.Message }
 })
+# 밖에서 내렸다가(Win+M·프로그램 다시 켜기) 올리면 안쪽 화면이 내려가 있던 자리(-32000)에 남아 창이 텅 비기도 함 → 올라온 바로 뒤에 자리를 다시 재게 함
+$script:min = $false
+function Refit(){ $b = $form.ClientRectangle; if($b.Width -lt 2 -or $b.Height -lt 2){ return }; $view.Dock = 'None'; $view.SetBounds(0, 0, $b.Width, $b.Height - 1); $view.Dock = 'Fill' }
+$form.Add_Resize({ if([string]$form.WindowState -eq 'Minimized'){ $script:min = $true } elseif($script:min){ $script:min = $false; try { [void]$form.BeginInvoke([Action]{ try { Refit } catch {} }) } catch {} } })
 $form.Add_FormClosing({ param($s, $e)
   if($script:done){ return }
   if($script:run -and -not (Ask "매크로가 돌고 있어요. 프로그램 창만 닫을까요? (매크로는 계속 돌아요 — 멈추려면 F9)")){ $e.Cancel = $true; return }

@@ -71,7 +71,7 @@ const PS = G.genPS1(LOOP), PY = G.genPY(LOOP), LOOP1 = steps => ({ ...LOOP, step
   ok(/^def web_at_point\(name, ctype, win, x, y\):/m.test(PY), 'PY: web_at_point(이름, 종류, 창, x, y)');
   const cs = G.REC_CS || '';
   ok(/t\.Count = hits\.Count;/.test(cs) && /\\"count\\":" \+ t\.Count/.test(cs), '녹화기: 같은 이름 개수를 기록(count)');
-  ok(/if \(found != 0 \|\| top == null \|\| t\.By != "name" \|\| t\.Padded \|\| t\.Nth != 1 \|\| t\.Count != 1\) return null;/.test(cs), '녹화기 재생: 하나도 못 찾았고·하나뿐·첫 번째일 때만');
+  ok(/if \(found != 0 \|\| top == null \|\| t\.By != "name" \|\| t\.Line\.Length > 0 \|\| t\.Padded \|\| t\.Nth != 1 \|\| t\.Count != 1\) return null;/.test(cs), '녹화기 재생: 하나도 못 찾았고·하나뿐·첫 번째일 때만');
 }
 
 /* ---------- 3) AI 가 동작을 바꿔도 녹화 정보 유지 ---------- */
@@ -157,7 +157,7 @@ if (py) {
     'sys.dont_write_bytecode = True   # _dev 에 __pycache__ 를 안 남김',
     'sys.path.insert(0, sys.argv[1])',
     'import fake_uia',
-    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 'control': lambda: None, 'time': time, 're': __import__('re')}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
+    "g = {'_uia': fake_uia, '_last_err': [''], '_find_ex': [False], 'control': lambda: None, 'time': time, 're': __import__('re'), 'home_still': lambda: True}",   // _find_ex: 생성 파일 맨 위에 있는 '마지막 찾기가 예외였나' (D8)
     "exec(open(sys.argv[2], encoding='utf-8').read(), g)",
     "cases = json.load(open(sys.argv[3], encoding='utf-8'))",
     'fmt = lambda r: "NONE" if r is None else "%d,%d" % (r[0], r[1])',

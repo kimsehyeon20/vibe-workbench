@@ -18,7 +18,7 @@
   const get = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } }, blank = () => ({ road: '', n: '', v: {} });
   const say = () => { const o = { ...blank(), ...get() }; $('log').textContent = `길 ${o.road} | 세기 ${o.n || '없음'} | 이름 ${o.v.a || ''} / 부서명 ${o.v.d || ''} / 메모 ${(o.v.m || '').replace(/\n/g, '⏎')}`; };
   const put = f => { const o = { ...blank(), ...get() }; f(o); localStorage.setItem(K, JSON.stringify(o)); say(); };
-  addEventListener('pageshow', () => put(o => { o.road += B ? 'B' : 'A'; })); addEventListener('storage', say); addEventListener('focus', say);
+  addEventListener('pageshow', () => { let was = ''; try { was = localStorage.getItem(K) === null ? '∅' : ''; } catch { was = '⚠'; } put(o => { o.road += was + (B ? 'B' : 'A'); }); });   // ∅ = 저장해 둔 것이 통째로 없었음 (브라우저 쪽에서 사라짐) · ⚠ = 못 읽음 addEventListener('storage', say); addEventListener('focus', say);
   $('count').onclick = () => put(o => { o.n += innerWidth < screen.availWidth * .6 ? '좁' : innerWidth > screen.availWidth * .95 ? '꽉' : '중'; }); $('second').onclick = () => put(o => { o.n += '둘'; });
   for (const i of ['a', 'd', 'm']) $(i).addEventListener('input', () => put(o => { o.v[i] = $(i).value; }));
   $('reset').onclick = () => { localStorage.removeItem(K); for (const i of ['a', 'd', 'm']) $(i).value = ''; put(o => { o.road = 'A'; }); };

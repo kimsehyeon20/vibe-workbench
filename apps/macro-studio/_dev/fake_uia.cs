@@ -86,7 +86,14 @@ namespace System.Windows.Automation {
     readonly AutomationElement e; public TablePattern(AutomationElement e) { this.e = e; }
     public TablePatternInformation Current { get { TablePatternInformation i = new TablePatternInformation(); i.FakeOf = e; return i; } }
   }
-  public class ScrollPattern : BasePattern { public static readonly AutomationPattern Pattern = new AutomationPattern(); }
+  // 스크롤되는 칸: 깃발 pane = 스크롤될 뿐 · "roll=최대,지금"(픽셀) = 얼마나 내렸는지까지. 내리면 안의 것들이 그만큼 올라감
+  public class ScrollPattern : BasePattern {
+    public static readonly AutomationPattern Pattern = new AutomationPattern(); public const double NoScroll = -1;
+    public struct ScrollPatternInformation { public bool VerticallyScrollable { get; set; } public double VerticalViewSize { get; set; } public double VerticalScrollPercent { get; set; } }
+    readonly AutomationElement e; public ScrollPattern(AutomationElement e) { this.e = e; }
+    public ScrollPatternInformation Current { get { FakeUia.Tick(); ScrollPatternInformation i = new ScrollPatternInformation(); double h = e.FakeRect.Height; i.VerticallyScrollable = e.FakeRollMax > 0; i.VerticalViewSize = i.VerticallyScrollable ? h * 100 / (h + e.FakeRollMax) : 100; i.VerticalScrollPercent = i.VerticallyScrollable ? e.FakeRoll * 100 / e.FakeRollMax : -1; return i; } }
+    public void SetScrollPercent(double x, double y) { if (y < 0) return; double to = Math.Round(e.FakeRollMax * y / 100), d = to - e.FakeRoll; e.FakeRoll = to; foreach (AutomationElement k in e.FakeKids) k.FakeShift(-d); }
+  }
   public class ScrollItemPattern : BasePattern {
     public static readonly AutomationPattern Pattern = new AutomationPattern();
     readonly AutomationElement e;
@@ -145,7 +152,7 @@ namespace System.Windows.Automation {
       DataItem = new ControlType("DataItem"), Custom = new ControlType("Custom"), Pane = new ControlType("Pane"), Window = new ControlType("Window"),
       Group = new ControlType("Group"), Table = new ControlType("Table"), List = new ControlType("List"), Spinner = new ControlType("Spinner"), DataGrid = new ControlType("DataGrid"),
       HeaderItem = new ControlType("HeaderItem"), StatusBar = new ControlType("StatusBar"), Slider = new ControlType("Slider"), ProgressBar = new ControlType("ProgressBar"), Tree = new ControlType("Tree"),
-      Menu = new ControlType("Menu"), MenuBar = new ControlType("MenuBar"), Tab = new ControlType("Tab");
+      Menu = new ControlType("Menu"), MenuBar = new ControlType("MenuBar"), Tab = new ControlType("Tab"), ScrollBar = new ControlType("ScrollBar");
     public static ControlType FakeByName(string n) {
       foreach (System.Reflection.FieldInfo fi in typeof(ControlType).GetFields())
         if (fi.IsStatic && fi.FieldType == typeof(ControlType) && fi.Name == n) return (ControlType)fi.GetValue(null);
@@ -165,7 +172,7 @@ namespace System.Windows.Automation {
     public System.Windows.Rect BoundingRectangle { get { if (s != null) { s.Need(AutomationElement.BoundingRectangleProperty); return s.Rect; } Alive(); return e.FakeRect; } }
     public string FrameworkId { get { if (s != null) { s.Need(AutomationElement.FrameworkIdProperty); return s.Fw; } Alive(); return e.FakeFw; } }   // 깃발 "fw=Chrome" (웹 내용)
     public bool IsControlElement { get { Alive(); return !e.FakeRaw; } }
-    public int ProcessId { get { return System.Diagnostics.Process.GetCurrentProcess().Id; } }
+    public int ProcessId { get { for (AutomationElement k = e; k != null; k = k.FakeParent) if (k.FakePid != 0) return k.FakePid; return 1; } }   // 1 = fake_user32 의 다른 창들과 같은 프로그램
     public bool HasKeyboardFocus { get { Alive(); return FakeUia.Focus == e; } }
     public bool IsPassword { get { if (s != null) { s.Need(AutomationElement.IsPasswordProperty); return s.Pass; } return e.FakePassword; } }
     public string ClassName { get { if (s != null) { s.Need(AutomationElement.ClassNameProperty); return s.Cls; } Alive(); return e.FakeCls; } }   // 깃발 "cls=…"(글자는 %로 싼 것) = HTML 의 class
@@ -211,11 +218,12 @@ namespace System.Windows.Automation {
     public ControlType FakeType;
     public bool FakeNoScroll, FakePane, FakeBadScroll, FakeDead;   // FakeBadScroll = ScrollIntoView 가 예외 · FakeDead = 요소가 사라짐(모든 값 읽기가 예외)
     public bool FakeEnabled = true, FakeOffscreen, FakeLazy, FakePassword, FakeBadName, FakeBadNext, FakeBadKids, FakeBadVal;   // FakeBadVal = 값·고름을 물으면 예외 · FakeBadName = 이름을 읽으면 예외 · FakeBadNext/FakeBadKids = 다음 형제·첫 자식으로 가면 예외(도는 중 사라진 요소 — PC 점검 시험. 속성 예외는 PowerShell 이 삼키지만 메서드 예외는 그대로 남)   // FakeLazy = 이름으로 찾기(FindAll)에 안 잡힘 (브라우저가 아직 정보를 안 준 요소)
-    public System.Windows.Rect FakeRect;
+    public System.Windows.Rect FakeRect; public double FakeRollMax, FakeRoll;
+    public void FakeShift(double d) { FakeRect = new System.Windows.Rect(FakeRect.X, FakeRect.Y + d, FakeRect.Width, FakeRect.Height); foreach (AutomationElement k in FakeKids) k.FakeShift(d); }
     public double FakeMin, FakeMax, FakeNow; public bool FakeRange, FakeRo, FakeEdit;   // 범위(D19) · 읽기 전용 · 글자를 칠 수 있음
     public void FakeAlive() { if (FakeDead) throw new ElementNotAvailableException("가짜: 요소가 사라짐"); }
     public void SetFocus() { FakeAlive(); FakeUia.FocusTo(this); }
-    public int FakeHandle, FakeZ;   // FakeZ = 겹친 순서(z-index): 큰 것이 위 (D17)
+    public int FakeHandle, FakePid, FakeZ;   // FakeZ = 겹친 순서(z-index): 큰 것이 위 (D17)
     public AutomationElement FakeParent;
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
@@ -226,7 +234,7 @@ namespace System.Windows.Automation {
     public bool TryGetCurrentPattern(AutomationPattern p, out object o) {
       o = null; if (FakeBadVal) throw new InvalidOperationException("가짜: 요소가 사라짐(값)");
       if (p == ScrollItemPattern.Pattern && !FakeNoScroll) o = new ScrollItemPattern(this);
-      else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern();
+      else if (p == ScrollPattern.Pattern && FakePane) o = new ScrollPattern(this);
       else if (p == TablePattern.Pattern && FakeGrid && !FakeNoTable) o = new TablePattern(this);
       else if (p == ValuePattern.Pattern && !FakeNoVal && (FakeType == ControlType.Edit || FakeType == ControlType.ComboBox || FakeType == ControlType.Spinner || FakeType == ControlType.Hyperlink || FakeType == ControlType.Document)) o = new ValuePattern(this);
       else if (p == RangeValuePattern.Pattern && FakeRange) o = new RangeValuePattern(this);
@@ -338,6 +346,7 @@ public static class FakeUia {
     int lc = f.IndexOf(" lct=", StringComparison.Ordinal); if (lc >= 0) e.FakeLct = f.Substring(lc + 5, f.IndexOf(' ', lc + 5) - lc - 5);
     if (f.IndexOf(" raw ", StringComparison.Ordinal) >= 0) e.FakeRaw = true;   // 한번 정하면 그대로 (움직임의 깃발에 다시 안 적어도)
     e.FakeRo = f.IndexOf(" ro ", StringComparison.Ordinal) >= 0; e.FakeEdit = f.IndexOf(" edit ", StringComparison.Ordinal) >= 0;
+    int ro = f.IndexOf(" roll=", StringComparison.Ordinal); if (ro >= 0) { string[] q = f.Substring(ro + 6, f.IndexOf(' ', ro + 6) - ro - 6).Split(','); e.FakePane = true; e.FakeRollMax = double.Parse(q[0]); e.FakeRoll = double.Parse(q[1]); }
     int ra = f.IndexOf(" range=", StringComparison.Ordinal); if (ra >= 0) { string[] q = f.Substring(ra + 7, f.IndexOf(' ', ra + 7) - ra - 7).Split(','); e.FakeRange = true; e.FakeMin = double.Parse(q[0]); e.FakeMax = double.Parse(q[1]); e.FakeNow = double.Parse(q[2]); }
     int fw = f.IndexOf(" fw=", StringComparison.Ordinal); if (fw >= 0) e.FakeFw = f.Substring(fw + 4, f.IndexOf(' ', fw + 4) - fw - 4);
     int at = f.IndexOf(" aid=", StringComparison.Ordinal); if (at >= 0) e.FakeAid = f.Substring(at + 5, f.IndexOf(' ', at + 5) - at - 5);

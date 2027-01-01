@@ -29,7 +29,8 @@ const fnOf = name => { const ls = PSn.split('\n'), i = ls.findIndex(x => x.start
   ok(PS.startsWith('# -*- 매크로 설계소 PC 점검 -*-') && /^param\(\[switch\]\$Quick, \[switch\]\$Names\)/m.test(PS) && PS.includes('# ==== PC-CHECK-MAIN') && !!VER && PS.includes(`$script:ver = '${VER}'`), '모양: 머리·인자(-Quick·-Names)·본문 표시·앱 버전');
   const scrub = fnOf('PcScrub');
   ok(scrub && /\$env:USERNAME/.test(scrub) && !/\$env:(USERNAME|COMPUTERNAME|USERPROFILE|USERDOMAIN|HOSTNAME|HOME|USER)\b/.test(PSn.replace(scrub, '')), '개인정보: 사용자·PC 이름·홈 경로 환경변수는 가리는 함수에서만 읽음');
-  ok(PS.split('.Current.Name').length - 1 === 1 && fnOf('PcUiaSummary').includes('.Current.Name'), '개인정보: 요소 이름은 요약 함수에서만 읽음(개수·이 PC 파일용) — 창 제목은 안 읽음');
+  const own = PS.replace('self = Key(e.Current.Name);', '');   // 줄 이름 찾기(RowOf)는 함께 든 공용 코드일 뿐, 점검은 안 부름
+  ok(own !== PS && own.split('.Current.Name').length - 1 === 1 && !/::RowOf/.test(PS) && fnOf('PcUiaSummary').includes('.Current.Name'), '개인정보: 요소 이름은 요약 함수에서만 읽음(개수·이 PC 파일용) — 창 제목은 안 읽음');
   const touch = fnOf('PcUiaSummary').split('\n').filter(x => /\.Current\.|\$w\.Get/.test(x));
   ok(touch.length === 5 && touch.every(x => /^\s*(\$nx = \$null; )?try \{/.test(x)), '요소 요약: 요소를 읽거나 옮겨 가는 줄 5곳이 모두 try 안 (한 요소가 사라져도 안 멈춤) ' + touch.length);
   ok(!/Unblock-File|Set-ExecutionPolicy|-ExecutionPolicy\s+Bypass|LanguageMode\s*=/.test(PS), '정책을 바꾸거나 우회하는 명령이 없음 (읽기만)');

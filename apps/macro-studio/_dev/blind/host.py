@@ -26,7 +26,7 @@ class Pc(M.Win):
     def ask_ps(self, file, extra): tell('askps', file=file, extra=extra)
     def titles(self): return tell('titles').get('list', [])
     def open(self, u): tell('open', url=u)
-    def hide(self): tell('hide')
+    def hide(self, gone=False): tell('hide')
     def back(self): tell('back')
     def say(self, t): tell('say', text=t)
     def lock(self, t): return t.encode('utf-16-le').hex()
