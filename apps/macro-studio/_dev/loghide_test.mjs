@@ -33,6 +33,11 @@ for (const [k, gen] of [['ps', ps], ['py', py]]) {
 
 for (const [k, gen, re] of [['ps', ps, /RunLog \('\[사람\] ' \+ \$q \+ ' → ' \+ (\S+)\); return \$a/], ['py', py, /run_log\("\[사람\] " \+ q \+ " → " \+ (\S+)\); return a/]]) eq([{}, { logText: true }].map(o => (re.exec(gen(LOOP(steps, o))) || [])[1].replace(/["']/g, '')), ['●●●●', k === 'ps' ? '$a' : 'a'], `${k}: 사람이 친 답도 가림`);
 
+{   // [그대로 적기]여도 비밀번호는 늘 가림
+  const SEC = [{ id: 'p', ...F({ name: '비밀번호', value: 'S3cret!가' }) }, { id: 'p2', type: 'setvar', name: '비밀번호', from: 'text', value: 'S3cret!가' }, { id: 'p3', type: 'text', text: '{비밀번호}' }];
+  for (const [k, gen] of [['ps', ps], ['py', py]]) eq(logs(gen(LOOP(SEC, { logText: true })), RE[k]).filter(x => x.includes('S3cret')), [], `${k}: [그대로 적기]여도 비밀번호는 기록에 없음`);
+}
+
 /* ---------- 오래된 기록 지우기 ---------- */
 const day = n => { const d = new Date(Date.now() - n * 86400e3), z = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 const KEEP = [day(0) + '.log', day(1) + '.log', day(29) + '.log', '메모.log', day(200) + '.txt', day(200) + ' 사본.log', '2026-99-99.log'], GONE = [day(32) + '.log', day(200) + '.log'];
