@@ -352,7 +352,7 @@ function lintInjectUI() {
   document.body.append(bg, sh);
   bg.onclick = lintClose; document.getElementById('lint-close').onclick = lintClose;
 }
-function lintClose() { hideSheet('#lint-sheet', '#lint-bg'); }
+function lintClose() { document.getElementById('lint-body').style.minHeight = ''; hideSheet('#lint-sheet', '#lint-bg'); }
 function lintFix(l, items) {
   const before = JSON.stringify({ steps: l.steps, vars: l.vars });
   let n = 0;
@@ -374,7 +374,7 @@ function lintOpen() {
     if (fixable.length > 1) h += `<button type="button" class="btn" id="lint-all">고칠 수 있는 ${fixable.length}곳 모두 고치기</button>`;
   }
   body.innerHTML = h;
-  body.querySelectorAll('[data-lint]').forEach(b => { b.onclick = () => { lintFix(l, [items[Number(b.dataset.lint)]]); lintOpen(); }; });
+  body.querySelectorAll('[data-lint]').forEach(b => { b.onclick = () => { body.style.minHeight = body.offsetHeight + 'px'; lintFix(l, [items[Number(b.dataset.lint)]]); lintOpen(); }; });   // 줄이 하나 없어져도 창이 안 줄어듦: [닫기]가 그 자리에 (p11 #19)
   body.querySelectorAll('[data-lint-open]').forEach(b => { b.onclick = () => { lintClose(); items[Number(b.dataset.lintOpen)].open(); }; });   // 사람이 골라야 하는 것 ([모두 고치기]에 안 들어감)
   const all = document.getElementById('lint-all'); if (all) all.onclick = () => { lintFix(l, fixable); lintOpen(); };
   showSheet('#lint-sheet', '#lint-bg');

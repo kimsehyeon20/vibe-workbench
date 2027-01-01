@@ -310,7 +310,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
   font-size: 14px; font-weight: 650; box-shadow: 0 8px 24px rgba(0,0,0,.25); animation: pop .2s ease;
   display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px);
 }
-.toast-btn { color: var(--accent); font-weight: 800; font-size: 14px; flex: none; }
+.toast-btn { color: color-mix(in srgb, var(--accent) 45%, var(--bg)); font-weight: 800; font-size: 14px; flex: none; }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* 단축키 직접 만들기 */

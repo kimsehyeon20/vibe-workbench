@@ -52,7 +52,7 @@ function roomWhen(id) {
   const fill = r => {
     const me = r.list.find(x => x.folder === l.folder), on = me && !me.other; if (on && me.times.length) w = { times: [...me.times].sort(), days: me.days || 127 }; whenSync(r); draw(); lock(false);
     el('[data-a="del"]').hidden = !on; el('[data-a="yes"]').textContent = on ? '바꾸기' : '켜기'; next();
-    const need = whenNeeds(l), done = deskLast.get(l.folder), W = [...(need.length ? [`사람을 기다리는 곳이 있어요: ${need.join(', ')}. 저절로 돌 때 10분 동안 아무도 없으면 거기서 끝내요 (대신 눌러 주지 않아요).`] : []), ...(done && done.kind === 'ok' ? [] : ['아직 끝까지 돌아간 기록이 없어요. 먼저 [▶ 실행]으로 끝까지 되는지 보고 켜는 것이 좋아요.']), ...(me && me.other ? ['다른 곳에 둔 매크로 설계소가 같은 번호로 등록해 둔 것이 있어요. [켜기]를 누르면 이 작업방으로 바뀌어요.'] : [])];
+    const need = whenNeeds(l), done = deskLast.get(l.folder), W = [...(need.length ? [`사람을 기다리는 곳이 있어요: ${need.join(', ')}. 저절로 돌 때 10분 동안 아무도 없으면 거기서 끝내요 (대신 눌러 주지 않아요).`] : []), ...(done && done.kind === 'ok' ? [] : [done && done.text && rlParse(done.text).runs.some(r => !r.dry && !r.part && r.result === 'done') ? '마지막에 돌린 것이 끝까지 못 갔어요 (그 전에는 끝까지 했어요). 왜 멈췄는지 보고 켜는 것이 좋아요.' : '아직 끝까지 돌아간 기록이 없어요. 먼저 [▶ 실행]으로 끝까지 되는지 보고 켜는 것이 좋아요.']), ...(me && me.other ? ['다른 곳에 둔 매크로 설계소가 같은 번호로 등록해 둔 것이 있어요. [켜기]를 누르면 이 작업방으로 바뀌어요.'] : [])];
     el('.when-warn').innerHTML = whenTips(l).map(x => `<p>⚠ ${escapeHtml(x.t)} <button type="button" class="mini" data-tip="${x.k}">${x.b}</button></p>`).join('') + W.map(x => `<p>⚠ ${escapeHtml(x)}</p>`).join('');
   };
   const go = async (q, then) => { w = d.querySelector('input') ? { ...read() } : w; if (!w.times.length) w.times = ['08:50']; lock(true); say.className = ''; say.textContent = '잠깐만요…';

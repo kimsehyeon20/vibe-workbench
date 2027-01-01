@@ -1722,6 +1722,12 @@ function runHello(l) { return `"${sayCut(l.name, 40) || '매크로'}" 준비하�
 /* ===== 표로 보기 (J4): 넓은 프로그램 창에서 한 줄 = 번호 | 명령 | 대상 | 값 (Selenium IDE 의 Command·Target·Value). 뜻은 stepSay 와 같고, 켜고 끄는 것은 desk.js 의 deskWide */
 let TABLE = false;
 function pressSay(s) { return s.double ? '두 번 누르기' : s.button === 'right' ? '오른쪽 클릭' : s.button === 'middle' ? '가운데 클릭' : '누르기'; }
+/* 표의 값: 돌리는 날에 맞추는 날짜 변수({오늘3일뒤})는 오늘 돌리면 들어갈 날짜로 보임 (p11 #5: 고장 난 글자처럼 보임) */
+function dayShow(v, s) {
+  v = String(v ?? ''); if (!v.includes('{') || s.type === 'setvar' || typeof flowDate !== 'function') return v; let hit = false; const l = activeLoop();
+  const t = v.replace(/\{([^{}\s]{1,40})\}/g, (m, k) => { let d = null, n = 0; walkOn(l.steps, x => { if (x.type === 'setvar' && cleanVarName(x.name) === k) { n++; d = x.from === 'date' ? x : null; } }); if (n !== 1 || !d) return m; hit = true; return flowDate(d.datePart, d.dateOffset, undefined, d.dateBase); });
+  return hit ? `${t} · 돌리는 날에 맞춤` : v;
+}
 function stepCols(s) {   // → [명령, 대상, 값]
   const x = stepSay(s), act = { none: '보일 때까지', gone: '사라질 때까지', move: '마우스 올리기' }[s.act] || pressSay(s), q = (v, n) => `"${sayCut(v, n)}"`;
   switch (s.type) {
@@ -2044,7 +2050,7 @@ function stepLi(s, i, offUp) {
       <span class="num drag-handle" title="누르면 고치기 · 끌면 옮기기">${i + 1}</span>
       ${box ? `<button type="button" class="st-fold" aria-expanded="${!fold}" aria-label="${escapeHtml(sayCut(s.alias || say.t, 30))} ${fold ? '펴기' : '접기'}" title="${fold ? '펴기' : '접기'}">${fold ? '▸' : '▾'}</button>` : ''}
       <div class="st-main"${TABLE ? '' : ' tabindex="0" role="button"'}>
-        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico${s.pic ? ' pic' : ''}">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
+        <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico${s.pic ? ' pic' : ''}">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', dayShow(col[2], s))}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
         ${!col && (where || desc) ? `<div class="st-desc">${where ? `<span class="st-where">${escapeHtml(where)}</span>` : ''}${escapeHtml(desc)}</div>` : ''}
         ${cleanNote(s.note) ? `<div class="st-note">📝 ${escapeHtml(cleanNote(s.note))}</div>` : ''}
         ${issue ? `<div class="st-issue">⚠ ${escapeHtml(issue)}</div>` : ''}
@@ -2268,7 +2274,7 @@ function openStepSheet(id, parentId, key, after) {   // after = 이 동작 바�
   origDraft = JSON.parse(JSON.stringify(draft));   // 종류를 바꿨다 돌아오면 원래 설정·담긴 동작 복원용
   tgtNote = null;
   $('#sheet-title').textContent = id == null ? (after ? `${stepNo(after, activeLoop().steps)} 동작 뒤에 넣기` : '동작 추가') : `${stepNo(id, activeLoop().steps)} 동작 고치기`;
-  $('#sheet-dup').hidden = id == null;
+  $('#sheet-dup').hidden = id == null; $('#sheet-save').textContent = id == null ? '표에 넣기' : '고친 것 저장';   // 웹 화면의 [저장]과 헷갈리지 않게 (p11 #9)
   renderSheetBody(); cleanDraft = JSON.stringify(draft);
   $('#sheet').setAttribute('aria-modal', String(!(typeof sheetDocked === 'function' && sheetDocked())));   // 넓은 창에서는 목록과 나란히 (F7)
   showSheet('#sheet', '#sheet-bg'); document.body.classList.add('step-open'); $('#sheet-body').scrollTop = 0;
@@ -12076,7 +12082,7 @@ function genPS1(l, opts = {}) {
   if (rowRec) P.push("  if($null -ne $script:rowRec -and $script:rowRec.Next){ $script:rowOut = $true; $script:rowWhy = $msg; throw 'RESTART' }   # 📗 안 되면 다음 줄로: 묻지 않고 줄 끝의 catch 로");
   P.push('  Write-Host $(if($keys){ "   -> " + $keys } else { "   -> 화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료" }) -ForegroundColor Yellow');
   P.push('  if($learn){ Write-Host ("   -> " + $(if($learnLabel){ $learnLabel } else { "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)" })) -ForegroundColor Cyan }');
-  P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan ' + psStr(BELL_STOP));
+  P.push('  try { [console]::Beep(880, 250) } catch {}; CallMan ((BellWhy $msg) + $(if($keys){ ' + psStr(BELL_KEYS) + ' } else { ' + psStr(BELL_STOP) + ' }))');
   P.push('  $prevWin = [U]::ShowCon()');
   P.push('  if($learn){ [U]::HookLearn() }');
   P.push('  try {');
@@ -13563,7 +13569,7 @@ function genPY(l, opts = {}) {
   P.push('        if box and box not in str(msg): m = ' + pyJ(BOX_SAY[0]) + ' + box + ' + pyJ(BOX_SAY[1]) + '; print("   " + m); run_log("   → " + m)');
   P.push('    print("   -> " + (keys or "화면을 맞춘 뒤 F8 = 다시 찾기 / F7 = 이 동작 건너뛰기 / F9 = 종료"))');
   P.push('    if learn: print("   -> " + (learn_label or "F6 = 이 글자를 그림으로 기억 (화면에서 그 글자를 드래그 → 다음부터 그림으로 먼저 찾아요)"))');
-  P.push('    call_man(' + pyJ(BELL_STOP) + '); st = show_console()');
+  P.push('    call_man(_bell_why(msg) + (' + pyJ(BELL_KEYS) + ' if keys else ' + pyJ(BELL_STOP) + ')); st = show_console()');
   P.push('    try:');
   P.push('        if keyboard:');
   P.push('            _ev["f6"] = _ev["f7"] = _ev["f8"] = False; _in_err["v"] = True; _learn_on["v"] = bool(learn)   # 이전에 눌러 둔 키는 무시');
@@ -18986,12 +18992,13 @@ function genStartBat() {
 const AUTO_WAIT = '   … 사람을 기다려요';
 /* 🔔 사람을 기다릴 때 윈도우 알림 (P3) — 이 PC 안에서만, 바깥으로 아무것도 안 보냄. 잠금 화면에도 뜰 수 있어 작업방 이름과 누를 키만 적음(화면 내용·값은 안 적음).
    아무도 안 오면 1분·5분·15분에 소리 한 번씩. 답하면(다음 동작) 알림을 거둠 */
-const BELL_STOP = '멈춰서 기다려요. 검은 창을 보고 F8 = 계속 · F7 = 건너뛰기 · F9 = 끝내기', BELL_ASK = '답을 기다려요. 검은 창을 보세요 (F9 = 끝내기)';
+const BELL_STOP = 'F8 = 다시 찾기 · F7 = 이 줄 건너뛰기 · F9 = 끝내기', BELL_KEYS = '검은 창을 보고 F8 · F7 · F9 가운데 누르세요', BELL_ASK = '답을 기다려요. 검은 창을 보세요 (F9 = 끝내기)';
 function bellName(l) { return ('매크로 ' + sayCut(String(l.name || '').replace(/[\x00-\x1f]+/g, ' '), 40)).slice(0, 60).replace(/[\ud800-\udbff]$/, ''); }   // 윈도우 한도: 제목 63글자, 넘치면 알림이 안 뜸
 function psBellFns(l) {
   return [`function CallMan($say = ${psStr(BELL_ASK)}){   # 🔔 사람을 기다릴 때 윈도우 알림 (이 PC 안에서만)`,
     '  ManCame; try { $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; ' + `$n.Text = ${psStr(bellName(l))}; $n.Visible = $true; $n.ShowBalloonTip(30000, ${psStr(bellName(l))}, [string]$say, 'Warning'); $script:bell = $n; $script:bellT = [System.Diagnostics.Stopwatch]::StartNew(); $script:bellN = 0 } catch {}; StripAsk ${psStr(STRIP_WAIT)}`,
     '}',
+    "function BellWhy($m){ $t = ([string]$m -split ' — | \\(\\d+번 시도')[0].Trim(); if($t.Length -gt 90){ $t = $t.Substring(0, 90) + '…' }; return '멈췄어요: ' + $t + [Environment]::NewLine }   # 알림에도 왜 멈췄는지 (p11 #16)",
     'function Remind(){ $s = $script:bellT.Elapsed.TotalSeconds; if($script:bellN -lt 3 -and $s -ge @(60, 300, 900)[$script:bellN]){ $script:bellN++; try { [console]::Beep(880, 200); [console]::Beep(660, 200) } catch {} } }   # 아무도 안 오면 1분·5분·15분에 소리',
     'function ManCame(){ if($script:bell){ try { $script:bell.Visible = $false; $script:bell.Dispose() } catch {}; $script:bell = $null; StripBack } }   # 답했으니 알림을 거둠'];
 }
@@ -19009,6 +19016,7 @@ function pyBellFns(l) {
     `        n.tip = ${pyJ(bellName(l))}; n.title = ${pyJ(bellName(l))}; n.info = str(say)[:250]; n.kind = 2`,
     '        s.Shell_NotifyIconW(0, ctypes.byref(n)); _bell["n"] = lambda: (s.Shell_NotifyIconW(2, ctypes.byref(n)), u.DestroyWindow(n.hwnd)); _bell["t"] = time.monotonic(); _bell["k"] = 0',
     '    except Exception: pass',
+    'def _bell_why(m): t = re.split(r" — | \\(\\d+번 시도", str(m))[0].strip(); return "멈췄어요: " + (t[:90] + "…" if len(t) > 90 else t) + chr(10)   # 알림에도 왜 멈췄는지 (p11 #16)',
     'def remind():   # 아무도 안 오면 1분·5분·15분에 소리',
     '    if _bell["n"] and _bell["k"] < 3 and time.monotonic() - _bell["t"] >= (60, 300, 900)[_bell["k"]]:',
     '        _bell["k"] += 1',
