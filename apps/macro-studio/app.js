@@ -6331,6 +6331,15 @@ public static class McType {
       return web && Nowhere(e, t);
     } catch { return false; }
   }
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int StyleOf(IntPtr h, int i);
+  public static bool Picks(AutomationElement e) {   // 프로그램의 목록·나무·메뉴·고르기만 하는 칸: 글자를 치면 그 글자로 시작하는 것이 골라짐 → 붙여넣으면 아무것도 안 골라지므로 키로 침 (w9 #23 저장 창의 '파일 형식', 폴더의 파일)
+    try {
+      if (e == null || e.Current.FrameworkId == "Chrome") return false; ControlType t = e.Current.ControlType;
+      if (t == ControlType.List || t == ControlType.ListItem || t == ControlType.Tree || t == ControlType.TreeItem || t == ControlType.Menu || t == ControlType.MenuBar || t == ControlType.MenuItem || t == ControlType.TabItem) return true;
+      if (t != ControlType.ComboBox) return false; int h = e.Current.NativeWindowHandle; if (h != 0 && e.Current.ClassName.ToLowerInvariant().Contains("combobox")) return (StyleOf(new IntPtr(h), -16) & 3) == 3;   // 3 = 치는 칸이 없는 것 (CBS_DROPDOWNLIST)
+      object o; return !e.TryGetCurrentPattern(ValuePattern.Pattern, out o) || ((ValuePattern)o).Current.IsReadOnly;
+    } catch { return false; }
+  }
   // ⌨️ Enter·Space 를 누르기 전에: 커서가 녹화한 그 단추에 있나 (Z2-B). Tab 을 세기만 하면 시작한 자리가 다를 때 엉뚱한 것을 누름
   // "" = 거기 있음 · "+말" = 다른 데 있어 그것으로 옮김 · "~말" = 링크 글만 다름(새 글 제목처럼 날마다 바뀜) → 알리고 함 · 그 밖 = 누르지 않는 까닭
   static readonly string[] ONKEY = { "button", "link", "menuitem", "tab", "checkbox", "radio" }, ONSAY = { "단추", "링크", "메뉴", "탭", "체크박스", "라디오" };
@@ -15305,6 +15314,7 @@ public class RecStep {
   public int KeyVk;
   public RecPic Pic;
   public bool Copied;                  // 📋 이 Ctrl+C·X 뒤에 정말 복사됐음 → 재생에서 아무것도 안 복사되면 멈춤 (Y3)
+  public bool Keys;                    // ⌨️ 목록·고르는 칸에서 친 글자: 붙여넣지 않고 키로 쳐야 골라짐
   public bool Clip;                    // 📋 녹화 밖에서 복사해 둔 글을 Ctrl+V 로 붙여넣은 것 (Y3-B): Text 를 붙여넣기로 넣음
   public string SecretVar = "";   // 기록하지 않은 글자(비밀번호 칸 또는 칸 종류를 모름) 대신 넣은 {변수} 이름
 }
@@ -15897,7 +15907,7 @@ public class RecCore {
       case "drag": return "{" + id + "\"type\":\"drag\",\"x1\":" + s.X + ",\"y1\":" + s.Y + ",\"x2\":" + s.X2 + ",\"y2\":" + s.Y2 + (s.Target != null ? ",\"src\":{" + End(s.Target) + "}" + (s.Drop != null ? ",\"dst\":{" + End(s.Drop) + "}" : "") : s.Over != null ? ",\"rec\":" + Rec(s.Over) : "") + AtJson(s) + note + "}";
       case "scroll": return "{" + id + "\"type\":\"scroll\",\"dir\":" + J(s.Dir) + ",\"amount\":" + s.Amount + note + "}";
       case "move": return "{" + id + "\"type\":\"move\",\"x\":" + s.X + ",\"y\":" + s.Y + AtJson(s) + note + "}";
-      case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + (s.Clip ? ",\"how\":\"paste\",\"clip\":true" : "") + Home(s) + note + "}";
+      case "text": return "{" + id + "\"type\":\"text\",\"text\":" + J(s.Text) + (s.Clip ? ",\"how\":\"paste\",\"clip\":true" : s.Keys ? ",\"how\":\"keys\"" : "") + Home(s) + note + "}";
       case "hotkey": return "{" + id + "\"type\":\"hotkey\",\"preset\":" + J(s.Preset) + (s.Preset == "custom" ? ",\"combo\":" + J(s.Combo) : "") + (s.Copied ? ",\"copied\":true" : "") + Home(s) + (s.OnName.Length > 0 ? ",\"focus\":{\"name\":" + J(s.OnName) + ",\"ctype\":" + J(s.OnKind) + "}" : "") + note + "}";
       case "win": return "{" + id + "\"type\":\"win\",\"title\":" + J(s.Title) + (s.App.Length > 0 ? ",\"app\":" + J(s.App) : "") + (s.Url.Length > 0 ? ",\"url\":" + J(s.Url) : "") + RecWin.Json(s.H) + note + "}";
       case "wait": return "{" + id + "\"type\":\"wait\",\"sec\":" + N(s.Sec) + note + "}";
@@ -17485,8 +17495,10 @@ public class RecHook {
     if (vk == 0x1B && fill != null && fill.F.Kind == "combo") fill = null;   // Esc 는 고른 것을 무름
     if (mark != null && (!plain || shift || !MarkKey(vk))) MarkEnd();   // 다음 키가 먹기 전에 무엇이 됐는지 봄
     try { McTop hm = McWin.Now(r.Fg); if (hm == null) Core.HomeAt("", ""); else Core.HomeAt(hm.App, hm.Title, hm.H); } catch { Core.HomeAt("", ""); }   // 🏠 (Y3)
+    bool picks = first && !tap && !pw && !pwUnk && g == null && Core.UseNames && !Moved() && RecUia.Within<bool>(delegate () { return McType.Picks(AutomationElement.FocusedElement); }, 700, false);
     bool done = Keyed(vk, plain); Typing(vk, first, printable, plain && !shift, g);
     if (vk == 0x56 && ctrl && !alt && !win && !shift) Pasted(r); else if (tap) Core.Tap(r.T, vk, shift); else Core.KeyPress(r.T, vk, shift, ctrl, alt, win, caps, hangul, pw, pwUnk);
+    if (picks && Core.Latest != null && Core.Latest != had && Core.Latest.Type == "text") { Core.Latest.Keys = true; if (Core.Latest.Note.Length == 0) Core.Latest.Note = "목록에서 글자로 고른 것 — 붙여넣지 않고 키로 쳐요"; }
     if ((vk == 0x43 || vk == 0x58) && ctrl && !alt && !win && !shift && Core.Latest != null && Core.Latest.Type == "hotkey") { Copying(true); copy = Core.Latest; copyNo = r.Clip; copyAt = Environment.TickCount; }
     TypedKey(vk, first, printable, inText, g); Natived(vk, first, printable, first && g == null && !pw && !pwUnk); Marked(vk, plain && !shift);
     if (cur != null && cur.Name.Length > 0 && plain && !shift && (vk == 0x0D || vk == 0x20) && Core.Latest != null && Core.Latest != had && Core.Latest.Type == "hotkey") { Core.Latest.OnName = cur.Name; Core.Latest.OnKind = cur.Kind; }
@@ -17662,7 +17674,7 @@ public class RecPlayer {
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
             string off = AtHome(s.App, s.Title, s.H, true); if (off != "") { Status = "멈췄어요: " + RecCore.Describe(s) + " — " + off; return; }
-            string why = stop ? "" : s.Clip ? (SetClip(s.Text.Replace("\n", "\r\n")) ? "" : "클립보드를 쓸 수 없어요") : Put(s.Text, null); if (s.Clip && why == "" && !stop) { Thread.Sleep(90); Paste(); }
+            string why = stop ? "" : s.Clip ? (SetClip(s.Text.Replace("\n", "\r\n")) ? "" : "클립보드를 쓸 수 없어요") : s.Keys ? (McType.Type(s.Text) ? "" : "키보드로 글자를 넣을 수 없는 창이에요") : Put(s.Text, null); if (s.Clip && why == "" && !stop) { Thread.Sleep(90); Paste(); }
             if (stop) { Status = "멈췄어요"; return; }
             if (why.StartsWith("+")) note = " — " + (i + 1) + "번째 입력: " + why.Substring(1); else if (why != "") { Status = "글자를 못 넣어 멈췄어요: " + why; return; }
             break;
