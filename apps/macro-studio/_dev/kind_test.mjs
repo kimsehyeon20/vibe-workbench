@@ -92,7 +92,7 @@ const PS = G.genPS1(LOOP()), PY = G.genPY(LOOP()), CS = G.REC_CS || '';
   const pump = /void Pump\(ManualResetEvent set\) \{\s*try \{\s*RecUia\.DpiThread\(\);[^\n]*\n(?:(?!SetWindowsHookEx)[\s\S]){0,240}hMouse = SetWindowsHookEx\(14, mouseFn, mod, 0\);\s*hKey = SetWindowsHookEx\(13, keyFn, mod, 0\);/;   // 훅만 받는 줄기: 걸기 전에 맞춤
   const covered = t => /^delegate \(\) \{ (RecUia\.)?DpiThread\(\);/.test(t) || (/^Work\);/.test(t) && /void Work\(\) \{\s*RecUia\.DpiThread\(\);/.test(CS)) || (/^delegate \(\) \{ Pump\(set\); \}\)/.test(t) && pump.test(CS)) || (/^Eye\);/.test(t) && /void Eye\(\) \{\s*RecUia\.DpiThread\(\);/.test(CS)) || (/^Listen\);/.test(t) && /void Listen\(\) \{\s*IntPtr w = IntPtr\.Zero;\s*try \{\s*RecUia\.DpiThread\(\); w = CreateWindowExW/.test(CS));
   const asks = threads.filter(t => /^delegate \(\) \{ McView\.Read\(web, 2500\); \}\)|^delegate \(\) \{ ReadDirs\(all\); \}\)|^delegate \(\) \{ try \{ s\.Url = UrlOf\(McView/.test(t)).length;   // 시작 화면의 주소·폴더 자리만 읽는 스레드: 자리를 안 재서 필요 없음 (창 자리는 녹화를 시작하는 스레드가 잼)
-  ok(asks === 3 && threads.length === 12 && threads.filter(covered).length === 9, '녹화기 스레드 9개(시간 제한·알림창·누른 이름·둘째 물음·훅·놓친 누름·작업·대신 보기·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
+  ok(asks === 3 && threads.length === 13 && threads.filter(covered).length === 10, '녹화기 스레드 10개(시간 제한·알림창·누른 이름·둘째 물음·훅·놓친 누름·작업·대신 보기·붙잡고 보기·재생) 모두 시작하자마자 DpiThread ' + JSON.stringify(threads));
   ok(pump.test(CS) && (CS.match(/= SetWindowsHookEx\(/g) || []).length === 2, '훅을 거는 스레드(훅 함수가 도는 곳)도 DpiThread — 훅은 거기서만 걺');
   ok(/public bool Start\(\) \{\s*if \(hookTh != null\) return true;\s*RecUia\.DpiThread\(\);/.test(CS), '녹화 창의 스레드(가리키기 미리 보기·F7 창 자리)도 DpiThread');
   const REC = G.genRecorder();
