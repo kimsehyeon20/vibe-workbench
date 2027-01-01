@@ -170,18 +170,20 @@
         <em>실행기록\사진 폴더에 저장해요. 어디에도 안 보내요. 비밀 값이 보일 수 있으면 저절로 안 찍어요. 화면에 남기면 안 되는 자료를 다루면 "안 남기기"로</em>
       </label>
     </div>
+    <div class="row">
     <label class="field grow"><span>🌙 하루가 바뀌는 시각 (매크로가 날짜를 넣을 때)</span>
       <select id="loop-daycut"><option value="0">자정 (보통)</option><option value="1">오전 1시</option><option value="2">오전 2시</option><option value="3">오전 3시</option><option value="4">오전 4시</option><option value="5">오전 5시</option><option value="6">오전 6시</option><option value="7">오전 7시</option><option value="8">오전 8시</option><option value="9">오전 9시</option><option value="10">오전 10시</option><option value="11">오전 11시</option><option value="12">낮 12시</option></select>
       <em id="loop-daycut-say"></em></label>
+    </div>
     <div class="row">
       <label class="field grow">
-        <span>📝 실행 기록에 넣은 글자</span>
+        <span>📝 기록에 남는 넣은 글자</span>
         <select id="loop-hide"><option value="show">그대로 적기</option><option value="hide">가리기 (●●●●)</option></select>
         <em>매크로가 무엇을 넣었는지 실행기록 폴더에 적혀요(이 PC 안에만). 이름·전화번호처럼 남기면 안 되는 것을 넣는 작업방이면 "가리기"로. 비밀번호는 늘 가려요</em>
       </label>
       <label class="field grow">
         <span>🧹 오래된 실행 기록</span>
-        <select id="loop-keep"><option value="0">지우지 않기</option><option value="30">30일 지나면 지우기</option><option value="90">90일 지나면 지우기</option><option value="365">1년 지나면 지우기</option></select>
+        <select id="loop-keep"><option value="0">지우지 않기</option><option value="30">30일 뒤 지우기</option><option value="90">90일 뒤 지우기</option><option value="365">1년 뒤 지우기</option></select>
         <em>켜면 이 작업방을 실행할 때마다 그보다 오래된 날짜의 기록 파일만 지워요. 지운 기록은 되돌릴 수 없어요</em>
       </label>
     </div>
