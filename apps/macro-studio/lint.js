@@ -18,8 +18,9 @@ function lintKnown(s) { return !!s.rec && ((String(s.rec.name || '').trim() !== 
 // 두 번 하면 안 되는(되돌릴 수 없는) 동작: 보내기·결재·저장 같은 이름을 누름 · 창 닫기 · 엑셀 저장
 // '전자결재'·'발주 내역'·'승인 대기' 처럼 보러 가는 메뉴·탭의 이름은 빼고 봄 ('전자결재 상신'은 남음)
 const LINT_PLACE = /전자\s*결재|(결재|승인|등록|주문|발주|구매|전송|발송|제출|저장)\s*(함|대기|문서|목록|현황|내역|상태|이력|번호|관리)(?![가-힣])/g;
+function lintFileName(s) { const r = s.type === 'webclick' && s.rec; return !!r && typeof r === 'object' && /^explorer(\.exe)?$/i.test(String(r.app || '').trim()) && !['button', 'menuitem', 'link'].includes(s.ctype); }   // 탐색기·바탕화면의 파일 이름 ('주문1.txt')은 단추 이름이 아님 (w8 #20)
 function lintNoTwice(s) {
-  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && LINT_IRREVERSIBLE.test(lintPressName(s).replace(LINT_PLACE, ' ') + ' ' + String(s.note || '')))
+  return (LINT_FIND.has(s.type) && s.act !== 'none' && s.act !== 'gone' && !isReadStep(s) && !isSetStep(s) && !lintFileName(s) && LINT_IRREVERSIBLE.test(lintPressName(s).replace(LINT_PLACE, ' ') + ' ' + String(s.note || '')))
     || (s.type === 'hotkey' && s.preset === 'close') || (s.type === 'excel' && s.save === true);
 }
 function lintRun(l) {

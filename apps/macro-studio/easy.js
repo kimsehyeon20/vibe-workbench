@@ -80,7 +80,7 @@ function sheetFold(body) {
   }
   const ex = body.querySelector('.step-extra'), pin = body.querySelector('.rec-pin'); if (ex && pin && !pin.querySelector('.on')) ex.append(pin);   // 📌 녹화 끼울 자리는 줄의 ⋯ 메뉴에도 있음
   body.querySelectorAll('.hint').forEach(h => {   // 긴 설명은 한 줄만, 누르면 펼침 ("지금" 안내 data-* 는 그대로)
-    if (h.closest('.tgt-note, .step-help') || Object.keys(h.dataset).length || h.textContent.trim().length <= 44) return;
+    if (h.closest('.tgt-note, .step-help') || Object.keys(h.dataset).length || h.textContent.trim().length <= (document.documentElement.classList.contains('wide') ? 100 : 44)) return;   // 넓은 화면의 오른쪽 칸은 자리가 남아 세 줄까지 그대로 (w10 #13)
     h.classList.add('long'); h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', 'false'); h.title = '눌러서 다 보기';
     const flip = () => h.setAttribute('aria-expanded', String(h.classList.toggle('open')));
     h.onclick = e => { if (!e.target.closest('a, button')) flip(); }; h.onkeydown = e => { if (e.target === h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(); } };

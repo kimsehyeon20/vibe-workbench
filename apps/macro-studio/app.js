@@ -250,7 +250,7 @@ const HOTKEYS = {
   alttab:   { label: '창 전환 (Alt+Tab)',     ahk: '!{Tab}',  py: ['alt', 'tab'], sk: '%{TAB}' },
   enter:    { label: '엔터 (Enter)',          ahk: '{Enter}', py: ['enter'],      sk: '{ENTER}' },
   tab:      { label: '탭 (Tab)',              ahk: '{Tab}',   py: ['tab'],        sk: '{TAB}' },
-  esc:      { label: 'ESC',                  ahk: '{Esc}',   py: ['esc'],        sk: '{ESC}' },
+  esc:      { label: '취소 (Esc)',              ahk: '{Esc}',   py: ['esc'],        sk: '{ESC}' },
   close:    { label: '창 닫기 (Alt+F4)',       ahk: '!{F4}',   py: ['alt', 'f4'],  sk: '%{F4}' },
   closetab: { label: '탭 닫기 (Ctrl+W)',       ahk: '^w',      py: ['ctrl', 'w'],  sk: '^w' },
   newtab:   { label: '새 탭 (Ctrl+T)',         ahk: '^t',      py: ['ctrl', 't'],  sk: '^t' },
@@ -345,6 +345,13 @@ function parseCombo(text) {
 }
 const MOD_LABEL = { ctrl: 'Ctrl', shift: 'Shift', alt: 'Alt', win: 'Win' };
 function chordLabel(c) { return [...c.mods.map(m => MOD_LABEL[m]), c.key ? (KEY_LABEL[c.key] || c.key.toUpperCase()) : ''].filter(Boolean).join('+'); }
+/* 혼자 누른 키의 이름: 엔터 (Enter)·탭 (Tab)과 같은 꼴로 (w9 #6). 녹화 창(C# KEY_SAY)과 같음 */
+const KEY_SAY = { enter: '엔터 (Enter)', tab: '탭 (Tab)', esc: '취소 (Esc)', up: '위 화살표 (↑)', down: '아래 화살표 (↓)', left: '왼쪽 화살표 (←)', right: '오른쪽 화살표 (→)', space: '스페이스바 (Space)', backspace: '지우기 (Backspace)', delete: '지우기 (Delete)', insert: '끼우기 (Insert)', home: '맨 앞으로 (Home)', end: '맨 뒤로 (End)', pageup: '한 쪽 위로 (PageUp)', pagedown: '한 쪽 아래로 (PageDown)', printscreen: '화면 찍기 (PrintScreen)', apps: '메뉴 키', capslock: '대문자 고정 (CapsLock)', comma: ', (쉼표)' };
+function blankSay(t) { t = String(t ?? ''); return /^ +$/.test(t) ? `빈칸 ${t.length}개` : ''; }   // 스페이스바만 친 줄: 표·녹화 창·실행 전 물음이 같은 말로
+function comboSay(text) {
+  const p = parseCombo(text); if (p.error) return String(text || ''); const L = p.chords.map(c => (!c.mods.length && KEY_SAY[c.key]) || chordLabel(c));
+  return L.length > 1 && L.every(x => x === L[0]) ? `${L[0]} ${L.length}번` : L.join(' 다음 ');
+}
 function prettyCombo(text) { const p = parseCombo(text); return p.error ? String(text || '') : p.chords.map(chordLabel).join(' → '); }
 /* 내 단축키(직접 만들어 저장한 것) 찾기 / 동작이 실제로 누를 키 */
 function myKey(id) { return (state.myKeys || []).find(k => k.id === id) || null; }
@@ -1587,10 +1594,10 @@ function stepDesc(s) {
     case 'hotkey': {
       const rk = resolveHotkey(s);
       if (!rk) return (HOTKEYS[s.preset] || {}).label || '단축키';
-      const pc = prettyCombo(rk.combo) || '(비어있음)';
+      const pc = comboSay(rk.combo) || '(비어있음)';
       return rk.label ? `${rk.label} (${pc})` : pc;
     }
-    case 'text': { const t = String(s.text || ''); return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" ${s.clip === true ? '붙여넣기' : '입력'}${s.clip === true ? '' : typeHowDesc(s)}`; }
+    case 'text': { const t = String(s.text || ''), b = blankSay(t); if (b) return `${b} ${s.clip === true ? '붙여넣기' : '입력'}`; return `"${t.length > 40 ? t.slice(0, 40) + '…' : t}" ${s.clip === true ? '붙여넣기' : '입력'}${s.clip === true ? '' : typeHowDesc(s)}`; }
     case 'win': return `제목에 "${s.title}" 있는 창 앞으로`;
     case 'scroll': return `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸 스크롤`;
     case 'wait': return waitSay(s);
@@ -1663,7 +1670,7 @@ function stepSay(s) {
     case 'click': { const n = s.rec && sayCut(s.rec.name); return { t: sayAct({ ...s, act: 'click' }, n ? `'${n}' 자리` : '화면의 한 곳'), d: `X ${s.x}, Y ${s.y} 자리` }; }
     case 'drag': if (grabSay(s)) return { t: stepDesc(s), d: '' }; return { t: '끌어서 놓기', d: `X ${s.x1}, Y ${s.y1} → X ${s.x2}, Y ${s.y2}` };
     case 'hotkey': return { t: `${keyOn(s) ? keyOnSay(keyOn(s)) + '에서 ' : ''}${stepDesc(s)} 누르기`, d: '' };
-    case 'text': return s.clip === true ? { t: `"${sayCut(s.text, 34)}" 붙여넣기`, d: '녹화할 때 복사해 두었던 글' } : { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHow(s) ? TYPE_HOW[s.how] : '' };
+    case 'text': return blankSay(s.text) ? { t: `${blankSay(s.text)} ${s.clip === true ? '붙여넣기' : '입력하기'}`, d: typeHow(s) ? TYPE_HOW[s.how] : '' } : s.clip === true ? { t: `"${sayCut(s.text, 34)}" 붙여넣기`, d: '녹화할 때 복사해 두었던 글' } : { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHow(s) ? TYPE_HOW[s.how] : '' };
     case 'win': return { t: `'${sayCut(s.title) || '?'}' 창을 앞으로`, d: [twinOf(s), winApp(s), winUrl(s) ? urlSay(s.url, 30) : '', s.miss === 'go' ? '없으면 그냥 계속' : ''].filter(Boolean).join(' · ') };
     case 'scroll': case 'wait': return { t: stepDesc(s), d: '' };
     case 'imgclick': return { t: sayAct(s, `'${cleanImgName(s.img) || '?'}' 그림`), d: nf };
@@ -1724,7 +1731,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'click': return [pressSay(s), s.rec && sayCut(s.rec.name) ? `'${sayCut(s.rec.name)}' 자리` : '화면의 한 곳', `X ${s.x}, Y ${s.y}`];
     case 'drag': if (grabSay(s)) return ['끌어서 놓기', grabSay(s).a, '→ ' + grabSay(s).b]; return ['끌어서 놓기', `X ${s.x1}, Y ${s.y1}`, `→ X ${s.x2}, Y ${s.y2}`];
     case 'hotkey': return ['키 누르기', keyOn(s) ? keyOnSay(keyOn(s)) : '', stepDesc(s)];
-    case 'text': return [s.clip === true ? '글 붙여넣기' : '글자 입력', '커서가 있는 칸', [q(s.text, 60), x.d].filter(Boolean).join(' · ')];
+    case 'text': return [s.clip === true ? '글 붙여넣기' : '글자 입력', '커서가 있는 칸', [blankSay(s.text) || q(s.text, 60), x.d].filter(Boolean).join(' · ')];
     case 'win': return ['창 앞으로', `'${sayCut(s.title) || '?'}'`, twinOf(s) ? [twinOf(s), winUrl(s) ? urlSay(s.url, 30) : ''].filter((v, i, a) => v && !(i && a[0].startsWith(v))).join(' · ') : ''];
     case 'scroll': return ['스크롤', '', `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸`];
     case 'wait': return waitFor(s) === 'file' ? ['새 파일 기다리기', `${sayCut(waitPat(s), 20)} · ${sayCut(s.dir, 40)}`, cleanVarName(s.saveTo) ? `→ {${cleanVarName(s.saveTo)}}` : `${waitMax(s)}초까지`] : ['기다리기', '', waitFor(s) === 'clock' ? waitSay(s).replace(/ 기다리기/, '') : `${s.sec}초`];
@@ -11942,7 +11949,7 @@ function genPS1(l, opts = {}) {
   P.push('  // 이미지를 찍는 동안 검은 창을 내려 둠 / 다시 올림');
   if (typing) P.push(...KEYS_CS.split('\n'));
   P.push('  // 실행 창을 화면 아래 오른쪽에: 멈췄을 때 맞출 화면이 보이고, 배율이 커도 글이 화면 밖으로 안 나가게');
-  P.push('  public static void LowCon(int x, int y, int w, int t) { try { IntPtr h = Con(); int[] r = new int[4]; if (h == IntPtr.Zero || IsIconic(h) || IsZoomed(h) || !GetWindowRect(h, r)) return; int cw = Math.Min(r[2] - r[0], w), ch = Math.Min(r[3] - r[1], Math.Max(260, t * 9 / 20)); SetWindowPos(h, IntPtr.Zero, x + w - cw, y + t - ch, cw, ch, 0x14); } catch { } }');
+  P.push('  public static void LowCon(int x, int y, int w, int t) { try { IntPtr h = Con(); int[] r = new int[4]; if (h == IntPtr.Zero || IsIconic(h) || IsZoomed(h) || !GetWindowRect(h, r)) return; int cw = Math.Min(r[2] - r[0], Math.Max(760, w * 3 / 5)), ch = Math.Min(r[3] - r[1], Math.Max(240, t * 3 / 10)); cw = Math.Min(cw, w); SetWindowPos(h, IntPtr.Zero, x + w - cw, y + t - ch, cw, ch, 0x14); } catch { } }');
   P.push('  public static void MinCon() { IntPtr h = Con(); if (h != IntPtr.Zero) ShowWindow(h, 6); }');
   P.push('  public static void RestoreCon() { IntPtr h = Con(); if (h != IntPtr.Zero) ShowWindow(h, 9); }');
   P.push('  public static void FrontCon() { IntPtr h = Con(); if (h == IntPtr.Zero) return; try { if (IsIconic(h)) ShowWindow(h, 9); SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x53); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x53); SetForegroundWindow(h); } catch { } }');
@@ -13504,11 +13511,11 @@ function genPY(l, opts = {}) {
   P.push('                    os.startfile(chr(92) * 2 + f.netloc + p if f.netloc and f.netloc.lower() != "localhost" else p.lstrip(chr(92))); return');
   P.push('        except Exception: pass');
   P.push('        if error_pause("열지 못했어요: " + urllib.parse.unquote(s) + " — 주소(파일 자리)가 맞는지 보세요") == "skip": return');
-  P.push('def low_console():   # 실행 창을 화면 아래 오른쪽에: 멈췄을 때 맞출 화면이 보이고, 배율이 커도 글이 화면 밖으로 안 나가게');
+  P.push('def low_console():   # 실행 창을 화면 아래 오른쪽에 작게(너비 3/5 · 높이 3/10): 멈췄을 때 맞출 화면이 보이고, 배율이 커도 글이 화면 밖으로 안 나가게');
   P.push('    try:');
   P.push('        import ctypes; u = ctypes.WinDLL("user32"); h = _con(); V = ctypes.c_void_p; a = (ctypes.c_long * 4)(); r = (ctypes.c_long * 4)()');
   P.push('        if not h or u.IsIconic(V(h)) or u.IsZoomed(V(h)) or not u.SystemParametersInfoW(0x30, 0, a, 0) or not u.GetWindowRect(V(h), r): return');
-  P.push('        cw = min(r[2] - r[0], a[2] - a[0]); ch = min(r[3] - r[1], max(260, (a[3] - a[1]) * 9 // 20))');
+  P.push('        w = a[2] - a[0]; cw = min(r[2] - r[0], max(760, w * 3 // 5), w); ch = min(r[3] - r[1], max(240, (a[3] - a[1]) * 3 // 10))');
   P.push('        u.SetWindowPos(V(h), None, int(a[2] - cw), int(a[3] - ch), int(cw), int(ch), 0x14)');
   P.push('    except Exception: pass');
   P.push('low_console()');
@@ -15756,9 +15763,14 @@ public class RecCore {
     if (m == 8) { if (vk == 0x52) return "winr"; if (vk == 0x44) return "desktop"; if (vk == 0x45) return "explorer"; }
     return "";
   }
+  static readonly Dictionary<string, string> KEY_SAY = new Dictionary<string, string> { { "Enter", "엔터 (Enter)" }, { "Tab", "탭 (Tab)" }, { "Esc", "취소 (Esc)" }, { "Up", "위 화살표 (↑)" }, { "Down", "아래 화살표 (↓)" }, { "Left", "왼쪽 화살표 (←)" }, { "Right", "오른쪽 화살표 (→)" }, { "Space", "스페이스바 (Space)" }, { "Backspace", "지우기 (Backspace)" }, { "Delete", "지우기 (Delete)" }, { "Insert", "끼우기 (Insert)" }, { "Home", "맨 앞으로 (Home)" }, { "End", "맨 뒤로 (End)" }, { "PageUp", "한 쪽 위로 (PageUp)" }, { "PageDown", "한 쪽 아래로 (PageDown)" }, { "PrintScreen", "화면 찍기 (PrintScreen)" }, { "Apps", "메뉴 키" }, { "CapsLock", "대문자 고정 (CapsLock)" }, { "Comma", ", (쉼표)" } };
+  static string ComboSay(string t) {   // 웹 comboSay 와 같은 말
+    string[] p = (t ?? "").Split(new string[] { ", " }, StringSplitOptions.RemoveEmptyEntries); string v; for (int i = 0; i < p.Length; i++) if (KEY_SAY.TryGetValue(p[i], out v)) p[i] = v;
+    return p.Length > 1 && Array.TrueForAll(p, delegate (string x) { return x == p[0]; }) ? p[0] + " " + p.Length + "번" : string.Join(" 다음 ", p);
+  }
   public static readonly Dictionary<string, string> PresetLabel = new Dictionary<string, string> {
     { "copy", "복사 (Ctrl+C)" }, { "paste", "붙여넣기 (Ctrl+V)" }, { "cut", "잘라내기 (Ctrl+X)" }, { "all", "전체선택 (Ctrl+A)" }, { "save", "저장 (Ctrl+S)" },
-    { "undo", "실행취소 (Ctrl+Z)" }, { "find", "찾기 (Ctrl+F)" }, { "alttab", "창 전환 (Alt+Tab)" }, { "enter", "엔터" }, { "tab", "탭" }, { "esc", "ESC" },
+    { "undo", "실행취소 (Ctrl+Z)" }, { "find", "찾기 (Ctrl+F)" }, { "alttab", "창 전환 (Alt+Tab)" }, { "enter", "엔터 (Enter)" }, { "tab", "탭 (Tab)" }, { "esc", "취소 (Esc)" },
     { "close", "창 닫기 (Alt+F4)" }, { "closetab", "탭 닫기 (Ctrl+W)" }, { "newtab", "새 탭 (Ctrl+T)" }, { "refresh", "새로고침 (F5)" }, { "addr", "주소창으로 (Ctrl+L)" },
     { "winr", "실행창 열기 (Win+R)" }, { "desktop", "바탕화면 보기 (Win+D)" }, { "explorer", "파일 탐색기 (Win+E)" } };
 
@@ -15885,8 +15897,8 @@ public class RecCore {
       case "drag": if (s.Target != null) return "[끌기] " + What(s.Target, 20) + " → " + (s.Drop != null ? What(s.Drop, 20) : "X " + s.X2 + "," + s.Y2); return "[끌기] X " + s.X + "," + s.Y + " → X " + s.X2 + "," + s.Y2;
       case "scroll": return "[스크롤] " + (s.Dir == "up" ? "위로 " : "아래로 ") + s.Amount + "칸";
       case "move": return "[이동] X " + s.X + ", Y " + s.Y;
-      case "text": return (s.Clip ? "[붙여넣기] \"" + Short(s.Text.Replace("\n", "⏎").Replace("\t", " "), 40) : "[입력] \"" + Short(s.Text, 40)) + "\"";
-      case "hotkey": { string lb; return "[키] " + (s.Preset == "custom" ? s.Combo : (PresetLabel.TryGetValue(s.Preset, out lb) ? lb : s.Preset)) + (s.OnName.Length > 0 ? "  · '" + Short(s.OnName, 24) + "'에서" : ""); }
+      case "text": if (s.Text.Length > 0 && s.Text.Trim(' ').Length == 0) return (s.Clip ? "[붙여넣기] " : "[입력] ") + "빈칸 " + s.Text.Length + "개"; return (s.Clip ? "[붙여넣기] \"" + Short(s.Text.Replace("\n", "⏎").Replace("\t", " "), 40) : "[입력] \"" + Short(s.Text, 40)) + "\"";
+      case "hotkey": { string lb; return "[키] " + (s.Preset == "custom" ? ComboSay(s.Combo) : (PresetLabel.TryGetValue(s.Preset, out lb) ? lb : s.Preset)) + (s.OnName.Length > 0 ? "  · '" + Short(s.OnName, 24) + "'에서" : ""); }
       case "win": return "[창] '" + Short(s.Title, 30) + "' 창을 앞으로";
       case "wait": return "[대기] " + s.Sec.ToString("0.##", CultureInfo.InvariantCulture) + "초";
     }
@@ -19670,7 +19682,7 @@ function recCount(steps) { return steps.filter(x => x && x.type !== 'scene').len
 function lastUrl(steps) { let u = ''; walkOn(steps, s => { const v = s.type === 'url' || (s.type === 'scene' && s.on === 'web') ? s.url : s.type === 'scene' || s.type === 'win' ? winUrl(s) || ' ' : (s.rec && s.rec.url) || ''; if (v) u = v; }); return urlClean(u); }
 function recordedHere(o) {
   const cur = activeLoop(), n = recCount(o.loop.steps), at = recAtInfo(cur);
-  const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt;
+  const before = JSON.stringify({ steps: cur.steps, vars: cur.vars }), pin = recAt, blank = !cur.steps.length;
   const rl = JSON.parse(JSON.stringify(o.loop)), here = at || !cur.steps.length ? null : lastUrl(cur.steps); let moved = '';
   if (at || cur.steps.length) rl.steps = rl.steps.filter(x => {   // 🚩 시작 화면은 작업방의 첫 녹화에만 (이어서·끼워 넣은 녹화가 도중에 화면을 되돌리지 않게). 끝에 이어 붙이는데 앞에서 보던 웹 페이지와 다르면 남김 — 안 그러면 엉뚱한 페이지에서 이어 함
     if (!x || x.type !== 'scene') return true; if (at || x.on !== 'web' || !urlClean(x.url) || urlSame(x.url, here || 'about:blank') === 2) return false;
@@ -19691,6 +19703,7 @@ function recordedHere(o) {
   walkOn(cur.steps, x => { if (mine.has(x) && x.type === 'text' && x.clip === true) { if (put < 0) { x.type = 'hotkey'; x.preset = 'paste'; ['text', 'clip', 'how'].forEach(k => delete x[k]); } else clips++; } else if (!mine.has(x)) put = clipUse(x) < 0 ? -1 : put; });   // 📋 이 작업방의 앞 동작이 복사한 것이면 그때 복사한 것을 붙여넣음
   save(); renderAll();
   if (at) { unfoldTo(first.id); const el = document.querySelector(`#steps .step[data-id="${first.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }   // 긴 목록에서 어디에 들어갔는지 보이게
+  if (blank && typeof deskOn === 'function' && deskOn() && !moved && !reads.length && !asked && !clips) return;   // 프로그램에서는 맨 위에 같은 말이 있음 (표의 줄을 덮지 않게)
   toastAction(`녹화한 동작 ${n}개를 ${at ? `${at.label}에 끼워 넣었어요` : '끝에 붙였어요'}${moved ? ` · 🚩 앞 동작과 다른 웹 페이지(${urlSay(moved, 40)})라 그 페이지로 가는 줄도 넣었어요` : flag ? ' · 맨 앞에 🚩 시작 화면도 적었어요' : ''}${reads.length ? ` · 📖 읽은 글자는 ${reads.slice(0, 3).map(k => `{${k}}`).join(' ')} 로 써요` : ''}${asked ? ` · 기록하지 않은 비밀번호 ${asked}개는 ${askOut ? '반복 앞에서 한 번 물어요' : '실행할 때 물어요'}` : ''}${clips ? ` · 📋 미리 복사해 두었던 글 ${clips}개는 그 글 그대로 넣어요` : ''}`, '되돌리기', () => { const b = JSON.parse(before); cur.steps = b.steps; cur.vars = b.vars; recAt = pin; save(); renderAll(); toast('붙이기를 되돌렸어요'); }, true);
 }
 function importDesignText(text) {

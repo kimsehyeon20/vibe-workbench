@@ -91,7 +91,7 @@ async function ask() {
 async function days() {
   const p = await open([L('A', '비품 신청', 'macro-1', []), L('B', '다른 방', 'macro-2', [{ id: 'z1', type: 'wait', sec: 1 }])]), box = p.locator('.day-box');
   await recEnd(p, FORM()); await box.waitFor(); ok(/다음에도 이 날짜일까요/.test(await box.innerText()), await box.innerText()); await p.pic('days');
-  await box.locator('[data-a="yes"]').click(); let m = await p.msg(); ok(/녹화한 동작 \d개/.test(m) && /📅 .*사용 희망일.*(오늘|실행하는 날)/.test(m) && /녹화할 때 누른 것\('신청 저장' 단추\)은 그때 진짜로 들어갔어요/.test(m) && await p.has('day') === 0, m); await p.pic('days-after');
+  await box.locator('[data-a="yes"]').click(); let m = await p.msg(); ok(/표의 \d+~\d+번 줄에 넣었어요/.test(m) && /📅 .*사용 희망일.*(오늘|실행하는 날)/.test(m) && /녹화할 때 누른 것\('신청 저장' 단추\)은 그때 진짜로 들어갔어요/.test(m) && await p.has('day') === 0, m); await p.pic('days-after');
   eq(await p.evaluate(() => [activeLoop().steps.filter(s => s.type === 'setvar').length, activeLoop().steps.some(s => /^\{.*\}$/.test(s.value || '')), runNew.has('A')]), [1, true, true], '변수로 바뀜');
   // 그대로 두기 → 다시 안 물음, 그 글자를 다른 날짜로 고치면 다시
   await p.evaluate(() => { activeLoop().steps = []; activeLoop().vars = []; renderAll(); }); await recEnd(p, FORM()); await box.locator('[data-a="keep"]').click(); m = await p.msg(); eq([await p.has('day'), await p.evaluate(() => daysLeft(activeLoop()).length)], [0, 0], '늘 이 날짜로: 더 안 권함'); await p.click('[data-desk="run"]'); eq(await p.locator('.run-day').count(), 0, '실행할 때도 안 물음'); await p.locator('.run-box [data-a="no"]').click();

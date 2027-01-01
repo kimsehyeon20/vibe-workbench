@@ -67,7 +67,7 @@ const layout = async () => {   // ② 자리: 겹치지 않고, 좁히면 제자
 
 const run = async () => {   // ③ 실행 기록 · 빠르기 · 여기까지
   const p = await open(1264, 820); await put(p, [web({ id: 'a1' }), web({ id: 'b2', name: '성명', act: 'set', value: '홍' }), { id: 'r', type: 'repeat', mode: 'count', count: 2, children: [web({ id: 'c3', name: '저장' })] }, { id: 'd4', type: 'wait', sec: 1 }]);
-  const log = () => p.locator('#desk-log li').evaluateAll(e => e.map(x => [x.className, x.textContent.trim(), x.dataset.id || ''])); eq((await log()).length, 1, '돌리기 전에는 안내 한 줄');
+  const log = () => p.locator('#desk-log li').evaluateAll(e => e.map(x => [x.className, x.textContent.trim(), x.dataset.id || ''])); eq((await log()).length, 0, '돌리기 전에는 접혀 있음'); await p.click('#desk-log [data-log="fold"]'); eq((await log()).length, 1, '펴면 안내 한 줄'); await p.evaluate(() => { desk.logOff = undefined; deskLogUI(); });
   await p.click('.desk-main [data-desk="step"]'); await p.click('dialog[open] [data-a="go"]'); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq(await p.evaluate(() => window.__sent.find(m => m.do === 'run').mode), 'step', '위 단추의 [한 단계씩]');
   await p.evaluate(() => window.__ev({ ev: 'log', text: "10:00:00\t=== 시작: 방\n10:00:01\t▶ 웹 요소 '조회' #a1\n10:00:02\t   → 고침: 옆 글자로\n10:00:03\t▶ 값 <b>x</b> #b2\n10:00:04\t[오류] 못 찾음\n" })); await p.waitForTimeout(50);
   eq(await log(), [['head', '10:00:00=== 시작: 방', ''], ['', "10:00:01▶ 웹 요소 '조회'", 'a1'], ['sub', '10:00:02→ 고침: 옆 글자로', ''], ['', '10:00:03▶ 값 <b>x</b>', 'b2'], ['bad', '10:00:04[오류] 못 찾음', '']], '도는 동안 한 줄씩 (동작 번호표는 안 보이고, 태그는 글자로)');
