@@ -633,6 +633,26 @@ function atOk(s) { const a = s.at, xy = atXy(s); return AT_TYPES.includes(s.type
 function winOne(v) { const m = /^([0-9a-z]{2}\d{1,3}\+?\|-?\d{1,6},-?\d{1,6},\d{1,6},\d{1,6}\|[0-9a-f]{8})\|(.*)$/.exec(typeof v === 'string' && v.length <= 700 ? v : ''); if (!m) return ''; const u = m[2] ? urlClean(m[2]) : ''; return `${m[1]}|${u.length <= 500 ? u : ''}`; }
 function oneTidy(o) { if (o && typeof o === 'object' && o.one !== undefined) { const v = winOne(o.one); if (v) o.one = v; else delete o.one; } }
 function needsOne(steps) { return anyStep(steps, s => !!(s.one || (s.home && s.home.one) || (s.rec && s.rec.one) || (s.at && (s.at.one || (s.at.to && s.at.to.one))))); }
+/* 🪟🪟 이름이 똑같은 창이 둘 이상 나오는 작업방: 줄마다 어느 창에서 한 일인지 (w8 #11). → Map(동작 id → '왼쪽 창'). 같은 녹화에서 매긴 번호 가운데 제목의 지문이 같고 번호가 다른 것끼리만 견줌.
+   놓였던 자리가 다르면 그 자리, 같은 자리면(둘 다 최대화) 보던 주소나 뜬 차례. 차례로 떴다 닫힌 같은 물음 창처럼 가를 것이 없으면 아무 말도 안 함 */
+const ONE_AT = /^([0-9a-z]{2})(\d+)(\+?)\|(-?\d+),(-?\d+),(\d+),(\d+)\|([0-9a-f]{8})\|(.*)$/;
+function oneOf(s) { const d = s.type === 'drag' && s.src && s.src.rec; return [s.one, (s.home || {}).one, (s.rec || {}).one, (d || {}).one, (s.at || {}).one].map(winOne).find(Boolean) || ''; }
+function twinMap(steps) {
+  const G = new Map(), at = [], out = new Map();
+  walkSteps(steps, s => { const m = ONE_AT.exec(oneOf(s)); if (!m) return; const k = m[1] + m[8], g = G.get(k) || new Map(); G.set(k, g); if (!g.has(m[2])) g.set(m[2], { no: +m[2], plus: !!m[3], cx: +m[4] + m[6] / 2, cy: +m[5] + m[7] / 2, w: +m[6], h: +m[7], page: m[9] ? urlSay(m[9], 30) : '' }); at.push([s.id, g, m[2]]); });
+  const names = g => {   // 창들의 이름 (서로 달라야 씀)
+    const l = [...g.values()], apart = (c, size) => { const v = [...l].sort((a, b) => a[c] - b[c]); return v.every((x, i) => !i || x[c] - v[i - 1][c] > Math.min(x[size], v[i - 1][size]) / 4) ? v : null; };
+    const X = apart('cx', 'w'), Y = X ? null : apart('cy', 'h'), v = X || Y, W = X ? ['왼쪽', '오른쪽'] : ['위쪽', '아래쪽'];
+    if (v) return new Map(v.map((x, i) => [x, (v.length === 2 ? W[i] : v.length === 3 && i === 1 ? '가운데' : v.length === 3 ? W[i / 2] : `${W[0]}에서 ${i + 1}번째`) + ' 창']));
+    if (l.every(x => x.page) && new Set(l.map(x => x.page)).size === l.length) return new Map(l.map(x => [x, `${x.page} 창`]));
+    if (l.length === 2 && l[0].plus !== l[1].plus) return new Map(l.map(x => [x, x.plus ? '새로 뜬 창' : '먼저 있던 창']));
+    return l.some(x => x.plus) ? null : new Map(l.map((x, i) => [x, l.length === 2 ? ['먼저 쓴 창', '나중에 쓴 창'][i] : `${i + 1}번째로 쓴 창`]));
+  };
+  G.forEach((g, k) => G.set(k, { g, n: g.size > 1 ? names(g) : null })); const by = new Map([...G.values()].map(x => [x.g, x.n]));
+  at.forEach(([id, g, no]) => { const n = by.get(g); if (n) out.set(id, n.get(g.get(no))); }); return out;
+}
+let TWIN = new Map();   // 지금 작업방의 것 (renderSteps 가 채움)
+function twinOf(s) { return TWIN.get(s.id) || ''; }
 function winAt(s) { return s.still !== true && s.at && atOk(s) && atXy(s).every((v, i) => num(v) === s.at.xy[i]) ? s.at : null; }
 /* ✋ 이름으로 끌기 (Y3): 녹화한 끌기의 끌 것(src)과 놓을 곳(dst — 없으면 창 안의 자리). 둘 다 [웹·프로그램 요소 누르기]와 같은 찾는 방법이고, 만들 때 누르지 않고 찾기만 하는 동작(act 'grab') 둘로 펼침
    좌표로만 끌면 목록이 달라졌을 때 다른 파일을 옮기고도 "끝까지 했어요" (자유 사용 평가) */
@@ -1637,13 +1657,13 @@ function stepSay(s) {
   const al = d => (s.alias && d.startsWith(`[${s.alias}] `) ? d.slice(s.alias.length + 3) : d);
   switch (s.type) {
     case 'url': { const u = String(s.url || '').trim(); let h = ''; try { const x = new URL(u); h = x.host || ''; if (x.protocol === 'file:') h = decodeURIComponent(x.pathname.split('/').pop()); } catch { h = u.split(/[\\/]/).pop(); } return { t: h ? `${sayCut(h, 34)} 열기` : '웹 주소 열기', d: u && u !== 'https://' && u !== h ? u : '' }; }
-    case 'scene': return { t: `${sceneSay(s)}에서 시작`, d: [s.on === 'web' && String(s.win || '').trim() ? `'${sayCut(s.win, 24)}'` : '', scenePlace(s) ? (s.max === true ? '창은 최대화' : `창 크기 ${Math.round(num(s.w))}×${Math.round(num(s.h))}`) : '', s.diff === 'ask' ? '다르면 멈춤' : s.diff === 'new' && s.on === 'web' ? '늘 새로 열기' : ''].filter(Boolean).join(' · ') };
+    case 'scene': return { t: `${sceneSay(s)}에서 시작`, d: [s.on === 'web' && String(s.win || '').trim() ? `'${sayCut(s.win, 24)}'` : '', twinOf(s), scenePlace(s) ? (s.max === true ? '창은 최대화' : `창 크기 ${Math.round(num(s.w))}×${Math.round(num(s.h))}`) : '', s.diff === 'ask' ? '다르면 멈춤' : s.diff === 'new' && s.on === 'web' ? '늘 새로 열기' : ''].filter(Boolean).join(' · ') };
     case 'move': return { t: '마우스 옮기기', d: `X ${s.x}, Y ${s.y} 자리로` };
     case 'click': { const n = s.rec && sayCut(s.rec.name); return { t: sayAct({ ...s, act: 'click' }, n ? `'${n}' 자리` : '화면의 한 곳'), d: `X ${s.x}, Y ${s.y} 자리` }; }
     case 'drag': if (grabSay(s)) return { t: stepDesc(s), d: '' }; return { t: '끌어서 놓기', d: `X ${s.x1}, Y ${s.y1} → X ${s.x2}, Y ${s.y2}` };
     case 'hotkey': return { t: `${keyOn(s) ? keyOnSay(keyOn(s)) + '에서 ' : ''}${stepDesc(s)} 누르기`, d: '' };
     case 'text': return s.clip === true ? { t: `"${sayCut(s.text, 34)}" 붙여넣기`, d: '녹화할 때 복사해 두었던 글' } : { t: `"${sayCut(s.text, 34)}" 입력하기`, d: typeHow(s) ? TYPE_HOW[s.how] : '' };
-    case 'win': return { t: `'${sayCut(s.title) || '?'}' 창을 앞으로`, d: [winApp(s), winUrl(s) ? urlSay(s.url, 30) : '', s.miss === 'go' ? '없으면 그냥 계속' : ''].filter(Boolean).join(' · ') };
+    case 'win': return { t: `'${sayCut(s.title) || '?'}' 창을 앞으로`, d: [twinOf(s), winApp(s), winUrl(s) ? urlSay(s.url, 30) : '', s.miss === 'go' ? '없으면 그냥 계속' : ''].filter(Boolean).join(' · ') };
     case 'scroll': case 'wait': return { t: stepDesc(s), d: '' };
     case 'imgclick': return { t: sayAct(s, `'${cleanImgName(s.img) || '?'}' 그림`), d: nf };
     case 'textclick': return { t: sayAct(s, `글자 '${sayCut(s.text) || '?'}'`), d: nf };
@@ -1704,7 +1724,7 @@ function stepCols(s) {   // → [명령, 대상, 값]
     case 'drag': if (grabSay(s)) return ['끌어서 놓기', grabSay(s).a, '→ ' + grabSay(s).b]; return ['끌어서 놓기', `X ${s.x1}, Y ${s.y1}`, `→ X ${s.x2}, Y ${s.y2}`];
     case 'hotkey': return ['키 누르기', keyOn(s) ? keyOnSay(keyOn(s)) : '', stepDesc(s)];
     case 'text': return [s.clip === true ? '글 붙여넣기' : '글자 입력', '커서가 있는 칸', [q(s.text, 60), x.d].filter(Boolean).join(' · ')];
-    case 'win': return ['창 앞으로', `'${sayCut(s.title) || '?'}'`, ''];
+    case 'win': return ['창 앞으로', `'${sayCut(s.title) || '?'}'`, twinOf(s) ? [twinOf(s), winUrl(s) ? urlSay(s.url, 30) : ''].filter((v, i, a) => v && !(i && a[0].startsWith(v))).join(' · ') : ''];
     case 'scroll': return ['스크롤', '', `${s.dir === 'up' ? '위' : '아래'}로 ${s.amount}칸`];
     case 'wait': return waitFor(s) === 'file' ? ['새 파일 기다리기', `${sayCut(waitPat(s), 20)} · ${sayCut(s.dir, 40)}`, cleanVarName(s.saveTo) ? `→ {${cleanVarName(s.saveTo)}}` : `${waitMax(s)}초까지`] : ['기다리기', '', waitFor(s) === 'clock' ? waitSay(s).replace(/ 기다리기/, '') : `${s.sec}초`];
     case 'imgclick': return [act, `'${cleanImgName(s.img) || '?'}' 그림`, x.d];
@@ -1738,7 +1758,7 @@ function winTitle(v) {   // 창 제목에서 때마다 달라지는 곳(페이�
   return String(v || '').replace(/[\u200b\u200e\u200f]/g, '').replace(/^\*\s*|…$/g, '').replace(/\s*(외 페이지 \d+개|및 \d+개 페이지.*|and \d+ more pages?).*$/i, '').replace(/\s[-–—]\s(프로필 \d+|개인|회사|Profile \d+|Personal|Work)(?=\s[-–—]|$)/gi, '').replace(/\s[-–—]\s(Microsoft Edge|Google Chrome|Chrome|Whale|Mozilla Firefox|Internet Explorer)$/i, '').trim();
 }
 function sceneSay(s) { return s.on === 'desktop' ? '바탕화면' : s.on === 'app' ? `'${sayCut(s.win, 24) || '?'}' 창` : urlSay(s.url, 40) || '웹 페이지'; }
-function whereOf(s) { const u = s.type === 'scene' ? (s.on === 'web' ? s.url : '') : (s.rec && s.rec.url) || '', a = u && urlSay(u, 44), w = a ? '' : whereName(s); return a ? '🌐 ' + a : w ? '🪟 ' + w : ''; }
+function whereOf(s) { const u = s.type === 'scene' ? (s.on === 'web' ? s.url : '') : (s.rec && s.rec.url) || '', a = u && urlSay(u, 44), w = a ? '' : whereName(s), k = twinOf(s), two = k && !k.startsWith(a || '?') ? ` · ${k}` : ''; return a ? '🌐 ' + a + two : w ? '🪟 ' + w + two : ''; }
 function whereMarks(steps) { const m = new Map(); let last = ''; walkSteps(steps, s => { const w = whereOf(s); if (w && w !== last) { last = w; if (s.type !== 'win' && s.type !== 'scene') m.set(s.id, w); } }); return m; }
 
 function countOf(arr) { return Array.isArray(arr) ? arr.length : 0; }
@@ -1936,7 +1956,7 @@ const ICON = {
 let WHERE = new Map();   // 동작 id → 여기서부터 이 창
 function renderSteps() {
   const l = activeLoop();
-  refreshOrphans(l); WHERE = whereMarks(l.steps);
+  refreshOrphans(l); TWIN = twinMap(l.steps); WHERE = whereMarks(l.steps);
   const ol = $('#steps');
   renderInto(ol, l.steps, null);
   let offN = 0; walkSteps(l.steps, s => { if (isOff(s)) offN++; });
@@ -8646,7 +8666,7 @@ function homeHard(h) { return h.app === 'explorer' || (!HOME_WEB.test(h.app) && 
 function openTells(h) { const l = activeLoop(); return !!l && [...openPlan(l.steps).open.values()].some(o => o.app === h.app && o.keys.includes(h.key)); }
 function homeHtml(s) {   // 편집 창: 어느 창에서만 하는지 + 끄기
   const h = homeRaw(s); if (!h) return '';
-  return `<p class="hint">🏠 ${s.anyWin === true ? '지금은 <b>어느 창이든</b> 앞에 있는 창에 해요.' : `녹화한 창 <b>${escapeHtml(homeSay(h))}</b>에서만 해요. 뒤에 있으면 앞으로 가져오고, 없으면 멈춰서 물어요.${homeHard(h) ? '' : ' 같은 프로그램이면 제목이 조금 달라도 돼요.'}${openTells(h) ? ' 앞의 <b>열기</b>로 같은 종류의 파일을 열면 <b>방금 연 그 파일</b>에서 해요.' : ''}`}</p>` + toggle('anyWin', '어느 창이든 지금 앞에 있는 창에 하기');
+  return `<p class="hint">🏠 ${s.anyWin === true ? '지금은 <b>어느 창이든</b> 앞에 있는 창에 해요.' : `녹화한 창 <b>${escapeHtml(homeSay(h))}</b>${twinOf(s) ? ` <b>(${escapeHtml(twinOf(s))})</b>` : ''}에서만 해요. 뒤에 있으면 앞으로 가져오고, 없으면 멈춰서 물어요.${homeHard(h) ? '' : ' 같은 프로그램이면 제목이 조금 달라도 돼요.'}${openTells(h) ? ' 앞의 <b>열기</b>로 같은 종류의 파일을 열면 <b>방금 연 그 파일</b>에서 해요.' : ''}`}</p>` + toggle('anyWin', '어느 창이든 지금 앞에 있는 창에 하기');
 }
 /* 🧱 페이지 안의 다른 것(떠 있는 안내·검은 막)이 덮은 단추 (Y3): 이름은 그대로 찾아지지만 누르면 그 위의 것이 눌림. 녹화한 누르기만 봄 — 녹화할 때는 그 자리를 물으면 바로 그것이 답했음 */
 /* 브라우저는 메뉴 항목·고르기 항목·탭·켜고 끄는 것에는 '그 자리에 무엇이 있나'의 새 답을 안 줌(앞에 물은 자리의 옛 답이나 네모만 본 어림 — 진짜 엣지에서 21가지로 재어 봄) → 그것들은 안 봄. 알림 창의 단추는 늘 밑의 페이지가 답함 → 페이지(Document) 안의 것만 봄 */

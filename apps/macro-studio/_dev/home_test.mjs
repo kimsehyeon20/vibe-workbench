@@ -15,11 +15,21 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } 
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} (기대 ${JSON.stringify(b)})`);
 const T = tools(), notes = [];
 const joined = path.join(out, 'app+.js');
-fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;var X = { openPlan, homeKey, homeRaw, homeOf, homeSay, homeHard, homeHtml, migrateStep, needsHome, STATE: () => state, D: s => { draft = s; return homeHtml(s); } };');
+fs.writeFileSync(joined, fs.readFileSync(path.join(here, '../app.js'), 'utf8') + '\n;var X = { twinMap, stepCols, whereMarks, TWINS: s => { TWIN = twinMap(s); return TWIN; }, openPlan, homeKey, homeRaw, homeOf, homeSay, homeHard, homeHtml, migrateStep, needsHome, STATE: () => state, D: s => { draft = s; return homeHtml(s); } };');
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: 't', delay: 0, gap: 0, steps: [], vars: [] }] }, joined), X = G.X;
 const LOOP = steps => ({ id: 'L', name: '창', delay: 0, gap: 0, vars: [], steps });
 const web = o => ({ id: 'w' + (o && o.id || ''), type: 'webclick', name: '메모.txt', match: 'exact', ctype: 'listitem', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 2, every: 0.7, notfound: 'pause', saveTo: '', rec: { name: '메모.txt', ctype: 'listitem', nth: 1, count: 1, app: 'explorer', title: '정리함 - 파일 탐색기' }, ...o });
 const text = o => ({ id: 't', type: 'text', text: '가', home: { app: 'notepad', title: '재고.txt - 메모장' }, ...o }), key = o => ({ id: 'k', type: 'hotkey', preset: 'enter', home: { app: 'notepad', title: '재고.txt - 메모장' }, ...o });
+
+/* ---------- ⓪ 이름이 같은 창 둘을 표에서 가르기 (w8 #11) ---------- */
+{ const S = (id, tag, xy, url = '', h = '08d60b6a') => ({ id, type: 'webclick', name: '발주', win: '', rec: { name: '발주', app: 'msedge', title: '한울 업무포털 - Microsoft Edge', ...(url ? { url } : {}), one: `${tag}|${xy}|${h}|${url}` } }), L0 = '0,0,720,850', R0 = '720,0,600,850', st = 'https://ex.kr/office.html#stock', bd = 'https://ex.kr/office.html#board', say = l => Object.fromEntries(X.twinMap(l));
+  eq(say([S('a', 'xa1', L0, st), S('b', 'xa2', R0, bd)]), { a: '왼쪽 창', b: '오른쪽 창' }, '나란한 두 창'); eq(say([S('a', 'xa1', '0,0,900,300'), S('b', 'xa2', '0,400,900,300')]), { a: '위쪽 창', b: '아래쪽 창' }, '위아래 두 창');
+  eq(say([S('a', 'xa1', '0,0,400,800'), S('b', 'xa3', '800,0,400,800'), S('c', 'xa2', '400,0,400,800')]), { a: '왼쪽 창', b: '오른쪽 창', c: '가운데 창' }, '나란한 세 창');
+  eq(say([S('a', 'xa1', L0, st), S('b', 'xa2', L0, bd)]), { a: 'ex.kr/office.html#stock 창', b: 'ex.kr/office.html#board 창' }, '둘 다 최대화 = 보던 주소로'); eq(say([S('a', 'xa1', L0), S('b', 'xa2', L0)]), { a: '먼저 쓴 창', b: '나중에 쓴 창' }, '가를 것이 차례뿐'); eq(say([S('a', 'xa1', L0), S('b', 'xa2+', L0)]), { a: '먼저 있던 창', b: '새로 뜬 창' }, '녹화하다 새로 뜬 창');
+  eq([say([S('a', 'xa1+', L0), S('b', 'xa2+', L0)]), say([S('a', 'xa1', L0, st), S('b', 'xa1', L0, bd)]), say([S('a', 'xa1', L0), S('b', 'xa2', R0, '', '11111111')]), say([S('a', 'xa1', L0), S('b', 'bq1', R0)])], [{}, {}, {}, {}], '말 안 함: 차례로 떴다 닫힌 물음 창 · 창 하나 · 제목이 다른 창 · 다른 녹화');
+  const two = [S('a', 'xa1', L0, st), { id: 'w', type: 'win', title: '한울 업무포털', app: 'msedge', url: bd, one: `xa2|${R0}|08d60b6a|${bd}` }, S('b', 'xa2', R0, st), S('c', 'xa1', L0, st)]; X.TWINS(two);
+  eq([X.stepCols(two[1]), [...X.whereMarks(two)]], [['창 앞으로', "'한울 업무포털'", '오른쪽 창 · ex.kr/office.html#board'], [['a', '🌐 ex.kr/office.html#stock · 왼쪽 창'], ['b', '🌐 ex.kr/office.html#stock · 오른쪽 창'], ['c', '🌐 ex.kr/office.html#stock · 왼쪽 창']]], '표: 창 앞으로 줄과 어느 창 표시 (같은 쪽이라도 창이 바뀌면 다시)');
+  X.TWINS([two[0]]); ok(!/왼쪽/.test(X.D({ ...two[0] })), '하나뿐이면 편집 창에도 없음'); X.TWINS(two); ok(/한울 업무포털.*\(왼쪽 창\)/.test(X.D({ ...two[0] })), '편집 창에도 어느 창인지'); X.TWINS([]); }
 
 /* ---------- ① 제목에서 다음에도 그대로일 부분 ---------- */
 const KEYS = [
