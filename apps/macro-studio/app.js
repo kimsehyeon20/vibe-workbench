@@ -15883,7 +15883,6 @@ public static class RecUia {
   public static bool InDialog(AutomationElement e, AutomationElement not) {   // e 는 대화창 안인데 not 은 그 밖인가
     try { for (AutomationElement w = e; w != null; w = TreeWalker.RawViewWalker.GetParent(w)) if (w.Current.ControlType == ControlType.Window || w.Current.ControlType == ControlType.Document) { if (w.Current.ControlType == ControlType.Document) return false; for (AutomationElement k = not; k != null; k = TreeWalker.RawViewWalker.GetParent(k)) if (Automation.Compare(k, w)) return false; return true; } } catch { } return false;
   }
-  public static int PassAt(IntPtr h) { AutomationElement f = AutomationElement.FocusedElement; return f != null && f.Current.NativeWindowHandle == h.ToInt32() ? (f.Current.IsPassword ? 1 : 0) : -1; }   // 키보드가 아직 그 창(칸)에 있을 때만
   public static bool FocusIsPassword() { return FocusPasswordState() == 1; }
   public static int FocusPasswordState() {   // 1 = 비밀번호 칸, 0 = 아님, -1 = 모름(포커스 없음)
     AutomationElement f = AutomationElement.FocusedElement;
@@ -16026,7 +16025,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine, Beam; public long T; public IntPtr Root, Fg; public bool Pop, Bar, Lost; public int Ups, Pass = -1, Tick = Environment.TickCount; public int Ev; public IntPtr Foc; public bool Gone, Nul; public RecPress Was; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass)
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine, Beam; public long T; public IntPtr Root, Fg; public bool Pop, Bar, Lost; public int Ups, Pass = -1, Tick = Environment.TickCount; public int Ev; public bool Gone, Nul; public RecPress Was; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass)
 
   public RecCore Core;
   volatile bool active; volatile uint clipAt, clipOut;   // 📋 멈출 때의 클립보드 번호 · 녹화 밖에서 복사한 것의 번호
@@ -16288,7 +16287,7 @@ public class RecHook {
           if (eaten == vk) { if (up) eaten = 0; return new IntPtr(1); }   // 메뉴에서 고른 숫자 키: 꾹 눌러도 글자로 안 들어가게
           if (Active && down && Menu != null && Digit(vk) > 0) { eaten = vk; Choose(Digit(vk)); return new IntPtr(1); }
           if (Active && down && !IsShift(vk) && !IsCtrl(vk) && !IsAlt(vk)) Close7();
-          if (Active && (IsWin(vk) || ((GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) & 0x8000) != 0 || !Mine(GetForegroundWindow()))) {   /* 녹화 창이 앞이어도 Win+R 같은 것은 하려던 일 */ Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.Lost = lost; r.Ev = (int)k.time; r.T = Now; if (down || lost) { r.Pass = NativePass(); if (r.Pass < 0) r.Foc = NativeFocus(); r.Fg = GetForegroundWindow(); if (vk == 0x56 || vk == 0x43 || vk == 0x58) r.Clip = McClip.No(); } q.Enqueue(r); wake.Set(); }
+          if (Active && (IsWin(vk) || ((GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) & 0x8000) != 0 || !Mine(GetForegroundWindow()))) {   /* 녹화 창이 앞이어도 Win+R 같은 것은 하려던 일 */ Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.Lost = lost; r.Ev = (int)k.time; r.T = Now; if (down || lost) { r.Pass = NativePass(); r.Fg = GetForegroundWindow(); if (vk == 0x56 || vk == 0x43 || vk == 0x58) r.Clip = McClip.No(); } q.Enqueue(r); wake.Set(); }
         }
       }
     } catch { Errors++; }
@@ -16492,12 +16491,6 @@ public class RecHook {
       return (GetStyle(g.focus, -16) & 0x20) != 0 ? 1 : 0;
     } catch { return -1; }
   }
-  // 키를 누른 그때 키보드가 있던 창(칸). 브라우저는 칸이 달라도 창이 같아 뺌
-  static IntPtr NativeFocus() {
-    try { GUITI g = new GUITI(); g.size = Marshal.SizeOf(typeof(GUITI)); if (!GetGUIThreadInfo(0, ref g) || g.focus == IntPtr.Zero) return IntPtr.Zero; StringBuilder b = new StringBuilder(80); ClassOf(g.focus, b, 80); return b.ToString().StartsWith("Chrome_", StringComparison.Ordinal) ? IntPtr.Zero : g.focus; } catch { return IntPtr.Zero; }
-  }
-  // 잠깐 멈춘 프로그램에 치고 바로 Enter 까지 친 때: 답할 때까지 기다렸다가(3초) 아직 그 칸이면 비밀번호 칸인지 앎. 딱 그 창이 칸일 때만 (한 창에 칸이 여럿인 프로그램은 모름)
-  static int SameBox(IntPtr h) { IntPtr z; if (h == IntPtr.Zero || SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out z) == IntPtr.Zero) return -1; return RecUia.Within<int>(delegate () { return RecUia.PassAt(h); }, 1500, -1); }
   bool Moved() { foreach (Raw r in q.ToArray()) if (r.Kind == 1 || r.Kind == 4 && !r.Up && (r.Vk == 0x09 || r.Vk == 0x0D || r.Vk == 0x1B)) return true; return false; }   // 읽는 사이에 다른 칸으로 갔을 수 있음 → 지금 키보드가 있는 칸은 이 글자의 칸이 아닐 수 있음
   static string Spell(List<List<int[]>> keys, int from, int how) {   // 친 글자. how: 0 = 적은 대로 · 1 = 한/영을 거꾸로 · 2 = 모두 영문 · 3 = 모두 한글
     StringBuilder b = new StringBuilder();
@@ -16863,7 +16856,7 @@ public class RecHook {
       hangul = HangulNow();
       int st = r.Pass; if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1); if (st < 0 && !Moved()) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 1500, -1);   // 오류·시간 초과 = 모름
       if (Core.UseNames && st >= 0 && !Moved()) g = Grab();
-      if (Moved()) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; } } if (st < 0) st = SameBox(r.Foc);   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
+      if (Moved()) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
       pw = st == 1; pwUnk = st < 0;
     }
     else if (plain && !shift && fill == null && deal == null && vk >= 0x23 && vk <= 0x28) g = ahead;   // Tab 으로 간 목록에서 화살표·Home·End 로 고르기
