@@ -1,0 +1,8 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>늦은 훅 시험</title>
+<!-- 개발용(배포와 무관): PC 가 멈칫한 사이에 누른 것도 녹화되는지. 누른 차례가 아래에 쌓임 -->
+<style>body{font:18px sans-serif;margin:30px}button{font:18px sans-serif;width:150px;height:60px;margin:12px}</style>
+<div id="b"></div><p id="log">차례:</p><button id="reset">처음으로</button>
+<script>
+for (const n of ['하나', '둘', '셋', '넷', '다섯', '여섯']) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { log.textContent += ' ' + n; }; document.getElementById('b').append(b); }
+const log = document.getElementById('log'); document.getElementById('reset').onclick = () => { log.textContent = '차례:'; };
+</script></html>

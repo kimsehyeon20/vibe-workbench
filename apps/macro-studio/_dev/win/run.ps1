@@ -56,9 +56,13 @@ function Win([string]$name){ foreach($w in (Wins)){ if($w.Current.Name -eq $name
 function Look([string]$why){   # 사진은 밖에서 못 볼 수 있어, 떠 있는 창과 그 안의 글을 기록에
   Write-Host ("  --- 지금 화면 ($why)"); foreach($w in (Wins)){ try {
     $c = $w.Current; Write-Host ("  [창] '" + $c.Name + "' · " + $c.ClassName + ' · ' + $c.BoundingRectangle + ' · pid ' + $c.ProcessId); if($c.ClassName -in 'Progman', 'Shell_TrayWnd', 'WorkerW'){ continue }
-    $n = 0; foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { $t = [string]$e.Current.Name; if($t.Trim() -ne ''){ $n++; if($n -le $(if($c.Name -like '매크로 설계소*' -or $c.Name -like '동작 녹화*'){ 26 } else { 8 })){ Write-Host ('     ' + $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ': ' + $t.Substring(0, [Math]::Min(150, $t.Length)).Replace("`n", ' / ')) } } } catch {} }
+    $n = 0; $rn = @(); if($c.Name -like '매크로 설계소*'){ try { $rn = @((Ws).loops | ForEach-Object { [string]$_.name }) } catch {} }   # 작업방 이름은 빼고 (결과 글이 보이게)
+    foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { $t = [string]$e.Current.Name; if($t.Trim() -ne '' -and $t -notlike '*할 일 더 보기' -and -not ($c.Name -like '매크로 설계소*' -and $rn -contains $t)){ $n++; if($n -le $(if($c.Name -like '매크로 설계소*' -or $c.Name -like '동작 녹화*'){ 45 } else { 8 })){ Write-Host ('     ' + $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ': ' + $t.Substring(0, [Math]::Min(150, $t.Length)).Replace("`n", ' / ')) } } } catch {} }
   } catch {} }
   $er = Join-Path $env:LOCALAPPDATA 'MacroStudio\error.txt'; if(Test-Path -LiteralPath $er){ Write-Host ([System.IO.File]::ReadAllText($er, $utf8)) }
+  try { $m = Get-CimInstance Win32_OperatingSystem; Write-Host ('  [메모리] 남은 램 ' + [int]($m.FreePhysicalMemory / 1024) + 'MB · 더 쓸 수 있는 것 ' + [int]($m.FreeVirtualMemory / 1024) + ' / ' + [int]($m.TotalVirtualMemorySize / 1024) + 'MB') } catch {}
+  try { foreach($v in @(Get-WinEvent -FilterHashtable @{ LogName = 'Application', 'System'; Level = 1, 2; StartTime = [DateTime]::Now.AddMinutes(-3) } -MaxEvents 6 -ErrorAction Stop)){ $z = ([string]$v.Message -replace '\s+', ' '); Write-Host ('  [윈도우 기록] ' + $v.TimeCreated.ToString('HH:mm:ss') + ' ' + $v.ProviderName + ': ' + $z.Substring(0, [Math]::Min(260, $z.Length))) } } catch {}
+  try { Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and [string]$_.CommandLine -like ('*' + $App + '*') } | ForEach-Object { $z = [string]$_.CommandLine; Write-Host ('  [도는 것] ' + $_.ProcessId + ' ← ' + $_.ParentProcessId + ' ' + $z.Substring(0, [Math]::Min(200, $z.Length))) } } catch {}
   Write-Host ('  프로그램: ' + $(if($p){ if($p.HasExited){ '끝남 ' + $p.ExitCode } else { '돌고 있음' } } else { '없음' }))
 }
 function Part($w, [string]$like, [string]$type = ''){ foreach($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)){ try { if($e.Current.Name -like $like -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -eq "ControlType.$type")){ return $e } } catch {} }; return $null }
@@ -123,8 +127,10 @@ function Chain($e){ $s = ''; for($i = 0; $i -lt 9 -and $e; $i++){ $s += $e.Curre
 function Mid($e){ $r = $e.Current.BoundingRectangle; [Hand]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 # 녹화기는 프로그램이 보낸 입력을 일부러 안 적음(제 재생을 다시 녹화하지 않게) → 이 시험의 마우스·키보드도 프로그램이 보낸 것이라, 시험용 폴더의 녹화기만 그 거르기를 끔
 # -Slow = 느린 PC 흉내: 첫 동작이 적힌 바로 뒤 녹화 창(화면 줄기)이 3초 멈춤 → 그사이의 클릭·키도 다 적혀야 함
-function TestRec([switch]$Slow, [switch]$Why){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {'); $n0 = $rt.Length
+# -Late = 훅 줄기만 2.5초 멈춤(임시 폴더에 rec-late.txt 가 생기면 한 번): 윈도우가 그사이의 누름을 훅에 안 알려 줌 → 그래도 다 적혀야 함
+function TestRec([switch]$Slow, [switch]$Why, [switch]$Late){ $rf = Join-Path $App 'tools\record.ps1'; $rt = [System.IO.File]::ReadAllText($rf, $utf8); $r2 = $rt.Replace('if ((m.flags & 3) == 0) {', 'if (true) {').Replace('if ((k.flags & 0x10) == 0 && (down || up)) {', 'if (down || up) {'); $n0 = $rt.Length
 if($Slow){ $tick = '    $sig = $hook.Signal'; Ok ($r2.Contains($tick)) '(느린 PC 흉내를 넣을 자리)'; $r2 = $r2.Replace($tick, '    if($script:rec -and -not $script:slow -and $core.Snapshot().Length -ge 2){ $script:slow = 1; [System.Threading.Thread]::Sleep(3000) }' + "`r`n" + $tick); $n0 = $r2.Length + 1 }
+if($Late){ $tick = 'if (m.message == 0x113) Beat();'; Ok ($r2.Contains($tick)) '(늦은 훅 흉내를 넣을 자리)'; $r2 = $r2.Replace($tick, 'if (m.message == 0x113) { Beat(); string lf = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rec-late.txt"); if (System.IO.File.Exists(lf)) { System.IO.File.Delete(lf); Thread.Sleep(2500); } }'); $n0 = $r2.Length + 1 }
 if($Why){   # 이름으로 못 적었거나 누르기 전 것으로 바꾼 누름마다 무엇이 보였는지 한 줄 (녹화한 폴더의 시험용 사본에만)
   $say = 'RecTarget v = o == null ? null : RecUia.Vanished(o, x, y, r.Tick, downTarget, 900); if (v != null) downTarget = v;'; Ok ($r2.Contains($say)) '(까닭을 적을 자리)'
   $r2 = $r2.Replace($say, 'int w0 = Environment.TickCount; RecTarget d0 = downTarget; ' + $say + @'

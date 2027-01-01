@@ -16,8 +16,33 @@ int UnhookWindowsHookEx(intptr_t h) { if (h == 14) hMouse = 0; else hKey = 0; re
 /* 훅만 받는 줄기(RecHook.Pump): 진짜처럼 WM_QUIT 이 올 때까지 GetMessage 에서 기다림. 시험의 Fake… 는 부른 줄기에서 바로 훅을 부름 */
 static volatile uint32_t quitFor;
 uint32_t GetCurrentThreadId(void) { return (uint32_t)syscall(SYS_gettid); }
-int PostThreadMessage(uint32_t th, uint32_t msg, intptr_t w, intptr_t l) { if (msg == 0x12) quitFor = th; return 1; }
-int GetMessage(void *m, intptr_t h, uint32_t a, uint32_t b) { while (quitFor != GetCurrentThreadId()) usleep(1000); quitFor = 0; return 0; }
+/* 원시 입력(훅이 놓친 누름을 듣는 줄기): FakeRaw 가 넣은 것을 WM_INPUT 으로, 부탁(0x8001)은 그대로. 훅 줄기에는 0.1초마다 WM_TIMER — FakeStall(1) 이면 멈칫한 것 */
+typedef struct { intptr_t hwnd; uint32_t message; intptr_t w, l; uint32_t time; PT pt; uint32_t more; } FMSG;
+typedef struct { int f, data, x, y, dev; uint32_t time; } RAWIN;
+static RAWIN raws[256]; static volatile int rawN, rawAt, stall, ping; static volatile uint32_t earBy, tickBy;
+int PostThreadMessage(uint32_t th, uint32_t msg, intptr_t w, intptr_t l) { if (msg == 0x12) quitFor = th; if (msg == 0x8001 && th == earBy) ping = (int)w; return 1; }
+static int rawMsg(FMSG *m) { if (rawAt >= rawN) return 0; RAWIN *r = &raws[rawAt & 255]; m->message = 0xFF; m->w = 0; m->l = rawAt + 1; m->time = r->time; m->pt.x = r->x; m->pt.y = r->y; rawAt++; return 1; }
+int GetMessage(void *v, intptr_t h, uint32_t a, uint32_t b) {
+  FMSG *m = (FMSG *)v; uint32_t me = GetCurrentThreadId();
+  for (int i = 0; quitFor != me; i++) {
+    usleep(1000);
+    if (me == earBy) { if (rawMsg(m)) return 1; if (ping) { m->message = 0x8001; m->w = ping; ping = 0; return 1; } }
+    else if (me == tickBy && i >= 100 && !stall) { m->message = 0x113; return 1; }
+  }
+  quitFor = 0; return 0;
+}
+intptr_t SetTimer(intptr_t h, intptr_t id, uint32_t ms, intptr_t f) { tickBy = GetCurrentThreadId(); return 1; }
+intptr_t CreateWindowExW(uint32_t ex, void *c, void *n, uint32_t st, int x, int y, int w, int h, intptr_t p, intptr_t m, intptr_t in, intptr_t q) { return 200; }
+int DestroyWindow(intptr_t h) { return 1; }
+intptr_t DispatchMessage(void *m) { return 0; }
+int RegisterRawInputDevices(void *d, uint32_t n, uint32_t size) { rawN = rawAt = 0; ping = 0; stall = 0; earBy = GetCurrentThreadId(); return 1; }
+uint32_t GetRawInputData(intptr_t h, uint32_t what, uint8_t *b, uint32_t *size, uint32_t head) {
+  RAWIN *r = &raws[(h - 1) & 255]; for (int i = 0; i < 48; i++) b[i] = 0;
+  *(uint32_t *)(b + 4) = 48; *(intptr_t *)(b + 8) = r->dev; *(uint16_t *)(b + head + 4) = (uint16_t)r->f; *(int16_t *)(b + head + 6) = (int16_t)r->data; return 48;
+}
+void FakeRaw(int flags, int data, int x, int y, int dev, int time) { RAWIN r = { flags, data, x, y, dev, (uint32_t)time }; raws[rawN & 255] = r; rawN++; }
+void FakeStall(int on) { stall = on; }
+int IsWindowEnabled(intptr_t h) { return 1; }
 static uint32_t hookBy;
 intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { hookBy = GetCurrentThreadId(); if (id == 14) hMouse = fn; else hKey = fn; return id; }
 int FakeApart(void) { return hookBy && hookBy != GetCurrentThreadId(); }   /* 훅을 건 줄기가 부른 줄기(화면)와 다른가 */
@@ -35,7 +60,7 @@ intptr_t GetKeyboardLayout(uint32_t th) { return 0x0409; }
 intptr_t ImmGetDefaultIMEWnd(intptr_t h) { return 0; }
 intptr_t SendMessageTimeout(intptr_t h, uint32_t m, intptr_t w, intptr_t l, uint32_t f, uint32_t ms, intptr_t *res) { *res = 0; return 0; }
 uint32_t GetDoubleClickTime(void) { return 500; }
-int GetSystemMetrics(int i) { return 4; }
+int GetSystemMetrics(int i) { return i == 23 ? 0 : 4; }
 intptr_t SetThreadDpiAwarenessContext(intptr_t v) { return 1; }
 int GetCursorPos(PT *p) { *p = cur; return 1; }
 int16_t GetAsyncKeyState(int k) { int t = tapped[k & 255]; tapped[k & 255] = 0; return (int16_t)((held[k & 255] ? 0x8000 : 0) | t); }   /* 1 = 지난번에 본 뒤로 눌린 적 있음 */
@@ -79,8 +104,10 @@ void FakeOnKey(KEYCB k, HITCB h) { onKey = k; onHit = h; }
 void FakeFront(char *name) { int i = 0; for (; name[i] && i < 63; i++) front[i] = name[i]; front[i] = 0; }
 /* 시험이 부름. 돌려주는 값 = 훅의 답(1 = 다른 프로그램에 안 넘김, 0 = 넘김, -1 = 훅이 없음) */
 void FakeCursor(int x, int y) { cur.x = x; cur.y = y; }
-int FakeKey(int vk, int down) { KBLL k = { (uint32_t)vk, 0, 0, 0, 0 }; return hKey ? (int)hKey(0, down ? 0x100 : 0x101, (intptr_t)&k) : -1; }
+static uint32_t at; void FakeTime(int t) { at = (uint32_t)t; }   /* 이 뒤에 누르는 키의 때 */
+int FakeKey(int vk, int down) { KBLL k = { (uint32_t)vk, 0, 0, at, 0 }; return hKey ? (int)hKey(0, down ? 0x100 : 0x101, (intptr_t)&k) : -1; }
 int FakeMouse(int msg, int x, int y) { MSLL m = { { x, y }, 0, 0, 0, 0 }; FakeCursor(x, y); return hMouse ? (int)hMouse(0, msg, (intptr_t)&m) : -1; }
+int FakeMouseAt(int msg, int x, int y, int time) { MSLL m = { { x, y }, 0, 0, (uint32_t)time, 0 }; FakeCursor(x, y); return hMouse ? (int)hMouse(0, msg, (intptr_t)&m) : -1; }
 int FakeWheel(int d, int x, int y) { MSLL m = { { x, y }, (uint32_t)d << 16, 0, 0, 0 }; FakeCursor(x, y); return hMouse ? (int)hMouse(0, 0x20A, (intptr_t)&m) : -1; }
 void FakeBack(int on) { back = on; }   /* 누르는 곳이 맨 앞 창이 아님 */
 int FakePassed(void) { return passed; }
@@ -89,7 +116,7 @@ int FakeActed(void) { return acted; }
 static int hotVk, hotHits; static uint32_t hotBy;
 int RegisterHotKey(intptr_t h, int id, uint32_t mods, uint32_t vk) { if (hotVk) return 0; hotVk = (int)vk; hotHits = 0; hotBy = GetCurrentThreadId(); return 1; }
 int UnregisterHotKey(intptr_t h, int id) { if (hotBy != GetCurrentThreadId()) return 0; hotVk = 0; return 1; }
-int PeekMessage(void *m, intptr_t h, uint32_t a, uint32_t b, uint32_t rm) { if (hotBy != GetCurrentThreadId() || !hotHits) return 0; hotHits--; return 1; }
+int PeekMessage(void *m, intptr_t h, uint32_t a, uint32_t b, uint32_t rm) { if (a == 0xFF) return rawMsg((FMSG *)m); if (hotBy != GetCurrentThreadId() || !hotHits) return 0; hotHits--; return 1; }
 int FakeHot(int press) { if (press && hotVk) hotHits++; return hotVk; }
 void FakeHold(int vk, int down) { if (down && !held[vk & 255]) tapped[vk & 255] = 1; held[vk & 255] = down; }   /* 누르고 있는 키 (GetAsyncKeyState) */
 int FakeClicks(void) { int n = clicks; clicks = 0; return n; }   /* 녹화기 재생이 누른 횟수 (읽으면 0으로) · 마지막으로 누른 자리 */
