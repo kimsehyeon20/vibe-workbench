@@ -32,7 +32,7 @@ const PC = () => {   // 가짜 PC 쪽: 정해 둔 일에 그럴듯하게 답함 
 };
 const MONKEY = async ([seed, K]) => {
   let a = seed * 2654435761 >>> 0; const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__rnd = rnd;
-  const pick = l => l[Math.floor(rnd() * l.length)], trail = [], bad = [];
+  const pick = l => l[Math.floor(rnd() * l.length)], trail = window.__trail = [], bad = [];
   const VAL = ['', '0', '-1', '999999', '1.5', 'abc', '한글 "따옴표" \'작은\' 끝', '{부서}', '{오늘}', '{없는것}', '<img src=x onerror=window.__xss=1>', '$(calc) `n %PATH%', 'A1', 'B2:C9', 'C:\\Users\\홍\\자료 (1).xlsx', 'https://a.example/?a=1&b=2', '😀👨‍👩‍👧', '12:30', '2026-12-23', '   ', 'a\nb\r\nc', '\u2028x\u0000', 'x'.repeat(300), "'; Remove-Item x #", 'ctrl+c', '1e99', '٣'];
   window.confirm = () => rnd() < 0.6; window.alert = () => {}; window.prompt = () => (rnd() < 0.3 ? null : pick(VAL)); window.print = () => {}; const open0 = window.open; window.open = () => null;
   window.addEventListener('error', e => bad.push('화면 오류: ' + e.message + ' @' + String(e.filename).split('/').pop() + ':' + e.lineno)); window.addEventListener('unhandledrejection', e => bad.push('안 받은 오류: ' + (e.reason && e.reason.message || e.reason)));
@@ -78,12 +78,23 @@ const MONKEY = async ([seed, K]) => {
   return { bad, calls: window.__calls || {}, trail: trail.slice(-(window.__tail || 9)), noid: (() => { const r = []; state.loops.forEach(l => walkSteps(l.steps, s => { if (!s.id) r.push(JSON.stringify(s).slice(0, 200)); })); return r; })(), n: trail.length, used: Object.keys(used).length, kinds: (() => { const k = {}; state.loops.forEach(l => walkSteps(l.steps, s => { k[s.type] = (k[s.type] || 0) + 1; })); return k; })(), nl: state.loops.length, top: Object.entries(used).sort((x, y) => y[1] - x[1]).slice(0, 8).map(x => x.join('×')), loops: state.loops.map(l => ({ ps: genPS1(l), py: genPY(l), ahk: genAHK(l) })) };
 };
 const b = await pw.chromium.launch(); let bad = 0, acts = 0, i = 0; const t0 = Date.now(), kinds = new Map();
+// 안 끝났을 때: 화면이 살아 있으면 마지막에 누른 것들, 굳었으면(끝없이 도는 코드) 그때 돌던 함수들
+async function stuckAt(p, dbg) {
+  const soon = (x, ms) => Promise.race([x, new Promise(r => setTimeout(() => r(null), ms))]).catch(() => null);
+  const t = await soon(p.evaluate(() => (window.__trail || []).slice(-14)), 4000); if (t) return ['(화면은 살아 있음)', ...t];
+  if (!dbg) return ['(화면이 굳음)'];
+  const hit = new Promise(r => dbg.once('Debugger.paused', r)); dbg.send('Debugger.pause').catch(() => 0); const h = await soon(hit, 8000); if (!h) return ['(화면이 굳음 — 도는 함수를 못 봄)'];
+  const at = h.callFrames.slice(0, 12).map(f => `${f.functionName || '(이름 없음)'}:${f.location.lineNumber + 1}:${f.location.columnNumber}`);
+  const v = await soon(dbg.send('Debugger.evaluateOnCallFrame', { callFrameId: h.callFrames[0].callFrameId, expression: 'JSON.stringify((window.__trail || []).slice(-8))', returnByValue: true }), 4000);
+  return ['(화면이 굳음)', '돌던 함수 ' + at.join(' < '), '누른 것 ' + (v && v.result && v.result.value)];
+}
 async function worker() {
   while (i < N) {
-    const seed = S0 + i++, desk = seed % 2 === 0, wide = seed % 3 === 0, cx = await b.newContext({ viewport: desk ? { width: wide ? (seed % 4 === 0 ? 1280 : 1040) : 760, height: 820 } : { width: 390, height: 780 } }), p = await cx.newPage(); await p.route(/^https?:/, r => r.abort()); if (desk) await p.addInitScript(PC);
+    const seed = process.env.SAME ? (i++, S0) : S0 + i++, desk = seed % 2 === 0, wide = seed % 3 === 0, cx = await b.newContext({ viewport: desk ? { width: wide ? (seed % 4 === 0 ? 1280 : 1040) : 760, height: 820 } : { width: 390, height: 780 } }), p = await cx.newPage(); await p.route(/^https?:/, r => r.abort()); if (desk) await p.addInitScript(PC);
+    const dbg = await cx.newCDPSession(p).catch(() => null); if (dbg) await dbg.send('Debugger.enable').catch(() => 0);
     const errs = []; p.on('pageerror', e => errs.push(String(e.stack || e.message).split('\n').slice(0, 5).map(x => x.trim().replace(/file:\S*\//, '')).join(' < ')));   // 화면 안에서는 파일로 연 스크립트의 오류 내용이 가려져서(Script error.) 밖에서 받음
     p.on('download', d => d.cancel().catch(() => {})); await p.goto('file://' + app + '/studio.html'); await p.waitForTimeout(120);
-    let r; try { r = await Promise.race([p.evaluate(MONKEY, [seed, K]), new Promise((_, no) => setTimeout(() => no(new Error('60초 안에 안 끝남 (멈춤)')), 60000))]); } catch (e) { r = { bad: ['시험이 끊김: ' + e.message.split('\n')[0]], trail: [], n: 0, loops: [] }; }
+    let r; try { r = await Promise.race([p.evaluate(MONKEY, [seed, K]), new Promise((_, no) => setTimeout(() => no(new Error('60초 안에 안 끝남 (멈춤)')), 60000))]); } catch (e) { r = { bad: ['시험이 끊김: ' + e.message.split('\n')[0]], trail: await stuckAt(p, dbg), n: 0, loops: [] }; }
     if (process.env.SHOW) console.log(seed, r.n, JSON.stringify(r.calls), '서로 다른 것', r.used, '작업방', r.nl, JSON.stringify(r.kinds), (r.top || []).join(' / ')); if (r.stuck) { if (out) await p.screenshot({ path: path.join(out, `stuck-${seed}.png`) }); console.log('갇힌 때:', r.nall, JSON.stringify(r.info, null, 1)); } acts += r.n; if (r.bad.length) { bad++; if (errs.length) r.bad[0] += ' — ' + errs[0]; const k = r.bad[0].replace(/[0-9]+/g, '0').slice(0, 60); kinds.set(k, (kinds.get(k) || 0) + 1); if (kinds.get(k) < 3) console.log(`✗ 씨앗 ${seed}${desk ? ' (PC)' : ' (폰)'}: ${r.bad.slice(0, 2).join(' | ')}\n    ${r.trail.join('  →  ')}`); }
     if (out) r.loops.forEach((l, j) => { fs.writeFileSync(path.join(out, `m${seed}-${j}.ps1`), '\ufeff' + l.ps.replace(/^\ufeff/, '')); fs.writeFileSync(path.join(out, `m${seed}-${j}.py`), l.py); }); await cx.close();
   }
