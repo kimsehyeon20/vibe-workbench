@@ -3,7 +3,7 @@
 /* ===== 저장소 (이 기기에만 저장) ===== */
 const KEY = 'macro-studio';
 /* 앱 판 번호: 받은 파일 첫 줄에도 적혀서, 오류 메시지만 봐도 어느 판으로 받았는지 알 수 있음 (바꿀 때마다 올림) */
-const APP_VERSION = '2027.01.02-2';
+const APP_VERSION = '2027.01.02-3';
 const store = {
   get(d) {
     let v = null; try { v = localStorage.getItem(KEY); return v == null ? d : JSON.parse(v); }
@@ -1528,7 +1528,7 @@ function renderSettings() {
   $('#loop-imgdir').value = l.imgDir || 'images';
   $('#loop-shot').value = l.noShot === true ? 'off' : 'on';   // 📷 오류로 멈춘 화면 사진 (D15)
   $('#loop-daycut').value = String(dayCutOf(l)); cutSay();   // 🌙 하루가 바뀌는 시각
-  $('#loop-hide').value = l.hideLog === true ? 'hide' : 'show'; $('#loop-keep').value = String(logKeepDays(l));   // 📝 실행 기록
+  $('#loop-hide').value = l.logText === true ? 'show' : 'hide'; $('#loop-keep').value = String(logKeepDays(l));   // 📝 실행 기록
   $('#loop-pic').value = l.noPic === true ? 'off' : 'on';   // 📷 녹화할 때 누른 곳의 그림 (K4)
   const pf = $('#loop-folder'); if (pf) pf.textContent = `PC 폴더: macro-studio\\${l.folder}  (이 작업방의 실행 파일·이미지·변수 파일이 여기에)`;
   const ss = $('#settings-sum'); if (ss) ss.textContent = `시작 전 ${l.delay}초 · 동작 사이 ${l.gap}초${l.startAt ? ` · 누르면 ${l.startAt} 까지 기다림` : ''}`;
@@ -1549,7 +1549,7 @@ $('#loop-daycut').onchange = e => { const l = activeLoop(), n = Number(e.target.
 function cutSay() {   // 지금 돌리면 '오늘'이 며칠인지 그때그때 말로
   const c = dayCutOf(activeLoop()), d = cutNow(0, c); $('#loop-daycut-say').textContent = `${c ? `${c === 12 ? '낮 12시' : `오전 ${c}시`} 전까지는 전날로 쳐요. ` : '밤샘 근무처럼 자정이 지나도 전날 날짜로 적어야 하면 고르세요. '}지금 돌리면 '오늘'은 ${d.getMonth() + 1}월 ${d.getDate()}일이에요. 시각(시·분)은 그대로예요.`;
 }
-$('#loop-hide').onchange = e => { const l = activeLoop(); if (e.target.value === 'hide') l.hideLog = true; else delete l.hideLog; save(); toast(e.target.value === 'hide' ? '다음 실행부터 가려요 — 이미 남은 기록은 그대로예요' : '다음 실행부터 넣은 글자도 적어요'); };
+$('#loop-hide').onchange = e => { const l = activeLoop(); if (e.target.value === 'show') l.logText = true; else delete l.logText; save(); toast(e.target.value === 'hide' ? '다음 실행부터 가려요 — 이미 남은 기록은 그대로예요' : '다음 실행부터 넣은 글자도 적어요'); };
 $('#loop-keep').onchange = e => { const l = activeLoop(), n = Number(e.target.value); if (LOG_KEEP.includes(n)) l.logKeep = n; else delete l.logKeep; save(); toast(n ? `다음 실행부터, 시작할 때 ${n}일 지난 기록을 지워요 (되돌릴 수 없어요)` : '이제 기록을 지우지 않아요'); };
 $('#loop-pic').onchange = e => { const l = activeLoop(); if (e.target.value === 'off') l.noPic = true; else delete l.noPic; save(); toast(e.target.value === 'off' ? '다음 녹화부터 안 남겨요 — 이미 남긴 그림은 PC 폴더의 녹화그림 폴더를 지우면 돼요' : '다음 녹화부터 남겨요'); };
 $('#loop-imgdir').oninput = e => { activeLoop().imgDir = e.target.value; save(); };
@@ -4349,7 +4349,7 @@ public static class McIcon {
 const ONE_NAME = 'MacroStudio-run';   // 🖥️ 한 번에 하나만 도는 자물쇠 이름 (K7: 무설치·파이썬이 같이 씀)
 let genCut = 0;   // 하루가 바뀌는 시각 (작업방 설정 dayCut)
 function cutFor(s) { return TIME_PARTS.has(s.datePart) ? 0 : genCut; }
-let genHide = false;   // 실행 기록에서 넣은 글자를 가리나 (작업방 설정 hideLog)
+let genHide = true;   // 실행 기록에서 넣은 글자를 가리나 (작업방 설정 logText 를 켜면 그대로 적음)
 let genShot = true;   // 만드는 중인 매크로가 오류 화면 사진을 남기나 (작업방 설정 noShot)
 let pyPackMode = false;   // genPY 가 파이썬 묶음용을 만드는 중인지
 function psErrMsgs(imgName) {
@@ -11890,7 +11890,7 @@ function genPS1(l, opts = {}) {
   const pack = !!opts.pack;   // PC로 받기(macro-studio 폴더) 안의 macro.ps1 이면 true
   psPackMode = pack;
   genClipMade = new Set(clipImgNames(l));
-  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.hideLog === true; genCut = dayCutOf(l); genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
+  genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.logText !== true; genCut = dayCutOf(l); genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
   genHeal = healMode(l); genRoot = l.steps;
   const P = [], typing = needsType(l.steps);
   P.push('# -*- 매크로: ' + (l.name || '').replace(/[\r\n]/g, ' ') + ` (설계소 ${APP_VERSION}) -*-`);
@@ -13213,7 +13213,7 @@ function genPY(l, opts = {}) {
   const src = l; l = flatCalls(l);
   const pack = !!opts.pack;   // PC로 받기(파이썬 묶음)용이면 variables.txt 만들기 + --capture/--editvars 지원
   refreshOrphans(l);
-  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.hideLog === true; genCut = dayCutOf(l); genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
+  pyPackMode = pack; genClipMade = new Set(clipImgNames(l)); genSecrets = new Set(secretVarNames(l)); genShot = l.noShot !== true; genHide = l.logText !== true; genCut = dayCutOf(l); genHeal = healMode(l); genRoot = l.steps; genXy = xyAfterSet(l.steps); genAfter = afterPlan(l.steps); genKeep = clipPlan(l.steps, genSecrets); genGo = goAfterSet(l.steps); genWeb = needsWeb(l.steps); genGuard = needsGuard(l.steps); genView = needsView(l.steps); genWinUrl = anyStep(l.steps, s => winUrl(s) !== ''); genDir = anyStep(l.steps, s => folderOf(s) !== ''); genHome = needsHome(l.steps); genOne = needsOne(l.steps); genOpen = openPlan(l.steps); genOver = anyStep(l.steps, overOf); genRead = needsRead(l.steps); genFresh = freshVars(l.steps); genSet = needsSet(l.steps); genAlt = needsAlt(l.steps); genRow = needsRow(l.steps); genCell = needsCell(l.steps);
   const P = [];
   P.push('# -*- coding: utf-8 -*-');
   P.push(`# 매크로: ${(l.name || '').replace(/[\r\n]/g, ' ')} (설계소 ${APP_VERSION})`);
@@ -20250,7 +20250,7 @@ function pyDryFns() {
     '        g["ai_ask"] = lambda q, kind, opts, *a, **k: human_ask("[시험 — AI 대신 사람에게] " + str(q), kind, opts)',
   ];
 }
-/* 🙈 실행 기록에서 넣은 글자 가리기 (작업방 설정 hideLog). 실행할 때 생기는 말에는 원래 값이 안 들어가므로(글자 수·칸 수만) 동작 이름에 든 것만 가리면 됨. {변수}만 적힌 것은 값이 아니라 그대로 */
+/* 🙈 실행 기록에서 넣은 글자 가리기 (처음부터. 작업방 설정 logText = 그대로 적기). 실행할 때 생기는 말에는 원래 값이 안 들어가므로(글자 수·칸 수만) 동작 이름에 든 것만 가리면 됨. {변수}만 적힌 것은 값이 아니라 그대로 */
 const LOG_HID = '●●●●';
 function logHide(s) {
   if (!genHide || !s) return s; const typed = v => !!String(v ?? '').replace(/\{[^{}\s]{1,40}\}/g, '').trim();
