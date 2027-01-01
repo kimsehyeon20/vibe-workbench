@@ -41,21 +41,25 @@ if (T.pwsh) {
 /* ---------- 페이지 안의 다른 것이 덮은 단추 ---------- */
 const PAGE = more => [['', 'w', 'Window', '창', 0, 0, 1000, 800, ''], ['w', 'd', 'Document', '결재', 0, 50, 1000, 750, ''], ['d', 'g', 'Group', '', 0, 100, 1000, 300, ''], ['g', 'b', 'Button', '승인', 100, 200, 100, 40, ''], ['b', 'bt', 'Text', '승인', 120, 210, 60, 20, ''], ...more];
 const OVER = [['free', [], ''], ['pop', [['d', 'm', 'Group', '공지', 50, 150, 400, 300, ''], ['m', 'x', 'Button', '닫기', 90, 190, 200, 60, '']], "'닫기'"], ['noname', [['d', 'm', 'Group', '', 50, 150, 400, 300, '']], '다른 것'], ['again', [['d', 'b2', 'Button', '승인', 100, 200, 100, 40, '']], ''], ['veil', [['d', 'v', 'Document', '막', 0, 50, 1000, 750, '']], "'막'"], ['beside', [['d', 'm', 'Button', '반려', 210, 200, 100, 40, '']], '']];
+// 자리로 물은 답을 믿을 수 없는 것 (진짜 엣지에서 잰 것): 메뉴·고르기 항목·탭은 새 답이 안 옴, 알림 창의 단추는 늘 밑의 페이지가 답함 → 덮였다고 하지 않음
+const KIND = t => [...PAGE([]).map(n => n[1] === 'b' ? [...n.slice(0, 2), t, ...n.slice(3)] : n), ['d', 'm', 'Group', '공지', 50, 150, 400, 300, '']];
+const MUTE = [...['MenuItem', 'ListItem', 'TabItem', 'CheckBox', 'RadioButton'].map(t => [t, KIND(t), '']), ['Hyperlink', KIND('Hyperlink'), "'공지'"],
+  ['alert', [['', 'w', 'Window', '창', 0, 0, 1000, 800, ''], ['w', 'al', 'Window', '이 페이지에는', 50, 150, 300, 150, ''], ['al', 'b', 'Button', '확인', 100, 200, 100, 40, ''], ['w', 'd', 'Document', '결재', 0, 50, 1000, 750, '']], '']];
 const CLICK = { id: 'a', type: 'webclick', name: '승인', match: 'exact', ctype: 'button', win: '', nth: 1, act: 'click', button: 'left', double: false, dx: 0, dy: 0, retries: 1, every: 0, notfound: 'pause', atX: 150, atY: 220, rec: { name: '승인', ctype: 'button', nth: 1, count: 1, off: 0, dx: 0, dy: 0, zone: 'page', url: 'https://ep.kr/a', app: 'msedge', title: '결재' } };
 const OPS = G.genPS1(LOOP([CLICK])), OPY = G.genPY(LOOP([CLICK]));
-ok(OPS.includes('function PageOver') && OPY.includes('def page_over') && !G.genPS1(LOOP([{ ...CLICK, rec: { ...CLICK.rec, zone: '' } }])).includes('PageOver') && !G.genPY(LOOP([{ ...CLICK, ctype: 'checkbox' }])).includes('page_over'), '녹화한 페이지 안의 누르기에만 (체크 칸·창 밖은 빼고)');
+ok(OPS.includes('function PageOver') && OPY.includes('def page_over') && !G.genPS1(LOOP([{ ...CLICK, rec: { ...CLICK.rec, zone: '' } }])).includes('PageOver') && ['checkbox', 'menuitem', 'tab', 'listitem'].every(ctype => !G.genPY(LOOP([{ ...CLICK, ctype }])).includes('page_over')), '녹화한 페이지 안의 누르기에만 (체크 칸·메뉴·탭·창 밖은 빼고)');
 if (T.pwsh) {
   const fn = n => psFn(OPS, n), r = runPs(out, T.pwsh, OPS, [fn('PageOver'), fn('PageClear'), 'function DrySay($m){}', "function ErrorPause($w){ $script:LOG += $w; return 'skip' }",
-    ...OVER.map(([k, m]) => `${psTree(PAGE(m), 'd')}; $script:webEl = [FakeUia]::At('b'); '${k} ' + (PageOver 150 220)`),
+    ...OVER.map(([k, m]) => `${psTree(PAGE(m), 'd')}; $script:webEl = [FakeUia]::At('b'); '${k} ' + (PageOver 150 220)`), ...MUTE.map(([k, t]) => `${psTree(t, 'd')}; $script:webEl = [FakeUia]::At('b'); '${k} ' + (PageOver 150 220)`),
     `${psTree(PAGE(OVER[1][1]), 'd')}; $script:webEl = [FakeUia]::At('b'); $script:LOG = @(); 'ask ' + (PageClear 150 220) + '|' + ($script:LOG -join ';')`, "$script:LOG = @(); 'go ' + (PageClear 150 220 $false) + '|' + ($script:LOG -join ';')", "$script:webEl = $null; 'none ' + (PageClear 150 220)"], 'over'), g = keyed(r.out);
-  OVER.forEach(([k, , w]) => eq(g[k] || '', w, `무설치 덮임 ${k} ${g[k] === undefined ? r.err.slice(0, 300) : ''}`));
+  [...OVER, ...MUTE].forEach(([k, , w]) => eq(g[k] || '', w, `무설치 덮임 ${k} ${g[k] === undefined ? r.err.slice(0, 300) : ''}`));
   eq([g.ask, g.go, g.none], ["False|누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요", "False|[주의] 누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요", 'True'], '무설치: 덮여 있으면 안 누르고 묻기·건너뛰기');
 }
 {
   const block = OPY.slice(OPY.indexOf('def page_over('), OPY.indexOf('\n\n', OPY.indexOf('def page_clear('))).split(/\n(?=\S)/).filter(x => /^(def page_|# =====)/.test(x)).join('\n');
-  const r = runPy(out, T.py || 'python3', OPY, [`exec(${JSON.stringify(block)}, g)`, "g['error_pause'] = lambda w, keys='': (LOG.append(w), 'skip')[1]", ...OVER.map(([k, m]) => `build(${JSON.stringify(PAGE(m))}, 'd'); g['_web_el'][0] = fake_uia._S['ids']['b']; print('${k}', g['page_over'](150, 220))`),
+  const r = runPy(out, T.py || 'python3', OPY, [`exec(${JSON.stringify(block)}, g)`, "g['error_pause'] = lambda w, keys='': (LOG.append(w), 'skip')[1]", ...OVER.map(([k, m]) => `build(${JSON.stringify(PAGE(m))}, 'd'); g['_web_el'][0] = fake_uia._S['ids']['b']; print('${k}', g['page_over'](150, 220))`), ...MUTE.map(([k, t]) => `build(${JSON.stringify(t)}, 'd'); g['_web_el'][0] = fake_uia._S['ids']['b']; print('${k}', g['page_over'](150, 220))`),
     `build(${JSON.stringify(PAGE(OVER[1][1]))}, 'd'); g['_web_el'][0] = fake_uia._S['ids']['b']; LOG.clear(); print('ask', g['page_clear'](150, 220), LOG[0], sep='|')`, "LOG.clear(); print('go', g['page_clear'](150, 220, False), LOG[0], sep='|')"].join('\n'), 'over'), g = keyed(r.out.replace(/^(ask|go)\|/gm, '$1 '));
-  OVER.forEach(([k, , w]) => eq(g[k] || '', w, `파이썬 덮임 ${k} ${g[k] === undefined ? r.err.slice(-300) : ''}`));
+  [...OVER, ...MUTE].forEach(([k, , w]) => eq(g[k] || '', w, `파이썬 덮임 ${k} ${g[k] === undefined ? r.err.slice(-300) : ''}`));
   eq([g.ask, g.go], ["False|누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요", "False|[주의] 누를 것을 페이지 안의 '닫기' 이(가) 덮고 있어 누르지 않았어요"], '파이썬: 덮여 있으면 안 누르고 묻기·건너뛰기');
 }
 

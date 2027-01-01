@@ -15842,7 +15842,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine, Beam; public long T; public IntPtr Root, Fg; public bool Pop, Bar; public int Ups, Pass = -1, Tick = Environment.TickCount; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass)
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine, Beam; public long T; public IntPtr Root, Fg; public bool Pop, Bar, Lost; public int Ups, Pass = -1, Tick = Environment.TickCount; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass)
 
   public RecCore Core;
   volatile bool active; volatile uint clipAt, clipOut;   // 📋 멈출 때의 클립보드 번호 · 녹화 밖에서 복사한 것의 번호
@@ -15925,7 +15925,7 @@ public class RecHook {
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
     mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
-    quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue;
+    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue;
     ManualResetEvent set = new ManualResetEvent(false);
     hookTh = new Thread(delegate () { Pump(set); }); hookTh.IsBackground = true; hookTh.Priority = ThreadPriority.Highest; hookTh.Start();
     if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
@@ -16028,6 +16028,7 @@ public class RecHook {
     } catch { Errors++; }
     return CallNextHookEx(IntPtr.Zero, code, w, l);
   }
+  readonly bool[] knew = new bool[256];   // 지금 누르고 있는 줄 아는 키
   IntPtr KeyCb(int code, IntPtr w, IntPtr l) {
     try {
       if (code >= 0 && hKey != IntPtr.Zero) {
@@ -16035,7 +16036,7 @@ public class RecHook {
         int msg = w.ToInt32();
         bool down = msg == 0x100 || msg == 0x104, up = msg == 0x101 || msg == 0x105;
         if ((k.flags & 0x10) == 0 && (down || up)) {
-          int vk = (int)k.vk;
+          int vk = (int)k.vk; bool lost = false; if (vk < 256) { lost = up && !knew[vk]; knew[vk] = down; }   // lost = 누른 것을 못 받고 떼는 것만 옴 (아래 Missed)
           if (vk == 0x77 || vk == 0x78 || (vk == 0x76 && (Active || held == vk))) {   // F8·F9 = 녹화·가리키기 제어, 녹화 중 F7 = 마우스 아래 것으로 더 하기 (다른 프로그램에 안 넘김)
             Control(vk, down);
             return new IntPtr(1);
@@ -16043,7 +16044,7 @@ public class RecHook {
           if (eaten == vk) { if (up) eaten = 0; return new IntPtr(1); }   // 메뉴에서 고른 숫자 키: 꾹 눌러도 글자로 안 들어가게
           if (Active && down && Menu != null && Digit(vk) > 0) { eaten = vk; Choose(Digit(vk)); return new IntPtr(1); }
           if (Active && down && !IsShift(vk) && !IsCtrl(vk) && !IsAlt(vk)) Close7();
-          if (Active && (IsWin(vk) || ((GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) & 0x8000) != 0 || !Mine(GetForegroundWindow()))) {   /* 녹화 창이 앞이어도 Win+R 같은 것은 하려던 일 */ Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.T = Now; if (down) { r.Pass = NativePass(); r.Fg = GetForegroundWindow(); if (vk == 0x56 || vk == 0x43 || vk == 0x58) r.Clip = McClip.No(); } q.Enqueue(r); wake.Set(); }
+          if (Active && (IsWin(vk) || ((GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) & 0x8000) != 0 || !Mine(GetForegroundWindow()))) {   /* 녹화 창이 앞이어도 Win+R 같은 것은 하려던 일 */ Raw r = new Raw(); r.Kind = 4; r.Vk = vk; r.Up = up; r.Lost = lost; r.T = Now; if (down || lost) { r.Pass = NativePass(); r.Fg = GetForegroundWindow(); if (vk == 0x56 || vk == 0x43 || vk == 0x58) r.Clip = McClip.No(); } q.Enqueue(r); wake.Set(); }
         }
       }
     } catch { Errors++; }
@@ -16457,6 +16458,9 @@ public class RecHook {
     bool h = hangul; for (int i = 0; ; i++) { h = QueryHangul(hangul); if (PendingHangulToggles() % 2 == 1) h = !h; if (h == hangul || !turned || i >= 5) break; Thread.Sleep(30); }   // 그 창이 한/영 키를 아직 못 받았을 수 있음 → 조금 뒤 다시
     turned = false; return h;
   }
+  // PC 가 잠깐 멈칫하면 윈도우는 누르는 신호를 훅에 안 주고 지나감 → 떼는 신호만 온 글자는 그때 친 것으로 (안 그러면 note 가 noe 로 적힘). 같은 창에서 글자를 잇달아 치던 중일 때만: 잠금 화면·관리자 창에서 친 것의 떼는 신호를 글자로 알지 않게
+  Raw lastKey;
+  bool Missed(Raw r) { return Core.InText && !ctrl && !alt && !win && lastKey != null && r.T - lastKey.T < 1500 && r.Fg == lastKey.Fg && RecCore.AsciiOf(r.Vk, shift, caps) != '\0'; }
   static bool IsShift(int vk) { return vk == 0x10 || vk == 0xA0 || vk == 0xA1; }
   static bool IsCtrl(int vk) { return vk == 0x11 || vk == 0xA2 || vk == 0xA3; }
   static bool IsAlt(int vk) { return vk == 0x12 || vk == 0xA4 || vk == 0xA5; }
@@ -16575,7 +16579,7 @@ public class RecHook {
       else if (IsCtrl(vk)) ctrl = false;
       else if (IsAlt(vk)) { alt = false; Released(); if (soloAlt) Core.LoneModifier(r.T, 0x12); soloAlt = false; }
       else if (IsWin(vk)) { win = false; if (soloWin) Core.LoneModifier(r.T, 0x5B); soloWin = false; }
-      return;
+      if (!r.Lost || !Missed(r)) return;
     }
     if (IsShift(vk)) { shift = true; return; }
     if (IsCtrl(vk)) { ctrl = true; soloAlt = soloWin = false; return; }
@@ -16609,7 +16613,7 @@ public class RecHook {
     TypedKey(vk, first, printable, inText, g); Natived(vk, first, printable, first && g == null && !pw && !pwUnk);
     if (tabbing) Switching(Core.Latest, true, r.Fg, null);
     if (newly != null && Core.Latest != null && Core.Latest != had) { Core.PutWin(Core.Latest, newly); onTop = GetAncestor(newly.H, 3); }
-    ahead = null; tabDue = vk == 0x09 && plain && !shift && Core.UseNames ? (Environment.TickCount + 60) | 1 : 0;
+    lastKey = r; ahead = null; tabDue = vk == 0x09 && plain && !shift && Core.UseNames ? (Environment.TickCount + 60) | 1 : 0;
     if (done && deal != null) { deal.End = Core.Latest; deal.Key = true; deal.Due = Environment.TickCount + AFTER; }
   }
 }

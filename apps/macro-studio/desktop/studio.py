@@ -354,7 +354,7 @@ class Win:
     def window(self):   # 우리 창 찾기: 우리가 켠 브라우저의 창, 없으면 제목으로 (한 번 우리 창을 봤으면 그 뒤로는 제목만 같은 다른 폴더의 창을 안 봄)
         if not WIN:
             return self.proc if self.proc and self.proc.poll() is None else None
-        if self.hwnd and self.u.IsWindow(self.hwnd) and self.u.IsWindowVisible(self.hwnd):
+        if self.hwnd and self.u.IsWindow(self.hwnd) and (self.gone or self.u.IsWindowVisible(self.hwnd)):
             return self.hwnd
         got = []
         if self.proc and self.proc.poll() is not None and time.monotonic() < self.fresh:   # 처음 켜는 엣지는 스스로 다시 켜지기도 함(창의 주인 번호가 바뀜) → 번호로는 못 찾으니 다시 제목으로. 켠 지 얼마 안 됐을 때만: 나중에 끝난 것은 사람이 닫은 것
@@ -378,15 +378,19 @@ class Win:
 
     low = 0   # 이때까지는 창이 도로 올라오면 다시 내림
 
-    def hide(self):   # 실행·녹화 동안 창 내리기
+    gone = False   # 녹화 동안은 내리기만 하지 않고 숨김
+
+    def hide(self, gone=False):   # 실행·녹화 동안 창 내리기
         self.low = time.monotonic() + 2.5
+        self.gone = gone
         if WIN and self.window():
             self.sink()
 
-    def sink(self):   # 내리고 맨 뒤로. 숨겼다 내린 채로 다시 보이면 '쓴 차례'에서도 맨 뒤 — 안 그러면 녹화 중 Alt+Tab 이 쓰던 창이 아니라 이 창을 도로 올림
-        for how in (6, 0, 7):   # 내리기 · 숨기기 · 내린 채로 보이기(앞 창은 그대로)
-            self.u.ShowWindow(self.hwnd, how)
+    def sink(self):   # 내리고 맨 뒤로. 녹화 때는 숨기기까지 — Alt+Tab 은 '마지막으로 쓴 차례'(내려 둔 창도 셈)라, 안 그러면 녹화 중 첫 Alt+Tab 이 쓰던 창이 아니라 이 창을 도로 올림
+        self.u.ShowWindow(self.hwnd, 6)
         self.u.SetWindowPos(self.hwnd, 1, 0, 0, 0, 0, 0x13)
+        if self.gone:
+            self.u.ShowWindow(self.hwnd, 0)
 
     def stay_low(self):   # 단추를 누른 직후엔 브라우저가 창을 도로 올리기도 함 → 시작할 화면을 가리지 않게 잠깐 지켜봄
         if WIN and time.monotonic() < self.low and self.window() and not self.u.IsIconic(self.hwnd):
@@ -396,8 +400,9 @@ class Win:
         self.low = 0
         if WIN and self.window():
             self.front_right()
-            if self.u.IsIconic(self.hwnd):
+            if self.gone or self.u.IsIconic(self.hwnd):
                 self.u.ShowWindow(self.hwnd, 9)
+            self.gone = False
             self.u.SetForegroundWindow(self.hwnd)
 
     # --- 키 잠그기: 이 윈도우 계정만 풀 수 있게 (PowerShell 의 ConvertFrom-SecureString 과 같은 모양) ---
@@ -1300,7 +1305,7 @@ class Studio:
                     code = None
                 if code is None and t and t != rc['seen']:
                     if not rc['seen'] and rc['ev'] == 'rec':
-                        self.win.hide()
+                        self.win.hide(True)
                     rc['seen'] = t
                     out.append({'ev': rc['ev'], 'text': t})
                 if code is not None:
@@ -1596,7 +1601,7 @@ def main(root, data=None, win=None):
                 return 0
             time.sleep(0.2)
         else:
-            win.say('매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.')
+            win.say('매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요. 녹화하는 중이면 F9 로 끝낼 때 창이 다시 나와요.')
             return 0
         app = App(Studio(root, data, win))
         app.serve()

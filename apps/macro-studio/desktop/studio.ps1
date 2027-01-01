@@ -672,7 +672,7 @@ function Poll(){   # 0.15초마다: 새로 생긴 일 → 화면에 보낼 말�
   if($script:rec){
     $st = $script:rec; $gone = $st.proc.HasExited; $t = $null; try { $t = ReadText $st.live } catch {}
     if($gone -and $null -eq $t -and $st.wait -lt 40 -and (Test-Path -LiteralPath $st.live)){ $st.wait++; $gone = $false }   # 막 끝난 녹화를 백신이 잡고 있어 못 읽음 → 6초까지 다시 (바로 지우면 녹화를 잃음)
-    if(-not $gone -and $t -and $t -ne $st.seen){ if($st.seen -eq '' -and $st.ev -eq 'rec'){ & $script:Hide }; $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
+    if(-not $gone -and $t -and $t -ne $st.seen){ if($st.seen -eq '' -and $st.ev -eq 'rec'){ & $script:Hide $true }; $st.seen = $t; [void]$out.Add((J @{ ev = $st.ev; text = $t })) }
     if($gone){
       $code = 0; try { $code = [int]$st.proc.ExitCode } catch {}
       try { if(Test-Path -LiteralPath $st.live){ [System.IO.File]::Delete($st.live) } } catch {}
@@ -769,7 +769,7 @@ function OldWay([string]$why){   # 창 부품을 못 쓰는 PC: 지금까지의 
 # 같은 폴더의 프로그램을 두 번 열면 서로 덮어쓰므로 하나만 (studio.py 와 같은 이름)
 $name = $Root.ToLowerInvariant().Replace('\', '/'); $name = 'Local\MacroStudio-' + $name.Substring([Math]::Max(0, $name.Length - 200)); $mutex = New-Object System.Threading.Mutex $false, $name
 $mine = $false; try { $mine = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
-if(-not $mine){ $up = $false; try { $up = [StudioWin]::Ours() } catch {}; if($up){ exit 0 }; Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요.'; exit 0 }
+if(-not $mine){ $up = $false; try { $up = [StudioWin]::Ours() } catch {}; if($up){ exit 0 }; Say '매크로 설계소가 이미 열려 있어요. 작업 표시줄을 보세요. 녹화하는 중이면 F9 로 끝낼 때 창이 다시 나와요.'; exit 0 }
 $lib = Join-Path $Prog 'lib'; $dlls = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')
 foreach($d in $dlls){ if(-not (Test-Path -LiteralPath (Join-Path $lib $d))){ OldWay ("프로그램 파일이 빠져 있어요: program\lib\" + $d + "`nzip 의 압축을 통째로 다시 풀어 주세요."); exit 0 } }
 if([IntPtr]::Size -ne 8 -or "$env:PROCESSOR_ARCHITECTURE" -ne 'AMD64'){ OldWay '이 PC(32비트 또는 ARM)에서는 프로그램 창을 쓸 수 없어요.'; exit 0 }
@@ -796,8 +796,8 @@ $form.MinimumSize = New-Object System.Drawing.Size ([int](420 * $k)), ([int](420
 $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'; $form.Controls.Add($view)
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp
 $script:was = 'Normal'
-$script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized'; try { foreach($how in 0, 7){ [void][StudioWin]::ShowWindow($form.Handle, $how) }; [void][StudioWin]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x13) } catch {} }   # 숨겼다 내린 채로 다시 보임 = '쓴 차례'에서도 맨 뒤: 녹화 중 Alt+Tab 이 이 창을 도로 올리지 않게 (studio.py sink 와 같음)
-$script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
+$script:Hide = { param([bool]$gone) $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized'; try { [void][StudioWin]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x13) } catch {}; if($gone){ $form.Visible = $false } }   # 녹화 때($gone)는 숨기기까지: Alt+Tab 은 '마지막으로 쓴 차례'(내려 둔 창도 셈)라, 안 그러면 녹화 중 첫 Alt+Tab 이 이 창을 도로 올림 (studio.py sink 와 같음)
+$script:Back = { if(-not $form.Visible){ $form.Visible = $true }; if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150
 $timer.Add_Tick({ try { foreach($x in (Poll)){ Send $x }; if($script:quit -and ($script:bye -or (Get-Date) -gt $script:quit)){ $script:done = $true; $form.Close() } } catch {} })

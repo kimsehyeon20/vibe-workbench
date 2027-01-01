@@ -54,7 +54,7 @@ if (ONLY.includes('cs')) try { gcc = spawnSync('gcc', ['-shared', '-fPIC', '-o',
 if (ONLY.includes('cs') && T.cs && gcc) {
   fs.writeFileSync(path.join(out, 'hit_driver.exe.config'), `<configuration>${['user32.dll', 'kernel32.dll', 'imm32.dll'].map(d => `<dllmap dll="${d}" target="${so}"/>`).join('')}</configuration>`);
   const body = [
-    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
+    ...['int FakeKey(int vk, int down)', 'int FakeMouse(int msg, int x, int y)', 'void FakeCursor(int x, int y)', 'void FakeHold(int vk, int down)'].map(f => `  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern ${f};`),
     `  static void Tree() { FakeUia.Lag = 0; FakeUia.Rough = true; ${csTree(NODES, 'doc')} }`,
     '  static void Nap(int ms) { System.Threading.Thread.Sleep(ms); }',
     '  static string Fw = "fw=Chrome"; static void Old() { Fw = "fw="; On(); foreach (string k in new string[] { "doc", "no", "ck", "tx", "far" }) FakeUia.Flags(k, Fw); FakeUia.Flags("pop", "z=5 fw="); Fw = "fw=Chrome"; }',   // 자기를 Chrome 이라고 안 하는 프로그램
@@ -64,6 +64,8 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     '  static void Tap(int x, int y, int hold) { int n = FakeUia.Asks; FakeMouse(0x201, x, y); if (hold > 0) { Asked(n + 1); Nap(hold); } FakeMouse(0x202, x, y); }',
     // 바쁜 PC 에서도 같은 결과가 나오게: 시간 대신 "물었나"·"미리 물은 답이 왔나"를 기다림
     '  static void Asked(int n) { for (int i = 0; i < 300 && FakeUia.Asks < n; i++) Nap(5); }',
+    '  static void Keys(string s) { foreach (char c in s.ToUpperInvariant()) { FakeKey(c, 1); FakeKey(c, 0); Nap(15); } }',
+    '  static string Said() { Nap(100); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) s += (s.Length > 0 ? "|" : "") + t.Type + ":" + t.Text; return s; }',
     '  static object Ready() { return typeof(RecHook).GetField("ready", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
     '  static T Field<T>(string n) { return (T)typeof(RecHook).GetField(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(hook); }',
     '  static int Age() { object a = Ready(); return a == null ? -1 : Environment.TickCount - (int)a.GetType().GetField("Tick").GetValue(a); }',
@@ -105,6 +107,13 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     // 미리 물은 답을 믿는 때: 막 물은 것(정말 보이는 것은 아직 모름)·오래된 것·키를 친 뒤·키를 치기 전에 물은 것의 늦은 답은 안 믿고 다시 물음
     ['fresh', 'On(); FakeUia.Slow = 40; FakeCursor(130, 130); for (int i = 0; i < 1500; i++) { object a = Ready(); if (a != null && (int)a.GetType().GetField("X").GetValue(a) == 130) break; Nap(1); } Tap(130, 130, 300); return Off();'],
     ['stale', 'On(); Rest(610, 610); Aged(520); Modal("뜬 단추"); Aged(650); Tap(610, 610, 300); return Off();'],
+    // 누르는 신호를 윈도우가 훅에 안 준 글자 (멈칫한 PC): 떼는 신호만 온 t
+    ['lost', 'On(); Keys("no"); FakeKey(0x54, 0); Keys("e1"); return Said();'],
+    ['lostfirst', 'On(); FakeKey(0x54, 0); Nap(30); Keys("ab"); return Said();'],   // 잠금 화면 암호의 마지막 글자 같은 것
+    ['lostlate', 'On(); Keys("ab"); Nap(1700); FakeKey(0x54, 0); Keys("c"); return Said();'],
+    ['lostctrl', 'On(); Keys("ab"); FakeKey(0x11, 1); FakeKey(0x54, 0); FakeKey(0x11, 0); Keys("c"); return Said();'],
+    ['lostheld', 'Tree(); FakeHold(0x54, 1); On(); Keys("a"); FakeKey(0x54, 0); FakeHold(0x54, 0); Keys("b"); return Said();'],   // 녹화를 켤 때 누르고 있던 키
+    ['roll', 'On(); FakeKey(0x4E, 1); FakeKey(0x4F, 1); FakeKey(0x4E, 0); FakeKey(0x54, 1); FakeKey(0x4F, 0); FakeKey(0x54, 0); FakeKey(0x54, 1); FakeKey(0x54, 1); FakeKey(0x54, 0); return Said();'],   // 겹쳐 치기 · 꾹 누르기
     ['key2', 'On(); Rest(610, 610); FakeKey(0x74, 1); FakeKey(0x74, 0); Modal("뜬 단추"); Tap(610, 610, 300); string s = Off(); return s.Substring(s.LastIndexOf(\'|\') + 1);'],
     ['soon', 'On(); Rest(610, 610); for (int i = 0; i < 800 && Field<int>("gap") < 2000; i++) Nap(5); FakeKey(0x74, 1); FakeKey(0x74, 0); Nap(60); int t0 = Environment.TickCount; while (Ready() == null && Environment.TickCount - t0 < 2500) Nap(5); int ms = Environment.TickCount - t0; Off(); return (ms < 900) + "";'],
     ['late', 'On(); FakeUia.Lag = 400; int n = FakeUia.Starts; FakeCursor(610, 610); while (FakeUia.Starts == n) Nap(2); FakeKey(0x74, 1); FakeKey(0x74, 0); FakeCursor(5010, 10); Nap(700); bool none = Ready() == null; Off(); return none + "";'],
@@ -145,6 +154,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq(g.menu, '1,false'.replace('false', 'False'), '녹화: 누르자마자 닫힌 메뉴 → 밑에 있던 것을 적지 않음');
   ok(+g.idle >= 3 && +g.idle <= 6, `가만히 2.2초: 점점 뜸하게 몇 번만 (${g.idle})`);
   eq([g.move, g.press, g.own, g.pause, g.noname, g.stuck], ['0', '0', '0', '0', '0', 'OK'], '안 물어야 할 때: 움직이는 중·누르고 있는 중·녹화기 창·잠깐 멈춤·이름 안 쓰는 녹화 (누른 채 멈췄다 이어도 다시 물음)');
+  eq([g.lost, g.lostfirst, g.lostlate, g.lostctrl, g.lostheld, g.roll], ['text:note1', 'text:ab', 'text:abc', 'text:abc', 'text:ab', 'text:nottt'], '녹화: 누르는 신호가 빠진 글자는 떼는 신호로 되살림 · 처음·한참 뒤·단축키·누르고 있던 키는 안 적음 · 겹쳐 치기는 그대로');
   eq(g.hung, 'True,1,1', '멈춘 프로그램: 하나만 걸어 두고 기다리지 않음');
   eq([g.fresh, g.stale, g.key2, g.soon, g.late, g.boom], ['확인', '뜬 단추', '뜬 단추', 'True', 'True', 'True'], '미리 물은 답: 막 물은 것·오래된 것·키를 친 뒤엔 안 믿음 · 키를 치면 곧 다시 물음 · 늦은 답은 버림 · 못 물어봤으면 다시');
   eq([g.oldlive, g.oldlive2], ['전체,True', '전체 동의,False'], '녹화: 체크 위에 뜬 체크는 위의 것의 값으로 · 뜬 단추가 밑의 체크를 켜도 단추를 누른 것으로');
