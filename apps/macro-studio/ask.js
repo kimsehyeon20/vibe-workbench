@@ -21,7 +21,7 @@ function runLook(l, now) {
     if (isReadStep(s)) { V.delete(cleanVarName(s.readTo)); return; }
     const cu = clipUse(s); if (cu > 0 && !put && s.type === 'hotkey') add(s, '붙여넣기 (Ctrl+V)', '실행할 때 복사돼 있는 것'); if (cu < 0) put = true;   // 📋
     if (['none', 'gone', 'move'].includes(s.act) || !RUN_ACT.has(s.type) || (s.type === 'aiask' && s.who === 'human')) return;
-    acts++; const h = ['text', 'hotkey'].includes(s.type) ? homeOf(s) : null, to = at || (h ? `'${homeSay(h)}' ${twin.get(s.id) || '창'}` : '');   // 바로 앞에 누른 칸, 없으면 그 창
+    acts++; const h = ['text', 'hotkey'].includes(s.type) ? homeOf(s) : null, to = at || (h ? `${homeSay(h)} ${twin.get(s.id) || '창'}` : '');   // 바로 앞에 누른 칸, 없으면 그 창
     if (s.type === 'webclick' && !isSetStep(s)) at = ['edit', 'combobox', 'document', 'cell'].includes(s.ctype) ? sayWhat(s) : ''; else if (['click', 'drag', 'imgclick', 'textclick', 'hotkey'].includes(s.type) && !(s.type === 'hotkey' && /^(paste|copy|all|cut|undo)$/.test(s.preset))) at = '';
     if (isSetStep(s)) { const k = setKind(s), v = fill(s.value), on = setOnOff(v); add(s, sayWhat(s).replace(/^'([\s\S]+)' 칸$/, '$1'), setMasked(s) ? '●●●●' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v); }
     else if (s.type === 'text') add(s, `${to ? to + '에 ' : ''}${s.clip === true ? '붙여넣기' : '글자 입력'}`, s.secret === true ? '●●●●' : fill(s.text));

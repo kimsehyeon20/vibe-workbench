@@ -128,6 +128,13 @@ const CASES = {
   twin_win_ask: [[W(1, '제목 없음 - 메모장', 'notepad'), W(2, '제목 없음 - 메모장', 'notepad')], win('제목 없음', 'notepad', { one: one('2', 0, '제목 없음 - 메모장') }), null, ['skip'], ["ask 이름이 '제목 없음' 인 창이 2개인데 어느 창에서 녹화했는지 알 수 없어 하지 않았어요 (할 창을 한 번 눌러 맨 앞에 둔 뒤 다시 하세요)"]],
   twin_winu: [[W(1, '목록', 'msedge', { url: EP }), W(2, '목록', 'msedge', { url: EP, x: 500 })], win('목록', 'msedge', { url: EP, one: one('2', 500, '목록', EP) }), null, [], ['up 2']],
   twin_winu_open: [[W(1, '쇼핑', 'msedge', { url: 'https://shop.example.com/' })], win('목록', 'msedge', { url: EP, one: one('2', 500, '목록', EP) }), EP, [], ['open', 'up 9']],
+  // 🗂 폴더 창이 닫혀 있으면 그 폴더를 엶 (w8 #14). 주소를 열면 생기는 일 = 그 폴더를 열면 뜨는 창의 제목 (없으면 못 엶)
+  dir_here: [[W(1, '메모장', 'notepad'), W(2, '가게 - 파일 탐색기', 'explorer', { min: true })], web({ on: 'app', win: '가게', folder: 'C:\\가게' }), '가게 - 파일 탐색기', [], ['up 2']],
+  dir_open: [[W(1, '가게 재고.xlsx - Excel', 'excel'), W(2, '가게 옛것 - 파일 탐색기', 'explorer')], web({ on: 'app', win: '가게', folder: 'C:\\가게' }), '가게 - 파일 탐색기', [], ['dir C:\\가게', 'up 9']],   // 이름이 비슷한 다른 창으로 가지 않음
+  dir_gone: [[W(1, '메모장', 'notepad')], web({ on: 'app', win: '가게', folder: 'C:\\가게' }), '', ['skip'], ['dir C:\\가게', "ask '가게' 폴더 창이 없고 그 폴더를 열지도 못했어요|메모장"]],
+  dir_win: [[W(1, '메모장', 'notepad'), W(2, '가게 옛것 - 파일 탐색기', 'explorer')], win('가게', 'explorer', { folder: 'C:\\가게' }), '가게 - File Explorer', [], ['dir C:\\가게', 'up 9']],
+  dir_win_gone: [[W(2, '나라 - 파일 탐색기', 'explorer')], win('가게', 'explorer', { folder: 'C:\\가게' }), '', ['skip'], ['dir C:\\가게', "ask '가게' 폴더 창이 없고 그 폴더를 열지도 못했어요 (옮겼거나 이름이 바뀌었는지 보세요)"]],
+  dir_win_old: [[W(2, '가게 옛것 - 파일 탐색기', 'explorer')], win('가게', 'explorer'), null, ['skip'], ["ask 제목에 '가게' 이(가) 든 창이 없어요"]],   // 자리를 모르는 옛 녹화: 다른 폴더로 가지 않고 물음
   small: [[W(1, '메모장', 'notepad'), W(2, '목록', 'msedge', { url: EP, min: true })], web(), EP, [], ['up 2']],
   small_other: [[W(2, '쇼핑', 'msedge', { url: 'https://shop.example.com/', min: true })], web(), EP, [], ['open', 'up 9']],
   small_blind: [[W(2, '목록', 'msedge', { min: true })], web({ one: one('1', 0, '목록', EP) }), EP, [], ['up 2', 'down 2', 'open', 'up 9']],   // 내려 둔 동안 주소를 안 알려 주면 잠깐 올려 봄 (제목이 녹화한 그것일 때만)
@@ -144,15 +151,16 @@ const same = (name, got, lang) => {
 };
 const tree = l => l.flatMap(w => [['', 'w' + w.n, 'Window', w.title, 0, 0, 800, 600, 'cls=' + (/msedge|chrome|firefox/.test(w.app) ? 'Chrome_WidgetWin_1' : 'Notepad')], ...(/msedge|chrome|firefox/.test(w.app) ? [['w' + w.n, 'd' + w.n, 'Document', w.title, 0, 80, 800, 520, 'fw=Chrome ' + (w.url ? 'val=' + encodeURIComponent(w.url) : 'noval')]] : [])]);
 const psList = a => (a.length === 1 ? `@(,${a[0]})` : `@(${a.join(', ')})`);   // PowerShell 은 하나짜리 목록을 풀어 버림
-const fast = s => s.replace('$(if($web){ 5000 } elseif($go){ 3000 } else { 10000 })', '400').replace('Webs(2000, 8)', 'Webs(300, 8)').replace(/\$max = 20000/g, '$max = 2200').replace('$max = 8000', '$max = 1500').replace('-gt 3000){ return', '-gt 600){ return').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
-const all = G.genPS1(LOOP([web(), click(), win('x', 'msedge', { url: EP })])), FN = ['SceneNow', 'SceneUp', 'SceneSite', 'SceneTab', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
+const fast = s => s.replace('else { $(if($dir){ 2000 } else { 10000 }) })', 'else { 10000 })').replace('$(if($web){ 5000 } elseif($go){ 3000 } else { 10000 })', '400').replace('Webs(2000, 8)', 'Webs(300, 8)').replace(/\$max = 20000/g, '$max = 2200').replace('$max = 8000', '$max = 1500').replace('-gt 3000){ return', '-gt 600){ return').replace(/ -ge 10000/g, ' -ge 900').replace(/ -ge 3000/g, ' -ge 700').replace(/Webs\(2500, 8\)/g, 'Webs(300, 8)').replace(/\$i -lt 20;/g, '$i -lt 2;').replace(/(Wait|One\([^)]*?, )1[25]00\)/g, '$1200)');
+const all = G.genPS1(LOOP([web(), click(), win('x', 'msedge', { url: EP }), win('가게', 'explorer', { folder: 'C:\\가게' })])), FN = ['SceneNow', 'SceneUp', 'SceneSite', 'SceneTab', 'SceneWeb', 'Scene', 'PageCheck', 'ActivateWin'];
 ok(/\/\/ WIN-BEGIN[\s\S]*DllImport[\s\S]*\/\/ WIN-END/.test(G.REC_CS) && /WIN-BEGIN/.test(all), '창 다루기 부분을 가짜로 바꿀 수 있음');
 
 if (T.pwsh) {
   const cs = path.join(out, 'fake.cs'); fs.writeFileSync(cs, swapWin(psFakeCs(all)));
   const L = ["$ErrorActionPreference = 'Stop'", `Add-Type -TypeDefinition ([System.IO.File]::ReadAllText(${qPs(cs)}))`, '$script:uiaReady = $true', 'function Pump {}', 'function WaitMs($ms){ Start-Sleep -Milliseconds ([Math]::Min(120, $ms)) }', 'function RunLog($m){}',
-    'function Tree($nodes, $wins){ [FakeUia]::Reset(); [McWin]::Wins.Clear(); [McWin]::NAMES.Clear(); foreach($n in $nodes){ [FakeUia]::Add($n[0], $n[1], $n[2], $n[3], $n[4], $n[5], $n[6], $n[7], $n[8]) }; $r = [System.Windows.Automation.AutomationElement]::RootElement; $i = 0; foreach($w in $wins){ $h = $r.FakeKids[$i].FakeHandle; [McWin]::Set($h, $w[1], $w[2], $w[3], $w[4]); [McWin]::Wins[[McWin]::Wins.Count - 1].X = $w[5]; [McWin]::NAMES[$h] = "$($w[0])"; $i++ } }',
+    'function Tree($nodes, $wins){ [FakeUia]::Reset(); [McWin]::Wins.Clear(); [McWin]::NAMES.Clear(); foreach($n in $nodes){ [FakeUia]::Add($n[0], $n[1], $n[2], $n[3], $n[4], $n[5], $n[6], $n[7], $n[8]) }; $r = [System.Windows.Automation.AutomationElement]::RootElement; $i = 0; foreach($w in $wins){ $h = $r.FakeKids[$i].FakeHandle; [McWin]::Set($h, $w[1], $w[2], $w[3], $w[4]); [McWin]::Wins[[McWin]::Wins.Count - 1].X = $w[5]; if($w[2] -eq "explorer"){ [McWin]::Wins[[McWin]::Wins.Count - 1].Cls = "CabinetWClass" }; [McWin]::NAMES[$h] = "$($w[0])"; $i++ } }',
     'function OpenUrl($u){ [McWin]::Log.Add("open"); Land $script:land }',
+    'function OpenDir($d){ [McWin]::Log.Add("dir " + $d); if($script:land -eq ""){ return $false }; $h = [IntPtr]990; [McWin]::Set($h, $script:land, "explorer", $false, $false); [McWin]::NAMES[$h] = "9"; [McWin]::Wins[[McWin]::Wins.Count - 1].Cls = "CabinetWClass"; return $true }',
     'function Land($u){ $r = [System.Windows.Automation.AutomationElement]::RootElement; $old = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" }); if($old.Count -eq 0){ [FakeUia]::Add("", "w9", "Window", "새 창", 0, 0, 800, 600, "cls=Chrome_WidgetWin_1"); [FakeUia]::Add("w9", "d9", "Document", "새 창", 0, 80, 800, 520, "fw=Chrome"); $h = @($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeHandle; [McWin]::Set($h, "새 창", "msedge", $false, $false); [McWin]::NAMES[$h] = "9"; $x = [McWin]::Wins[[McWin]::Wins.Count - 1]; [McWin]::Wins.RemoveAt([McWin]::Wins.Count - 1); [McWin]::Wins.Insert(0, $x) }; $d = @(@($r.FakeKids | Where-Object { $_.FakeId -eq "w9" })[0].FakeKids)[0]; if($u -eq "-"){ $d.FakeNoVal = $true } else { $d.FakeVal = $u } }',
     'function ErrorPause($m, $a, $b, $k){ [McWin]::Log.Add("ask " + $m); if($script:ans.Count -eq 0){ return "skip" }; $x = [string]$script:ans[0]; $script:ans = @($script:ans | Select-Object -Skip 1); if($x -like "retry:*"){ Land $x.Substring(6); return "retry" }; return $x }',
     "function SceneType($u){ [McWin]::Log.Add('type ' + $u); if(-not $script:stuck){ $h = [McWin]::Wins[0].H; $r = [System.Windows.Automation.AutomationElement]::RootElement; @(@($r.FakeKids | Where-Object { $_.FakeHandle -eq $h })[0].FakeKids)[0].FakeVal = $u }; return $true }",
@@ -174,9 +182,9 @@ if (T.pwsh) {
 }
 
 if (T.py) {
-  const py = G.genPY(LOOP([web(), click(), win('x', 'msedge', { url: EP })])), real = (from, to) => { const i = py.indexOf(from); return py.slice(i, py.indexOf(to, i)); }, a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
+  const py = G.genPY(LOOP([web(), click(), win('x', 'msedge', { url: EP }), win('가게', 'explorer', { folder: 'C:\\가게' })])), real = (from, to) => { const i = py.indexOf(from); return py.slice(i, py.indexOf(to, i)); }, a = py.indexOf("_web_zone = ['page']"), b = py.indexOf('\n', py.indexOf("return False", py.indexOf('def page_check(url'))) + 1;
   const block = py.slice(a, b).replace(/# WIN-BEGIN[\s\S]*?# WIN-END/, () => `class _Top:
-    def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""
+    def __init__(self, h, title, app, small, big, up, box): self.h = h; self.title = title; self.app = app; self.min = small; self.max = big; self.up = up; self.box = box; self.url = ""; self.cls = "CabinetWClass" if app == "explorer" else ""
 ${real('def _win_flat(', 'def _win_until(')}def _win_all(): return [_Top(w['h'], w['title'], w['app'], w['min'], False, w['up'], (w.get('x', 0), 0, 800, 600)) for w in WINS]
 def _win_pop(h): return ''
 def _win_kid(f, h): return False
@@ -187,7 +195,7 @@ def _win_place(h, big, x, y, w, ht): LOG.append('place %d %d %d %d %d' % (1 if b
 def _win_clear():
     for w in WINS: w['min'] = True
     LOG.append('clear')
-${real('def activate_window(', '# ===== 클립보드').replace('>= (5 if web else 3 if go else 10);', '>= 0.4;').replace('_view_webs(2, 8)', '_view_webs(0.3, 8)')}
+${real('def activate_window(', '# ===== 클립보드').replace('>= (5 if web else 3 if go else 2 if folder else 10);', '>= 0.4;').replace('_view_webs(2, 8)', '_view_webs(0.3, 8)')}
 `).replace('most = 8 if tab else 20', 'most = 1.5 if tab else 2.2').replace('- t0 > 3: return False', '- t0 > 0.6: return False').replace('still >= 10)', 'still >= 0.9)').replace('still >= 10:', 'still >= 0.9:').replace('still >= 3)', 'still >= 0.7)').replace('_view_webs(2.5, 8)', '_view_webs(0.3, 8)').replace('range(20)', 'range(2)').replace(/_view_read\(w, 1\.[25]\)/g, '_view_read(w, 0.2)').replace(/_scene_wait\(0\.[357]\)/g, '_scene_wait(0.1)');
   fs.writeFileSync(path.join(out, 'block.py'), block);
   const calls = {}; for (const [n, [, step]] of Object.entries(CASES)) calls[n] = G.genPY(LOOP([step])).split(/\r?\n/).map(x => x.trim()).find(x => /^(scene\(|if page_check|activate_window\()/.test(x)).replace(/pyautogui\.click.*$/, "LOG.append('click')");
@@ -230,6 +238,11 @@ def typed(u):
     if not S['stuck']: next(k for k in fake_uia.GetRootControl().GetChildren() if k.NativeWindowHandle == WINS[0]['h']).GetChildren()[0]._val = u
     return True
 g['_scene_type'] = typed
+def open_dir(d):
+    LOG.append('dir ' + d)
+    if not S['land']: return False
+    WINS.append({'n': 9, 'h': 990, 'title': S['land'], 'app': 'explorer', 'min': False, 'up': False}); return True
+g['_open_dir'] = open_dir
 for c in D['cases']:
     LOG.clear(); WINS[:] = [dict(w, h=0) for w in c['wins']]; S.update(tree=c['tree'], land=c['land'], ans=list(c['ans']), stuck=c['stuck']); rebuild(); hands(); g['_win_begin'](); g['_scene_h'][0] = next((w['h'] for w in WINS if w['n'] == c['was']), None)
     exec(c['call'], g); print('CASE ' + c['n'] + ' ' + '¦'.join(LOG))
@@ -251,6 +264,7 @@ if (T.cs) {
   const cs = {
     long: [bare.replace('NAME', 'new string((char)65, 90)'), null], web: [go(E, E[1].title), { on: 'web', url: EP + '#', win: '목록' }], behind: [go(E, E[2].title), { on: 'app', url: '', win: '재고.xlsx' }], bar: [go(E, ''), { on: 'web', url: EP + '#', win: '목록' }],
     desk: [go([W(1, 'x', 'notepad', { min: true })], ''), { on: 'desktop', url: '', win: '' }], blind: [go([W(1, '새 탭 - Edge', 'msedge')], ''), { on: 'app', url: '', win: '새 탭' }], none: [go(E, null), null],
+    dir: [go([W(1, '가게 외 탭 2개 - 파일 탐색기', 'explorer')], '', 'System.Environment.SetEnvironmentVariable("USERPROFILE", "C:\\\\Users\\\\kim"); RecCore.Dirs[McWin.Wins[0].H] = RecCore.ShortDir("c:\\\\users\\\\Kim\\\\문서\\\\가게") + "|" + RecCore.ShortDir("C:\\\\Users\\\\kimchi") + "|" + RecCore.ShortDir("::{20D04FE0}") + "|" + RecCore.ShortDir("\\\\\\\\srv\\\\공유");'), { on: 'app', url: '', win: '가게' }],
     dated: [go([W(1, '매출_20261223.xlsx - Excel', 'excel')], ''), { on: 'app', url: '', win: 'Excel' }], note: [go([W(1, '제목 없음 - 메모장', 'notepad')], ''), { on: 'app', url: '', win: '제목 없음' }], folder: [go([W(1, '정리함 및 탭 2개 더 - File Explorer', 'explorer')], ''), { on: 'app', url: '', win: '정리함' }], book: [go([W(1, '*통합 문서3 - Excel', 'excel')], ''), { on: 'app', url: '', win: '통합 문서' }], more: [go([W(1, 'x', 'notepad')], '', 'c.StartScene(); McWin.Wins.Clear(); c.StartScene();'), { on: 'app', url: '', win: 'x' }],
   };
   // 첫 클릭은 늘 '뒤 창'(녹화 창이 맨 앞) — 시작 화면으로 앞에 오는 창이면 이름으로 적음 (r19 에서 확인)
@@ -275,7 +289,7 @@ if (T.cs) {
   if (r.compiled) for (const [k, [, want]] of Object.entries(cs)) {
     let o = null; try { o = JSON.parse(r.got[k]); } catch { ok(false, `녹화기 ${k}: ${r.got[k]}`); continue; }
     if (k === 'long') { const r = o.loop.steps[0].rec || {}; eq([o.loop.steps[0].type, r.url, r.title, r.name], ['click', 'https://ep.example.com/list', '목록', ''], '녹화기: 이름을 못 쓰는 곳도 어느 페이지였는지는 적고, 그 글자는 안 적음'); ok(X.pageGuard(o.loop.steps[0]) === 'https://ep.example.com/list', '그 클릭은 페이지를 보고 누름'); continue; }
-    const s = o.loop.steps.filter(x => x.type === 'scene'); eq(s.length ? { on: s[0].on, url: s[0].url, win: s[0].win } : null, want, '녹화기 ' + k); if (s.length) { ok(o.loop.steps[0].type === 'scene' && (want.on === 'desktop' ? s[0].fit === false : s[0].fit === true && s[0].w === 800 && s[0].h === 600), '녹화기 자리 ' + k); }
+    const s = o.loop.steps.filter(x => x.type === 'scene'); eq(s.length ? { on: s[0].on, url: s[0].url, win: s[0].win } : null, want, '녹화기 ' + k); if (k === 'dir') eq(s[0] && s[0].folder, '%USERPROFILE%\\문서\\가게|C:\\Users\\kimchi||\\\\srv\\공유', '🗂 떠 있던 폴더의 자리 (사람 이름이 든 앞부분은 %USERPROFILE%)'); if (s.length) { ok(o.loop.steps[0].type === 'scene' && (want.on === 'desktop' ? s[0].fit === false : s[0].fit === true && s[0].w === 800 && s[0].h === 600), '녹화기 자리 ' + k); }
   }
   notes.push('녹화기');
 }

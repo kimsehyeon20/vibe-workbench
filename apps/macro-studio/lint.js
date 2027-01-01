@@ -316,7 +316,7 @@ function lintRun(l) {
   visit(l.steps || [], false);
   // 10) 정해지지 않은 {변수} — 오타면 글자 그대로 입력돼요
   const known = new Set(varNames(l));
-  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'row', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'row', 'win'], win: ['title'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
+  const VAR_FIELDS = { text: ['text'], url: ['url'], scene: ['url', 'win', 'folder'], excel: ['value', 'file', 'sheet'], repeat: ['file', 'sheet'], setvar: ['value', 'askText', 'a', 'b'], aiask: ['question', 'choices'], webclick: ['name', 'aid', 'near', 'row', 'win', 'nthVar', 'value'], textclick: ['text'], if: ['value', 'text', 'name', 'aid', 'near', 'row', 'win'], win: ['title', 'folder'], file: ['from', 'to', 'pattern'], wait: ['dir', 'pattern'] };
   VAR_FIELDS.check = VAR_FIELDS.if;   // ✅ 값 확인도 조건과 같은 칸
   walkOn(l.steps, s => {   // 꺼 둔 동작 속 {변수}는 안 봄 (안 돎)
     const miss = new Set();
