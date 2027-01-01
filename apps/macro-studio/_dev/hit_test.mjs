@@ -142,7 +142,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['clipold', 'FakeClip0(); FakeCopy("old", 1); On(); Nap(300); Combo(0x56); return Pastes();'],
     ['clipmine', 'FakeClip0(); On(); Nap(100); Combo(0x43); FakeCopy("mine", 1); Nap(400); Combo(0x56); string s = Pastes(); FakeClip0(); return s;'],
     // ⌨️ 프로그램의 목록·고르기만 하는 칸에서 친 글자 = 붙여넣지 않고 키로 (w9 #23)
-    ...[['plist', 'ListItem'], ['ptree', 'TreeItem'], ['pcombo', 'ComboBox'], ['pedit', 'Edit'], ['pdoc', 'Document']].map(([k, c]) => [k, `On(); FakeUia.Add("", "pk", "${c}", "zz", 400, 300, 200, 40, "fw=Win32"); Show("pk"); Nap(60); Keys("memo2"); string s = Said() + ":" + core.Latest.Keys; FakeUia.Focus = null; return s + ":" + core.ToJson("r", 1920, 1080).Contains("\\"how\\":\\"keys\\"");`]),
+    ...[['plist', 'ListItem', ''], ['ptree', 'TreeItem', ''], ['pcombo', 'ComboBox', ' ro val=zz'], ['pedit', 'ComboBox', ' val=zz'], ['pdoc', 'Document', '']].map(([k, c, f]) => [k, `On(); FakeUia.Add("", "pk", "${c}", "zz", 400, 300, 200, 40, "fw=Win32${f}"); Show("pk"); Nap(60); Keys("memo2"); string s = Said() + ":" + core.Latest.Keys; FakeUia.Focus = null; return s + ":" + core.ToJson("r", 1920, 1080).Contains("\\"how\\":\\"keys\\"");`]),
     ['roll', 'On(); FakeKey(0x4E, 1); FakeKey(0x4F, 1); FakeKey(0x4E, 0); FakeKey(0x54, 1); FakeKey(0x4F, 0); FakeKey(0x54, 0); FakeKey(0x54, 1); FakeKey(0x54, 1); FakeKey(0x54, 0); return Said();'],   // 겹쳐 치기 · 꾹 누르기
     ['key2', 'On(); Rest(610, 610); FakeKey(0x74, 1); FakeKey(0x74, 0); Modal("뜬 단추"); Tap(610, 610, 300); string s = Off(); return s.Substring(s.LastIndexOf(\'|\') + 1);'],
     ['soon', 'On(); Rest(610, 610); for (int i = 0; i < 800 && Field<int>("gap") < 2000; i++) Nap(5); FakeKey(0x74, 1); FakeKey(0x74, 0); Nap(60); int t0 = Environment.TickCount; while (Ready() == null && Environment.TickCount - t0 < 2500) Nap(5); int ms = Environment.TickCount - t0; Off(); return (ms < 900) + "";'],
@@ -186,7 +186,7 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq([g.move, g.press, g.own, g.pause, g.noname, g.stuck], ['0', '0', '0', '0', '0', 'OK'], '안 물어야 할 때: 움직이는 중·누르고 있는 중·녹화기 창·잠깐 멈춤·이름 안 쓰는 녹화 (누른 채 멈췄다 이어도 다시 물음)');
   eq([g.lost, g.lostfirst, g.lostlate, g.lostctrl, g.lostheld, g.roll], ['text:note1', 'text:ab', 'text:abc', 'text:abc', 'text:ab', 'text:nottt'], '녹화: 누르는 신호가 빠진 글자는 떼는 신호로 되살림 · 처음·한참 뒤·단축키·누르고 있던 키는 안 적음 · 겹쳐 치기는 그대로');
   eq([g.clipfirst, g.clipfirst2, g.clipnext, g.clipold, g.clipmine], ['글:out', '글:out', '글:out', '글:old', 'copy|paste'], '녹화: 밖에서 복사해 온 글은 그 글로 (PC 를 켠 뒤 처음 하는 복사도) · 녹화 중에 복사한 것은 키 그대로');
-  eq([g.plist, g.ptree, g.pcombo, g.pedit, g.pdoc], ['text:memo2:True:True', 'text:memo2:True:True', 'text:memo2:True:True', 'text:memo2:False:False', 'text:memo2:False:False'], '녹화: 목록·나무·고르기만 하는 칸에서 친 글자는 키로, 글 칸은 그대로');
+  eq([g.plist, g.ptree, g.pcombo, g.pedit, g.pdoc], ['text:memo2:True:True', 'text:memo2:True:True', 'text:memo2:True:True', 'text:memo2:False:False', 'text:memo2:False:False'], '녹화: 목록·나무·고르기만 하는 칸에서 친 글자는 키로, 칠 수 있는 칸·글 칸은 그대로');
   eq([g.gapname, g.gapup, g.gapdown].map(s => (s || '').replace(/wait\|/g, '')), ['저장|확인|저장', '저장|확인,1', '저장,1'], '훅이 놓친 누름: 제 차례에 이름으로 · 떼는 것만 · 누르는 것만 놓쳐도 한 번 누른 것으로');
   eq(g.gapseat, 'click:130:130:-:True:1,2', '훅이 놓친 누름: 무엇이었는지 못 봤으면 자리로만 적고 까닭을 남김');
   eq(g.gaptype, 'webclick click text', '훅이 놓친 누름이 그 뒤에 친 글자보다 앞에');

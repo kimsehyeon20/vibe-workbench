@@ -6332,6 +6332,12 @@ public static class McType {
     } catch { return false; }
   }
   [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int StyleOf(IntPtr h, int i);
+  // 이름이 똑같은 것. 크로미움이 글을 감싼 체크·라디오의 이름을 판에 따라 "긴급" 으로도 " 긴급" 으로도 알려 줌(153 부터 앞 빈칸) → 앞뒤 빈칸 하나는 같은 이름으로. 파이썬 _web_named · PS FindWeb 과 같은 셈
+  public static Condition Called(string t, bool any) {
+    Condition[] c = new Condition[4]; string[] s = { t, " " + t, t + " ", " " + t + " " };
+    for (int i = 0; i < 4; i++) c[i] = any ? new PropertyCondition(AutomationElement.NameProperty, s[i], PropertyConditionFlags.IgnoreCase) : new PropertyCondition(AutomationElement.NameProperty, s[i]);
+    return new OrCondition(c);
+  }
   public static bool Picks(AutomationElement e) {   // 프로그램의 목록·나무·메뉴·고르기만 하는 칸: 글자를 치면 그 글자로 시작하는 것이 골라짐 → 붙여넣으면 아무것도 안 골라지므로 키로 침 (w9 #23 저장 창의 '파일 형식', 폴더의 파일)
     try {
       if (e == null || e.Current.FrameworkId == "Chrome") return false; ControlType t = e.Current.ControlType;
@@ -6356,7 +6362,7 @@ public static class McType {
     }
     if (kind != "menuitem" && f != null) try {   // 그 창에 그 이름이 하나뿐이면 커서를 거기로
       AutomationElement top = f, up; for (int i = 0; i < 200 && (up = TreeWalker.RawViewWalker.GetParent(top)) != null && !Automation.Compare(up, AutomationElement.RootElement); i++) top = up;
-      AutomationElementCollection all = top.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ONTYPE[k]), new PropertyCondition(AutomationElement.NameProperty, name)));
+      AutomationElementCollection all = top.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ONTYPE[k]), Called((name ?? "").Trim(), false)));
       if (all.Count == 1 && all[0].Current.IsEnabled) { all[0].SetFocus(); System.Threading.Thread.Sleep(150); f = OnNow(); if (f != null && Array.IndexOf(ONTYPE, f.Current.ControlType) == k && OnName(f.Current.Name) == want) return "+커서가 " + OnSay(now, nk) + "에 있어 " + OnSay(name, k) + "에 옮겨 놓고 했어요"; }
     } catch { }
     if (kind == "link" && nk == k) return "~녹화할 때는 " + OnSay(name, k) + "였는데 지금은 " + OnSay(now, nk) + "예요";
@@ -6482,7 +6488,10 @@ public static class McType {
   }
   static string Digits(List<TyPart> l) { StringBuilder s = new StringBuilder(); foreach (TyPart p in l) { p.Now = Val(p); s.Append(p.Now < 0 ? "-" : p.K == 'A' ? (p.Now == 1 ? "a" : "p") : p.Now.ToString(p.Max >= 1000 ? "D4" : p.Max > 99 ? "D3" : "D2")); } return s.ToString(); }
   static bool land = false; public static bool Go = false;   // 값 넣기 다음이 키(Enter·Tab)·글자인가 → 이미 그 값이라 손대지 않아도 커서는 그 칸에 (아니면 키가 엉뚱한 곳에 감)
-  public static string Part(TyBox b, string s) {
+  public static string Part(TyBox b, string s) {   // 넣는 도중 사이트가 값을 고치면 브라우저가 조각들을 새로 그려 옛 것이 사라짐 → 넣은 값이 안 남은 것
+    try { return PartIn(b, s); } catch (ElementNotAvailableException) { return GONE; }
+  }
+  static string PartIn(TyBox b, string s) {
     List<TyPart> all = b.Parts;
     if (b.Fixed) return "읽기 전용 날짜·시간 칸이에요";
     string raw = s.Trim(), was, now; TyPart at = all.Find(delegate (TyPart p) { return p.E.Current.HasKeyboardFocus; });
@@ -7968,7 +7977,11 @@ def _ty_digits(l):
     for p in l:
         p.now = _ty_val(p); s += "-" if p.now < 0 else ("a" if p.now == 1 else "p") if p.k == "A" else "%0*d" % (4 if p.max >= 1000 else 3 if p.max > 99 else 2, p.now)
     return s
-def _ty_part(b, s):
+def _ty_part(b, s):   # 넣는 도중 사이트가 값을 고치면 브라우저가 조각들을 새로 그려 옛 것이 사라짐 → 넣은 값이 안 남은 것
+    try: return _ty_part_in(b, s)
+    except _Restart: raise
+    except Exception: return _TY_GONE
+def _ty_part_in(b, s):
     every = b.parts
     if b.fixed: return "읽기 전용 날짜·시간 칸이에요"
     raw = s.strip(); at = next((p for p in every if p.e.HasKeyboardFocus), None)
@@ -9858,7 +9871,7 @@ function psWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     '      if($null -ne $top){ $script:webNear = ""',
     "        $conds = New-Object 'System.Collections.Generic.List[System.Windows.Automation.Condition]'",
     "        if($match -eq 'id'){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $t)) }",
-    "        elseif($match -ne 'has' -and -not $isTab){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $t, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)) }",
+    "        elseif($match -ne 'has' -and -not $isTab){ $conds.Add([System.Windows.Automation.OrCondition]::new([System.Windows.Automation.Condition[]]@(foreach($x in $t, (' ' + $t), ($t + ' '), (' ' + $t + ' ')){ [System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, $x, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase) }))) }   # 앞뒤 빈칸 하나는 같은 이름 (크로미움 판마다 다름)",
     "        if($ctype -eq 'edit'){ $conds.Add([System.Windows.Automation.OrCondition]::new([System.Windows.Automation.Condition[]]@([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $CT::Edit), [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $CT::Spinner)))) }   # 숫자 칸(Spinner)은 아래에서 WebNum 으로 거름",
     '        elseif($types.ContainsKey([string]$ctype)){ $conds.Add([System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $types[[string]$ctype])) }',
     '        $cond = if($conds.Count -eq 0){ [System.Windows.Automation.Condition]::TrueCondition } elseif($conds.Count -eq 1){ $conds[0] } else { [System.Windows.Automation.AndCondition]::new($conds.ToArray()) }',
@@ -11095,7 +11108,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       '    for c, _d in walk:',
       '        try:',
       "            nm = (c.AutomationId if match == 'id' else c.Name) or ''",
-      "            if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()) or (match == 'id' and nm != t): continue",
+      "            if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and not _web_named(nm, t)) or (match == 'id' and nm != t): continue",
       "            if want and c.ControlTypeName != want and not (ctype == 'edit' and _web_num(c)): continue",
       ...(set ? ["            if ctype in ('field', 'input') and not _ty_takes(c, ctype == 'input'): continue"] : []),
       '            L.append((c, 0))',
@@ -11105,12 +11118,13 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       '    if len(r) == 1: return [L[r[0]]]',
       '    _web_near[0] = _row_why(len(r)); _find_ex[0] = _find_ex[0] or len(r) > 1; return []   # 어느 것인지 모름 = 사라진 것이 아님',
       `def _row_why(n): return ${pyJ(ROW_WHY[0])} + _web_row[0][2] + (${pyJ(ROW_WHY[1])} + str(n) + ${pyJ(ROW_WHY[2])} if n > 1 else ${pyJ(ROW_WHY[3])})`] : []),
+    'def _web_named(nm, t): nm = nm.lower(); t = t.lower(); return nm == t or nm in (" " + t, t + " ", " " + t + " ")   # 앞뒤 빈칸 하나는 같은 이름 (크로미움 판마다 다름)',
     "def _web_plain(walk, t, match):   # 종류를 안 정한 찾기: 이름이 맞는 것 가운데 보통 보기에 나오는 것만 (녹화기·PS 와 같은 셈 — 이 부품은 전체 보기로 걸어서 표 칸 '17' 과 그 안의 글자 '17' 을 둘로 셈). 하나도 없으면 전체 보기의 것",
     '    spare, some = [], False',
     '    for c, d in walk:',
     '        try:',
     "            nm = (c.AutomationId if match == 'id' else c.Name) or ''",
-    "            if nm.lower() != t.lower() if match != 'has' else t.lower() not in nm.lower(): continue",
+    "            if not _web_named(nm, t) if match != 'has' else t.lower() not in nm.lower(): continue",
     '            if not c.IsControlElement: spare.append((c, d)); continue',
     '        except Exception: continue',
     '        some = True; yield c, d',
@@ -11334,7 +11348,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
       : [`                walk = ${near ? '() if near else ' : ''}_uia.WalkControl(top, maxDepth=0xFFFF)`, '                for i, (c, _d) in enumerate(walk if want else _web_plain(walk, t, match)):']),
     '                    try:   # 페이지가 바뀌며 요소 하나가 사라져도(COM 오류) 그 요소만 건너뜀',
     "                        nm = (c.AutomationId if match == 'id' else c.Name) or \"\"; nm = _tab_name(nm) if is_tab else nm",
-    "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and nm.lower() != t.lower()): continue   # 똑같이 = 요소 이름 그대로(앞뒤 칸도)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
+    "                        if (match == 'has' and t.lower() not in nm.lower()) or (match != 'has' and not _web_named(nm, t)): continue   # 똑같이 = 요소 이름 그대로(앞뒤 빈칸 하나는 봐 줌)·대소문자 무시 — 녹화기·PS 의 UIA 조건과 같게",
     "                        if match == 'id' and nm != t: continue   # 숨은 이름은 대소문자까지",
     "                        if want and c.ControlTypeName != want and not (ctype == 'edit' and _web_num(c)): continue",
     ...(set ? ["                        if ctype in ('field', 'input') and not _ty_takes(c, ctype == 'input'): continue   # 값 넣기: 같은 이름의 이름표·제목은 안 셈"] : []),
@@ -11373,7 +11387,7 @@ function pyWebFuncs(near, read, set, alt, look) {   // near = 옆 글자로 찾�
     ...(look ? ['    if see < 0 and not no_win and not _find_ex[0] and _web_blind(w0): _find_ex[0] = True; _web_near[0] = ""   # 쪽이 아직 안 보임 = "없다"고 할 수 없음'] : []),
     `    if ${near ? 'not near and ' : ''}not no_win and see >= 0 and top and top is not w0 and match != 'has' and not hits and not _web_off[0] and not _web_gray[0]${genRow ? ' and not _web_near[0]' : ''}:   # 쪽 밖(창의 X·탭)에만 있나`,
     '        try:',
-    "            if any(((c.AutomationId if match == 'id' else c.Name) or '').lower() == t.lower() and (not want or c.ControlTypeName == want) for c, _d in _uia.WalkControl(w0, maxDepth=0xFFFF)): _web_near[0] = _WEB_ONLYWIN",
+    "            if any(_web_named((c.AutomationId if match == 'id' else c.Name) or '', t) and (not want or c.ControlTypeName == want) for c, _d in _uia.WalkControl(w0, maxDepth=0xFFFF)): _web_near[0] = _WEB_ONLYWIN",
     '        except Exception: pass',
     '    if err and _find_ex[0] and see >= 0: run_log("   → 찾다가 난 오류: " + err)   # 못 찾은 까닭이 화면이 아니라 부품·브라우저 쪽일 때 (AI 로 고칠 때 단서)',
     '    _last_err[0] = "nowin" if no_win else "notfound"; return None',
@@ -16117,7 +16131,7 @@ public static class RecUia {
     bool tab = kind == "tab" && !has && !id; if (tab) t = TabName(t);
     if (has || tab) cond = tc ?? Condition.TrueCondition;
     else {
-      Condition nc = id ? new PropertyCondition(AutomationElement.AutomationIdProperty, t) : new PropertyCondition(AutomationElement.NameProperty, t, PropertyConditionFlags.IgnoreCase);
+      Condition nc = id ? new PropertyCondition(AutomationElement.AutomationIdProperty, t) : McType.Called(t, true);
       cond = tc != null ? new AndCondition(nc, tc) : nc;
     }
     List<int[]> items = new List<int[]>(); List<AutomationElement> els = new List<AutomationElement>();
@@ -16991,7 +17005,7 @@ public class RecHook {
   static bool Open(Tap a) {   // 누른 달력이 아직 떠 있나: 누른 날이 살아 있음, 달력을 새로 그렸으면 그 자리에 같은 이름
     if (RootAt(a.X, a.Y) != a.Root || a.E == null) return false; System.Windows.Point p = new System.Windows.Point(a.X, a.Y);
     try { if (a.E.Current.BoundingRectangle.Contains(p) && !a.E.Current.IsOffscreen) return true; } catch { }
-    if (a.Name.Length > 0 && a.Top != null) try { foreach (AutomationElement k in a.Top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, a.Name))) if (k.Current.BoundingRectangle.Contains(p)) return true; } catch { }
+    if (a.Name.Length > 0 && a.Top != null) try { foreach (AutomationElement k in a.Top.FindAll(TreeScope.Descendants, McType.Called(a.Name.Trim(), false))) if (k.Current.BoundingRectangle.Contains(p)) return true; } catch { }
     return false;
   }
   static bool Suits(McType.Fld f, Tap a) {   // 이 누르기가 그 날짜를 고른 것인가
@@ -18551,7 +18565,7 @@ const LOOK_CS = NEAR_CS.slice(0, NEAR_CS.lastIndexOf('}')) + String.raw`  public
     if (x.Off || x.Gray) return;
     try {
       List<int[]> at = new List<int[]>(); int mine = -1;
-      foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, me.Cached.Name, PropertyConditionFlags.IgnoreCase))) {
+      foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, McType.Called(Full(me), true))) {
         System.Windows.Rect r = e.Current.BoundingRectangle; if (e.Current.IsOffscreen || !e.Current.IsEnabled || r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
         if (Automation.Compare(e, me)) mine = at.Count;
         at.Add(new int[] { (int)Math.Floor(r.X + r.Width / 2), (int)Math.Floor(r.Y + r.Height / 2), (int)Math.Floor(r.Y), (int)Math.Floor(r.Y + r.Height), at.Count });
