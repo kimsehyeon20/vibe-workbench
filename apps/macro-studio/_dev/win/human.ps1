@@ -177,13 +177,13 @@ if($part -match '6'){ try {
   Write-Host '④-6b 붙여넣기를 늦게 받는 프로그램 두 개(slow.ps1): 앞 글이 들어가기 전에 다음 글을 올리면 글이 바뀌어 들어감'
   $script:slow = @()
   function Slow(){ foreach($q in $script:slow){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; foreach($k in 1, 3){ $f = Join-Path $env:PUBLIC "slow$k.txt"; if(Test-Path -LiteralPath $f){ Remove-Item -LiteralPath $f } }
-    $script:slow = @(foreach($k in 1, 3){ Start-Process powershell.exe -PassThru -WindowStyle Minimized -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'slow.ps1') + '"'), $k, 1500, ('"' + (Join-Path $env:PUBLIC "slow$k.txt") + '"')); [void](Until { Win "느린 편집기 $k" } 30) }); return ((Win '느린 편집기 1') -and (Win '느린 편집기 3')) }
+    $script:slow = @(foreach($k in 1, 3){ Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Minimized', '-File', ('"' + (Join-Path $PSScriptRoot 'slow.ps1') + '"'), $k, 1500, ('"' + (Join-Path $env:PUBLIC "slow$k.txt") + '"')); [void](Until { Win "느린 편집기 $k" } 30) }); return ((Win '느린 편집기 1') -and (Win '느린 편집기 3')) }
   function SlowTxt(){ return ((1, 3 | ForEach-Object { $f = Join-Path $env:PUBLIC "slow$_.txt"; if(Test-Path -LiteralPath $f){ [System.IO.File]::ReadAllText($f) -replace '\r?\n', '⏎' } else { '(없음)' } }) -join ' / ') }
   function SlowAt([int]$k, [int]$dx, [int]$dy){ $r = (Win "느린 편집기 $k").Current.BoundingRectangle; [Hand]::Click([int]($r.X + $dx), [int]($r.Y + $dy)); Start-Sleep -Milliseconds 400; if([Ime]::On()){ [Hand]::Key(0x15) } }
   Ok (Slow) '느린 편집기 두 개가 뜸'; NewRoom '느린 편집기'; $dir = [string](Ws).loops[-1].folder; RecOn
   SlowAt 1 40 70; Typ 'abc'; [Hand]::Key(0x0D); Typ 'def'; SlowAt 3 260 200; Typ 'ghi'; [Hand]::Key(0x0D); Typ 'jkl'; Start-Sleep 1; $hand = SlowTxt; Ok ($hand -eq 'abc⏎def / ghi⏎jkl') "손으로 친 글: $hand"; Shot 'slow-hand'; RecOff '느린 편집기'
   Ok (Slow) '느린 편집기를 새로 띄움 (처음 상태)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 120; Start-Sleep 7; $again = SlowTxt; Shot 'slow-replay'; if($e -like '=== 끝까지*'){ Tail $dir 20 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
-  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand) "느린 프로그램에도 손으로 한 것과 같은 글: $again"; foreach($q in $script:slow){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand -and $hand -like 'abc*') "느린 프로그램에도 손으로 한 것과 같은 글: $again"; foreach($q in $script:slow){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }
   Home
 } catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 } }
 $rooms = @((Ws).loops).Count
