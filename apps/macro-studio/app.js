@@ -8283,7 +8283,9 @@ function homeHtml(s) {   // 편집 창: 어느 창에서만 하는지 + 끄기
   return `<p class="hint">🏠 ${s.anyWin === true ? '지금은 <b>어느 창이든</b> 앞에 있는 창에 해요.' : `녹화한 창 <b>${escapeHtml(homeSay(h))}</b>에서만 해요. 뒤에 있으면 앞으로 가져오고, 없으면 멈춰서 물어요.${homeHard(h) ? '' : ' 같은 프로그램이면 제목이 조금 달라도 돼요.'}`}</p>` + toggle('anyWin', '어느 창이든 지금 앞에 있는 창에 하기');
 }
 /* 🧱 페이지 안의 다른 것(떠 있는 안내·검은 막)이 덮은 단추 (Y3): 이름은 그대로 찾아지지만 누르면 그 위의 것이 눌림. 녹화한 누르기만 봄 — 녹화할 때는 그 자리를 물으면 바로 그것이 답했음 */
-function overOf(s) { return s.type === 'webclick' && (s.act || 'click') === 'click' && !!s.rec && typeof s.rec === 'object' && s.rec.zone === 'page' && s.rec.back !== true && !['checkbox', 'radio'].includes(s.ctype); }
+/* 브라우저는 메뉴 항목·고르기 항목·탭·켜고 끄는 것에는 '그 자리에 무엇이 있나'의 새 답을 안 줌(앞에 물은 자리의 옛 답이나 네모만 본 어림 — 진짜 엣지에서 21가지로 재어 봄) → 그것들은 안 봄. 알림 창의 단추는 늘 밑의 페이지가 답함 → 페이지(Document) 안의 것만 봄 */
+const OVER_NOT = ['checkbox', 'radio', 'menuitem', 'listitem', 'tab'], OVER_MUTE = ['CheckBox', 'RadioButton', 'MenuItem', 'ListItem', 'TabItem'];
+function overOf(s) { return s.type === 'webclick' && (s.act || 'click') === 'click' && !!s.rec && typeof s.rec === 'object' && s.rec.zone === 'page' && s.rec.back !== true && !OVER_NOT.includes(s.ctype); }
 let genOver = false;
 const OVER_KEYS = '덮은 것을 닫은 뒤 F8 = 다시 보기 / F7 = 이 동작 건너뛰기 / F9 = 종료';
 function psOverFns() {
@@ -8292,7 +8294,10 @@ function psOverFns() {
     '  $e = $script:webEl; if($null -eq $e -or -not $script:uiaReady){ return "" }',
     '  try {',
     '    $A = [System.Windows.Automation.Automation]; $E0 = [System.Windows.Automation.AutomationElement]; $tw = [System.Windows.Automation.TreeWalker]::RawViewWalker; $nm = [string]$e.Current.Name; $ct = $e.Current.ControlType; $b = $e.Current.BoundingRectangle',
-    '    $up = New-Object System.Collections.ArrayList; $c = $tw.GetParent($e); for($i = 0; $i -lt 60 -and $null -ne $c; $i++){ [void]$up.Add($c); $c = $tw.GetParent($c) }   # 그것을 담은 것들',
+    `    $mute = @(${OVER_MUTE.map(t => `'ControlType.${t}'`).join(', ')}); if($mute -contains $ct.ProgrammaticName){ return "" }   # 브라우저가 자리 답을 새로 주지 않는 것`,
+    '    $o = $null; if($ct -eq [System.Windows.Automation.ControlType]::Button -and $e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$o)){ return "" }   # 켜고 끄는 단추도',
+    '    $up = New-Object System.Collections.ArrayList; $page = $false; $c = $tw.GetParent($e); for($i = 0; $i -lt 60 -and $null -ne $c; $i++){ [void]$up.Add($c); if($c.Current.ControlType -eq [System.Windows.Automation.ControlType]::Document){ $page = $true }; $c = $tw.GetParent($c) }   # 그것을 담은 것들',
+    '    if(-not $page){ return "" }   # 페이지 안의 것이 아님 (브라우저 알림 창의 단추 = 물으면 늘 밑의 페이지가 답함)',
     '    $spots = @(,@([double]$x, [double]$y)); foreach($q in @(@(0.25, 0.25), @(0.75, 0.25), @(0.25, 0.75), @(0.75, 0.75))){ $spots += ,@(($b.X + $b.Width * $q[0]), ($b.Y + $b.Height * $q[1])) }',
     '    foreach($q in $spots){',
     '      $at = New-Object System.Windows.Point $q[0], $q[1]; $null = $E0::FromPoint($at); Start-Sleep -Milliseconds 60; $h = $E0::FromPoint($at); if($null -eq $h){ return "" }   # 브라우저의 첫 답은 대충이라 두 번',
@@ -8326,7 +8331,10 @@ function pyOverFns() {
     '    if e is None or not _uia: return ""',
     '    try:',
     '        nm = e.Name or ""; ct = e.ControlTypeName; b = e.BoundingRectangle; bw = b.right - b.left; bh = b.bottom - b.top; up = []; c = e.GetParentControl()',
+    `        if ct in (${OVER_MUTE.map(t => `"${t}Control"`).join(', ')}): return ""   # 브라우저가 자리 답을 새로 주지 않는 것`,
+    '        if ct == "ButtonControl" and e.GetPattern(_uia.PatternId.TogglePattern): return ""   # 켜고 끄는 단추도',
     '        while c and len(up) < 60: up.append(c); c = c.GetParentControl()',
+    '        if not any(u.ControlTypeName == "DocumentControl" for u in up): return ""   # 페이지 안의 것이 아님 (브라우저 알림 창의 단추 = 물으면 늘 밑의 페이지가 답함)',
     '        for px, py in [(x, y)] + [(b.left + bw * u, b.top + bh * v) for u, v in ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75))]:',
     '            _uia.ControlFromPoint(int(px), int(py)); time.sleep(0.06); h = _uia.ControlFromPoint(int(px), int(py))   # 브라우저의 첫 답은 대충이라 두 번',
     '            if not h: return ""',
@@ -16956,20 +16964,11 @@ function genRecorder() {
     '  if($Point){ $form.Text = "화면에서 집기 — 매크로 설계소"; $bDrop.Visible = $false; $bRec.Visible = $false; $bDel.Visible = $false; $opt.Visible = $false; $lb.Visible = $false; $hint.Visible = $false }',
     '  $form.Add_Shown({ try { $form.Open(); if($Point){ if($hook.StartPoint()){ $script:point = $true } else { Say "키 입력을 받지 못해 가리키기를 쓸 수 없어요.`n회사 보안 프로그램이 막았을 수 있어요."; $form.Close() } } else { StartRec; if($script:rec){ $bRec.Text = "■ 끝내고 프로그램으로 (F9)"; LiveLines @() <# 준비됨 → 프로그램이 창을 내림 #> } else { $form.Close() } } } catch { Say $_.Exception.Message; $form.Close() } })',
     '}',
-    '$script:low = 0; $script:lowWas = $true',
-    'function LowTick(){   # 프로그램이 창을 내린 바로 뒤, 쓰던 두 창을 차례로 깨움. Alt+Tab 은 창이 겹친 순서가 아니라 "마지막으로 쓴 순서"(내려 둔 창도 셈)라, 안 그러면 녹화 중 첫 Alt+Tab 이 우리 프로그램을 도로 올림',
-    '  $script:low++; if($core.Copy().Length -gt 0 -or -not $hook.Active){ $script:low = 99; return }   # 이미 일을 시작했으면 건드리지 않음',
-    '  $all = @([McWin]::All()); if(@($all | Where-Object { -not $_.Min -and [McView]::Ours($_.Title) }).Length -gt 0){ $script:lowWas = $true; return }',
-    '  if(-not $script:lowWas){ return }; $script:lowWas = $false',
-    '  $f = [McView]::Front(); if($null -eq $f){ return }; $w2 = @($all | Where-Object { -not $_.Min -and -not $_.Up -and $_.H -ne $f.H })',
-    '  if($w2.Length -gt 0){ [void][McWin]::Up($w2[0].H) }; [void][McWin]::Up($f.H)',
-    '}',
     '$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 200',
     '$timer.Add_Tick({',
     '  try {',
     '    $sig = $hook.Signal',
     '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요."; if($fromApp){ $form.Close(); return } } elseif($sig -eq 2 -and $script:rec){ if($fromApp){ LiveEnd; return }; StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
-    '    if($fromApp -and $script:rec -and $script:low -lt 15){ try { LowTick } catch {} }',
     '    PopTick; if(-not $script:playing){ $form.Again() }',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',

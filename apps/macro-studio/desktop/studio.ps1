@@ -796,7 +796,7 @@ $form.MinimumSize = New-Object System.Drawing.Size ([int](420 * $k)), ([int](420
 $view = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $view.Dock = 'Fill'; $form.Controls.Add($view)
 $cp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties; $cp.UserDataFolder = (Join-Path $Data 'webview'); $view.CreationProperties = $cp
 $script:was = 'Normal'
-$script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized'; try { [void][StudioWin]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x13) } catch {} }   # 맨 뒤로: 녹화 중 Alt+Tab 이 이 창을 도로 올리지 않게
+$script:Hide = { $script:was = [string]$form.WindowState; $form.WindowState = 'Minimized'; try { foreach($how in 0, 7){ [void][StudioWin]::ShowWindow($form.Handle, $how) }; [void][StudioWin]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x13) } catch {} }   # 숨겼다 내린 채로 다시 보임 = '쓴 차례'에서도 맨 뒤: 녹화 중 Alt+Tab 이 이 창을 도로 올리지 않게 (studio.py sink 와 같음)
 $script:Back = { if([string]$form.WindowState -eq 'Minimized'){ $form.WindowState = $(if($script:was -eq 'Maximized'){ 'Maximized' } else { 'Normal' }) }; $form.Activate(); try { [void][StudioWin]::Front($form.Handle) } catch {} }
 function Send([string]$j){ if($j -ne '' -and $view.CoreWebView2){ $view.CoreWebView2.PostWebMessageAsJson($j) } }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 150

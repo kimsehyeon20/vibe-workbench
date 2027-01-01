@@ -383,8 +383,9 @@ class Win:
         if WIN and self.window():
             self.sink()
 
-    def sink(self):   # 내리고 맨 뒤로 — 안 그러면 녹화 중 Alt+Tab 이 쓰던 창이 아니라 이 창을 도로 올림
-        self.u.ShowWindow(self.hwnd, 6)
+    def sink(self):   # 내리고 맨 뒤로. 숨겼다 내린 채로 다시 보이면 '쓴 차례'에서도 맨 뒤 — 안 그러면 녹화 중 Alt+Tab 이 쓰던 창이 아니라 이 창을 도로 올림
+        for how in (6, 0, 7):   # 내리기 · 숨기기 · 내린 채로 보이기(앞 창은 그대로)
+            self.u.ShowWindow(self.hwnd, how)
         self.u.SetWindowPos(self.hwnd, 1, 0, 0, 0, 0, 0x13)
 
     def stay_low(self):   # 단추를 누른 직후엔 브라우저가 창을 도로 올리기도 함 → 시작할 화면을 가리지 않게 잠깐 지켜봄

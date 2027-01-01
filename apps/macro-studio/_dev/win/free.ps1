@@ -116,6 +116,41 @@ function Act([string]$line){
     'pops' { $o = ''; foreach($w in (Pops)){ $r = Rect $w; $o += "`n    [뜬 창] " + [See]::Info([IntPtr]$w.Current.NativeWindowHandle) + ' ' + (Kind $w) + " '" + $w.Current.Name + "' (" + [int]$r.X + ', ' + [int]$r.Y + ') ' + [int]$r.Width + 'x' + [int]$r.Height; $k = 0; foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($k -lt 40 -and $e.Current.Name.Trim() -and (Vis $e)){ $r = Rect $e; $k++; $o += "`n      " + (Kind $e) + " '" + $e.Current.Name + "' (" + [int]($r.X + $r.Width / 2) + ', ' + [int]($r.Y + $r.Height / 2) + ')' } } catch {} } }; return $o }
     'who' { $o = ''; $e = $AE::FromPoint((New-Object System.Windows.Point ([double]$a[0]), ([double]$a[1]))); $tw = [System.Windows.Automation.TreeWalker]::ControlViewWalker; for($d = 0; $e -and $d -lt 14; $d++){ $h = $e.Current.NativeWindowHandle; $o += "`n      " + (Kind $e) + " '" + $e.Current.Name + "'" + $(if($h){ ' · ' + [See]::Info([IntPtr]$h) }); $e = $tw.GetParent($e) }; return $o }
     'ime' { return ' → ' + [Ime]::State() }
+    'probe' {   # 그 자리에 무엇이 있느냐고 여러 번 물어 보기 (브라우저의 답이 언제 맞아지나)
+      $q = Spot $a; $p = New-Object System.Windows.Point ([double]$q[0]), ([double]$q[1]); $o = $q[2]; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $tw = [System.Windows.Automation.TreeWalker]::RawViewWalker
+      foreach($ms in 0, 60, 120, 250, 500, 1000){ while($sw.ElapsedMilliseconds -lt $ms){ Start-Sleep -Milliseconds 10 }; $t1 = $sw.ElapsedMilliseconds; $e = $AE::FromPoint($p); $s = ''; for($c = $e; $c -and $s.Length -lt 160; $c = $tw.GetParent($c)){ $s += ' < ' + (Kind $c) + "'" + ([string]$c.Current.Name) + "'" }; $o += "`n      ${t1}ms (답 " + ($sw.ElapsedMilliseconds - $t1) + 'ms 걸림)' + $s }
+      return $o }
+    'probe2' {   # (재어 보기용) 같은 자리를 여러 길로 물음
+      if(-not ('Msaa' -as [type])){ Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using Accessibility;
+public static class Msaa {
+  [StructLayout(LayoutKind.Sequential)] public struct PT { public int X, Y; }
+  [DllImport("oleacc.dll")] static extern int AccessibleObjectFromPoint(PT p, [MarshalAs(UnmanagedType.Interface)] out IAccessible a, out object c);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string At(int x, int y) { PT p; p.X = x; p.Y = y; IAccessible a; object c; int r = AccessibleObjectFromPoint(p, out a, out c); if (r != 0 || a == null) return "0x" + r.ToString("x"); try { return a.get_accRole(c) + " '" + a.get_accName(c) + "' child=" + c; } catch (Exception e) { return e.GetType().Name; } }
+  public static void Nudge(int x, int y) { mouse_event(1, x, y, 0, UIntPtr.Zero); }
+  public static string Win(int x, int y) { PT p; p.X = x; p.Y = y; var s = new System.Text.StringBuilder(200); IntPtr h = WindowFromPoint(p); GetClassNameW(h, s, 200); return s.ToString(); }
+}
+'@ }
+      $q = Spot $a; $x = [int]$q[0]; $y = [int]$q[1]; $p = New-Object System.Windows.Point ([double]$x), ([double]$y); $tw = [System.Windows.Automation.TreeWalker]::RawViewWalker; $o = $q[2] + ' 창 종류 ' + [Msaa]::Win($x, $y)
+      $one = { $e = $AE::FromPoint($p); $s = (Kind $e) + " '" + $e.Current.Name + "' " + (Rect $e); $u = $tw.GetParent($e); if($u){ $s += ' < ' + (Kind $u) + " '" + $u.Current.Name + "'" }; $s }
+      foreach($k in 1..3){ $o += "`n      UIA $k  " + (& $one); Start-Sleep -Milliseconds 70 }
+      foreach($k in 1..3){ $o += "`n      MSAA $k " + [Msaa]::At($x, $y); Start-Sleep -Milliseconds 70 }
+      [void][Hand]::SetCursorPos($x - 6, $y); Start-Sleep -Milliseconds 120; foreach($k in 1..6){ [Msaa]::Nudge(1, 0); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 200
+      foreach($k in 1..3){ $o += "`n      흔든 뒤 UIA $k  " + (& $one); Start-Sleep -Milliseconds 70 }
+      foreach($k in 1..2){ $o += "`n      흔든 뒤 MSAA $k " + [Msaa]::At($x, $y); Start-Sleep -Milliseconds 70 }
+      $p0 = $p; $p = New-Object System.Windows.Point ([double]($x + 500)), ([double]($y + 300)); $null = $AE::FromPoint($p); Start-Sleep -Milliseconds 90; $o += "`n      빈 곳      " + (& $one); $p = $p0; Start-Sleep -Milliseconds 90
+      foreach($k in 1..3){ $o += "`n      빈 곳 물은 뒤 UIA $k  " + (& $one); Start-Sleep -Milliseconds 70 }
+      return $o }
+    'probe3' {   # (재어 보기용) 빈 곳을 먼저 물어 답을 지운 뒤 그 자리를 물음
+      $q = Spot $a; $x = [int]$q[0]; $y = [int]$q[1]; $tw = [System.Windows.Automation.TreeWalker]::RawViewWalker; $o = ''
+      $one = { param($x, $y) $e = $AE::FromPoint((New-Object System.Windows.Point ([double]$x), ([double]$y))); $s = (Kind $e) + " '" + $e.Current.Name + "'"; $u = $tw.GetParent($e); if($u){ $s += ' < ' + (Kind $u) + " '" + $u.Current.Name + "'" }; $s }
+      foreach($k in 1..3){ $o += "`n      그냥 $k  " + (& $one $x $y); Start-Sleep -Milliseconds 70 }
+      foreach($k in 1..2){ $null = & $one ($x + 560) ($y + 8); Start-Sleep -Milliseconds 90 }; $o += "`n      빈 곳  " + (& $one ($x + 560) ($y + 8)); Start-Sleep -Milliseconds 90
+      foreach($k in 1..3){ $o += "`n      뒤에 $k  " + (& $one $x $y); Start-Sleep -Milliseconds 70 }
+      return $q[2] + $o }
     'windows' { $o = ''; foreach($w in (Wins)){ try { $r = Rect $w; if($w.Current.Name -and $r){ $o += "`n      '" + $w.Current.Name + "' (" + [int]$r.X + ', ' + [int]$r.Y + ') ' + [int]$r.Width + 'x' + [int]$r.Height } } catch {} }; return $o }
     'list' { $o = ''; $k = 0; foreach($w in (Wins)){ try { if($w.Current.Name -notlike ('*' + $a[0] + '*')){ continue }; $o += "`n    [창] '" + $w.Current.Name + "'"; foreach($e in $w.FindAll($TS::Descendants, $all)){ try { if($k -lt 260 -and $e.Current.Name.Trim() -and (Vis $e)){ $r = Rect $e; $k++; $nm = $e.Current.Name; if($nm.Length -gt 90){ $nm = $nm.Substring(0, 90) + '…' }; $o += "`n      " + (Kind $e) + " '" + ($nm -replace '\s+', ' ') + "' (" + [int]($r.X + $r.Width / 2) + ', ' + [int]($r.Y + $r.Height / 2) + ')' + $(if(-not $e.Current.IsEnabled){ ' 회색' }) } } catch {} } } catch {} }; return $o }
     'clip' { return ' → 복사해 둔 글: ' + [System.Windows.Forms.Clipboard]::GetText() }
