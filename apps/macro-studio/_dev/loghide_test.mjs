@@ -13,7 +13,7 @@ let pass = 0, fail = 0; const notes = [], ok = (c, m) => { if (c) pass++; else {
 const F = o => ({ type: 'webclick', by: 'name', name: '이름', match: 'exact', ctype: 'edit', win: '', nth: 1, act: 'set', button: 'left', double: false, dx: 0, dy: 0, retries: 1, every: 0.1, notfound: 'pause', ...o });
 const LOOP = (steps, o = {}) => ({ id: 'L', name: '가리기 시험', delay: 0, gap: 0, vars: [], steps, ...o });
 const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [LOOP([])] }, path.join(here, '../app.js')), ps = l => G.genPS1(l).replace(/\r/g, ''), py = l => G.genPY(l).replace(/\r/g, '');
-const V = { a: '홍길동가나', b: '010-1234-9876', c: '상여금칠팔', d: '별명구십', e: '안쪽다라' };
+const V = { a: '홍길동가나', b: '010-0000-0000', c: '상여금칠팔', d: '별명구십', e: '안쪽다라' };
 const steps = [
   { id: 't', type: 'text', text: V.a }, { id: 't2', type: 'text', text: V.a, clip: true }, { id: 't3', type: 'text', text: `{이름} ${V.a}` }, { id: 't4', type: 'text', text: '{이름}' },
   { id: 'w', ...F({ value: V.b }) }, { id: 'w2', ...F({ name: '종류', ctype: 'combobox', value: V.b }) }, { id: 'w3', ...F({ name: '동의', ctype: 'checkbox', value: '1' }) }, { id: 'w4', ...F({ value: V.b, notfound: 'stop' }) },
