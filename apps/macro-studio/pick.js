@@ -139,12 +139,13 @@ document.addEventListener('keydown', e => {
     else if (k === 'c' || k === 'x') go(() => pickCopy(ids, k === 'x')); else if (k === 'd') go(() => pickDup(ids)); else if (k === '/') go(() => pickOff(ids));
     return;
   }
-  if (mod || !near) return;
+  const bar = (k === 'arrowdown' || k === 'arrowup') && e.target.closest('[data-desk]');   // 녹화·실행 단추에 글쇠가 남아 있어도 ↑↓ 는 표로
+  if (mod || !near && !bar) return;
   if (k === 'delete' && ids.length > 2 && pickTop().length === activeLoop().steps.length) go(async () => { if (await askBox({ title: `동작 ${ids.length}개를 모두 지울까요?`, lines: ['이 작업방이 비게 돼요. 지운 뒤에도 [되돌리기](Ctrl+Z)로 살릴 수 있어요.'], yes: '모두 지우기', danger: true })) pickDel(ids); });
   else if (k === 'delete' && ids.length) go(() => { const next = ids.length === 1 && editingId === ids[0]; pickDel(ids); if (next) editingId = null; });
   else if (k === 'escape' && (pick.ids.size || pick.mode)) go(pickClear);
   else if (k === 'f2') go(() => { const r = e.target.closest('.room'), at = !r && (ids.length === 1 ? ids[0] : !ids.length && !q1('#sheet').hidden ? editingId : ''); if (at && locate(at)) { if (editingId !== at || q1('#sheet').hidden) openStepSheet(at); sheetFocus(); } else roomRename(r ? r.dataset.loop : activeId); });
-  else if ((k === 'arrowdown' || k === 'arrowup') && deskIsWide() && !e.target.closest('.room, button')) {
+  else if ((k === 'arrowdown' || k === 'arrowup') && deskIsWide() && (bar || !e.target.closest('.room, button'))) {
     const d = k === 'arrowdown' ? 1 : -1, id = ids[d > 0 ? ids.length - 1 : 0] || pick.anchor;
     if (e.altKey) { if (ids.length === 1) go(() => stepAction(d > 0 ? 'down' : 'up', ids[0])); }
     else if (e.shiftKey) go(() => { const a = pick.anchor || id, end = qa('#steps .step.picked').map(x => x.dataset.id), cur = end.length ? (end[0] === a ? end[end.length - 1] : end[0]) : a, to = keyMove(d, cur); if (!pick.anchor) pick.anchor = a; if (to) pickRange(to); });

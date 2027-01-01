@@ -62,7 +62,8 @@ async function ask() {
   await p.click('[data-desk="run"]'); await box.waitFor(); const t = await box.innerText();
   ok(/진짜로 실행할까요/.test(t) && /진짜로 누르고 넣어요/.test(t) && /'?신청 저장/.test(t) && /되돌리기 어려울 수/.test(t), t); eq(await rows(), ['신청 수량 = 3', '사용 희망일 = 2026-12-30 📅 늘 이 날짜', '받는 곳 = 2층 창고'], '들어갈 값');
   ok(/내일 돌려도 같은 날짜/.test(t) && await box.locator('[data-a="day"]').count() === 1, '오늘 날짜라도 늘 같은 날짜라고 알림: ' + t); eq(await p.evaluate(() => document.activeElement.dataset.a), 'no', '처음 초점은 닫기 (엔터를 이어 눌러도 안 돎)'); await p.pic('ask');
-  await p.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }); eq([(await p.sent('run')).length, await p.evaluate(() => !!desk.run)], [0, false], '닫기: 안 돎');
+  await p.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }))); eq(await box.count(), 1, '이어 누른 엔터는 창을 닫지 않음'); await p.clock.runFor(700);
+  await p.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }); eq([(await p.sent('run')).length, await p.evaluate(() => !!desk.run)], [0, false], '닫기: 안 돎'); ok(/실행하지 않았어요/.test(await p.toast()), '엔터로 닫혔으면 안 돌았다고 말함: ' + await p.toast());
   await p.click('[data-desk="run"]'); await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }); eq((await p.sent('run')).length, 0, 'Esc: 안 돎');
   await p.click('[data-desk="run"]'); await box.locator('[data-a="dry"]').click(); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq((await p.sent('run')).map(m => m.mode), ['dry'], '시험 실행 먼저'); ok(/누르거나 넣지 않아요/.test(await p.msg()), await p.msg());
   await p.evaluate(() => { desk.run = null; window.__sent.length = 0; deskBar(); });
@@ -188,5 +189,37 @@ async function press() {
   await p.done('누름');
 }
 
-const all = { marks, ask, days, rooms, words, drill, press }, only = process.env.ONLY; await Promise.all(Object.entries(all).filter(([k]) => !only || only.split(',').includes(k)).map(async ([k, f]) => { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 9).filter(x => x.trim()).join(' | ')}`); } }));
+/* ---------- 설명서 없이 써 본 사람들이 걸린 화면 동작 (Z2-F) ---------- */
+async function tidy() {
+  const T = (id, text) => ({ id, type: 'text', text }), WEB = (id, name, o) => btn(id, name, { rec: { name, ctype: 'button', zone: 'page', url: 'https://ep.example.com/x', title: '재고 현황', app: 'msedge' }, ...o });
+  const p = await open([L('A', '가', 'macro-1', [T('a1', '하나'), T('a2', '둘'), T('a3', '셋')]), L('B', '나', 'macro-2', [set('q1', '수량', '3')])]), ids = () => p.evaluate(() => activeLoop().steps.map(s => s.type === 'text' ? s.text : s.type)), box = p.locator('.run-box');
+  // 줄 번호: 누르면 고치는 칸, 끌면 옮기기
+  await p.locator('.step[data-id="a2"] .drag-handle').click(); eq([await p.evaluate(() => editingId), await ids()], ['a2', ['하나', '둘', '셋']], '번호를 누르면 고치는 칸');
+  await p.evaluate(() => sheetClose()); const h = async id => { const b = await p.locator(`.step[data-id="${id}"] .drag-handle`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }, [x, y] = await h('a1'), [, y3] = await h('a3'); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y + 12, { steps: 3 }); await p.mouse.move(x, y3 + 8, { steps: 6 }); await p.mouse.up();
+  eq([await ids(), await p.evaluate(() => editingId)], [['둘', '셋', '하나'], null], '끌면 옮기기만'); await p.evaluate(() => undoGo(true)); eq(await ids(), ['하나', '둘', '셋'], '되돌리기');
+  // 줄 메뉴를 연 채 메뉴에 적힌 글쇠
+  const menu = async id => { await p.locator(`.step[data-id="${id}"] [data-act="menu"]`).click(); await p.locator('.step-menu, [role="menu"]').first().waitFor(); }, up = () => p.evaluate(() => document.querySelectorAll('[role="menu"]').length);
+  await menu('a2'); await p.keyboard.press('Delete'); eq([await ids(), await up()], [['하나', '셋'], 0], '메뉴를 연 채 Del = 지우기'); await p.keyboard.press('Control+z'); eq(await ids(), ['하나', '둘', '셋'], 'Ctrl+Z = 그 한 줄만 되살림'); ok(/한 번 되돌렸어요 — 동작 2개 → 3개 · 도로 하려면 Ctrl\+Y/.test(await p.toast()), await p.toast());
+  await menu('a1'); await p.keyboard.press('Alt+ArrowDown'); eq(await ids(), ['둘', '하나', '셋'], '메뉴를 연 채 Alt+↓ = 아래로'); await menu('a1'); await p.keyboard.press('ArrowDown'); eq([await ids(), await up()], [['둘', '하나', '셋'], 1], '그냥 ↓ 는 메뉴 안에서만'); await p.keyboard.press('Escape');
+  // 작업방을 고른 뒤 글쇠 자리 · 녹화·실행 단추에서 ↓
+  await p.locator('.room[data-loop="B"] .chip').click(); eq(await p.evaluate(() => [activeId, (document.activeElement.closest('.room') || { dataset: {} }).dataset.loop]), ['B', 'B'], '고른 작업방에 글쇠가 남음'); await p.locator('.room[data-loop="A"] .chip').click();
+  await p.locator('#desk-bar [data-desk="run"]').focus(); await p.keyboard.press('ArrowDown'); ok(await p.evaluate(() => !!document.querySelector('#steps .step.picked, #steps .step.sel, #steps .step[aria-selected="true"]') || !!document.activeElement.closest('#steps')), '실행 단추에서 ↓ = 표로');
+  // Ctrl+N = 새 작업방 (엣지의 새 창이 아님)
+  const n = await p.evaluate(() => state.loops.length); await p.keyboard.press('Control+n'); eq(await p.evaluate(() => [state.loops.length, /^작업방 \d+$/.test(activeLoop().name)]), [n + 1, true], 'Ctrl+N = 새 작업방');
+  // 녹화하면 이름 없는 방에 이름을 붙임. 이름을 지은 방·이어서 녹화한 방은 그대로
+  const SC = { id: 's0', type: 'scene', on: 'web', url: 'https://ep.example.com/x', win: '재고 현황 (3)', diff: 'fix' }; await recEnd(p, [SC, WEB('w1', '재고'), WEB('w2', '발주'), WEB('w3', '확인')]); await p.clock.runFor(300);
+  eq(await p.evaluate(() => activeLoop().name), '재고 현황 · 발주', '녹화한 방의 이름'); ok(/작업방 이름을 '재고 현황 · 발주'\(으\)로 붙였어요/.test(await p.msg()), await p.msg()); await p.evaluate(() => { desk.rec = null; }); await recEnd(p, [WEB('w4', '저장')]); await p.clock.runFor(300); eq(await p.evaluate(() => activeLoop().name), '재고 현황 · 발주', '이어서 녹화하면 그대로');
+  await p.evaluate(() => { desk.rec = null; }); await p.keyboard.press('Control+n'); await recEnd(p, [SC, WEB('v2', '발주')]); await p.clock.runFor(300); eq(await p.evaluate(() => activeLoop().name), '재고 현황 · 발주 2', '같은 이름이 있으면 번호'); await p.evaluate(() => { desk.rec = null; activeId = 'A'; activeLoop().steps = []; save(); renderAll(); }); await recEnd(p, [SC, WEB('u2', '발주')]); await p.clock.runFor(300); eq(await p.evaluate(() => activeLoop().name), '가', '이름을 지은 방은 그대로');
+  // 되돌리기 어려운 것이 없는 방: 엔터 = 실행 (이어 누른 엔터는 안 됨)
+  await p.evaluate(() => { desk.rec = null; desk.msg = null; activeId = 'B'; renderAll(); window.__sent.length = 0; }); await p.click('[data-desk="run"]'); await box.waitFor(); eq(await p.evaluate(() => document.activeElement.dataset.a), 'run', '값만 넣는 방: 초점은 실행'); await p.keyboard.press('Enter'); eq([await box.count(), (await p.sent('run')).length], [1, 0], '뜨자마자 친 엔터로는 안 돎'); await p.clock.runFor(700); await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__sent.some(m => m.do === 'run')); eq(await box.count(), 0, '엔터 = 실행');
+  // 끝까지 했는데 창이 답을 기다림: ✔ 가 아니라 ⚠
+  await p.ran(['▶ 수량  #q1', "→ [주의] 끝났을 때 '다른 이름으로 저장' 창이 떠 있어요 — 저장이나 확인이 아직 안 끝났을 수 있어요", '=== 끝까지 실행했어요']); ok(/^⚠ .*적어 둔 동작은 다 했는데 '다른 이름으로 저장' 창이 답을 기다리고 있어요/.test(await p.msg()), await p.msg()); eq([(await p.res()).q1, await p.has('fix')], ['✔', 0], '동작은 ✔ 그대로이고 고치기를 권하지 않음');
+  await p.ran(['▶ 수량  #q1', '=== 끝까지 실행했어요']); ok(/^✔/.test(await p.msg()), '창이 없으면 ✔: ' + await p.msg());
+  eq(await p.evaluate(() => { const t = '10:00:00\t=== 시작: 나\r\n10:00:01\t▶ 수량  #q1\r\n10:00:02\t→ [주의] 끝났을 때 \'저장\' 창이 떠 있어요 — 저장이나 확인이 아직 안 끝났을 수 있어요\r\n10:00:03\t=== 끝까지 실행했어요\r\n', r = rlParse(t).runs[0]; return [r.left, lastKind(r, Date.now()), LAST_SAY.left[0]]; }), ['저장', 'left', '⚠'], '작업방 목록에도 ⚠');
+  // 실행 창의 글자 줄: 어느 칸·어느 창에 넣는지
+  eq(await p.evaluate(() => { const H = { app: 'notepad', key: '메모' }, mk = steps => runLook({ ...activeLoop(), steps }).rows.map(r => r.k || r.t || r[1] || JSON.stringify(r)); return mk([{ id: 'x1', type: 'webclick', act: 'click', by: 'name', name: '제목', ctype: 'edit' }, { id: 'x2', type: 'text', text: '안녕' }]).join('|'); }).then(t => /제목.*글자 입력/.test(t)), true, '앞에 누른 칸의 이름을 붙임');
+  await p.done('화면 동작');
+}
+
+const all = { marks, ask, days, rooms, words, drill, press, tidy }, only = process.env.ONLY; await Promise.all(Object.entries(all).filter(([k]) => !only || only.split(',').includes(k)).map(async ([k, f]) => { try { await f(); } catch (e) { fail++; console.log(`✗ ${k} 시험이 멈춤: ${e.stack.split('\n').slice(0, 9).filter(x => x.trim()).join(' | ')}`); } }));
 await br.close(); console.log(fail ? `✗ ${fail}개 실패, ${pass}개 통과` : `✔ ${pass} 통과`); process.exit(fail ? 1 : 0);

@@ -12,7 +12,7 @@ function runSafe(l) { let y = false; walkOn(l.steps, s => { if (s.type === 'url'
 
 /* 이번에 들어갈 값 · 되돌리기 어려운 단추 · 하는 일의 수. 아는 {변수}는 채워서(날짜는 지금 돌리면 들어갈 값), 모르는 것은 {이름} 그대로 */
 function runLook(l, now) {
-  const V = new Map(), hide = new Set(secretVarNames(l)), left = new Set(daysLeft(l).map(x => x.id)), rows = [], press = []; let acts = 0, put = false;
+  const V = new Map(), hide = new Set(secretVarNames(l)), left = new Set(daysLeft(l).map(x => x.id)), rows = [], press = []; let acts = 0, put = false, at = '';
   (l.vars || []).forEach(v => { const n = cleanVarName(v.name); if (n) V.set(n, String(v.value ?? '')); });
   const fill = t => String(t ?? '').replace(/\{([^{}\s]{1,40})\}/g, (m, k) => (hide.has(k) ? '●●●●' : V.has(k) ? V.get(k) : m)), add = (s, name, v) => rows.push({ id: s.id, name, v: String(v).replace(/\s+/g, ' ').trim() || '(비움)', left: left.has(s.id) });
   walkOn(flatCalls(l).steps, s => {
@@ -21,11 +21,12 @@ function runLook(l, now) {
     if (isReadStep(s)) { V.delete(cleanVarName(s.readTo)); return; }
     const cu = clipUse(s); if (cu > 0 && !put && s.type === 'hotkey') add(s, '붙여넣기 (Ctrl+V)', '실행할 때 복사돼 있는 것'); if (cu < 0) put = true;   // 📋
     if (['none', 'gone', 'move'].includes(s.act) || !RUN_ACT.has(s.type) || (s.type === 'aiask' && s.who === 'human')) return;
-    acts++;
+    acts++; const h = ['text', 'hotkey'].includes(s.type) ? homeOf(s) : null, to = at || (h ? `'${homeSay(h)}' 창` : '');   // 바로 앞에 누른 칸, 없으면 그 창
+    if (s.type === 'webclick' && !isSetStep(s)) at = ['edit', 'combobox', 'document', 'cell'].includes(s.ctype) ? sayWhat(s) : ''; else if (['click', 'drag', 'imgclick', 'textclick', 'hotkey'].includes(s.type) && !(s.type === 'hotkey' && /^(paste|copy|all|cut|undo)$/.test(s.preset))) at = '';
     if (isSetStep(s)) { const k = setKind(s), v = fill(s.value), on = setOnOff(v); add(s, sayWhat(s).replace(/^'([\s\S]+)' 칸$/, '$1'), setMasked(s) ? '●●●●' : k === 'checkbox' && on >= 0 ? (on ? '켜기' : '끄기') : k === 'radio' && v.trim() === '1' ? '고르기' : v); }
-    else if (s.type === 'text') add(s, '글자 입력', s.secret === true ? '●●●●' : fill(s.text));
+    else if (s.type === 'text') add(s, `${to ? to + '에 ' : ''}${s.clip === true ? '붙여넣기' : '글자 입력'}`, s.secret === true ? '●●●●' : fill(s.text));
     else if (s.type === 'excel') add(s, stepCols(s)[1] ? '엑셀 ' + stepCols(s)[1] : '엑셀', s.src === 'clip' ? '복사한 값' : fill(s.value));
-    if (lintNoTwice(s) || (s.type === 'hotkey' && s.preset === 'save')) { const t = s.type === 'hotkey' ? stepDesc(s) : s.type === 'excel' ? '엑셀 저장' : sayWhat(s); if (!press.some(x => x.t === t)) press.push({ id: s.id, t, ask: s.confirm === true }); }
+    if (lintNoTwice(s) || (s.type === 'hotkey' && s.preset === 'save')) { const t = s.type === 'hotkey' ? stepDesc(s) : s.type === 'excel' ? '엑셀 저장' : sayWhat(s); if (!press.some(x => x.t === t)) press.push({ id: s.id, t, ask: s.confirm === true, pc: !!homeOf(s) && !HOME_WEB.test(homeOf(s).app) }); }
   });
   return { rows, press, acts };
 }
@@ -72,7 +73,8 @@ function askRunBox(l, x, what, by) {   // by = 부탁한 AI 에이전트의 이�
       const b = e.target.closest('[data-a]'), r = e.target.closest('[data-row]');
       if (b) end(b.dataset.a === 'no' ? null : b.dataset.a); else if (r) { end(null); const h = stepHome(r.dataset.row, l); if (h) openStepSheet(r.dataset.row); }
     };
-    document.body.append(d); d.showModal(); d.querySelector('[data-a="no"]').focus();   // 엔터를 이어 눌러도 안 돎
+    document.body.append(d); d.showModal(); const t0 = performance.now(), safe = !by && !x.press.length && !runNew.has(l.id) && !did && !late.length; d.querySelector(`[data-a="${safe ? 'run' : 'no'}"]`).focus();   // 되돌리기 어려운 것이 없으면 엔터 = 실행, 있으면 [닫기]
+    d.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.repeat || performance.now() - t0 < 500)) e.preventDefault(); else if (e.key === 'Enter' && e.target.dataset.a === 'no' && !by) toast('실행하지 않았어요 — 하려면 [▶ 진짜로 실행]을 고르세요'); }, true);   // 이어 누른 엔터로는 안 돎
   });
 }
 

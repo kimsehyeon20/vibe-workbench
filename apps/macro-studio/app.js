@@ -1474,7 +1474,7 @@ function renderChips() {
     b.textContent = l.name || '이름 없음'; if (l.id === activeId) b.setAttribute('aria-current', 'true');
     if (l.icon) { const i = document.createElement('span'); i.className = 'room-icon'; i.textContent = l.icon === 'on' ? '🖥️' : '🖥️' + l.icon; i.title = '바탕화면 아이콘' + (l.icon === 'on' ? '' : ` · Ctrl+Alt+${l.icon}`); b.append(i); }
     if (typeof roomMarks === 'function') roomMarks(l).forEach(i => b.append(i));   // ⏰ 저절로 실행 · ✔⚠ 지난 실행 (when.js)
-    b.onclick = () => { activeId = l.id; renderAll(); if (inDesk()) save(); };
+    b.onclick = () => { activeId = l.id; renderAll(); if (inDesk()) { save(); const n = document.querySelector('#loop-chips .chip.on'); if (n) n.focus({ preventScroll: true }); } };   // 목록이 새로 그려져도 글쇠는 고른 작업방에
     m.type = 'button'; m.className = 'room-more'; m.innerHTML = ICON.more; m.title = '실행 · 이름 바꾸기 · 복제 · 지우기 …'; m.setAttribute('aria-haspopup', 'menu'); m.setAttribute('aria-label', `${l.name || '이름 없음'} — 할 일 더 보기`);
     m.onclick = () => roomMenu(l.id, m);   // pick.js
     w.append(b, m); box.appendChild(w);
@@ -2013,7 +2013,7 @@ function stepLi(s, i, offUp) {
   const col = TABLE ? stepCols(s) : null, cell = (c, v) => `<span class="${c}" title="${escapeHtml(v)}">${escapeHtml(v)}</span>`;
   li.innerHTML = `${col && where ? `<div class="st-page">${escapeHtml(where)}</div>` : ''}
     <div class="step-head">
-      <span class="num drag-handle" title="끌어서 이동">${i + 1}</span>
+      <span class="num drag-handle" title="누르면 고치기 · 끌면 옮기기">${i + 1}</span>
       ${box ? `<button type="button" class="st-fold" aria-expanded="${!fold}" aria-label="${escapeHtml(sayCut(s.alias || say.t, 30))} ${fold ? '펴기' : '접기'}" title="${fold ? '펴기' : '접기'}">${fold ? '▸' : '▾'}</button>` : ''}
       <div class="st-main"${TABLE ? '' : ' tabindex="0" role="button"'}>
         <div class="st-type">${col ? `<span class="st-name c-cmd${col[1] || col[2] ? '' : ' only'}"><span class="st-ico${s.pic ? ' pic' : ''}">${t.ico}</span>${escapeHtml(col[0])}</span>${cell('c-tgt', [s.alias, col[1]].filter(Boolean).join(' · '))}${cell('c-val', col[2])}` : `<span class="st-name"><span class="st-ico">${t.ico}</span>${title}</span>`}${isOff(s) ? `<small class="st-off">⏸ 꺼 둠${isContainer(s) ? ' (안의 동작까지)' : ''}</small>` : ''}${s.confirm ? '<small class="st-confirm">🙋 실행 전 확인</small>' : ''}${recAt && recAt.id === s.id && recAtInfo(activeLoop()) ? `<small class="st-rec">📌 이 ${recAt.before ? '앞' : '뒤'}에 녹화</small>` : ''}</div>
@@ -2086,7 +2086,7 @@ function startStepDrag(e, id) {
   if (!li) return;
   e.preventDefault();
   const l = activeLoop(), was = JSON.stringify(l.steps), more = typeof pickDrag === 'function' ? pickDrag(id) : [id];   // 목록 순서대로, 끄는 줄 포함
-  let room = null, copy = false;
+  let room = null, copy = false, far = false;   // far = 손이 움직였나 (안 움직였으면 누른 것 → 고치는 칸)
   dragId = id;
   const mark = () => more.forEach(x => document.querySelectorAll(`.step[data-id="${CSS.escape(x)}"]`).forEach(nl => nl.classList.add('dragging')));
   mark(); document.body.classList.add('drag-on');
@@ -2101,6 +2101,7 @@ function startStepDrag(e, id) {
     return !!to;
   };
   const onMove = ev => {
+    if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) > 5) far = true;
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
     if (!el || over(el, ev)) return;
     const empty = el.closest('.child-empty');
@@ -2138,7 +2139,7 @@ function startStepDrag(e, id) {
     if (!drop || room) l.steps = JSON.parse(was);   // 취소했거나 다른 작업방에 놓음: 지나가며 바뀐 순서는 되돌리고
     else if (more.length > 1 && !gatherSteps(id, more)) { l.steps = JSON.parse(was); toast('고른 묶음 안으로는 옮길 수 없어요 — 그대로 뒀어요'); }
     dragId = null; save(); renderSteps();
-    if (drop && room) roomDrop(room, more, copy);
+    if (drop && room) roomDrop(room, more, copy); else if (drop && !far && e.target.closest('.drag-handle')) openStepSheet(id);
   };
   const onUp = ev => end(ev.type === 'pointerup');
   const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } };
@@ -6979,6 +6980,12 @@ const PAGE_CS = String.raw`public static class McPage {
     if (f != null && w != null) { Alert = true; return w; }
     return top.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "Chrome_RenderWidgetHostHWND")) != null ? null : top;
   }
+  public static string Asks() {   // 앞에 있는 브라우저에 알림·확인 창이 떠 있으면 그 이름, 아니면 "" (끝났을 때 봄)
+    try {
+      AutomationElement f = AutomationElement.FocusedElement, top = null, up = f, w = null; for (int i = 0; i < 200 && up != null && !Automation.Compare(up, AutomationElement.RootElement); i++) { if (w == null && up.Current.ControlType == ControlType.Window) w = up; top = up; up = TreeWalker.RawViewWalker.GetParent(up); }
+      if (top == null || !Browser(top)) return ""; bool was = Alert; In(top); bool on = Alert; Alert = was; if (!on) return ""; string n = w == null ? "" : (w.Current.Name ?? "").Trim(); return n.Length > 0 ? n : "브라우저 확인";
+    } catch { return ""; }
+  }
   static double Area(AutomationElement e) { System.Windows.Rect r = e.Current.BoundingRectangle; return r.IsEmpty || e.Current.IsOffscreen ? 0 : r.Width * r.Height; }
   static void Widest(AutomationElement e, int depth, ref AutomationElement best) {   // 맨 바깥 쪽들만 (쪽 안으로는 안 들어감). 이름을 Main 으로 짓지 말 것: 윈도우의 PowerShell 5.1 은 경고(CS0028)도 오류로 봄
     if (depth > 60) return;
@@ -9058,6 +9065,15 @@ function pyPageBoot(view) {
     '        f = f.GetParentControl(); n += 1',
     '    if f and w: _web_alert[0] = True; return w',
     "    return None if any(c.ClassName == 'Chrome_RenderWidgetHostHWND' for c, _d in _uia.WalkControl(top, maxDepth=0xFFFF)) else top",
+    'def _web_asks():   # 앞에 있는 브라우저에 알림·확인 창이 떠 있으면 그 이름, 아니면 "" (끝났을 때 봄)',
+    '    was = _web_alert[0]; zone = _web_zone[0]',
+    '    try:',
+    '        f = _uia.GetFocusedControl(); top = f.GetTopLevelControl() if f else None',
+    '        if not top: return ""',
+    "        _web_zone[0] = 'page'; w = _web_page(top)",
+    '        return ((w.Name or "").strip() or "브라우저 확인") if _web_alert[0] else ""',
+    '    except Exception: return ""',
+    '    finally: _web_alert[0] = was; _web_zone[0] = zone',
     ...(view ? pySceneFns() : []),
   ];
 }
@@ -9331,7 +9347,7 @@ function pySceneFns() {
     '    if sys.platform != "win32" or ("_dry" in globals() and _dry["v"]): return',
     '    try:',
     '        for _ in range(10):',
-    '            t = _win_left()',
+    '            t = _win_left() or ("_web_asks" in globals() and _web_asks()) or ""',
     '            if not t: return',
     '            time.sleep(0.15)',
     '    except (OSError, AttributeError): return',
@@ -12134,7 +12150,7 @@ function genPS1(l, opts = {}) {
   P.push('}');
   if (nxF) { const w = skipRoundWhy(l.steps); P.push(`if($script:SkipRounds -gt 0){ Write-Host ("[주의] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번 — 실행 기록을 보세요") -ForegroundColor Yellow; RunLog ("[요약] ${w} 건너뛴 바퀴: " + $script:SkipRounds + "번") }`); }
   if (opts.look) P.push(`if($null -ne $script:Spot${steps0Move(l.steps) ? ' -or $true' : ''}){ McSpot }   # 👀 찾은 자리에 빨간 동그라미`);
-  if (!opts.part && (genView || needsWin(l.steps))) P.push("if(-not $script:DryRun){ try { $t = ''; for($i = 0; $i -lt 10; $i++){ $t = [McWin]::Left(); if($t -eq ''){ break }; Start-Sleep -Milliseconds 150 }; if($t -ne ''){ $m = '   → [주의] ' + " + psStr(LEFT_SAY[0]) + " + $t + " + psStr(LEFT_SAY[1]) + '; Write-Host $m -ForegroundColor Yellow; RunLog $m } } catch {} }');
+  if (!opts.part && (genView || needsWin(l.steps))) P.push("if(-not $script:DryRun){ try { $t = ''; for($i = 0; $i -lt 10; $i++){ $t = [McWin]::Left(); if($t -eq '' -and $null -ne ('McPage' -as [type])){ $t = [McPage]::Asks() }; if($t -eq ''){ break }; Start-Sleep -Milliseconds 150 }; if($t -ne ''){ $m = '   → [주의] ' + " + psStr(LEFT_SAY[0]) + " + $t + " + psStr(LEFT_SAY[1]) + '; Write-Host $m -ForegroundColor Yellow; RunLog $m } } catch {} }');
   P.push('try { [McPaste]::Back() } catch {}   # 글자를 넣느라 쓴 클립보드를 사람이 복사해 둔 것으로'); P.push('RunLog "=== 끝까지 실행했어요"');
   P.push("if($script:DryRun){ Write-Host '   시험이라 누르거나 넣은 것은 없어요.' -ForegroundColor Cyan }");
   P.push('Write-Host "✅ 매크로가 끝났어요."');

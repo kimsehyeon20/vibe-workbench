@@ -65,6 +65,7 @@ function rlParse(text) {
     else if (shot) st.shot = shot[1];
     else if (msg.startsWith('[오류]')) { st.err++; st.errMsg = msg.replace(/^\[오류\]\s*/, '').slice(0, 600); }
     else if (msg.startsWith('→ [건너뜀] 한 단계씩')) st.stepSkip++;   // 한 단계씩에서 사람이 이 동작만 건너뜀 (오류 아님)
+    else if (msg.startsWith('→ [주의] ' + LEFT_SAY[0]) && msg.endsWith(LEFT_SAY[1])) cur.left = msg.slice(7 + LEFT_SAY[0].length, -LEFT_SAY[1].length).slice(0, 80);   // 끝났는데 답을 기다리는 창이 열려 있음 (동작의 문제가 아니라 실행의 문제)
     else if (msg.startsWith('→ [주의]')) { st.note++; st.noteMsg = msg.slice(6).trim().slice(0, 300); }   // ⌨ 멈추지 않고 알리기만 한 것 (D19)
     else if (msg.startsWith('→ [다시]')) { st.again++; const w = /번째\) — (.*)$/.exec(msg); if (w) st.againMsg = w[1].slice(0, 300); }   // 📂 묶음의 처음부터 다시 (K3)
     else if (msg.startsWith('→ 건너뜀: 이번 바퀴')) st.skipRound++;   // 찾기의 '이번 바퀴 건너뛰기'(F7 아님)
