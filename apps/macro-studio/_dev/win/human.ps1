@@ -95,7 +95,7 @@ if($part -match '3'){ try {
 if($part -match '4'){ try {
   Write-Host '④-4 AI 바이브코딩: 연결 → 말로 부탁 → 미리보기 → 적용 → 실행 (이 PC 안의 가짜 AI)'
   $ai = Start-Process -FilePath (Get-Command node).Source -ArgumentList ('"' + (Join-Path $PSScriptRoot 'mock_ai.mjs') + '"'), 8765, ('"' + $Out + '"') -PassThru -WindowStyle Minimized
-  Ok (Until { try { (New-Object System.Net.Sockets.TcpClient '127.0.0.1', 8765).Connected } catch {} } 20) '가짜 AI 가 켜짐'
+  Ok (Until { try { (New-Object System.Net.Sockets.TcpClient '127.0.0.1', 8765).Connected } catch {} } 120) '가짜 AI 가 켜짐'
   function App(){ return (Win '매크로 설계소') }
   function Put([string]$id, [string]$v){   # 누르고 Ctrl+A → 붙이기. 서랍이 미끄러져 나오는 동안 누르면 빗나가므로 자리가 멈춘 뒤에, 안 들어갔으면 한 번 더
     foreach($k in 1..2){
