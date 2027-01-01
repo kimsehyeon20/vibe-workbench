@@ -58,7 +58,7 @@ void FakeTop(int h, int own, char *c) { int i = 0; owner[h & 255] = own; for (; 
 uint32_t GetWindowThreadProcessId(intptr_t h, uint32_t *pid) { *pid = h == MINE ? (uint32_t)getpid() : 1; return 1; }
 intptr_t GetKeyboardLayout(uint32_t th) { return 0x0409; }
 intptr_t ImmGetDefaultIMEWnd(intptr_t h) { return 0; }
-intptr_t SendMessageTimeout(intptr_t h, uint32_t m, intptr_t w, intptr_t l, uint32_t f, uint32_t ms, intptr_t *res) { *res = 0; return m == 0; }   /* WM_NULL 에는 늘 답함 */
+intptr_t SendMessageTimeout(intptr_t h, uint32_t m, intptr_t w, intptr_t l, uint32_t f, uint32_t ms, intptr_t *res) { *res = 0; return 0; }
 uint32_t GetDoubleClickTime(void) { return 500; }
 int GetSystemMetrics(int i) { return i == 23 ? 0 : 4; }
 intptr_t SetThreadDpiAwarenessContext(intptr_t v) { return 1; }
