@@ -143,6 +143,8 @@ if (ONLY.includes('cs') && T.cs && gcc) {
     ['oldrest', 'On(); ListUp(); Rest(610, 610); Aged(700); FakeMouse(0x201, 610, 610); Drop("li"); Nap(80); FakeMouse(0x202, 610, 610); Nap(900); hook.Stop(); return Seat(0);'],
     ['heldkey', 'On(); ListUp(); FakeUia.Lag = 650; Tap(900, 700, 0); Nap(40); FakeUia.Lag = 0; FakeCursor(610, 610); Nap(260); FakeKey(0x74, 1); FakeKey(0x74, 0); Drop("li"); Nap(30); FakeMouse(0x201, 610, 610); Nap(80); FakeMouse(0x202, 610, 610); Nap(1900); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) if (t.Type == "webclick" && t.X == 610) s += t.Target.Name; return s;'],   // 물어 둔 뒤에 키를 쳐 목록이 닫힘 → 옛 답을 안 씀
     ['slip', 'return Slip("noe", "note", "", 450);'], ['slipko', 'return Slip("rl", "김", "김영희 대리", 450);'], ['slipno', 'return Slip("noe", "note", "", 0);'], ['slipsay', 'return Slip("noe", "다른 글", "", 950);'], ['slipshort', 'return Slip("noe", "다른 글", "", 450);'], ['slipfine', 'return Slip("note", "note", "", 950);'],
+    // 단축키를 누르며 일하다가 멈칫: 그사이의 키는 무엇이었는지 모름 → 다음 동작의 메모에. 누르기만 하던 중이거나(따로 채움) 짧거나 한참 쉬던 때면 안 적음
+    ...[['jamkey', 1100, 0, 'Combo(0x56)'], ['jamshort', 500, 0, 'Combo(0x56)'], ['jamrest', 1100, 3400, 'Combo(0x56)'], ['jamclick', 1100, 0, 'Real(610, 610)']].map(([k, ms, rest, then]) => [k, `On(); ${k === 'jamclick' ? 'Real(900, 700)' : 'Combo(0x43)'}; Nap(150); FakeStall(1); Nap(${ms}); Go(); Nap(${rest}); ${then}; Nap(300); hook.Stop(); string s = ""; foreach (RecStep t in core.Steps) if (t.Type != "wait") s += t.Note.Length > 0 ? "!" : "."; return s;`]),
     // 눌러서 닫힌 창(목록·물음 창)의 것을 손을 뗀 뒤에 물음 → 그 뒤에 있던 창의 것이 답함. 미리 본 것과 다른 것이 답함 (그사이 위에 뜬 창)
     ['shutwin', 'On(); FakeUia.Rough = false; int h = FakeUia.At("doc").FakeParent.FakeHandle + 40; FakeWin(h, h); FakeUia.Lag = 120; FakeMouse(0x201, 610, 610); FakeMouse(0x202, 610, 610); FakeShut(h); FakeWin(0, 0); Nap(900); FakeUia.Lag = 0; FakeShut(0); hook.Stop(); return Seat(0);'],
     ['undershut', 'On(); FakeUia.Rough = false; FakeUia.Lag = 120; FakeMouse(0x201, 610, 610); FakeMouse(0x202, 610, 610); Nap(900); FakeUia.Lag = 0; hook.Stop(); return Seat(0);'],
@@ -218,8 +220,10 @@ if (ONLY.includes('cs') && T.cs && gcc) {
   eq([g.atonce, g.holdcap], ['webclick:610:610:김영희 대리:False:1', 'True,True'], '막 가서 누른 목록이 누르는 순간 닫혀도 이름으로 (훅이 누름을 0.12초까지만 붙잡고 먼저 봄)');
   eq(g.roughtwice, 'webclick:130:130:확인:False:1', '느린 브라우저가 미리 물은 것을 두 번 다 대충 답해도 누르는 순간 한 번 더 물어 바로잡음');
   eq([g.heldrest, g.oldrest, g.heldkey], ['webclick:610:610:김영희 대리:False:2', 'webclick:610:610:김영희 대리:False:1', '저장'], '누르는 순간 닫히는 목록: 밀려 있어도 대신 미리 봐 둔 이름으로 · 오래 멈췄다 눌러도 · 그사이 키를 쳐 바뀌었으면 지금 것으로');
-  eq([g.shutwin, g.undershut, g.covered], ['click:610:610:-:True:1', 'webclick:610:610:저장:False:1', 'click:610:610:-:True:1'], '손을 뗀 뒤에야 온 답: 누른 창이 벌써 닫혔거나 미리 본 것과 다르면 자리로 · 그대로면 이름으로');
+  ok(/^(click:610:610:-:True|webclick:610:610:저장:False):1$/.test(g.covered), '누르자마자 그 위에 뜬 창의 단추로 적지 않음 (누른 것의 이름이나 자리로): ' + g.covered);
+  eq([g.shutwin, g.undershut], ['click:610:610:-:True:1', 'webclick:610:610:저장:False:1'], '손을 뗀 뒤에야 온 답: 누른 창이 벌써 닫혔으면 자리로 · 그대로면 이름으로');
   eq([g.slip, g.slipko], ['webclick:담당자=note', 'webclick:담당자=김'], '멈칫한 사이에 빠진 글자 하나: 칸에 실제로 든 글로 (그 뒤 골라서 다른 글이 됐어도 치고 난 바로 그때의 글로)');
+  eq([g.jamkey, g.jamshort, g.jamrest, g.jamclick], ['.!', '..', '..', '..'], '자판으로 일하다 오래 멈칫하면 다음 동작의 메모에 알림 · 짧거나 쉬던 때, 누르기만 할 때는 안 적음');
   eq([g.slipno, g.slipsay, g.slipshort, g.slipfine], ['webclick:담당자=|text:noe', 'webclick:담당자=|text:noe!', 'webclick:담당자=|text:noe', 'webclick:담당자=note'], '멈칫한 적이 없으면 친 그대로 · 오래 멈칫했는데 칸의 글로도 모르면 메모로 알림 · 맞춰 봤으면 알리지 않음');
   eq(g.behind, '느린 창:False:|느린 창:False|확인', '멈춘 창을 누르면 뒤에 깔린 다른 프로그램의 것으로 적지 않음 · 같은 프로그램이면 답 그대로');
   eq(g.hung, 'True,1,1', '멈춘 프로그램: 하나만 걸어 두고 기다리지 않음');

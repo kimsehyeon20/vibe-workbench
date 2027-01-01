@@ -48,6 +48,7 @@ const lines = async () => {   // ② 줄: 여백을 눌러도 · 두 번 누르�
 const says = async () => {   // ③ 말: 개수 · 같은 이름 · 다른 방의 기록 · 다 지운 뒤 · 입력 빠짐
   const p = await open(); await put(p, S(), [T('z')]);
   await p.evaluate(() => { deskRecSay(activeLoop(), { ids: ['a'], n: 3, press: false }); deskBar(); }); ok(/표의 1번 줄에 넣었어요/.test(await p.evaluate(() => desk.msg.text)), '표의 줄 수와 맞게: ' + await p.evaluate(() => desk.msg.text));
+  await p.evaluate(() => { const x = activeLoop().steps.find(s => s.id === 'a'); x.note = '이 앞에서 PC 가 2초쯤 멈칫했어요'; deskRecSay(activeLoop(), { ids: ['a'], n: 3, press: false }); deskBar(); delete x.note; }); ok(/^⚠ 녹화하는 동안 PC 가 멈칫했어요\. 1번 줄 메모를 보고/.test(await p.evaluate(() => desk.msg.text)), '녹화하는 동안 멈칫한 줄을 알려 줌: ' + await p.evaluate(() => desk.msg.text));
   await p.evaluate(() => { activeLoop().steps = []; save(); renderAll(); }); ok(!await p.evaluate(() => !!desk.msg), '다 지우면 "넣었어요" 도 거둠');
   await p.fill('#loop-name', '나'); await p.locator('#loop-name').blur(); ok(/"나" 작업방이 또 있어요/.test(await toast(p)), '같은 이름: ' + await toast(p));
   await put(p, [{ ...T('a'), text: '' }]); await p.evaluate(() => { activeLoop().steps = [{ id: 'q', type: 'url', url: '' }]; save(); renderAll(); }); await p.click('.desk-main [data-desk="run"]'); ok(/입력이 빠진 동작/.test(await p.locator('dialog.ask-box').innerText()), '입력이 빠진 채 실행 = 우리 창으로 물음');
