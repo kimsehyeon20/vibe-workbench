@@ -18,7 +18,7 @@ class Fake(M.Win):
         out({'start': file, 'extra': extra, 'style': style}); return subprocess.Popen([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL)
     def ask_ps(self, file, extra, secs=60): subprocess.run([os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-File', fake, file, 'x' + extra], stdout=subprocess.DEVNULL, timeout=secs)
     def open(self, u): out({'win': u})
-    def hide(self): out({'win': 'hide'})
+    def hide(self, gone=False): out({'win': 'hide'})
     def back(self): out({'win': 'back'})
     def say(self, t): out({'say': t})
     def lock(self, t): return t.encode('utf-16-le').hex()

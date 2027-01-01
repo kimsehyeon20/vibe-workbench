@@ -1615,5 +1615,7 @@ def main(root, data=None, win=None):
             write_safe(os.path.join(data, 'error.txt'), t.encode('utf-8', 'replace'))
         except OSError:
             pass
+        if getattr(win, 'gone', False):   # 녹화하느라 숨긴 창을 숨긴 채 두고 끝나지 않게
+            win.back()
         win.say('매크로 설계소를 여는 중 오류가 났어요:\n' + t.strip().splitlines()[-1] + '\n\n자세한 내용: ' + os.path.join(data, 'error.txt'))
         return 1

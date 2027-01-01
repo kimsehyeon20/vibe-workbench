@@ -11,6 +11,7 @@
 | `paste 글` | 복사해서 붙여넣기 |
 | `key ctrl+s` · `key alt+tab` · `key win+d` · `key f9` · `key tab tab enter` | 키 |
 | `wait 3` · `waitfor "글자" 20` | 기다리기 · 그 글자가 보일 때까지 |
+| `probe "이름" "창"` · `probe 300 200` | 그 자리에 무엇이 있느냐고 윈도우에 0~1초 사이 여섯 번 물음 (프로그램을 고치는 사람용) |
 | `open https://…` · `open 업무포털`(연습용 회사 화면) · `open notepad` · `open "바탕화면\폴더"` | 엣지·프로그램·폴더 열기 |
 | `look` · `look 100 200 400 300` | 사진 찍기 · 그 부분만 |
 | `windows` · `list "창 제목 일부"` | 떠 있는 창들 · 그 창 안에 보이는 단추·글과 자리 |
