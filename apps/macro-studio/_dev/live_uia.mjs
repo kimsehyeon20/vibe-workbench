@@ -172,7 +172,7 @@ export function psTyper(out, PS, pwsh, { waits = WAITS, tag = 'ps', edit = x => 
     'function SetClip($s){ try { [Wire]::Clip($s); return $true } catch { return $false } }',
     'function Keys($s){ foreach($k in $(if($s -eq "^v"){ 17, 86 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 1") }; foreach($k in $(if($s -eq "^v"){ 86, 17 } elseif($s -eq "{TAB}"){ 9 } else { 13 })){ [void][FakeUia]::Ask("K $k 0") } }',
     'function ErrorPause($msg, $learn, $learnLabel, $keys){ $script:say += "E:" + $msg + " → " + $keys; if($script:more -match " f7 " -or ++$script:turn -gt 3){ return "skip" }; if($script:more -match " click "){ [void][FakeUia]::Ask("C #a") }; if($script:more -match " hand "){ [void][FakeUia]::Ask("J " + [Uri]::EscapeDataString($script:put)) }; return "retry" }',
-    ...['TypeReady', 'TypeLoad', 'TypeKeys', 'TypeTry', 'TypeText'].map(n => psFn(PS, n)),
+    ...['PasteSeen', 'TypeReady', 'TypeLoad', 'TypeKeys', 'TypeTry', 'TypeText'].map(n => psFn(PS, n)),
     ...(web ? [...PS_WEB_FNS.filter(n => n !== 'SetVar').map(n => psFn(PS, n)), psFn(PS, 'SetWeb'), '$script:uiaReady = $true; $script:nearReady = $true; $webZone = "page"; $script:movedAt = -100000; $script:clock = [System.Diagnostics.Stopwatch]::StartNew(); function WebNow { return $script:clock.ElapsedMilliseconds }',
       'function WaitMs($ms){ Pump; Start-Sleep -Milliseconds $ms }', 'function TypeSecret($s){ $script:say += "SECRET"; [Wire]::Clip($s); Keys "^v" }'] : []),
     'while($null -ne ($q = [Wire]::Next())){',
@@ -220,7 +220,7 @@ def error_pause(msg, learn=None, learn_label=None, keys=None):
     if ' hand ' in st['more']: ask('J ' + quote(st['put'], safe=''))
     return 'retry'
 kb = types.SimpleNamespace(write=write)
-g = dict(re=re, time=time, _Restart=_Restart, control=control, set_clip=set_clip, error_pause=error_pause, run_log=lambda m: say.append('L:' + m), print=lambda *a: say.append('W:' + ' '.join(map(str, a))), PASTE_MOD='ctrl',
+g = dict(re=re, time=time, _Restart=_Restart, control=control, set_clip=set_clip, error_pause=error_pause, run_log=lambda m: say.append('L:' + m), print=lambda *a: say.append('W:' + ' '.join(map(str, a))), PASTE_MOD='ctrl', paste_keys=lambda s=None, hide=False: hotkey('ctrl', 'v'),   # 늦게 받는 창은 paste_test 가 봄
          keyboard=kb, pyautogui=types.SimpleNamespace(press=press, hotkey=hotkey, write=write, keyDown=lambda k, _pause=True: ask('K %d 1' % vk(k)), keyUp=lambda k, _pause=True: ask('K %d 0' % vk(k)), click=lambda x, y: ask('M %d %d' % (x, y))))
 g.update(_uia=fake_uia, _last_err=[''], _find_ex=[False], V={}, type_secret=lambda s: (say.append('SECRET'), set_clip(s), hotkey('ctrl', 'v')))
 exec(compile(open(sys.argv[2], encoding='utf-8').read(), 'type_fns', 'exec'), g)

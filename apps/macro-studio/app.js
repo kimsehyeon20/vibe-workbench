@@ -4297,6 +4297,16 @@ function psAskTop() {
     '}',
   ];
 }
+const PASTE_BUSY = '창이 오래 바빠서, 붙여넣은 글을 받았는지 알 수 없어요 — 들어갔는지 한 번 확인하세요', PASTE_SAME = '붙여넣었는데 칸의 글이 그대로예요 — 들어갔는지 한 번 확인하세요';
+const PS_PASTE = [
+  'function PasteSeen($send, $s = $null, $hide = $false){   # 붙여넣기 키를 보내고, 앞 창이 정말 받을 때까지 기다림 (늦게 받으면 그사이 올린 다음 글이 대신 들어감). $hide = 비밀 값: 칸의 글은 안 봄',
+  '  $r = 0; try { [McPaste]::Mark(-not $hide) } catch { $r = 1 }',
+  '  & $send; if($r){ return }',
+  '  while(($r = [McPaste]::Step()) -eq 0){ Pump; Start-Sleep -Milliseconds 10 }',
+  '  if($r -eq 1 -or $null -eq $s -or ($r -eq 3 -and [McPaste]::Has([string]$s))){ return }',
+  `  $m = $(if($r -eq 2){ ${psStr(PASTE_BUSY)} } else { ${psStr(PASTE_SAME)} }); Write-Host ("[주의] " + $m) -ForegroundColor Yellow; RunLog ("   → [주의] " + $m)`,
+  '}',
+];
 /* 비밀 값 입력(PS): 클립보드로 붙여넣되(한/영 상태와 상관없이 정확히) 윈도우 클립보드 기록(Win+V)·클라우드 동기화·클립보드 관리 프로그램에
    안 남게 표시하고, 붙여넣은 뒤 우리가 넣은 그대로면 바로 비움 */
 function psTypeSecretFns() {
@@ -4313,7 +4323,7 @@ function psTypeSecretFns() {
     '    } catch { Start-Sleep -Milliseconds 150 }',
     '  }',
     "  if(-not $ok){ Write-Host '[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요' -ForegroundColor Yellow; return }",
-    "  Start-Sleep -Milliseconds 90; Keys '^v'; Start-Sleep -Milliseconds 400   # 붙여넣기를 다 읽을 때까지",
+    "  Start-Sleep -Milliseconds 90; PasteSeen { Keys '^v' } $null $true; Start-Sleep -Milliseconds 400   # 붙여넣기를 다 읽을 때까지",
     "  try { if([System.Windows.Forms.Clipboard]::ContainsData('ExcludeClipboardContentFromMonitorProcessing')){ [System.Windows.Forms.Clipboard]::Clear() } } catch {}   # 그사이 다른 걸 복사했으면 그대로 둠",
     '  ShotSecret',
     '}',
@@ -4920,8 +4930,8 @@ function psClipImgStep(s, made) {
     `  if((ErrorPause $msg) -eq 'skip'){ $script:ClipStale[${psStr(nm)}] = $true; break }   # 건너뛰면 뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게`,
     '}'];
   const why = made ? ' — 앞의 [복사한 그림 보관] 동작이 먼저 실행돼야 해요' : psPackMode ? ' — START 메뉴 [이미지 찍기] 로 찍어 두세요 (다시 실행해도 찍을지 물어봐요)' : ' — 매크로를 다시 실행하면 지금 찍을지 물어봐요';
-  const stale = made ? [`  if(-not $cpForce -and $script:ClipStale.ContainsKey(${psStr(nm)})){ $script:lastErr = 'stale' }`, '  elseif(ClipImgPut $cp){ Start-Sleep -Milliseconds 120; Keys "^v"; Start-Sleep -Milliseconds 300; break }   # 붙여넣은 프로그램이 클립보드를 읽을 틈']
-    : ['  if(ClipImgPut $cp){ Start-Sleep -Milliseconds 120; Keys "^v"; Start-Sleep -Milliseconds 300; break }   # 붙여넣은 프로그램이 클립보드를 읽을 틈'];
+  const stale = made ? [`  if(-not $cpForce -and $script:ClipStale.ContainsKey(${psStr(nm)})){ $script:lastErr = 'stale' }`, '  elseif(ClipImgPut $cp){ Start-Sleep -Milliseconds 120; PasteSeen { Keys "^v" }; Start-Sleep -Milliseconds 300; break }   # 붙여넣은 프로그램이 클립보드를 읽을 틈']
+    : ['  if(ClipImgPut $cp){ Start-Sleep -Milliseconds 120; PasteSeen { Keys "^v" }; Start-Sleep -Milliseconds 300; break }   # 붙여넣은 프로그램이 클립보드를 읽을 틈'];
   return [...(made ? ['$cpForce = $false'] : []), 'while($true){',
     `  $cp = ImgPath ${psStr(nm)}`,
     ...stale,
@@ -6910,6 +6920,37 @@ function urlSame(want, got) {
 }
 function urlSay(u, n = 60) { const c = urlClean(u); if (!c) return sayCut(u, n); const t = urlDec(/^[a-z]+:\/\/([^?]*)/.exec(c)[1] + (/\?[^#]*(#.+)$/.exec(c) || ['', ''])[1].replace(/\?.*$/, '')).replace(/^www\./, '').replace(/#$/, '').replace(/\/$/, ''); return sayCut(c.startsWith('file:') ? t.split('/').pop() : t, n); }
 
+/* 📋 붙여넣기(Ctrl+V)를 정말 받았나: 키는 차례대로 쌓이지만 클립보드는 하나뿐이라, 바쁜 프로그램이 늦게 받으면 그사이 올린 '다음 글'이 앞 자리에도 들어감
+   (진짜 윈도우에서 "abc ⏎ 연습" 이 "연습 ⏎ 연습" 이 됨). 그래서 ① 그 창이 쌓인 키를 다 꺼내 갈 때까지 ② 글 칸이면 글이 바뀔 때까지 기다림. 매크로(무설치)와 녹화기가 같이 씀 — 파이썬 paste_keys 가 같은 규칙.
+   PS 의 겹따옴표 글 안에 들어가므로 달러·백틱을 쓰지 않음 */
+const PASTE_CS = String.raw`public static class McPaste {
+  [StructLayout(LayoutKind.Sequential)] struct G { public int cb, f; public IntPtr a, focus, c, m, s, r; public int x1, y1, x2, y2; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint t, ref G g);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder b, int n);
+  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, System.Text.StringBuilder l, uint f, uint ms, out IntPtr r);
+  static IntPtr H; static bool box; static string was, now; static int n, t0, t1;
+  static string Read() {   // 글 칸의 글 (길이|앞 6만 자). 바빠서 못 읽으면 null
+    IntPtr r; if (SendMessageTimeoutW(H, 14, IntPtr.Zero, null, 2, 300, out r) == IntPtr.Zero) return null;
+    System.Text.StringBuilder b = new System.Text.StringBuilder(Math.Min(Math.Max((int)r, 0), 60000) + 2); int len = (int)r;
+    return SendMessageTimeoutW(H, 13, new IntPtr(b.Capacity), b, 2, 500, out r) == IntPtr.Zero ? null : len + "|" + b;
+  }
+  public static void Mark(bool look) {   // 보내기 바로 앞. look = 글 칸이면 글도 봄 (비밀 값이면 안 봄)
+    G g = new G(); g.cb = Marshal.SizeOf(typeof(G)); H = GetGUIThreadInfo(0, ref g) ? (g.focus != IntPtr.Zero ? g.focus : g.a) : IntPtr.Zero; n = 0; now = ""; was = null; t0 = t1 = Environment.TickCount; box = false;
+    if (!look || H == IntPtr.Zero) return;
+    System.Text.StringBuilder c = new System.Text.StringBuilder(200); GetClassNameW(H, c, 200); string k = c.ToString().ToLowerInvariant();
+    if ((k.Contains("edit") || k.Contains("memo") || k.Contains("textbox")) && (GetWindowLongW(H, -16) & 0x820) == 0) { was = Read(); box = was != null; }   // 비밀번호 칸·읽기 전용 칸은 안 봄
+  }
+  public static int Step() {   // 0 = 더 기다림 · 1 = 받음(또는 알 수 없음) · 2 = 창이 너무 오래 바쁨 · 3 = 받을 틈이 있었는데 글이 그대로
+    IntPtr r; int t = Environment.TickCount; if (H == IntPtr.Zero) return 1;
+    if (n < 8) { if (SendMessageTimeoutW(H, 0, IntPtr.Zero, null, 2, 250, out r) != IntPtr.Zero) { n++; t1 = Environment.TickCount; } else { int e = Marshal.GetLastWin32Error(); if (e == 5 || e == 1400) return 1; } return t - t0 > 30000 ? 2 : 0; }   // 창이 닫혔거나 말을 걸 수 없는 창이면 그냥 지나감
+    if (!box) return 1;
+    now = Read(); if (now == null) return t - t0 > 30000 ? 2 : 0;
+    return now != was ? 1 : t - t1 > 3000 ? 3 : 0;
+  }
+  public static bool Has(string s) { return Flat(now).Contains(Flat(s)); }
+  static string Flat(string s) { return (s == null ? "" : s).Replace("\r", "").Replace("\n", ""); }
+}`;
 const VIEW_CS = String.raw`public class McTop { public IntPtr H; public string Title = "", App = "", Url = "", Cls = ""; public bool Min, Max, Up; public int X, Y, W, Ht; }
 public class McBase { public string App = "", Title = "", In = ""; public int[] R, P; }   // 누른 자리의 창 (P2): R = 배율·안쪽 네모, In·P = 그 안의 큰 칸
 // WIN-BEGIN
@@ -7290,7 +7331,7 @@ function psTypeFns(set) {   // set = 칸에 값 넣기(D19-2)도 있음
     '    if(-not (TypeKeys $s)){ return "+키보드로 글자를 넣을 수 없는 창이에요 (관리자 권한으로 켠 프로그램일 수 있어요)" }',
     '    if($kind -ne ""){ return [McType]::Typed($b, $s) }',
     '  }',
-    '  elseif(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v"; if($kind -ne ""){ return [McType]::After($b, $s) } }',
+    '  elseif(SetClip $s){ Start-Sleep -Milliseconds 90; if($kind -ne ""){ Keys "^v"; return [McType]::After($b, $s) }; PasteSeen { Keys "^v" } $s }',
     '  elseif($s.Contains("`n") -or -not (TypeKeys $s)){ return "+클립보드를 쓸 수 없어 글자를 못 넣었어요" }   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로',
     '  return ""',
     '}',
@@ -7731,7 +7772,10 @@ def _ty_try(s, how, again=False, only=None):   # 한 번 넣어 봄 → (어느 
     if again and b.kind == "text" and _ty_has(b.was, s): return b, ""   # 멈춘 동안 늦게 들어왔거나 사람이 넣음
     if b.kind == "part": return b, _ty_part(b, s)
     if how == "keys" or b.keys: return b, "+키보드로 넣을 수 없는 글자예요 (pip install keyboard 가 필요해요)" if not _ty_keys(s) else _ty_typed_ok(b, s) if b.kind else ""
-    if set_clip(s): time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); return b, _ty_after(b, s) if b.kind else ""
+    if set_clip(s):
+        time.sleep(0.09)
+        if not b.kind: paste_keys(s); return b, ""
+        pyautogui.hotkey(PASTE_MOD, "v"); return b, _ty_after(b, s)
     return b, "+클립보드를 쓸 수 없어 글자를 못 넣었어요" if "\n" in s or not _ty_keys(s) else ""   # 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
 def type_text(s, how=""):   # how: keys = 처음부터 키보드로, paste = 붙여넣기만(확인 안 함)
     s = str(s); again = False
@@ -8625,7 +8669,7 @@ function psSceneFns() {   // 파이썬 pySceneFns 와 같은 차례·같은 말
     '}',
     // 📗 반복 안의 시작 화면: 줄마다 새 탭이 쌓이지 않게(W4 평가: 40줄이면 탭 40개) 앞 바퀴에서 이 매크로가 쓰던 탭의 주소만 다시 엶. 안 되면(나가시겠습니까? 창 등) 새 탭으로
     "function SceneSite($a, $b){ try { return ([Uri]$a).Authority -eq ([Uri]$b).Authority } catch { return $false } }",
-    "function SceneType($u){ $old = GetClip; if(-not (SetClip $u)){ return $false }; $null = KeyCombo @(0x11, 0x4C); WaitMs 120; $null = Keys '^v'; WaitMs 80; $null = Keys '{ENTER}'; if($old -ne ''){ WaitMs 900; $null = SetClip $old }; return $true }   # 앞에 있는 브라우저의 주소 칸(Ctrl+L)에 적고 열기",
+    "function SceneType($u){ $old = GetClip; if(-not (SetClip $u)){ return $false }; $null = KeyCombo @(0x11, 0x4C); WaitMs 120; $null = PasteSeen { Keys '^v' } $null $true; WaitMs 80; $null = Keys '{ENTER}'; if($old -ne ''){ WaitMs 900; $null = SetClip $old }; return $true }   # 앞에 있는 브라우저의 주소 칸(Ctrl+L)에 적고 열기",
     'function SceneTab($url, $w){',
     '  $null = [McWin]::Up($w.H); WaitMs 200',
     "  if([McView]::Same($url, $w.Url) -ge 1){   # 같은 주소면 빈 화면을 거침 (아직 안 바뀐 옛 화면에 넣지 않게)",
@@ -9038,7 +9082,7 @@ function pySceneFns() {
     'def _scene_type(u):   # 앞에 있는 브라우저의 주소 칸(Ctrl+L)에 적고 열기',
     '    old = get_clip()',
     '    if set_clip(u) is False: return False',
-    "    pyautogui.hotkey('ctrl', 'l'); _scene_wait(0.12); pyautogui.hotkey('ctrl', 'v'); _scene_wait(0.08); pyautogui.press('enter'); _scene_wait(0.1)",
+    "    pyautogui.hotkey('ctrl', 'l'); _scene_wait(0.12); paste_keys(hide=True); _scene_wait(0.08); pyautogui.press('enter'); _scene_wait(0.1)",
     '    if old: _scene_wait(0.8); set_clip(old)   # 느린 브라우저가 붙여넣기 전에 되돌리면 복사해 둔 글이 주소 칸에 들어감',
     '    return True',
     'def _scene_tab(url, w):   # 📗 앞 바퀴에서 이 매크로가 쓰던 탭의 주소만 다시 엶 (줄마다 새 탭이 쌓이지 않게)',
@@ -11397,6 +11441,7 @@ function genPS1(l, opts = {}) {
   P.push('public struct POINT { public int X; public int Y; }');
   P.push('public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public POINT pt; }');
   P.push(...STRIP_CS.split('\n'));
+  P.push(...PASTE_CS.split('\n'));
   P.push('"@');
   P.push('Add-Type -AssemblyName System.Windows.Forms');
   P.push('Add-Type -AssemblyName System.Drawing');
@@ -11441,9 +11486,10 @@ function genPS1(l, opts = {}) {
   P.push('  [U]::mouse_event(0x04,0,0,0,0)');
   P.push('}');
   P.push('function Keys($s){ [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 90 }');
+  P.push(...PS_PASTE);
   P.push('function SetClip($s){ for($i=0;$i -lt 5;$i++){ try { Set-Clipboard -Value (([string]$s) -replace "(?<!`r)`n", "`r`n") -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 150 } }; return $false }   # 클립보드를 다른 프로그램이 잡고 있으면 잠깐 뒤 다시');
   P.push('function GetClip(){ for($i=0;$i -lt 5;$i++){ try { return [string](Get-Clipboard -Raw -ErrorAction Stop) } catch { Start-Sleep -Milliseconds 150 } }; return "" }');
-  if (!typing) P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; Keys "^v" } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
+  if (!typing) P.push('function TypeText($s){ if("$s" -ne ""){ if(SetClip $s){ Start-Sleep -Milliseconds 90; PasteSeen { Keys "^v" } $s } else { Write-Host "[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요" -ForegroundColor Yellow } } }   # 클립보드로 붙여넣기(한글 OK)');
   const tneed = textNeeds(l, genSecrets);
   if (tneed.secret) P.push(...psTypeSecretFns());
   if (secAsk) P.push(...psSecFns());
@@ -12510,12 +12556,12 @@ function genPSStep0(s) {
       const rk = resolveHotkey(s);
       if (rk) {   // 직접 만든 키: 화음마다 keybd_event 로 직접 전송(Win 포함), 쉼표면 차례로
         const L = [];
-        parseCombo(rk.combo).chords.forEach((c, i) => { if (i) L.push('Start-Sleep -Milliseconds 120'); const v = chordVKs(c); if (v.length) L.push(`KeyCombo @(${v.map(hex).join(', ')})`); });
+        parseCombo(rk.combo).chords.forEach((c, i) => { if (i) L.push('Start-Sleep -Milliseconds 120'); const v = chordVKs(c); if (v.length) { const k = `KeyCombo @(${v.map(hex).join(', ')})`; L.push(v.length === 2 && v[0] === 0x11 && v[1] === 0x56 ? `PasteSeen { ${k} }` : k); } });
         return L;
       }
       const vks = hotkeyCombo(s);
       if (vks && hotkeyUsesWin(s)) return [`KeyCombo @(${vks.map(hex).join(', ')})`];
-      return [`Keys ${psStr(buildHotkey(s).sk)}`];
+      const sk = buildHotkey(s).sk; return [sk === '^v' ? "PasteSeen { Keys '^v' }" : `Keys ${psStr(sk)}`];
     }
     case 'text': return psTextStep(s);
     case 'win': return [`ActivateWin ${psFill(s.title)}${winApp(s) || s.miss === 'go' || winUrl(s) ? ' ' + psStr(winApp(s)) : ''}${s.miss === 'go' ? ' $true' : winUrl(s) ? ' $false ' + psFill(winUrl(s)) : ''}`];
@@ -12853,6 +12899,7 @@ function genPY(l, opts = {}) {
   P.push('        return True');
   P.push('    except Exception:');
   P.push('        return False');
+  P.push(...PY_PASTE);
   P.push('def get_clip():');
   P.push('    try:');
   P.push("        import pyperclip; return pyperclip.paste() or ''");
@@ -12880,7 +12927,7 @@ function genPY(l, opts = {}) {
     '    s = str(s)',
     '    if not s: return',
     '    if set_clip(s):',
-    '        time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v")',
+    '        time.sleep(0.09); paste_keys(s)',
     '    elif any(ord(ch) > 0x7e for ch in s):   # 클립보드 실패 + 한글: write 로는 못 넣어 조용히 빠지는 대신 알림',
     '        print("[주의] 클립보드를 쓸 수 없어 글자를 못 넣었어요(한글)")',
     '    else:',
@@ -13441,6 +13488,48 @@ function pyErrMsgs(imgName) {
   if (genHome) L.push("if _last_err[0] == 'nowin' and _home[0]: _msg = _home_no(*_home[0])");
   return L;
 }
+/* 📋 붙여넣기를 정말 받았나 (PASTE_CS 의 McPaste + PasteSeen 과 같은 규칙) */
+const PY_PASTE = [
+  'def paste_keys(s=None, hide=False):   # 붙여넣기 키를 보내고, 앞 창이 정말 받을 때까지 기다림 (늦게 받으면 그사이 올린 다음 글이 대신 들어감). hide = 비밀 값: 칸의 글은 안 봄',
+  '    try: step, now = _paste_mark(not hide)',
+  '    except Exception: step = None',
+  '    pyautogui.hotkey(PASTE_MOD, "v")',
+  '    if not step: return',
+  '    while True:',
+  '        r = step()',
+  '        if r: break',
+  '        control(); time.sleep(0.01)',
+  '    flat = lambda t: str(t or "").replace("\\r", "").replace("\\n", "")',
+  '    if r == 1 or s is None or (r == 3 and flat(s) in flat(now[0])): return',
+  `    m = ${pyJ(PASTE_BUSY)} if r == 2 else ${pyJ(PASTE_SAME)}; print("[주의] " + m); run_log("   → [주의] " + m)`,
+  'def _paste_mark(look):   # 누르기 바로 앞에 앞 창의 칸을 봐 둠 → (한 번 보기, [칸의 글]). 한 번 보기: 0 = 더 기다림 · 1 = 받음(또는 알 수 없음) · 2 = 창이 너무 오래 바쁨 · 3 = 받을 틈이 있었는데 글이 그대로',
+  '    if sys.platform != "win32" or ("_dry" in globals() and _dry["v"]): return None, [""]',
+  '    import ctypes; from ctypes import wintypes as W; u = ctypes.WinDLL("user32", use_last_error=True)',
+  '    class G(ctypes.Structure): _fields_ = [("cb", W.DWORD), ("f", W.DWORD)] + [(k, W.HWND) for k in "a focus c m s r".split()] + [("rc", W.RECT)]',
+  '    u.GetGUIThreadInfo.argtypes = [W.DWORD, ctypes.POINTER(G)]; u.GetClassNameW.argtypes = [W.HWND, W.LPWSTR, ctypes.c_int]; u.GetWindowLongW.argtypes = [W.HWND, ctypes.c_int]',
+  '    u.SendMessageTimeoutW.restype = ctypes.c_ssize_t; u.SendMessageTimeoutW.argtypes = [W.HWND, W.UINT, ctypes.c_size_t, ctypes.c_void_p, W.UINT, W.UINT, ctypes.POINTER(ctypes.c_size_t)]',
+  '    g = G(); g.cb = ctypes.sizeof(G); h = (g.focus or g.a) if u.GetGUIThreadInfo(0, ctypes.byref(g)) else None; now = [""]; n = [0]; t0 = time.monotonic(); t1 = [t0]; was = None',
+  '    if not h: return None, now',
+  '    def send(m, w, l, ms):',
+  '        r = ctypes.c_size_t(0); ctypes.set_last_error(0); return r.value if u.SendMessageTimeoutW(h, m, w, l, 2, ms, ctypes.byref(r)) else None',
+  '    def read():   # 글 칸의 글 (길이, 앞 6만 자). 바빠서 못 읽으면 None',
+  '        k = send(14, 0, None, 300)',
+  '        if k is None: return None',
+  '        b = ctypes.create_unicode_buffer(min(k, 60000) + 2); return None if send(13, len(b), b, 500) is None else (k, b.value)',
+  '    c = ctypes.create_unicode_buffer(200); u.GetClassNameW(h, c, 200)',
+  '    if look and re.search("edit|memo|textbox", c.value.lower()) and not u.GetWindowLongW(h, -16) & 0x820: was = read()   # 비밀번호 칸·읽기 전용 칸은 안 봄',
+  '    def step():',
+  '        t = time.monotonic()',
+  '        if n[0] < 8:   # 그 창이 쌓인 키를 다 꺼내 갈 때까지',
+  '            if send(0, 0, None, 250) is not None: n[0] += 1; t1[0] = time.monotonic()',
+  '            elif ctypes.get_last_error() in (5, 1400): return 1   # 창이 닫혔거나 말을 걸 수 없는 창',
+  '            return 2 if t - t0 > 30 else 0',
+  '        if was is None: return 1',
+  '        k = read()',
+  '        if k is None: return 2 if t - t0 > 30 else 0',
+  '        now[0] = k[1]; return 1 if k != was else 3 if t - t1[0] > 3 else 0',
+  '    return step, now',
+];
 /* 비밀 값 입력 (파이썬): PS TypeSecret 과 같게 — 클립보드 기록(Win+V)·클라우드 동기화·관리 프로그램에 안 남게 표시해 붙여넣고 바로 비움 */
 function pyTypeSecretFns() {
   return [
@@ -13488,7 +13577,7 @@ function pyTypeSecretFns() {
     '    r = _clip_secret(s)',
     '    if r is None: r = set_clip(s)',
     '    if not r: print("[주의] 클립보드를 쓸 수 없어 비밀 값을 못 넣었어요"); return',
-    '    time.sleep(0.09); pyautogui.hotkey(PASTE_MOD, "v"); time.sleep(0.4)   # 붙여넣기를 다 읽을 때까지',
+    '    time.sleep(0.09); paste_keys(hide=True); time.sleep(0.4)   # 붙여넣기를 다 읽을 때까지',
     '    if _clip_clear_secret() is None and get_clip() == s: set_clip("")',
     '    shot_secret()',
   ];
@@ -14307,7 +14396,7 @@ function pyClipImgStep(s, made) {
     `    if _last_err[0] == 'nopil': _msg = ${nopil}`,
     `    if error_pause(_msg) == 'skip': _clip_stale.add(${J(nm)}); break   # 건너뛰면 뒤의 붙여넣기가 지난 이미지를 몰래 붙이지 않게`];
   const why = made ? ' — 앞의 [복사한 그림 보관] 동작이 먼저 실행돼야 해요' : pyPackMode ? ' — START 메뉴 [이미지 찍기] 로 찍어 두세요' : ' — 이미지 캡처 도우미로 찍어 두세요';
-  const put = 'clip_img_put(_cp): time.sleep(0.12); pyautogui.hotkey(PASTE_MOD, "v"); time.sleep(0.3); break   # 붙여넣은 프로그램이 클립보드를 읽을 틈';
+  const put = 'clip_img_put(_cp): time.sleep(0.12); paste_keys(); time.sleep(0.3); break   # 붙여넣은 프로그램이 클립보드를 읽을 틈';
   return [...(made ? ['_cp_force = False'] : []), 'while True:',
     `    _cp = img_path(${J(nm)})`,
     ...(made ? [`    if not _cp_force and ${J(nm)} in _clip_stale: _last_err[0] = 'stale'`, `    elif ${put}`] : [`    if ${put}`]),
@@ -14485,7 +14574,7 @@ function genPYStep0(s) {
     case 'hotkey': {
       if (copyCheck(s)) return pyCopyStep(genPYStep({ ...s, copied: false }));
       const rk = resolveHotkey(s);
-      if (!rk) { const h = buildHotkey(s); return h.singlePy ? [`pyautogui.press(${J(h.py[0])})`] : [`pyautogui.hotkey(${h.py.map(J).join(', ')})`]; }
+      if (!rk) { const h = buildHotkey(s); return h.sk === '^v' ? ['paste_keys()'] : h.singlePy ? [`pyautogui.press(${J(h.py[0])})`] : [`pyautogui.hotkey(${h.py.map(J).join(', ')})`]; }
       const L = [];
       const chords = parseCombo(rk.combo).chords;
       const own = chords.some(c => /^f(7|8|9|10)$/.test(c.key));   // 매크로 제어 키를 직접 보낼 땐 자기 단축키로 안 받게
@@ -14493,7 +14582,7 @@ function genPYStep0(s) {
       chords.forEach((c, i) => {
         if (i) L.push('time.sleep(0.12)');
         const k = chordPY(c);
-        L.push(k.length === 1 ? `pyautogui.press(${J(k[0])})` : `${PY_NAV.includes(c.key) ? 'key_combo' : 'pyautogui.hotkey'}(${k.map(J).join(', ')})`);
+        L.push(k.join() === 'ctrl,v' ? 'paste_keys()' : k.length === 1 ? `pyautogui.press(${J(k[0])})` : `${PY_NAV.includes(c.key) ? 'key_combo' : 'pyautogui.hotkey'}(${k.map(J).join(', ')})`);
       });
       if (own) L.push('time.sleep(0.15); _ign["v"] = False');
       return L;
@@ -16738,6 +16827,7 @@ public class RecPlayer {
     Thread.Sleep(80);
   }
   bool SetClip(string s) { for (int i = 0; i < 5; i++) { try { System.Windows.Forms.Clipboard.SetText(s); return true; } catch { Thread.Sleep(150); } } return false; }
+  void Paste() { McPaste.Mark(true); Chord(new int[] { 0x11, 0x56 }); while (!stop && McPaste.Step() == 0) Thread.Sleep(10); }   // 매크로의 PasteSeen 과 같음
   // 글자 넣기: 매크로의 TypeText 와 같은 규칙(McType). 돌려주는 글: "" = 됨 · "+…" = 됐지만 알릴 것 · 그 밖 = 못 넣은 까닭
   bool keep;   // 📋 뒤에 붙여넣기(Ctrl+V)가 있음 → 복사해 둔 것이 없어지지 않게 글자는 키보드로 (매크로의 clipPlan 과 같은 뜻)
   static bool Keep(RecStep[] a, int i) {
@@ -16754,7 +16844,7 @@ public class RecPlayer {
     if (b.Kind == "part") return McType.Part(b, s);
     if (b.Keys || (keep && s.IndexOf('\n') < 0)) { McType.Type(s); return b.Kind == "" ? "" : McType.Typed(b, s); }
     if (!SetClip(s)) return s.IndexOf('\n') < 0 && McType.Type(s) ? "" : "클립보드를 쓸 수 없어요";   // 다른 프로그램이 클립보드를 잡고 있음 → 한 줄이면 키보드로
-    Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 });
+    Thread.Sleep(90); if (b.Kind == "") Paste(); else Chord(new int[] { 0x11, 0x56 });
     string why = b.Kind != "" ? McType.After(b, s) : "";
     return why.StartsWith("?") ? why.Substring(1) + ". 매크로로 만들어 실행하면 키보드로 쳐서 넣을지 물어요" : why;
   }
@@ -16851,7 +16941,7 @@ public class RecPlayer {
           case "text":
             if (s.SecretVar.Length > 0) { Status = "기록하지 않은 비밀번호 자리에서 멈췄어요 — 앱으로 가져가 실행하면 가려서 물어요"; return; }
             string off = AtHome(s.App, s.Title, true); if (off != "") { Status = "멈췄어요: " + RecCore.Describe(s) + " — " + off; return; }
-            string why = stop ? "" : s.Clip ? (SetClip(s.Text.Replace("\n", "\r\n")) ? "" : "클립보드를 쓸 수 없어요") : Put(s.Text, null); if (s.Clip && why == "" && !stop) { Thread.Sleep(90); Chord(new int[] { 0x11, 0x56 }); }
+            string why = stop ? "" : s.Clip ? (SetClip(s.Text.Replace("\n", "\r\n")) ? "" : "클립보드를 쓸 수 없어요") : Put(s.Text, null); if (s.Clip && why == "" && !stop) { Thread.Sleep(90); Paste(); }
             if (stop) { Status = "멈췄어요"; return; }
             if (why.StartsWith("+")) note = " — " + (i + 1) + "번째 입력: " + why.Substring(1); else if (why != "") { Status = "글자를 못 넣어 멈췄어요: " + why; return; }
             break;
@@ -16872,7 +16962,7 @@ public class RecPlayer {
   }
 }
 // 🧷 옆 글자로 찾기 — 매크로(PowerShell)에 들어가는 것과 글자 그대로 같음 (D14)
-`.replace('__AUTO_ID__', () => AUTO_ID) + PAGE_CS + '\n' + VIEW_CS + '\n' + REC_NEAR_CS + '\n' + TYPE_SET_CS.replace(/\}$/, () => REC_VAL_CS + '}');
+`.replace('__AUTO_ID__', () => AUTO_ID) + PASTE_CS + '\n' + PAGE_CS + '\n' + VIEW_CS + '\n' + REC_NEAR_CS + '\n' + TYPE_SET_CS.replace(/\}$/, () => REC_VAL_CS + '}');
 function genRecorder() {
   return [
     '# -*- 동작 녹화 -*-  (클릭·키 입력을 기록해 매크로 설계소로 가져가기 · 비밀번호 칸(또는 칸 종류를 모르는 곳)의 글자는 기록 안 함 → 실행할 때 가려서 물음 · 이 PC 안에만 저장)',
@@ -18143,11 +18233,12 @@ const STRIP_CS = String.raw`public class McStrip {   // 도는 동안 화면 맨
     SetTimer(h, new IntPtr(1), 1000, IntPtr.Zero); PostMessageW(h, 0x8001, IntPtr.Zero, IntPtr.Zero);
     MSG m; while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) DispatchMessageW(ref m);
   }
-  // Win+D 로 바탕화면을 봤다가 되돌리면 윈도우가 앞에 있던 창을 이 띠 바로 밑에 끼우면서 '항상 위'로 만들어 버림 → 바탕화면을 다녀온 창이 새로 '항상 위'가 돼 있으면 풂 (처음부터 '항상 위'였거나 바탕화면과 상관없이 바뀐 창은 그대로)
-  static readonly System.Collections.Generic.Dictionary<IntPtr, bool> seen = new System.Collections.Generic.Dictionary<IntPtr, bool>();   // 보통 창으로 본 앞 창 → 그 뒤 바탕화면을 다녀왔나
-  public static bool Down(IntPtr h, string cls, bool top) {
-    if (cls == "Progman" || cls == "WorkerW") { foreach (IntPtr k in new System.Collections.Generic.List<IntPtr>(seen.Keys)) seen[k] = true; return false; }
-    bool back; seen.TryGetValue(h, out back); if (!top || back) seen[h] = false; return top && back;
+  // Win+D 로 바탕화면을 봤다가 되돌리면 윈도우가 앞에 있던 창을 이 띠 바로 밑에 끼우면서 '항상 위'로 만들어 버림 → 바탕화면을 다녀온 창이 새로 '항상 위'가 돼 있으면 풂 (처음부터 '항상 위'였거나 바탕화면과 상관없이 바뀐 창은 그대로). 되돌리는 도중에는 아직 보통이거나 풀어도 또 바뀌므로 돌아온 뒤 4초 동안 봄
+  static readonly System.Collections.Generic.Dictionary<IntPtr, double> seen = new System.Collections.Generic.Dictionary<IntPtr, double>();   // 보통 창으로 본 앞 창 → 0 · -1 = 그 뒤 바탕화면을 다녀옴 · 시각 = 돌아온 뒤 그때까지 지켜봄
+  public static bool Down(IntPtr h, string cls, bool top, double now) {
+    if (cls == "Progman" || cls == "WorkerW") { foreach (IntPtr k in new System.Collections.Generic.List<IntPtr>(seen.Keys)) seen[k] = -1; return false; }
+    double s; if (!seen.TryGetValue(h, out s)) s = 0; if (s == -1) s = now + 4; bool back = s > now;
+    if (back || !top) seen[h] = back ? s : 0; else seen.Remove(h); return top && back;
   }
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
@@ -18155,7 +18246,7 @@ const STRIP_CS = String.raw`public class McStrip {   // 도는 동안 화면 맨
   static void Low() {
     try {
       IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero || h == U.Con()) return; System.Text.StringBuilder c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
-      if (Down(h, c.ToString(), (GetWindowLong(h, -20) & 8) != 0)) SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x4013);
+      if (Down(h, c.ToString(), (GetWindowLong(h, -20) & 8) != 0, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency)) SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x4013);
     } catch { }
   }
   static string Text() { lock (key) { if (head == "") return ""; int s = unchecked(Environment.TickCount - tick) / 1000; return head + (s >= 3 && !wait ? " · " + s + "초째" : "") + tail; } }
@@ -18216,13 +18307,14 @@ function pyStripFns(l) {
     'def strip_off():',
     '    _strip["on"] = False; _strip["gone"] = True',
     '    if _strip["win"]: _strip["win"](0x10)',
-    '_strip_seen = {}   # 보통 창으로 본 앞 창 → 그 뒤 바탕화면을 다녀왔나',
-    "def _strip_down(h, cls, top):   # Win+D 로 바탕화면을 봤다가 되돌리면 윈도우가 앞에 있던 창을 이 띠 바로 밑에 끼우면서 '항상 위'로 만들어 버림 → 바탕화면을 다녀온 창이 새로 '항상 위'가 돼 있으면 풂 (처음부터 '항상 위'였거나 바탕화면과 상관없이 바뀐 창은 그대로)",
+    '_strip_seen = {}   # 보통 창으로 본 앞 창 → 0 · -1 = 그 뒤 바탕화면을 다녀옴 · 시각 = 돌아온 뒤 그때까지 지켜봄',
+    "def _strip_down(h, cls, top, now):   # Win+D 로 바탕화면을 봤다가 되돌리면 윈도우가 앞에 있던 창을 이 띠 바로 밑에 끼우면서 '항상 위'로 만들어 버림 → 바탕화면을 다녀온 창이 새로 '항상 위'가 돼 있으면 풂 (처음부터 '항상 위'였거나 바탕화면과 상관없이 바뀐 창은 그대로). 되돌리는 도중에는 아직 보통이거나 풀어도 또 바뀌므로 돌아온 뒤 4초 동안 봄",
     '    if cls in ("Progman", "WorkerW"):',
-    '        for k in _strip_seen: _strip_seen[k] = True',
+    '        for k in _strip_seen: _strip_seen[k] = -1',
     '        return False',
-    '    back = _strip_seen.get(h, False)',
-    '    if not top or back: _strip_seen[h] = False',
+    '    s = _strip_seen.get(h, 0); s = now + 4 if s == -1 else s; back = s > now',
+    '    if back or not top: _strip_seen[h] = s if back else 0',
+    '    else: _strip_seen.pop(h, None)',
     '    return top and back',
     'def _strip_text():',
     '    s = int(time.monotonic() - _strip["t"])',
@@ -18249,7 +18341,7 @@ function pyStripFns(l) {
     '            h = Fg()',
     '            if not h or h == _con(): return',
     '            b = ctypes.create_unicode_buffer(64); Cls(h, b, 64)',
-    '            if _strip_down(h, b.value, bool(Lng(h, -20) & 8)): Pos(h, P(-2), 0, 0, 0, 0, 0x4013)',
+    '            if _strip_down(h, b.value, bool(Lng(h, -20) & 8), time.monotonic()): Pos(h, P(-2), 0, 0, 0, 0, 0x4013)',
     '        except Exception: pass',
     '    def width(dc): r = t.RECT(); Draw(dc, _strip["shown"], -1, ctypes.byref(r), 0xC20); return min(Met(0) * 9 // 10, r.right + 36 * dpi // 96)',
     '    def proc(h, m, w, l):',
@@ -19187,6 +19279,7 @@ function psDryFns() {
     "  function script:ClickAt($x,$y,$btn,$double){ $script:Spot = 1; [U]::SetCursorPos($x,$y) | Out-Null; $w = $(if($btn -eq 'right'){ '오른쪽 단추로 ' } elseif($double){ '두 번 ' } else { '' }); DrySay ($w + '누르지 않고 자리만 봤어요 (' + $x + ', ' + $y + ')'); Start-Sleep -Milliseconds 300 }",
     "  function script:Drag($x1,$y1,$x2,$y2){ $script:Spot = 1; [U]::SetCursorPos($x1,$y1) | Out-Null; DrySay ('끌지 않고 자리만 봤어요 (' + $x1 + ', ' + $y1 + ' → ' + $x2 + ', ' + $y2 + ')') }",
     "  function script:Keys($s){ DrySay '키는 누르지 않았어요' }",
+    '  function script:PasteSeen($send, $s, $hide){ & $send }',
     "  function script:TypeText($s, $how){ DrySay ('치지 않은 글자: ' + $s) }",
     "  function script:TypeSecret($s){ DrySay '치지 않은 글자: ●●●● (비밀 값)' }",
     "  function script:AskSec($k, $say){ DrySay ('{' + $k + '} 은(는) 실제 실행 때 가려서 물어요'); return '(시험)' }",
