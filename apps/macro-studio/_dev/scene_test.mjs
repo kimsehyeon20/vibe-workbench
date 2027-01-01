@@ -203,7 +203,7 @@ def ask(m, keys=None):
     a = S['ans'].pop(0) if S['ans'] else 'skip'
     if a.startswith('retry:'): land(a[6:]); return 'retry'
     return a
-g = {'_uia': fake_uia, 're': re, 'time': time, 'os': os, 'sys': _Sys, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, 'webbrowser': WB, 'WINS': WINS, 'LOG': LOG, 'fill': lambda s: s}
+g = {'_uia': fake_uia, 're': re, 'time': time, 'os': os, 'sys': _Sys, 'control': lambda: None, 'run_log': lambda m: None, 'print': lambda *a: None, 'error_pause': ask, 'webbrowser': WB, 'open_url': WB.open, 'WINS': WINS, 'LOG': LOG, 'fill': lambda s: s}
 g['BASE_DIR'] = ''; exec(open(sys.argv[2] + '/block.py', encoding='utf-8').read(), g)
 sys.stdout.reconfigure(encoding='utf-8')
 for u, w in D['clean']:

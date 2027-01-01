@@ -3838,6 +3838,8 @@ function pyTextOpFns() {
 /* AHK 이미지 비교: 닮은 정도(%)를 색 허용오차로 근사 */
 function ahkTol(s) { return Math.min(255, (num(s.tol) || 25) + (100 - Math.min(100, Math.max(50, num(s.sim) || 100))) * 2); }
 function ahkArea(s) { if (s.area === 'region') { const r = s.region || {}; return `${num(r.x1)}, ${num(r.y1)}, ${num(r.x2)}, ${num(r.y2)}`; } return '0, 0, 0, 0'; }
+/* 한글 이름의 파일 페이지(file:///…%EC…)는 윈도우가 글자를 깨뜨려 못 엶 → 파일 자리로 */
+function fileSpot(u) { const t = String(u == null ? '' : u).trim(); if (!/^file:\/\/\/[^?#]*#?$/i.test(t)) return u; try { return decodeURIComponent(t.slice(8).replace(/#$/, '')).replace(/\//g, '\\'); } catch { return u; } }
 function ahkFill(s) { const t = String(s == null ? '' : s); return t.includes('{') ? `Fill("${ahkStr(t)}")` : `"${ahkStr(t)}"`; }
 /* 입력 전 확인 (.ahk): PS TextGuard 와 같음 — 다만 실행 창이 없어 맨 위 확인 창(기본 단추 = 건너뛰기)으로 묻고, 닫힌 뒤 원래 창으로 키보드를 돌려줌 */
 function ahkTextGuardFn() {
@@ -4126,7 +4128,7 @@ function ahkGoneImg(s, nf, name, checks, everyMs, path, noFile, badFile) {
 function genAHKStep(s) {
   switch (s.type) {
     case 'scene': return s.on === 'desktop' ? ['WinMinimizeAll', 'Sleep 700'] : s.on === 'app' ? [`if WinExist(${ahkFill(s.win)})   ; 시작 화면: 창을 앞으로 (AHK 판은 없으면 묻지 않고 넘어감)`, `    try WinActivate ${ahkFill(s.win)}`] : [`try Run ${ahkFill(s.url)}   ; 시작 화면: 웹 주소 열기 (AHK 판은 떠 있는 창·주소를 확인하지 못함)`, 'Sleep 3000'];
-    case 'url': return [`try Run ${ahkFill(s.url)}`];
+    case 'url': return [`try Run ${ahkFill(fileSpot(s.url))}`];
     case 'move': return [`MouseMove ${num(s.x)}, ${num(s.y)}, 10`];
     case 'click': {
       const btn = s.button === 'right' ? 'Right' : s.button === 'middle' ? 'Middle' : '';
@@ -8988,7 +8990,7 @@ function pySceneFns() {
     '    for tab in ((True, False) if old else (False,)):',
     '        if tab:',
     '            if not _scene_tab(url, old): continue',
-    '        else: webbrowser.open(url)',
+    '        else: open_url(url)',
     "        most = 8 if tab else 20; how = '같은 탭에서 주소를 다시 열었어요' if tab else '주소를 열었어요'",
     '        t0 = time.monotonic(); was = None; since = 0   # 뜰 때까지 20초: 주소가 자리 잡을 때까지 봄 (로그인 화면으로 돌아가는 곳이 많음)',
     '        while time.monotonic() - t0 < most:',
@@ -9003,7 +9005,7 @@ function pySceneFns() {
     'def scene(on, want, diff, place=None):   # on = web·app·desktop, want = 주소나 창 제목의 일부, place = (최대화, x, y, 너비, 높이)',
     '    if sys.platform != "win32" or not _uia:   # 창을 읽을 수 없는 PC: 확인 없이 열기만',
     "        if on == 'web':",
-    "            if diff not in ('ask', 'part'): webbrowser.open(want); _scene_wait(3)",
+    "            if diff not in ('ask', 'part'): open_url(want); _scene_wait(3)",
     "        elif on == 'app': activate_window(want, '', True)",
     "        elif diff != 'ask': pyautogui.hotkey('win', 'd'); _scene_wait(0.7)",
     "        run_log('   → 시작 화면: 이 PC에서는 확인하지 못했어요'); return",
@@ -11403,7 +11405,15 @@ function genPS1(l, opts = {}) {
   P.push('  }');
   P.push('}');
   P.push("function Scroll($dir,$amt){ for($i=0;$i -lt $amt;$i++){ [U]::mouse_event(0x800,0,0,$(if($dir -eq 'up'){120}else{-120}),0); Start-Sleep -Milliseconds 50 } }");
-  P.push('function OpenUrl($u){ Start-Process $u }');
+  P.push('function OpenUrl($u){   # 한글 이름의 파일 페이지(file:///…%EC%A3%BC…)는 윈도우가 글자를 깨뜨려 못 엶 → 파일 자리로. 못 열면 멈춰 물음 (파이썬 open_url 과 같음)');
+  P.push('  while($true){');
+  P.push('    try {');
+  P.push("      if([string]$u -notmatch '^\\s*file:'){ Start-Process $u; return }");
+  P.push("      $f = [Uri]([string]$u).Trim(); if($f.Query.Length -gt 1 -or $f.Fragment.Length -gt 1){ Start-Process 'msedge.exe' ('\"' + $f.AbsoluteUri + '\"') } else { Start-Process -FilePath $f.LocalPath }; return");
+  P.push('    } catch {}');
+  P.push("    if((ErrorPause ('열지 못했어요: ' + [Uri]::UnescapeDataString([string]$u) + ' — 주소(파일 자리)가 맞는지 보세요')) -eq 'skip'){ return }");
+  P.push('  }');
+  P.push('}');
   P.push(...psBellFns(l));
   P.push('function WaitMan(){ CallMan; if($env:MACRO_AUTO -eq "1"){ RunLog "' + AUTO_WAIT + '" } }   # ⏰ 저절로 돌 때: 사람을 기다리는 중이라고 기록에 (10분 동안 아무도 없으면 tools\\auto.ps1 이 끝냄)');
   P.push('function FocusConsole(){ [U]::FrontCon() }');
@@ -12815,6 +12825,21 @@ function genPY(l, opts = {}) {
   P.push('    import ctypes; u = ctypes.WinDLL("user32")');
   P.push('    u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]');
   P.push('    u.SetWindowPos(h, after, 0, 0, 0, 0, flags)');
+  P.push('def open_url(u):   # 한글 이름의 파일 페이지(file:///…%EC%A3%BC…)는 윈도우가 글자를 깨뜨려 못 엶 → 파일 자리로. 못 열면 멈춰 물음 (PS OpenUrl 과 같음)');
+  P.push('    import urllib.parse; s = str(u).strip()');
+  P.push('    while True:');
+  P.push('        try:');
+  P.push('            if sys.platform != "win32" or not s.lower().startswith("file:"):');
+  P.push('                if webbrowser.open(u) is not False: return');
+  P.push('            else:');
+  P.push('                f = urllib.parse.urlsplit(s); p = urllib.parse.unquote(f.path).replace("/", chr(92))');
+  P.push('                if f.query or f.fragment:');
+  P.push('                    import ctypes');
+  P.push('                    if ctypes.windll.shell32.ShellExecuteW(None, "open", "msedge.exe", chr(34) + s + chr(34), None, 1) > 32: return');
+  P.push('                else:');
+  P.push('                    os.startfile(chr(92) * 2 + f.netloc + p if f.netloc and f.netloc.lower() != "localhost" else p.lstrip(chr(92))); return');
+  P.push('        except Exception: pass');
+  P.push('        if error_pause("열지 못했어요: " + urllib.parse.unquote(s) + " — 주소(파일 자리)가 맞는지 보세요") == "skip": return');
   P.push('def low_console():   # 실행 창을 화면 아래 오른쪽에: 멈췄을 때 맞출 화면이 보이고, 배율이 커도 글이 화면 밖으로 안 나가게');
   P.push('    try:');
   P.push('        import ctypes; u = ctypes.WinDLL("user32"); h = _con(); V = ctypes.c_void_p; a = (ctypes.c_long * 4)(); r = (ctypes.c_long * 4)()');
@@ -14350,7 +14375,7 @@ function genPYStep0(s) {
   const J = pyJ;
   switch (s.type) {
     case 'scene': { const at = scenePlace(s); return [`scene(${pyJ(SCENE_ON[s.on] ? s.on : 'web')}, ${pyFill(sceneWant(s))}, ${pyJ(sceneDiff(s))}${at ? `, (${at[0] ? 'True' : 'False'}, ${at.slice(1).join(', ')})` : ''})`]; }
-    case 'url': return [`webbrowser.open(${pyFill(s.url)})`];
+    case 'url': return [`open_url(${pyFill(s.url)})`];
     case 'move': { const a = winAt(s); return [`pyautogui.moveTo(*_xy(${a ? '*' + pyAt(a, a.xy, 1) : `${num(s.x)}, ${num(s.y)}`}), duration=0.2)`]; }
     case 'click': {
       const w = winAt(s), a = [w ? '*_xy(*_at)' : `*_xy(${num(s.x)}, ${num(s.y)})`];
@@ -16929,13 +16954,22 @@ function genRecorder() {
     '    if($script:lived){ return }; $core.Clear(); LiveEnd',
     '  }',
     '  if($Point){ $form.Text = "화면에서 집기 — 매크로 설계소"; $bDrop.Visible = $false; $bRec.Visible = $false; $bDel.Visible = $false; $opt.Visible = $false; $lb.Visible = $false; $hint.Visible = $false }',
-    '  $form.Add_Shown({ try { $form.Open(); if($Point){ if($hook.StartPoint()){ $script:point = $true } else { Say "키 입력을 받지 못해 가리키기를 쓸 수 없어요.`n회사 보안 프로그램이 막았을 수 있어요."; $form.Close() } } else { StartRec; if($script:rec){ $bRec.Text = "■ 끝내고 프로그램으로 (F9)"; try { $f = [McView]::Front(); if($null -ne $f){ <# 쓰던 두 창을 차례로 앞에 세움: 안 그러면 녹화 중 첫 Alt+Tab 이 우리 프로그램을 도로 올림 #> $w2 = @([McWin]::All() | Where-Object { -not $_.Min -and -not $_.Up -and $_.H -ne $f.H -and -not [McView]::Ours($_.Title) }); if($w2.Length -gt 0){ [void][McWin]::Up($w2[0].H) }; [void][McWin]::Up($f.H) } } catch {}; LiveLines @() <# 준비됨 → 프로그램이 창을 내림 #> } else { $form.Close() } } } catch { Say $_.Exception.Message; $form.Close() } })',
+    '  $form.Add_Shown({ try { $form.Open(); if($Point){ if($hook.StartPoint()){ $script:point = $true } else { Say "키 입력을 받지 못해 가리키기를 쓸 수 없어요.`n회사 보안 프로그램이 막았을 수 있어요."; $form.Close() } } else { StartRec; if($script:rec){ $bRec.Text = "■ 끝내고 프로그램으로 (F9)"; LiveLines @() <# 준비됨 → 프로그램이 창을 내림 #> } else { $form.Close() } } } catch { Say $_.Exception.Message; $form.Close() } })',
+    '}',
+    '$script:low = 0; $script:lowWas = $true',
+    'function LowTick(){   # 프로그램이 창을 내린 바로 뒤, 쓰던 두 창을 차례로 깨움. Alt+Tab 은 창이 겹친 순서가 아니라 "마지막으로 쓴 순서"(내려 둔 창도 셈)라, 안 그러면 녹화 중 첫 Alt+Tab 이 우리 프로그램을 도로 올림',
+    '  $script:low++; if($core.Copy().Length -gt 0 -or -not $hook.Active){ $script:low = 99; return }   # 이미 일을 시작했으면 건드리지 않음',
+    '  $all = @([McWin]::All()); if(@($all | Where-Object { -not $_.Min -and [McView]::Ours($_.Title) }).Length -gt 0){ $script:lowWas = $true; return }',
+    '  if(-not $script:lowWas){ return }; $script:lowWas = $false',
+    '  $f = [McView]::Front(); if($null -eq $f){ return }; $w2 = @($all | Where-Object { -not $_.Min -and -not $_.Up -and $_.H -ne $f.H })',
+    '  if($w2.Length -gt 0){ [void][McWin]::Up($w2[0].H) }; [void][McWin]::Up($f.H)',
     '}',
     '$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 200',
     '$timer.Add_Tick({',
     '  try {',
     '    $sig = $hook.Signal',
     '    if($sig -ne 0){ $hook.Signal = 0; if($sig -eq 2 -and $script:point){ StopPoint; $status.Text = "가리키기를 그만뒀어요."; if($fromApp){ $form.Close(); return } } elseif($sig -eq 2 -and $script:rec){ if($fromApp){ LiveEnd; return }; StopRec } elseif($sig -eq 1 -and $script:rec){ $hook.Active = -not $hook.Active; if(-not $hook.Active){ $core.EndText(); $core.PauseClock($hook.Now) } else { $core.ResumeClock($hook.Now) } } }',
+    '    if($fromApp -and $script:rec -and $script:low -lt 15){ try { LowTick } catch {} }',
     '    PopTick; if(-not $script:playing){ $form.Again() }',
     '    $snap = $core.Snapshot(); $joined = $snap -join "`n"',
     '    if($joined -ne $script:lastSnap){',
