@@ -1,5 +1,5 @@
 // 개발용: 🙈 실행 기록에서 넣은 글자 가리기 + 🧹 오래된 기록 지우기.  node apps/macro-studio/_dev/loghide_test.mjs [출력폴더]
-//   1) 가리기: 켜면 만들어진 매크로의 '기록에 적는 말' 어디에도 넣은 글이 없고, 안 켜면 지금까지와 같은 글
+//   1) 가리기: 만들어진 매크로의 '기록에 적는 말' 어디에도 넣은 글이 없고, [그대로 적기](logText)면 그 글까지 적음
 //   2) 지우기: 만들어진 머리 부분을 그대로 돌려, 켠 날수보다 오래된 실행기록\날짜.log 만 없어지나 (무설치·파이썬)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,17 +18,24 @@ const steps = [
   { id: 't', type: 'text', text: V.a }, { id: 't2', type: 'text', text: V.a, clip: true }, { id: 't3', type: 'text', text: `{이름} ${V.a}` }, { id: 't4', type: 'text', text: '{이름}' },
   { id: 'w', ...F({ value: V.b }) }, { id: 'w2', ...F({ name: '종류', ctype: 'combobox', value: V.b }) }, { id: 'w3', ...F({ name: '동의', ctype: 'checkbox', value: '1' }) }, { id: 'w4', ...F({ value: V.b, notfound: 'stop' }) },
   { id: 'e', type: 'excel', value: V.c, pos: 'cell', cell: 'B3' }, { id: 'v', type: 'setvar', name: '이름', from: 'text', value: V.d },
-  { id: 'g', type: 'repeat', mode: 'count', count: 2, children: [{ id: 'g1', type: 'text', text: V.e }] }];
+  { id: 'q', type: 'aiask', who: 'human', question: '받는 사람은?', options: '', saveTo: '답' }, { id: 'g', type: 'repeat', mode: 'count', count: 2, children: [{ id: 'g1', type: 'text', text: V.e }] }];
 
 /* ---------- 가리기 ---------- */
 const logs = (t, re) => t.split('\n').filter(x => re.test(x)), RE = { ps: /RunLog\b/, py: /run_log\(/ }, all = Object.values(V);
 for (const [k, gen] of [['ps', ps], ['py', py]]) {
-  const on = gen(LOOP(steps, { hideLog: true })), off = gen(LOOP(steps)), L = logs(on, RE[k]), M = logs(off, RE[k]), line = (a, id) => (a.find(x => x.includes(`  #${id}'`) || x.includes(`  #${id}"`)) || '').trim();
-  eq(L.filter(x => all.some(v => x.includes(v))), [], `${k}: 켜면 기록에 적는 말에 넣은 글이 없음`);
-  ok(['t', 'w', 'e', 'v', 'g1'].every((id, i) => line(M, id).includes([V.a, V.b, V.c, V.d, V.e][i])), `${k}: 안 켜면 그대로 적음 ` + line(M, 't'));
+  const on = gen(LOOP(steps)), off = gen(LOOP(steps, { logText: true })), L = logs(on, RE[k]), M = logs(off, RE[k]), line = (a, id) => (a.find(x => x.includes(`  #${id}'`) || x.includes(`  #${id}"`)) || '').trim();
+  eq(L.filter(x => all.some(v => x.includes(v))), [], `${k}: 처음부터 기록에 적는 말에 넣은 글이 없음`);
+  ok(['t', 'w', 'e', 'v', 'g1'].every((id, i) => line(M, id).includes([V.a, V.b, V.c, V.d, V.e][i])), `${k}: [그대로 적기]면 그대로 적음 ` + line(M, 't'));
   ok(['t', 't2', 't3', 'w', 'w2', 'e', 'v', 'g1'].every(id => line(L, id).includes('●●●●')), `${k}: 가린 자리는 ●●●● ` + ['t', 't2', 't3', 'w', 'w2', 'e', 'v', 'g1'].filter(id => !line(L, id).includes('●●●●')));
   eq([line(L, 't4'), line(L, 'w3')], [line(M, 't4'), line(M, 'w3')], `${k}: 변수 이름·켜기는 그대로`); ok(/이름/.test(line(L, 'w')) && /B3/.test(line(L, 'e')), `${k}: 어느 칸인지는 남음 ${line(L, 'w')}`);
-  const bare = t => t.split('\n').filter(x => !RE[k].test(x)).join('\n').replace(/,"hideLog":true/, ''); eq(bare(on) === bare(off), true, `${k}: 기록 말고는 만들어지는 것이 같음 (끝에 붙는 작업방 글의 설정 하나만 다름)`);
+  const bare = t => t.split('\n').filter(x => !RE[k].test(x)).join('\n').replace(/,"logText":true/, ''); eq(bare(on) === bare(off), true, `${k}: 기록 말고는 만들어지는 것이 같음 (끝에 붙는 작업방 글의 설정 하나만 다름)`);
+}
+
+for (const [k, gen, re] of [['ps', ps, /RunLog \('\[사람\] ' \+ \$q \+ ' → ' \+ (\S+)\); return \$a/], ['py', py, /run_log\("\[사람\] " \+ q \+ " → " \+ (\S+)\); return a/]]) eq([{}, { logText: true }].map(o => (re.exec(gen(LOOP(steps, o))) || [])[1].replace(/["']/g, '')), ['●●●●', k === 'ps' ? '$a' : 'a'], `${k}: 사람이 친 답도 가림`);
+
+{   // [그대로 적기]여도 비밀번호는 늘 가림
+  const SEC = [{ id: 'p', ...F({ name: '비밀번호', value: 'S3cret!가' }) }, { id: 'p2', type: 'setvar', name: '비밀번호', from: 'text', value: 'S3cret!가' }, { id: 'p3', type: 'text', text: '{비밀번호}' }];
+  for (const [k, gen] of [['ps', ps], ['py', py]]) eq(logs(gen(LOOP(SEC, { logText: true })), RE[k]).filter(x => x.includes('S3cret')), [], `${k}: [그대로 적기]여도 비밀번호는 기록에 없음`);
 }
 
 /* ---------- 오래된 기록 지우기 ---------- */

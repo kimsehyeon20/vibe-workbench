@@ -295,7 +295,8 @@ function roomGuess(l) {
 function deskRecSay(l, r) {   // 녹화한 뒤 맨 위 말. 날짜를 정하면 다시 만듦
   const days = daysLeft(l).filter(x => r.ids.includes(x.id)), said = r.said && r.said.length ? r.said : null, at = l.steps.map((s, i) => (r.ids.includes(s.id) ? i : -1)).filter(i => i >= 0), a = at[0], b = at[at.length - 1];   // 날짜를 변수로 바꾸면 줄이 밀림 → 그때그때 셈
   const put = !at.length ? `녹화한 동작 ${r.n}개를 넣었어요` : `녹화한 것을 표의 ${a === b ? a + 1 : `${a + 1}~${b + 1}`}번 줄에 넣었어요${l.steps[a].type === 'scene' ? ` (${a + 1}번 🚩 = 시작할 화면)` : ''}`;   // 개수는 말마다 달라져 줄 번호로 (w9 #28)
-  deskSay(l.id, { kind: 'ok', rec: r, dry: true, day: days.length > 0, text: l.drill ? `🎥 ${put}. 연습 화면이니 바로 [▶ 실행]을 눌러 보세요.` : `🎥 ${put}. [시험 실행]으로 제대로 찾는지 먼저 보세요 (안 눌러요).`
+  const shook = at.filter(i => /멈칫/.test(l.steps[i].note || '')).map(i => i + 1);   // 녹화하는 동안 PC 가 멈칫해 빠졌을 수 있는 줄 (녹화기가 메모에 적음)
+  deskSay(l.id, { kind: 'ok', rec: r, dry: true, day: days.length > 0, text: (shook.length ? `⚠ 녹화하는 동안 PC 가 멈칫했어요. ${shook.slice(0, 4).join('·')}번 줄 메모를 보고 빠진 것이 없는지 확인하세요. ` : '') + (l.drill ? `🎥 ${put}. 연습 화면이니 바로 [▶ 실행]을 눌러 보세요.` : `🎥 ${put}. [시험 실행]으로 제대로 찾는지 먼저 보세요 (안 눌러요).`)
     + (said ? ` 📅 ${said.slice(0, 3).join(' · ')}${said.length > 3 ? ` 외 ${said.length - 3}곳` : ''} 날짜로 들어가요.` : days.length ? ` 📅 언제 돌려도 같은 날짜가 들어가는 곳이 ${days.length}곳 있어요(${days[0].word}${days.length > 1 ? ' …' : ''}) — 돌리는 날에 맞춰야 하면 바꾸세요.` : ''),
     tip: (r.named ? `작업방 이름을 '${r.named}'(으)로 붙였어요 (이름을 두 번 누르면 바꿔요). ` : '') + (r.press.length ? `녹화할 때 누른 것(${runAnd(r.press)})은 그때 진짜로 들어갔어요. 같은 것을 두 번 넣지 않게 조심하세요.` : '') }); deskBar();
 }

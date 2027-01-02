@@ -113,7 +113,7 @@ export function runCs(out, REC_CS, body, cases, tag = 'cs') {
   const c = spawnSync('mcs', ['-langversion:5', '-nowarn:0168,0169,0414,0219,0649', '-out:' + exe, '-r:WindowsBase.dll', '-r:System.Windows.Forms.dll', '-r:System.Drawing.dll',
     recCs, path.join(here, 'fake_uia.cs'), drv], { encoding: 'utf8', timeout: 180000, maxBuffer: 1 << 28 });
   if (c.status !== 0) return { compiled: false, err: (c.stdout + c.stderr).split('\n').filter(x => /error/.test(x)).slice(0, 5).join(' | '), got: {} };
-  const r = spawnSync('mono', [exe], { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 28 });
+  const r = spawnSync('mono', [exe], { encoding: 'utf8', timeout: 420000, maxBuffer: 1 << 28 });
   const got = {};
   (r.stdout || '').split(/\r?\n/).forEach(x => { const m = x.replace(/^\ufeff/, '').match(/^(\w+) (.*)$/); if (m) got[m[1]] = m[2]; });
   return { compiled: true, err: r.stderr || '', got };

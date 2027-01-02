@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="site.css?v=2027.01.02-2">
+<link rel="stylesheet" href="site.css?v=2027.01.02-3">
 </head>
 <body>
 <header class="top"><a href="../../" aria-label="갤러리로">←</a><b>매크로 설계소</b><nav><a href="#install">설치</a><a href="#use">쓰는 법</a><a href="#help">도움말</a></nav></header>
@@ -79,7 +79,7 @@
 - 이 프로그램이 하는 외부 전송: 사용자가 AI 연결을 켠 경우에만, 정해 둔 AI 주소로만 합니다. 보통은 동작 목록과 적은 말(입력값은 가림)이고, 사용자가 '🤖 AI에게 묻기' 동작이나 '실행 중 AI로 고치기'를 켜면 그때의 화면 그림도 갑니다.
 - AI를 막으려면: API 키를 넣지 않고 아래의 MCP 연결도 켜지 않으면(둘 다 처음에는 꺼져 있음) 나가는 것이 없습니다. 통째로 막을 때는 그 AI 주소(기본 api.anthropic.com)를 막으면 되고, 녹화·실행은 그대로 됩니다.
 - 다른 AI 프로그램과의 연결(MCP): 처음에는 꺼져 있습니다. 사용자가 켜면 이 PC의 Claude Code·Codex 같은 프로그램이 program\agent 폴더의 파일로 부탁을 전합니다. 열어 두는 포트는 없습니다. 그 AI는 동작 목록과 창의 단추·칸 이름을 읽고(입력값은 가림, 비밀번호는 늘 가림), 실제로 누르는 실행은 사람이 창에서 허락해야 시작합니다. 어디로 보내는지는 그 AI 프로그램의 설정을 따릅니다.
-- PC에 남는 것(모두 프로그램 폴더 안, 밖으로 보내지 않음): 실행 기록(한 일, 적어 둔 입력값, 저장 뒤 화면에 나온 말), 녹화할 때 누른 곳의 그림, 오류로 멈췄을 때의 화면 사진(최근 30장). 화면 사진은 작업방 설정에서 끌 수 있습니다.
+- PC에 남는 것(모두 프로그램 폴더 안, 밖으로 보내지 않음): 실행 기록(한 일, 저장 뒤 화면에 나온 말, 값 확인이 틀렸을 때의 값. 넣은 입력값은 가려서 적고, 작업방 설정에서 그대로 적게 바꿀 수 있습니다), 녹화할 때 누른 곳의 그림, 오류로 멈췄을 때의 화면 사진(최근 30장). 화면 사진은 작업방 설정에서 끌 수 있습니다.
 - 예약 실행: 사용자가 켜면 윈도우 작업 스케줄러의 MacroStudio 폴더에 그 사용자 계정으로 등록됩니다. 화면이 잠겨 있으면 돌지 않습니다.
 - 지우기: 예약 실행과 바탕화면 아이콘을 끄고 폴더를 지웁니다. 작은 설정은 %LOCALAPPDATA%\MacroStudio 에 있습니다.
 - 소스 공개: <span id="it-url"></span></blockquote>
@@ -99,6 +99,6 @@
   <p class="foot small">판 <span id="ver"></span></p>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="site.js?v=2027.01.02-2"></script>
+<script src="site.js?v=2027.01.02-3"></script>
 </body>
 </html>

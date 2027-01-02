@@ -33,7 +33,7 @@ const steps = [
   { id: 'x1', type: 'stop' },
   { id: 't4', type: 'text', text: '여기는 안 옴' },
 ];
-const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '가짜 PC 실행', delay: 0, gap: 0, steps, vars: [] }] }, joined);
+const G = loadApp({ screen: { w: 1920, h: 1080 }, loops: [{ id: 'L', name: '가짜 PC 실행', delay: 0, gap: 0, steps, vars: [], logText: true }] }, joined);
 const L = G.getState().loops[0];
 const py = G.genPY(L);
 fs.writeFileSync(path.join(out, 'macro.py'), py);

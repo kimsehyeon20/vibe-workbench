@@ -43,6 +43,7 @@ uint32_t GetRawInputData(intptr_t h, uint32_t what, uint8_t *b, uint32_t *size, 
 void FakeRaw(int flags, int data, int x, int y, int dev, int time) { RAWIN r = { flags, data, x, y, dev, (uint32_t)time }; raws[rawN & 255] = r; rawN++; }
 void FakeStall(int on) { stall = on; }
 int IsWindowEnabled(intptr_t h) { return 1; }
+static intptr_t shut; void FakeShut(int h) { shut = h; } int IsWindowVisible(intptr_t h) { return h != shut; }   /* 닫힌 창 */
 static uint32_t hookBy;
 intptr_t SetWindowsHookEx(int id, HOOK fn, intptr_t mod, uint32_t th) { hookBy = GetCurrentThreadId(); if (id == 14) hMouse = fn; else hKey = fn; return id; }
 int FakeApart(void) { return hookBy && hookBy != GetCurrentThreadId(); }   /* 훅을 건 줄기가 부른 줄기(화면)와 다른가 */
@@ -95,6 +96,13 @@ static char gui[64]; static int guiPw;
 void FakeGui(char *name, int pw) { int i = 0; for (; name[i] && name[i] != '-' && i < 63; i++) gui[i] = name[i]; gui[i] = 0; guiPw = pw; }
 typedef struct { int32_t size, flags; intptr_t active, focus, capture, menu, move, caret; int32_t l, t, r, b; } GUITI;
 int GetGUIThreadInfo(uint32_t th, GUITI *g) { if (g->size != (int)sizeof(GUITI)) return 0; g->focus = gui[0] ? FOCUS : 0; return 1; }
+/* 기본 입력칸(FOCUS)에 든 글: WM_GETTEXT(13)·WM_GETTEXTLENGTH(14). 안 넣었으면 못 읽음 */
+static uint16_t box[512]; static int boxN = -1;
+void FakeBox(uint16_t *s) { boxN = -1; if (!s) return; int i = 0; for (; s[i] && i < 511; i++) box[i] = s[i]; box[i] = 0; boxN = i; }
+intptr_t SendMessageTimeoutW(intptr_t h, uint32_t m, intptr_t w, uint16_t *l, uint32_t f, uint32_t ms, intptr_t *res) {
+  *res = 0; if (h != FOCUS || boxN < 0) return 0; if (m == 14) { *res = boxN; return 1; } if (m != 13 || !l) return 0;
+  int i = 0; for (; i < boxN && i < (int)w - 1; i++) l[i] = box[i]; l[i] = 0; *res = i; return 1;
+}
 int GetWindowLongW(intptr_t h, int i) { return h == FOCUS && i == -16 && guiPw ? 0x20 : 0; }
 int GetClassNameW(intptr_t h, uint16_t *s, int n) { char *f = h == FOCUS ? gui : cls[h & 255][0] ? cls[h & 255] : front; int i = 0; for (; f[i] && i < n - 1; i++) s[i] = (uint16_t)f[i]; s[i] = 0; return i; }
 int GetWindowTextW(intptr_t h, uint16_t *s, int n) { if (n > 0) s[0] = 0; return 0; }   /* 창 제목: 모두 이름 없음 (이름이 있는 창은 uia_harness 의 swapWin 으로) */

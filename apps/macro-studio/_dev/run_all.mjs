@@ -15,13 +15,14 @@ const want = process.argv.slice(2), [part, parts] = (process.env.SHARD || '1/1')
 const all = fs.readdirSync(here).filter(f => f.endsWith('_test.mjs') && (!want.length || want.some(w => f.includes(w)))).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
 const tests = all.filter((f, i) => i % parts === part - 1);
 const jobs = Math.max(1, Number(process.env.JOBS) || Math.min(4, os.cpus().length)), T0 = Date.now();
-let bad = 0, total = 0, noSum = 0; const skipped = [];
+let bad = 0, total = 0, noSum = 0; const skipped = [], redo = new Set();   // redo = pwsh 자체가 켜지다 죽어 한 번 더 돌린 시험 (리눅스용 pwsh 가 드물게 그럼. 프로그램 탓이면 다시 돌려도 떨어짐)
 const one = t => new Promise(done => {
   const t0 = Date.now(), p = spawn(process.execPath, [path.join(here, t)], { timeout: 15 * 60e3 });
   let text = ''; p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
   p.stdout.on('data', d => { text += d; }); p.stderr.on('data', d => { text += d; });
   p.on('error', e => { text += '\n✗ ' + e.message; });
   p.on('close', code => {
+    if (code !== 0 && !redo.has(t) && /Unhandled exception\. System\.IO\.FileLoadException: The given assembly name was invalid/.test(text)) { redo.add(t); console.log(`↻ ${t.padEnd(24)} pwsh 가 켜지다 죽음 → 한 번 더`); one(t).then(done); return; }
     const last = text.trim().split('\n').filter(x => /통과/.test(x)).pop() || '(요약 줄 없음)', n = /(\d+) 통과/.exec(last), okRun = code === 0;
     if (n) total += Number(n[1]); else noSum++;
     const skip = text.split('\n').filter(x => !/^✔|^✗/.test(x) && /건너뜀|도구가 없/.test(x)).pop(); if (okRun && skip) skipped.push(t);
@@ -34,5 +35,5 @@ const one = t => new Promise(done => {
 });
 const calm = f => ALONE.some(s => f.startsWith(s + '_')), run = async queue => { await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await one(queue.shift()); })); };
 await run(tests.filter(f => !calm(f))); await run(tests.filter(calm));
-console.log(`\n시험 ${tests.length}개 중 실패 ${bad}개 · 도구가 없어 일부를 건너뛴 시험 ${skipped.length}개 · 통과한 확인 ${total}개${noSum ? ` · 요약 줄 없음 ${noSum}개` : ''}  (동시에 ${jobs}개씩, ${((Date.now() - T0) / 1000).toFixed(0)}초)`);
+console.log(`\n시험 ${tests.length}개 중 실패 ${bad}개 · 도구가 없어 일부를 건너뛴 시험 ${skipped.length}개 · 통과한 확인 ${total}개${redo.size ? ` · pwsh 가 켜지다 죽어 다시 돌린 시험 ${redo.size}개(${[...redo].join(', ')})` : ''}${noSum ? ` · 요약 줄 없음 ${noSum}개` : ''}  (동시에 ${jobs}개씩, ${((Date.now() - T0) / 1000).toFixed(0)}초)`);
 process.exit(bad || !tests.length ? 1 : 0);

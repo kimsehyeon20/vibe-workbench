@@ -196,6 +196,24 @@ if($part -match '6'){ try {
   Inv (Part $lw '처음으로' 'Button'); Ok (Until { (LateSay) -eq '차례:' } 10) '처음으로'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 90; Start-Sleep 1; $again = LateSay; if($e -like '=== 끝까지*'){ Tail $dir 16 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
   Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand) "손으로 한 것과 같은 차례: $again"
   Home
+  Write-Host '④-6e 앞의 일에 밀려 있을 때(1.5초) 고르자마자 닫히는 목록에서 고른 것이 밑의 단추로 적히지 않나'
+  Inv (Part $lw '처음으로' 'Button'); NewRoom '밀린 녹화'; $dir = [string](Ws).loops[-1].folder; RecOn -Late; Mid (Part $lw '고르기' 'Button'); $li = Until { Part $lw '이영희 과장' 'ListItem' } 5; Ok $li '목록이 펼쳐짐'; Start-Sleep 1
+  $bf = Join-Path ([System.IO.Path]::GetTempPath()) 'rec-behind.txt'; [System.IO.File]::WriteAllText($bf, ''); $lb = $li.Current.BoundingRectangle; [Hand]::Click([int]($lb.X + 30), [int]($lb.Y + 20)); Mid (Part $lw '고르기' 'Button'); $l2 = Until { Part $lw '김철수 대리' 'ListItem' } 5; Ok $l2 '목록을 다시 펼침'; $lc = $l2.Current.BoundingRectangle; [Hand]::Click([int]($lc.X + 30), [int]($lc.Y + 20))
+  $six = '이영희 과장', '김철수 대리', '이영희 과장', '김철수 대리', '이영희 과장', '김철수 대리'; foreach($n in $six[2..5]){ Mid (Part $lw '고르기' 'Button'); $l2 = Until { Part $lw $n 'ListItem' } 5; $lc = $l2.Current.BoundingRectangle; [Hand]::Click([int]($lc.X + 30), [int]($lc.Y + 20)) }; Start-Sleep 3
+  $hand = LateSay; Ok ($hand -eq ('차례: ' + ($six -join ' '))) "손으로 고른 차례: $hand"; Ok (-not (Test-Path -LiteralPath $bf)) '녹화가 밀렸음'; RecOff '밀린 녹화'; $st = @((Ws).loops[-1].steps)
+  foreach($n in '이영희 과장', '김철수 대리'){ Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -eq $n }).Count -eq 3) "이름으로 적힘: $n" }; Ok (@($st | Where-Object { $_.type -eq 'webclick' -and $_.name -in '하나', '둘', '셋', '넷', '다섯', '여섯' }).Count -eq 0) '밑에 깔린 단추로 적힌 것이 없음'
+  Inv (Part $lw '처음으로' 'Button'); Ok (Until { (LateSay) -eq '차례:' } 10) '처음으로'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 90; Start-Sleep 1; $again = LateSay; if($e -like '=== 끝까지*'){ Tail $dir 16 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand) "손으로 고른 것과 같음: $again"
+  Home
   try { $lw.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {}
+  Write-Host '④-6f 메모장에 치는 사이 PC 가 멈칫해 첫 글자들이 녹화기에 안 와도 칸에 든 글로 채우나 (훅만 2.5초 멈춤)'
+  foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Start-Sleep 1; $np = Note; Ok $np '메모장이 뜸'
+  function PadTxt(){ foreach($t in 'Document', 'Edit'){ foreach($e in $np.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t)))){ $o = $null; if($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)){ return ($o.DocumentRange.GetText(200) -replace '[\r\n]+', '⏎').TrimEnd('⏎') } } }; return '?' }
+  NewRoom '놓친 글자'; $dir = [string](Ws).loops[-1].folder; RecOn -Late; Mid $np; if([Ime]::On()){ [Hand]::Key(0x15) }; Typ 'ab'; [Hand]::Key(0x0D); Start-Sleep 1
+  [System.IO.File]::WriteAllText($lf, ''); Ok (Until { -not (Test-Path -LiteralPath $lf) } 5) '훅이 멈춤'; Start-Sleep -Milliseconds 200; Typ 'no'; Start-Sleep 4; Typ 'te1'; Start-Sleep 1; $hand = PadTxt; Ok ($hand -eq 'ab⏎note1') "손으로 친 글: $hand"; RecOff '놓친 글자'; $st = @((Ws).loops[-1].steps)
+  Ok (@($st | Where-Object { $_.type -eq 'text' -and $_.text -eq 'note1' -and $_.note -like '*채웠어요*' }).Count -eq 1) ('빠진 글자를 채우고 메모로 알림: ' + (@($st | Where-Object { $_.type -eq 'text' } | ForEach-Object { "$($_.text) ($($_.note))" }) -join ' | '))
+  foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }; Start-Sleep 1; $np = Note; Ok $np '새 메모장을 띄워 둠 (처음 상태)'; Ok (Push '▶ 실행') '[▶ 실행] — 녹화한 것만'; $e = RunEnd $dir 90; Start-Sleep 1; $again = PadTxt; if($e -like '=== 끝까지*'){ Tail $dir 12 } else { [Hand]::Key(0x78); [void](Until { (LogText $dir) -match '(?m)=== 멈춤' } 20) }
+  Ok ($e -like '=== 끝까지*') ('끝까지: ' + $e); Ok ($again -eq $hand) "손으로 친 것과 같음: $again"; foreach($q in @(Get-Process notepad -ErrorAction SilentlyContinue)){ & taskkill /PID $q.Id /T /F 2>$null | Out-Null }
+  Home
 } catch { Ok $false ('시험이 멈춤: ' + $_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber); Shot 'stop'; [Hand]::Key(0x78); Start-Sleep 4 } }
 $rooms = @((Ws).loops).Count
