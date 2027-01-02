@@ -15452,6 +15452,9 @@ public class Hangul {
     return i < 0 ? '\0' : JAMO[i];
   }
   static bool IsVowel(char c) { return JUNG.IndexOf(c) >= 0; }
+  // 글 → 자판에서 누른 차례의 자모 (김 → ㄱㅣㅁ, 값 → ㄱㅏㅂㅅ). 한글이 아닌 것은 그대로
+  public static string Apart(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s ?? "") { int n = c - 0xAC00; if (n < 0 || n > 11171) { Bit(b, c); continue; } Bit(b, CHO[n / 588]); Bit(b, JUNG[n % 588 / 28]); if (n % 28 > 0) Bit(b, JONG[n % 28]); } return b.ToString(); }
+  static void Bit(StringBuilder b, char c) { foreach (string[] t in new string[][] { JONG2, VOW2 }) foreach (string s in t) if (s[2] == c) { b.Append(s[0]).Append(s[1]); return; } b.Append(c); }
   static char Pair(string[] t, char a, char b) { foreach (string s in t) if (s[0] == a && s[1] == b) return s[2]; return '\0'; }
   static bool Split(char dbl, out char a, out char b) { foreach (string s in JONG2) if (s[2] == dbl) { a = s[0]; b = s[1]; return true; } a = b = '\0'; return false; }
   void Push() { hist.Add(new char[] { cho, jung, jong }); }
@@ -16178,7 +16181,7 @@ public class RecPoint {
 }
 
 // 화면 요소(UI Automation) 읽기: 클릭한 곳의 이름·종류·몇 번째, 지금 칸이 비밀번호인지, 이름으로 찾기 (재생용)
-public class RecPress { public IntPtr Root; public AutomationElement E, E2; public System.Windows.Rect R2; public int T2; public volatile RecTarget Full2; public Thread Th2; public bool On; public readonly RecTarget[] Box = new RecTarget[1], Box2 = new RecTarget[1];   /* 누르는 순간 닫히는 것(메뉴)용 — RecUia.Vanished. E2·R2·T2 = 40ms 뒤의 답과 그때(크로미움은 이것이 정말 보이는 것), Full2·Box2 = 그것이 E 와 다를 때 본 것, Box = 세기 전 이름까지, On = 물었을 때 아직 누르고 있었음 */ public object Live; public bool Web; public System.Windows.Rect R; public int T0, T1; public bool Set; /* T1 = 첫 답이 온 때 · Set = 밀려 있을 때 딴 줄기가 둘째 답까지 봐 둠 (Early) */ public volatile RecTarget Over, Full; public Thread Th; public int X, Y, Since, From; /* From = 대신 미리 묻기(Spare)를 시작한 때 */ }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
+public class RecPress { public IntPtr Root; public AutomationElement E, E2; public System.Windows.Rect R2; public int T2; public volatile RecTarget Full2; public Thread Th2; public bool On; public readonly RecTarget[] Box = new RecTarget[1], Box2 = new RecTarget[1];   /* 누르는 순간 닫히는 것(메뉴)용 — RecUia.Vanished. E2·R2·T2 = 40ms 뒤의 답과 그때(크로미움은 이것이 정말 보이는 것), Full2·Box2 = 그것이 E 와 다를 때 본 것, Box = 세기 전 이름까지, On = 물었을 때 아직 누르고 있었음 */ public object Live; public bool Web; public System.Windows.Rect R; public int T0, T1; public bool Set; /* T1 = 첫 답이 온 때 · Set = 밀려 있을 때 딴 줄기가 둘째 답까지 봐 둠 (Early) */ public volatile RecTarget Over, Full; public Thread Th; public int X, Y, Since, From; public RecPress Src; /* Src = 미리 봐 둔 것을 그대로 옮겨 온 것이면 그 원래 것 · From = 대신 미리 묻기(Spare)를 시작한 때 */ }   // 누른 자리의 첫 답 (Over = 그 자리에 떠 있던 브라우저 알림창의 것, 없으면 null. Th 가 따로 봄) · Full = 누르기 전에 멈춰 있을 때 본 그대로
 public static class RecUia {
   static bool Actionable(ControlType ct) {
     return ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.Edit || ct == ControlType.MenuItem || ct == ControlType.TabItem
@@ -16412,12 +16415,21 @@ public static class RecUia {
     RecPress p = First(x, y, 700, held); if (p == null || p.E == null) return p;
     return Within<RecPress>(delegate () {
       RecPress o = new RecPress(); o.T0 = p.T0; o.T1 = p.T1; o.On = p.On; o.X = x; o.Y = y; o.Th = p.Th; o.E = p.E; o.Live = p.Live; o.Web = p.Web;
-      AutomationElement b = null; if (p.Web) { Thread.Sleep(Math.Max(0, 40 - (Environment.TickCount - p.T0))); b = At(x, y); if (b != null && Automation.Compare(b, p.E)) b = null; }
+      AutomationElement b = null; if (p.Web) { Thread.Sleep(Math.Max(0, 40 - (Environment.TickCount - p.T0))); b = At(x, y); if (b != null && Automation.Compare(b, p.E)) { Thread.Sleep(35); b = At(x, y); if (b != null && Automation.Compare(b, p.E)) b = null; } }
       if (b != null) Turn(o, b, x, y); else { if (p.Th2 != null) p.Th2.Join(300); o.Box[0] = p.Box[0]; o.R = p.R; }
       if (tell != null) tell();
       if (!p.Web || Clicky(o.E) == null) { object live; AutomationElement c = Later(p, x, y, held, out live); if (c != null && !Automation.Compare(c, o.E) && (!p.Web || Clicky(c) != null)) { Turn(o, c, x, y); o.Live = live; } }   // 바쁜 페이지: 누를 것이 아직 안 나옴 · 자기를 Chrome 이라고 안 하는 옛 크로미움
       p.Th.Join(600); o.Over = p.Over; o.Set = true; return o;
     }, 1200, p);
+  }
+  // 누름을 창에 넘기기 전에 그 자리를 한 번 더 물음 (o = 미리 봐 둔 것). 그대로면 미리 본 이름·개수까지 그대로, 다르면(느린 PC 의 브라우저는 미리 물은 때 대충 답했을 수 있음) 지금 것으로.
+  // 답이 늦어 누름이 벌써 창에 갔으면(late) null. null 이 아니면 누르기 전의 모습이 확실함 → 누른 뒤에 온 답보다 먼저 믿음 (누른 뒤에는 목록이 닫혔는데 나무에는 아직 남아 있는 때가 있음)
+  public static RecPress Again(RecPress o, int x, int y, bool old, Func<bool> late) {   // old = 마지막으로 물은 지 오래됨: 크로미움의 답은 '그 앞에 물었을 때' 것이라 40ms 뒤 한 번 더
+    int t = Environment.TickCount; AutomationElement b = At(x, y); if (b != null && old && o.Web) { Thread.Sleep(40); b = At(x, y); } if (b == null || late()) return null;
+    RecPress n = new RecPress(); n.T0 = t; n.T1 = Environment.TickCount; n.X = x; n.Y = y; n.On = n.Set = true; bool two = o.E2 != null;
+    if (Automation.Compare(b, two ? o.E2 : o.E)) { n.X = o.X; n.Y = o.Y; n.E = two ? o.E2 : o.E; n.R = two ? o.R2 : o.R; n.Box[0] = two ? o.Box2[0] : o.Box[0]; n.Full = two ? o.Full2 : o.Full; n.Web = o.Web; n.Over = o.Over; n.Src = o; return n; }
+    try { n.Web = b.Current.FrameworkId == "Chrome"; } catch { }
+    n.Th = new Thread(delegate () { DpiThread(); n.Over = Over(b, x, y, null); }); n.Th.IsBackground = true; n.Th.Start(); Turn(n, b, x, y); return n;
   }
   static void Turn(RecPress o, AutomationElement b, int x, int y) { o.E = b; o.Live = null; o.Box[0] = null; try { o.R = b.Current.BoundingRectangle; Of(b, x, y, o.Box, null, true); o.Live = LiveOf(b, x, y); } catch { } }
   // 그 요소가 그 창의 것인가: 1 = 그렇다 · 0 = 다른 창의 것 · -1 = 모름 (벌써 없어짐)
@@ -16437,8 +16449,13 @@ public static class RecUia {
       return p != null;
     }, 0, false);
   }
-  static void Second(RecPress p, AutomationElement e, int x, int y, Func<bool> go) {   // 40ms 뒤에 한 번 더 물어 정말 보이는 것(E2)을 알아 둠
-    p.Th2 = new Thread(delegate () { DpiThread(); try { Thread.Sleep(40); if (!go()) return; AutomationElement b = At(x, y); if (b == null) return; p.R2 = b.Current.BoundingRectangle; p.T2 = Environment.TickCount; bool same = Automation.Compare(b, e); if (!same) p.E2 = b; if (!same) p.Full2 = Of(b, x, y, p.Box2, null); } catch { } }); p.Th2.IsBackground = true; p.Th2.Start();
+  static void Second(RecPress p, AutomationElement e, int x, int y, Func<bool> go) {   // 40ms 뒤에 한 번 더 물어 정말 보이는 것(E2)을 알아 둠. 느린 PC 는 그때도 아직 대충이라 같으면 0.1초·0.2초 뒤에도
+    p.Th2 = new Thread(delegate () { DpiThread(); try {
+      foreach (int ms in new int[] { 40, 60, 100 }) {
+        Thread.Sleep(ms); if (!go()) return; AutomationElement b = At(x, y); if (b == null) return; p.R2 = b.Current.BoundingRectangle; p.T2 = Environment.TickCount; if (Automation.Compare(b, e)) continue;
+        p.E2 = b; p.Full2 = Of(b, x, y, p.Box2, null); return;
+      }
+    } catch { } }); p.Th2.IsBackground = true; p.Th2.Start();
   }
   // 누르는 순간 닫히는 것(우클릭 메뉴·⋮ 메뉴·창을 닫는 단추)이나 글자가 바뀌는 단추("저장" → "저장 중"): 누른 뒤에 물으면 없거나 그 밑의 것이 답함 → 누르기 직전에 거기 있던 것(o)으로.
   // now = 누른 뒤에 본 것. 그대로 있으면(모르겠으면) null = now 를 씀. 세기 전에 닫혔으면 지금 그 이름이 하나도 안 보일 때만 '하나뿐이었음'
@@ -16450,6 +16467,7 @@ public static class RecUia {
       int shown = Shown(e); if (shown < 0 || (shown == 1 && (now == null || !McType.SameEl(now.El as AutomationElement, e)))) return null;
       RecTarget f = own ? o.Full : o.Full2;
       if (f == null && shown == 0) { Thread t = own ? o.Th : o.Th2; if (t != null) t.Join(300); f = own ? o.Full : o.Full2; }
+      if (f == null && o.Src != null) { RecPress q = o.Src; Thread t = q.E2 == null ? q.Th : q.Th2; if (t != null) t.Join(300); f = q.E2 == null ? q.Full : q.Full2; }   // 아직 세는 중이었음
       if (f == null || !f.Findable) f = shown == 0 ? Alone(own ? o.Box[0] : o.Box2[0]) : null;
       if (f == null || !f.Findable || (now != null && now.Findable && f.Same(now)) || (f.Zone != "page" && shown == 0 && Shown(f.Top as AutomationElement) != 1)) return null;   // 창째로 사라진 윈도우 메뉴는 매크로가 못 찾을 수 있어 자리로
       f = f.Copy(); f.DX += x - o.X; f.DY += y - o.Y; f.Live = shown == 1 && now != null ? now.Live : null; return f;
@@ -16754,7 +16772,7 @@ public class RecHook {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] struct MSLL { public PT pt; public uint data; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KBLL { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
-  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine, Beam; public long T; public IntPtr Root, Fg; public bool Pop, Bar, Lost; public int Ups, Pass = -1, Tick = Environment.TickCount; public int Ev; public bool Gone, Nul; public RecPress Was; public int Claim, Prev; public ManualResetEvent Hold; public volatile bool Looked; public volatile RecPress Early; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass) · Claim = 무엇을 눌렀는지 물을 줄기가 정해짐(먼저 1 로 바꾼 쪽) · Early = 작업 줄기가 밀려 있어 딴 줄기(Eye)가 누른 그때 본 것, Looked = 다 봄 · Prev = 이 누름 바로 앞의 누름·뗌·키의 때 · Hold = 미리 봐 둔 것이 없어 훅이 이 누름을 잠깐 붙잡고 먼저 봄 (Look)
+  class Raw { public int Kind; public int X, Y, Data, Vk; public bool Up, Back, Mine, Beam; public long T; public IntPtr Root, Fg; public bool Pop, Bar, Lost; public int Ups, Pass = -1, Tick = Environment.TickCount; public int Ev; public bool Gone, Nul; public RecPress Was; public int Claim, Prev; public ManualResetEvent Hold; public RecPress Known; public volatile bool Looked, Freed; public bool Old; public volatile RecPress Early; public uint Clip; public RecPoint P; public RecPic Pic; public RecTarget Over; public AutomationElement E; }   // Kind 1=누름 2=뗌 3=휠 4=키 5·6=가리키기(보여 주기·F8) 7=F7(마우스 아래 것 읽기) 8=메뉴 닫힘 9=메뉴에서 고름(Data = 몇 번) · Back = 누를 때 맨 앞 창이 아니었음 · Mine = 녹화기 창 위 · Pass = 키를 누른 그 순간의 칸이 비밀번호 칸인가 (NativePass) · Claim = 무엇을 눌렀는지 물을 줄기가 정해짐(먼저 1 로 바꾼 쪽) · Early = 작업 줄기가 밀려 있어 딴 줄기(Eye)가 누른 그때 본 것, Looked = 다 봄 · Prev = 이 누름 바로 앞의 누름·뗌·키의 때 · Hold = 훅이 이 누름을 잠깐 붙잡고 먼저 봄 (Look) · Known = 그때 이미 미리 봐 둔 것이 있었음 · Freed = 누름을 창에 넘김 · Old = 마지막으로 물은 지 0.3초가 넘음
 
   public RecCore Core;
   volatile bool active; volatile uint clipAt, clipOut;   // 📋 멈출 때의 클립보드 번호 · 녹화 밖에서 복사한 것의 번호
@@ -16839,13 +16857,14 @@ public class RecHook {
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
     mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
-    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue; lock (gateS) { seen.Clear(); gave.Clear(); heard.Clear(); stalls.Clear(); beat = Environment.TickCount; nulMan = false; } typs.Clear(); busy = lastIn = 0; spare = null; spareX = int.MinValue;
+    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue; lock (gateS) { seen.Clear(); gave.Clear(); heard.Clear(); stalls.Clear(); beat = Environment.TickCount; nulMan = false; } typs.Clear(); wasH = IntPtr.Zero; wasT = null; wasAct = focAct = -1; foc = null; busy = lastIn = 0; spare = null; spareX = int.MinValue;
     ManualResetEvent set = new ManualResetEvent(false);
     hookTh = new Thread(delegate () { Pump(set); }); hookTh.IsBackground = true; hookTh.Priority = ThreadPriority.Highest; hookTh.Start();
     if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
     earTh = new Thread(Listen); earTh.IsBackground = true; earTh.Priority = ThreadPriority.Highest; earTh.Start();
     worker = new Thread(Work); worker.IsBackground = true; worker.Start();
-    eyeTh = new Thread(Eye); eyeTh.IsBackground = true; eyeTh.Start();
+    eyeTh = new Thread(Eye); eyeTh.IsBackground = true; eyeTh.Start(); slowAt = 0;
+    for (int i = 0; i < 3; i++) { Thread t = new Thread(Peeker); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start(); }
     return true;
   }
   // 훅은 저만의 줄기에서 받음: 윈도우는 훅의 답이 0.3~1초 늦으면 그 클릭·키를 훅 없이 그냥 지나가게 함 → 화면(목록 그리기·파일 쓰기)이 바쁜 느린 PC 에서도 안 놓치게
@@ -16925,7 +16944,7 @@ public class RecHook {
     Active = false; Close7();
     if (hookTh != null) { for (int i = 0; i < 150; i++) { if (hookId != 0) PostThreadMessage(hookId, 0x12, IntPtr.Zero, IntPtr.Zero); if (hookTh.Join(20)) break; } hookTh = null; hookId = 0; }   // 0x12 = WM_QUIT (받을 준비가 되기 전이면 안 가므로 끝날 때까지 다시)
     quit = true; wake.Set();
-    if (worker != null) { worker.Join(4000); worker = null; } look.Set(); eyeTh = null;
+    if (worker != null) { worker.Join(4000); worker = null; } look.Set(); eyeTh = null; peek.Release(3);
     if (earTh != null) { for (int i = 0; i < 50; i++) { uint id = earId; if (id != 0) PostThreadMessage(id, 0x12, IntPtr.Zero, IntPtr.Zero); if (earTh.Join(20)) break; } earTh = null; }
   }
   public bool Installed { get { return hMouse != IntPtr.Zero; } }
@@ -16999,7 +17018,7 @@ public class RecHook {
           else if (msg == 0x202 || msg == 0x205 || msg == 0x208) { r = new Raw(); r.Kind = 2; r.Data = msg == 0x202 ? 0 : msg == 0x205 ? 1 : 2; }
           else if (msg == 0x20A) { if (!Mine(WindowFromPoint(m.pt))) { r = new Raw(); r.Kind = 3; r.Data = (short)((m.data >> 16) & 0xFFFF); } }
           if (r != null && r.Kind != 2) Close7();   // 메뉴를 두고 다른 일을 함 (메뉴 창 위의 누르기는 여기 안 옴)
-          if (r != null) { r.X = m.pt.X; r.Y = m.pt.Y; r.Ev = (int)m.time; r.T = Now; if (r.Kind == 1) { pressed = true; r.Ups = ups; r.Was = spare; /* 뗀 뒤에 다시 물으면 바뀌므로 지금 것을 잡아 둠 */ } else if (r.Kind == 2) { pressed = false; ups++; } r.Prev = lastIn; lastIn = r.Tick; bool ask = r.Kind == 1 && Core.UseNames, hold = ask && Unseen(r); if (hold) { r.Claim = 1; r.Hold = new ManualResetEvent(false); } q.Enqueue(r); wake.Set(); if (hold) Look(r); else if (ask) { looks.Enqueue(r); look.Set(); } }
+          if (r != null) { r.X = m.pt.X; r.Y = m.pt.Y; r.Ev = (int)m.time; r.T = Now; if (r.Kind == 1) { pressed = true; r.Ups = ups; r.Was = spare; /* 뗀 뒤에 다시 물으면 바뀌므로 지금 것을 잡아 둠 */ } else if (r.Kind == 2) { pressed = false; ups++; } r.Prev = lastIn; lastIn = r.Tick; bool ask = r.Kind == 1 && Core.UseNames, hold = ask && Holds(r); if (hold) { r.Claim = 1; r.Hold = new ManualResetEvent(false); } q.Enqueue(r); wake.Set(); if (hold) Look(r); else if (ask) { looks.Enqueue(r); look.Set(); } }
         }
       }
     } catch { Errors++; }
@@ -17033,7 +17052,7 @@ public class RecHook {
     while (true) {
       busy = 0; wake.WaitOne(deal != null || sw != null || (Active && Core.UseNames) ? 50 : 250); busy = Environment.TickCount | 1;
       Raw r; bool end = quit;   // 비우기 전에 봐 둠: 비운 뒤 끝나는 사이에 들어온 마지막 사건을 잃지 않게
-      while (q.TryDequeue(out r)) { try { if (r.Kind <= 4) Missing(r.Ev, false); } catch { Errors++; } try { if (r.Kind > 3 || !Given(r)) Handle(r); } catch { Errors++; } }
+      while (q.TryDequeue(out r)) { if (r.Kind <= 4) { acts++; actAt = Environment.TickCount; } try { if (r.Kind <= 4) Missing(r.Ev, false); } catch { Errors++; } try { if (r.Kind > 3 || !Given(r)) Handle(r); } catch { Errors++; } }
       try { Missing(Environment.TickCount - 1200, end); } catch { Errors++; }   // 훅은 늦어도 1초 안에 옴
       try { Later(end); } catch { Errors++; deal = null; }
       try { Days(end); } catch { DayDrop(); }
@@ -17043,22 +17062,28 @@ public class RecHook {
       try { Swap(end); } catch { Errors++; sw = null; }
       if (end) { try { Shaky(); } catch { Errors++; } break; }
       try { if (Active) { uint n = McClip.No(); long t = Now; if (q.Count == 0) Watch(n, t); SeeClip(); } } catch { Errors++; }
+      try { Before(); } catch { }
       try { Rest(); Carry(); } catch { Errors++; }
     }
   }
   // ---------- 누름을 잠깐 붙잡고 먼저 보기 ----------
-  // 누르는 순간 닫히는 목록(웹의 자동 완성 등)은 누른 뒤에 물으면 늘 늦음: 그 밑의 것이 답함. 미리 봐 둔 것이 없으면(막 가서 누름·느린 PC) 훅이 누름을 창에 넘기기 전에 0.12초까지만 기다리며 먼저 물음.
+  // 누르는 순간 닫히는 목록(웹의 자동 완성 등)은 누른 뒤에 물으면 늘 늦음: 그 밑의 것이 답함 → 훅이 누름을 창에 넘기기 전에 0.12초까지만 기다리며 먼저 물음. 미리 봐 둔 것이 있으면 지금도 그것인지 한 번만(보통 0.02초).
   // 윈도우는 훅의 답을 0.3초는 기다려 주므로 누름은 그대로 전해짐. 같은 자리를 이어서 누르는 것(더블클릭)과 이미 늦은 누름은 안 붙잡음
   int heldX = int.MinValue, heldY, heldAt;
-  bool Unseen(Raw r) {
+  bool Holds(Raw r) {
     bool again = heldX != int.MinValue && Math.Abs(heldX - r.X) <= 8 && Math.Abs(heldY - r.Y) <= 8 && r.Tick - heldAt <= dblMs + 200; heldX = r.X; heldY = r.Y; heldAt = r.Tick;
-    return !again && !r.Bar && r.Tick - When(r) < 150 && !Ready(still, r) && !Ready(r.Was, r);
+    RecPress o = still; r.Known = o = Ready(o, r) ? o : Ready(r.Was, r) ? r.Was : null;
+    if (o != null) { int at = o.T2 != 0 ? o.T2 : o.T0; Raw q = ready; if (q != null && q.X == r.X && q.Y == r.Y && q.Tick - at > 0) at = q.Tick; r.Old = r.Tick - at > 300; }
+    if (slowAt != 0 && r.Tick - slowAt > 10000) slowAt = 0; return !again && !r.Bar && slowAt == 0 && r.Tick - When(r) < 150;
   }
   static bool Ready(RecPress o, Raw r) { return o != null && Math.Abs(o.X - r.X) <= 8 && Math.Abs(o.Y - r.Y) <= 8 && o.From - r.Prev >= 0 && r.Tick - o.T0 >= 0 && (!o.Web || o.T2 != 0) && (o.Full != null || o.Box[0] != null); }
+  // 물음은 미리 띄워 둔 줄기 셋이 함 (훅 안에서 줄기를 새로 띄우면 바쁜 PC 에서 그것만으로 늦음). 그래도 0.2초 넘게 걸렸으면 10초 동안은 안 붙잡음 — 사람의 누름을 굼뜨게 하지 않게
+  readonly ConcurrentQueue<Raw> peeks = new ConcurrentQueue<Raw>(); readonly Semaphore peek = new Semaphore(0, 1000000); int slowAt;
+  void Peeker() { RecUia.DpiThread(); while (!quit) { peek.WaitOne(1000); Raw n; while (peeks.TryDequeue(out n)) { Raw r = n; See(r, delegate () { r.Hold.Set(); }); } } }
   void Look(Raw r) {
-    Thread t = new Thread(delegate () { RecUia.DpiThread(); See(r, delegate () { r.Hold.Set(); }); }); t.IsBackground = true; t.Start(); r.Hold.WaitOne(120);
+    int t0 = Environment.TickCount; peeks.Enqueue(r); peek.Release(); r.Hold.WaitOne(120); r.Freed = true; if (Environment.TickCount - t0 >= 200) slowAt = Environment.TickCount | 1;
   }
-  void See(Raw r, Action tell) { try { r.Early = RecUia.Early(r.X, r.Y, delegate () { return ups == r.Ups; }, tell); } catch { } r.Looked = true; if (tell != null) tell(); }
+  void See(Raw r, Action tell) { try { r.Early = r.Known != null && tell != null ? RecUia.Within<RecPress>(delegate () { return RecUia.Again(r.Known, r.X, r.Y, r.Old, delegate () { return r.Freed; }); }, 700, null) : RecUia.Early(r.X, r.Y, delegate () { return ups == r.Ups; }, tell); } catch { } r.Looked = true; if (tell != null) tell(); }
   // 작업 줄기가 앞의 일(느린 화면의 칸 읽기)에 밀려 있으면 누른 바로 그때 대신 물어 둠 — 늦게 물으면 누르자마자 닫힌 목록·메뉴 밑의 것이 답함 (7대 시험: 고른 [김영희 대리]가 밑의 '본문' 으로 적힘)
   void Eye() {
     RecUia.DpiThread();
@@ -17259,7 +17284,7 @@ public class RecHook {
   // ---------- ✍️ 글자를 친 칸: "누르기 + 글자" 대신 "칸 ← 값" (R4) ----------
   // 치기 시작한 웹 칸을 잡아 두었다가, 그 칸을 떠날 때 칸에 든 값 = 친 글자면 하나로 접음 (다르면 — 뒤에 덧붙임·길이 제한·붙여넣기가 섞임 — 누른 그대로).
   // 값은 치는 사이사이에도 읽어 둠: Enter 로 저장하면 칸이 사라지거나 비워짐. 비밀번호 칸의 값은 안 읽고 {비밀번호} 로
-  class Fill { public McType.Fld F; public RecStep From, S, First, End, Tail, Nl; public bool Keep; /* Tail = 그 뒤 커서만 옮긴 키 · Keep = 그것을 남김(곧바로 복사·잘라내기 같은 키가 옴) */ public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Fixed; public string Last, Val, Was; public int Due, KeyAt, Seg, Flip, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip = 한/영을 어떻게 봐야 맞는지)
+  class Fill { public McType.Fld F; public RecStep From, S, First, End, Tail, Nl; public bool Keep; /* Tail = 그 뒤 커서만 옮긴 키 · Keep = 그것을 남김(곧바로 복사·잘라내기 같은 키가 옴) */ public volatile RecTarget T; public int[] At; public volatile bool Got; public bool Shut, Seen, Fit, Fixed, Wide; public string Last, Val, Was; public int Due, KeyAt, Seg, Flip, Lines; public List<List<int[]>> Keys = new List<List<int[]>>(); }   // Nl = 줄바꿈인지 저장인지 아직 모르는 Enter · Shut = Tab·Enter 로 떠남(날짜 칸 안의 Tab 이면 다시 이어짐) · Keys = 친 글자 토막들 {키, Shift, CapsLock, 한글} · Fit = 여기까지 칸의 값 = 친 글자(Seg 토막부터, Flip = 한/영을 어떻게 봐야 맞는지)
   class Cur { public string Name = "", Kind = ""; public McType.Grip G; }
   Cur cur; int curDue;   // Tab·화살표로 막 온 단추·링크·체크 (누르는 키가 오기 전에 읽어 둠: 누르고 나면 화면이 바뀜)
   void CurLook() {
@@ -17298,13 +17323,23 @@ public class RecHook {
   // ---------- 멈칫한 사이에 빠진 글자 ----------
   // PC 가 1초쯤 멈칫하면 그사이에 친 글자가 훅에 안 올 수 있음 (7대 시험: '김' → '기'). 칸에 실제로 든 글이 '적은 글 + 글자 하나' 면 그 글로 고치고, 칸을 못 읽어 모르면 메모로 알림.
   // 멈칫한 적이 있을 때만 봄: 아니면 자동 완성이 붙인 글자를 친 것으로 알 수 있음
-  class Typ { public RecStep S; public int A, B; public bool Sure; }   // 글자 동작 하나: 첫 글자·마지막 글자를 친 때 · Sure = 칸의 글과 맞춰 봄
+  class Typ { public RecStep S; public int A, B; public bool Sure, Off; }   // 글자 동작 하나: 첫 글자·마지막 글자를 친 때 · Sure = 칸의 글과 맞춰 봄 · Off = 맞춰 봤더니 다름
   readonly List<Typ> typs = new List<Typ>();
   Typ TypOf(RecStep s) { return typs.FindLast(delegate (Typ t) { return t.S == s; }); }
   void Sure(RecStep s) { Typ t = TypOf(s); if (t != null) t.Sure = true; }
   void Typed(Raw r) { RecStep s = Core.Latest; if (s == null || s.Type != "text") return; Typ t = TypOf(s); if (t == null) { t = new Typ(); t.S = s; t.A = When(r); typs.Add(t); } t.B = When(r); }
   bool Shook(RecStep s, int ms) { Typ t = TypOf(s); return t != null && Jammed(t.A - 700, t.B + 700, ms); }
-  void Shaky() { foreach (Typ t in typs) if (!t.Sure && t.S.Type == "text" && t.S.SecretVar.Length == 0 && t.S.Note.Length == 0 && Core.Has(t.S) && Jammed(t.A - 700, t.B + 700, 800)) t.S.Note = "글자를 치는 사이에 PC 가 잠깐 멈칫했어요 — 빠진 글자가 없는지 봐 주세요"; }
+  void Shaky() {
+    foreach (Typ t in typs) if (!t.Sure && t.S.Type == "text" && t.S.SecretVar.Length == 0 && t.S.Note.Length == 0 && Core.Has(t.S) && Jammed(t.A - 700, t.B + 700, t.Off ? 300 : 800)) t.S.Note = "글자를 치는 사이에 PC 가 잠깐 멈칫했어요 — 빠진 글자가 없는지 봐 주세요";
+    List<int[]> all = new List<int[]>(); lock (gateS) foreach (int[] s in stalls) if (s[1] - s[0] >= 800) all.Add(s);   // 단축키·Tab 이 빠진 것은 무엇이었는지 알 수 없음 → 자판으로 일하던 중이었으면 그다음 동작에 적어 둠 (누름은 따로 채움)
+    RecStep[] L = Core.Copy(); long off = Now - Environment.TickCount;
+    foreach (int[] s in all) {
+      RecStep was = null, next = null; foreach (RecStep k in L) { if (k.Type == "wait" || k.Type == "scene") continue; if (k.T0 <= s[0] + off) was = k; else { next = k; break; } }
+      if (was == null || next == null || next.Note.Length > 0 || next.T0 - (s[1] + off) > 3000 || (s[0] + off) - was.T1 > 3000 || !(ByKey(was) || ByKey(next)) || (was.T1 > s[1] + off && ByKey(was))) continue;   // 치는 중이던 글자는 위에서 봄
+      next.Note = "이 앞에서 PC 가 " + ((s[1] - s[0] + 500) / 1000) + "초쯤 멈칫했어요 — 그사이 누른 키가 빠졌을 수 있으니 확인해 주세요";
+    }
+  }
+  static bool ByKey(RecStep s) { return s.Type == "text" || s.Type == "hotkey"; }
   static string Plus1(List<List<int[]>> keys, int from, string now) {   // 친 글자에 하나를 끼우면 칸의 글이 되나. 되면 그 글, 아니면 null
     int n = 0; for (int i = from; i < keys.Count; i++) n += keys[i].Count; if (string.IsNullOrEmpty(now) || n == 0 || n > 60 || now.Length > n + 2) return null;
     for (int i = from; i < keys.Count; i++) for (int at = 0; at <= keys[i].Count; at++) {
@@ -17313,17 +17348,52 @@ public class RecHook {
     }
     return null;
   }
-  class Nat { public string Fix; public IntPtr H; public RecStep S; public readonly List<List<int[]>> Keys = new List<List<int[]>>(); public int At, Flip = -1; public bool Seen; }
+  // 친 글자들 사이에 빠진 것을 끼우면 그 글이 되나 (멈칫한 동안 여러 글자가 빠짐: 'note1' → 'te1'). 맨 뒤는 프로그램이 저절로 붙인 것일 수 있어 한 글자까지만
+  static bool Holed(List<List<int[]>> keys, string whole) {
+    string w = Hangul.Apart(whole);
+    for (int how = 0; how < 4; how++) {
+      string s = Hangul.Apart(Spell(keys, 0, how)); int i = s.Length - 1, j = w.Length - 1, gap = w.Length - s.Length; if (i < 0 || gap < 1 || gap > 12) continue;
+      if (w[j] != s[i] && w[--j] != s[i]) continue; for (; j >= 0 && i >= 0; j--) if (w[j] == s[i]) i--; if (i < 0) return true;
+    }
+    return false;
+  }
+  static List<string> Put(string was, string now) {   // 글에 끼워 넣은 것 (같은 글자가 이어지면 어디에 넣었는지 여럿일 수 있음). 지우거나 바꾼 것이면 없음
+    List<string> l = new List<string>(); int add = now.Length - was.Length; if (add <= 0) return l;
+    int a = 0, z = 0; while (a < was.Length && was[a] == now[a]) a++; while (z < was.Length && was[was.Length - 1 - z] == now[now.Length - 1 - z]) z++;
+    for (int i = was.Length - z; i <= a; i++) { string x = now.Substring(i, add); if (!l.Contains(x)) l.Add(x); } return l;
+  }
+  const string FILLED = "글자를 치는 사이에 PC 가 멈칫해 빠진 글자를 칸에 든 글로 채웠어요 — 맞는지 봐 주세요";
+  // 치기 전에 기본 입력칸에 들어 있던 글: 사건이 없는 사이에 한 번씩 읽어 둠 → 멈칫한 동안 빠진 글자도 '그 뒤로 늘어난 글'로 알 수 있음. acts = 처리한 사건 수, 그 뒤에 온 사건이 있으면 안 믿음
+  // foc = 그때 키보드가 있던 요소: 글자에 이어 Enter·Tab 까지 벌써 쳤을 때(느린 PC), 아직도 거기면 그 글자도 거기에 친 것 → 비밀번호 칸인지 앎
+  AutomationElement foc; int focAct = -1;
+  IntPtr wasH; string wasT; int wasAct = -1, wasAt, acts, actAt;
+  string TextOf(IntPtr h, int max) { IntPtr r; if (AskText(h, 0x0E, IntPtr.Zero, null, 2, 200, out r) == IntPtr.Zero || r.ToInt64() > max) return null; StringBuilder b = new StringBuilder(r.ToInt32() + 2); return AskText(h, 0x0D, new IntPtr(r.ToInt32() + 1), b, 2, 400, out r) == IntPtr.Zero ? null : b.ToString().Replace("\r\n", "\n").Replace('\r', '\n'); }
+  void Before() {
+    if (!Active || nat != null || q.Count > 0 || pressed || Environment.TickCount - actAt < 100) return; IntPtr h = NativeBox();
+    if (focAct != acts && !Core.InText) { focAct = acts; foc = h != IntPtr.Zero || NativePass() >= 0 ? null : RecUia.Within<AutomationElement>(delegate () { return AutomationElement.FocusedElement; }, 300, null); if (q.Count > 0) return; }
+    if (h == wasH && wasAct == acts) return;
+    string t = null; try { if (h != IntPtr.Zero) t = TextOf(h, 20000); } catch { } if (q.Count > 0) return; wasH = h; wasT = t; wasAct = acts; wasAt = Environment.TickCount;
+  }
+  class Nat { public string Fix, Was; public int WasAt; public bool Say; public IntPtr H; public RecStep S; public readonly List<List<int[]>> Keys = new List<List<int[]>>(); public int At, Flip = -1; public bool Seen; }
   Nat nat;   // 지금 치는 기본 입력칸의 글자
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] static extern IntPtr AskText(IntPtr h, uint msg, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr res);
   static IntPtr NativeBox() { if (NativePass() != 0) return IntPtr.Zero; GUITI g = new GUITI(); g.size = Marshal.SizeOf(typeof(GUITI)); if (!GetGUIThreadInfo(0, ref g)) return IntPtr.Zero; StringBuilder b = new StringBuilder(80); ClassOf(g.focus, b, 80); string c = b.ToString(); return c == "Edit" || c.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase) || c.StartsWith("WindowsForms10.EDIT", StringComparison.OrdinalIgnoreCase) ? g.focus : IntPtr.Zero; }
   public static int Which(List<List<int[]>> keys, string now) {   // 칸의 글에 친 글자가 어떻게 들어 있나: 0 = 적은 대로 · 1~3 = Spell 의 how · -1 = 안 보임
     for (int i = 0; i < 4; i++) { string s = Spell(keys, 0, i); if (s.Length > 0 && (now ?? "").IndexOf(s, StringComparison.Ordinal) >= 0) return i; } return -1;
   }
-  void NatLook(Nat n) { try { StringBuilder b = new StringBuilder(200001); IntPtr r; if (AskText(n.H, 0x0D, new IntPtr(200000), b, 2, 400, out r) == IntPtr.Zero) return; int k = Which(n.Keys, b.ToString()); n.Fix = null; if (k >= 0) { n.Flip = k; Sure(n.S); } else if (Shook(n.S, 300)) n.Fix = Plus1(n.Keys, 0, b.ToString()); } catch { } }
-  void NatEnd() { Nat n = nat; if (n == null) return; nat = null; if (!n.Seen) NatLook(n); if (n.Fix != null) { if (Core.Retext(n.S, Spell(n.Keys, 0, 0), n.Fix)) Sure(n.S); } else if (n.Flip > 0) Core.Retext(n.S, Spell(n.Keys, 0, 0), Spell(n.Keys, 0, n.Flip)); }
+  void NatLook(Nat n) {
+    try {
+      string now = TextOf(n.H, 200000); if (now == null) return; int k = Which(n.Keys, now); n.Fix = null; n.Say = false;
+      if (!(n.Was != null ? Jammed(n.WasAt, Environment.TickCount, 300) : Shook(n.S, 300))) { if (k >= 0) { n.Flip = k; Sure(n.S); } return; }
+      // 멈칫한 적이 있으면 '들어 있다'로는 모자람: 'note1' 안에도 'te1' 이 있음 → 치기 전보다 늘어난 글과 같아야 맞춰 본 것
+      string one = null; int many = 0; if (n.Was != null) foreach (string x in Put(n.Was, now)) { for (int i = 0; i < 4; i++) if (Spell(n.Keys, 0, i) == x) { n.Flip = i; Sure(n.S); return; } if (x.IndexOf('\n') < 0 && Holed(n.Keys, x)) { one = x; many++; } }
+      if (many == 1) { n.Fix = one; n.Say = true; return; }
+      if (k >= 0) { n.Flip = k; if (now == Spell(n.Keys, 0, k)) Sure(n.S); } else if ((n.Fix = Plus1(n.Keys, 0, now)) == null) { Typ t = TypOf(n.S); if (t != null) t.Off = true; }
+    } catch { }
+  }
+  void NatEnd() { Nat n = nat; if (n == null) return; nat = null; if (!n.Seen) NatLook(n); if (n.Fix != null) { if (Core.Retext(n.S, Spell(n.Keys, 0, 0), n.Fix)) { Sure(n.S); if (n.Say && n.S.Note.Length == 0) n.S.Note = FILLED; } } else if (n.Flip > 0) Core.Retext(n.S, Spell(n.Keys, 0, 0), Spell(n.Keys, 0, n.Flip)); }
   void Natived(int vk, bool first, bool printable, bool known) {   // 키를 적은 뒤. known = 비밀번호 칸이 아니고 웹의 칸도 아님
-    RecStep s = Core.Latest; if (first) { NatEnd(); IntPtr h = known && s != null && s.Type == "text" && Core.InText ? NativeBox() : IntPtr.Zero; if (h != IntPtr.Zero) { nat = new Nat(); nat.H = h; nat.S = s; nat.Keys.Add(new List<int[]>()); } }
+    RecStep s = Core.Latest; if (first) { NatEnd(); IntPtr h = known && s != null && s.Type == "text" && Core.InText ? NativeBox() : IntPtr.Zero; if (h != IntPtr.Zero) { nat = new Nat(); nat.H = h; nat.S = s; nat.Keys.Add(new List<int[]>()); if (h == wasH && wasAct == acts - 1) { nat.Was = wasT; nat.WasAt = wasAt; } } }
     if (nat == null) return; if (s != nat.S || !Core.InText || !(printable || vk == 0x08)) { NatEnd(); return; }
     nat.Keys[0].Add(new int[] { vk, shift ? 1 : 0, caps ? 1 : 0, hangul ? 1 : 0 }); nat.At = Environment.TickCount; nat.Seen = false;
   }
@@ -17379,11 +17449,11 @@ public class RecHook {
     if (f.F.Kind == "pass") f.Val = "{" + f.First.SecretVar + "}"; else {
       string now = Read(f.F); bool fit = f.Fit; int seg = f.Seg, flip = f.Flip; f.Val = Match(f, now) ?? (f.F.Kind == "combo" && !string.IsNullOrEmpty(now) ? null : Match(f, f.Last));   // 고르는 칸이 처음 값으로 돌아왔으면 고른 것이 없음
       if (f.Val == null && fit && f.F.Kind != "date" && f.F.Kind != "combo" && string.IsNullOrEmpty(now)) f.Val = Spell(f.Keys, seg, flip);   // 치자마자 Enter 로 저장해 칸이 비워졌거나 없어짐: 바로 앞까지 그대로 들어가고 있었음
-      if (f.Val != null) Sure(f.First); else if (f.F.Kind == "text" && Shook(f.First, 300)) { int z = f.Keys.Count - 1; f.Val = Plus1(f.Keys, 0, now) ?? (z > 0 ? Plus1(f.Keys, z, now) : null) ?? (f.Seen ? Plus1(f.Keys, 0, f.Last) ?? (z > 0 ? Plus1(f.Keys, z, f.Last) : null) : null); f.Fixed = f.Val != null; }
+      if (f.Val != null) Sure(f.First); else if (f.F.Kind == "text" && Shook(f.First, 300)) { int z = f.Keys.Count - 1; f.Val = Plus1(f.Keys, 0, now) ?? (z > 0 ? Plus1(f.Keys, z, now) : null) ?? (f.Seen ? Plus1(f.Keys, 0, f.Last) ?? (z > 0 ? Plus1(f.Keys, z, f.Last) : null) : null); f.Fixed = f.Val != null; string all = f.Seen && !string.IsNullOrEmpty(f.Last) ? f.Last : now; if (f.Val == null && !string.IsNullOrEmpty(all) && all.IndexOf('\n') < 0 && Holed(f.Keys, all)) { f.Val = all; f.Wide = true; } }   // 값 넣기는 칸을 통째로 바꾸므로 앞에 들어 있던 글까지 그대로
     }
     if (f.Val == null) { if (f.F.Kind == "date") lost = f; } else if (f.Got) Fold(f); else fills.Add(f);
   }
-  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) Core.ToFill(f.From, f.S, f.First, f.Keep || f.Tail == null ? f.End : f.Tail, f.Val, t, f.At[0], f.At[1]); else if (f.Fixed && Core.Retext(f.First, Spell(f.Keys, 0, 0), f.Val)) Sure(f.First); }
+  void Fold(Fill f) { RecTarget t = f.T; if (t != null && t.Findable && t.CType == (f.F.Kind == "combo" ? "combobox" : "edit") && t.Zone != "win" && !t.Back) { bool put = Core.ToFill(f.From, f.S, f.First, f.Keep || f.Tail == null ? f.End : f.Tail, f.Val, t, f.At[0], f.At[1]); if (put && f.Wide) { RecStep h = Core.Has(f.First) ? f.First : f.S; if (h != null && h.Note.Length == 0) h.Note = FILLED; } } else if (f.Fixed && Core.Retext(f.First, Spell(f.Keys, 0, 0), f.Val)) Sure(f.First); }
   void Fills(bool end) {
     Marks(end);
     if (tabDue != 0 && !end && fill == null && deal == null && q.Count == 0 && Environment.TickCount - tabDue >= 0) { tabDue = 0; McType.Fld a = Grab(); if (a != null && a.Kind == "combo") { aheadWas = Read(a); if (aheadWas != null && !Moved()) ahead = a; } }
@@ -17655,26 +17725,27 @@ public class RecHook {
       int x = r.X, y = r.Y;
       RecPress was = still; if (was != null && r.Tick - was.T0 < 0) was = null;   // 누른 뒤에야 온 답은 누르기 전의 모습이 아님
       Raw a = Asked(r), last = ready; if (last != null && (last.X != x || last.Y != y || r.Tick - last.Tick < 0 || r.Tick - last.Tick > 2100)) last = null;
-      if (was == null && (was = Spared(r, r.Was, r.Prev)) != null) { last = new Raw(); last.X = was.X; last.Y = was.Y; last.Tick = was.T0; last.Over = was.Over; last.E = was.E; ready = last; if (a == null) a = Asked(r); }   // 밀린 동안 대신 물어 둔 것
-      if (r.Hold != null && a != null && a.Over == null) a = null;   // 붙잡고 본 것이 더 맞음
+      if (was == null && (was = r.Known != null && r.Known.T0 - r.Tick <= 0 ? r.Known : Spared(r, r.Was, r.Prev)) != null) { last = new Raw(); last.X = was.X; last.Y = was.Y; last.Tick = was.T0; last.Over = was.Over; last.E = was.E; ready = last; if (a == null) a = Asked(r); }   // 밀린 동안 대신 물어 둔 것
+      bool seen1 = r.Hold != null; if (seen1 && r.Known != null) { for (int i = 0; i < 80 && !r.Looked; i++) Thread.Sleep(10); seen1 = r.Early != null; if (!seen1) Interlocked.Exchange(ref r.Claim, 0); }   // 미리 봐 둔 그대로였음
+      if (seen1 && a != null && a.Over == null) a = null;   // 붙잡고 본 것이 더 맞음
       if (a != null) Interlocked.Exchange(ref r.Claim, 1); RecTarget over = a != null ? a.Over : null; Rested(r.Tick, x, y); downOn = Dwelt(); downRests = new List<int[]>(rests); rests.Clear(); Stir(); pressAt.X = x; pressAt.Y = y; everPressed = true; try { Hovers(false, true); } catch { Errors++; hovs.Clear(); }
       Func<bool> held = delegate () { return ups == r.Ups; };
       if (r.Gone) { Late(r, r.Was, r.Over); return; }
       RecPress p = Core.UseNames && a == null ? Glance(r, held) : null;
       if (Core.UseNames && a == null && (p == null ? !held() && Environment.TickCount - When(r) >= 300 : !p.On && p.T1 - When(r) >= 300)) { Late(r, was, null); return; }   // 손을 떼고 한참 뒤에야 온 답: 이미 바뀐 화면의 것일 수 있음 → 누르기 전에 본 것이 아니면 자리로
       bool after = p != null ? !p.On : !held();   // 손을 뗀 뒤에 물음
-      if (p != null) { Pressed(); Leave(); if (p.Th.Join(40)) over = p.Over; }   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
+      if (p != null) { Pressed(); Leave(); if (p.Th == null || p.Th.Join(40)) over = p.Over; }   // 앞에서 누른 칸의 값은 이번에 손을 떼기 전에 봄
       bool sure = false; downTarget = !Core.UseNames ? null : over != null ? over : RecUia.CaptureIn(x, y, 1500, false, p, held);
-      if (p != null && over == null && p.Th.Join(300) && p.Over != null) { downTarget = p.Over; sure = true; }
+      if (p != null && over == null && (p.Th == null || p.Th.Join(300)) && p.Over != null) { downTarget = p.Over; sure = true; }
       if (was != null && Core.UseNames && (downTarget == null || !downTarget.Findable) && Math.Abs(was.X - x) <= 8 && Math.Abs(was.Y - y) <= 8) {   // 누르자마자 화면이 바뀌어(알림창이 뜸·창이 닫힘) 못 셈 → 멈춰 있을 때 본 것으로
         RecTarget f = was.Full; if (f == null && was.Th.Join(500)) f = was.Full;
-        if (f != null && f.Findable && (downTarget != null ? f.By == "name" && f.Name == downTarget.Name && f.CType == downTarget.CType : a != null && !was.Web && r.Tick - was.T0 <= 1500)) { f.DX += x - was.X; f.DY += y - was.Y; if (downTarget != null) f.Live = downTarget.Live; downTarget = f; sure = true; }
+        if (f != null && f.Findable && (downTarget != null ? f.By == "name" && f.Name == downTarget.Name && f.CType == downTarget.CType : (a != null || p != null && p.Src == was) && !was.Web && r.Tick - was.T0 <= 1500)) { f.DX += x - was.X; f.DY += y - was.Y; if (downTarget != null) f.Live = downTarget.Live; downTarget = f; sure = true; }
       }
       if (Core.UseNames && over == null && (p == null || p.Over == null)) {   // 누르는 순간 닫혔나 — 멈춰 있을 때(0.6초 안, 또는 그 뒤에도 그대로였음)나 막 누를 때 거기 있던 것
-        RecPress o = r.Hold != null && p != null && p.On ? p : was != null && (r.Tick - was.T0 <= 600 || (last != null && (McType.SameEl(last.E, was.E2) || McType.SameEl(last.E, was.E)))) ? was : p != null && p.On ? p : null;
+        RecPress o = seen1 && p != null && p.On ? p : was != null && (r.Tick - was.T0 <= 600 || (last != null && (McType.SameEl(last.E, was.E2) || McType.SameEl(last.E, was.E)))) ? was : p != null && p.On ? p : null;
         RecTarget v = o == null ? null : RecUia.Vanished(o, x, y, r.Tick, downTarget, 900); if (v != null) { downTarget = v; sure = true; }
       }
-      if (downTarget != null && over == null && !sure && (Other(was, r, downTarget, after) || (after && Shut(r, downTarget)))) { downTarget = null; downWhy = "누르자마자 화면이 바뀌어 무엇을 눌렀는지 확실하지 않아 자리(X·Y)로만 적었어요"; }
+      if (downTarget != null && over == null && !sure && !(seen1 && p != null && p.On) && (Other(was, r, downTarget, after) || (after && Shut(r, downTarget)))) { downTarget = null; downWhy = "누르자마자 화면이 바뀌어 무엇을 눌렀는지 확실하지 않아 자리(X·Y)로만 적었어요"; }
       if (r.Back && !r.Bar && !Core.Leading(downTarget)) { downWin = TopAt(r.Root); }   // 뒤에 있던 창 → '창 앞으로'를 앞에 적으므로 이름으로 눌러도 됨
       if (downTarget != null && r.Back && downWin == null) downTarget.Back = true;   // 무슨 창인지 모르면 이름은 힌트로만(좌표 클릭)
       if (p == null) { Pressed(); Leave(); }
@@ -17723,7 +17794,7 @@ public class RecHook {
       int st = r.Pass; if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1); if (st < 0 && !Moved()) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 1500, -1);   // 오류·시간 초과 = 모름
       if (cur != null && vk == 0x20) { st = 0; tap = true; }   // 단추·체크에서 누른 빈칸 (읽어 두었으므로 다시 안 물음)
       else if (Core.UseNames && st >= 0 && !Moved()) g = Grab();
-      if (Moved() && !tap) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
+      if (Moved() && !tap) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; if (st < 0 && foc != null && focAct == acts - 1) { AutomationElement f0 = foc; st = RecUia.Within<int>(delegate () { AutomationElement f = AutomationElement.FocusedElement; return f != null && McType.SameEl(f, f0) ? f.Current.IsPassword ? 1 : 0 : -1; }, 1500, -1); } } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
       pw = st == 1; pwUnk = st < 0;
       tap = tap || st == 0 && Core.UseNames && (g == null || (g.Kind == "combo" && vk == 0x20)) && vk != 0xBC && vk != 0xBB && vk != 0x6B && !Moved() && RecUia.Within<bool>(delegate () { return McType.Taps(AutomationElement.FocusedElement, vk == 0x20); }, 700, false);   // , 와 + 는 키 이름을 나누는 글자라 그대로
     }
