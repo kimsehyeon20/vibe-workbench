@@ -16857,7 +16857,7 @@ public class RecHook {
     try { dragPx = Math.Max(6, GetSystemMetrics(68)); } catch { }   // SM_CXDRAG
     Core.DblTimeMs = dblMs;
     mouseFn = new HookProc(MouseCb); keyFn = new HookProc(KeyCb);
-    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue; lock (gateS) { seen.Clear(); gave.Clear(); heard.Clear(); stalls.Clear(); beat = Environment.TickCount; nulMan = false; } typs.Clear(); wasH = IntPtr.Zero; wasT = null; wasAct = -1; busy = lastIn = 0; spare = null; spareX = int.MinValue;
+    for (int v = 0; v < 256; v++) knew[v] = (GetAsyncKeyState(v) & 0x8000) != 0; quit = false; held = 0; ask7 = 0; Menu = null; Word = ""; eaten = 0; pressed = asking = false; ready = null; restX = int.MinValue; lock (gateS) { seen.Clear(); gave.Clear(); heard.Clear(); stalls.Clear(); beat = Environment.TickCount; nulMan = false; } typs.Clear(); wasH = IntPtr.Zero; wasT = null; wasAct = focAct = -1; foc = null; busy = lastIn = 0; spare = null; spareX = int.MinValue;
     ManualResetEvent set = new ManualResetEvent(false);
     hookTh = new Thread(delegate () { Pump(set); }); hookTh.IsBackground = true; hookTh.Priority = ThreadPriority.Highest; hookTh.Start();
     if (!set.WaitOne(10000) || hMouse == IntPtr.Zero || hKey == IntPtr.Zero) { Stop(); return false; }
@@ -17364,10 +17364,14 @@ public class RecHook {
   }
   const string FILLED = "글자를 치는 사이에 PC 가 멈칫해 빠진 글자를 칸에 든 글로 채웠어요 — 맞는지 봐 주세요";
   // 치기 전에 기본 입력칸에 들어 있던 글: 사건이 없는 사이에 한 번씩 읽어 둠 → 멈칫한 동안 빠진 글자도 '그 뒤로 늘어난 글'로 알 수 있음. acts = 처리한 사건 수, 그 뒤에 온 사건이 있으면 안 믿음
+  // foc = 그때 키보드가 있던 요소: 글자에 이어 Enter·Tab 까지 벌써 쳤을 때(느린 PC), 아직도 거기면 그 글자도 거기에 친 것 → 비밀번호 칸인지 앎
+  AutomationElement foc; int focAct = -1;
   IntPtr wasH; string wasT; int wasAct = -1, wasAt, acts, actAt;
   string TextOf(IntPtr h, int max) { IntPtr r; if (AskText(h, 0x0E, IntPtr.Zero, null, 2, 200, out r) == IntPtr.Zero || r.ToInt64() > max) return null; StringBuilder b = new StringBuilder(r.ToInt32() + 2); return AskText(h, 0x0D, new IntPtr(r.ToInt32() + 1), b, 2, 400, out r) == IntPtr.Zero ? null : b.ToString().Replace("\r\n", "\n").Replace('\r', '\n'); }
   void Before() {
-    if (!Active || nat != null || q.Count > 0 || pressed || Environment.TickCount - actAt < 100) return; IntPtr h = NativeBox(); if (h == wasH && wasAct == acts) return;
+    if (!Active || nat != null || q.Count > 0 || pressed || Environment.TickCount - actAt < 100) return; IntPtr h = NativeBox();
+    if (focAct != acts && !Core.InText) { focAct = acts; foc = h != IntPtr.Zero || NativePass() >= 0 ? null : RecUia.Within<AutomationElement>(delegate () { return AutomationElement.FocusedElement; }, 300, null); if (q.Count > 0) return; }
+    if (h == wasH && wasAct == acts) return;
     string t = null; try { if (h != IntPtr.Zero) t = TextOf(h, 20000); } catch { } if (q.Count > 0) return; wasH = h; wasT = t; wasAct = acts; wasAt = Environment.TickCount;
   }
   class Nat { public string Fix, Was; public int WasAt; public bool Say; public IntPtr H; public RecStep S; public readonly List<List<int[]>> Keys = new List<List<int[]>>(); public int At, Flip = -1; public bool Seen; }
@@ -17790,7 +17794,7 @@ public class RecHook {
       int st = r.Pass; if (st < 0) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 700, -1); if (st < 0 && !Moved()) st = RecUia.Within<int>(delegate () { return RecUia.FocusPasswordState(); }, 1500, -1);   // 오류·시간 초과 = 모름
       if (cur != null && vk == 0x20) { st = 0; tap = true; }   // 단추·체크에서 누른 빈칸 (읽어 두었으므로 다시 안 물음)
       else if (Core.UseNames && st >= 0 && !Moved()) g = Grab();
-      if (Moved() && !tap) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
+      if (Moved() && !tap) { g = null; if (r.Pass < 0) { RecStep c = Core.Before(null); st = c != null && c.Target != null ? c.Target.Pass : -1; if (st < 0 && foc != null && focAct == acts - 1) { AutomationElement f0 = foc; st = RecUia.Within<int>(delegate () { AutomationElement f = AutomationElement.FocusedElement; return f != null && McType.SameEl(f, f0) ? f.Current.IsPassword ? 1 : 0 : -1; }, 1500, -1); } } }   // 느린 PC: 벌써 다른 칸으로 갔으면 지금 칸이 아니라 눌렀던 칸으로 앎 (비밀번호를 다음 칸의 글자로 잘못 알지 않게)
       pw = st == 1; pwUnk = st < 0;
       tap = tap || st == 0 && Core.UseNames && (g == null || (g.Kind == "combo" && vk == 0x20)) && vk != 0xBC && vk != 0xBB && vk != 0x6B && !Moved() && RecUia.Within<bool>(delegate () { return McType.Taps(AutomationElement.FocusedElement, vk == 0x20); }, 700, false);   // , 와 + 는 키 이름을 나누는 글자라 그대로
     }

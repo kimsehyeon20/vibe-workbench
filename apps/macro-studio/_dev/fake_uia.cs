@@ -227,7 +227,7 @@ namespace System.Windows.Automation {
     public AutomationElement FakeParent;
     public List<AutomationElement> FakeKids = new List<AutomationElement>();
     public static AutomationElement RootElement { get { return FakeUia.Root; } }
-    public static AutomationElement FocusedElement { get { FakeUia.Tick(); return FakeUia.Focus; } }
+    public static AutomationElement FocusedElement { get { FakeUia.Tick(); if (FakeUia.FocusLag > 0) System.Threading.Thread.Sleep(FakeUia.FocusLag); return FakeUia.Focus; } }
     public static AutomationElement FromPoint(System.Windows.Point p) { FakeUia.Starts++; if (FakeUia.Boom) throw new InvalidOperationException("가짜: 못 물어봄"); if (FakeUia.Lag > 0) System.Threading.Thread.Sleep(FakeUia.Lag); if (FakeUia.Under != "") return FakeUia.At(FakeUia.Under); if (FakeUia.Live) FakeUia.Sync(false); AutomationElement e = FakeUia.Rough ? FakeUia.Guess(p.X, p.Y) : FakeUia.HitTest(p.X, p.Y); while (FakeUia.Ctl && e != null && e.FakeRaw && e.FakeParent != null) e = e.FakeParent; if (FakeUia.Boxy) for (AutomationElement k = e; k != null; k = k.FakeParent) if (k.FakeType == ControlType.Menu || k.FakeType == ControlType.List) return k; return e; }
     public static AutomationElement FromHandle(IntPtr h) { foreach (AutomationElement k in FakeUia.Root.FakeKids) if (k.FakeHandle != 0 && k.FakeHandle == h.ToInt32()) return k; return null; }
     public AutomationElementInformation Current { get { FakeUia.Tick(); return new AutomationElementInformation(this); } }
@@ -421,6 +421,7 @@ public static class FakeUia {
     return !r.IsEmpty && x >= r.X && y >= r.Y && x < r.X + r.Width && y < r.Y + r.Height;
   }
   // 그 점에서 맨 위 창(먼저 넣은 창) 안의 가장 깊은 요소 (같은 깊이면 나중에 넣은 것 = 위에 그려진 것)
+  public static int FocusLag;   // 느린 PC: 키보드가 있는 칸을 묻는 데 걸리는 ms
   public static int Lag;   // 느린 PC: 그 자리의 요소를 묻는 데 걸리는 ms
   // 크로미움처럼 (D17): 그 자리를 처음 물으면 겹친 순서를 안 보고(나무에서 뒤에 오는 것) 대충 답하고, 정말 보이는 것은 20ms 쯤 뒤에 알게 됨 → 다음에 그 요소 안을 물으면 그것(그사이 화면이 바뀌었으면 옛 답)
   public static string Under = "";   // 자리로 물으면 늘 이 요소라고 답함 (엣지 알림창: 밑에 깔린 쪽이 답함, K6)
